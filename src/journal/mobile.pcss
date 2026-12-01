@@ -138,6 +138,23 @@ Please see LICENSE files in the repository root for full details.
         left: 0;
     }
 
+    /* Chat header title: wrap to two lines, then ellipsis (desktop stays one line). */
+    .mj_HeaderTitleCluster .mj_ChatHeader_heading,
+    .mj_SubChatHeader .mj_HeaderTitleCluster .mj_ChatHeader_heading .mj_ChatHeader_truncated {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+
+    /* Sub-agent heading stays a flex row (glyph, name, badge); only the name clamps. */
+    .mj_SubChatHeader .mj_HeaderTitleCluster .mj_ChatHeader_heading {
+        display: flex;
+    }
+
     .mj_ChatHeader {
         padding-inline-start: 46px;
     }
