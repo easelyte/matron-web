@@ -64,7 +64,15 @@ import {
 } from "./format";
 import { CommentBubbleGlyph, MissionGlyph, TrackerGlyph } from "./glyphs";
 import { useHandoverCaption } from "./handover";
-import { type CommentAuthor, commentAuthor, itemMission, itemMissionText, itemOriginLabel } from "./item-context";
+import { avatarInitial, useDetailVariant } from "./detail-variant";
+import {
+    type CommentAuthor,
+    commentAuthor,
+    itemMission,
+    itemMissionText,
+    itemOriginLabel,
+    itemOriginParts,
+} from "./item-context";
 import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
 import { hidingReplacedComments } from "./replaced-comments";
 import { useWorkingLabel, WorkingIndicator } from "./working";
@@ -448,9 +456,15 @@ function CommentCard({
         }, 1_500);
     }
 
+    const variant = useDetailVariant();
     return (
         <div className={`mj_TrackerComment mj_TrackerComment_${comment.author}`}>
             <div className="mj_TrackerComment_head">
+                {variant === "new" && comment.author === "agent" ? (
+                    <span className="mj_TrackerAvatar" aria-hidden="true">
+                        {avatarInitial(who ?? author?.conversation)}
+                    </span>
+                ) : null}
                 {who ? <span className="mj_TrackerComment_author">{who}</span> : null}
                 {author?.conversation && convoId ? (
                     <button
@@ -970,6 +984,20 @@ export function ItemDetail({
     const resolutions = item.state === "open" && !awaitingConsent ? availableResolutions(item, hasUserReply) : [];
     const agents = snapshot.agents;
     const originLabel = useMemo(() => itemOriginLabel(item, conversations, agents), [item, conversations, agents]);
+    const variant = useDetailVariant();
+    const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
+    // The new look's reply box names who the reply goes to: the agent that wrote last, else the
+    // origin's box.
+    const replyTarget = useMemo(() => {
+        for (let index = thread.length - 1; index >= 0; index -= 1) {
+            const comment = thread[index];
+            if (comment.author !== "agent" || comment.kind !== "comment") continue;
+            const author = commentAuthor(comment, conversations, agents);
+            const name = author?.box || author?.conversation;
+            if (name) return name;
+        }
+        return originParts.box ?? "the agent";
+    }, [thread, conversations, agents, originParts.box]);
     // Always drawn for an item filed from a conversation, unless the detail is shown inside that
     // conversation; a granted or shared item has no origin ("") and so no row.
     const showOrigin = item.origin_convo_id !== "" && item.origin_convo_id !== selectedConvoId;
@@ -1363,7 +1391,59 @@ export function ItemDetail({
             </div>
 
             <div className="mj_TrackerDetail_scroll" ref={scrollRef}>
-                {missionNum || showOrigin || filedBy || handoverCaption ? (
+                {variant === "new" && (missionNum || showOrigin || filedBy) ? (
+                    <dl className="mj_TrackerFields">
+                        {missionNum ? (
+                            <div className="mj_TrackerFields_row">
+                                <dt>Mission</dt>
+                                <dd>
+                                    <button
+                                        type="button"
+                                        className="mj_TrackerFields_link"
+                                        aria-label={`Open mission ${missionText}`}
+                                        onClick={openMission}
+                                    >
+                                        <span className="mj_TrackerContext_glyph" aria-hidden="true">
+                                            <MissionGlyph state={mission?.state ?? "open"} />
+                                        </span>
+                                        {missionText}
+                                    </button>
+                                </dd>
+                            </div>
+                        ) : null}
+                        {showOrigin ? (
+                            <div className="mj_TrackerFields_row">
+                                <dt>Origin</dt>
+                                <dd>
+                                    <button
+                                        type="button"
+                                        className="mj_TrackerFields_link"
+                                        aria-label={`Opened from ${originLabel}, open the conversation`}
+                                        onClick={openToConvo}
+                                    >
+                                        {originParts.box ? (
+                                            <span className="mj_TrackerFields_box">
+                                                <span className="mj_TrackerFields_dot" aria-hidden="true" />
+                                                {originParts.box}
+                                            </span>
+                                        ) : null}
+                                        {originParts.title ?? (originParts.box ? null : originLabel)}
+                                    </button>
+                                </dd>
+                            </div>
+                        ) : null}
+                        {filedBy ? (
+                            <div className="mj_TrackerFields_row">
+                                <dt>Filed by</dt>
+                                <dd>{filedBy}</dd>
+                            </div>
+                        ) : null}
+                    </dl>
+                ) : null}
+                {variant === "new" && handoverCaption ? (
+                    <div className="mj_TrackerHandover">{handoverCaption}</div>
+                ) : null}
+                {variant === "current" && (missionNum || showOrigin || filedBy || handoverCaption) ? (
                     <div className="mj_TrackerContext">
                         {missionNum ? (
                             <button
@@ -1436,6 +1516,19 @@ export function ItemDetail({
                     them, the rest after it. A consent item's body is the journal's plain-text copy of
                     the request, for places that cannot draw the card; once the card itself is drawn
                     the body would show the same request twice, so it is left out. */}
+                {variant === "new" && !spawnCardDrawn ? (
+                    <div className="mj_TrackerComment_head mj_TrackerBodyHead">
+                        {item.created_by === "agent" ? (
+                            <span className="mj_TrackerAvatar" aria-hidden="true">
+                                {avatarInitial(originParts.box ?? "Agent")}
+                            </span>
+                        ) : null}
+                        <span className="mj_TrackerComment_author">
+                            {item.created_by === "user" ? "You" : (originParts.box ?? "Agent")}
+                        </span>
+                        <span className="mj_TrackerComment_time">{formatRelativeTime(item.created_at)}</span>
+                    </div>
+                ) : null}
                 {spawnCardDrawn ? null : (
                     <InlineBody
                         client={client}
@@ -1580,7 +1673,7 @@ export function ItemDetail({
                             ref={replyBoxRef}
                             className="mj_TrackerComposer_input"
                             rows={1}
-                            placeholder="Reply…"
+                            placeholder={variant === "new" ? `Reply to ${replyTarget}…` : "Reply…"}
                             value={reply}
                             disabled={busy}
                             onChange={(event) => editReply(event.target.value)}

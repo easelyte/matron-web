@@ -16,6 +16,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bubble-pad-x: 10px;
     --mn-pending-bubble-radius: 14px;
     --mn-pending-composer-width: 760px;
+    --mn-pending-field-label: 68px;
+    --mn-pending-avatar: 22px;
+    --mn-pending-file-card: 172px;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail {
@@ -113,6 +116,66 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
 }
 
+/* The field table under the title: small capital labels, values beside them. */
+[data-look="new"] .mn_FyDetail .mj_TrackerFields {
+    display: grid;
+    order: 2;
+    gap: var(--matron-space-2);
+    margin: 0;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerFields_row {
+    display: grid;
+    grid-template-columns: var(--mn-pending-field-label) minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerFields dt {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-medium);
+    letter-spacing: var(--matron-border-hair);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerFields dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerFields_link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerFields_box {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    text-decoration: underline;
+    text-decoration-color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerFields_dot {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    border-radius: 50%;
+    background: var(--matron-status-needs-you);
+}
+
 [data-look="new"] .mn_FyDetail .mj_TrackerLabels,
 [data-look="new"] .mn_FyDetail .mj_TrackerLinks {
     order: 3;
@@ -130,9 +193,35 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* The opening message and its files read as the first message of the thread. */
+[data-look="new"] .mn_FyDetail .mj_TrackerBodyHead,
 [data-look="new"] .mn_FyDetail .mj_TrackerItemBody,
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail_scroll > .mj_TrackerAttachments {
     order: 5;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerBodyHead {
+    display: flex;
+    align-items: center;
+    margin-top: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody {
+    margin-top: 0;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerAvatar {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--mn-pending-avatar);
+    height: var(--mn-pending-avatar);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerThread {
@@ -196,7 +285,21 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_head {
-    gap: var(--matron-space-2);
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_user .mj_TrackerComment_head {
+    justify-content: flex-end;
+}
+
+/* Bubbles under an avatar line up with the name, not the avatar. */
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse,
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerAttachments,
+[data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody,
+[data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerAttachments,
+[data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerItemActions {
+    margin-left: calc(var(--mn-pending-avatar) + var(--matron-space-3));
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_author,
@@ -222,6 +325,16 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* A file reads as a small card: the name on its own line, the size under it. */
+[data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_download {
+    flex-direction: column;
+    align-items: flex-start;
+    box-sizing: border-box;
+    width: var(--mn-pending-file-card);
+    padding: var(--matron-space-5) var(--matron-space-6);
+    box-shadow: var(--matron-shadow-glass);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_size {

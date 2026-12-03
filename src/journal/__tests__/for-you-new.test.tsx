@@ -237,5 +237,28 @@ describe("For you look switch in the tracker pane", () => {
         expect(detail.querySelectorAll(".mj_TrackerComment")).toHaveLength(2);
         expect(container.querySelector(".mn_ForYou")!.getAttribute("data-has-detail")).toBe("true");
         expect(container.querySelector(".mn_FyRow_selected")!.getAttribute("data-num")).toBe("106");
+        // The new look's detail markup: the field table, an avatar per agent message, the reply
+        // placeholder naming who it goes to.
+        expect([...detail.querySelectorAll(".mj_TrackerFields dt")].map((dt) => dt.textContent)).toEqual([
+            "Mission",
+            "Origin",
+        ]);
+        expect(detail.querySelector(".mj_TrackerContext")).toBeNull();
+        expect(detail.querySelectorAll(".mj_TrackerAvatar").length).toBeGreaterThanOrEqual(2);
+        expect(detail.querySelector("textarea")!.getAttribute("placeholder")).toBe("Reply to build-1…");
+    });
+
+    it("keeps today's detail markup in the current look", () => {
+        const opened = fixtureTrackerItem(ITEMS, 106)!;
+        render({
+            inboxItems: [opened.item],
+            trackerView: { view: "inbox", selectedItemId: 106 },
+            trackerItem: { item: opened.item, comments: opened.comments },
+        } as Partial<ClientState>);
+        expect(container.querySelector(".mn_ForYou")).toBeNull();
+        expect(container.querySelector(".mj_TrackerContext")).not.toBeNull();
+        expect(container.querySelector(".mj_TrackerFields")).toBeNull();
+        expect(container.querySelector(".mj_TrackerAvatar")).toBeNull();
+        expect(container.querySelector("textarea")!.getAttribute("placeholder")).toBe("Reply…");
     });
 });
