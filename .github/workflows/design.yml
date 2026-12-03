@@ -1,0 +1,46 @@
+name: Design
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only, like CI: the job builds the design harness, runs its checks and uploads the shots.
+permissions:
+  contents: read
+
+jobs:
+  design:
+    name: Design harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build:design
+      # Screenshots of each design state at the frame sizes, light and dark, named like the
+      # frames of the design commit pinned in design.lock.
+      - run: pnpm design:shoot
+      # The same shots again into a second folder: the pixels must match (up to corner
+      # anti-aliasing), or the harness is not deterministic (fonts, clock or animation leaking in).
+      - name: Shots are deterministic
+        run: |
+          MATRON_DESIGN_OUT=.design-out-again pnpm design:shoot > /dev/null
+          node scripts/design/same-pixels.mjs .design-out/current/for-you .design-out-again/current/for-you
+      - run: pnpm design:sheet
+      - run: pnpm design:fingerprint
+      - run: pnpm design:fingerprint --look new
+      - run: pnpm design:self-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-harness
+          path: .design-out/
+          if-no-files-found: warn
+          retention-days: 14
