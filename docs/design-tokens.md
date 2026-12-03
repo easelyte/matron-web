@@ -8,8 +8,16 @@ this:
 - `src/design/matron-tokens.css` is the web token file generated at that commit, committed as
   is. The build reads it from here and fetches nothing. It only declares `--matron-*` custom
   properties, so loading it changes nothing until a style uses them.
-- CI (`pnpm design:check`) checks the committed file is byte-for-byte the one at the pinned
-  commit. To move to a newer design: change `design.lock`, run `pnpm design:sync`, commit both.
+- The design's For you fixtures are copied under `test/fixtures/design/for-you/`; tests render
+  every state from them.
+- CI (`pnpm design:check`) checks the committed copies are byte-for-byte those at the pinned
+  commit. To move to a newer design: change `design.lock`, run `pnpm design:sync`, commit all.
+
+## New-look code
+
+- `src/journal/new/primitives/`: the shared primitives and their gallery entries.
+- `src/journal/new/<screen>/`: one folder per screen in the new look, mounted where the current
+  screen is when its look is `new`. For you: `src/journal/new/for-you/`.
 
 ## Looks
 

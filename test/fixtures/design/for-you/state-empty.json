@@ -1,0 +1,27 @@
+{
+ "kind": "for-you-state",
+ "spec_rev": 1,
+ "state": "empty",
+ "clock": {
+  "now": "2026-12-03T09:41:00Z",
+  "locale": "en-US",
+  "time_zone": "UTC"
+ },
+ "tab": "needs-you",
+ "query": "",
+ "selected_id": null,
+ "item_ids": [],
+ "tab_counts": {
+  "needs-you": 0,
+  "done": 0,
+  "spare": 0,
+  "all-open": 0
+ },
+ "expect": {
+  "rows": []
+ },
+ "empty": {
+  "title": "Nothing needs you",
+  "body": "You are caught up."
+ }
+}

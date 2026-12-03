@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # The committed token file must be the one generated at the design commit in design.lock.
-      - run: node scripts/design/check-tokens.mjs
+      # The committed token file and fixtures must be those of the design commit in design.lock.
+      - run: node scripts/design/sync.mjs
       # No new hard-coded colour or spacing values; the counts may only go down.
       - run: node scripts/design/ratchet.mjs

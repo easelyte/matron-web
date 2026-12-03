@@ -4,3 +4,4 @@
 /webapp/
 /pnpm-lock.yaml
 /src/design/matron-tokens.css
+/test/fixtures/design/

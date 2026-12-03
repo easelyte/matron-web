@@ -1,0 +1,375 @@
+{
+ "kind": "for-you-state",
+ "spec_rev": 1,
+ "state": "list-done",
+ "clock": {
+  "now": "2026-12-03T09:41:00Z",
+  "locale": "en-US",
+  "time_zone": "UTC"
+ },
+ "tab": "done",
+ "query": "",
+ "selected_id": 114,
+ "item_ids": [
+  114,
+  115,
+  116,
+  117,
+  118,
+  119,
+  120,
+  121,
+  122,
+  123,
+  124,
+  125,
+  126,
+  127,
+  128,
+  129,
+  130,
+  131,
+  132,
+  133,
+  134,
+  135,
+  136,
+  137
+ ],
+ "tab_counts": {
+  "needs-you": 13,
+  "done": 24,
+  "spare": 4,
+  "all-open": 13
+ },
+ "expect": {
+  "rows": [
+   {
+    "id": 114,
+    "title": "Load test is 31 of 50 runs in, no failures",
+    "latest_message": "Heap size is flat across runs. The next report is at 50.",
+    "time": "1 h",
+    "meta": [
+     "114",
+     "Closed · Seen",
+     "dev1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 115,
+    "title": "The load trace report is ready to read",
+    "latest_message": "Four timers and one animation still run while the tab is in the background.",
+    "time": "3 h",
+    "meta": [
+     "115",
+     "Closed · Seen",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 116,
+    "title": "Runner A finishes the suite in 3m10s, runner B in 5m42s",
+    "latest_message": "Both ran 1,240 tests. Two runner B tests are flaky under load; runner A had none.",
+    "time": "40 min",
+    "meta": [
+     "116",
+     "Closed · Seen",
+     "dev1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 117,
+    "title": "Start a session on box dev1",
+    "latest_message": "Load runs go to dev1.",
+    "time": "2 h",
+    "meta": [
+     "117",
+     "Closed · Done",
+     "dev1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 118,
+    "title": "Start a session on box desktop",
+    "latest_message": "Check the dark tokens.",
+    "time": "2 d",
+    "meta": [
+     "118",
+     "Closed · Done",
+     "desktop"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 119,
+    "title": "Persist the job queue",
+    "latest_message": "Started. I will post here when it is ready.",
+    "time": "1 d",
+    "meta": [
+     "119",
+     "Closed · Done",
+     "build-1",
+     "8"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 120,
+    "title": "Pin the help desk to the top of Chats",
+    "latest_message": "Started. I will post here when it is ready.",
+    "time": "2 d",
+    "meta": [
+     "120",
+     "Closed · Done",
+     "desktop",
+     "2"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 121,
+    "title": "The CSV export is merged and switched off",
+    "latest_message": "Seen.",
+    "time": "2 d",
+    "meta": [
+     "121",
+     "Closed · Done",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 122,
+    "title": "Keep the queue on disk?",
+    "latest_message": "Done.",
+    "time": "1 d",
+    "meta": [
+     "122",
+     "Closed · Answered",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 123,
+    "title": "Rename the Help tab",
+    "latest_message": "Done.",
+    "time": "2 d",
+    "meta": [
+     "123",
+     "Closed · Done",
+     "build-1",
+     "1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 124,
+    "title": "Audit the settings page",
+    "latest_message": "Started. I will post here when it is ready.",
+    "time": "3 d",
+    "meta": [
+     "124",
+     "Closed · Done",
+     "build-1",
+     "2"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 125,
+    "title": "Ship the export behind a flag?",
+    "latest_message": "Go with the smaller change if it is safe.",
+    "time": "4 d",
+    "meta": [
+     "125",
+     "Closed · Answered",
+     "build-1",
+     "3"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 126,
+    "title": "Retry failed uploads",
+    "latest_message": "Started. I will post here when it is ready.",
+    "time": "5 d",
+    "meta": [
+     "126",
+     "Closed · Done",
+     "build-1",
+     "4"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 127,
+    "title": "Earlier mock-ups",
+    "latest_message": "Done.",
+    "time": "6 d",
+    "meta": [
+     "127",
+     "Closed · Done",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 128,
+    "title": "Tidy the notes index",
+    "latest_message": "Done.",
+    "time": "7 d",
+    "meta": [
+     "128",
+     "Closed · Answered",
+     "build-1",
+     "1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 129,
+    "title": "Branch cleanup",
+    "latest_message": "Started. I will post here when it is ready.",
+    "time": "8 d",
+    "meta": [
+     "129",
+     "Closed · Done",
+     "build-1",
+     "2"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 130,
+    "title": "Fix the poll backoff",
+    "latest_message": "Started. I will post here when it is ready.",
+    "time": "9 d",
+    "meta": [
+     "130",
+     "Closed · Done",
+     "build-1",
+     "3"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 131,
+    "title": "Move the dark greys to the new palette",
+    "latest_message": "Go with the smaller change if it is safe.",
+    "time": "10 d",
+    "meta": [
+     "131",
+     "Closed · Answered",
+     "build-1",
+     "4"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 132,
+    "title": "Sync the docs copy",
+    "latest_message": "Done.",
+    "time": "11 d",
+    "meta": [
+     "132",
+     "Closed · Done",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 133,
+    "title": "Restart the staging box",
+    "latest_message": "Done.",
+    "time": "12 d",
+    "meta": [
+     "133",
+     "Closed · Done",
+     "build-1",
+     "1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 134,
+    "title": "Save a note about cache sizes?",
+    "latest_message": "A note proposal from the Coordinator.",
+    "time": "6 h",
+    "meta": [
+     "134",
+     "Closed · Approved",
+     "build-1",
+     "1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 135,
+    "title": "A contact's agent wants to send you a file",
+    "latest_message": "File-send approval.",
+    "time": "5 h",
+    "meta": [
+     "135",
+     "Closed · Approved",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 136,
+    "title": "Review comments on api PR 7",
+    "latest_message": "Started. I will post here when it is ready.",
+    "time": "1 d",
+    "meta": [
+     "136",
+     "Closed · Done",
+     "dev1",
+     "2"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 137,
+    "title": "The API is not responding",
+    "latest_message": "Raised by the alerts channel.",
+    "time": "1 h",
+    "meta": [
+     "137",
+     "Closed · Resolved",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   }
+  ]
+ },
+ "header_count": 13
+}

@@ -1,0 +1,332 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* For you in the new look (ForYouScreen.tsx). Rule ids are from the design repository's
+   screens/for-you/spec.md. Every rule is scoped under [data-look="new"]; values are design tokens,
+   and the few the design has no token for yet are in the next block. */
+
+[data-look="new"].mn_ForYouHost {
+    --mn-pending-row-title-line: 19.5px;
+    --mn-pending-tab-height: 37.2px;
+    --mn-pending-mission-max: 12em;
+    --mn-pending-tab-underline: 2px;
+}
+
+/* ---------- Layout (FY-16) ---------- */
+
+/* The tracker pane's body hosts the screen; the list and the detail scroll on their own. */
+[data-look="new"].mj_TrackerPane_body {
+    overflow: hidden;
+}
+
+/* The host is the size container; the screen inside it switches layout by its width. */
+[data-look="new"].mn_ForYouHost {
+    container: fy / inline-size;
+    height: 100%;
+    min-height: 0;
+}
+
+[data-look="new"] .mn_ForYou {
+    display: grid;
+    grid-template-columns: var(--mn-fy-list-width, var(--matron-width-list)) auto minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_FyList {
+    container: fylist / inline-size;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+[data-look="new"] .mn_FyDivider {
+    width: var(--matron-border-hair);
+    padding: 0 var(--matron-space-1);
+    background: var(--matron-line-default);
+    background-clip: content-box;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+[data-look="new"] .mn_FyDetail {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    background: var(--matron-surface-card);
+}
+
+/* ---------- Header (FY-1) and search (FY-3) ---------- */
+
+[data-look="new"] .mn_FyHeader,
+[data-look="new"] .mn_FySearch,
+[data-look="new"] .mn_FyTabs {
+    flex: none;
+}
+
+[data-look="new"] .mn_FyHeader {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-7) var(--matron-space-7) var(--matron-space-4);
+}
+
+[data-look="new"] .mn_FyHeader_title {
+    margin: 0;
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_FySearch {
+    padding: 0 var(--matron-space-7) var(--matron-space-4);
+}
+
+/* ---------- Tabs (FY-2) ---------- */
+
+[data-look="new"] .mn_FyTabs {
+    display: flex;
+    gap: var(--matron-space-1);
+    padding: 0 var(--matron-space-4);
+    overflow-x: auto;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    scrollbar-width: none;
+}
+
+[data-look="new"] .mn_FyTab {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-2);
+    height: var(--mn-pending-tab-height);
+    margin: 0;
+    padding: 0 var(--matron-space-4);
+    border: 0;
+    border-bottom: var(--mn-pending-tab-underline) solid transparent;
+    background: transparent;
+    color: var(--matron-text-tertiary);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FyTab_selected {
+    border-bottom-color: var(--matron-accent-fill);
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_FyTab_count {
+    color: var(--matron-accent-fill);
+    font-size: var(--matron-type-meta);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Rows (FY-4 to FY-13) ---------- */
+
+[data-look="new"] .mn_FyRows {
+    margin: 0;
+    padding: var(--matron-space-2) var(--matron-space-1);
+    list-style: none;
+}
+
+[data-look="new"] .mn_FyRow {
+    position: relative;
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"] .mn_FyRow_selected {
+    border-radius: 0;
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_FyRow_open {
+    display: grid;
+    grid-template-areas:
+        "glyph head head"
+        "glyph summary button"
+        "glyph meta button";
+    grid-template-columns: var(--mn-pending-glyph) minmax(0, 1fr) auto;
+    column-gap: var(--matron-space-5);
+    row-gap: var(--matron-space-1);
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: var(--matron-space-3) var(--matron-space-6);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FyRow_open .mn_KindGlyph {
+    grid-area: glyph;
+    align-self: start;
+}
+
+[data-look="new"] .mn_FyRow_head {
+    display: flex;
+    grid-area: head;
+    align-items: center;
+    gap: var(--matron-space-4);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_FyRow_title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--mn-pending-weight-bold);
+    line-height: var(--mn-pending-row-title-line);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_FyRow_time {
+    flex: none;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FyRow_summary {
+    overflow: hidden;
+    grid-area: summary;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_FyRow_meta {
+    display: flex;
+    grid-area: meta;
+    align-items: center;
+    gap: var(--matron-space-4);
+    min-width: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FyRow_num {
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_FyRow_box,
+[data-look="new"] .mn_FyRow_comments {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_FyRow_dot {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    border-radius: 50%;
+    background: var(--matron-status-needs-you);
+}
+
+/* FY-9: the mission shows, right-aligned, on lists 560 wide or wider. */
+[data-look="new"] .mn_FyRow_mission {
+    display: none;
+    overflow: hidden;
+    max-width: var(--mn-pending-mission-max);
+    margin-left: auto;
+    text-overflow: ellipsis;
+}
+
+@container fylist (min-width: 560px) {
+    [data-look="new"] .mn_FyRow_mission {
+        display: block;
+    }
+}
+
+/* FY-10: one button, in the right column across lines 2 and 3, clear of the summary. */
+[data-look="new"] .mn_FyRow_button {
+    position: absolute;
+    right: var(--matron-space-6);
+    bottom: var(--matron-space-3);
+}
+
+/* An invisible copy of the button's label holds its column open inside the row, so the latest
+   message and the meta line end a gap before the button (FY-8) without measuring anything. */
+[data-look="new"] .mn_FyRow_buttonRoom {
+    grid-area: button;
+    align-self: end;
+    box-sizing: border-box;
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-5);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+    visibility: hidden;
+}
+
+/* FY-13: closed and spare rows. */
+[data-look="new"] .mn_FyRow_muted .mn_FyRow_title {
+    color: var(--matron-text-secondary);
+}
+
+/* ---------- Empty (FY-14) ---------- */
+
+[data-look="new"] .mn_FyEmpty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--matron-space-2);
+    padding: var(--matron-space-7);
+    font-size: var(--matron-type-body);
+    text-align: center;
+}
+
+[data-look="new"] .mn_FyEmpty_title {
+    margin: 0;
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_FyEmpty_body {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+}
+
+/* ---------- Narrow ---------- */
+
+/* Narrow: the list alone, or the opened item in its place. (Container conditions cannot read
+   custom properties, so the width is written here.) */
+@container fy (max-width: 700px) {
+    [data-look="new"] .mn_ForYou {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    [data-look="new"] .mn_FyDivider {
+        display: none;
+    }
+
+    [data-look="new"] .mn_ForYou:not([data-has-detail]) .mn_FyDetail,
+    [data-look="new"] .mn_ForYou[data-has-detail] .mn_FyList {
+        display: none;
+    }
+
+    [data-look="new"] .mn_FyHeader_title {
+        font-size: var(--matron-type-root-title);
+        font-weight: var(--mn-pending-weight-bold);
+    }
+}

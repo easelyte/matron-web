@@ -201,11 +201,20 @@ describe("gallery", () => {
     });
 });
 
-describe("primitive styles", () => {
-    const css = (path: string): string => readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+describe("new-look styles", () => {
+    const SHEETS = [
+        "src/journal/new/primitives/primitives.pcss",
+        "src/journal/new/primitives/gallery.pcss",
+        "src/journal/new/for-you/for-you.pcss",
+    ];
+    // Comments and @container conditions out (a container condition cannot read a custom property).
+    const css = (path: string): string =>
+        readFileSync(path, "utf8")
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .replace(/@container[^{]*\{/g, "@container {");
 
     it("scope every rule under the new look", () => {
-        for (const path of ["src/journal/new/primitives/primitives.pcss", "src/journal/new/primitives/gallery.pcss"]) {
+        for (const path of SHEETS) {
             for (const rule of css(path).matchAll(/([^{}@]+)\{[^{}]*\}/g)) {
                 for (const selector of rule[1].split(","))
                     expect(`${path}: ${selector.trim()}`).toContain('[data-look="new"]');
@@ -214,8 +223,8 @@ describe("primitive styles", () => {
     });
 
     it("use tokens only: no literal lengths or colours outside the pending-token block", () => {
-        for (const path of ["src/journal/new/primitives/primitives.pcss", "src/journal/new/primitives/gallery.pcss"]) {
-            const body = css(path).replace(/^\[data-look="new"\]\s*\{[^}]*--mn-pending-[^}]*\}/m, "");
+        for (const path of SHEETS) {
+            const body = css(path).replace(/^\[data-look="new"\][^{]*\{[^}]*--mn-pending-[^}]*\}/m, "");
             expect(body).not.toMatch(/(?<![\w-])\d*\.?\d+(?:px|rem|em|ms|s)\b/);
             expect(body).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/);
         }

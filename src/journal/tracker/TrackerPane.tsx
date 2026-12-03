@@ -18,6 +18,8 @@ import React, { useEffect, useRef } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { CloseIcon } from "../icons";
+import { useLook } from "../look";
+import { ForYouMount } from "../new/for-you/ForYouMount";
 import type { ClientState } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
@@ -43,6 +45,8 @@ export function TrackerPane({
     const selectedMemoryName = state.trackerView?.selectedMemoryName;
     const selectedProjectId = state.trackerView?.selectedProjectId;
     const briefingOpen = state.trackerView?.briefingOpen === true;
+    // For you in the new look replaces the inbox list (and shows the opened item beside it).
+    const forYouLook = useLook("for-you");
 
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
@@ -530,7 +534,22 @@ export function TrackerPane({
                 </div>
             ) : null}
 
-            <div className="mj_TrackerPane_body">{body}</div>
+            {forYouLook === "new" && view === "inbox" && selectedProjectId == null ? (
+                <div className="mj_TrackerPane_body" data-look="new">
+                    <ForYouMount
+                        client={client}
+                        state={state}
+                        detail={
+                            selectedItemId != null &&
+                            (state.trackerItem?.item.num === selectedItemId || selectedItemLoadFailed)
+                                ? body
+                                : null
+                        }
+                    />
+                </div>
+            ) : (
+                <div className="mj_TrackerPane_body">{body}</div>
+            )}
         </div>
     );
 }

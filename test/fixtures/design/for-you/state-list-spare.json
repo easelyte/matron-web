@@ -1,0 +1,82 @@
+{
+ "kind": "for-you-state",
+ "spec_rev": 1,
+ "state": "list-spare",
+ "clock": {
+  "now": "2026-12-03T09:41:00Z",
+  "locale": "en-US",
+  "time_zone": "UTC"
+ },
+ "tab": "spare",
+ "query": "",
+ "selected_id": 138,
+ "item_ids": [
+  138,
+  139,
+  140,
+  141
+ ],
+ "tab_counts": {
+  "needs-you": 13,
+  "done": 24,
+  "spare": 4,
+  "all-open": 13
+ },
+ "expect": {
+  "rows": [
+   {
+    "id": 138,
+    "title": "Re-run the flaky tests overnight",
+    "latest_message": "Runs when a box has room.",
+    "time": "queued",
+    "meta": [
+     "138",
+     "Open",
+     "dev1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 139,
+    "title": "Index the docs for search",
+    "latest_message": "Runs when a box has room.",
+    "time": "queued",
+    "meta": [
+     "139",
+     "Open",
+     "desktop"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 140,
+    "title": "Draft release notes for 0.15",
+    "latest_message": "Runs when a box has room.",
+    "time": "queued",
+    "meta": [
+     "140",
+     "Open",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 141,
+    "title": "Check the dark tokens against the new palette",
+    "latest_message": "Runs when a box has room.",
+    "time": "queued",
+    "meta": [
+     "141",
+     "Open",
+     "desktop"
+    ],
+    "button": null,
+    "button_filled": null
+   }
+  ]
+ },
+ "header_count": 13
+}
