@@ -159,8 +159,11 @@ describe("new For you screen", () => {
         renderState("list");
         const search = container.querySelector<HTMLElement>(".mn_FySearch")!;
         expect(search.dataset.open).toBeUndefined();
+        expect(container.querySelector('input[type="search"]')!.getAttribute("placeholder")).toBe("Search For you");
         act(() => container.querySelector<HTMLButtonElement>(".mn_FySearchToggle")!.click());
         expect(search.dataset.open).toBe("true");
+        // Opened from the phone's search button, the field reads "Search" (FY-3).
+        expect(container.querySelector('input[type="search"]')!.getAttribute("placeholder")).toBe("Search");
         const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
         act(() => {
             const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;

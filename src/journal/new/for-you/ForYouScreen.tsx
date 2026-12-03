@@ -200,6 +200,9 @@ export function ForYouScreen({
     // Narrow layout: the field opens from the header's search button and closes with Cancel. On a
     // wide layout the field is always shown and this is ignored (see for-you.pcss).
     const [searchOpen, setSearchOpen] = useState(initialQuery !== "");
+    // FY-3: the field opened from the phone's search button reads "Search"; the always-shown wide
+    // field reads "Search For you". Only the phone layout shows the button, so its tap says which.
+    const [openedFromButton, setOpenedFromButton] = useState(false);
     const deferredQuery = useDeferredValue(query);
     const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
     const [listWidth, setListWidth] = useState(LIST_DEFAULT);
@@ -247,7 +250,10 @@ export function ForYouScreen({
                             className="mn_FySearchToggle mn_Glass mn_Glass_capsule"
                             aria-label="Search For you"
                             aria-expanded={searchOpen}
-                            onClick={() => setSearchOpen(true)}
+                            onClick={() => {
+                                setSearchOpen(true);
+                                setOpenedFromButton(true);
+                            }}
                         >
                             <SearchIcon />
                         </button>
@@ -256,11 +262,12 @@ export function ForYouScreen({
                         <SearchCapsule
                             value={query}
                             onChange={setQuery}
-                            placeholder="Search For you"
+                            placeholder={openedFromButton ? "Search" : "Search For you"}
                             autoFocus={searchOpen && initialQuery === "" ? true : undefined}
                             onCancel={() => {
                                 setQuery("");
                                 setSearchOpen(false);
+                                setOpenedFromButton(false);
                             }}
                         />
                     </div>

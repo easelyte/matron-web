@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-tab-underline: 2px;
     --mn-pending-tab-height-narrow: 40px;
     --mn-pending-empty-top: 48px;
+    --mn-pending-meta-height: 18px;
 }
 
 /* ---------- Layout (FY-16) ---------- */
@@ -99,7 +100,8 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-1);
     padding: 0 var(--matron-space-4);
     overflow-x: auto;
-    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    /* The hairline under the strip is drawn inside it, so the strip is exactly a tab high (FY-2). */
+    box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
     scrollbar-width: none;
 }
 
@@ -216,6 +218,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyRow_meta {
     display: flex;
+    min-height: var(--mn-pending-meta-height);
     grid-area: meta;
     align-items: center;
     gap: var(--matron-space-4);
@@ -260,20 +263,30 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* FY-10: one button, in the right column across lines 2 and 3, clear of the summary. */
+/* Centred on lines 2 and 3 (FY-10): half the difference between those lines and the button,
+   above the row's bottom padding. */
 [data-look="new"] .mn_FyRow_button {
     position: absolute;
     right: var(--matron-space-6);
-    bottom: var(--matron-space-3);
+    bottom: calc(
+        var(--matron-space-3) +
+            (
+                var(--matron-line-meta) + var(--matron-space-1) + var(--mn-pending-meta-height) -
+                    var(--matron-height-pill)
+            ) /
+            2
+    );
 }
 
 /* An invisible copy of the button's label holds its column open inside the row, so the latest
    message and the meta line end a gap before the button (FY-8) without measuring anything. */
 [data-look="new"] .mn_FyRow_buttonRoom {
     grid-area: button;
-    align-self: end;
+    align-self: center;
     box-sizing: border-box;
     height: var(--matron-height-pill);
     padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid transparent;
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-pending-weight-medium);
     white-space: nowrap;
