@@ -22,6 +22,7 @@
         "design:shoot": "node scripts/design/shoot.mjs",
         "design:fingerprint": "node scripts/design/fingerprint.mjs",
         "design:sheet": "node scripts/design/sheet.mjs",
+        "design:gallery": "node scripts/design/gallery.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
         "conformance": "node scripts/conformance/replay.mjs",

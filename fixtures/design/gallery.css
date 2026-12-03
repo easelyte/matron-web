@@ -47,3 +47,9 @@ html[data-gallery] body {
     height: auto;
     overflow: visible;
 }
+/* The For you screen in the gallery: a fixed frame, list column only. */
+.mdg_State_screen {
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+}
