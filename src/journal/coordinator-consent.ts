@@ -163,6 +163,13 @@ export function resetSessionStops(): void {
 
 // ── The switch (Settings → Coordinator) ───────────────────────────────────────────────────────
 
+/** `transfer_consent` from a GET or PUT /coordinator body; undefined from a journal without the switch. */
+export function parseCoordinatorTransferConsent(raw: unknown): boolean | undefined {
+    if (!raw || typeof raw !== "object") return undefined;
+    const consent = (raw as { transfer_consent?: unknown }).transfer_consent;
+    return typeof consent === "boolean" ? consent : undefined;
+}
+
 /** `consent` from a GET or PUT /coordinator body; undefined from a journal without the switch. */
 export function parseCoordinatorConsent(raw: unknown): boolean | undefined {
     if (!raw || typeof raw !== "object") return undefined;

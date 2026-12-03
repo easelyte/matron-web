@@ -892,6 +892,9 @@ export interface ClientState {
     /** Settings → Coordinator: whether the Coordinator may answer chat and spawn asks (`consent`
      *  on GET /coordinator). `enabled` undefined = not known yet, or a journal without the switch. */
     coordinatorConsent?: { enabled?: boolean; error?: string };
+    /** Settings → Coordinator: whether the Coordinator may also approve file transfers it had another
+     *  session send (`transfer_consent` on GET /coordinator). Same shape and rules as `coordinatorConsent`. */
+    coordinatorTransferConsent?: { enabled?: boolean; error?: string };
     /** The user's Coordinator conversation (GET/PUT /coordinator `convo_id`, `hello_ok`
      *  `coordinator_convo_id`). Undefined = not known yet; null = none set. */
     coordinatorConvoId?: string | null;
