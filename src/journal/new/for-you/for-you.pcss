@@ -14,6 +14,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-tab-height: 37.2px;
     --mn-pending-mission-max: 12em;
     --mn-pending-tab-underline: 2px;
+    --mn-pending-tab-height-narrow: 40px;
+    --mn-pending-empty-top: 48px;
 }
 
 /* ---------- Layout (FY-16) ---------- */
@@ -287,12 +289,10 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyEmpty {
     display: flex;
-    flex: 1;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
     gap: var(--matron-space-2);
-    padding: var(--matron-space-7);
+    padding: var(--mn-pending-empty-top) var(--matron-space-7) var(--matron-space-7);
     font-size: var(--matron-type-body);
     text-align: center;
 }
@@ -300,6 +300,42 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyEmpty_title {
     margin: 0;
     color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* Wide layout with nothing opened. */
+[data-look="new"] .mn_FyDetail_none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_FyRow_status {
+    color: var(--matron-text-secondary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* The header's search button is the narrow layout's way into search. */
+[data-look="new"] .mn_FySearchToggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    margin: 0 0 0 auto;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-bar);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FySearch .mn_SearchCapsule_cancel {
+    display: none;
 }
 
 [data-look="new"] .mn_FyEmpty_body {
@@ -328,5 +364,59 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_FyHeader_title {
         font-size: var(--matron-type-root-title);
         font-weight: var(--mn-pending-weight-bold);
+    }
+
+    /* FY-3 on a phone: a glass search button; the field opens as a glass capsule with Cancel. */
+    [data-look="new"] .mn_FySearchToggle {
+        display: inline-flex;
+    }
+
+    [data-look="new"] .mn_FySearch:not([data-open]) {
+        display: none;
+    }
+
+    [data-look="new"] .mn_FySearch .mn_SearchCapsule_box {
+        height: var(--matron-height-glass);
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: var(--matron-radius-glass);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            var(--matron-shadow-glass);
+    }
+
+    [data-look="new"] .mn_FySearch .mn_SearchCapsule_input {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_FySearch .mn_SearchCapsule_cancel {
+        display: inline-flex;
+        font-size: var(--matron-type-body);
+        font-weight: var(--mn-pending-weight-semibold);
+    }
+
+    /* FY-2 on a phone: three tabs (All open stays on wide screens unless it is the one open),
+       15 type, 40 high. */
+    [data-look="new"] .mn_FyTab[data-tab="all-open"]:not(.mn_FyTab_selected) {
+        display: none;
+    }
+
+    /* FY-12: a phone has no selected row. */
+    [data-look="new"] .mn_FyRow_selected {
+        background: transparent;
+    }
+
+    [data-look="new"] .mn_FyTab {
+        height: var(--mn-pending-tab-height-narrow);
+        font-size: var(--matron-type-row-title);
+    }
+
+    /* FY-6 and OP-3 on a phone: a 600 title and the secondary colour for the latest message. */
+    [data-look="new"] .mn_FyRow_title {
+        font-weight: var(--mn-pending-weight-semibold);
+    }
+
+    [data-look="new"] .mn_FyRow_summary {
+        color: var(--matron-text-secondary);
     }
 }
