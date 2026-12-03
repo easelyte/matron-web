@@ -37,24 +37,42 @@ const platforms = (args.platforms ?? "iphone,web").split(",");
 
 const TAB_LABEL = { "needs-you": "Needs you", "all-open": "All open", done: "Done", spare: "Spare allowance" };
 
+/** Where each look draws the parts the driver touches. */
+const SEL = {
+    current: {
+        search: '[data-testid="for-you-search"]',
+        row: ".mj_TrackerList .mj_TrackerItemRow",
+        title: ".mj_TrackerList .mj_TrackerItemRow_title",
+        titleNoise: ".mj_TrackerItemRow_num",
+    },
+    new: {
+        search: ".mn_FySearch input",
+        row: ".mn_FyRows .mn_FyRow",
+        title: ".mn_FyRows .mn_FyRow_title",
+        titleNoise: null,
+    },
+}[look];
+
 /** Puts the page into the fixture's state the way a user would: tab, search, row menu. */
 async function drive(page, st) {
-    if (st.tab && st.tab !== "needs-you")
-        await page.getByRole("tab", { name: TAB_LABEL[st.tab], exact: true }).first().click();
+    if (st.tab && st.tab !== "needs-you") {
+        // The new look's tabs carry their count after the label ("Done 24").
+        const name = new RegExp(`^${TAB_LABEL[st.tab]}\\b(?:\\s*\\d+)?$`);
+        await page.getByRole("tab", { name }).first().click();
+    }
     if (st.query) {
-        await page.locator('[data-testid="for-you-search"]').first().fill(st.query);
+        await page.locator(SEL.search).first().fill(st.query);
         // The list follows a deferred copy of the query: wait until it shows the fixture's rows.
         const want = st.expect?.rows?.length ?? 0;
-        await page.waitForFunction(
-            (n) => document.querySelectorAll(".mj_TrackerList .mj_TrackerItemRow").length === n,
-            want,
-        );
+        await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length === n, [SEL.row, want]);
         // Shown filled, not focused: the focus ring is not part of the frame, and it is the one
         // part of the field that rendered differently between runs.
-        await page.locator('[data-testid="for-you-search"]').first().blur();
+        await page.locator(SEL.search).first().blur();
     }
     if (st.state === "row-menu") {
-        await page.locator(".mj_TrackerItemRow").first().click({ button: "right" });
+        const rows = page.locator(SEL.row);
+        const index = look === "new" && st.menu ? Math.max(0, (st.item_ids ?? []).indexOf(st.menu.row_id)) : 0;
+        await rows.nth(index).click({ button: "right" });
     }
     await page.mouse.move(0, 0);
     // Settled: the DOM is unchanged across two frames.
@@ -69,12 +87,15 @@ async function drive(page, st) {
 
 /** The rendered row titles, in order. */
 async function rowTitles(page) {
-    return page.$$eval(".mj_TrackerList .mj_TrackerItemRow_title", (els) =>
-        els.map((el) => {
-            const clone = el.cloneNode(true);
-            clone.querySelectorAll(".mj_TrackerItemRow_num").forEach((n) => n.remove());
-            return clone.textContent.trim();
-        }),
+    return page.$$eval(
+        SEL.title,
+        (els, noise) =>
+            els.map((el) => {
+                const clone = el.cloneNode(true);
+                if (noise) clone.querySelectorAll(noise).forEach((n) => n.remove());
+                return clone.textContent.trim();
+            }),
+        SEL.titleNoise,
     );
 }
 
@@ -105,7 +126,7 @@ async function main() {
         for (const [key, f] of Object.entries(frames).sort()) {
             if (f.screen !== screen || !platforms.includes(f.platform)) continue;
             const st = readJson(path.join(DESIGN, "fixtures", screen, `state-${f.state}.json`));
-            const url = `${base}/?screen=${screen}&state=${f.state}&theme=${f.theme}&platform=${f.platform}&look=${look}`;
+            const url = `${base}/?screen=${screen}&state=${f.state}&theme=${f.theme}&platform=${f.platform}&look=${look}&look.for-you=${look}`;
             const { context, page, errors } = await openPage(browser, {
                 viewport: sizes[f.platform],
                 now: st.clock.now,

@@ -133,6 +133,26 @@ export const PROBES = [
     },
 ];
 
+/** The new look's selectors, in the gallery's new-look page (fixtures/design, NewGallery). */
+const NEW_SELECTORS = {
+    "type.row-title": '[data-component="item-row"] .mn_FyRow_title',
+    "type.meta": '[data-component="item-row"] .mn_FyRow_summary',
+    "type.label": '[data-component="item-row"] .mn_FyRow_meta',
+    "type.body": '[data-component="item-row"] .mn_FyTab',
+    "type.page": '[data-component="item-row"] .mn_FyHeader_title',
+    "text.primary": '[data-component="item-row"] .mn_FyRow_title',
+    "text.tertiary": '[data-component="item-row"] .mn_FyRow_meta',
+    "accent.fill": '[data-component="row-button"] [data-state="filled"] .mn_PillButton',
+    "accent.on": '[data-component="row-button"] [data-state="filled"] .mn_PillButton',
+    "badge.needs-you": '[data-component="count-badge"] [data-state="header"] .mn_CountBadge',
+    "surface.page": '[data-component="item-row"] .mn_ForYou',
+    "surface.sunken": '[data-component="search-field"] [data-state="empty"] .mn_SearchCapsule_box',
+    "height.pill": '[data-component="row-button"] [data-state="filled"] .mn_PillButton',
+    // No kind.* probes: in the new look the kind glyph takes the tertiary text colour (FY-5).
+};
+PROBES.push({ token: "type.page", kind: "length", prop: "font-size", select: {} });
+for (const p of PROBES) if (NEW_SELECTORS[p.token]) p.select.new = NEW_SELECTORS[p.token];
+
 const BASELINE = path.join(ROOT, "design", "fingerprint-current.json");
 
 /** "#rrggbb" / "#rrggbbaa" / "rgb(a)(…)" → [r, g, b, a] with a in 0..1 rounded to 3 places. */
@@ -270,7 +290,9 @@ export async function fingerprint({ look = "current", inject = null, update = fa
                 const r = readings[p.token];
                 const expected = want.value(p.token);
                 let status;
-                if (r.missing) status = look === "new" ? "skipped" : "missing";
+                // No selector for this look: not probed yet. A selector that matches nothing fails.
+                if (r.missing && !p.select[look]) status = "skipped";
+                else if (r.missing) status = "missing";
                 else if (expected == null) status = "unpinned";
                 else status = same(p.kind, r.value, expected) ? "ok" : "off";
                 rows[p.token] = { ...r, expected, status };

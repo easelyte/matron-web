@@ -25,16 +25,22 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build:design
       # Screenshots of each design state at the frame sizes, light and dark, named like the
-      # frames of the design commit pinned in design.lock.
-      - run: pnpm design:shoot
+      # frames of the design commit pinned in design.lock: the current look and the new look.
+      - run: pnpm design:shoot --look current
+      - run: pnpm design:shoot --look new
       # The same shots again into a second folder: the pixels must match (up to corner
       # anti-aliasing), or the harness is not deterministic (fonts, clock or animation leaking in).
       - name: Shots are deterministic
         run: |
-          MATRON_DESIGN_OUT=.design-out-again pnpm design:shoot > /dev/null
-          node scripts/design/same-pixels.mjs .design-out/current/for-you .design-out-again/current/for-you
-      - run: pnpm design:sheet
-      - run: pnpm design:fingerprint
+          for look in current new; do
+            MATRON_DESIGN_OUT=.design-out-again pnpm design:shoot --look $look > /dev/null
+            node scripts/design/same-pixels.mjs .design-out/$look/for-you .design-out-again/$look/for-you
+          done
+      - run: pnpm design:sheet --look current
+      - run: pnpm design:sheet --look new
+      - run: pnpm design:gallery --look current
+      - run: pnpm design:gallery --look new
+      - run: pnpm design:fingerprint --look current
       - run: pnpm design:fingerprint --look new
       - run: pnpm design:self-test
       - uses: actions/upload-artifact@v4

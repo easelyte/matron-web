@@ -13,7 +13,9 @@ Please see LICENSE files in the repository root for full details.
  *
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
- *   &look=current|new                                      the look switch (data-look on <html>)
+ *   &look=current|new                                      which look the gallery shows; screens
+ *                                                          follow the app's own ?look.for-you= switch
+ *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
@@ -29,10 +31,14 @@ import "@fontsource/inter/latin-700.css";
 
 import { MatronJournalClient } from "../../src/journal/client";
 import { MatronApp } from "../../src/journal/components";
+import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
+import { fixtureScreen, type FixtureItems, type FixtureState } from "../../src/journal/new/for-you/fixtures";
+import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
 import { NeedsYouBadge, TrackerGlyph } from "../../src/journal/tracker/glyphs";
 import type { ClientState, Conversation, Session, TrackerItem } from "../../src/journal/types";
+import "../../src/design/matron-tokens.css";
 import "../../src/journal/shell.pcss";
 import "../../src/journal/journal.pcss";
 import "../../src/journal/tracker.pcss";
@@ -75,7 +81,8 @@ const theme = params.get("theme") === "dark" ? "dark" : "light";
 const look = params.get("look") === "new" ? "new" : "current";
 const platform = params.get("platform") ?? "web";
 document.documentElement.setAttribute("data-theme", theme);
-document.documentElement.setAttribute("data-look", look);
+// Not data-look: the app scopes new-look styles under [data-look="new"] on each screen's own root.
+document.documentElement.setAttribute("data-harness-look", look);
 document.documentElement.setAttribute("data-platform", platform);
 
 const SESSION: Session = {
@@ -243,8 +250,10 @@ async function mountScreen(): Promise<void> {
 
     const client = new MatronJournalClient();
     stubClient(client);
-    // The current look shows the list or one item, never both: only the detail states open one.
-    const selected = st.selected_id != null && stateName.startsWith("detail");
+    // The current look shows the list or one item, never both: only its detail states open one.
+    // The new look shows the selected item beside the list on Mac and web, as the frames do.
+    const newLook = params.get("look.for-you") === "new";
+    const selected = st.selected_id != null && (stateName.startsWith("detail") || (newLook && platform !== "iphone"));
     const selectedItem = selected ? byNum.get(st.selected_id as number) : undefined;
     const state: ClientState = {
         ...client.getSnapshot(),
@@ -391,8 +400,82 @@ function Gallery({ items }: { items: TrackerItem[] }): React.ReactElement {
     );
 }
 
+/** The new look's gallery: the primitives' own entries (src/journal/new/primitives/gallery.tsx)
+ *  plus the For you row, which is screen-local. Overlay states draw into document.body, so the
+ *  page lists them and `?overlay=<entry>/<state>` shows one alone. */
+function NewGallery({ data, list }: { data: DesignItems; list: FixtureState }): React.ReactElement {
+    const overlay = params.get("overlay");
+    if (overlay) {
+        const [entryId, stateId] = overlay.split("/");
+        const st = GALLERY.find((e) => e.id === entryId)?.states.find((x) => x.id === stateId);
+        if (!st) throw new Error(`design harness: no gallery state ${overlay}`);
+        return (
+            <main className="mdg_Gallery" data-look="new" data-component={entryId}>
+                <div data-state={stateId}>
+                    <GalleryStateView state={st} />
+                </div>
+            </main>
+        );
+    }
+    const noop = (): void => undefined;
+    const screen = fixtureScreen(data as unknown as FixtureItems, list);
+    return (
+        <main className="mdg_Gallery" data-look="new">
+            <h1>Component gallery · look new · {theme}</h1>
+            <section className="mdg_Entry" data-component="item-row">
+                <h2 className="mdg_Name">
+                    For you rows <code>item-row</code>
+                </h2>
+                <div className="mdg_Body">
+                    <div className="mdg_State mdg_State_screen" data-state="list">
+                        <div className="mdg_StateLabel">list</div>
+                        <ForYouScreen
+                            items={screen.items}
+                            now={screen.now}
+                            counts={screen.counts}
+                            onOpen={noop}
+                            onAnswer={noop}
+                            onMenu={noop}
+                        />
+                    </div>
+                </div>
+            </section>
+            {GALLERY.map((entry) => (
+                <section className="mdg_Entry" data-component={entry.id} key={entry.id}>
+                    <h2 className="mdg_Name">
+                        {entry.title} <code>{entry.id}</code>
+                    </h2>
+                    <div className="mdg_Body">
+                        {entry.states.map((st) => (
+                            <div className="mdg_State" data-state={st.id} key={st.id}>
+                                <div className="mdg_StateLabel">{st.title}</div>
+                                {st.overlay ? (
+                                    <em className="mdg_Missing" data-overlay={`${entry.id}/${st.id}`}>
+                                        Overlay: shot alone at ?overlay={entry.id}/{st.id}
+                                    </em>
+                                ) : (
+                                    <GalleryStateView state={st} />
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            ))}
+        </main>
+    );
+}
+
 async function mountGallery(): Promise<void> {
     const data = await getJson<DesignItems>("/design/fixtures/for-you/items.json");
+    if (look === "new") {
+        const list = await getJson<FixtureState>("/design/fixtures/for-you/state-list.json");
+        const container = document.getElementById("matron");
+        if (!container) throw new Error("design container missing");
+        container.classList.add("mdg_Host");
+        document.documentElement.setAttribute("data-gallery", "1");
+        createRoot(container).render(<NewGallery data={data} list={list} />);
+        return;
+    }
     const ctx = makeContext(data, Date.parse(data.clock.now));
     const items = data.items.map((d, i) => toTrackerItem(d, i, ctx));
     const container = document.getElementById("matron");

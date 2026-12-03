@@ -81,6 +81,16 @@ expect(
     wrongVar.problems.join("; "),
 );
 
+// 3b. The new look as built matches the generated tokens, and a wrong row-title size fails.
+const newClean = await fingerprint({ look: "new", quiet: true });
+expect("fingerprint (new) passes as built", newClean.ok, newClean.problems.join("; "));
+const newWrong = await fingerprint({ look: "new", quiet: true, inject: ".mn_FyRow_title{font-size:17px!important}" });
+expect(
+    "fingerprint (new) fails a wrong row-title size",
+    !newWrong.ok && newWrong.problems.some((p) => p.includes("type.row-title")),
+    newWrong.problems.join("; "),
+);
+
 // 4. The row check fails a title the page does not show, and rows out of order.
 expect("row check fails a missing title", checkRows([{ id: 1, title: "Not on the page" }], ["A", "B"]).length === 1);
 expect(
@@ -145,10 +155,11 @@ try {
 }
 
 // 6. The real shots, when present, are all frame-named.
-const shots = path.join(OUT, "current", "for-you");
-if (fs.existsSync(shots)) {
+for (const look of ["current", "new"]) {
+    const shots = path.join(OUT, look, "for-you");
+    if (!fs.existsSync(shots)) continue;
     const problems = await checkNames(shots, "for-you", frames);
-    expect("harness shots match frame names and sizes", problems.length === 0, problems.join("; "));
+    expect(`harness shots (${look}) match frame names and sizes`, problems.length === 0, problems.join("; "));
 }
 
 console.log(failures ? `${failures} self-test failure(s)` : "self-test: every check caught its wrong value");

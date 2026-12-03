@@ -10,6 +10,7 @@ of the design repo into `.design/` (or use `MATRON_DESIGN_DIR` when set).
 pnpm build:design          # the harness page: fixtures/design, built like the app
 pnpm design:shoot          # .design-out/current/for-you/<state>--<platform>--<theme>.png
 pnpm design:sheet          # names and sizes match the frames; contact sheets beside the frames
+pnpm design:gallery        # one PNG per component state, both themes
 pnpm design:fingerprint    # token values read off real components vs the expected tokens
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
@@ -19,11 +20,14 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   motion, no transitions or caret, bundled Inter, no network beyond the local server. The
   driver reaches each state the way a user would (tab, search, right-click). iPhone frames are
   shot at 390 wide (the phone browser), web at 1280; `--platforms iphone,mac,web` adds the
-  Mac frames. `--look new` sets `data-look="new"` on the page. Each shot is checked against
+  Mac frames. `--look new` opens the page with the app's own `?look.for-you=new` switch; the
+  new look shows the selected item beside the list on Mac and web widths, as the frames do. Each shot is checked against
   the fixture's expected rows (reported; `MATRON_DESIGN_STRICT_ROWS=1` makes it fatal).
 - **Gallery.** `/?gallery=1` shows one entry per component in the design repo's
   `components/components.md`, each in its states, with `data-component` and `data-state`
-  attributes for the probes.
+  attributes for the probes. `&look=new` shows the new-look primitives' own entries
+  (`src/journal/new/primitives/gallery.tsx`) plus the For you rows; overlay states (sheet,
+  menu, toast) open alone at `&overlay=<entry>/<state>`. `design:gallery` shoots every state.
 - **Fingerprint.** Each probe names a token role and where the gallery shows it. For the new
   look, readings must equal the design repo's generated CSS, and every `--matron-*` custom
   property the page defines must equal the generated value. For the current look, readings
