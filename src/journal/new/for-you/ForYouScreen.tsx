@@ -24,6 +24,7 @@ import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type Men
 import { inTab, matchesQuery, TABS, tabCounts, toRow, type ForYouItem, type ForYouRow, type ForYouTab } from "./model";
 import "@fontsource/inter/latin-700.css";
 import "./for-you.pcss";
+import "./item-detail.pcss";
 
 export type RowMenuAction = "secondary" | "mark-done" | "open" | "copy-link" | "dismiss";
 
