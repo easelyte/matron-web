@@ -42,6 +42,9 @@ jobs:
       - run: pnpm design:gallery --look new
       - run: pnpm design:fingerprint --look current
       - run: pnpm design:fingerprint --look new
+      # Measurements of the new look against frames/metrics.json, via the design repo's own
+      # compare tool. Reported, not yet a gate: some gaps wait on server data.
+      - run: pnpm design:fidelity
       - run: pnpm design:self-test
       - uses: actions/upload-artifact@v4
         if: always()

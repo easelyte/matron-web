@@ -155,6 +155,31 @@ try {
 }
 
 // 6. The real shots, when present, are all frame-named.
+// 7. The fidelity comparison fails a measure made wrong on purpose.
+const fid = path.join(OUT, "new", "fidelity", "web--light.json");
+if (fs.existsSync(fid)) {
+    const { execFileSync } = await import("node:child_process");
+    const compare = (file) => {
+        try {
+            return execFileSync(
+                "python3",
+                [path.join(DESIGN, "tools", "fidelity", "compare.py"), file, "--platform", "web"],
+                { encoding: "utf8" },
+            );
+        } catch (err) {
+            return String(err.stdout);
+        }
+    };
+    const offCount = (report) => Number(/(\d+) off/.exec(report)?.[1] ?? NaN);
+    const measured = readJson(fid);
+    const wrongFile = path.join(os.tmpdir(), `design-fidelity-${process.pid}.json`);
+    fs.writeFileSync(wrongFile, JSON.stringify({ ...measured, "FY-6": { ...measured["FY-6"], "title.size": 17 } }));
+    const before = offCount(compare(fid));
+    const after = offCount(compare(wrongFile));
+    fs.rmSync(wrongFile, { force: true });
+    expect("fidelity compare fails a wrong title size", after === before + 1, `${before} off before, ${after} after`);
+}
+
 for (const look of ["current", "new"]) {
     const shots = path.join(OUT, look, "for-you");
     if (!fs.existsSync(shots)) continue;

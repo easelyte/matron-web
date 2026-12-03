@@ -12,6 +12,7 @@ pnpm design:shoot          # .design-out/current/for-you/<state>--<platform>--<t
 pnpm design:sheet          # names and sizes match the frames; contact sheets beside the frames
 pnpm design:gallery        # one PNG per component state, both themes
 pnpm design:fingerprint    # token values read off real components vs the expected tokens
+pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
 
@@ -35,6 +36,10 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   baseline `design/fingerprint-current.json`; `pnpm design:fingerprint --update` rewrites it
   when a change to the current look is intended. Every run writes all readings to
   `.design-out/<look>/fingerprint.json`.
+- **Fidelity.** `design:fidelity` measures the new look on the real page in each fixture state
+  (lengths from layout boxes, colours resolved to token roles through the page's own
+  `--matron-*` values) and runs the design repo's `tools/fidelity/compare.py` on the result,
+  per platform and theme. It reports; `--strict` makes an off measure fail.
 - **Contact sheet.** `design:sheet` runs the design repo's own `tools/contact-sheet` on the
   shots, one HTML sheet per platform, each shot beside its frame.
 

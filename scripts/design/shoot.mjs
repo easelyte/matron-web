@@ -38,7 +38,7 @@ const platforms = (args.platforms ?? "iphone,web").split(",");
 const TAB_LABEL = { "needs-you": "Needs you", "all-open": "All open", done: "Done", spare: "Spare allowance" };
 
 /** Where each look draws the parts the driver touches. */
-const SEL = {
+export const SELECTORS = {
     current: {
         search: '[data-testid="for-you-search"]',
         row: ".mj_TrackerList .mj_TrackerItemRow",
@@ -51,16 +51,22 @@ const SEL = {
         title: ".mn_FyRows .mn_FyRow_title",
         titleNoise: null,
     },
-}[look];
+};
+const SEL = SELECTORS[look];
 
 /** Puts the page into the fixture's state the way a user would: tab, search, row menu. */
-async function drive(page, st) {
+export async function drive(page, st, lookUsed = look) {
+    const SEL = SELECTORS[lookUsed];
     if (st.tab && st.tab !== "needs-you") {
         // The new look's tabs carry their count after the label ("Done 24").
         const name = new RegExp(`^${TAB_LABEL[st.tab]}\\b(?:\\s*\\d+)?$`);
         await page.getByRole("tab", { name }).first().click();
     }
     if (st.query) {
+        // At phone width the new look hides the field behind a glass toggle in the header.
+        if (lookUsed === "new" && !(await page.locator(SEL.search).first().isVisible())) {
+            await page.locator(".mn_FySearchToggle").first().click();
+        }
         await page.locator(SEL.search).first().fill(st.query);
         // The list follows a deferred copy of the query: wait until it shows the fixture's rows.
         const want = st.expect?.rows?.length ?? 0;
@@ -70,9 +76,12 @@ async function drive(page, st) {
         await page.locator(SEL.search).first().blur();
     }
     if (st.state === "row-menu") {
-        const rows = page.locator(SEL.row);
-        const index = look === "new" && st.menu ? Math.max(0, (st.item_ids ?? []).indexOf(st.menu.row_id)) : 0;
-        await rows.nth(index).click({ button: "right" });
+        // The new look's rows carry data-num: open the menu on the fixture's row.
+        const row =
+            lookUsed === "new" && st.menu
+                ? page.locator(`${SEL.row}[data-num="${st.menu.row_id}"]`)
+                : page.locator(SEL.row);
+        await row.first().click({ button: "right" });
     }
     await page.mouse.move(0, 0);
     // Settled: the DOM is unchanged across two frames.
