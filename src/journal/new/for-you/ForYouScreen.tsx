@@ -20,6 +20,7 @@ import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from 
 
 import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon } from "../../icons";
 import { lookAttribute } from "../../look";
+import { DetailVariantContext } from "../../tracker/detail-variant";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import { inTab, matchesQuery, TABS, tabCounts, toRow, type ForYouItem, type ForYouRow, type ForYouTab } from "./model";
 import "@fontsource/inter/latin-700.css";
@@ -306,7 +307,7 @@ export function ForYouScreen({
                     onDoubleClick={() => setListWidth(LIST_DEFAULT)}
                 />
                 <section className="mn_FyDetail" aria-label="Item">
-                    {detail ?? null}
+                    <DetailVariantContext.Provider value="new">{detail ?? null}</DetailVariantContext.Provider>
                 </section>
                 {menu && menuEntry && (
                     <PopoverMenu

@@ -65,6 +65,16 @@ export function itemOriginLabel(
     conversations: Conversation[],
     agents: AgentRosterEntry[] | undefined,
 ): string {
+    const { box, title } = itemOriginParts(item, conversations, agents);
+    return conversationLabel(box, title);
+}
+
+/** The origin's box and conversation title, separately; either may be missing. */
+export function itemOriginParts(
+    item: Pick<TrackerItem, "origin_convo_id" | "origin_convo_title" | "origin_device_id">,
+    conversations: Conversation[],
+    agents: AgentRosterEntry[] | undefined,
+): { box: string | undefined; title: string | undefined } {
     const convo = conversations.find((candidate) => candidate.id === item.origin_convo_id);
     const title = (convo && topic(convo.title, convo.auto_title)) || topic(itemOriginTitle(item), null);
     // The loaded conversation's own device first; the item's origin device covers a conversation
@@ -72,7 +82,7 @@ export function itemOriginLabel(
     const box =
         (convo && conversationBox(convo, agents)?.name) ||
         agents?.find((entry) => entry.device_id === item.origin_device_id)?.name;
-    return conversationLabel(box, title);
+    return { box: box?.trim() || undefined, title: title?.trim() || undefined };
 }
 
 /** Who an agent's comment is headed with: its box and, when known, the conversation that wrote it
