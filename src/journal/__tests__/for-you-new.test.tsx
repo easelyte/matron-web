@@ -155,6 +155,30 @@ describe("new For you screen", () => {
         expect(divider.getAttribute("aria-valuenow")).toBe("451");
     });
 
+    it("opens search from the header button and closes it with Cancel, clearing the query", () => {
+        renderState("list");
+        const search = container.querySelector<HTMLElement>(".mn_FySearch")!;
+        expect(search.dataset.open).toBeUndefined();
+        act(() => container.querySelector<HTMLButtonElement>(".mn_FySearchToggle")!.click());
+        expect(search.dataset.open).toBe("true");
+        const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+        act(() => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+            setter.call(input, "overnight");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(rows().map((row) => row.dataset.num)).toEqual(["103"]);
+        act(() => container.querySelector<HTMLButtonElement>(".mn_SearchCapsule_cancel")!.click());
+        expect(search.dataset.open).toBeUndefined();
+        expect(rows()).toHaveLength(13);
+    });
+
+    it("starts with search open when a query is given, and says when nothing is opened", () => {
+        renderState("search");
+        expect(container.querySelector<HTMLElement>(".mn_FySearch")!.dataset.open).toBe("true");
+        expect(text(".mn_FyDetail_none")).toBe("Select an item");
+    });
+
     it("builds item links on the journal's /u/ path", () => {
         expect(itemLink("https://journal.example/", "alice", 12)).toBe("https://journal.example/u/alice/12");
     });
@@ -246,6 +270,17 @@ describe("For you look switch in the tracker pane", () => {
         expect(detail.querySelector(".mj_TrackerContext")).toBeNull();
         expect(detail.querySelectorAll(".mj_TrackerAvatar").length).toBeGreaterThanOrEqual(2);
         expect(detail.querySelector("textarea")!.getAttribute("placeholder")).toBe("Reply to build-1…");
+    });
+
+    it("names an approval as one in the new look's detail header", () => {
+        setLook("for-you", "new");
+        const opened = fixtureTrackerItem(ITEMS, 101)!;
+        render({
+            inboxItems: [opened.item],
+            trackerView: { view: "inbox", selectedItemId: 101 },
+            trackerItem: { item: opened.item, comments: opened.comments },
+        } as Partial<ClientState>);
+        expect(container.querySelector(".mj_TrackerItemHead_kind")!.textContent).toContain("#101 · Approval");
     });
 
     it("keeps today's detail markup in the current look", () => {

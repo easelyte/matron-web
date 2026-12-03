@@ -61,6 +61,7 @@ import {
     spawnConsentRequestId,
     statusRowText,
     plural,
+    CONSENT_LABEL,
 } from "./format";
 import { CommentBubbleGlyph, MissionGlyph, TrackerGlyph } from "./glyphs";
 import { useHandoverCaption } from "./handover";
@@ -1337,7 +1338,12 @@ export function ItemDetail({
                     <span className="mj_TrackerItemHead_glyph" aria-hidden="true">
                         <TrackerGlyph kind={item.kind} />
                     </span>
-                    #{item.num} · {kindLabel(item.kind)}
+                    #{item.num} ·{" "}
+                    {variant === "new" &&
+                    item.kind === "question" &&
+                    (item.consent || item.labels.includes(CONSENT_LABEL))
+                        ? "Approval"
+                        : kindLabel(item.kind)}
                 </span>
                 <span
                     className={`mj_TrackerStatusPill ${

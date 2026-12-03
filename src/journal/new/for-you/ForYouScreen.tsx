@@ -18,7 +18,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 
-import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon } from "../../icons";
+import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, SearchIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
@@ -120,7 +120,7 @@ const Row = React.memo(function Row({
                 <span className="mn_FyRow_summary">{row.latestMessage}</span>
                 <span className="mn_FyRow_meta">
                     <span className="mn_FyRow_num">#{row.num}</span>
-                    {row.status && <span>{row.status}</span>}
+                    {row.status && <span className="mn_FyRow_status">{row.status}</span>}
                     {row.box && (
                         <span className="mn_FyRow_box">
                             <span className="mn_FyRow_dot" aria-hidden="true" />
@@ -197,6 +197,9 @@ export function ForYouScreen({
 }: ForYouScreenProps): React.ReactElement {
     const [tab, setTab] = useState<ForYouTab>(initialTab);
     const [query, setQuery] = useState(initialQuery);
+    // Narrow layout: the field opens from the header's search button and closes with Cancel. On a
+    // wide layout the field is always shown and this is ignored (see for-you.pcss).
+    const [searchOpen, setSearchOpen] = useState(initialQuery !== "");
     const deferredQuery = useDeferredValue(query);
     const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
     const [listWidth, setListWidth] = useState(LIST_DEFAULT);
@@ -239,9 +242,27 @@ export function ForYouScreen({
                     <header className="mn_FyHeader">
                         <h1 className="mn_FyHeader_title">For you</h1>
                         <CountBadge count={counts["needs-you"] ?? 0} label={`${counts["needs-you"] ?? 0} need you`} />
+                        <button
+                            type="button"
+                            className="mn_FySearchToggle mn_Glass mn_Glass_capsule"
+                            aria-label="Search For you"
+                            aria-expanded={searchOpen}
+                            onClick={() => setSearchOpen(true)}
+                        >
+                            <SearchIcon />
+                        </button>
                     </header>
-                    <div className="mn_FySearch" role="search">
-                        <SearchCapsule value={query} onChange={setQuery} placeholder="Search For you" />
+                    <div className="mn_FySearch" role="search" data-open={searchOpen ? "true" : undefined}>
+                        <SearchCapsule
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Search For you"
+                            autoFocus={searchOpen && initialQuery === "" ? true : undefined}
+                            onCancel={() => {
+                                setQuery("");
+                                setSearchOpen(false);
+                            }}
+                        />
                     </div>
                     <div className="mn_FyTabs" role="tablist" aria-label="For you lists">
                         {TABS.map(({ id, label }) => (
@@ -250,6 +271,7 @@ export function ForYouScreen({
                                 type="button"
                                 role="tab"
                                 aria-selected={tab === id}
+                                data-tab={id}
                                 className={`mn_FyTab${tab === id ? " mn_FyTab_selected" : ""}`}
                                 onClick={() => selectTab(id)}
                             >
@@ -307,7 +329,11 @@ export function ForYouScreen({
                     onDoubleClick={() => setListWidth(LIST_DEFAULT)}
                 />
                 <section className="mn_FyDetail" aria-label="Item">
-                    <DetailVariantContext.Provider value="new">{detail ?? null}</DetailVariantContext.Provider>
+                    {detail ? (
+                        <DetailVariantContext.Provider value="new">{detail}</DetailVariantContext.Provider>
+                    ) : (
+                        <p className="mn_FyDetail_none">Select an item</p>
+                    )}
                 </section>
                 {menu && menuEntry && (
                     <PopoverMenu
