@@ -14,6 +14,7 @@ import "@fontsource/inter/latin-600.css";
 
 import { MatronJournalClient } from "./client";
 import { MatronApp } from "./components";
+import "../design/matron-tokens.css";
 import "./shell.pcss";
 import "./journal.pcss";
 import "./tracker.pcss";

@@ -28,6 +28,7 @@ import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadSt
 import { MatronApp } from "../src/journal/components";
 import type { Routine } from "../src/journal/routines";
 import type { ClientState, Conversation, JournalEvent, Session } from "../src/journal/types";
+import "../src/design/matron-tokens.css";
 import "../src/journal/shell.pcss";
 import "../src/journal/journal.pcss";
 import "../src/journal/tracker.pcss";

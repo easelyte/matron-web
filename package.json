@@ -19,7 +19,11 @@
         "coverage": "jest --runInBand --coverage",
         "build:fixtures": "webpack --config webpack.fixtures.mjs --mode production",
         "perf": "node scripts/perf/run.mjs",
-        "conformance": "node scripts/conformance/replay.mjs"
+        "conformance": "node scripts/conformance/replay.mjs",
+        "ratchet": "node scripts/design/ratchet.mjs",
+        "ratchet:update": "node scripts/design/ratchet.mjs --update",
+        "design:check": "node scripts/design/check-tokens.mjs",
+        "design:sync": "node scripts/design/check-tokens.mjs --write"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",
