@@ -31,14 +31,17 @@ describe("design tokens", () => {
     });
 
     it("is loaded by the app and by the fixture build", () => {
-        expect(readFileSync("src/journal/index.tsx", "utf8")).toContain('import "../design/matron-tokens.css";');
+        expect(readFileSync("src/journal/index.tsx", "utf8")).toContain(
+            'import "../new/primitives/matron-tokens.css";',
+        );
         expect(readFileSync("fixtures/index.tsx", "utf8")).toContain('import "../src/design/matron-tokens.css";');
     });
 
     it('keeps the current look free of design tokens: --matron-* is used only under [data-look="new"]', () => {
-        const sheets = readdirSync("src/journal")
+        const sheets = (readdirSync("src/journal", { recursive: true }) as string[])
             .filter((name) => name.endsWith(".pcss"))
             .map((name) => `src/journal/${name}`);
+        expect(sheets).toContain("src/journal/new/primitives/primitives.pcss");
         for (const path of sheets) {
             const css = stripComments(readFileSync(path, "utf8"));
             for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
