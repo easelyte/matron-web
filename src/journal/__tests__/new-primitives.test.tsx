@@ -206,6 +206,7 @@ describe("new-look styles", () => {
         "src/journal/new/primitives/primitives.pcss",
         "src/journal/new/primitives/gallery.pcss",
         "src/journal/new/for-you/for-you.pcss",
+        "src/journal/new/for-you/item-detail.pcss",
     ];
     // Comments and @container conditions out (a container condition cannot read a custom property).
     const css = (path: string): string =>

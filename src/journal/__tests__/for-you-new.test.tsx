@@ -11,7 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
-import { fixtureScreen, type FixtureItems, type FixtureState } from "../new/for-you/fixtures";
+import { fixtureScreen, fixtureTrackerItem, type FixtureItems, type FixtureState } from "../new/for-you/fixtures";
 import { itemLink } from "../new/for-you/ForYouMount";
 import { ForYouScreen, type ForYouScreenProps } from "../new/for-you/ForYouScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
@@ -189,16 +189,18 @@ describe("For you look switch in the tracker pane", () => {
         actions: ["Use box-a", "Use box-b"],
     } as unknown as TrackerItem;
 
-    function render(): void {
+    function render(extra: Partial<ClientState> = {}): void {
         const client = new MatronJournalClient();
         (client as unknown as { state: ClientState }).state = {
             ...client.getSnapshot(),
             phase: "signed-in",
             inboxItems: [item],
             missions: [],
+            ...extra,
         };
         jest.spyOn(client, "loadInbox").mockResolvedValue(undefined as never);
         jest.spyOn(client, "loadMissions").mockResolvedValue(undefined as never);
+        jest.spyOn(client, "loadItem").mockResolvedValue(undefined as never);
         act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
     }
 
@@ -218,5 +220,22 @@ describe("For you look switch in the tracker pane", () => {
         act(() => setLook("for-you", "current"));
         expect(container.querySelector(".mn_ForYou")).toBeNull();
         expect(container.querySelector(".mj_TrackerList")).not.toBeNull();
+    });
+
+    it("shows the opened item beside the list, keeping the list and the selection", () => {
+        setLook("for-you", "new");
+        const opened = fixtureTrackerItem(ITEMS, 106)!;
+        render({
+            inboxItems: [opened.item],
+            trackerView: { view: "inbox", selectedItemId: 106 },
+            trackerItem: { item: opened.item, comments: opened.comments },
+        } as Partial<ClientState>);
+        const detail = container.querySelector(".mn_FyDetail")!;
+        expect(detail.querySelector(".mj_TrackerItemTitle")!.textContent).toBe(
+            "Cover offline mode in this mission, or split it out?",
+        );
+        expect(detail.querySelectorAll(".mj_TrackerComment")).toHaveLength(2);
+        expect(container.querySelector(".mn_ForYou")!.getAttribute("data-has-detail")).toBe("true");
+        expect(container.querySelector(".mn_FyRow_selected")!.getAttribute("data-num")).toBe("106");
     });
 });
