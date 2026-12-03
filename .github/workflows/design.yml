@@ -45,6 +45,13 @@ jobs:
       # Measurements of the new look against frames/metrics.json, via the design repo's own
       # compare tool. Reported, not yet a gate: some gaps wait on server data.
       - run: pnpm design:fidelity
+      # The production build: the manifest makes the app installable (Chrome's own verdict plus
+      # the fields other platforms need), and the service worker never answers or stores API or
+      # journal requests from a cache. Reported until the installable-app work lands; then drop
+      # continue-on-error so it gates.
+      - run: pnpm build
+      - run: pnpm design:pwa
+        continue-on-error: true
       - run: pnpm design:self-test
       - uses: actions/upload-artifact@v4
         if: always()

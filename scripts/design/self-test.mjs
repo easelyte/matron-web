@@ -20,6 +20,7 @@ import { fingerprint, parseGeneratedCss, same } from "./fingerprint.mjs";
 import { DESIGN, OUT, ensureDesign, readJson } from "./lib.mjs";
 import { MAX_STEP, maxStep } from "./same-pixels.mjs";
 import { checkNames } from "./sheet.mjs";
+import { checkPwa } from "./pwa.mjs";
 import { checkRows } from "./shoot.mjs";
 
 let failures = 0;
@@ -178,6 +179,84 @@ if (fs.existsSync(fid)) {
     const after = offCount(compare(wrongFile));
     fs.rmSync(wrongFile, { force: true });
     expect("fidelity compare fails a wrong title size", after === before + 1, `${before} off before, ${after} after`);
+}
+
+// The PWA check, on the production build when there is one. A fixed manifest is the clean
+// baseline, so these run before the app's own manifest is installable.
+const webapp = path.join(process.cwd(), "webapp");
+if (fs.existsSync(path.join(webapp, "index.html"))) {
+    const base = readJson(path.join(webapp, "manifest.json"));
+    const good = {
+        ...base,
+        id: "/",
+        background_color: "#ffffff",
+        icons: [
+            { src: "/icons/512.png", sizes: "192x192", type: "image/png" },
+            { src: "/icons/512.png", sizes: "512x512", type: "image/png" },
+            { src: "/icons/512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+    };
+    const manifest = (m) => ({ "/manifest.json": JSON.stringify(m) });
+    const pwaClean = await checkPwa({ quiet: true, override: manifest(good) });
+    expect(
+        "pwa: a complete manifest and a push-only worker pass",
+        pwaClean.problems.length === 0,
+        pwaClean.problems.join("; "),
+    );
+    const no192 = await checkPwa({ quiet: true, override: manifest({ ...good, icons: good.icons.slice(1) }) });
+    expect(
+        "pwa: a manifest without a 192 icon fails",
+        no192.problems.some((p) => p.includes("192x192")),
+        no192.problems.join("; "),
+    );
+    const noIcons = await checkPwa({ quiet: true, override: manifest({ ...good, icons: [] }) });
+    expect(
+        "pwa: Chrome's own verdict fails a manifest with no icons",
+        noIcons.problems.some((p) => p.startsWith("installable: Chrome says")),
+        noIcons.problems.join("; "),
+    );
+    const cachingWorker = `
+        self.addEventListener("install", () => self.skipWaiting());
+        self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+        self.addEventListener("fetch", (e) => e.respondWith((async () => {
+            const cache = await caches.open("everything");
+            const hit = await cache.match(e.request);
+            if (hit) return hit;
+            const res = await fetch(e.request);
+            await cache.put(e.request, res.clone());
+            return res;
+        })()));`;
+    const shellWorker = `
+        const SHELL = ["/", "/index.html", "/manifest.json"];
+        self.addEventListener("install", (e) => e.waitUntil(caches.open("shell").then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
+        self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+        self.addEventListener("fetch", (e) => {
+            const url = new URL(e.request.url);
+            if (url.origin !== location.origin || url.pathname.startsWith("/journal/") || url.pathname === "/config.json") return;
+            e.respondWith(caches.match(e.request).then((hit) => hit ?? fetch(e.request)));
+        });`;
+    const shell = await checkPwa({ quiet: true, override: { ...manifest(good), "/sw.js": shellWorker } });
+    expect(
+        "pwa: an app-shell worker that leaves the journal alone passes",
+        shell.problems.length === 0 && shell.cached.length === 3,
+        shell.problems.join("; ") || JSON.stringify(shell.cached),
+    );
+    const caching = await checkPwa({ quiet: true, override: { ...manifest(good), "/sw.js": cachingWorker } });
+    expect(
+        "pwa: a worker that answers the journal from a cache fails",
+        caching.problems.some((p) => p.includes("came from a cache")),
+        caching.problems.join("; "),
+    );
+    expect(
+        "pwa: a worker that stores journal requests fails",
+        caching.problems.some((p) => /cache "everything" holds \/journal\//.test(p)),
+        caching.problems.join("; "),
+    );
+    expect(
+        "pwa: a worker that caches the other-origin journal fails",
+        caching.problems.some((p) => p.includes("journal.example")),
+        caching.problems.join("; "),
+    );
 }
 
 for (const look of ["current", "new"]) {

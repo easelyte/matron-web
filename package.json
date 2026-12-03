@@ -24,6 +24,7 @@
         "design:sheet": "node scripts/design/sheet.mjs",
         "design:gallery": "node scripts/design/gallery.mjs",
         "design:fidelity": "node scripts/design/measure.mjs",
+        "design:pwa": "node scripts/design/pwa.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
         "conformance": "node scripts/conformance/replay.mjs",

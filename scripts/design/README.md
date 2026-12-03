@@ -13,6 +13,7 @@ pnpm design:sheet          # names and sizes match the frames; contact sheets be
 pnpm design:gallery        # one PNG per component state, both themes
 pnpm design:fingerprint    # token values read off real components vs the expected tokens
 pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
+pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
 
@@ -46,3 +47,13 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
 CI runs all of it on GitHub-hosted runners (`.github/workflows/design.yml`), shoots twice to
 prove the pixels are deterministic (`same-pixels.mjs`: a channel may move by at most 2, for
 Chromium's corner anti-aliasing), and uploads `.design-out/` as an artifact.
+
+- **PWA.** Runs on the production build (`webapp/`) in full Chromium with a real profile (the
+  headless shell and incognito contexts never report an app as installable). It reads the
+  manifest the way Chrome does (`Page.getAppManifest`, `Page.getInstallabilityErrors`) and
+  checks what other platforms need on top: a name, a standalone display, a `start_url` inside the
+  scope, an `id`, theme and background colours, 192 and 512 PNG icons and a maskable one. It then
+  puts the service worker in control (the app's own, or `sw.js` registered by the check when the
+  app registers it later) and fetches same-origin journal, API and config URLs plus a journal on
+  another origin twice each: every answer must be new. Last, no Cache Storage entry may be one of
+  those URLs. `--require-worker` fails when the app registers no worker on load.
