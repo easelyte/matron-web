@@ -199,7 +199,7 @@ if (fs.existsSync(path.join(webapp, "index.html"))) {
     const manifest = (m) => ({ "/manifest.json": JSON.stringify(m) });
     const pwaClean = await checkPwa({ quiet: true, override: manifest(good) });
     expect(
-        "pwa: a complete manifest and a push-only worker pass",
+        "pwa: a complete manifest and the app's own worker pass",
         pwaClean.problems.length === 0,
         pwaClean.problems.join("; "),
     );
