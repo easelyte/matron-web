@@ -19,3 +19,6 @@ perf-results.json
 
 # Agent scratch (PR bodies, screenshots): never committed
 .superpowers/
+.design-dist/
+/.design/
+/.design-out/
