@@ -25,7 +25,12 @@ import { JournalConnection } from "./connection";
 import { FilesApi } from "./files/filesApi";
 import { viewingConvoId, watchTabFocus } from "./viewing";
 import { effectiveUnread, makeIdSetStore, type IdSetStore } from "./conversation-flags";
-import { parseCoordinatorConsent, resetSessionStops, spawnConsentRowsIn } from "./coordinator-consent";
+import {
+    parseCoordinatorConsent,
+    parseCoordinatorTransferConsent,
+    resetSessionStops,
+    spawnConsentRowsIn,
+} from "./coordinator-consent";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
 import {
@@ -758,6 +763,9 @@ export class MatronJournalClient {
     private coordinatorConsentEpoch = 0;
     private coordinatorConsentConfirmed?: boolean;
     private coordinatorConsentWrite: Promise<void> = Promise.resolve();
+    private coordinatorTransferEpoch = 0;
+    private coordinatorTransferConfirmed?: boolean;
+    private coordinatorTransferWrite: Promise<void> = Promise.resolve();
     // The Coordinator conversation: bumped by every write, hello and marker, so only the newest
     // answer lands; and the pending marker-driven refetch (a burst of `coordinator` events costs
     // one GET).
@@ -1077,6 +1085,7 @@ export class MatronJournalClient {
         this.database = undefined;
         this.api = undefined;
         this.coordinatorConsentConfirmed = undefined;
+        this.coordinatorTransferConfirmed = undefined;
         resetSessionStops();
         this.defaultsServer = undefined;
         this.defaultsPending.clear();
@@ -3403,18 +3412,27 @@ export class MatronJournalClient {
         const api = this.api;
         if (!api) return;
         const epoch = this.coordinatorConsentEpoch;
+        const transferEpoch = this.coordinatorTransferEpoch;
         const coordinatorEpoch = this.coordinatorEpoch;
         try {
             const raw = await api.coordinator();
             const enabled = parseCoordinatorConsent(raw);
+            const transfers = parseCoordinatorTransferConsent(raw);
             // The same answer names the Coordinator conversation (Settings shows it above the switch).
             const id = coordinatorIdIn(raw);
             if (this.api === api && id !== undefined && this.coordinatorEpoch === coordinatorEpoch) {
                 this.coordinatorStale = false;
                 this.patch({ coordinatorConvoId: id });
             }
-            // A write since the GET was sent is newer than its answer.
-            if (this.api !== api || this.coordinatorConsentEpoch !== epoch) return;
+            if (this.api !== api) return;
+            // A write since the GET was sent is newer than its answer; each switch is judged alone.
+            if (this.coordinatorTransferEpoch === transferEpoch) {
+                this.coordinatorTransferConfirmed = transfers;
+                this.patch({
+                    coordinatorTransferConsent: { ...this.state.coordinatorTransferConsent, enabled: transfers },
+                });
+            }
+            if (this.coordinatorConsentEpoch !== epoch) return;
             this.coordinatorConsentConfirmed = enabled;
             this.patch({ coordinatorConsent: { ...this.state.coordinatorConsent, enabled } });
         } catch {
@@ -3448,6 +3466,40 @@ export class MatronJournalClient {
             }
         });
         this.coordinatorConsentWrite = write;
+        return write;
+    }
+
+    /**
+     * PUT /coordinator {transfer_consent}: the same rules as setCoordinatorConsent, on its own
+     * epoch and queue. Always a request of its own, never combined with `consent`.
+     */
+    public setCoordinatorTransferConsent(enabled: boolean): Promise<void> {
+        const api = this.api;
+        const current = this.state.coordinatorTransferConsent?.enabled;
+        if (!api || current === undefined || current === enabled) return Promise.resolve();
+        const epoch = ++this.coordinatorTransferEpoch;
+        this.patch({ coordinatorTransferConsent: { enabled, error: undefined } });
+        const write = this.coordinatorTransferWrite.then(async () => {
+            if (this.api !== api) return;
+            try {
+                const stored =
+                    parseCoordinatorTransferConsent(await api.putCoordinatorTransferConsent(enabled)) ?? enabled;
+                if (this.api !== api) return;
+                this.coordinatorTransferConfirmed = stored;
+                if (this.coordinatorTransferEpoch === epoch) {
+                    this.patch({ coordinatorTransferConsent: { enabled: stored } });
+                }
+            } catch (error) {
+                if (this.api !== api || this.coordinatorTransferEpoch !== epoch) return;
+                this.patch({
+                    coordinatorTransferConsent: {
+                        enabled: this.coordinatorTransferConfirmed,
+                        error: errorMessage(error),
+                    },
+                });
+            }
+        });
+        this.coordinatorTransferWrite = write;
         return write;
     }
 

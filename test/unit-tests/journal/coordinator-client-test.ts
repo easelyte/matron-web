@@ -12,6 +12,8 @@ import type { ClientState, JournalControlFrame, JournalEvent } from "../../../sr
 interface ApiMock {
     coordinator: jest.Mock;
     putCoordinator: jest.Mock;
+    putCoordinatorConsent: jest.Mock;
+    putCoordinatorTransferConsent: jest.Mock;
     routines: jest.Mock;
     createRoutine: jest.Mock;
     patchRoutine: jest.Mock;
@@ -34,6 +36,8 @@ function makeClient(overrides: Partial<ClientState> = {}): { client: MatronJourn
     internals.api = {
         coordinator: jest.fn(),
         putCoordinator: jest.fn(),
+        putCoordinatorConsent: jest.fn(),
+        putCoordinatorTransferConsent: jest.fn(),
         routines: jest.fn(),
         createRoutine: jest.fn(),
         patchRoutine: jest.fn(),
@@ -209,6 +213,74 @@ describe("Coordinator conversation", () => {
         await client.loadCoordinatorConsent();
         expect(client.getSnapshot().coordinatorConvoId).toBe("c_coord");
         expect(client.getSnapshot().coordinatorConsent?.enabled).toBe(false);
+    });
+});
+
+describe("Coordinator transfer consent", () => {
+    it("one GET feeds both switches, and a journal without transfer_consent hides only that one", async () => {
+        const { client, internals } = makeClient();
+        internals.api!.coordinator.mockResolvedValueOnce({ convo_id: null, consent: true, transfer_consent: false });
+        await client.loadCoordinatorConsent();
+        expect(client.getSnapshot().coordinatorConsent?.enabled).toBe(true);
+        expect(client.getSnapshot().coordinatorTransferConsent?.enabled).toBe(false);
+
+        internals.api!.coordinator.mockResolvedValueOnce({ convo_id: null, consent: true });
+        await client.loadCoordinatorConsent();
+        expect(client.getSnapshot().coordinatorConsent?.enabled).toBe(true);
+        expect(client.getSnapshot().coordinatorTransferConsent?.enabled).toBeUndefined();
+    });
+
+    it("writes {transfer_consent} alone and never touches consent", async () => {
+        const { client, internals } = makeClient({
+            coordinatorConsent: { enabled: true },
+            coordinatorTransferConsent: { enabled: false },
+        });
+        internals.api!.putCoordinatorTransferConsent.mockResolvedValue({ consent: true, transfer_consent: true });
+        await client.setCoordinatorTransferConsent(true);
+        expect(internals.api!.putCoordinatorTransferConsent).toHaveBeenCalledWith(true);
+        expect(internals.api!.putCoordinatorConsent).not.toHaveBeenCalled();
+        expect(client.getSnapshot().coordinatorTransferConsent).toEqual({ enabled: true });
+        expect(client.getSnapshot().coordinatorConsent).toEqual({ enabled: true });
+    });
+
+    it("does nothing while unknown or unchanged", async () => {
+        const { client, internals } = makeClient();
+        await client.setCoordinatorTransferConsent(true);
+        expect(internals.api!.putCoordinatorTransferConsent).not.toHaveBeenCalled();
+    });
+
+    it("rolls back to the last confirmed value with the error on a failed write", async () => {
+        const { client, internals } = makeClient();
+        internals.api!.coordinator.mockResolvedValue({ convo_id: null, consent: false, transfer_consent: false });
+        await client.loadCoordinatorConsent();
+        internals.api!.putCoordinatorTransferConsent.mockRejectedValue(new JournalApiError("Refused", 500));
+        await client.setCoordinatorTransferConsent(true);
+        expect(client.getSnapshot().coordinatorTransferConsent).toEqual({ enabled: false, error: "Refused" });
+    });
+
+    it("keeps the two switches independent: a pending consent write does not block or reorder transfers", async () => {
+        const { client, internals } = makeClient({
+            coordinatorConsent: { enabled: true },
+            coordinatorTransferConsent: { enabled: false },
+        });
+        internals.api!.putCoordinatorConsent.mockResolvedValue({ consent: false });
+        internals.api!.putCoordinatorTransferConsent.mockRejectedValue(new JournalApiError("Refused", 500));
+        await Promise.all([client.setCoordinatorConsent(false), client.setCoordinatorTransferConsent(true)]);
+        expect(client.getSnapshot().coordinatorConsent).toEqual({ enabled: false });
+        expect(client.getSnapshot().coordinatorTransferConsent?.enabled).toBeUndefined();
+        expect(client.getSnapshot().coordinatorTransferConsent?.error).toBe("Refused");
+    });
+
+    it("a GET that lands after a tap does not overwrite it", async () => {
+        const { client, internals } = makeClient({ coordinatorTransferConsent: { enabled: false } });
+        let answer!: (body: unknown) => void;
+        internals.api!.coordinator.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        internals.api!.putCoordinatorTransferConsent.mockResolvedValue({ transfer_consent: true });
+        const load = client.loadCoordinatorConsent();
+        await client.setCoordinatorTransferConsent(true);
+        answer({ convo_id: null, consent: true, transfer_consent: false });
+        await load;
+        expect(client.getSnapshot().coordinatorTransferConsent?.enabled).toBe(true);
     });
 });
 

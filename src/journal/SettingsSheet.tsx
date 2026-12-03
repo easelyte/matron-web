@@ -356,6 +356,7 @@ function CoordinatorSettings({
     onOpenRoutines?: () => void;
 }): React.ReactElement | null {
     const state = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConsent);
+    const transferState = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorTransferConsent);
     const convoId = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConvoId);
     const conversations = useSyncExternalStore(client.subscribe, () => client.getSnapshot().conversations);
     const autoSpawns = useSyncExternalStore(
@@ -368,8 +369,9 @@ function CoordinatorSettings({
     useEffect(() => void client.loadCoordinatorConsent(), [client]);
 
     const enabled = state?.enabled;
+    const transfers = transferState?.enabled;
     const known = convoId !== undefined;
-    if (enabled === undefined && !known) return null;
+    if (enabled === undefined && transfers === undefined && !known) return null;
     const conversation = convoId ? conversations.find((candidate) => candidate.id === convoId) : undefined;
     const title = convoId ? (conversation ? displayTitle(conversation) : convoId) : undefined;
     const clear = async (): Promise<void> => {
@@ -448,6 +450,29 @@ function CoordinatorSettings({
                         />
                     </div>
                 )}
+                {transfers !== undefined && (
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-coordinator-transfers">
+                                Let the Coordinator approve file transfers
+                            </span>
+                            <span id="mj-settings-coordinator-transfers-help" className="mj_SettingsSheet_help">
+                                Files it had another session send. Flagged files, user-only boxes and its own sends stay
+                                yours.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting="coordinator-transfer-consent"
+                            aria-checked={transfers}
+                            aria-labelledby="mj-settings-coordinator-transfers"
+                            aria-describedby="mj-settings-coordinator-transfers-help"
+                            onClick={() => void client.setCoordinatorTransferConsent(!transfers)}
+                        />
+                    </div>
+                )}
                 {enabled !== undefined && autoSpawns !== undefined && (
                     <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
                         <span id="mj-settings-auto-spawns">Auto-approve spawns I ask for</span>
@@ -482,6 +507,11 @@ function CoordinatorSettings({
             {state?.error ? (
                 <p className="mj_SettingsSheet_error" role="alert">
                     Couldn't save: {state.error}
+                </p>
+            ) : null}
+            {transferState?.error ? (
+                <p className="mj_SettingsSheet_error" role="alert">
+                    Couldn't save: {transferState.error}
                 </p>
             ) : null}
             {autoSpawnsError ? (

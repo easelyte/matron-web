@@ -9,6 +9,7 @@ import {
     coordinatorBadgeText,
     parseConsentDecision,
     parseCoordinatorConsent,
+    parseCoordinatorTransferConsent,
     readCoordinatorDecisions,
     resetSessionStops,
     sessionStopState,
@@ -246,5 +247,15 @@ describe("parseCoordinatorConsent", () => {
         expect(parseCoordinatorConsent({ convo_id: "c9" })).toBeUndefined();
         expect(parseCoordinatorConsent({ consent: "yes" })).toBeUndefined();
         expect(parseCoordinatorConsent(null)).toBeUndefined();
+    });
+});
+
+describe("parseCoordinatorTransferConsent", () => {
+    it("reads only a boolean transfer_consent", () => {
+        expect(parseCoordinatorTransferConsent({ consent: true, transfer_consent: false })).toBe(false);
+        expect(parseCoordinatorTransferConsent({ transfer_consent: true })).toBe(true);
+        expect(parseCoordinatorTransferConsent({ consent: true })).toBeUndefined();
+        expect(parseCoordinatorTransferConsent({ transfer_consent: "yes" })).toBeUndefined();
+        expect(parseCoordinatorTransferConsent(null)).toBeUndefined();
     });
 });
