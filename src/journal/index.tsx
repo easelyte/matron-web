@@ -12,6 +12,7 @@ import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 
+import { registerAppWorker } from "./app-worker";
 import { MatronJournalClient } from "./client";
 import { MatronApp } from "./components";
 import "../design/matron-tokens.css";
@@ -30,3 +31,15 @@ createRoot(container).render(
     </React.StrictMode>,
 );
 void client.initialise();
+
+window.addEventListener(
+    "load",
+    () =>
+        registerAppWorker({
+            serviceWorker: navigator.serviceWorker,
+            publicPath: process.env.PUBLIC_PATH || "/",
+            production: process.env.NODE_ENV === "production",
+            pageUrl: location.href,
+        }),
+    { once: true },
+);

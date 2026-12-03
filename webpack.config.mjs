@@ -41,6 +41,39 @@ class VersionAssetPlugin {
     }
 }
 
+// Writes the offline shell list into sw.js: the page ("./") plus the main entry's bundles and the
+// woff2 fonts, all with content hashes. The list changes with every build that
+// changes the app, so the browser sees a new worker and refreshes the cache (shell-sw.ts).
+class ShellListPlugin {
+    apply(compiler) {
+        compiler.hooks.thisCompilation.tap("ShellListPlugin", (compilation) => {
+            compilation.hooks.processAssets.tap(
+                { name: "ShellListPlugin", stage: webpack.Compilation.PROCESS_ASSETS_STAGE_PRE_PROCESS },
+                () => {
+                    const entry = compilation.entrypoints.get("main");
+                    const files = new Set(["./"]);
+                    for (const chunk of entry.chunks)
+                        for (const file of [...chunk.files, ...chunk.auxiliaryFiles])
+                            if (!file.endsWith(".map")) files.add(file);
+                    // The stylesheet's fonts are emitted as separate assets, not entry files.
+                    for (const name of Object.keys(compilation.assets)) if (name.endsWith(".woff2")) files.add(name);
+                    const list = [...files].sort();
+                    const build = createHash("sha256").update(list.join("\n")).digest("hex").slice(0, 12);
+                    const marker = "self.__MATRON_SHELL__";
+                    compilation.updateAsset("sw.js", (source) => {
+                        const text = source.source().toString();
+                        const at = text.indexOf(marker);
+                        if (at < 0) throw new Error("ShellListPlugin: sw.js has no " + marker);
+                        const replaced = new webpack.sources.ReplaceSource(source);
+                        replaced.replace(at, at + marker.length - 1, `(${JSON.stringify({ files: list, build })})`);
+                        return replaced;
+                    });
+                },
+            );
+        });
+    }
+}
+
 // A Content-Security-Policy for index.html, as a <meta> so it ships with the app wherever it is
 // served (the browser build and the desktop shell alike). It limits script to the app's own
 // bundles plus the one inline theme script, which is allowed by its hash, worked out from the
@@ -182,6 +215,7 @@ export default (_environment, arguments_) => {
                 "process.env.PUBLIC_PATH": JSON.stringify(publicPath),
             }),
             new VersionAssetPlugin(version),
+            new ShellListPlugin(),
         ],
         devServer: {
             host: "127.0.0.1",
