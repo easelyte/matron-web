@@ -1,0 +1,216 @@
+{
+ "kind": "for-you-state",
+ "spec_rev": 1,
+ "state": "row-menu",
+ "clock": {
+  "now": "2026-12-03T09:41:00Z",
+  "locale": "en-US",
+  "time_zone": "UTC"
+ },
+ "tab": "needs-you",
+ "query": "",
+ "selected_id": 101,
+ "item_ids": [
+  101,
+  102,
+  103,
+  104,
+  105,
+  106,
+  107,
+  108,
+  109,
+  110,
+  111,
+  112,
+  113
+ ],
+ "tab_counts": {
+  "needs-you": 13,
+  "done": 24,
+  "spare": 4,
+  "all-open": 13
+ },
+ "expect": {
+  "rows": [
+   {
+    "id": 101,
+    "title": "Start a session on box desktop",
+    "latest_message": "To run the load trace in a real background tab.",
+    "time": "4 min",
+    "meta": [
+     "101",
+     "desktop",
+     "1"
+    ],
+    "button": "Approve",
+    "button_filled": true
+   },
+   {
+    "id": 102,
+    "title": "Update the shared styles library now?",
+    "latest_message": "Go with the smaller change if it is safe.",
+    "time": "41 min",
+    "meta": [
+     "102",
+     "build-1",
+     "2"
+    ],
+    "button": "Update now",
+    "button_filled": true
+   },
+   {
+    "id": 103,
+    "title": "Which box should run the nightly build?",
+    "latest_message": "Go with dev1: it is free overnight. build-2 has more disk but costs a little more.",
+    "time": "9 min",
+    "meta": [
+     "103",
+     "dev1",
+     "1"
+    ],
+    "button": "Use dev1",
+    "button_filled": true
+   },
+   {
+    "id": 104,
+    "title": "Review comments on web-app PR 12",
+    "latest_message": "Five review comments, two of them blocking. The web-app session has the context; tell it which ones to take.",
+    "time": "1 h",
+    "meta": [
+     "104",
+     "dev1",
+     "1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 105,
+    "title": "Nightly dependency check was skipped",
+    "latest_message": "The cleanup step failed once because a path was missing. A second fix is in; the check runs tonight.",
+    "time": "2 h",
+    "meta": [
+     "105",
+     "build-1"
+    ],
+    "button": "Seen",
+    "button_filled": true
+   },
+   {
+    "id": 106,
+    "title": "Cover offline mode in this mission, or split it out?",
+    "latest_message": "About a day of work, and the release moves to Monday. Splitting it out keeps this mission on time.",
+    "time": "14 min",
+    "meta": [
+     "106",
+     "build-1",
+     "3"
+    ],
+    "button": "Keep it here",
+    "button_filled": true
+   },
+   {
+    "id": 107,
+    "title": "Send release 0.14 to the external testers?",
+    "latest_message": "Go with the smaller change if it is safe.",
+    "time": "25 min",
+    "meta": [
+     "107",
+     "build-1",
+     "2"
+    ],
+    "button": "Send it",
+    "button_filled": true
+   },
+   {
+    "id": 108,
+    "title": "Merge the cache-layer PR?",
+    "latest_message": "No. Both remaining findings are style only. Merging now is safe.",
+    "time": "48 min",
+    "meta": [
+     "108",
+     "build-1",
+     "1"
+    ],
+    "button": "Merge",
+    "button_filled": true
+   },
+   {
+    "id": 109,
+    "title": "Remove the old /status route now the new page is live?",
+    "latest_message": "The new page has served all traffic for a day.",
+    "time": "1 h",
+    "meta": [
+     "109",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 110,
+    "title": "Pause background sync in background tabs too?",
+    "latest_message": "About two seconds on a cold tab. I can still pause it if you want the saving.",
+    "time": "1 h",
+    "meta": [
+     "110",
+     "build-1",
+     "2"
+    ],
+    "button": "Keep it",
+    "button_filled": true
+   },
+   {
+    "id": 111,
+    "title": "Add the API token to the shared config",
+    "latest_message": "Only you can read it. I will pick it up as soon as it is there.",
+    "time": "4 h",
+    "meta": [
+     "111",
+     "build-1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 112,
+    "title": "Confirm the footer wording",
+    "latest_message": "Two versions, both attached.",
+    "time": "7 h",
+    "meta": [
+     "112",
+     "build-1",
+     "1"
+    ],
+    "button": null,
+    "button_filled": null
+   },
+   {
+    "id": 113,
+    "title": "Chat request from build-agent: Restart the test box",
+    "latest_message": "The agent asks to open a room with this session.",
+    "time": "12 min",
+    "meta": [
+     "113",
+     "build-1"
+    ],
+    "button": "Approve",
+    "button_filled": true
+   }
+  ]
+ },
+ "header_count": 13,
+ "menu": {
+  "row_id": 106,
+  "items": [
+   "Split it out",
+   "Mark done",
+   "Open in detail",
+   "Copy link",
+   "Dismiss"
+  ],
+  "first_item_focused": true,
+  "destructive_last": true
+ }
+}

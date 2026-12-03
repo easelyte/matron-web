@@ -22,8 +22,8 @@
         "conformance": "node scripts/conformance/replay.mjs",
         "ratchet": "node scripts/design/ratchet.mjs",
         "ratchet:update": "node scripts/design/ratchet.mjs --update",
-        "design:check": "node scripts/design/check-tokens.mjs",
-        "design:sync": "node scripts/design/check-tokens.mjs --write"
+        "design:check": "node scripts/design/sync.mjs",
+        "design:sync": "node scripts/design/sync.mjs --write"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",
