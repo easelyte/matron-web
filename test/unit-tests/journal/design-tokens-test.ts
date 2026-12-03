@@ -36,9 +36,10 @@ describe("design tokens", () => {
     });
 
     it('keeps the current look free of design tokens: --matron-* is used only under [data-look="new"]', () => {
-        const sheets = readdirSync("src/journal")
+        const sheets = (readdirSync("src/journal", { recursive: true }) as string[])
             .filter((name) => name.endsWith(".pcss"))
             .map((name) => `src/journal/${name}`);
+        expect(sheets).toContain("src/journal/new/primitives/primitives.pcss");
         for (const path of sheets) {
             const css = stripComments(readFileSync(path, "utf8"));
             for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
