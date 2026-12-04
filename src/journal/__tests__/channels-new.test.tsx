@@ -24,6 +24,10 @@ describe("channels model", () => {
         expect(isChannel({ id: "ABCDEF00-0000-4000-8000-000000000001" })).toBe(false);
         expect(isChannel({ id: "box-a-alerts", agent_kind: "codex" })).toBe(false);
         expect(isChannel({ id: "box-a-alerts", parent_convo_id: "box-a-digests" })).toBe(false);
+        // Ids the journal mints for People, inbound sources and guest rooms are never channels.
+        expect(isChannel({ id: "room_0123456789abcdef01234567" })).toBe(false);
+        expect(isChannel({ id: "people_0123456789abcdef01234567" })).toBe(false);
+        expect(isChannel({ id: "inbound_0123456789abcdef01234567" })).toBe(false);
         expect(isChannel({ id: "box-a-alerts", agent_kind: null, parent_convo_id: null })).toBe(true);
     });
 

@@ -17,10 +17,16 @@ import { getLook } from "./look";
 import type { Conversation } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Ids the journal mints itself (People, inbound sources, guest rooms): never channels. */
+const JOURNAL_ID = /^(?:people|inbound|room)_[0-9a-f]{24}$/;
 
-/** Whether a conversation is a channel: a top-level row under a non-UUID id with no agent kind. */
+/**
+ * Whether a conversation is a channel: a top-level row with no agent kind, under an id that is
+ * neither a UUID nor one the journal mints.
+ */
 export function isChannel(conversation: Pick<Conversation, "id" | "agent_kind" | "parent_convo_id">): boolean {
-    return !UUID.test(conversation.id) && !conversation.agent_kind && !conversation.parent_convo_id;
+    const { id } = conversation;
+    return !UUID.test(id) && !JOURNAL_ID.test(id) && !conversation.agent_kind && !conversation.parent_convo_id;
 }
 
 /** Whether Channels is its own destination: the new frame with the Channels screen in the new look. */
