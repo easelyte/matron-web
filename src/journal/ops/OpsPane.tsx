@@ -19,6 +19,8 @@ Please see LICENSE files in the repository root for full details.
  * store churn for a page nobody may open) except the live box reports, which the client keeps.
  */
 
+import "../ops.pcss";
+
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";

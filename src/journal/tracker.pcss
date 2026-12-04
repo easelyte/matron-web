@@ -79,6 +79,17 @@ Please see LICENSE files in the repository root for full details.
     line-height: 1;
 }
 
+/* Ops shares the tracker header, including its deferred loading frame. */
+.mj_OpsPane {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    width: 100%;
+    background: var(--mj-color-bg-chat-canvas, var(--mj-color-bg-canvas-default));
+}
+
 /* — Pane shell — */
 .mj_TrackerPane {
     display: flex;

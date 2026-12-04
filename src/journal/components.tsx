@@ -85,6 +85,7 @@ import {
     ChatTasksPane,
     CoordinatorChooserSheet,
     MintedInviteSheet,
+    MediaBrowserSheet,
     OpsPane,
     RoutinesSheet,
     SettingsSheet,
@@ -230,7 +231,6 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 import { browserRestartCommand, browserToolsState } from "./browser-tools";
-import { MediaBrowserSheet } from "./media-browser";
 import { foldReleasedActions, type ReleasedAction } from "./queued-release";
 import { paneCoversChat, SubChatPane, type SubChatRow, useChatArea } from "./subchat-pane";
 import { chatSidePane, subtaskDescription } from "./subtask";
