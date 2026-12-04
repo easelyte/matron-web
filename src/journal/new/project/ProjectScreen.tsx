@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * query), else one column with Needs you first.
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronLeftIcon, CloseIcon, FileIcon, KebabIcon, ProjectsIcon } from "../../icons";
 import type { Mission, Project, ProjectDetail, ProjectFileRow } from "../../types";
@@ -42,7 +42,7 @@ import {
     type ActivityEvent,
 } from "../../tracker/projectActivity";
 import { mergeTargets } from "../../tracker/ProjectFiling";
-import { Card, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
+import { Card, dismissUnlessBusy, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
 import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { addableMissions, decisionWord, feedDot, fileBadge, missionDot, NEEDS_SHOWN } from "./model";
 import "./project.pcss";
@@ -54,6 +54,8 @@ export interface ProjectScreenProps {
     projects?: Project[];
     /** Loaded missions: "+ Mission" offers the open ones in another project or none. */
     missions?: Mission[];
+    missionsError?: string;
+    onRetryMissions?: () => void;
     /** The Latest feed's next pages are in flight. */
     loadingMore?: boolean;
     onBack: () => void;
@@ -141,6 +143,21 @@ function MissionRow({
     );
 }
 
+const THUMBNAIL_CONCURRENCY = 3;
+const thumbnailQueue: (() => Promise<void>)[] = [];
+let activeThumbnails = 0;
+
+function drainThumbnails(): void {
+    while (activeThumbnails < THUMBNAIL_CONCURRENCY && thumbnailQueue.length) {
+        const fetch = thumbnailQueue.shift()!;
+        activeThumbnails++;
+        void fetch().finally(() => {
+            activeThumbnails--;
+            drainThumbnails();
+        });
+    }
+}
+
 function FileTile({
     file,
     now,
@@ -153,16 +170,42 @@ function FileTile({
     onOpen?: (file: ProjectFileRow) => void;
 }): React.ReactElement {
     const [src, setSrc] = useState<string | null>(null);
+    const tile = useRef<HTMLButtonElement>(null);
     const image = isImage(file);
     useEffect(() => {
         if (!image || !thumbUrl) return;
         let live = true;
-        thumbUrl(file.blob_id).then(
-            (url) => live && setSrc(url),
-            () => undefined,
-        );
+        setSrc(null);
+        let observer: IntersectionObserver | undefined;
+        let queued = false;
+        const load = (): void => {
+            if (!live || queued) return;
+            queued = true;
+            observer?.disconnect();
+            thumbnailQueue.push(async () => {
+                if (!live) return;
+                try {
+                    const url = await thumbUrl(file.blob_id);
+                    if (live) setSrc(url);
+                } catch {
+                    // Keep the file icon if the thumbnail cannot load.
+                }
+            });
+            drainThumbnails();
+        };
+        if (typeof IntersectionObserver === "undefined") load();
+        else if (tile.current) {
+            observer = new IntersectionObserver(
+                (entries) => {
+                    if (entries.some((entry) => entry.isIntersecting)) load();
+                },
+                { rootMargin: "200px" },
+            );
+            observer.observe(tile.current);
+        }
         return () => {
             live = false;
+            observer?.disconnect();
         };
     }, [image, thumbUrl, file.blob_id]);
     const origin = [file.mission_num != null ? `#${file.mission_num}` : "chat", shortAge(file.posted_at, now)]
@@ -171,12 +214,15 @@ function FileTile({
     return (
         <button
             type="button"
+            ref={tile}
             className="mn_PjFile"
             disabled={!onOpen}
             title={fileName(file)}
             onClick={() => onOpen?.(file)}
         >
-            <span className="mn_PjFile_thumb">{src ? <img src={src} alt="" /> : <FileIcon aria-hidden="true" />}</span>
+            <span className="mn_PjFile_thumb">
+                {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <FileIcon aria-hidden="true" />}
+            </span>
             <span className="mn_PjFile_caption">
                 <span className="mn_PjFile_meta">
                     <span className="mn_PjFile_badge">{fileBadge(file)}</span>
@@ -206,6 +252,7 @@ function ActionSheet({
     onDone: () => void;
 }): React.ReactElement {
     const [text, setText] = useState(kind === "rename" ? project.title : "");
+    const [target, setTarget] = useState<Project | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const run = async (action: () => Promise<string | null>): Promise<void> => {
@@ -217,6 +264,7 @@ function ActionSheet({
         if (failure) setError(failure);
         else onDone();
     };
+    const dismiss = dismissUnlessBusy(busy, onDone);
     const cancel = (
         <PillButton variant="outline" onClick={onDone} disabled={busy}>
             Cancel
@@ -227,8 +275,8 @@ function ActionSheet({
             {error}
         </p>
     ) : null;
-    const choice = (key: string, label: React.ReactNode, act: () => Promise<string | null>): React.ReactElement => (
-        <button key={key} type="button" className="mn_Choice" disabled={busy} onClick={() => void run(act)}>
+    const choice = (key: string, label: React.ReactNode, act: () => void): React.ReactElement => (
+        <button key={key} type="button" className="mn_Choice" disabled={busy} onClick={act}>
             <ProjectsIcon className="mn_Choice_icon" aria-hidden="true" />
             <span className="mn_Choice_title">{label}</span>
         </button>
@@ -238,9 +286,22 @@ function ActionSheet({
         const add = props.onAddMission;
         const choices = addableMissions(missions ?? [], detail);
         return (
-            <Sheet title="Add a mission" onClose={onDone} footer={cancel}>
+            <Sheet title="Add a mission" onClose={dismiss} footer={cancel}>
                 <div className="mn_Choices" role="list" aria-label="Missions">
-                    {choices.length === 0 ? (
+                    {props.missionsError && missions === undefined ? (
+                        <>
+                            <p className="mn_SheetError" role="alert">
+                                {props.missionsError}
+                            </p>
+                            {props.onRetryMissions ? (
+                                <PillButton variant="outline" onClick={props.onRetryMissions} disabled={busy}>
+                                    Try again
+                                </PillButton>
+                            ) : null}
+                        </>
+                    ) : missions === undefined ? (
+                        <p className="mn_Empty">Loading…</p>
+                    ) : choices.length === 0 ? (
                         <p className="mn_Empty">No open mission outside this project.</p>
                     ) : (
                         choices.map((mission) =>
@@ -249,7 +310,7 @@ function ActionSheet({
                                 <>
                                     <span className="mn_Num">#{mission.num}</span> {mission.title}
                                 </>,
-                                () => add(mission.id),
+                                () => void run(() => add(mission.id)),
                             ),
                         )
                     )}
@@ -260,12 +321,46 @@ function ActionSheet({
     }
     if (kind === "merge" && props.onMerge) {
         const merge = props.onMerge;
+        if (target) {
+            return (
+                <Sheet
+                    title="Merge into…"
+                    onClose={dismiss}
+                    footer={
+                        <>
+                            <PillButton
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => {
+                                    setTarget(null);
+                                    setError(null);
+                                }}
+                            >
+                                Back
+                            </PillButton>
+                            <PillButton
+                                className="mn_PillButton_danger"
+                                disabled={busy}
+                                onClick={() => void run(() => merge(target.id))}
+                            >
+                                {busy ? "Merging…" : "Merge"}
+                            </PillButton>
+                        </>
+                    }
+                >
+                    <p className="mn_SheetText">
+                        Merge “{project.title}” into “{target.title}”? Its missions move and {project.title} closes.
+                    </p>
+                    {errorLine}
+                </Sheet>
+            );
+        }
         return (
-            <Sheet title="Merge into…" onClose={onDone} footer={cancel}>
+            <Sheet title="Merge into…" onClose={dismiss} footer={cancel}>
                 <p className="mn_SheetText">Its missions move there, and this project closes.</p>
                 <div className="mn_Choices" role="list" aria-label="Projects">
                     {mergeTargets(project, projects).map((target) =>
-                        choice(target.id, target.title, () => merge(target.id)),
+                        choice(target.id, target.title, () => setTarget(target)),
                     )}
                 </div>
                 {errorLine}
@@ -277,7 +372,7 @@ function ActionSheet({
         return (
             <Sheet
                 title="Rename project"
-                onClose={onDone}
+                onClose={dismiss}
                 footer={
                     <>
                         {cancel}
@@ -311,7 +406,7 @@ function ActionSheet({
     return (
         <Sheet
             title="Close project"
-            onClose={onDone}
+            onClose={dismiss}
             footer={
                 <>
                     {cancel}
@@ -368,6 +463,13 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
     const [sheet, setSheet] = useState<SheetKind | null>(null);
     const [asked, setAsked] = useState<"no" | "asking" | "yes" | "failed">("no");
+    const [showAsked, setShowAsked] = useState(false);
+    useEffect(() => {
+        if (asked !== "yes") return;
+        setShowAsked(true);
+        const timer = setTimeout(() => setShowAsked(false), 4000);
+        return () => clearTimeout(timer);
+    }, [asked]);
     const relative = (ms: number): string => formatRelativeTime(ms, now);
 
     const openMissions = detail.missions.filter((mission) => mission.state === "open");
@@ -407,7 +509,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     };
 
     const ask = async (): Promise<void> => {
-        if (!onAskCoordinator) return;
+        if (!onAskCoordinator || (asked !== "no" && asked !== "failed")) return;
         setAsked("asking");
         setAsked((await onAskCoordinator()) ? "yes" : "failed");
     };
@@ -418,7 +520,12 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
               ...(onAskCoordinator
                   ? [
                         {
-                            label: asked === "yes" ? "Asked the Coordinator" : "Ask the Coordinator about this",
+                            label:
+                                asked === "asking"
+                                    ? "Asking…"
+                                    : asked === "yes"
+                                      ? "Asked the Coordinator"
+                                      : "Ask the Coordinator about this",
                             onSelect: () => void ask(),
                         },
                     ]
@@ -644,7 +751,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         ))}
                     </p>
                     <p className="mn_PjPulse mn_PjPulse_meta">{sessionsLine(detail, relative)}</p>
-                    {asked === "yes" ? (
+                    {asked === "asking" ? (
+                        <p className="mn_PjNote" role="status">
+                            Asking…
+                        </p>
+                    ) : asked === "yes" && showAsked ? (
                         <p className="mn_PjNote" role="status">
                             Asked the Coordinator.
                         </p>

@@ -22,6 +22,7 @@ export function ProjectMount({
     detail,
     projects,
     missions,
+    missionsError,
     loadingMore,
     onBack,
     onOpenFile,
@@ -31,6 +32,7 @@ export function ProjectMount({
     detail: ProjectDetail;
     projects?: Project[];
     missions?: Mission[];
+    missionsError?: string;
     loadingMore?: boolean;
     onBack: () => void;
     /** A file viewer's hook; without it a file on an item opens that item. */
@@ -46,6 +48,8 @@ export function ProjectMount({
             now={now}
             projects={projects}
             missions={missions}
+            missionsError={missionsError}
+            onRetryMissions={() => void client.loadMissions()}
             loadingMore={loadingMore}
             onBack={onBack}
             onOpenMission={(num) => client.openTrackerView({ view: "missions", missionId: num })}

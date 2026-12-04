@@ -5433,12 +5433,18 @@ export class MatronJournalClient {
         if (!api) return "Not signed in.";
         const name = title.trim();
         if (!name) return "A project needs a name.";
+        let project: Project;
         try {
-            await api.patchProject(projectId, { title: name });
+            ({ project } = await api.patchProject(projectId, { title: name }));
         } catch (error) {
             return errorMessage(error);
         }
         if (this.api !== api) return null;
+        const detail = this.state.trackerProject;
+        this.patch({
+            projects: this.state.projects?.map((entry) => (entry.id === projectId ? project : entry)),
+            trackerProject: detail?.project.id === projectId ? { ...detail, project } : detail,
+        });
         await Promise.all([
             this.state.projects ? this.loadProjects() : undefined,
             this.state.trackerProject?.project.id === projectId

@@ -260,17 +260,151 @@ describe("ProjectScreen", () => {
         click(document.querySelector('[aria-label="Project actions"]'));
         click(byText('[role="menuitem"]', "Merge into…"));
         expect(text(".mn_Choice_title")).toEqual(["Visual refresh", "Release train"]);
-        await act(async () => (document.querySelector(".mn_Choice") as HTMLElement).click());
+        click(document.querySelector(".mn_Choice"));
+        expect(onMerge).not.toHaveBeenCalled();
+        expect(text(".mn_SheetText")).toEqual([
+            "Merge “App reliability” into “Visual refresh”? Its missions move and App reliability closes.",
+        ]);
+        click(byText('[role="dialog"] button', "Back"));
+        expect(text(".mn_Choice_title")).toEqual(["Visual refresh", "Release train"]);
+        click(document.querySelector(".mn_Choice"));
+        await act(async () => byText(".mn_PillButton_danger", "Merge").click());
         expect(onMerge).toHaveBeenCalledWith("pj_refresh");
     });
 
+    it("shows loading and retry instead of an empty mission list", () => {
+        const onRetryMissions = jest.fn();
+        const props = render({ missions: undefined, onAddMission: jest.fn(), onRetryMissions });
+        click(byText(".mn_PillButton", "+ Mission"));
+        expect(text(".mn_Choices")).toEqual(["Loading…"]);
+        render({ ...props, missionsError: "Could not load missions." });
+        expect(text('[role="alert"]')).toEqual(["Could not load missions."]);
+        click(byText('[role="dialog"] button', "Try again"));
+        expect(onRetryMissions).toHaveBeenCalledTimes(1);
+        render({ ...props, missions: [] });
+        expect(text(".mn_Choices")).toEqual(["No open mission outside this project."]);
+    });
+
+    it.each(["add", "rename", "merge", "close"])("keeps the %s sheet open while busy", async (kind) => {
+        let finish!: (error: string) => void;
+        const action = jest.fn(
+            () =>
+                new Promise<string>((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        render({ onAddMission: action, onRename: action, onMerge: action, onCloseProject: action });
+        if (kind === "add") {
+            click(byText(".mn_PillButton", "+ Mission"));
+            click(document.querySelector(".mn_Choice"));
+        } else {
+            click(document.querySelector('[aria-label="Project actions"]'));
+            click(
+                byText(
+                    '[role="menuitem"]',
+                    kind === "rename" ? "Rename…" : kind === "merge" ? "Merge into…" : "Close project…",
+                ),
+            );
+            if (kind === "rename") {
+                const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+                act(() => {
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "New name");
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+            }
+            if (kind === "merge") click(document.querySelector(".mn_Choice"));
+            click(
+                byText(
+                    '[role="dialog"] button',
+                    kind === "rename" ? "Rename" : kind === "merge" ? "Merge" : "Close project",
+                ),
+            );
+        }
+        const dialog = document.querySelector('[role="dialog"]')!;
+        expect(
+            (byText('[role="dialog"] button', kind === "merge" ? "Back" : "Cancel") as HTMLButtonElement).disabled,
+        ).toBe(true);
+        if (kind === "merge") expect(text(".mn_PillButton_danger")).toEqual(["Merging…"]);
+        click(dialog.querySelector('[aria-label="Close"]'));
+        act(() => {
+            dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            dialog.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        });
+        expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+        expect(action).toHaveBeenCalledTimes(1);
+        await act(async () => finish("Try later."));
+        expect(text('[role="alert"]')).toEqual(["Try later."]);
+        click(dialog.querySelector('[aria-label="Close"]'));
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("does not fetch images until near view and caps concurrent fetches", async () => {
+        const original = globalThis.IntersectionObserver;
+        const callbacks: IntersectionObserverCallback[] = [];
+        const disconnect = jest.fn();
+        const observer = jest.fn((callback: IntersectionObserverCallback) => {
+            callbacks.push(callback);
+            return { observe: jest.fn(), disconnect };
+        });
+        globalThis.IntersectionObserver = observer as unknown as typeof IntersectionObserver;
+        const pending: ((url: string) => void)[] = [];
+        const thumbUrl = jest.fn(() => new Promise<string>((resolve) => pending.push(resolve)));
+        try {
+            const { detail } = projectFixture(NOW);
+            const files = detail.files!;
+            const rows = Array.from({ length: 5 }, (_, index) => ({ ...files.rows[0], blob_id: `image-${index}` }));
+            render({ detail: { ...detail, files: { ...files, rows } }, thumbUrl });
+            expect(thumbUrl).not.toHaveBeenCalled();
+            expect(observer).toHaveBeenCalledWith(
+                expect.any(Function),
+                expect.objectContaining({ rootMargin: expect.any(String) }),
+            );
+            const notify = (callback: IntersectionObserverCallback, isIntersecting: boolean): void =>
+                callback([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+            act(() => callbacks.forEach((cb) => notify(cb, false)));
+            expect(thumbUrl).not.toHaveBeenCalled();
+            act(() => callbacks.forEach((cb) => notify(cb, true)));
+            expect(thumbUrl).toHaveBeenCalledTimes(3);
+            await act(async () => pending[0]("blob:thumb"));
+            expect(thumbUrl).toHaveBeenCalledTimes(4);
+            expect(document.querySelector(".mn_PjFile_thumb img")?.getAttribute("loading")).toBe("lazy");
+            expect(document.querySelector(".mn_PjFile_thumb img")?.getAttribute("decoding")).toBe("async");
+            await act(async () => pending.slice(1).forEach((resolve) => resolve("blob:thumb")));
+            expect(thumbUrl).toHaveBeenCalledTimes(5);
+            await act(async () => pending[4]("blob:thumb"));
+            expect(disconnect).toHaveBeenCalled();
+        } finally {
+            globalThis.IntersectionObserver = original;
+        }
+    });
+
     it("asks the Coordinator, and says so", async () => {
-        const onAskCoordinator = jest.fn().mockResolvedValue(true);
-        render({ onAskCoordinator });
-        click(document.querySelector('[aria-label="Project actions"]'));
-        await act(async () => byText('[role="menuitem"]', "Ask the Coordinator about this").click());
-        expect(onAskCoordinator).toHaveBeenCalled();
-        expect(document.querySelector(".mn_PjNote")!.textContent).toBe("Asked the Coordinator.");
+        jest.useFakeTimers();
+        try {
+            let finish!: (ok: boolean) => void;
+            const onAskCoordinator = jest.fn(
+                () =>
+                    new Promise<boolean>((resolve) => {
+                        finish = resolve;
+                    }),
+            );
+            render({ onAskCoordinator });
+            click(document.querySelector('[aria-label="Project actions"]'));
+            click(byText('[role="menuitem"]', "Ask the Coordinator about this"));
+            expect(text(".mn_PjNote")).toEqual(["Asking…"]);
+            click(document.querySelector('[aria-label="Project actions"]'));
+            click(byText('[role="menuitem"]', "Asking…"));
+            expect(onAskCoordinator).toHaveBeenCalledTimes(1);
+            await act(async () => finish(true));
+            expect(text(".mn_PjNote")).toEqual(["Asked the Coordinator."]);
+            act(() => jest.advanceTimersByTime(4000));
+            expect(text(".mn_PjNote")).toEqual([]);
+            click(document.querySelector('[aria-label="Project actions"]'));
+            click(byText('[role="menuitem"]', "Asked the Coordinator"));
+            expect(onAskCoordinator).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
 
@@ -293,6 +427,32 @@ describe("client project actions", () => {
         expect(api.patchProject).not.toHaveBeenCalled();
         expect(await client.renameTrackerProject("pj_1", " New name ")).toBeNull();
         expect(api.patchProject).toHaveBeenCalledWith("pj_1", { title: "New name" });
+    });
+
+    it("applies the PATCH project before the refetches finish", async () => {
+        const { client, api } = signedIn();
+        const { detail, projects } = projectFixture(NOW);
+        const project = { ...detail.project, title: "New name" };
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            trackerProject: detail,
+            projects,
+        };
+        api.patchProject.mockResolvedValue({ project });
+        let finish!: () => void;
+        jest.mocked(client.loadProjects).mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        const rename = client.renameTrackerProject(project.id, project.title);
+        await Promise.resolve();
+        expect(client.getSnapshot().trackerProject?.project).toEqual(project);
+        expect(client.getSnapshot().projects?.find((entry) => entry.id === project.id)).toEqual(project);
+        expect(client.loadProject).toHaveBeenCalledWith(project.num);
+        finish();
+        expect(await rename).toBeNull();
     });
 
     it("closes through POST /projects/:id/close with a summary", async () => {

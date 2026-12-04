@@ -351,6 +351,7 @@ export function TrackerPane({
                                 detail={state.trackerProject}
                                 projects={state.projects}
                                 missions={state.missions}
+                                missionsError={state.missionsError}
                                 loadingMore={!!state.trackerProjectFeedLoading}
                                 onBack={() => switchView("missions")}
                             />
