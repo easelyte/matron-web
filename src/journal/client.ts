@@ -5923,6 +5923,7 @@ export class MatronJournalClient {
             config: this.state.config,
             session,
             conversations,
+            agents: initialSnapshot?.agents ?? [],
             archivedIds,
             pinnedIds,
             favoriteIds,
@@ -6531,6 +6532,22 @@ export class MatronJournalClient {
 
         if (hello?.settings !== undefined) this.applySettingsFrame(hello.settings);
         if (hello !== undefined) this.applyHelloCoordinator(hello);
+        // The device roster is not replayed on reconnect. Fetch it independently of the
+        // cached conversation history; disconnected boxes still belong to the account.
+        if (hello !== undefined)
+            void this.api
+                ?.devices()
+                .then((response) => {
+                    if (!ownsReplay()) return;
+                    this.patch({
+                        agentDevices: response.devices.flatMap((device) =>
+                            device.kind === "agent" && device.name?.trim()
+                                ? [{ device_id: device.device_id, name: device.name, tag_char: device.tag_char }]
+                                : [],
+                        ),
+                    });
+                })
+                .catch(() => undefined);
         // A routine marker missed while offline is never replayed: refetch while the sheet shows them.
         if (this.routinesViewers > 0) void this.loadRoutines();
         // The For you badge counts open items awaiting the user, so the inbox loads on every

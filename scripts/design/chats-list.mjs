@@ -230,6 +230,19 @@ async function measure(browser, url, platform, side) {
               })();
     const { context, page } = opened;
     await page.waitForTimeout(1200);
+    if (side === "app") {
+        // The demo's API rate limits chat belongs to a device missing from the snapshot roster.
+        const fallback = page.locator(".mn_ChatRow").filter({ hasText: "API rate limits" });
+        const chip = fallback.locator(".mn_ChatRow_box");
+        const avatar = fallback.locator(".mn_ChatAvatar");
+        if (
+            (await chip.textContent()) !== "birch" ||
+            (await avatar.textContent()) !== "B" ||
+            (await chip.getAttribute("data-box")) !== (await avatar.getAttribute("data-box"))
+        ) {
+            throw new Error("Chat on a box missing from the roster must show its device name and matching avatar");
+        }
+    }
     const values = await page.evaluate(readParts, {
         origin: "column",
         parts: PARTS,

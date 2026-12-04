@@ -1534,6 +1534,7 @@ interface ConversationRowProps {
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
+    coordinator?: boolean;
     actions: ConversationRowActions;
 }
 
@@ -1558,6 +1559,7 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedCount,
     collapsedUnread,
     agents,
+    coordinator,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const name = pin ? pin.label : conversationTitle(conversation);
@@ -1584,6 +1586,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 collapsedUnread={collapsedUnread}
                 preview={preview}
                 agents={agents}
+                coordinator={coordinator}
                 actions={actions}
             />
         );
@@ -2038,11 +2041,24 @@ function ConversationListView({
             (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
         ).length;
     }
+    // Use the account's device names when the snapshot/live roster has not named a box.
+    const chatAgents = useMemo(() => {
+        const roster = new Map((state.agentDevices ?? []).map((agent) => [agent.device_id, agent]));
+        for (const agent of state.agents) {
+            if (agent.name?.trim()) roster.set(agent.device_id, agent);
+        }
+        return [...roster.values()];
+    }, [state.agents, state.agentDevices]);
     // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
     const filterBoxes = chatsOn
-        ? state.agents
+        ? chatAgents
               .filter((agent) =>
-                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
+                  state.conversations.some(
+                      (conversation) =>
+                          conversation.agent_device_id === agent.device_id &&
+                          conversation.id !== coordinatorId &&
+                          !isRoomConversation(conversation),
+                  ),
               )
               .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
               .sort((a, b) => a.name.localeCompare(b.name))
@@ -2362,7 +2378,8 @@ function ConversationListView({
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
                 preview={preview}
-                agents={state.agents}
+                agents={chatsOn ? chatAgents : state.agents}
+                coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
             />
         );
