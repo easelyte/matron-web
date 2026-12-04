@@ -172,6 +172,16 @@ function MultiSelectActions({
 }
 
 /**
+ * Where an earlier set of answers was posed and never answered, once a newer question has replaced
+ * it (the new look): a short note instead of buttons, so only the newest set can be tapped.
+ */
+function ReplacedActions({ className }: { className?: string }): React.ReactElement {
+    return (
+        <p className={`mj_TrackerActions_replaced${className ? ` ${className}` : ""}`}>Replaced by a newer question</p>
+    );
+}
+
+/**
  * The one-tap answers an agent offered with a follow-up question, under the comment that asks. The
  * user's latest tap is marked (`chosen_action`); while the item is open another button can still be
  * tapped, and the journal keeps the latest. On a closed item the row is the record of what was
@@ -183,6 +193,7 @@ function CommentActions({
     comment,
     disabled,
     readOnly,
+    replaced,
     onTap,
     onSendSelection,
 }: {
@@ -190,11 +201,14 @@ function CommentActions({
     comment: TrackerComment;
     disabled: boolean;
     readOnly: boolean;
+    /** A newer question replaced this set before it was answered: a note stands in for it. */
+    replaced: boolean;
     onTap: TapAction;
     onSendSelection: SendSelection;
 }): React.ReactElement | null {
     const actions = comment.actions ?? [];
     if (actions.length === 0) return null;
+    if (replaced) return <ReplacedActions />;
     if (comment.multi_select) {
         const chosen = chosenLabels(comment, actions);
         return (
@@ -254,6 +268,7 @@ function ItemActions({
     chosen,
     disabled,
     readOnly = false,
+    superseded = false,
     onTap,
 }: {
     item: Pick<TrackerItem, "step_up" | "consent">;
@@ -262,6 +277,8 @@ function ItemActions({
     disabled: boolean;
     /** Shown as a record (the new look's earlier sets): nothing can be tapped and no key note. */
     readOnly?: boolean;
+    /** A newer set replaced this one (the new look): it stays under the body, not at the foot. */
+    superseded?: boolean;
     onTap: (label: string) => void;
 }): React.ReactElement | null {
     if (actions.length === 0) return null;
@@ -271,7 +288,7 @@ function ItemActions({
     return (
         <>
             <div
-                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}`}
+                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}${superseded ? " mj_TrackerActions_superseded" : ""}`}
                 role="group"
                 aria-label="Quick replies"
             >
@@ -418,6 +435,7 @@ function CommentCard({
     onTrackerLink,
     actionsDisabled,
     actionsReadOnly,
+    actionsReplaced,
     onTap,
     onSendSelection,
 }: {
@@ -430,6 +448,7 @@ function CommentCard({
     onTrackerLink: TrackerLinkHandler;
     actionsDisabled: boolean;
     actionsReadOnly: boolean;
+    actionsReplaced: boolean;
     onTap: TapAction;
     onSendSelection: SendSelection;
 }): React.ReactElement {
@@ -519,6 +538,7 @@ function CommentCard({
                 comment={comment}
                 disabled={actionsDisabled}
                 readOnly={actionsReadOnly}
+                replaced={actionsReplaced}
                 onTap={onTap}
                 onSendSelection={onSendSelection}
             />
@@ -540,6 +560,7 @@ function CommentRow({
     onTrackerLink,
     actionsDisabled,
     actionsReadOnly,
+    actionsReplaced,
     onTap,
     onSendSelection,
 }: {
@@ -552,6 +573,7 @@ function CommentRow({
     onTrackerLink: TrackerLinkHandler;
     actionsDisabled: boolean;
     actionsReadOnly: boolean;
+    actionsReplaced: boolean;
     onTap: TapAction;
     onSendSelection: SendSelection;
 }): React.ReactElement {
@@ -565,6 +587,7 @@ function CommentRow({
             onTrackerLink={onTrackerLink}
             actionsDisabled={actionsDisabled}
             actionsReadOnly={actionsReadOnly}
+            actionsReplaced={actionsReplaced}
             onTap={onTap}
             onSendSelection={onSendSelection}
         />
@@ -1266,19 +1289,22 @@ export function ItemDetail({
             (label): label is string => !!label && offeredActions.includes(label),
         ) ?? null;
     // The new look keeps one set of answers live: the newest set (the item's own, then each
-    // comment that offers some, oldest first), and only while it is unanswered. Every other set
-    // stays where it was posed as a record. The current look leaves every set live while open.
+    // comment that offers some, oldest first), and only while it is unanswered. Every earlier set
+    // is superseded: one that was answered stays where it was posed as the record of that answer;
+    // one that never was shows only a note there, so a single row of buttons can ever be tapped.
+    // The current look leaves every set live while open.
+    const itemAnswered = !!chosenAction || (item.chosen_actions?.length ?? 0) > 0;
     const answeredSet = (set: { chosen_action?: string | null; chosen_actions?: string[] }): boolean =>
         !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
     const newestSet: string | null =
         [...thread].reverse().find((comment) => (comment.actions?.length ?? 0) > 0)?.id ??
         (offeredActions.length > 0 ? item.id : null);
     const newestAnswered =
-        newestSet === item.id
-            ? !!chosenAction || (item.chosen_actions?.length ?? 0) > 0
-            : answeredSet(thread.find((comment) => comment.id === newestSet) ?? {});
+        newestSet === item.id ? itemAnswered : answeredSet(thread.find((comment) => comment.id === newestSet) ?? {});
     const liveSet = variant === "new" && newestAnswered ? null : newestSet;
     const isRecord = (setId: string): boolean => variant === "new" && setId !== liveSet;
+    const isSuperseded = (setId: string): boolean => variant === "new" && newestSet !== null && setId !== newestSet;
+    const itemReplaced = offeredActions.length > 0 && isSuperseded(item.id) && !itemAnswered;
     const tapItemAction = async (label: string): Promise<void> => {
         if (busy || !offeredActions.includes(label) || label === chosenAction) return;
         let slot = itemTapKeyRef.current;
@@ -1633,10 +1659,12 @@ export function ItemDetail({
                     />
                 )}
 
-                {item.multi_select ? (
+                {itemReplaced ? (
+                    <ReplacedActions className="mj_TrackerActions_superseded" />
+                ) : item.multi_select ? (
                     <MultiSelectActions
                         key={`${item.id}\n${chosenLabels(item, offeredActions).join("\n")}`}
-                        className="mj_TrackerItemActions"
+                        className={`mj_TrackerItemActions${isSuperseded(item.id) ? " mj_TrackerActions_superseded" : ""}`}
                         actions={offeredActions}
                         chosen={chosenLabels(item, offeredActions)}
                         disabled={busy || isRecord(item.id)}
@@ -1650,6 +1678,7 @@ export function ItemDetail({
                         chosen={chosenAction}
                         disabled={busy}
                         readOnly={isRecord(item.id)}
+                        superseded={isSuperseded(item.id)}
                         onTap={(label) => void tapItemAction(label)}
                     />
                 )}
@@ -1667,6 +1696,7 @@ export function ItemDetail({
                                 onTrackerLink={onTrackerLink}
                                 actionsDisabled={busy}
                                 actionsReadOnly={item.state === "closed" || isRecord(comment.id)}
+                                actionsReplaced={isSuperseded(comment.id) && !answeredSet(comment)}
                                 onTap={tap}
                                 onSendSelection={sendSelection}
                             />
