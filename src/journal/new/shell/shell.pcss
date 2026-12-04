@@ -1,0 +1,305 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The new app frame (design shell spec): the rail, the width steps and the phone tab bar. Every
+   rule sits under [data-shell="new"], set on the app's outer wrapper only when the frame's look
+   switch is on, so the current frame is untouched. The steps follow the window width alone:
+
+     900 and up   full rail with labels          list and detail side by side
+     760 to 899   icons-only rail                list and detail side by side
+     600 to 759   icons-only rail                list and detail stacked
+     under 600    the phone tab bar, no rail     list and detail stacked                  */
+
+[data-shell="new"] {
+    --mn-pending-rail: 64px;
+    --mn-pending-rail-tile: 52px;
+    --mn-pending-rail-shape-w: 40px;
+    --mn-pending-rail-shape-h: 32px;
+    --mn-pending-tab-bar: 62px;
+    --mn-pending-tab-bar-side: 20px;
+    --mn-pending-tab-bar-bottom: 18px;
+    --mn-pending-tab-cell: 50px;
+    --mn-pending-sheet-max: 70vh;
+    /* The chat's back button and the header room it needs, as the phone layout has them. */
+    --mn-pending-back-room: 46px;
+
+    container: shell / inline-size;
+}
+
+/* ---------- Rail (SH-1, SH-2, SH-4) ---------- */
+
+[data-shell="new"] .mj_NavRail {
+    width: var(--mn-pending-rail);
+    flex: 0 0 var(--mn-pending-rail);
+    gap: 0;
+    padding-top: var(--matron-space-4);
+}
+
+[data-shell="new"] .mj_NavRail_entry {
+    width: var(--mn-pending-rail);
+    height: var(--mn-pending-rail-tile);
+    gap: var(--matron-space-1);
+    border-radius: 0;
+    color: var(--matron-text-secondary);
+}
+
+[data-shell="new"] .mj_NavRail_entry:hover,
+[data-shell="new"] .mj_NavRail_entry[aria-current="page"] {
+    background: transparent;
+}
+
+[data-shell="new"] .mj_NavRail_icon {
+    width: var(--mn-pending-rail-shape-w);
+    height: var(--mn-pending-rail-shape-h);
+    flex: none;
+    justify-content: center;
+    border-radius: var(--matron-radius-row);
+}
+
+[data-shell="new"] .mj_NavRail_entry:hover .mj_NavRail_icon {
+    background: var(--matron-surface-selected);
+}
+
+[data-shell="new"] .mj_NavRail_entry[aria-current="page"] .mj_NavRail_icon {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-shell="new"] .mj_NavRail_label {
+    max-width: var(--mn-pending-rail);
+    font-size: var(--matron-type-label);
+    font-weight: 400;
+    letter-spacing: 0;
+}
+
+[data-shell="new"] .mj_NavRail_entry[aria-current="page"] .mj_NavRail_label {
+    color: var(--matron-text-primary);
+    font-weight: 500;
+}
+
+/* One badge for every count on an icon: amber for needs you, accent for unread. */
+[data-shell="new"] .mj_NavRail_badge,
+[data-shell="new"] .mn_ShellBadge {
+    position: absolute;
+    top: calc(var(--matron-height-badge) / -2 + var(--matron-badge-offset-y));
+    right: calc(var(--matron-height-badge) / -2 - var(--matron-badge-offset-x));
+    min-width: var(--matron-height-badge);
+    height: var(--matron-height-badge);
+    box-sizing: border-box;
+    padding: 0 var(--matron-badge-pad-x);
+    border-radius: calc(var(--matron-height-badge) / 2);
+    background: var(--matron-badge-needs-you);
+    box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-surface-page);
+    color: var(--matron-accent-on);
+    font-size: var(--matron-type-label);
+    font-weight: 600;
+    line-height: var(--matron-height-badge);
+    text-align: center;
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="conversations"] .mj_NavRail_badge,
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge,
+[data-shell="new"] .mn_ShellBadge_unread {
+    background: var(--matron-accent-fill);
+}
+
+/* The phone tab bar and its More sheet exist only under 600 wide. */
+[data-shell="new"] .mn_ShellTabBarHost {
+    display: none;
+}
+
+/* ---------- 760 to 899: icons-only rail (SH-15) ---------- */
+
+@container shell (max-width: 899px) {
+    [data-shell="new"] .mj_NavRail_label {
+        display: none;
+    }
+}
+
+/* ---------- Under 760: the list and the opened page stack (SH-15) ---------- */
+
+@container shell (max-width: 759px) {
+    [data-shell="new"] .mj_Sidebar_outerWrapper {
+        flex: 1 1 auto;
+        width: 100%;
+        max-width: none;
+    }
+
+    /* With a page open, the sidebar keeps only its rail; the list gives the page the room. */
+    [data-shell="new"] .mj_Sidebar_outerWrapper.mj_Sidebar_mobileHidden {
+        display: flex;
+        flex: none;
+        width: auto;
+    }
+
+    [data-shell="new"] .mj_Sidebar_mobileHidden > .mj_ConversationListPanel,
+    [data-shell="new"] .mj_ResizeHandle,
+    [data-shell="new"] .mj_Chat_mobileHidden {
+        display: none;
+    }
+
+    [data-shell="new"] .mj_BackButton {
+        display: inline-flex;
+        position: absolute;
+        z-index: 1;
+        left: 0;
+    }
+
+    [data-shell="new"] .mj_ChatHeader {
+        padding-inline-start: var(--mn-pending-back-room);
+    }
+}
+
+/* ---------- Under 600: the phone tab bar replaces the rail (SH-5, SH-15) ---------- */
+
+@container shell (max-width: 599px) {
+    /* The tab bar and More replace the rail and the tracker's own Projects / For you / Memories
+       header, so a phone shows one header, not two. */
+    [data-shell="new"] .mj_NavRail,
+    [data-shell="new"] .mj_TrackerPane_top {
+        display: none;
+    }
+
+    /* With a page open the sidebar shows nothing but the tab bar, which is fixed to the window. */
+    [data-shell="new"] .mj_Sidebar_outerWrapper.mj_Sidebar_mobileHidden {
+        display: contents;
+    }
+
+    [data-shell="new"][data-tabbar="on"] .mj_App {
+        padding-bottom: calc(
+            var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0)
+        );
+    }
+
+    [data-shell="new"][data-tabbar="on"] .mn_ShellTabBarHost {
+        display: flex;
+        position: fixed;
+        z-index: 50;
+        right: var(--mn-pending-tab-bar-side);
+        bottom: calc(var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0));
+        left: var(--mn-pending-tab-bar-side);
+        gap: var(--matron-space-4);
+    }
+}
+
+[data-shell="new"] .mn_ShellTabBar,
+[data-shell="new"] .mn_ShellSearch {
+    height: var(--mn-pending-tab-bar);
+    border: 0;
+    background: color-mix(in srgb, var(--matron-surface-raised) var(--matron-glass-tint-light), transparent);
+    box-shadow: var(--matron-shadow-glass);
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+[data-shell="new"] .mn_ShellTabBar {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 var(--matron-space-3);
+    border-radius: calc(var(--mn-pending-tab-bar) / 2);
+}
+
+[data-shell="new"] .mn_ShellSearch {
+    display: flex;
+    width: var(--mn-pending-tab-bar);
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: var(--matron-text-primary);
+    cursor: pointer;
+}
+
+[data-shell="new"] .mn_ShellSearch svg,
+[data-shell="new"] .mn_ShellTab_icon svg {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
+}
+
+[data-shell="new"] .mn_ShellTab {
+    display: flex;
+    min-width: var(--mn-pending-tab-cell);
+    flex-direction: column;
+    align-items: center;
+    gap: var(--matron-space-1);
+    padding: var(--matron-space-2) 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+}
+
+[data-shell="new"] .mn_ShellTab[aria-current="page"] {
+    color: var(--matron-accent-fill);
+}
+
+[data-shell="new"] .mn_ShellTab_icon {
+    position: relative;
+    display: flex;
+}
+
+[data-shell="new"] .mn_ShellTab_label {
+    font-size: var(--matron-type-label);
+    font-weight: 500;
+}
+
+/* ---------- More sheet ---------- */
+
+[data-shell="new"] .mn_ShellMore_scrim {
+    position: fixed;
+    z-index: 60;
+    inset: 0;
+    background: var(--matron-surface-scrim);
+}
+
+[data-shell="new"] .mn_ShellMore {
+    position: fixed;
+    z-index: 61;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    max-height: var(--mn-pending-sheet-max);
+    flex-direction: column;
+    overflow: auto;
+    padding: var(--matron-space-4) 0 calc(var(--matron-space-7) + env(safe-area-inset-bottom, 0));
+    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+    background: var(--matron-surface-raised);
+    box-shadow: var(--matron-shadow-popover);
+}
+
+[data-shell="new"] .mn_ShellMore_row {
+    position: relative;
+    display: flex;
+    min-height: var(--matron-height-glass);
+    align-items: center;
+    gap: var(--matron-space-6);
+    padding: 0 var(--matron-space-7);
+    border: 0;
+    background: transparent;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-shell="new"] .mn_ShellMore_row svg {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
+    color: var(--matron-text-secondary);
+}
+
+[data-shell="new"] .mn_ShellMore_label {
+    flex: 1 1 auto;
+}
+
+/* In a More row the count sits at the row's end, not on a glyph corner. */
+[data-shell="new"] .mn_ShellMore_row .mn_ShellBadge {
+    position: static;
+}

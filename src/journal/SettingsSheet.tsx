@@ -791,6 +791,7 @@ export function SettingsSheet({
     const [developerView, setDeveloperView] = useShowTheWork();
     const plainTools = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
     const forYouLook = useLook("for-you");
+    const shellLook = useLook("shell");
     const sheetRef = useRef<HTMLDivElement>(null);
     // The latest onClose without re-running the focus effect when a caller passes a new function.
     const onCloseRef = useRef(onClose);
@@ -945,6 +946,25 @@ export function SettingsSheet({
                             aria-labelledby="mj-settings-look-for-you"
                             aria-describedby="mj-settings-look-for-you-help"
                             onClick={() => setLook("for-you", forYouLook === "new" ? "current" : "new")}
+                        />
+                    </div>
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-look-shell">New app frame</span>
+                            <span id="mj-settings-look-shell-help" className="mj_SettingsSheet_help">
+                                Try the redesigned navigation on this device: the rail, the phone tab bar and the
+                                narrow-window layout.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting="look-shell"
+                            aria-checked={shellLook === "new"}
+                            aria-labelledby="mj-settings-look-shell"
+                            aria-describedby="mj-settings-look-shell-help"
+                            onClick={() => setLook("shell", shellLook === "new" ? "current" : "new")}
                         />
                     </div>
                 </section>
