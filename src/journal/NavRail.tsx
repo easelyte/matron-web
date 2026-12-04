@@ -49,11 +49,20 @@ const ENTRIES: ReadonlyArray<{
 ];
 
 /** The Coordinator entry: whether its conversation is on screen, its unread count, and the tap. */
+/** A rail entry's keyboard shortcut: shown in its tooltip ("⌥3") and named for assistive tech ("Alt+3"). */
+export interface NavRailShortcut {
+    label: string;
+    aria: string;
+}
+
 export interface NavRailCoordinator {
     selected: boolean;
     unread: number;
     onOpen: () => void;
 }
+
+const tooltip = (label: string, shortcut: NavRailShortcut | undefined): string =>
+    shortcut ? `${label} (${shortcut.label})` : label;
 
 export function NavRail({
     active,
@@ -63,7 +72,10 @@ export function NavRail({
     footer,
     labels,
     pins,
+    shortcuts,
 }: {
+    /** The new frame's destination shortcuts, added to the tooltips; the accessible names stay as they are. */
+    shortcuts?: Partial<Record<NavKey | "coordinator", NavRailShortcut>>;
     /** The new frame's pinned chats, under the Coordinator. */
     pins?: React.ReactNode;
     active: NavKey;
@@ -83,7 +95,8 @@ export function NavRail({
                     data-nav="coordinator"
                     aria-current={coordinator.selected ? "page" : undefined}
                     aria-label={coordinator.unread > 0 ? `Coordinator, ${coordinator.unread} unread` : "Coordinator"}
-                    title="Coordinator"
+                    title={tooltip("Coordinator", shortcuts?.coordinator)}
+                    aria-keyshortcuts={shortcuts?.coordinator?.aria}
                     onClick={coordinator.onOpen}
                 >
                     <span className="mj_NavRail_icon" aria-hidden="true">
@@ -113,7 +126,8 @@ export function NavRail({
                         data-nav={key}
                         aria-current={selected ? "page" : undefined}
                         aria-label={count > 0 ? `${label}, ${count} ${countNoun}` : label}
-                        title={label}
+                        title={tooltip(label, shortcuts?.[key])}
+                        aria-keyshortcuts={shortcuts?.[key]?.aria}
                         onClick={() => onSelect(key)}
                     >
                         <span className="mj_NavRail_icon" aria-hidden="true">

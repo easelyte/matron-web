@@ -94,7 +94,13 @@ import {
     ResetPasswordPage,
     ShortcutSheet,
 } from "./deferred-ui";
-import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
+import {
+    FOCUS_HIGHLIGHT_MS,
+    focusScrollTop,
+    isMacPlatform,
+    jumpToLastOwnShortcutLabel,
+    landingSeq,
+} from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { GoToNumberDialog, NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
 import { renderSnippet } from "./snippet";
@@ -103,7 +109,13 @@ export { renderSnippet };
 import { PinDialog, type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
-import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
+import {
+    destinationAriaKeyShortcut,
+    destinationShortcutLabel,
+    formatShortcut,
+    useShellShortcuts,
+    type ShellDestination,
+} from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -1598,6 +1610,16 @@ const ConversationRow = React.memo(function ConversationRow({
     );
 });
 
+/** The rail's entries and the shell destination each one's digit key reaches. */
+const RAIL_DESTINATIONS: ReadonlyArray<[NavKey | "coordinator", ShellDestination]> = [
+    ["coordinator", "coordinator"],
+    ["projects", "projects"],
+    ["decisions", "forYou"],
+    ["conversations", "chats"],
+    ["memories", "memories"],
+    ["ops", "ops"],
+];
+
 function ConversationListView({
     client,
     state,
@@ -2237,6 +2259,22 @@ function ConversationListView({
     // The ring marks the chat on screen: not while Tracker or Ops covers it. (Settings is a sheet
     // over the chat, which stays the one open.)
     const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
+    // The new frame's rail tooltips carry each destination's key, as the shortcut list shows it:
+    // Alt (Option) digits in a browser tab, ⌘ / Ctrl digits and ⌘, for Settings in the installed window.
+    const shellKeys = shellLook === "new" ? { installed: isInstalledWindow(), mac: isMacPlatform() } : undefined;
+    const railShortcuts =
+        shellKeys &&
+        Object.fromEntries(
+            RAIL_DESTINATIONS.map(([nav, destination]) => [
+                nav,
+                {
+                    label: destinationShortcutLabel(destination, shellKeys),
+                    aria: destinationAriaKeyShortcut(destination, shellKeys),
+                },
+            ]),
+        );
+    const settingsKey =
+        shellKeys?.installed === true ? ` (${formatShortcut({ mod: "primary", key: "," }, shellKeys.mac)})` : "";
 
     return (
         <div
@@ -2247,6 +2285,7 @@ function ConversationListView({
                 active={navActive}
                 counts={navCounts}
                 labels={shellLook === "new" ? { conversations: "Chats" } : undefined}
+                shortcuts={railShortcuts}
                 pins={
                     railPins.length > 0 ? (
                         <RailPins
@@ -2284,7 +2323,7 @@ function ConversationListView({
                                   ? "connecting"
                                   : "offline"
                         }`}
-                        title={`Settings · ${
+                        title={`Settings${settingsKey} · ${
                             state.connection === "online"
                                 ? "connected"
                                 : state.connection === "connecting"
