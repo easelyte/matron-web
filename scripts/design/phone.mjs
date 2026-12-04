@@ -156,7 +156,9 @@ export const PAGES = {
     chats: { params: "screen=chats&list=1", wait: '.mj_ConversationListPanel[data-look="new"]', tabBar: true },
     chat: { params: "screen=chats", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
     mission: { params: "screen=mission", wait: ".mj_TrackerPane_body .mn_ConvoRow", tabBar: true },
-    projects: { params: "screen=projects", wait: ".mj_TrackerPane_body", tabBar: true },
+    // Wait on the loaded screens, not the pane: the pane holds a "Loading…" placeholder until the
+    // lazy Projects chunk, the weeks and the project land.
+    projects: { params: "screen=projects", wait: ".mn_PxWeek .mn_PxSideProject", tabBar: true },
     "projects-week": {
         params: "screen=projects",
         go: async (page) => {
@@ -166,7 +168,7 @@ export const PAGES = {
         wait: ".mj_TrackerPane_body",
         tabBar: true,
     },
-    project: { params: "screen=project", wait: ".mj_TrackerPane_body", tabBar: true },
+    project: { params: "screen=project", wait: ".mj_ProjectPage", tabBar: true },
     // Boxes on Ops, from the fixtures app's made-up fleet: the list, Usage history, one box.
     boxes: {
         params: "screen=for-you&state=list&view=list&ops=fleet",
