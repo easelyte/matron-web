@@ -15,7 +15,7 @@ Please see LICENSE files in the repository root for full details.
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
 import { splitLimitLines, type BoxLimitLine } from "../../ops/model";
 import { formatSampleAge, isSampleStale, sampleAgeMs } from "../../status";
-import type { BoxDefaults, BoxStatus, DeviceDTO } from "../../types";
+import { isObject, type BoxDefaults, type BoxStatus, type DeviceDTO } from "../../types";
 
 /** Bar and gauge colour: under 50 ok, 50 to 79 warn, 80 and over critical. */
 export type Level = "ok" | "warn" | "critical";
@@ -159,14 +159,38 @@ function weekLabel(line: BoxLimitLine): string {
  */
 export const USAGE_STALE_MS = 15 * 60_000;
 
+// The journal caps org_id at 128 characters and the Codex identity fields at 254.
+function boundedString(raw: unknown, max: number): string | undefined {
+    return typeof raw === "string" && raw.length > 0 && raw.length <= max ? raw : undefined;
+}
+
+export function readClaudeAccount(raw: unknown): { email: string; org_id?: string } | undefined {
+    if (!isObject(raw) || typeof raw.email !== "string" || !raw.email) return undefined;
+    const orgId = boundedString(raw.org_id, 128);
+    return { email: raw.email, ...(orgId ? { org_id: orgId } : {}) };
+}
+
+export function readCodexAccount(raw: unknown): { id?: string; email?: string; plan?: string } | undefined {
+    if (!isObject(raw)) return undefined;
+    const id = boundedString(raw.id, 254);
+    const email = boundedString(raw.email, 254);
+    const plan = boundedString(raw.plan, 254);
+    if (!id && !email) return undefined;
+    return { ...(id ? { id } : {}), ...(email ? { email } : {}), ...(plan ? { plan } : {}) };
+}
+
+export function readProviderAsOf(raw: unknown): number | null {
+    return isObject(raw) && validTime(raw.as_of) ? raw.as_of : null;
+}
+
 /**
  * When a provider's lines in the report were read: that provider's own `limits.<provider>.as_of`,
  * else the deprecated combined `limits.as_of` (older bridges and journals); null when neither is
  * usable.
  */
 export function providerAsOf(status: BoxStatus | undefined, provider: "claude" | "codex"): number | null {
-    const own = status?.limits?.[provider]?.as_of;
-    if (validTime(own)) return own;
+    const own = readProviderAsOf(status?.limits?.[provider]);
+    if (own !== null) return own;
     const combined = status?.limits?.as_of;
     return validTime(combined) ? combined : null;
 }
@@ -226,7 +250,7 @@ function reportedAt(status: BoxStatus | undefined): number | null {
     return times.length ? Math.max(...times) : null;
 }
 
-function validTime(t: number | null | undefined): t is number {
+function validTime(t: unknown): t is number {
     return typeof t === "number" && Number.isFinite(t) && t > 0;
 }
 
@@ -425,8 +449,8 @@ export function spareOf(
     const asOf = { claude: limitsAsOf(status, "claude"), codex: limitsAsOf(status, "codex") };
     const fresh = (at: number | null): at is number => at !== null && now - at <= SPARE_LIMITS_MAX_AGE_MS;
     if (!fresh(asOf.claude) && !fresh(asOf.codex)) return [];
-    const email = status?.account?.email?.trim().toLowerCase();
-    const codexId = status?.codex_account?.id;
+    const email = readClaudeAccount(status?.account)?.email.trim().toLowerCase();
+    const codexId = readCodexAccount(status?.codex_account)?.id;
     const lines = status?.limits?.lines ?? [];
     const fiveHour = (codex: boolean): number | null => {
         const line = lines.find((l) => isFiveHour(l, codex));

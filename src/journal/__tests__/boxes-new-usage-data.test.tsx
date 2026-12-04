@@ -23,6 +23,9 @@ import {
     boxRows,
     modelWeekId,
     providerAsOf,
+    readClaudeAccount,
+    readCodexAccount,
+    readProviderAsOf,
     SPARE_LIMITS_MAX_AGE_MS,
     spareOf,
     USAGE_STALE_MS,
@@ -40,7 +43,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 /* ---------- Parser ---------- */
 
-describe("parseBoxStatus: the newer fields", () => {
+describe("Boxes model: the newer fields", () => {
     const base = {
         reported_at: NOW,
         limits: {
@@ -63,31 +66,41 @@ describe("parseBoxStatus: the newer fields", () => {
             claude: { as_of: NOW - M },
             codex: { as_of: NOW - H },
         });
-        expect(status.account).toEqual({ email: "alice@example.com", org_id: "org-1" });
-        expect(status.codex_account).toEqual({ id: "acct-1", email: "alice@example.com", plan: "plus" });
+        expect(providerAsOf(status, "claude")).toBe(NOW - M);
+        expect(providerAsOf(status, "codex")).toBe(NOW - H);
+        expect(readClaudeAccount(status.account)).toEqual({ email: "alice@example.com", org_id: "org-1" });
+        expect(readCodexAccount(status.codex_account)).toEqual({
+            id: "acct-1",
+            email: "alice@example.com",
+            plan: "plus",
+        });
     });
 
     it("drops a malformed read time alone and keeps the lines", () => {
-        for (const bad of [{ as_of: "1" }, { as_of: -5 }, { as_of: 0 }, "x", null, { at: NOW }]) {
+        for (const bad of [{ as_of: "1" }, { as_of: -5 }, { as_of: 0 }, { as_of: Infinity }, "x", null, { at: NOW }]) {
             const status = parseBoxStatus({ ...base, limits: { ...base.limits, claude: bad, codex: { as_of: NOW } } })!;
             expect(status.limits?.lines).toHaveLength(1);
-            expect(status.limits?.claude).toBeUndefined();
-            expect(status.limits?.codex).toEqual({ as_of: NOW });
+            expect(readProviderAsOf(status.limits?.claude)).toBeNull();
+            expect(providerAsOf(status, "claude")).toBe(NOW - H);
+            expect(providerAsOf(status, "codex")).toBe(NOW);
         }
     });
 
     it("drops a malformed organisation alone and keeps the login", () => {
         for (const bad of [42, "", "x".repeat(129), null]) {
             const status = parseBoxStatus({ ...base, account: { email: "alice@example.com", org_id: bad } })!;
-            expect(status.account).toEqual({ email: "alice@example.com" });
+            expect(readClaudeAccount(status.account)).toEqual({ email: "alice@example.com" });
         }
         expect(
-            parseBoxStatus({ ...base, account: { email: "a@example.com", org_id: "x".repeat(128) } })!.account,
+            readClaudeAccount(
+                parseBoxStatus({ ...base, account: { email: "a@example.com", org_id: "x".repeat(128) } })!.account,
+            ),
         ).toEqual({ email: "a@example.com", org_id: "x".repeat(128) });
     });
 
     it("checks each Codex login field on its own, and needs an id or an email", () => {
-        const codex = (raw: unknown) => parseBoxStatus({ ...base, codex_account: raw })!.codex_account;
+        const codex = (raw: unknown) =>
+            readCodexAccount(parseBoxStatus({ ...base, codex_account: raw })!.codex_account);
         expect(codex({ id: "acct-1" })).toEqual({ id: "acct-1" });
         expect(codex({ id: 7, email: "bob@example.com", plan: "" })).toEqual({ email: "bob@example.com" });
         expect(codex({ id: "x".repeat(255), email: "bob@example.com" })).toEqual({ email: "bob@example.com" });
@@ -99,6 +112,9 @@ describe("parseBoxStatus: the newer fields", () => {
 
     it("reads an older report exactly as before", () => {
         expect(parseBoxStatus(base)).toEqual(base);
+        // Vitals-only reports must not acquire a usage key: the client merges those into the last full report.
+        const vitals = { cpu_pct: 10, ram_pct: 20, sampled_at_ms: NOW };
+        expect(parseBoxStatus({ reported_at: NOW, vitals })).toStrictEqual({ reported_at: NOW, vitals });
     });
 });
 

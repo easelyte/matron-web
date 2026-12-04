@@ -109,14 +109,15 @@ export interface BoxStatus {
         live_sessions: number;
         last_hour: Array<{ path: string; sessions: number }>;
     };
+    // New usage metadata is untrusted until read by the lazy Boxes model.
     limits?: {
         /** Deprecated: the older of the per-provider times below. Read those first. */
         as_of: number;
         lines: BoxStatusLimitLine[];
         /** When the Claude lines were read (epoch ms); absent from older bridges and journals. */
-        claude?: { as_of: number };
+        claude?: unknown;
         /** When the Codex lines (`codex:` ids) were read (epoch ms); absent from older bridges and journals. */
-        codex?: { as_of: number };
+        codex?: unknown;
     };
     disk?: {
         free_bytes: number;
@@ -125,14 +126,14 @@ export interface BoxStatus {
     account?: {
         email: string;
         /** The Claude login's organisation; optional. */
-        org_id?: string;
+        org_id?: unknown;
     };
     /**
      * The Codex login the Codex lines were read under: `id` is the account the allowance belongs
      * to (boxes sharing it are one Codex account), `email` and `plan` are for display. Each field
-     * is optional; at least `id` or `email` is present.
+     * is optional; the Boxes reader requires at least `id` or `email`.
      */
-    codex_account?: { id?: string; email?: string; plan?: string };
+    codex_account?: unknown;
     // Host CPU/RAM, refreshed by small vitals-only reports between full ones.
     vitals?: { cpu_pct: number; ram_pct: number; sampled_at_ms: number };
 }
