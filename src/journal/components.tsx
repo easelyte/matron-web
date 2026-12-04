@@ -184,7 +184,7 @@ import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
 import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
-import { preloadDeferredUi } from "./lazy";
+import { preloadDeferredUi, useDeferredStatus } from "./lazy";
 import { createLongPressController, type LongPressController } from "./longPress";
 
 import { MarkdownBody, markdownToPlainText } from "./markdown";
@@ -9221,6 +9221,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // The width steps are read from the frame's wrapper, the container its stylesheet queries.
     const appWrapper = useRef<HTMLDivElement>(null);
     const shellSteps = useShellSteps(appWrapper, shellLook === "new");
+    // Without its tab bar (the chunk failed to load) a phone keeps the rail: see shell.pcss.
+    const tabBarStatus = useDeferredStatus(ShellTabBar);
     const slot = historySlot(
         {
             trackerOpen: Boolean(state.trackerView?.open),
@@ -9252,7 +9254,15 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     ref={appWrapper}
                     className="mj_App_wrapper"
                     data-shell={shellLook === "new" ? "new" : undefined}
-                    data-tabbar={shellLook === "new" && shellTabBarVisible(state) ? "on" : undefined}
+                    data-tabbar={
+                        shellLook !== "new"
+                            ? undefined
+                            : tabBarStatus === "failed"
+                              ? "failed"
+                              : shellTabBarVisible(state)
+                                ? "on"
+                                : undefined
+                    }
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                 >
                     <ConnectionBanner client={client} state={state} />

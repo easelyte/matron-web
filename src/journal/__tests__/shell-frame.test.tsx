@@ -619,7 +619,10 @@ describe("the frame's stylesheet", () => {
         expect(raw.lastIndexOf('[data-chat-list="hidden"]')).toBeLessThan(firstStep);
         expect(
             selectorsHiding().filter((s) => /mj_Sidebar_outerWrapper$|mj_NavRail$|mn_ShellTabBarHost$/.test(s)),
-        ).toEqual(['[data-shell="new"] .mn_ShellTabBarHost', '[data-shell="new"] .mj_NavRail']);
+        ).toEqual([
+            '[data-shell="new"] .mn_ShellTabBarHost',
+            '[data-shell="new"]:not([data-tabbar="failed"]) .mj_NavRail',
+        ]);
     });
 
     it("pads the rail's labels inside the rail and ends them with an ellipsis", () => {
@@ -628,6 +631,23 @@ describe("the frame's stylesheet", () => {
         expect(label).toContain("box-sizing: border-box");
         const base = readFileSync("src/journal/shell.pcss", "utf8");
         expect(/\.mj_NavRail_label \{([^}]*)\}/.exec(base)![1]).toContain("text-overflow: ellipsis");
+    });
+
+    it("keeps the rail and the tracker's switch on a phone whose tab bar failed to load", () => {
+        const phone = css.slice(css.lastIndexOf("@container {"));
+        const rules = [...phone.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].flatMap((rule) =>
+            rule[1].split(",").map((selector) => ({ selector: selector.replace(/\s+/g, " ").trim(), body: rule[2] })),
+        );
+        const gated = (pattern: RegExp): void => {
+            const matching = rules.filter((rule) => pattern.test(rule.selector));
+            expect(matching.length).toBeGreaterThan(0);
+            for (const { selector } of matching)
+                expect(selector).toMatch(/:not\(\[data-tabbar="failed"\]\)|\[data-tabbar="on"\]/);
+        };
+        gated(/\.mj_NavRail$/);
+        gated(/\.mj_TrackerViewSwitch$/);
+        gated(/\.mj_TrackerPane_title$/);
+        gated(/\.mj_Sidebar_mobileHidden$/);
     });
 
     it("never hides a live voice note's bar along with the stacked chat", () => {
