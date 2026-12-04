@@ -34,6 +34,7 @@ import "@fontsource/inter/latin-700.css";
 
 import { MatronJournalClient } from "../../src/journal/client";
 import { MatronApp } from "../../src/journal/components";
+import { preloadShellChunks } from "../../src/journal/deferred-ui";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
 import {
     fixtureScreen,
@@ -585,7 +586,10 @@ function waitFor(selector: string, timeoutMs = 15_000): Promise<void> {
 
 (params.has("gallery")
     ? mountGallery()
-    : mountScreen().then(() => waitFor(view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body"))
+    : mountScreen()
+          .then(() => waitFor(view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body"))
+          // The new frame's rail pins and tab bar are lazy chunks too.
+          .then(() => preloadShellChunks())
 )
     .then(
         () =>

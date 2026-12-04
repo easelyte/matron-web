@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
+import { getLook } from "./look";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
@@ -361,3 +362,27 @@ export const ShortcutSheet = deferred<ShortcutSheetProps>(
         />
     ),
 );
+
+/** The new frame's phone tab bar: only look.shell=new draws it, so it is fetched on first use. */
+export const ShellTabBar = deferred<ComponentProps<typeof import("./new/shell/ShellTabBar").ShellTabBar>>(
+    () => import("./new/shell/ShellTabBar").then((module) => module.ShellTabBar),
+    () => null,
+    false,
+);
+
+/** The new frame's pinned chats in the rail: only look.shell=new has them, so fetched on first use. */
+export const RailPins = deferred<ComponentProps<typeof import("./new/shell/RailPins").RailPins>>(
+    () => import("./new/shell/RailPins").then((module) => module.RailPins),
+    () => null,
+    false,
+);
+
+/** With the new frame on, its rail pins and tab bar load at once: both show on the first screen. */
+export function preloadShellChunks(): Promise<void> {
+    if (getLook("shell") !== "new") return Promise.resolve();
+    return Promise.all([ShellTabBar.preload(), RailPins.preload()]).then(
+        () => undefined,
+        () => undefined,
+    );
+}
+void preloadShellChunks();
