@@ -256,12 +256,24 @@ describe("search field styling", () => {
                 const p = path.join(dir, entry.name);
                 if (entry.isDirectory()) {
                     if (entry.name !== "__tests__") walk(p);
-                } else if (/\.tsx$/.test(entry.name) && entry.name !== "search-field.tsx") {
+                } else if (
+                    /\.tsx$/.test(entry.name) &&
+                    entry.name !== "search-field.tsx" &&
+                    // The new look's own search primitive (SearchCapsule), drawn from the design
+                    // tokens; new-look screens route through it, checked below.
+                    path.relative(DIR, p) !== path.join("new", "primitives", "primitives.tsx")
+                ) {
                     if (/type="search"/.test(fs.readFileSync(p, "utf8"))) offenders.push(path.relative(DIR, p));
                 }
             }
         };
         walk(DIR);
         expect(offenders).toEqual([]);
+    });
+
+    it("keeps the new look's one search input in its SearchCapsule primitive", () => {
+        const primitives = fs.readFileSync(path.join(DIR, "new", "primitives", "primitives.tsx"), "utf8");
+        expect(primitives.match(/type="search"/g)).toHaveLength(1);
+        expect(primitives).toMatch(/export function SearchCapsule\(/);
     });
 });

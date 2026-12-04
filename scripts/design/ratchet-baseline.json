@@ -11,6 +11,10 @@
         "colour": 1,
         "spacing": 0
     },
+    "src/journal/controls.pcss": {
+        "colour": 0,
+        "spacing": 5
+    },
     "src/journal/coordinator.pcss": {
         "colour": 0,
         "spacing": 29
@@ -20,12 +24,24 @@
         "spacing": 0
     },
     "src/journal/journal.pcss": {
-        "colour": 9,
-        "spacing": 187
+        "colour": 11,
+        "spacing": 288
+    },
+    "src/journal/mobile.pcss": {
+        "colour": 0,
+        "spacing": 4
+    },
+    "src/journal/ops.pcss": {
+        "colour": 0,
+        "spacing": 11
     },
     "src/journal/shell.pcss": {
         "colour": 4,
-        "spacing": 119
+        "spacing": 127
+    },
+    "src/journal/subagents.pcss": {
+        "colour": 0,
+        "spacing": 22
     },
     "src/journal/theme.ts": {
         "colour": 2,
@@ -36,7 +52,7 @@
         "spacing": 0
     },
     "src/journal/tracker.pcss": {
-        "colour": 14,
-        "spacing": 155
+        "colour": 13,
+        "spacing": 149
     }
 }
