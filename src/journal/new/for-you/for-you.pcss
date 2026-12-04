@@ -26,7 +26,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-bold-family: "Matron Inter Bold", var(--mj-font-family-ui);
     --mn-pending-row-title-line: 19.5px;
     --mn-pending-tab-height: 37.2px;
-    --mn-pending-mission-max: 12em;
     --mn-pending-tab-underline: 2px;
     --mn-pending-tab-height-narrow: 40px;
     --mn-pending-empty-top: 48px;
@@ -262,19 +261,28 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-status-needs-you);
 }
 
-/* FY-9: the mission shows, right-aligned, on lists 560 wide or wider. */
+/* FY-9: the mission sits on the meta line at every list width, a step further from the meta than
+   the meta's own parts are from each other. It takes the room left up to the button's gap (or the
+   row's edge when there is no button) and only then ends in an ellipsis; the meta itself never
+   shrinks. */
+[data-look="new"] .mn_FyRow_meta > :not(.mn_FyRow_mission) {
+    flex: none;
+}
+
 [data-look="new"] .mn_FyRow_mission {
-    display: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: calc(var(--matron-space-5) - var(--matron-space-4));
     overflow: hidden;
-    max-width: var(--mn-pending-mission-max);
-    margin-left: auto;
     text-overflow: ellipsis;
 }
 
-@container fylist (min-width: 560px) {
-    [data-look="new"] .mn_FyRow_mission {
-        display: block;
-    }
+/* A row without a button: the summary and the meta line run to the row's edge. */
+[data-look="new"] .mn_FyRow_open:not(:has(.mn_FyRow_buttonRoom)) {
+    grid-template-areas:
+        "glyph head head"
+        "glyph summary summary"
+        "glyph meta meta";
 }
 
 /* FY-10: one button, in the right column across lines 2 and 3, clear of the summary. */

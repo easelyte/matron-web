@@ -1,0 +1,58 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * FY-9's mission chip in the new look's style sheet: on the meta line at every list width, a step
+ * after the meta, with no width cap, and an ellipsis only where its room ends. Geometry is measured
+ * in a browser by the design harness; this guards the rules that produce it.
+ */
+
+import { readFileSync } from "node:fs";
+import postcss, { type AtRule, type Declaration, type Rule } from "postcss";
+
+const SHEET = "src/journal/new/for-you/for-you.pcss";
+const root = postcss.parse(readFileSync(SHEET, "utf8"));
+
+function declsFor(selector: string, { inContainer = false } = {}): Record<string, string> {
+    const out: Record<string, string> = {};
+    root.walkRules((rule: Rule) => {
+        const contained = rule.parent?.type === "atrule" && (rule.parent as AtRule).name === "container";
+        if (contained !== inContainer || !rule.selectors.includes(selector)) return;
+        rule.walkDecls((decl: Declaration) => void (out[decl.prop] = decl.value));
+    });
+    return out;
+}
+
+const CHIP = '[data-look="new"] .mn_FyRow_mission';
+
+describe("the For you mission chip (FY-9)", () => {
+    it("shows at every list width: never hidden, and no container query decides it", () => {
+        expect(declsFor(CHIP).display).not.toBe("none");
+        expect(declsFor(CHIP, { inContainer: true })).toEqual({});
+    });
+
+    it("has no fixed width cap and is not pushed to the far end", () => {
+        const chip = declsFor(CHIP);
+        expect(chip["max-width"]).toBeUndefined();
+        expect(chip["margin-left"]).not.toBe("auto");
+    });
+
+    it("sits 10 after the meta (space-5), shrinking with an ellipsis while the meta keeps its width", () => {
+        const chip = declsFor(CHIP);
+        expect(chip["margin-left"]).toBe("calc(var(--matron-space-5) - var(--matron-space-4))");
+        expect(declsFor('[data-look="new"] .mn_FyRow_meta').gap).toBe("var(--matron-space-4)");
+        expect(chip["min-width"]).toBe("0");
+        expect(chip["text-overflow"]).toBe("ellipsis");
+        expect(chip.flex).toBe("0 1 auto");
+        expect(declsFor('[data-look="new"] .mn_FyRow_meta > :not(.mn_FyRow_mission)').flex).toBe("none");
+    });
+
+    it("runs a row without a button to the row's edge", () => {
+        const noButton = declsFor('[data-look="new"] .mn_FyRow_open:not(:has(.mn_FyRow_buttonRoom))');
+        expect(noButton["grid-template-areas"]).toContain('"glyph meta meta"');
+    });
+});
