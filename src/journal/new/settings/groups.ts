@@ -9,6 +9,10 @@ Please see LICENSE files in the repository root for full details.
  * Settings groups in the new look: the side list's order and what search matches. Search is a
  * case-insensitive substring match over a group's name and the labels of its rows, so typing
  * "coordinator" or "transfers" finds the group that holds that row.
+ *
+ * The groups and their rows follow the design: email, password and two-factor sit in Account. The
+ * design's Security group holds only App lock, which the Mac and iPhone apps have and a browser
+ * does not, so the list leaves Security out and a search for it finds Account.
  */
 
 export type SettingsGroupKey =
@@ -34,30 +38,39 @@ export interface SettingsGroup {
 }
 
 export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
-    { key: "newChats", label: "New chats", keywords: "default model default effort" },
+    { key: "newChats", label: "New chats", keywords: "default effort default model" },
     { key: "boxes", label: "Boxes", keywords: "box defaults agent model effort claude codex" },
     {
         key: "coordinator",
         label: "Coordinator",
         keywords:
-            "coordinator conversation change clear choose approve chats spawns file transfers auto-approve routines approval key",
+            "coordinator conversation pick choose change clear approve chats spawns file transfers auto-approve routines approval key",
     },
-    { key: "notifications", label: "Notifications", keywords: "desktop notifications sound browser alerts" },
-    { key: "account", label: "Account", keywords: "user server device connection" },
+    {
+        key: "notifications",
+        label: "Notifications",
+        keywords:
+            "mode synced every session custom desktop notifications play sound this device level needs-me only events overrides browser alerts",
+    },
+    {
+        key: "account",
+        label: "Account",
+        keywords:
+            "account email change password two-factor authentication authenticator recovery codes security user server device connection",
+    },
     {
         key: "appearance",
         label: "Appearance",
         keywords:
-            "theme light dark system plain tool cards look new for you settings boxes app frame navigation keyboard shortcuts",
+            "appearance light dark system theme look new for you settings boxes app frame navigation keyboard shortcuts",
     },
     { key: "forYou", label: "For you", keywords: "send things i need to read notices seen" },
     { key: "archive", label: "Archive", keywords: "archive idle chats auto-archive" },
     {
-        key: "security",
-        label: "Security",
-        keywords: "password two-factor authenticator recovery codes email",
+        key: "devices",
+        label: "Devices",
+        keywords: "this device rename revoke sign out tag link a device qr code add agent pair refresh",
     },
-    { key: "devices", label: "Devices", keywords: "rename revoke tag link a device add agent pair" },
     { key: "people", label: "People", keywords: "contacts invite link other journals" },
     { key: "users", label: "Users", keywords: "admin users accounts" },
     { key: "developer", label: "Developer", keywords: "developer view tool calls commands" },

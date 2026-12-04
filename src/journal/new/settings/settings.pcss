@@ -38,6 +38,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Settings {
+    /* Rows run edge to edge on a wide pane (flat, as the design draws Settings on Mac and web)
+       and sit in cards on a narrow one (as on a phone). */
+    --mn-set-row-pad-x: var(--matron-space-7);
+
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -387,10 +391,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rows {
-    overflow: hidden;
-    border-radius: var(--matron-radius-card);
-    background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    margin-inline: calc(-1 * var(--matron-space-7));
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_row {
@@ -398,7 +403,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     align-items: center;
     gap: var(--matron-space-5);
-    padding: var(--matron-space-3) var(--matron-space-6);
+    padding: var(--matron-space-3) var(--mn-set-row-pad-x);
     font-size: var(--matron-type-body);
     line-height: var(--matron-line-meta);
 }
@@ -429,7 +434,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* The approval-key note sits inside the rows box, as a row of its own. */
 [data-look="new"] .mn_Settings .mj_SettingsSheet_lockNote {
-    padding: var(--matron-space-3) var(--matron-space-6);
+    padding: var(--matron-space-3) var(--mn-set-row-pad-x);
     box-shadow: inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
 }
 
@@ -491,32 +496,10 @@ Please see LICENSE files in the repository root for full details.
     outline: none;
 }
 
-/* Rows a section lays out without a rows box (Appearance's switches) get the same card. */
+/* Rows a section lays out without a rows box (Appearance) run edge to edge too. */
 [data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row {
-    background: var(--matron-surface-card);
-    box-shadow:
-        inset var(--matron-border-hair) 0 0 var(--matron-line-default),
-        inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default),
-        inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
-}
-
-[data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row + .mj_SettingsSheet_row {
-    margin-top: calc(-1 * var(--matron-space-3));
-}
-
-[data-look="new"] .mn_Settings .mj_SettingsSheet_group > :not(.mj_SettingsSheet_row) + .mj_SettingsSheet_row {
-    border-start-start-radius: var(--matron-radius-card);
-    border-start-end-radius: var(--matron-radius-card);
-}
-
-[data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row:last-child {
-    border-end-start-radius: var(--matron-radius-card);
-    border-end-end-radius: var(--matron-radius-card);
-    box-shadow:
-        inset var(--matron-border-hair) 0 0 var(--matron-line-default),
-        inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default),
-        inset 0 var(--matron-border-hair) 0 var(--matron-line-default),
-        inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
+    margin-inline: calc(-1 * var(--matron-space-7));
+    box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
 }
 
 /* A search that matches several groups lists them to open. */
@@ -565,7 +548,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Security, Devices, Notifications and Coordinator rows ----------
    The sections swap a few class names in the new look (useNewSettings): their buttons become
-   row buttons, and a few blocks get a hook (mn_SetActions, mn_SetDevices, mn_SetFooter,
+   row buttons, and a few blocks get a hook (mn_SetActions, mn_SetDevices,
    mn_SetSegments, mn_SetNote). Everything they do and say stays the same. */
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton {
@@ -581,7 +564,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton:focus-visible,
-[data-look="new"] .mn_Settings .mn_SetPlain:focus-visible,
 [data-look="new"] .mn_Settings .mj_SettingsSheet_select:focus-visible {
     outline: var(--matron-space-1) solid var(--matron-accent-fill);
     outline-offset: var(--matron-border-hair);
@@ -599,7 +581,7 @@ Please see LICENSE files in the repository root for full details.
 /* Notes and warnings inside a card are rows of their own. */
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rows > p {
     margin: 0;
-    padding: var(--matron-space-3) var(--matron-space-6);
+    padding: var(--matron-space-3) var(--mn-set-row-pad-x);
     box-shadow: inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
     font-size: var(--matron-type-meta);
 }
@@ -635,7 +617,8 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Devices ---------- */
 
 [data-look="new"] .mn_Settings .mn_SetDevices {
-    margin: 0;
+    margin-block: 0;
+    padding: 0;
 }
 
 /* The actions stay at the row's end while they fit, and move under the name when they don't. */
@@ -677,28 +660,6 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-2);
 }
 
-/* Refresh, plain at the start; Link a Device and Add Agent as row buttons at the end. */
-[data-look="new"] .mn_Settings .mn_SetFooter {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--matron-space-2);
-}
-
-[data-look="new"] .mn_Settings .mn_SetPlain {
-    height: var(--matron-height-button);
-    margin-inline-end: auto;
-    padding: 0 var(--matron-space-2);
-    border: 0;
-    border-radius: var(--mn-pending-radius-button);
-    background: transparent;
-    color: var(--matron-accent-fill);
-    cursor: pointer;
-    font: inherit;
-    font-weight: var(--mn-pending-weight-medium);
-}
-
 /* ---------- Notifications ---------- */
 
 /* A second heading inside a group (Notify me about, Events) sits apart from what is above it. */
@@ -713,10 +674,6 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     grid-template-columns: repeat(var(--mn-set-segments), minmax(0, 1fr));
     row-gap: var(--matron-space-3);
-    padding: var(--matron-space-4) var(--matron-space-6);
-    border-radius: var(--matron-radius-card);
-    background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
 }
 
 [data-look="new"] .mn_Settings .mn_SetSegments label,
@@ -809,12 +766,62 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     grid-template-columns: repeat(var(--mn-set-segments), auto);
     margin-inline-start: auto;
-    padding: 0;
-    background: transparent;
-    box-shadow: none;
 }
 
-[data-look="new"] .mn_Settings .mn_SetSegmentsRow .mj_SettingsSheet_switchText > :first-child {
+[data-look="new"] .mn_Settings .mn_SetSegmentsRow .mn_SetSegments .mj_SettingsSheet_switchText > :first-child {
     padding-inline: var(--matron-space-6);
     white-space: nowrap;
+}
+
+/* ---------- Narrow: each list in a card, as on a phone ---------- */
+
+@container settings (max-width: 599.9px) {
+    [data-look="new"] .mn_Settings {
+        --mn-set-row-pad-x: var(--matron-space-6);
+    }
+
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_rows {
+        overflow: hidden;
+        margin-inline: 0;
+        border-radius: var(--matron-radius-card);
+        background: var(--matron-surface-card);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    }
+
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row {
+        margin-inline: 0;
+        background: var(--matron-surface-card);
+        box-shadow:
+            inset var(--matron-border-hair) 0 0 var(--matron-line-default),
+            inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default),
+            inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
+    }
+
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row + .mj_SettingsSheet_row {
+        margin-top: calc(-1 * var(--matron-space-3));
+    }
+
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_group > :not(.mj_SettingsSheet_row) + .mj_SettingsSheet_row {
+        border-start-start-radius: var(--matron-radius-card);
+        border-start-end-radius: var(--matron-radius-card);
+    }
+
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row:last-child {
+        border-end-start-radius: var(--matron-radius-card);
+        border-end-end-radius: var(--matron-radius-card);
+        box-shadow:
+            inset var(--matron-border-hair) 0 0 var(--matron-line-default),
+            inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default),
+            inset 0 var(--matron-border-hair) 0 var(--matron-line-default),
+            inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
+    }
+}
+
+/* A value at a row's end (Account's user, server, device and connection; two-factor On). */
+[data-look="new"] .mn_Settings .mn_SetValue {
+    min-width: 0;
+    margin-inline-start: auto;
+    color: var(--matron-text-secondary);
+    overflow-wrap: anywhere;
+    text-align: end;
 }

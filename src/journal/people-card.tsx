@@ -27,6 +27,7 @@ import React, { useEffect, useState } from "react";
 import { JournalApiError } from "./api";
 import { formatClockTime } from "./date-format";
 import { PromptGlyph } from "./icons";
+import { useLook } from "./look";
 import { MarkdownBody } from "./markdown";
 import { plural } from "./tracker/format";
 import type { InviteAskAnswer, InviteAskDecision } from "./contacts";
@@ -402,6 +403,9 @@ function HandoverSection({
 }): React.ReactElement {
     const out = card.direction === "out";
     const { grantId } = details;
+    // The new Chats look puts the filled answer first, as the design does (in the DOM, so the
+    // keyboard meets it first too).
+    const approveFirst = useLook("chats") === "new";
     // Until the journal says otherwise the card is open; a card with nothing to read it from stays so.
     const [phase, setPhase] = useState<HandoverPhase | null>(() => (grantId && loadGrant ? null : "open"));
     const [answer, setAnswer] = useState<AnswerState>({ kind: "idle" });
@@ -501,6 +505,16 @@ function HandoverSection({
     const sending = answer.kind === "sending";
     const listFiles = out && details.attachments.length > 0;
     const approveLabel = out ? "Approve" : "Accept";
+    const approve = (
+        <button
+            type="button"
+            className="mj_PromptOption_affirmative"
+            disabled={sending}
+            onClick={() => void send("approve")}
+        >
+            {approveLabel}
+        </button>
+    );
 
     return (
         <>
@@ -559,17 +573,11 @@ function HandoverSection({
             )}
             {answerable ? (
                 <div className="mj_PromptOptions mj_HandoverOptions">
+                    {approveFirst && approve}
                     <button type="button" disabled={sending} onClick={() => void send("decline")}>
                         Decline
                     </button>
-                    <button
-                        type="button"
-                        className="mj_PromptOption_affirmative"
-                        disabled={sending}
-                        onClick={() => void send("approve")}
-                    >
-                        {approveLabel}
-                    </button>
+                    {!approveFirst && approve}
                 </div>
             ) : null}
             {sending ? (

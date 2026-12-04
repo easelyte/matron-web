@@ -91,7 +91,7 @@ export function AccountEmailRow({ client }: { client: MatronJournalClient }): Re
                 data-account-email={account.email ? "set" : "unset"}
             >
                 <span className="mj_SettingsSheet_switchText">
-                    <span>Email address</span>
+                    <span>{fresh ? "Account email" : "Email address"}</span>
                     <span className="mj_AccountEmail_value">{account.email ?? "Not set"}</span>
                     <span className="mj_SettingsSheet_help">
                         Used to reset your password if you forget it.
@@ -104,7 +104,7 @@ export function AccountEmailRow({ client }: { client: MatronJournalClient }): Re
                     data-action="account-email"
                     onClick={() => setEditing(true)}
                 >
-                    {account.email ? "Change…" : "Add…"}
+                    {fresh ? (account.email ? "Change" : "Add") : account.email ? "Change…" : "Add…"}
                 </button>
             </div>
             {editing && (

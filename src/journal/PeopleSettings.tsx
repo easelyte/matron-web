@@ -23,7 +23,7 @@ Please see LICENSE files in the repository root for full details.
  * fingerprint another way. Only Accept sends anything; Cancel just closes.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "./client";
 import {
@@ -63,22 +63,6 @@ function useMounted(): React.RefObject<boolean> {
 }
 
 const canShare = (): boolean => typeof navigator !== "undefined" && typeof navigator.share === "function";
-
-/**
- * The People sheets open over the page (DeviceSheet renders into document.body), outside the
- * screen whose look they take. In the new look this marks the sheet's scrim with data-look="new",
- * so the scoped styles in new/people/people.pcss reach it; the current look renders nothing.
- */
-function SheetLook({ look }: { look: Look }): React.ReactElement | null {
-    const marker = useRef<HTMLSpanElement>(null);
-    useLayoutEffect(() => {
-        const scrim = marker.current?.closest<HTMLElement>(".mj_DeviceSheet_scrim");
-        if (look !== "new" || !scrim) return;
-        scrim.setAttribute("data-look", "new");
-        return () => scrim.removeAttribute("data-look");
-    }, [look]);
-    return look === "new" ? <span ref={marker} hidden /> : null;
-}
 
 /** The sheet's class names: its own, plus the new look's hook. */
 const sheetClass = (look: Look, own = ""): string => (look === "new" ? `${own} mn_PeopleSheet` : own).trim();
@@ -164,9 +148,9 @@ function InviteSheet({
             id="mj-invite-title"
             title="Invite someone on another Matron"
             className={sheetClass(look, "mj_InviteSheet")}
+            look={look}
             onClose={close}
         >
-            <SheetLook look={look} />
             <div className="mj_LinkDeviceSheet_body" aria-live="polite">
                 {phase.kind === "minting" && <p role="status">Making an invite…</p>}
                 {phase.kind === "shown" && <InviteLinkView link={phase.link} note={INVITE_SHEET_NOTE} />}
@@ -207,9 +191,9 @@ export function MintedInviteSheet({
             id="mj-minted-invite-title"
             title="Invite link"
             className={sheetClass(look, "mj_InviteSheet")}
+            look={look}
             onClose={onClose}
         >
-            <SheetLook look={look} />
             <div className="mj_LinkDeviceSheet_body">
                 <InviteLinkView
                     link={link}
@@ -250,10 +234,10 @@ function PasteInviteSheet({
             id="mj-paste-invite-title"
             title="Open an invite link"
             className={sheetClass(look)}
+            look={look}
             onClose={onClose}
             onSubmit={submit}
         >
-            <SheetLook look={look} />
             <label className="mj_DeviceSheet_box">
                 <span>Paste the link someone sent you.</span>
                 <input
@@ -352,15 +336,27 @@ export function AcceptInviteSheet({
     // how the contact reconnects, so Accept stays.
     const existing = opened?.contact?.state === "active" && !opened.key_changed && !opened.contact.key_changed;
     const canAccept = (phase.kind === "open" || phase.kind === "accepting") && !existing;
+    const acceptButton =
+        phase.kind === "open" || phase.kind === "accepting" ? (
+            <button
+                type="button"
+                className="mj_UploadConfirm_send"
+                data-action="accept-invite"
+                disabled={phase.kind === "accepting"}
+                onClick={() => void accept(phase.opened)}
+            >
+                Accept
+            </button>
+        ) : null;
 
     return (
         <DeviceSheet
             id="mj-accept-invite-title"
             title="Contact invite"
             className={sheetClass(look, "mj_AcceptInvite")}
+            look={look}
             onClose={onClose}
         >
-            <SheetLook look={look} />
             {phase.kind === "opening" && <p role="status">Checking the link with their journal…</p>}
             {opened && (
                 <>
@@ -400,18 +396,12 @@ export function AcceptInviteSheet({
             <div className="mj_UploadConfirm_actions">
                 {canAccept ? (
                     <>
+                        {/* The new look puts Accept first, as the design does (in the DOM too). */}
+                        {look === "new" && acceptButton}
                         <button type="button" data-autofocus onClick={onClose}>
                             Cancel
                         </button>
-                        <button
-                            type="button"
-                            className="mj_UploadConfirm_send"
-                            data-action="accept-invite"
-                            disabled={phase.kind === "accepting"}
-                            onClick={() => void accept(phase.opened)}
-                        >
-                            Accept
-                        </button>
+                        {look !== "new" && acceptButton}
                     </>
                 ) : (
                     <button type="button" data-autofocus onClick={onClose}>

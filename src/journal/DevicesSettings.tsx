@@ -43,7 +43,8 @@ import {
     sortDevices,
     tagCharFromDraft,
 } from "./devices";
-import { useNewSettings } from "./look";
+import { type Look, lookAttribute, useLook, useNewSettings } from "./look";
+import "./new/settings/sheets.pcss";
 import { SheetHead } from "./PinDialogs";
 import type { DeviceDTO, Session } from "./types";
 
@@ -80,6 +81,10 @@ function useMounted(): React.RefObject<boolean> {
  * A modal over the Settings sheet, portalled to <body>. Escape and Tab are taken in the capture
  * phase on window so the Settings sheet underneath (which listens on document) neither closes nor
  * pulls focus back into itself; focus returns to the opener on close.
+ *
+ * Being outside the Settings sheet, it carries the look itself: the Settings look unless `look`
+ * names another (the accept sheet follows the screen it opens over). In the new look the scrim gets
+ * data-look="new" and the sheet the mn_DeviceSheet hook (new/settings/sheets.pcss).
  */
 export function DeviceSheet({
     id,
@@ -87,6 +92,7 @@ export function DeviceSheet({
     className,
     role = "dialog",
     describedBy,
+    look,
     onClose,
     onSubmit,
     children,
@@ -98,10 +104,14 @@ export function DeviceSheet({
     role?: "dialog" | "alertdialog";
     /** The id of the text a screen reader should read with the title. */
     describedBy?: string;
+    /** The look to take; the Settings look when not given. */
+    look?: Look;
     onClose: () => void;
     onSubmit?: () => void;
     children: React.ReactNode;
 }): React.ReactElement {
+    const settingsLook = useLook("settings");
+    const fresh = (look ?? settingsLook) === "new";
     const formRef = useRef<HTMLFormElement>(null);
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
@@ -151,11 +161,12 @@ export function DeviceSheet({
             aria-modal="true"
             aria-labelledby={id}
             aria-describedby={describedBy}
+            {...(fresh ? lookAttribute("new") : {})}
         >
             <form
                 ref={formRef}
                 tabIndex={-1}
-                className={`mj_UploadConfirm mj_NewSessionSheet mj_DeviceSheet ${className ?? ""}`.trim()}
+                className={`mj_UploadConfirm mj_NewSessionSheet mj_DeviceSheet${fresh ? " mn_DeviceSheet" : ""} ${className ?? ""}`.trim()}
                 onSubmit={(event) => {
                     event.preventDefault();
                     onSubmit?.();
@@ -801,6 +812,8 @@ export function LinkDeviceSheet({
     const [phase, setPhase] = useState<LinkPhase>({ kind: "loading" });
     const [notice, setNotice] = useState<string>();
     const [submitting, setSubmitting] = useState(false);
+    // The new look puts Approve first, as the design does (in the DOM, so the keyboard meets it first).
+    const approveFirst = useNewSettings();
     // Bumped by every stop: a session start or poll from before it abandons on its next step.
     const generation = useRef(0);
     const pollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -899,6 +912,17 @@ export function LinkDeviceSheet({
         }
     };
 
+    const approve = (
+        <button
+            type="button"
+            className="mj_UploadConfirm_send"
+            disabled={submitting}
+            onClick={() => void decide("approve")}
+        >
+            Approve
+        </button>
+    );
+
     return (
         <DeviceSheet id="mj-link-device-title" title="Link a Device" className="mj_LinkDeviceSheet" onClose={onClose}>
             {notice && <p className="mj_DeviceSheet_caution">{notice}</p>}
@@ -927,6 +951,7 @@ export function LinkDeviceSheet({
                             to your account. Only approve if this is your device.
                         </p>
                         <div className="mj_UploadConfirm_actions mj_LinkDeviceSheet_decide">
+                            {approveFirst && approve}
                             <button
                                 type="button"
                                 className="mj_DeviceSheet_destructive"
@@ -935,14 +960,7 @@ export function LinkDeviceSheet({
                             >
                                 Deny
                             </button>
-                            <button
-                                type="button"
-                                className="mj_UploadConfirm_send"
-                                disabled={submitting}
-                                onClick={() => void decide("approve")}
-                            >
-                                Approve
-                            </button>
+                            {!approveFirst && approve}
                         </div>
                         <p className="mj_DeviceSheet_muted">
                             This signs a computer into <strong>your</strong> account — only approve if it&apos;s yours,
@@ -1034,9 +1052,9 @@ export function DevicesSettings({
             <h3 id="mj-settings-devices" className="mj_SettingsSheet_groupTitle">
                 Devices
             </h3>
-            {devices && devices.length > 0 && (
+            {((devices && devices.length > 0) || fresh) && (
                 <ul className={`mj_SettingsSheet_rows mj_DevicesList${fresh ? " mn_SetDevices" : ""}`}>
-                    {devices.map((device) => (
+                    {devices?.map((device) => (
                         <li
                             key={device.device_id}
                             className="mj_SettingsSheet_row mj_DevicesList_row"
@@ -1085,11 +1103,41 @@ export function DevicesSettings({
                             </span>
                         </li>
                     ))}
+                    {fresh && (
+                        // The new look lists the pairing flows as rows, as the design does.
+                        <>
+                            <li className="mj_SettingsSheet_row" data-row="link-device">
+                                <span className="mj_SettingsSheet_switchText">
+                                    <span>Link a Device</span>
+                                    <span className="mj_SettingsSheet_help">Shows a QR code to scan</span>
+                                </span>
+                                <button
+                                    type="button"
+                                    className={rowButton}
+                                    data-action="link-device"
+                                    onClick={() => setDialog({ kind: "link" })}
+                                >
+                                    Link
+                                </button>
+                            </li>
+                            <li className="mj_SettingsSheet_row" data-row="add-agent">
+                                <span>Add Agent</span>
+                                <button
+                                    type="button"
+                                    className={rowButton}
+                                    data-action="add-agent"
+                                    onClick={() => setDialog({ kind: "add-agent" })}
+                                >
+                                    Add
+                                </button>
+                            </li>
+                        </>
+                    )}
                 </ul>
             )}
             {devices && devices.length === 0 && !loading && !error && (
                 <p className="mj_SettingsSheet_help">
-                    No devices — that&apos;s odd, this browser should be here. Try Refresh.
+                    No devices — that&apos;s odd, this browser should be here.{fresh ? "" : " Try Refresh."}
                 </p>
             )}
             {error && (
@@ -1097,32 +1145,20 @@ export function DevicesSettings({
                     {error}
                 </p>
             )}
-            <div className={fresh ? "mn_SetFooter" : "mj_DevicesList_footer"}>
-                <button
-                    type="button"
-                    className={fresh ? "mn_SetPlain" : undefined}
-                    data-action="devices-refresh"
-                    onClick={() => void refresh()}
-                >
-                    Refresh
-                </button>
-                <button
-                    type="button"
-                    className={rowButton}
-                    data-action="link-device"
-                    onClick={() => setDialog({ kind: "link" })}
-                >
-                    Link a Device…
-                </button>
-                <button
-                    type="button"
-                    className={rowButton}
-                    data-action="add-agent"
-                    onClick={() => setDialog({ kind: "add-agent" })}
-                >
-                    Add Agent…
-                </button>
-            </div>
+            {/* The new look has no Refresh: the list loads each time Devices opens. */}
+            {!fresh && (
+                <div className="mj_DevicesList_footer">
+                    <button type="button" data-action="devices-refresh" onClick={() => void refresh()}>
+                        Refresh
+                    </button>
+                    <button type="button" data-action="link-device" onClick={() => setDialog({ kind: "link" })}>
+                        Link a Device…
+                    </button>
+                    <button type="button" data-action="add-agent" onClick={() => setDialog({ kind: "add-agent" })}>
+                        Add Agent…
+                    </button>
+                </div>
+            )}
             {dialog?.kind === "rename" && (
                 <RenameSheet client={client} device={dialog.device} onDone={() => void refresh()} onClose={close} />
             )}

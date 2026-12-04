@@ -160,12 +160,13 @@ describe("Settings rows in each look", () => {
         ["current", false],
     ])("in the %s look", (look, fresh) => {
         it(`Security ${fresh ? "uses" : "keeps"} its row buttons and two-factor actions`, async () => {
-            await open(look, "security");
+            // The new look holds these rows in Account, as the design does.
+            await open(look, fresh ? "account" : "security");
 
             const email = find('[data-action="account-email"]')!;
             const password = find('[data-action="change-password"]')!;
-            expect(email.textContent).toBe("Change…");
-            expect(password.textContent).toBe("Change Password…");
+            expect(email.textContent).toBe(fresh ? "Change" : "Change…");
+            expect(password.textContent).toBe(fresh ? "Change" : "Change Password…");
             for (const button of [email, password]) {
                 expect(button.classList.contains("mj_SettingsSheet_rowButton")).toBe(fresh);
                 expect(button.classList.contains("mj_SettingsSheet_clear")).toBe(!fresh);
@@ -196,10 +197,10 @@ describe("Settings rows in each look", () => {
                     "mj_SettingsSheet_rowButton",
                 ),
             ).toBe(fresh);
-            const footer = find('[data-action="add-agent"]')!.parentElement!;
-            expect(footer.classList.contains("mn_SetFooter")).toBe(fresh);
-            expect(footer.classList.contains("mj_DevicesList_footer")).toBe(!fresh);
-            expect(find('[data-action="devices-refresh"]')!.classList.contains("mn_SetPlain")).toBe(fresh);
+            // Refresh is gone from the new look (the list loads on open); the current look keeps it.
+            const refresh = find('[data-action="devices-refresh"]');
+            expect(!!refresh).toBe(!fresh);
+            if (refresh) expect(refresh.parentElement!.classList.contains("mj_DevicesList_footer")).toBe(true);
         });
 
         it(`Notifications ${fresh ? "shows the mode as segments" : "keeps the mode rows"}, with the same radios`, async () => {
@@ -232,7 +233,7 @@ describe("Settings rows in each look", () => {
                 expect(control.getAttribute("role")).toBe("radiogroup");
                 const levels = [...control.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
                 expect(levels.map((radio) => radio.closest("label")!.textContent)).toEqual([
-                    "All of the above",
+                    "All",
                     "Needs-me only",
                     "Off",
                 ]);
@@ -280,6 +281,154 @@ describe("Settings rows in each look", () => {
 
             expect(find('[data-setting="approval-lock"]')!.textContent).toBe("Checking…");
             expect(find('[data-setting="approval-lock"]')!.classList.contains("mn_SetNote")).toBe(fresh);
+        });
+    });
+
+    /** The label of each row in a list: its title, or its first text. */
+    const labels = (list: Element): string[] =>
+        [...list.children].map(
+            (row) =>
+                (row.querySelector(".mj_SettingsSheet_switchText > span:first-child") ?? row.querySelector("span, dt"))
+                    ?.textContent ?? "",
+        );
+    const section = (id: string): HTMLElement => find(`section[aria-labelledby="${id}"]`)!;
+
+    describe("the design's structure in the new look", () => {
+        it("leads Account with email, password and two-factor, and leaves Security out of the list", async () => {
+            await open("new", "account");
+
+            expect(find(".mn_SetNav_item[data-group='security']")).toBeNull();
+            const account = section("mj-settings-account");
+            expect(account.querySelector("h3")!.textContent).toBe("Account");
+            expect(labels(account.querySelector(".mj_SettingsSheet_rows")!)).toEqual([
+                "Account email",
+                "Change password",
+                "Two-factor authentication",
+                "",
+                "User",
+                "Server",
+                "Device",
+                "Connection",
+            ]);
+            expect(find('[data-two-factor="on"] .mn_SetValue')!.textContent).toBe("On");
+            expect(account.textContent).toContain("alice@example.com");
+            expect(account.textContent).toContain("https://chat.example");
+        });
+
+        it("keeps Account and Security apart, with their own labels, in the current look", async () => {
+            await open("current", "account");
+
+            expect(labels(section("mj-settings-security").querySelector(".mj_SettingsSheet_rows")!)).toEqual([
+                "Email address",
+                "Password",
+                "Two-factor sign-in",
+                "",
+            ]);
+            expect(labels(section("mj-settings-account").querySelector("dl")!)).toEqual([
+                "User",
+                "Server",
+                "Device",
+                "Connection",
+            ]);
+            expect(find(".mn_SetValue")).toBeNull();
+        });
+
+        it("orders Notifications as Mode, Desktop notifications, Play sound and This device, with short labels", async () => {
+            await open("new", "notifications");
+
+            const rows = section("mj-settings-notifications").querySelector(".mj_SettingsSheet_rows")!;
+            expect(labels(rows)).toEqual(["Mode", "Desktop notifications", "Play sound", "This device"]);
+            expect(
+                [...rows.querySelectorAll("[data-notify-mode]")].map((radio) => radio.closest("label")!.textContent),
+            ).toEqual(["Coordinator", "Every session", "Custom"]);
+            expect(rows.textContent).toContain("Synced across your devices");
+            expect(rows.textContent).toContain("Only the Coordinator's turns and anything that needs you");
+            expect(section("mj-settings-notifications").textContent).not.toContain("Notify me about");
+        });
+
+        it("keeps the current look's Notifications order and labels", async () => {
+            await open("current", "notifications");
+
+            const notifications = section("mj-settings-notifications");
+            expect(labels(notifications.querySelector(".mj_SettingsSheet_rows")!)).toEqual([
+                "Desktop notifications",
+                "Play sound",
+            ]);
+            expect(notifications.textContent).toContain("Notify me about");
+            expect(
+                [...notifications.querySelectorAll("[data-notify-mode]")].map(
+                    (radio) =>
+                        radio.closest("label")!.querySelector(".mj_SettingsSheet_switchText > span")!.textContent,
+                ),
+            ).toEqual(["Coordinator mode", "Every session", "Custom"]);
+        });
+
+        it.each<[Look, string[]]>([
+            ["new", ["Link", "Add"]],
+            ["current", ["Link a Device…", "Add Agent…"]],
+        ])("lists Link a Device and Add Agent in the %s look", async (look, texts) => {
+            await open(look, "devices");
+
+            const link = find('[data-action="link-device"]')!;
+            const add = find('[data-action="add-agent"]')!;
+            expect([link.textContent, add.textContent]).toEqual(texts);
+            if (look === "new") {
+                const list = find(".mn_SetDevices")!;
+                expect(labels(list).slice(-2)).toEqual(["Link a Device", "Add Agent"]);
+                expect(link.closest("li")!.textContent).toContain("Shows a QR code to scan");
+            } else {
+                expect(link.closest("li")).toBeNull();
+            }
+        });
+
+        it.each<[Look, string, string]>([
+            ["new", "Coordinator conversation", "Pick the conversation that hands out your work as missions"],
+            ["current", "No coordinator conversation yet.", "No coordinator conversation yet."],
+        ])("names the Coordinator row in the %s look", async (look, label, help) => {
+            const client = settingsClient({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+            });
+            await open(look, "coordinator", client);
+
+            const row = find('[data-setting="coordinator"]')!;
+            expect(row.querySelector("span")!.textContent).toContain(label);
+            expect(row.textContent).toContain(help);
+        });
+
+        it.each<[Look, string[]]>([
+            ["new", ["light", "dark", "system"]],
+            ["current", ["system", "light", "dark"]],
+        ])("orders the Appearance choices in the %s look", async (look, order) => {
+            await open(look, "appearance");
+
+            expect(
+                [...sheet().querySelectorAll<HTMLElement>("[data-theme]")].map((option) => option.dataset.theme),
+            ).toEqual(order);
+            expect(!!find(".mn_SetAppearanceRow")).toBe(look === "new");
+        });
+
+        it.each<[Look, boolean]>([
+            ["new", false],
+            ["current", true],
+        ])("shows Plain tool cards in Appearance in the %s look: %s", async (look, shown) => {
+            localStorage.setItem("matron_journal_plain_tool_cards", "1");
+            await open(look, "appearance");
+
+            expect(!!find('[data-setting="plain-tool-cards"]')).toBe(shown);
+            expect(sheet().textContent!.includes("Plain tool cards")).toBe(shown);
+            // The stored setting itself is left alone.
+            expect(localStorage.getItem("matron_journal_plain_tool_cards")).toBe("1");
+        });
+
+        it.each<[Look, boolean]>([
+            ["new", false],
+            ["current", true],
+        ])("shows Refresh in Devices in the %s look: %s, and loads the list on open", async (look, shown) => {
+            const client = await open(look, "devices");
+
+            expect(!!find('[data-action="devices-refresh"]')).toBe(shown);
+            expect((client as unknown as { listDevices: jest.Mock }).listDevices).toHaveBeenCalled();
+            expect(find('[data-device="2"]')).not.toBeNull();
         });
     });
 });
