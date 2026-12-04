@@ -16,6 +16,7 @@ import { BoxesScreen, WAKE_GIVE_UP_MS, WAKE_STORAGE_PREFIX } from "../new/boxes/
 import { BoxesMount } from "../new/boxes/BoxesMount";
 import * as model from "../new/boxes/model";
 import { boxRow } from "../new/boxes/model";
+import { boxSlot } from "../new/chats/model";
 import { sectionStateFromReply } from "../ops/model";
 import { OpsPane } from "../ops/OpsPane";
 import type { BoxStatus, ClientState, DeviceDTO } from "../types";
@@ -132,6 +133,26 @@ it("renders one table row per box, with headers and the state lines", () => {
     expect(bodyRows[0].querySelector("button")!.textContent).toBe("box-a");
 });
 
+it("colours each box's dot with the box's own colour, whatever its state", () => {
+    act(() => root.render(<BoxesScreen rows={rows} />));
+    for (const row of rows) {
+        const link = table().querySelector<HTMLElement>(`[data-box='${row.id}']`)!;
+        expect(link.className).toContain("mn_BxHue");
+        expect(link.style.getPropertyValue("--mn-bx-hue")).toBe(`var(--mn-pending-box-${boxSlot(row.name)})`);
+    }
+    act(() => table().querySelector<HTMLButtonElement>("[data-box='2']")!.click());
+    const name = container.querySelector<HTMLElement>(".mn_BxDetail_name")!;
+    expect(name.style.getPropertyValue("--mn-bx-hue")).toBe(`var(--mn-pending-box-${boxSlot("box-b")})`);
+});
+
+it("puts the tabs in their own bar over the table", () => {
+    const loadHistory = jest.fn(() => new Promise<never>(() => undefined));
+    act(() => root.render(<BoxesScreen rows={rows} loadHistory={loadHistory} />));
+    const bar = container.querySelector(".mn_BxTabsRow")!;
+    expect(bar.querySelector("[role='tablist']")).not.toBeNull();
+    expect(bar.nextElementSibling!.querySelector("table")).not.toBeNull();
+});
+
 it("shows Most spare as a done pill whose reason is said and shown on hover", () => {
     const spare = { ...rows[2], mostSpare: { title: "Claude Week: 70% left, resets in 2d, about 35% a day" } };
     act(() => root.render(<BoxesScreen rows={[rows[0], rows[1], spare]} />));
@@ -164,7 +185,11 @@ it("opens a box's detail with three labelled gauges and goes back", () => {
     expect(fill.getAttribute("transform")).toBe("rotate(-90 50 50)");
     expect(detail.textContent).toContain("30 GiB free of 100 GiB");
     expect(detail.textContent).toContain("Account usage");
-    const back = [...detail.querySelectorAll("button")].find((b) => b.textContent === "‹ Boxes")!;
+    // Back: the page's quiet button, a chevron icon then "Boxes"; the box's name beside it.
+    const back = [...detail.querySelectorAll("button")].find((b) => b.textContent === "Boxes")!;
+    expect(back.className).toBe("mn_BxBack");
+    expect(back.firstElementChild!.tagName.toLowerCase()).toBe("svg");
+    expect(back.nextElementSibling!.className).toContain("mn_BxDetail_name");
     expect(document.activeElement).toBe(back);
     act(() => back.click());
     expect(table()).not.toBeNull();
@@ -334,6 +359,11 @@ describe("wake", () => {
         const onWake = jest.fn().mockResolvedValue("booting");
         act(() => root.render(<BoxesScreen rows={rows} onWake={onWake} initialSelectedId={2} />));
         expect(container.textContent).toContain("Wake it to see live CPU and RAM");
+        // The disk hint sits under the Wake row's label, not under the gauges.
+        const hint = container.querySelector(".mn_BxRow dt small")!;
+        expect(hint.textContent).toBe("Disk shows the last reported value.");
+        expect(hint.parentElement!.textContent).toContain("Wake it to see live CPU and RAM");
+        expect(container.querySelector(".mn_BxSection > .mn_BxNote")).toBeNull();
         await act(async () => button("Wake")!.click());
         expect(onWake).toHaveBeenCalledWith(2);
         expect(container.textContent).toContain("Waking…");
@@ -413,12 +443,52 @@ describe("layout by width", () => {
             m.getAttribute("aria-label"),
         );
         expect(names).toEqual(["Claude Week", "Codex Weekly", "CPU", "RAM", "Disk"]);
+        // A "Boxes" label over the rows; no Most spare banner when no box has the most to spare.
+        expect(container.querySelector(".mn_BxListLabel")!.nextElementSibling!.className).toBe("mn_BxPhone");
+        expect(container.querySelector("[data-spare-banner]")).toBeNull();
         resize(560);
         expect(table()).not.toBeNull();
         expect(container.querySelector(".mn_BxPhone")).toBeNull();
+        expect(container.querySelector(".mn_BxListLabel")).toBeNull();
         // A hidden container (0 wide) keeps the last layout.
         resize(0);
         expect(table()).not.toBeNull();
+    });
+});
+
+describe("narrow Most spare banner", () => {
+    type Callback = (entries: { contentRect: { width: number } }[]) => void;
+    let observers: Callback[] = [];
+    beforeEach(() => {
+        observers = [];
+        (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+            private readonly callback: Callback;
+            public constructor(callback: Callback) {
+                this.callback = callback;
+            }
+            public observe(): void {
+                observers.push(this.callback);
+            }
+            public disconnect(): void {
+                observers = observers.filter((c) => c !== this.callback);
+            }
+        };
+    });
+    afterEach(() => {
+        delete (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+    });
+
+    it("names the box with the most to spare over the tabs, on narrow widths only", () => {
+        const title = "Claude Week: 70% left, resets in 2d, about 35% a day";
+        const spare = [rows[0], rows[1], { ...rows[2], mostSpare: { title } }];
+        const loadHistory = jest.fn(() => new Promise<never>(() => undefined));
+        act(() => root.render(<BoxesScreen rows={spare} loadHistory={loadHistory} />));
+        expect(container.querySelector("[data-spare-banner]")).toBeNull();
+        act(() => observers.forEach((c) => c([{ contentRect: { width: 400 } }])));
+        const banner = container.querySelector("[data-spare-banner]")!;
+        expect(banner.querySelector(".mn_BxSpare_title")!.textContent).toBe("Most spare per day");
+        expect(banner.querySelector(".mn_BxSpare_line")!.textContent).toBe(`box-c · ${title}`);
+        expect(banner.nextElementSibling!.className).toBe("mn_BxTabsRow");
     });
 });
 
