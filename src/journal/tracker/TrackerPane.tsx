@@ -20,6 +20,7 @@ import type { MatronJournalClient } from "../client";
 import { CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
+import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import type { ClientState } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
@@ -531,6 +532,7 @@ export function TrackerPane({
                     </div>
                 )}
                 {state.trackerLoading ? <span className="mj_TrackerPane_spinner" aria-label="Loading" /> : null}
+                <ShellHistoryArrows at="tracker" />
             </div>
 
             {state.trackerError ? (
