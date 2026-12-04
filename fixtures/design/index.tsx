@@ -32,7 +32,12 @@ import "@fontsource/inter/latin-700.css";
 import { MatronJournalClient } from "../../src/journal/client";
 import { MatronApp } from "../../src/journal/components";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
-import { fixtureScreen, type FixtureItems, type FixtureState } from "../../src/journal/new/for-you/fixtures";
+import {
+    fixtureScreen,
+    fixtureTrackerItem,
+    type FixtureItems,
+    type FixtureState,
+} from "../../src/journal/new/for-you/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -75,6 +80,24 @@ interface DesignState {
     selected_id: number | null;
     item_ids: number[];
 }
+
+/**
+ * A stand-in for a fixture's image attachment: axes and one rising line, no text. A blob URL, as
+ * the app only draws images from its own media cache's object URLs.
+ */
+const FIXTURE_IMAGE = URL.createObjectURL(
+    new Blob(
+        [
+            '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">' +
+                '<rect width="320" height="200" fill="#ffffff"/>' +
+                '<path d="M30 20V170H300" fill="none" stroke="#b8b8b8" stroke-width="2"/>' +
+                '<path d="M30 160L90 140L150 110L210 80L270 50L300 40" fill="none" stroke="#0a606d" stroke-width="3"/>' +
+                '<path d="M30 168H300" fill="none" stroke="#c62828" stroke-width="2"/>' +
+                "</svg>",
+        ],
+        { type: "image/svg+xml" },
+    ),
+);
 
 const params = new URLSearchParams(window.location.search);
 const theme = params.get("theme") === "dark" ? "dark" : "light";
@@ -212,6 +235,11 @@ function makeContext(
 }
 
 function stubClient(client: MatronJournalClient): void {
+    // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
+    // on every run, so the detail's preview has something to draw.
+    const realMediaUrl = client.mediaUrl.bind(client);
+    client.mediaUrl = (blobRef: string) =>
+        blobRef.startsWith("fixture-") ? Promise.resolve(FIXTURE_IMAGE) : realMediaUrl(blobRef);
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
         "loadInbox",
@@ -284,25 +312,42 @@ async function mountScreen(): Promise<void> {
         ? { open: true, view: "inbox", selectedItemId: selectedItem.num }
         : { open: true, view: "inbox" };
     if (selectedItem) {
+        // The whole thread as the design fixture has it: the opening message with its files, then
+        // every reply (the user's included), each at its own age. Items without a thread fall back
+        // to the opening message and the latest message.
+        const opened = fixtureTrackerItem(data as unknown as FixtureItems, selectedItem.num);
         const source = data.items.find((d) => d.id === selectedItem.num);
+        const threaded = (opened?.comments ?? []).map((comment) => ({
+            ...comment,
+            item_id: selectedItem.id,
+            device_id: comment.author === "agent" ? selectedItem.origin_device_id : 0,
+            meta: null,
+        }));
+        const comments =
+            threaded.length > 0 || !source?.latest_message || source.latest_message === source.body
+                ? threaded
+                : [
+                      {
+                          id: "cm_1",
+                          item_id: selectedItem.id,
+                          author: "agent" as const,
+                          device_id: selectedItem.origin_device_id,
+                          kind: "comment" as const,
+                          body: source.latest_message,
+                          attachments: [],
+                          meta: null,
+                          created_at: now - 60_000,
+                      },
+                  ];
         tracker.trackerItem = {
-            item: selectedItem,
-            comments:
-                source && source.latest_message && source.latest_message !== source.body
-                    ? [
-                          {
-                              id: "cm_1",
-                              item_id: selectedItem.id,
-                              author: "agent",
-                              device_id: selectedItem.origin_device_id,
-                              kind: "comment",
-                              body: source.latest_message,
-                              attachments: [],
-                              meta: null,
-                              created_at: now - 60_000,
-                          },
-                      ]
-                    : [],
+            item: {
+                ...selectedItem,
+                body: opened?.item.body ?? selectedItem.body,
+                attachments: opened?.item.attachments ?? selectedItem.attachments,
+                comment_count: comments.length || selectedItem.comment_count,
+                last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
+            },
+            comments,
         };
     }
     (client as unknown as { state: ClientState }).state = state;
