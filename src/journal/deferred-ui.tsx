@@ -17,6 +17,7 @@ import { createPortal } from "react-dom";
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
+import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
 type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").SettingsSheet>;
 type AcceptInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").AcceptInviteSheet>;
@@ -158,6 +159,7 @@ export function ChatTasksFrame({ close, failed }: { close: () => void; failed: b
                 >
                     <CloseIcon aria-hidden />
                 </button>
+                <ShellHistoryArrows at="tasks" />
             </header>
             {failed ? (
                 <p className="mj_DeferredFailed" role="alert">
@@ -187,6 +189,7 @@ export const OpsPane = deferred<OpsPaneProps>(
                     <CloseIcon />
                 </button>
                 <h1 className="mj_TrackerPane_title">Ops</h1>
+                <ShellHistoryArrows at="ops" />
             </div>
             {failed ? (
                 <p className="mj_DeferredFailed" role="alert">
@@ -211,6 +214,7 @@ export function TrackerFrame({ close, failed }: { close: () => void; failed: boo
                     <CloseIcon />
                 </button>
                 <h1 className="mj_TrackerPane_title">Tracker</h1>
+                <ShellHistoryArrows at="tracker" />
             </div>
             {failed ? (
                 <div className="mj_TrackerEmpty" role="alert">

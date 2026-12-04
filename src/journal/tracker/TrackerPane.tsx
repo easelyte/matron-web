@@ -20,6 +20,7 @@ import type { MatronJournalClient } from "../client";
 import { CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
+import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import type { ClientState } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
@@ -487,7 +488,7 @@ export function TrackerPane({
         );
     })();
 
-    return (
+    const pane = (
         <div className="mj_TrackerPane">
             <div className="mj_TrackerPane_top">
                 <button
@@ -531,6 +532,7 @@ export function TrackerPane({
                     </div>
                 )}
                 {state.trackerLoading ? <span className="mj_TrackerPane_spinner" aria-label="Loading" /> : null}
+                <ShellHistoryArrows at="tracker" />
             </div>
 
             {state.trackerError ? (
@@ -557,4 +559,5 @@ export function TrackerPane({
             )}
         </div>
     );
+    return <TrackerHeadHost>{pane}</TrackerHeadHost>;
 }

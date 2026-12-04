@@ -24,6 +24,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import type { MatronJournalClient } from "../client";
 import { CheckIcon, CloseIcon } from "../icons";
 import { useLook } from "../look";
+import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import { normalizePercent, resetDisplay, usageLevel } from "../status";
 import type { ClientState, DeviceDTO } from "../types";
 import {
@@ -234,6 +235,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                 >
                     {refreshing ? "Refreshing…" : "Refresh"}
                 </button>
+                <ShellHistoryArrows at="ops" />
             </div>
 
             <div className="mj_OpsPane_body">

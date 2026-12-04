@@ -194,12 +194,13 @@ import {
     SHELL_STACKED_MAX,
     shellTab,
     shellTabBarVisible,
+    useShellSteps,
     useWindowAtMost,
     windowAtMost,
 } from "./new/shell/shell-layout";
 import { ShellTabBar } from "./new/shell/ShellTabBar";
 import { RailPins, type RailPin } from "./new/shell/RailPins";
-import { AddressNotFound, HistoryArrows, type HistoryArrowControls } from "./new/shell/HistoryArrows";
+import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
 import { isInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
@@ -1624,13 +1625,10 @@ function ConversationListView({
     client,
     state,
     width,
-    historyArrows,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     width: number;
-    /** The new frame's Back and Forward, in the installed app window only. */
-    historyArrows?: HistoryArrowControls;
 }): React.ReactElement {
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
@@ -2371,7 +2369,7 @@ function ConversationListView({
                 >
                     <h2 className="mj_ConversationListTitle">Conversations</h2>
                     <div className="mj_ConversationListHeaderActions">
-                        {historyArrows && <HistoryArrows controls={historyArrows} />}
+                        <ShellHistoryArrows at="list" />
                         {tab !== "archived" && hasActiveUnread && (
                             <button
                                 className="mj_IconButton mj_MarkAllReadButton"
@@ -2954,7 +2952,6 @@ const ConversationList = React.memo(
     (previous, next) =>
         previous.client === next.client &&
         previous.width === next.width &&
-        previous.historyArrows === next.historyArrows &&
         sameStateExcept(previous.state, next.state, CONVERSATION_LIST_IGNORED_STATE),
 );
 
@@ -3478,6 +3475,7 @@ export function HeaderShell({
                     )}
                 {controls}
                 {persistentControls}
+                <ShellHistoryArrows at="chat" />
             </div>
         </header>
     );
@@ -9025,11 +9023,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const shellLook = useLook("shell");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
     const installedWindow = useMemo(() => isInstalledWindow(), []);
-    const { canBack, canForward, back, forward } = shellHistory;
-    const historyArrows = useMemo(
-        () => (shellLook === "new" && installedWindow ? { canBack, canForward, back, forward } : undefined),
-        [shellLook, installedWindow, canBack, canForward, back, forward],
-    );
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize();
     const [dragActive, setDragActive] = useState(state.dragActive);
@@ -9219,10 +9212,39 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const chatAreaRef = useRef<HTMLDivElement>(null);
     const chatArea = useChatArea(appContent, chatAreaRef, sidePane?.kind === "subchat");
 
-    return (
+    // Back and Forward in the installed window: one set, in the header of what is on screen.
+    // The width steps are read from the frame's wrapper, the container its stylesheet queries.
+    const appWrapper = useRef<HTMLDivElement>(null);
+    const shellSteps = useShellSteps(appWrapper, shellLook === "new");
+    const slot = historySlot(
+        {
+            trackerOpen: Boolean(state.trackerView?.open),
+            opsOpen: Boolean(state.opsView?.open),
+            chatOpen: Boolean(state.selectedConversationId),
+            notFound: addressNotFound,
+            chatCover:
+                sidePane?.kind === "subchat" && paneCoversChat(chatArea)
+                    ? "subchat"
+                    : sidePane?.kind === "tasks" && state.chatTasks
+                      ? "tasks"
+                      : undefined,
+        },
+        shellSteps.stacked,
+    );
+    const { canBack, canForward, back, forward } = shellHistory;
+    const shellHistoryArrows = useMemo(
+        () =>
+            shellLook === "new" && installedWindow
+                ? { controls: { canBack, canForward, back, forward }, slot, phone: shellSteps.phone }
+                : undefined,
+        [shellLook, installedWindow, canBack, canForward, back, forward, slot, shellSteps.phone],
+    );
+
+    const app = (
         <MarkdownPreviewContext.Provider value={markdownPreview.context}>
             <TrackerLinkInfoContext.Provider value={trackerLinkInfo}>
                 <div
+                    ref={appWrapper}
                     className="mj_App_wrapper"
                     data-shell={shellLook === "new" ? "new" : undefined}
                     data-tabbar={shellLook === "new" && shellTabBarVisible(state) ? "on" : undefined}
@@ -9230,12 +9252,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <ConnectionBanner client={client} state={state} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
-                        <ConversationList
-                            client={client}
-                            state={state}
-                            width={leftPanel.width}
-                            historyArrows={historyArrows}
-                        />
+                        <ConversationList client={client} state={state} width={leftPanel.width} />
                         <div
                             className="mj_ResizeHandle mj_ResizeHandle--horizontal"
                             data-id="lp-resizer"
@@ -9247,7 +9264,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             ref={chatAreaRef}
                             // Covered by the subagent pane, the chat stays mounted but out of reach.
                             inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea)}
-                            className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
+                            className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) || addressNotFound ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
                         >
                             {addressNotFound ? (
                                 <AddressNotFound onHome={() => client.openTrackerView({ view: "inbox" })} />
@@ -9383,6 +9400,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             </TrackerLinkInfoContext.Provider>
         </MarkdownPreviewContext.Provider>
     );
+    return <ShellHistoryContext.Provider value={shellHistoryArrows}>{app}</ShellHistoryContext.Provider>;
 }
 
 export function MatronApp({ client }: { client: MatronJournalClient }): React.ReactElement {
