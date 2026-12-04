@@ -471,7 +471,7 @@ function longThread(): JournalEvent[] {
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
  *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
- *  connection warning; &status=1 adds the session status and mission; &long=1 a long thread. */
+ *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -497,7 +497,13 @@ function mountChats(): void {
         ...client.getSnapshot(),
         phase: "signed-in",
         session: SESSION,
-        conversations: CHATS_DEMO_CONVERSATIONS,
+        conversations:
+            // `&title=short`: the open chat's title fits one line at every width.
+            params.get("title") === "short"
+                ? CHATS_DEMO_CONVERSATIONS.map((convo) =>
+                      convo.id === CHATS_DEMO_SELECTED ? { ...convo, title: "🐣 [3b] Release desk" } : convo,
+                  )
+                : CHATS_DEMO_CONVERSATIONS,
         agents: CHATS_DEMO_AGENTS,
         selectedConversationId: params.has("list") ? undefined : selected,
         events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
