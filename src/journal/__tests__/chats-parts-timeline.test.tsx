@@ -1,0 +1,74 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+
+import { ChatsLookContext } from "../chats-look";
+import type { MatronJournalClient } from "../client";
+import { CompactNudge } from "../compact-nudge";
+import { EventContent, ToolStream } from "../components";
+import {
+    timelinePartsContext,
+    timelinePartsEvents,
+    timelinePartsToolStream,
+} from "../new/chats/parts-fixtures-timeline";
+import * as skin from "../new/chats/skin";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe("new Chats timeline parts", () => {
+    it("loads the timeline stylesheet in the lazy skin chunk", () => {
+        const skin = readFileSync(resolve(__dirname, "../new/chats/skin.ts"), "utf8");
+        expect(skin).toContain('import "./timeline-parts.pcss";');
+    });
+
+    it("provides renderable examples of the durable and live parts", async () => {
+        const client = { getSnapshot: () => ({ conversations: [] }) } as unknown as MatronJournalClient;
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        try {
+            await act(async () =>
+                root.render(
+                    <ChatsLookContext.Provider value={skin}>
+                        <div data-look="new" className="mj_ChatView_body">
+                            {timelinePartsEvents(Date.now(), "example-chat").map((event) => (
+                                <EventContent
+                                    key={event.seq}
+                                    client={client}
+                                    event={event}
+                                    answeredPromptReplies={new Map()}
+                                />
+                            ))}
+                            <ToolStream stream={timelinePartsToolStream} />
+                            <CompactNudge context={timelinePartsContext} send={async () => undefined} />
+                        </div>
+                    </ChatsLookContext.Provider>,
+                ),
+            );
+            for (const part of [
+                "mj_ToolCard",
+                "mj_LiveTool",
+                "mj_DiffCard",
+                "mj_QueuedReleaseCard",
+                "mj_PromptCard_chat",
+                "mj_PromptCard_spawn",
+                "mj_SpawnOutcomeRow",
+                "mj_CoordinatorNotice",
+                "mj_CompactNudge",
+            ]) {
+                expect(container.querySelector("." + part)).not.toBeNull();
+            }
+        } finally {
+            await act(async () => root.unmount());
+        }
+    });
+});

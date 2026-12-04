@@ -14,6 +14,7 @@ import "../primitives/primitives.pcss";
 import "./boxes.pcss";
 import "./chat-list.pcss";
 import "./chat-screen.pcss";
+import "./timeline-parts.pcss";
 
 export * from "./model";
 export * from "./screen-model";
