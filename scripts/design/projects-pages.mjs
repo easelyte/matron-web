@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  *   node scripts/design/projects-pages.mjs --proto <file>     also measure the prototype page
  *   node scripts/design/projects-pages.mjs --proto <file> --write   rewrite the reference from the prototype
  *   add --strict to exit non-zero on any measure off by more than its tolerance, except the
- *   known differences in ACCEPTED
+ *   known differences in ACCEPTED; also fail when a part marked in ABSENT is shown only in the app
  *   add --screen <projects|project|mission> to run one screen
  *
  * Run after `pnpm build:design`. Each measure is read from layout boxes and computed styles of
@@ -25,8 +25,9 @@ Please see LICENSE files in the repository root for full details.
  * window, so 390 is its phone frame. The tracker header bar, the nav rail and the phone tab bar
  * are not parts here.
  *
- * A part found on one side only is reported as missing, not as a difference. The reference holds
- * only numbers, so it can be committed; the prototype is not needed to run the comparison.
+ * A part found on one side only is reported as missing, not as a difference, unless ABSENT says
+ * the design leaves it out there: then the app showing it fails. The reference holds only
+ * numbers, so it can be committed; the prototype is not needed to run the comparison.
  * Writes .design-out/projects-pages/<screen>--<platform>.json, the report, and the full diff to
  * .superpowers/mp-diff.txt.
  */
@@ -160,6 +161,16 @@ export const PARTS = {
     sideGap: { app: ".mn_PxSide_gap", proto: ".pnav .pgap", scope: "document", origin: "side" },
     sideCaption: { app: ".mn_PxSide_caption", proto: ".pnav .pcap", scope: "document", origin: "side" },
 };
+
+/** Parts the design intentionally omits on specific platforms. */
+export const ABSENT = [
+    {
+        screen: "project",
+        parts: ["cardLatest", "cardFiles", "foldRow", "feedRow", "daySection"],
+        platforms: /^iphone/,
+        why: "the design shows Latest, Files and the folds on desktop only",
+    },
+];
 
 const TEXT = [
     ["fontSize", 0.5],
@@ -496,8 +507,20 @@ try {
             if (off.length) lines.push(...table(off));
             for (const row of known)
                 lines.push(`  accepted: ${row.measure} (${accepted(screen, platform, row.measure).why})`);
-            for (const { part, where } of missing)
-                lines.push(`  missing in ${where === "app" ? "the app" : "the prototype"}: ${part}`);
+            for (const { part, where } of missing) {
+                const absent =
+                    where === "prototype" &&
+                    ABSENT.find(
+                        (entry) =>
+                            entry.screen === screen && entry.platforms.test(platform) && entry.parts.includes(part),
+                    );
+                if (absent) {
+                    failures++;
+                    lines.push(`  shown but absent in the design: ${part} (${absent.why})`);
+                } else {
+                    lines.push(`  missing in ${where === "app" ? "the app" : "the prototype"}: ${part}`);
+                }
+            }
             console.log(lines.join("\n"));
             diffText.push(lines.join("\n"));
         }

@@ -83,6 +83,13 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @container page (max-width: 599px) {
+    /* The design shows Latest, Files and the folds on desktop only. */
+    [data-look="new"] .mn_ProjectHost .mn_PjLatestCard,
+    [data-look="new"] .mn_ProjectHost .mn_PjFilesCard,
+    [data-look="new"] .mn_ProjectHost .mn_PjFolds {
+        display: none;
+    }
+
     [data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_PageTitle {
         order: 2;
         font-size: var(--mn-page-title-size);
