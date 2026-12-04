@@ -705,16 +705,64 @@ async function mountScreen(): Promise<void> {
                           created_at: now - 60_000,
                       },
                   ];
-        tracker.trackerItem = {
-            item: {
-                ...selectedItem,
-                body: opened?.item.body ?? selectedItem.body,
-                attachments: opened?.item.attachments ?? selectedItem.attachments,
-                comment_count: comments.length || selectedItem.comment_count,
-                last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
-            },
-            comments,
+        // Synthetic thread cases for the answer-row layout check.
+        const answerCase = params.get("answer-case");
+        const answerBodies: Record<string, string> = {
+            short: "Which option?",
+            long: "We can take either approach. ".repeat(24) + "Which should we choose?",
+            bullets:
+                "Here are the options:\n\n- " +
+                "The first option fits the next release. ".repeat(8) +
+                "\n- Another option needs more review.",
+            numbered:
+                "Choose a plan:\n\n1. " +
+                "Review the proposed changes first. ".repeat(8) +
+                "\n2. Ship the smaller change.",
+            mission: "Choose a plan for [the mission](matron://mission/21).",
+            code: "Choose a format:\n\n```js\nconst example = " + "'sample'.repeat(10);".repeat(5) + "\n```",
+            table:
+                "Choose an option:\n\n| Option | Notes |\n| --- | --- |\n| A | " +
+                "A longer description ".repeat(12) +
+                " |\n| B | Short |",
         };
+        if (answerCase && answerBodies[answerCase]) {
+            const body = answerBodies[answerCase];
+            const opening = params.get("answer-at") === "opening";
+            const actions = ["Keep it", "Split it"];
+            tracker.trackerItem = {
+                item: {
+                    ...selectedItem,
+                    body: opening ? body : "Initial context.",
+                    actions: opening ? actions : [],
+                    attachments: [],
+                },
+                comments: opening
+                    ? []
+                    : [
+                          {
+                              id: "fixture-question",
+                              item_id: selectedItem.id,
+                              author: "agent",
+                              device_id: 0,
+                              kind: "comment",
+                              body,
+                              attachments: [],
+                              created_at: now - 60_000,
+                              actions,
+                          },
+                      ],
+            };
+        } else
+            tracker.trackerItem = {
+                item: {
+                    ...selectedItem,
+                    body: opened?.item.body ?? selectedItem.body,
+                    attachments: opened?.item.attachments ?? selectedItem.attachments,
+                    comment_count: comments.length || selectedItem.comment_count,
+                    last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
+                },
+                comments,
+            };
     }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");

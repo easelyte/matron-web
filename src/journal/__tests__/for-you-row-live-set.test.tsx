@@ -50,7 +50,7 @@ describe("the For you row offers only the newest set of answers", () => {
     });
 
     it("keeps the item's own set while no comment offers one", () => {
-        expect(rowLabel(question(), [trackerComment({ id: "ic_n", actions: [] })])).toBe("Keep it");
+        expect(rowLabel(question(), [trackerComment({ id: "ic_n", author: "agent", actions: [] })])).toBe("Keep it");
         expect(rowLabel(question({ comment_count: 0 }), [])).toBe("Keep it");
     });
 
@@ -60,6 +60,14 @@ describe("the For you row offers only the newest set of answers", () => {
         expect(rowLabel(question({ chosen_action: "Keep it", chosen_actions: ["Keep it"] }), [setB()])).toBe("Now");
         // The item's own set is the newest and answered.
         expect(rowLabel(question({ chosen_action: "Keep it", chosen_actions: ["Keep it"] }), [])).toBeUndefined();
+    });
+
+    it("retires the newest set after a typed reply, but not after an answer to an older set", () => {
+        const reply = trackerComment({ id: "ic_reply", author: "user", body: "My own answer" });
+        expect(rowLabel(question(), [reply])).toBeUndefined();
+        expect(rowLabel(question(), [setB(), reply])).toBeUndefined();
+        expect(rowLabel(question(), [reply, setB()])).toBe("Now");
+        expect(rowLabel(question(), [setB(), { ...reply, action: "Keep it", reply_to: null }])).toBe("Now");
     });
 
     it("offers nothing while the thread has not loaded, rather than an older set", () => {

@@ -154,8 +154,44 @@ try {
                 }
             }
         }
+        results[width].answers = [];
+        for (const at of ["opening", "comment"]) {
+            for (const fixture of ["short", "long", "bullets", "numbered", "mission", "code", "table"]) {
+                const { context, page, errors } = await openPage(browser, {
+                    viewport,
+                    now: readJson(DESIGN + "/fixtures/for-you/state-list.json").clock.now,
+                    theme: "light",
+                    installed: !phone,
+                    url:
+                        base +
+                        "/?screen=for-you&state=detail-question&theme=light&look.for-you=new&look.shell=new&platform=" +
+                        (phone ? "iphone" : "web") +
+                        "&answer-case=" +
+                        fixture +
+                        "&answer-at=" +
+                        at,
+                });
+                const bubble = page.locator(
+                    at === "opening" ? ".mj_TrackerItemBody" : ".mj_TrackerComment_agent .mj_TrackerProse",
+                );
+                const actions = page.locator(".mn_FyDetail .mj_TrackerActions");
+                const b = await bubble.boundingBox();
+                const a = await actions.boundingBox();
+                results[width].answers.push({ at, fixture, buttonLeft: a?.x, bubbleLeft: b?.x });
+                if (!a || !b || Math.abs(a.x - b.x) > TOLERANCE || errors.length) {
+                    console.error(width + " " + at + " " + fixture + ": answer left " + a?.x + ", bubble left " + b?.x);
+                    off++;
+                }
+                if (output && width === 390 && at === "comment" && fixture === "bullets") {
+                    await page.screenshot({ path: output + ".png" });
+                }
+                await context.close();
+            }
+        }
         failures += off;
-        console.log(width + ": " + (off ? off + " measurements off" : "all row measurements match"));
+        console.log(
+            width + ": " + (off ? off + " measurements off" : "all row and answer alignment measurements match"),
+        );
     }
     if (output) fs.writeFileSync(output, JSON.stringify(results, null, 2) + "\n");
 } finally {
