@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
  *   notification settings.
  */
 
+import { useChatsLookOn } from "./chats-look";
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "./client";
@@ -236,6 +237,7 @@ export function RoomsControl({
                 <div
                     ref={panelRef}
                     className="mj_HeaderMenu mj_RoomsMenu"
+                    data-look={glyph ? "new" : undefined}
                     role="menu"
                     aria-label="Agent chat rooms"
                     onKeyDown={(event) => onMenuKeyDown(event, close, openerRef)}
@@ -272,13 +274,16 @@ export function NotifyMenuItems({
     convoId,
     onPick,
     levelLabel = "Level",
+    newLook = false,
 }: {
     client: MatronJournalClient;
     convoId: string;
     onPick: (run: () => void) => void;
     /** The heading over the level choices; the ⋯ menu names the whole section by it. */
     levelLabel?: string;
+    newLook?: boolean;
 }): React.ReactElement | null {
+    const chatsOn = useChatsLookOn() || newLook;
     const notifier = notificationsFor(client);
     const settings = useSyncExternalStore(notifier.subscribeSettings, notifier.getSettingsSnapshot);
     if (!settings.view) return null;
@@ -307,6 +312,7 @@ export function NotifyMenuItems({
                     </button>
                 ))}
             </div>
+            {chatsOn && <div className="mj_MenuSeparator" role="separator" />}
             <div className="mj_NotifyMenu_group" role="group" aria-label="Mute">
                 {convo.mutedUntil !== null && (
                     <button
@@ -347,13 +353,16 @@ export function ConvoNotifyBell({
     client,
     convoId,
     onlyWhenSilenced = false,
+    newLook = false,
 }: {
     client: MatronJournalClient;
     convoId: string;
     /** On a narrow header the bell lives in the ⋯ menu; a silenced chat still shows its
      *  bell-slash here, so the header never hides that nothing from it notifies. */
     onlyWhenSilenced?: boolean;
+    newLook?: boolean;
 }): React.ReactElement | null {
+    const chatsOn = useChatsLookOn() || newLook;
     const notifier = notificationsFor(client);
     const settings = useSyncExternalStore(notifier.subscribeSettings, notifier.getSettingsSnapshot);
     const { open, setOpen, close, openerRef, panelRef } = useHeaderMenu();
@@ -384,11 +393,13 @@ export function ConvoNotifyBell({
                 <div
                     ref={panelRef}
                     className="mj_HeaderMenu mj_NotifyMenu"
+                    data-look={chatsOn ? "new" : undefined}
                     role="menu"
                     aria-label="Notifications"
                     onKeyDown={(event) => onMenuKeyDown(event, close, openerRef)}
                 >
                     <NotifyMenuItems
+                        newLook={chatsOn}
                         client={client}
                         convoId={convoId}
                         onPick={(run) => {

@@ -416,6 +416,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
         const items = await openMenu();
         expect(items.slice(0, 3)).toEqual(["Media, files and links", "Compact conversation", "Usage"]);
+        expect(container.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
+        expect(container.querySelector(".mj_ConversationMenu > [role=separator]")).not.toBeNull();
 
         // Compact sends the same command as the button.
         const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
@@ -557,6 +559,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(items).not.toContain("Media, files and links");
         expect(items).not.toContain("Compact conversation");
         expect(items).not.toContain("Usage");
+        expect(container.querySelector(".mj_ConversationMenu")?.hasAttribute("data-look")).toBe(false);
         expect(container.querySelector(".mj_ConversationMenu")!.className).toBe(
             "mj_HeaderMenu mj_ConversationMenu mj_ConversationMenu_withSections",
         );
