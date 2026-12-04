@@ -14,6 +14,7 @@ import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
+import { notificationsFor } from "../notifications";
 import { agentName, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
 import type { Step } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
@@ -215,7 +216,8 @@ describe("new chat screen", () => {
             container.querySelector('.mj_ChatHeader [role="progressbar"][aria-label="weekly, all models"]'),
         ).not.toBeNull();
 
-        // Find in chat, Usage details, Tasks, Media, Compact, then the rest, More last.
+        // Find in chat, Tasks, Media, Compact, then the rest, More last. The full usage grid is in
+        // the row, so no gauge button stands for it.
         const controls = [...container.querySelectorAll(".mj_HeaderControls button")]
             .map((button) => button.getAttribute("aria-label"))
             .filter((label) =>
@@ -230,7 +232,6 @@ describe("new chat screen", () => {
             );
         expect(controls).toEqual([
             "Search in chat",
-            "Usage details",
             "Tasks and decisions",
             "Media, files and links",
             "Compact conversation",
@@ -324,15 +325,37 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         }
     }
 
+    // A phone is a pane and a window that are both narrow.
+    const windowWidth = window.innerWidth;
+    const setPane = (width: number, window_ = windowWidth): void => {
+        paneWidth = width;
+        Object.defineProperty(window, "innerWidth", { value: window_, configurable: true, writable: true });
+    };
+
     beforeEach(() => {
-        paneWidth = 1200;
+        setPane(1200);
         Object.defineProperty(globalThis, "ResizeObserver", { value: PaneResizeObserver, configurable: true });
     });
 
     afterEach(() => {
         delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
         bodies.clear();
+        Object.defineProperty(window, "innerWidth", { value: windowWidth, configurable: true, writable: true });
     });
+
+    // The pane changes width while the chat is open.
+    const resizeTo = async (width: number): Promise<void> => {
+        setPane(width);
+        await act(async () => {
+            for (const body of bodies) {
+                body.callback(
+                    [{ target: body.target, contentRect: { width } } as unknown as ResizeObserverEntry],
+                    {} as ResizeObserver,
+                );
+            }
+            await new Promise((resolve) => setTimeout(resolve, 40));
+        });
+    };
 
     // Lets the header's measuring frame run.
     const settle = async (): Promise<void> => {
@@ -359,8 +382,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         );
     };
 
-    it("moves Files, Compact and the usage into the ⋯ menu on a narrow pane", async () => {
-        paneWidth = 390;
+    it("moves Files, Compact and the usage into the ⋯ menu on a phone", async () => {
+        setPane(390, 390);
         const client = await render({ sessionStatus: STATUS });
         await lookOn();
         await settle();
@@ -395,6 +418,100 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
     });
 
+    // A conversation in one agent room, and notification settings loaded, so the bell and the rooms exist.
+    const withRoomAndSettings = async (): Promise<MatronJournalClient> => {
+        const client = await render({
+            sessionStatus: STATUS,
+            conversations: [
+                CONVERSATION,
+                { ...CONVERSATION, id: "r1", title: "Planning room", participant_convos: ["c1", "c2"] },
+            ],
+        });
+        const notifier = notificationsFor(client) as unknown as { view: unknown; emitSettings(): void };
+        notifier.view = { mode: "all", events: {}, convos: [], device_level: "all" };
+        await act(async () => notifier.emitSettings());
+        return client;
+    };
+
+    it("has no notification bell in the new look's header, and keeps it in the current look's", async () => {
+        await withRoomAndSettings();
+        await settle();
+        expect(header().querySelector(".mj_NotifyBell")).not.toBeNull();
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mj_NotifyBell")).toBeNull();
+        expect(header().querySelector('[aria-label="Notifications"]')).toBeNull();
+    });
+
+    it("lists no rooms or notification choices at the top of the ⋯ menu in the new look", async () => {
+        setPane(500);
+        await withRoomAndSettings();
+        await settle();
+        // The current look folds Rooms and the bell into the menu on a narrow header.
+        await openMenu();
+        expect(container.querySelector('.mj_ConversationMenu [aria-label="Agent chat rooms"]')).not.toBeNull();
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
+        await lookOn();
+        await settle();
+        const items = await openMenu();
+        expect(container.querySelector(".mj_ConversationMenu .mj_RoomsMenu")).toBeNull();
+        expect(container.querySelector(".mj_ConversationMenu .mj_NotifyMenu")).toBeNull();
+        expect(items).not.toContain("Planning room");
+    });
+
+    it("shows Rooms as an icon button with its count, and never a Rooms · n pill, in the new look", async () => {
+        await withRoomAndSettings();
+        await lookOn();
+        await settle();
+        const rooms = header().querySelector(".mj_RoomsControl_trigger")!;
+        expect(rooms.textContent).toBe("1");
+        expect(rooms.textContent).not.toContain("Rooms");
+    });
+
+    it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {
+        setPane(390, 390);
+        await render({ sessionStatus: STATUS });
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mj_HeaderTitleDisclosure")).toBeNull();
+        expect(header().querySelector(".mj_HeaderTitleCluster_compact")).toBeNull();
+        expect(header().querySelector(".mj_HeaderMeta .mn_ChatMeta_part")).not.toBeNull();
+    });
+
+    it("keeps the current look's title chevron on a narrow pane", async () => {
+        setPane(390, 390);
+        await render({ sessionStatus: STATUS });
+        await settle();
+        expect(header().querySelector(".mj_HeaderTitleDisclosure")).not.toBeNull();
+    });
+
+    it("sheds the header's parts as the pane narrows: grid, Context and gauge, gauge, then the controls", async () => {
+        const gauge = (): boolean => header().querySelector('button[aria-label="Usage details"]') !== null;
+        const rows = (): number => header().querySelectorAll(".mj_HeaderControls .mj_UsageRow").length;
+        const rooms = (): boolean => header().querySelector(".mj_RoomsControl") !== null;
+        const compact = (): boolean => header().querySelector(".mj_CompactButton") !== null;
+        const files = (): boolean => header().querySelector(".mj_MediaBrowserToggle") !== null;
+        await withRoomAndSettings();
+        await lookOn();
+
+        await resizeTo(900);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([false, 2, true, true, true]);
+        await resizeTo(800);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 1, true, true, true]);
+        await resizeTo(700);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, true, true, true]);
+        await resizeTo(590);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, true, true]);
+        await resizeTo(550);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, true]);
+        await resizeTo(500);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, false]);
+        const items = await openMenu();
+        expect(items.slice(0, 2)).toEqual(["Media, files and links", "Compact conversation"]);
+    });
+
     it("keeps Files, Compact and the usage in the header on a wide pane", async () => {
         await render({ sessionStatus: STATUS });
         await lookOn();
@@ -409,7 +526,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     it("leaves the current look's header and menu as they were on a narrow pane", async () => {
-        paneWidth = 390;
+        setPane(390, 390);
         await render({ sessionStatus: STATUS });
         await settle();
         expect(header().querySelector(".mj_MediaBrowserToggle")).not.toBeNull();

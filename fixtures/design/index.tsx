@@ -474,7 +474,7 @@ function longThread(): JournalEvent[] {
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
  *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
- *  connection warning; &status=1 adds the session status and mission; &long=1 a long thread. */
+ *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -502,19 +502,22 @@ function mountChats(): void {
         ...client.getSnapshot(),
         phase: "signed-in",
         session: SESSION,
-        // `&usage=1` also gives the open chat a summary, so Find in chat has something to sit above.
-        conversations:
-            params.get("usage") === "1"
-                ? CHATS_DEMO_CONVERSATIONS.map((convo) =>
-                      convo.id === CHATS_DEMO_SELECTED
+        // `&usage=1` also gives the open chat a summary, so Find in chat has something to sit above;
+        // `&title=short`: the open chat's title fits one line at every width.
+        conversations: CHATS_DEMO_CONVERSATIONS.map((convo) =>
+            convo.id !== CHATS_DEMO_SELECTED
+                ? convo
+                : {
+                      ...convo,
+                      ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
+                      ...(params.get("usage") === "1"
                           ? {
-                                ...convo,
                                 summary: "\u2022 The beta build is out and six of six testers have it installed.",
                                 summary_updated_at: CHATS_DEMO_NOW - 9 * 60_000,
                             }
-                          : convo,
-                  )
-                : CHATS_DEMO_CONVERSATIONS,
+                          : {}),
+                  },
+        ),
         agents: CHATS_DEMO_AGENTS,
         selectedConversationId: params.has("list") ? undefined : selected,
         events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
