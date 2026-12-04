@@ -16,7 +16,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-projects-card-min: 260px;
     --mn-projects-indent: 28px;
     --mn-projects-accent-tint: 8%;
-    --mn-projects-card-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 6px 20px rgb(0 0 0 / 6%);
+    --mn-px-card-size: 280px;
+    --mn-px-row-size: 100px;
+    --mn-px-flat-size: 44px;
 }
 
 [data-look="new"].mj_TrackerPane_body:has(> .mn_PxHost) {
@@ -110,8 +112,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxSideProject,
 [data-look="new"] .mn_PxCard,
 [data-look="new"] .mn_PxRow,
-[data-look="new"] .mn_PxFlat,
-[data-look="new"] .mn_PxAlso {
+[data-look="new"] .mn_PxFlat {
     margin: 0;
     padding: 0;
     border: 0;
@@ -291,13 +292,15 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PxCard {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto var(--mn-px-card-size);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
-    box-shadow: var(--mn-projects-card-shadow);
+    box-shadow: var(--matron-shadow-glass);
 }
 
 [data-look="new"] .mn_PxArt {
@@ -392,6 +395,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PxRow {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto var(--mn-px-row-size);
     display: flex;
     align-items: flex-start;
     gap: var(--matron-space-7);
@@ -419,6 +424,13 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PxAlso {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
     align-self: flex-start;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-body);
@@ -427,6 +439,8 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Flat rows (lists, All projects) ---------- */
 
 [data-look="new"] .mn_PxFlat {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto var(--mn-px-flat-size);
     display: flex;
     flex-wrap: wrap;
     align-items: center;

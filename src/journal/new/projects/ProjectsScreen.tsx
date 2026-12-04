@@ -17,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
  * time, the main pane with a Back link.
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon, ProjectsIcon } from "../../icons";
 import { SearchField } from "../../search-field";
@@ -32,6 +32,7 @@ import type {
     TimelineWeek,
     TimelineWeekSummary,
 } from "../../types";
+import { useLazyMediaUrl } from "../page/lazy-media";
 import { NeedsYouPill } from "../page/parts";
 import { PillButton } from "../primitives/primitives";
 import {
@@ -61,6 +62,7 @@ export interface ProjectsScreenProps {
     /** Each week's page, by week key, as far as loaded. */
     weekPages: Record<string, Loaded<TimelineWeek>>;
     onLoadWeek: (week: string) => void;
+    onForgetWeek?: (week: string) => void;
     quiet: Loaded<{ total: number; rows: TimelineListRow[] }>;
     long: Loaded<{ total: number; rows: TimelineListRow[] }>;
     finished: Loaded<TimelineFinishedPage>;
@@ -89,23 +91,13 @@ function Media({
     story: TimelineStory;
     mediaUrl?: (blobId: string) => Promise<string>;
 }): React.ReactElement {
-    const [src, setSrc] = useState<string | null>(null);
+    const art = useRef<HTMLSpanElement>(null);
     const media = story.media;
     const picture = media && isPicture(media.content_type);
-    useEffect(() => {
-        if (!media || !picture || !mediaUrl) return;
-        let live = true;
-        mediaUrl(media.blob_id).then(
-            (url) => live && setSrc(url),
-            () => undefined,
-        );
-        return () => {
-            live = false;
-        };
-    }, [media, picture, mediaUrl]);
+    const src = useLazyMediaUrl(art, media && picture ? media.blob_id : null, mediaUrl);
     return (
-        <span className={`mn_PxArt${src ? "" : " mn_PxArt_empty"}`} aria-hidden="true">
-            {src ? <img src={src} alt="" /> : <ProjectsIcon />}
+        <span ref={art} className={`mn_PxArt${src ? "" : " mn_PxArt_empty"}`} aria-hidden="true">
+            {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <ProjectsIcon />}
             {media && !picture && media.name ? <span className="mn_PxArt_name">{media.name}</span> : null}
         </span>
     );
@@ -332,6 +324,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
         onMoreWeeks,
         weekPages,
         onLoadWeek,
+        onForgetWeek,
         quiet,
         long,
         finished,
@@ -365,27 +358,21 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
             next.add(now ? `-${week}` : week);
             return next;
         });
-        if (!now && weekPages[week] === undefined) onLoadWeek(week);
     };
+    const previousWanted = useRef(new Set<string>());
     useEffect(() => {
-        if (shownWeek && weekPages[shownWeek] === undefined) onLoadWeek(shownWeek);
-    }, [shownWeek, weekPages, onLoadWeek]);
+        const wanted = new Set([...open].filter((week) => !week.startsWith("-")));
+        if (shownWeek) wanted.add(shownWeek);
+        for (const week of previousWanted.current) {
+            if (!wanted.has(week)) onForgetWeek?.(week);
+        }
+        previousWanted.current = wanted;
+        for (const week of wanted) {
+            if (weekPages[week] === undefined) onLoadWeek(week);
+        }
+    }, [open, shownWeek, weekPages, onLoadWeek, onForgetWeek]);
 
     const needs = useMemo(() => new Map(projects.map((project) => [project.num, project.needs_you])), [projects]);
-    // Each project once, under the newest open week it moved in.
-    const weekProjects = useMemo(() => {
-        const seen = new Set<number>();
-        const out = new Map<string, Array<{ num: number; title: string }>>();
-        for (const week of weekList) {
-            const data = weekPages[week.week];
-            if (!data || data === "error") continue;
-            const rows = [...data.stories.map((story) => story.project), ...data.also]
-                .filter((project) => !seen.has(project.num) && seen.add(project.num))
-                .map(({ num, title }) => ({ num, title }));
-            out.set(week.week, rows);
-        }
-        return out;
-    }, [weekList, weekPages]);
 
     const go = (next: ProjectsPage): void => {
         onPage(next);
@@ -411,8 +398,15 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
             <h2 className="mn_PxSide_title">Projects</h2>
             {weeks === undefined || weeks === "error" ? <Status loaded={weeks} onRetry={onRetry} /> : null}
             {weekList.map((week) => {
-                const rows = weekProjects.get(week.week);
                 const expanded = isOpen(week.week);
+                const data = expanded ? weekPages[week.week] : undefined;
+                const seen = new Set<number>();
+                const rows =
+                    data && data !== "error"
+                        ? [...data.stories.flatMap((story) => [story.project, ...story.projects]), ...data.also].filter(
+                              (project) => !seen.has(project.num) && seen.add(project.num),
+                          )
+                        : undefined;
                 return (
                     <div key={week.week} className="mn_PxWeek">
                         <div className="mn_PxWeek_row">

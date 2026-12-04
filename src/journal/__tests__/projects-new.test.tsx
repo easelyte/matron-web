@@ -67,24 +67,69 @@ function buttonByText(text: string, selector = "button"): HTMLButtonElement {
 }
 
 describe("projects model", () => {
-    const week = { start: new Date(2026, 10, 16).getTime(), end: new Date(2026, 10, 23).getTime() };
+    const week = { week: "2026-11-16", start: new Date(2026, 10, 16).getTime(), end: new Date(2026, 10, 23).getTime() };
 
     it("names a week's range, its last day the day before `end`", () => {
         expect(weekRange(week, "long", "en-GB")).toBe("16 – 22 November");
         expect(weekRange(week, "short", "en-GB")).toBe("16 – 22 Nov");
-        const across = { start: new Date(2026, 9, 26).getTime(), end: new Date(2026, 10, 2).getTime() };
+        const across = {
+            week: "2026-10-26",
+            start: new Date(2026, 9, 26).getTime(),
+            end: new Date(2026, 10, 2).getTime(),
+        };
         expect(weekRange(across, "long", "en-GB")).toBe("26 October – 1 November");
     });
 
     it("calls the current and previous weeks by name", () => {
-        const thisWeek = { start: new Date(2026, 10, 30).getTime(), end: new Date(2026, 11, 7).getTime() };
-        const lastWeek = { start: thisWeek.start - 7 * DAY, end: thisWeek.start };
+        const thisWeek = {
+            week: "2026-11-30",
+            start: new Date(2026, 10, 30).getTime(),
+            end: new Date(2026, 11, 7).getTime(),
+        };
+        const lastWeek = { week: "2026-11-23", start: thisWeek.start - 7 * DAY, end: thisWeek.start };
         expect(weekLabel(thisWeek, NOW)).toBe("This week");
         expect(weekLabel(lastWeek, NOW)).toBe("Last week");
         expect(weekLabel(week, NOW, "en-GB")).toBe("16 – 22 Nov");
         expect(pageTitle({ kind: "week", week: "x" }, thisWeek, NOW)).toBe("This week");
         expect(pageTitle({ kind: "week", week: "x" }, week, NOW)).toBe("Week");
         expect(pageTitle({ kind: "quiet" })).toBe("Went quiet");
+    });
+
+    it("uses the calendar key across a DST change and labels weeks by their instants", () => {
+        const week = {
+            week: "2026-10-26",
+            start: Date.parse("2026-10-26T00:00:00-07:00"),
+            end: Date.parse("2026-11-02T00:00:00-08:00"),
+        };
+        expect(week.end - week.start).toBe(7 * DAY + 3_600_000);
+        expect(weekRange(week, "long", "en-GB")).toBe("26 October – 1 November");
+        expect(weekLabel(week, week.end - 1)).toBe("This week");
+        expect(weekLabel(week, Date.parse("2026-11-09T00:30:00-08:00"))).toBe("Last week");
+    });
+
+    it("names the stored-zone week even when the browser is still on Sunday", () => {
+        const week = {
+            week: "2026-11-30",
+            start: Date.parse("2026-11-30T00:00:00Z"),
+            end: Date.parse("2026-12-07T00:00:00Z"),
+        };
+        const now = Date.parse("2026-11-29T23:30:00-08:00");
+        expect(weekLabel(week, now)).toBe("This week");
+        expect(weekRange(week, "long", "en-GB")).toBe("30 November – 6 December");
+    });
+
+    it("builds consecutive fixture weeks from local Monday midnights", () => {
+        const { weeks } = timelineFixture(new Date(2026, 10, 3, 12).getTime());
+        for (const week of weeks) {
+            const start = new Date(week.start);
+            expect(start.getDay()).toBe(1);
+            expect(start.getHours()).toBe(0);
+            expect(week.week).toBe(
+                `2026-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`,
+            );
+            start.setDate(start.getDate() + 7);
+            expect(week.end).toBe(start.getTime());
+        }
     });
 
     it("words the list notes", () => {
@@ -193,6 +238,59 @@ describe("ProjectsScreen", () => {
         expect(disclosures[1].getAttribute("aria-expanded")).toBe("false");
         act(() => disclosures[1].click());
         expect(props.onLoadWeek).toHaveBeenCalledWith(timeline.weeks[1].week);
+    });
+
+    it("keeps each week's projects when another week opens, and forgets collapsed weeks", () => {
+        const timeline = timelineFixture(NOW);
+        const onForgetWeek = jest.fn();
+        const props = render({ onForgetWeek });
+        const disclosures = container.querySelectorAll<HTMLButtonElement>(".mn_PxDisc");
+        act(() => disclosures[1].click());
+        const weeks = container.querySelectorAll(".mn_PxWeek");
+        expect(weeks[0].querySelectorAll(".mn_PxSideProject")).toHaveLength(4);
+        expect(weeks[1].querySelectorAll(".mn_PxSideProject")).toHaveLength(3);
+        act(() => disclosures[1].click());
+        expect(onForgetWeek).toHaveBeenCalledWith(timeline.weeks[1].week);
+        expect(weeks[1].querySelectorAll(".mn_PxSideProject")).toHaveLength(0);
+        act(() => disclosures[0].click());
+        expect(onForgetWeek).not.toHaveBeenCalledWith(timeline.weeks[0].week);
+        expect(container.querySelectorAll(".mn_PxCard")).toHaveLength(3);
+        render({ ...props, page: { kind: "all" } });
+        expect(onForgetWeek).toHaveBeenCalledWith(timeline.weeks[0].week);
+    });
+
+    it("loads story media near the viewport and clears an old blob when the story changes", async () => {
+        const original = globalThis.IntersectionObserver;
+        const callbacks: IntersectionObserverCallback[] = [];
+        const observer = jest.fn((callback: IntersectionObserverCallback) => {
+            callbacks.push(callback);
+            return { observe: jest.fn(), disconnect: jest.fn() };
+        });
+        globalThis.IntersectionObserver = observer as unknown as typeof IntersectionObserver;
+        const mediaUrl = jest.fn(async (id: string) => `blob:${id}`);
+        try {
+            const props = render({ mediaUrl });
+            expect(mediaUrl).not.toHaveBeenCalled();
+            expect(observer).toHaveBeenCalledWith(expect.any(Function), { rootMargin: "200px" });
+            const notify = (callback: IntersectionObserverCallback): void =>
+                callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+            await act(async () => notify(callbacks[0]));
+            expect(mediaUrl).toHaveBeenCalledWith("fixture-trace");
+            const image = container.querySelector(".mn_PxArt img")!;
+            expect(image.getAttribute("loading")).toBe("lazy");
+            expect(image.getAttribute("decoding")).toBe("async");
+            expect(image.getAttribute("src")).toBe("blob:fixture-trace");
+            const key = timelineFixture(NOW).weeks[0].week;
+            const data = timelineFixture(NOW).pages[key];
+            data.stories[0].media = { ...data.stories[0].media!, blob_id: "fixture-other" };
+            render({ ...props, weekPages: { ...props.weekPages, [key]: data } });
+            expect(container.querySelector(".mn_PxArt img")).toBeNull();
+            expect(mediaUrl).toHaveBeenCalledTimes(1);
+            await act(async () => notify(callbacks[1]));
+            expect(container.querySelector(".mn_PxArt img")?.getAttribute("src")).toBe("blob:fixture-other");
+        } finally {
+            globalThis.IntersectionObserver = original;
+        }
     });
 
     it("asks for the shown week when it has not loaded, and offers a retry when it failed", () => {

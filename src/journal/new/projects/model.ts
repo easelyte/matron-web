@@ -25,32 +25,40 @@ const DAY = 86_400_000;
 
 function dayMonth(ms: number, month: "short" | "long", locale?: string): { day: number; month: string } {
     const date = new Date(ms);
-    return { day: date.getDate(), month: new Intl.DateTimeFormat(locale, { month }).format(date) };
+    return { day: date.getUTCDate(), month: new Intl.DateTimeFormat(locale, { month, timeZone: "UTC" }).format(date) };
 }
 
 /** A week's range: "16 – 22 November", "26 October – 1 November" (long), "2 – 8 Nov" (short). */
 export function weekRange(
-    week: Pick<TimelineWeekSummary, "start" | "end">,
+    week: Pick<TimelineWeekSummary, "week">,
     month: "short" | "long" = "long",
     locale?: string,
 ): string {
-    const first = dayMonth(week.start, month, locale);
-    // `end` is the next week's start: the last day is the day before it.
-    const last = dayMonth(week.end - 1, month, locale);
+    const [year, monthNumber, day] = week.week.split("-").map(Number);
+    const first = dayMonth(Date.UTC(year, monthNumber - 1, day), month, locale);
+    const last = dayMonth(Date.UTC(year, monthNumber - 1, day + 6), month, locale);
     return first.month === last.month
         ? `${first.day} – ${last.day} ${last.month}`
         : `${first.day} ${first.month} – ${last.day} ${last.month}`;
 }
 
 /** A week's name in the sidebar: "This week", "Last week", then its short range. */
-export function weekLabel(week: Pick<TimelineWeekSummary, "start" | "end">, now: number, locale?: string): string {
+export function weekLabel(
+    week: Pick<TimelineWeekSummary, "week" | "start" | "end">,
+    now: number,
+    locale?: string,
+): string {
     if (now >= week.start && now < week.end) return "This week";
-    if (now >= week.end && now < week.end + 7 * DAY) return "Last week";
+    if (now >= week.end && now < week.end + (week.end - week.start) + 2 * 60 * 60_000) return "Last week";
     return weekRange(week, "short", locale);
 }
 
 /** The main pane's heading for a page. */
-export function pageTitle(page: ProjectsPage, week?: Pick<TimelineWeekSummary, "start" | "end">, now = Date.now()) {
+export function pageTitle(
+    page: ProjectsPage,
+    week?: Pick<TimelineWeekSummary, "week" | "start" | "end">,
+    now = Date.now(),
+) {
     switch (page.kind) {
         case "all":
             return "All projects";

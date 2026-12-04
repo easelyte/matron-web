@@ -43,6 +43,7 @@ import {
 } from "../../tracker/projectActivity";
 import { mergeTargets } from "../../tracker/ProjectFiling";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
+import { useLazyMediaUrl } from "../page/lazy-media";
 import { Card, dismissUnlessBusy, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
 import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { addableMissions, decisionWord, feedDot, fileBadge, missionDot, NEEDS_SHOWN } from "./model";
@@ -144,21 +145,6 @@ function MissionRow({
     );
 }
 
-const THUMBNAIL_CONCURRENCY = 3;
-const thumbnailQueue: (() => Promise<void>)[] = [];
-let activeThumbnails = 0;
-
-function drainThumbnails(): void {
-    while (activeThumbnails < THUMBNAIL_CONCURRENCY && thumbnailQueue.length) {
-        const fetch = thumbnailQueue.shift()!;
-        activeThumbnails++;
-        void fetch().finally(() => {
-            activeThumbnails--;
-            drainThumbnails();
-        });
-    }
-}
-
 function FileTile({
     file,
     now,
@@ -170,45 +156,8 @@ function FileTile({
     thumbUrl?: (blobId: string) => Promise<string>;
     onOpen?: (file: ProjectFileRow) => void;
 }): React.ReactElement {
-    const [src, setSrc] = useState<string | null>(null);
     const tile = useRef<HTMLButtonElement>(null);
-    const image = isImage(file);
-    useEffect(() => {
-        if (!image || !thumbUrl) return;
-        let live = true;
-        setSrc(null);
-        let observer: IntersectionObserver | undefined;
-        let queued = false;
-        const load = (): void => {
-            if (!live || queued) return;
-            queued = true;
-            observer?.disconnect();
-            thumbnailQueue.push(async () => {
-                if (!live) return;
-                try {
-                    const url = await thumbUrl(file.blob_id);
-                    if (live) setSrc(url);
-                } catch {
-                    // Keep the file icon if the thumbnail cannot load.
-                }
-            });
-            drainThumbnails();
-        };
-        if (typeof IntersectionObserver === "undefined") load();
-        else if (tile.current) {
-            observer = new IntersectionObserver(
-                (entries) => {
-                    if (entries.some((entry) => entry.isIntersecting)) load();
-                },
-                { rootMargin: "200px" },
-            );
-            observer.observe(tile.current);
-        }
-        return () => {
-            live = false;
-            observer?.disconnect();
-        };
-    }, [image, thumbUrl, file.blob_id]);
+    const src = useLazyMediaUrl(tile, isImage(file) ? file.blob_id : null, thumbUrl);
     const origin = [file.mission_num != null ? `#${file.mission_num}` : "chat", shortAge(file.posted_at, now)]
         .filter(Boolean)
         .join(" · ");

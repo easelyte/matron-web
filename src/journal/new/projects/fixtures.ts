@@ -29,6 +29,12 @@ function weekStart(at: number): number {
     return date.getTime();
 }
 
+function shiftWeek(start: number, weeks: number): number {
+    const date = new Date(start);
+    date.setDate(date.getDate() + weeks * 7);
+    return date.getTime();
+}
+
 function weekKey(start: number): string {
     const date = new Date(start);
     const pad = (n: number): string => String(n).padStart(2, "0");
@@ -52,11 +58,11 @@ export function timelineFixture(now: number): TimelineFixture {
     const search = ref("pj_search", 44, "Faster search");
     const offline = ref("pj_offline", 45, "Offline drafts");
 
-    const starts = [0, 1, 2].map((back) => weekStart(now) - back * 7 * DAY);
+    const starts = [0, 1, 2].map((back) => shiftWeek(weekStart(now), -back));
     const weeks: TimelineWeekSummary[] = starts.map((start, i) => ({
         week: weekKey(start),
         start,
-        end: start + 7 * DAY,
+        end: shiftWeek(start, 1),
         sentence: [
             "Battery drain is nearly fixed and the new look reached two more screens.",
             "Release train, App reliability and Help pages moved.",
