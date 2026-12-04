@@ -36,6 +36,10 @@ export interface ForYouItem {
     latestMessage?: string;
     /** Milliseconds; null for a queued spare task. */
     createdAt: number | null;
+    /** Milliseconds: the item's last update, which orders the open tabs (newest first). */
+    updatedAt?: number;
+    /** A spare task's place in the backlog, which orders the Spare allowance tab. */
+    rank?: number;
     commentCount: number;
     box?: string;
     mission?: { num: number; name?: string };
@@ -167,6 +171,17 @@ export function inTab(item: ForYouItem, tab: ForYouTab): boolean {
     }
 }
 
+/**
+ * A tab's rows in the current look's order (ItemsInbox): Needs you and All open by last update,
+ * newest first; the spare-allowance backlog by rank. Done keeps the order it is given (the client
+ * holds it in the journal's `sort=acted` order). Items without the key keep their given order.
+ */
+export function inTabOrder(items: ForYouItem[], tab: ForYouTab): ForYouItem[] {
+    if (tab === "done") return items;
+    if (tab === "spare") return [...items].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+    return [...items].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+}
+
 export function tabCounts(items: ForYouItem[]): Record<ForYouTab, number> {
     const counts: Record<ForYouTab, number> = { "needs-you": 0, "all-open": 0, done: 0, spare: 0 };
     for (const item of items) for (const tab of TABS) if (inTab(item, tab.id)) counts[tab.id] += 1;
@@ -212,6 +227,8 @@ export function fromTrackerItem(
         title: item.title,
         body: item.body,
         createdAt: spare ? null : item.created_at,
+        updatedAt: item.updated_at,
+        rank: item.rank,
         commentCount: item.comment_count,
         box: item.origin_device_id === undefined ? undefined : names.box?.(item.origin_device_id),
         mission:

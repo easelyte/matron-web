@@ -28,6 +28,7 @@ import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type Men
 import {
     consentChoices,
     inTab,
+    inTabOrder,
     matchesQuery,
     TABS,
     tabCounts,
@@ -271,8 +272,12 @@ export function ForYouScreen({
     const source = tab === "done" && doneItems ? doneItems : items;
     const shown = useMemo(
         () =>
-            source.filter(
-                (item) => (tab === "done" && doneItems ? true : inTab(item, tab)) && matchesQuery(item, deferredQuery),
+            inTabOrder(
+                source.filter(
+                    (item) =>
+                        (tab === "done" && doneItems ? true : inTab(item, tab)) && matchesQuery(item, deferredQuery),
+                ),
+                tab,
             ),
         [source, tab, doneItems, deferredQuery],
     );
