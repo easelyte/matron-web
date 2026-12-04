@@ -1,0 +1,487 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Where the installed window's Back and Forward sit (design shell spec SH-8): one set, in the
+ * header of the list or page on screen. Side by side, that is the list column's header of the
+ * current destination; stacked with a page open, that page's header. A browser tab, or the
+ * current frame, has none.
+ */
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { TextEncoder as NodeTextEncoder } from "node:util";
+
+import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
+import { MatronApp } from "../components";
+import { setLook } from "../look";
+import { historySlot } from "../new/shell/HistoryArrows";
+import type { ClientState, Conversation, Session } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+const SESSION: Session = {
+    serverUrl: "https://journal.example",
+    token: "t",
+    deviceId: 1,
+    userId: 2,
+    username: "alice",
+};
+
+const convo = (id: string, over: Partial<Conversation> = {}): Conversation => ({
+    id,
+    title: `Chat ${id}`,
+    session_state: "idle",
+    last_seq: 5,
+    unread_count: 0,
+    snippet: "",
+    created_at: 1,
+    read_up_to_seq: 5,
+    ...over,
+});
+
+function signedInClient(conversations: Conversation[], over: Partial<ClientState> = {}): MatronJournalClient {
+    const client = new MatronJournalClient();
+    (client as unknown as { state: ClientState }).state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations,
+        selectedConversationId: undefined,
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+        archivedIds: new Set(),
+        pinnedIds: pinnedStore.read(SESSION).ids,
+        favoriteIds: favoriteStore.read(SESSION).ids,
+        unreadOverrideIds: unreadStore.read(SESSION).ids,
+        ...over,
+    };
+    return client;
+}
+
+let root: Root;
+let container: HTMLDivElement;
+let realMatchMedia: typeof window.matchMedia;
+
+/** A window `width` wide, installed or in a browser tab, as matchMedia sees it. */
+function mockWindow(width: number, installed: boolean): void {
+    window.matchMedia = ((query: string) => {
+        const max = /max-width: (\d+)px/.exec(query)?.[1];
+        return {
+            matches: query.includes("standalone") ? installed : max !== undefined && width <= Number(max),
+            media: query,
+            addEventListener() {},
+            removeEventListener() {},
+        };
+    }) as unknown as typeof window.matchMedia;
+}
+
+beforeAll(() => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    Object.defineProperty(globalThis, "TextEncoder", { value: NodeTextEncoder, configurable: true });
+});
+
+const flush = (): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+async function settle(): Promise<void> {
+    for (let i = 0; i < 4; i++) await flush();
+}
+
+beforeEach(() => {
+    realMatchMedia = window.matchMedia;
+    window.history.replaceState(null, "", "/");
+    sessionStorage.clear();
+    localStorage.clear();
+    archiveStore.read(SESSION);
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    window.matchMedia = realMatchMedia;
+    setLook("shell", "current");
+});
+
+async function render(client: MatronJournalClient): Promise<void> {
+    await act(async () => root.render(<MatronApp client={client} />));
+    await settle();
+}
+
+const entry = (key: string): HTMLButtonElement =>
+    container.querySelector<HTMLButtonElement>(`[data-testid="nav-rail"] button[data-nav="${key}"]`)!;
+
+/** The headers holding a set of arrows; exactly one is expected wherever they show. */
+function arrowHosts(): Element[] {
+    return [...container.querySelectorAll(".mn_ShellHistory")].map((arrows) =>
+        arrows.closest(
+            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_MemHeader, .mn_MemBar, .mn_Search_header, .mn_ShellNotFound',
+        )!,
+    );
+}
+
+describe("where Back and Forward sit in the installed window", () => {
+    beforeEach(() => setLook("shell", "new"));
+
+    it("puts them in the Chats list header on Chats, side by side", async () => {
+        mockWindow(1200, true);
+        await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches('[data-testid="conversation-list-header"]')).toBe(true);
+    });
+
+    it("moves them to the tracker's header on For you, side by side", async () => {
+        mockWindow(1200, true);
+        await render(signedInClient([convo("c1")]));
+        await act(async () => entry("decisions").click());
+        await settle();
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_TrackerPane_top:not(.mj_OpsPane_top)")).toBe(true);
+    });
+
+    it("moves them to the Ops header on Ops, side by side", async () => {
+        mockWindow(1200, true);
+        await render(signedInClient([convo("c1")]));
+        await act(async () => entry("ops").click());
+        await settle();
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_OpsPane_top")).toBe(true);
+    });
+
+    it("puts them in the chat's header when the chat is shown stacked", async () => {
+        mockWindow(700, true);
+        await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
+    });
+
+    it("keeps them in the Chats list header when stacked with no page open", async () => {
+        mockWindow(700, true);
+        await render(signedInClient([convo("c1")]));
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches('[data-testid="conversation-list-header"]')).toBe(true);
+    });
+
+    it.each([
+        ["For you", "decisions", ".mj_TrackerPane_top:not(.mj_OpsPane_top)"],
+        ["Projects", "projects", ".mj_TrackerPane_top:not(.mj_OpsPane_top)"],
+        ["Ops", "ops", ".mj_OpsPane_top"],
+    ])("puts them in %s's own top bar at wide widths, never the hidden Chats list", async (_name, nav, bar) => {
+        for (const width of [1280, 900, 760]) {
+            mockWindow(width, true);
+            await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+            await act(async () => entry(nav).click());
+            await settle();
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(bar)).toBe(true);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+        }
+    });
+
+    it.each([
+        ["the tracker", "/app/for-you"],
+        ["Ops", "/app/ops"],
+    ])("puts them on a not-found page over %s, 1280 wide", async (_name, path) => {
+        mockWindow(1280, true);
+        window.history.replaceState(null, "", path);
+        const client = signedInClient([convo("c1")]);
+        await render(client);
+        const behind = client.getSnapshot();
+        expect(Boolean(behind.trackerView?.open || behind.opsView?.open)).toBe(true);
+        window.history.pushState({ shellIndex: 1 }, "", "/u/bob/5");
+        await act(async () => {
+            window.dispatchEvent(new PopStateEvent("popstate", { state: { shellIndex: 1 } }));
+        });
+        await settle();
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mn_ShellNotFound")).toBe(true);
+    });
+
+    it("puts them on a not-found page over Chats, stacked, and shows that page", async () => {
+        mockWindow(700, true);
+        window.history.replaceState(null, "", "/app/chats");
+        await render(signedInClient([convo("c1")]));
+        window.history.pushState({ shellIndex: 1 }, "", "/app/chats/gone");
+        await act(async () => {
+            window.dispatchEvent(new PopStateEvent("popstate", { state: { shellIndex: 1 } }));
+        });
+        await settle();
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mn_ShellNotFound")).toBe(true);
+        expect(hosts[0].closest(".mj_ChatView_wrapper")!.classList.contains("mj_Chat_mobileHidden")).toBe(false);
+    });
+
+    it("puts them in a covering subagent pane's header, stacked", async () => {
+        mockWindow(700, true);
+        await render(
+            signedInClient([convo("c1"), convo("c2", { parent_convo_id: "c1" })], {
+                selectedConversationId: "c1",
+                subChatPane: { parentId: "c1", childId: "c2" },
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_SubChatPane_header")).toBe(true);
+    });
+
+    it("puts them in the Tasks pane's header when it covers the chat, stacked", async () => {
+        mockWindow(700, true);
+        await render(
+            signedInClient([convo("c1")], {
+                selectedConversationId: "c1",
+                chatTasks: { open: true, items: [] },
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_ChatTasks_header")).toBe(true);
+    });
+
+    it("keeps them in the Chats list header beside a Tasks pane, side by side", async () => {
+        mockWindow(1280, true);
+        await render(
+            signedInClient([convo("c1")], {
+                selectedConversationId: "c1",
+                chatTasks: { open: true, items: [] },
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches('[data-testid="conversation-list-header"]')).toBe(true);
+    });
+
+    it("puts them in a detail page's own head on a phone, not an extra bar", async () => {
+        mockWindow(500, true);
+        await render(
+            signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "memories", selectedMemoryName: "" },
+                memories: [],
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_TrackerDetail_head")).toBe(true);
+    });
+
+    describe("on the new Memories look", () => {
+        beforeEach(() => setLook("memories", "new"));
+        afterEach(() => setLook("memories", "current"));
+
+        const MEMORY = {
+            id: "me_1",
+            name: "short-replies",
+            type: "feedback" as const,
+            description: "Keep replies short",
+            body: "",
+            scope: "global",
+            origin_convo_id: null,
+            origin_device_id: null,
+            created_by: "user" as const,
+            updated_by: "user" as const,
+            created_at: 1,
+            updated_at: 1,
+        };
+
+        async function openMemories(selectedMemoryName?: string): Promise<void> {
+            const client = signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "memories", selectedMemoryName },
+                memories: [MEMORY],
+            });
+            jest.spyOn(client, "loadMemories").mockResolvedValue(undefined);
+            await render(client);
+            // The new Memories loads in its own chunk.
+            for (let i = 0; i < 10 && !container.querySelector(".mn_MemoriesHost"); i++) await flush();
+            expect(container.querySelector(".mn_MemoriesHost")).not.toBeNull();
+        }
+
+        it.each([1280, 900, 700])("puts them in the tracker's top bar, %ipx wide, list or memory", async (width) => {
+            mockWindow(width, true);
+            await openMemories();
+            let hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await openMemories("short-replies");
+            hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+        });
+
+        it("puts them in the list's own header on a phone, not an extra bar", async () => {
+            mockWindow(500, true);
+            await openMemories();
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mn_MemHeader")).toBe(true);
+            expect(container.querySelector(".mj_TrackerPane_top .mn_ShellHistory")).toBeNull();
+        });
+
+        it.each([
+            ["an open memory", "short-replies"],
+            ["the new-memory form", ""],
+        ])("puts them in %s's bar on a phone", async (_label, name) => {
+            mockWindow(500, true);
+            await openMemories(name);
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mn_MemBar")).toBe(true);
+        });
+
+        it("has none in a browser tab", async () => {
+            mockWindow(500, false);
+            await openMemories("short-replies");
+            expect(arrowHosts()).toHaveLength(0);
+        });
+    });
+
+    describe("on the new Search look", () => {
+        beforeEach(() => setLook("search", "new"));
+        afterEach(() => setLook("search", "current"));
+
+        async function openSearch(): Promise<void> {
+            await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+            await act(async () => entry("search").click());
+            await settle();
+            // The new Search loads in its own chunk.
+            for (let i = 0; i < 10 && !container.querySelector(".mn_SearchHost"); i++) await flush();
+            expect(container.querySelector(".mn_SearchHost")).not.toBeNull();
+        }
+
+        it.each([1280, 900, 700])("puts them in the tracker's top bar, %ipx wide", async (width) => {
+            mockWindow(width, true);
+            await openSearch();
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_TrackerPane_top:not(.mj_OpsPane_top)")).toBe(true);
+        });
+
+        it("puts them in the page's own header on a phone, not an extra bar", async () => {
+            mockWindow(500, true);
+            await openSearch();
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mn_Search_header")).toBe(true);
+            expect(container.querySelector(".mj_TrackerPane_top .mn_ShellHistory")).toBeNull();
+        });
+
+        it("has none in a browser tab", async () => {
+            mockWindow(500, false);
+            await openSearch();
+            expect(arrowHosts()).toHaveLength(0);
+        });
+    });
+
+    it("keeps them in the tracker's top bar on a detail page wider than a phone", async () => {
+        mockWindow(700, true);
+        await render(
+            signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "memories", selectedMemoryName: "" },
+                memories: [],
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+    });
+
+    it("reads the steps from the frame's wrapper, as the stylesheet does, not the window", async () => {
+        const realObserver = globalThis.ResizeObserver;
+        // The window is wide, but the wrapper (the stylesheet's container) is stacked-narrow.
+        globalThis.ResizeObserver = class {
+            constructor(private readonly callback: ResizeObserverCallback) {}
+            observe(target: Element): void {
+                const width = target.classList.contains("mj_App_wrapper") ? 700 : 1280;
+                this.callback(
+                    [{ target, contentRect: { width } } as unknown as ResizeObserverEntry],
+                    this as unknown as ResizeObserver,
+                );
+            }
+            unobserve(): void {}
+            disconnect(): void {}
+        } as unknown as typeof ResizeObserver;
+        try {
+            mockWindow(1280, true);
+            await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
+        } finally {
+            globalThis.ResizeObserver = realObserver;
+        }
+    });
+
+    it("has none in a browser tab", async () => {
+        mockWindow(700, false);
+        await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+        expect(arrowHosts()).toHaveLength(0);
+        mockWindow(1200, false);
+        await act(async () => entry("ops").click());
+        await settle();
+        expect(arrowHosts()).toHaveLength(0);
+    });
+
+    it("has none with the new frame off", async () => {
+        setLook("shell", "current");
+        mockWindow(700, true);
+        await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+        expect(arrowHosts()).toHaveLength(0);
+        await act(async () => entry("decisions").click());
+        await settle();
+        expect(arrowHosts()).toHaveLength(0);
+    });
+});
+
+describe("historySlot", () => {
+    const none = { trackerOpen: false, opsOpen: false, chatOpen: false, notFound: false };
+
+    it("follows the destination side by side", () => {
+        expect(historySlot(none, false)).toBe("list");
+        expect(historySlot({ ...none, chatOpen: true }, false)).toBe("list");
+        expect(historySlot({ ...none, chatOpen: true, chatCover: "subchat" }, false)).toBe("list");
+        expect(historySlot({ ...none, chatOpen: true, trackerOpen: true }, false)).toBe("tracker");
+        expect(historySlot({ ...none, opsOpen: true }, false)).toBe("ops");
+    });
+
+    it("follows the page on screen when stacked", () => {
+        expect(historySlot(none, true)).toBe("list");
+        expect(historySlot({ ...none, chatOpen: true }, true)).toBe("chat");
+        expect(historySlot({ ...none, chatOpen: true, chatCover: "subchat" }, true)).toBe("subchat");
+        expect(historySlot({ ...none, chatOpen: true, chatCover: "tasks" }, true)).toBe("tasks");
+        expect(historySlot({ ...none, trackerOpen: true }, true)).toBe("tracker");
+        expect(historySlot({ ...none, opsOpen: true }, true)).toBe("ops");
+    });
+
+    it("never names the Chats list on a destination that hides it", () => {
+        for (const stacked of [false, true]) {
+            for (const open of [{ trackerOpen: true }, { opsOpen: true }]) {
+                expect(historySlot({ ...none, ...open }, stacked)).not.toBe("list");
+                expect(historySlot({ ...none, ...open, chatOpen: true }, stacked)).not.toBe("list");
+            }
+        }
+    });
+
+    it("puts them on the not-found page at every width", () => {
+        for (const stacked of [false, true]) {
+            expect(historySlot({ ...none, notFound: true }, stacked)).toBe("notFound");
+            expect(historySlot({ ...none, notFound: true, chatOpen: true }, stacked)).toBe("notFound");
+            expect(historySlot({ ...none, notFound: true, trackerOpen: true }, stacked)).toBe("notFound");
+            expect(historySlot({ ...none, notFound: true, opsOpen: true }, stacked)).toBe("notFound");
+        }
+    });
+});

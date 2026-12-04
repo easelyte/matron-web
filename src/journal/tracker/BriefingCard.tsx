@@ -20,6 +20,7 @@ import { RefreshIcon } from "../icons";
 import { MarkdownBody, markdownToPlainText } from "../markdown";
 import type { Briefing, BriefingState, TrackerLinkHandler } from "../types";
 import { formatRelativeTime } from "./format";
+import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 
 const MINUTE = 60_000;
 
@@ -220,6 +221,7 @@ export function BriefingDetail({
                 <button type="button" className="mj_TrackerTextButton" onClick={onBack}>
                     ‹ Projects
                 </button>
+                <TrackerHeadArrows />
             </div>
             <div className="mj_TrackerDetail_scroll">
                 <header className="mj_TrackerMissionHead mj_BriefingHead">

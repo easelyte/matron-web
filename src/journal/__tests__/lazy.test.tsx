@@ -150,6 +150,20 @@ describe("deferred components", () => {
         expect(third).not.toHaveBeenCalled();
     });
 
+    it("leaves an opt-in chunk out of the idle preload", () => {
+        jest.useFakeTimers();
+        const optIn = jest.fn(async () => Greeting);
+        const always = jest.fn(async () => Greeting);
+        deferred(optIn, fallback, false);
+        deferred(always, fallback);
+        const cancel = preloadDeferredUi();
+        jest.advanceTimersByTime(1000);
+        expect(always).toHaveBeenCalledTimes(1);
+        expect(optIn).not.toHaveBeenCalled();
+        cancel();
+        jest.useRealTimers();
+    });
+
     it("uses requestIdleCallback where the browser has it", () => {
         const idle = jest.fn((_run: IdleRequestCallback, _options?: IdleRequestOptions) => 7);
         const cancelIdle = jest.fn();

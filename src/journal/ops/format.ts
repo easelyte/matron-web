@@ -8,9 +8,10 @@ Please see LICENSE files in the repository root for full details.
 /* Number and time formatting for the Ops page. Pure; `now` is always passed in so tests and the
    shared minute clock agree. */
 
-const UNITS = ["B", "KB", "MB", "GB", "TB"];
+// 1024-based steps, so IEC names.
+const UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
 
-/** 1024-based, one decimal under 10 of a unit, none above: "812 MB", "3.4 GB", "92 GB". */
+/** 1024-based, one decimal under 10 of a unit, none above: "812 MiB", "3.4 GiB", "92 GiB". */
 export function formatBytes(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes < 0) return "—";
     let value = bytes;

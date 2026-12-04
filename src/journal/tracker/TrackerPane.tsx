@@ -14,13 +14,18 @@ Please see LICENSE files in the repository root for full details.
  * all fetching + mutation lives on the client.
  */
 
-import React, { useEffect, useRef } from "react";
+import React, { lazy, Suspense, useEffect, useRef } from "react";
 
 import type { MatronJournalClient } from "../client";
+import { NewSearchScreen } from "../deferred-ui";
 import { CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
-import type { ClientState } from "../types";
+import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
+import { MissionMount } from "../new/mission/MissionMount";
+import { ProjectMount } from "../new/project/ProjectMount";
+import { ProjectsMount } from "../deferred-ui";
+import type { ClientState, Memory } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
 import { ItemsInbox } from "./ItemsInbox";
@@ -32,6 +37,9 @@ import { MissionsList } from "./MissionsList";
 import { ProjectPage } from "./ProjectPage";
 import { ProjectsDashboard } from "./ProjectsDashboard";
 import { SearchPage } from "./SearchPage";
+
+// The new Memories screen loads only when its look is on, so the current look never fetches it.
+const MemoriesMount = lazy(() => import("../new/memories/MemoriesMount"));
 
 export function TrackerPane({
     client,
@@ -48,6 +56,16 @@ export function TrackerPane({
     const briefingOpen = state.trackerView?.briefingOpen === true;
     // For you in the new look replaces the inbox list (and shows the opened item beside it).
     const forYouLook = useLook("for-you");
+    // The open memory as last seen in the list, for an editor whose memory is deleted elsewhere.
+    const lastMemory = useRef<Memory | null>(null);
+    // Memories in the new look replaces the whole Memories view: the list, the open memory and its editor.
+    const memoriesLook = useLook("memories");
+    // Search in the new look replaces the Search page; its code loads only when it is switched on.
+    const newSearch = useLook("search") === "new" && view === "search";
+    // The mission page in the new look replaces the current one when its switch is on.
+    const missionLook = useLook("mission");
+    // Likewise the project page, behind look.projects.
+    const projectsLook = useLook("projects");
 
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
@@ -149,7 +167,28 @@ export function TrackerPane({
     const moveMission = (missionId: string, projectId: string): Promise<string | null> =>
         client.moveTrackerMission(missionId, projectId);
 
+    const newMissionShown =
+        missionLook === "new" &&
+        view === "missions" &&
+        selectedMissionId != null &&
+        state.trackerMission?.mission?.num === selectedMissionId;
+    const newProjectShown =
+        projectsLook === "new" &&
+        view === "missions" &&
+        selectedMissionId == null &&
+        selectedProjectId != null &&
+        !state.projectsUnsupported &&
+        state.trackerProject?.project.num === selectedProjectId;
+
+    const newProjectsShown =
+        projectsLook === "new" &&
+        view === "missions" &&
+        selectedMissionId == null &&
+        selectedProjectId == null &&
+        !state.projectsUnsupported;
+
     const body = ((): React.ReactElement => {
+        if (newSearch) return <NewSearchScreen client={client} state={state} />;
         if (view === "search") return <SearchPage client={client} state={state} />;
         // Render a cached detail ONLY when it belongs to the current selection. A detail loaded for
         // a previously selected row is cleared to null on selection change (openTracker*), but the
@@ -214,18 +253,29 @@ export function TrackerPane({
                             </button>
                         </div>
                     ) : null}
-                    <MissionDetail
-                        detail={state.trackerMission}
-                        client={client}
-                        agents={state.agents}
-                        project={state.projectsUnsupported ? null : missionProject}
-                        rootLabel={state.projectsUnsupported ? "Missions" : "Projects"}
-                        onOpenItem={(num) => client.openTrackerItem(num)}
-                        onBack={backFromMission}
-                        onOpenRoot={() => switchView("missions")}
-                        onOpenProject={backToProject}
-                        projects={state.projectsUnsupported ? undefined : state.projects}
-                    />
+                    {missionLook === "new" ? (
+                        <MissionMount
+                            client={client}
+                            detail={state.trackerMission}
+                            project={state.projectsUnsupported ? null : missionProject}
+                            projects={state.projectsUnsupported ? undefined : state.projects}
+                            onBack={backFromMission}
+                            onOpenProject={backToProject}
+                        />
+                    ) : (
+                        <MissionDetail
+                            detail={state.trackerMission}
+                            client={client}
+                            agents={state.agents}
+                            project={state.projectsUnsupported ? null : missionProject}
+                            rootLabel={state.projectsUnsupported ? "Missions" : "Projects"}
+                            onOpenItem={(num) => client.openTrackerItem(num)}
+                            onBack={backFromMission}
+                            onOpenRoot={() => switchView("missions")}
+                            onOpenProject={backToProject}
+                            projects={state.projectsUnsupported ? undefined : state.projects}
+                        />
+                    )}
                 </>
             );
         }
@@ -251,12 +301,18 @@ export function TrackerPane({
         // loaded, else the list. A name that is no longer in the list (deleted elsewhere) falls back
         // to the list rather than an editor bound to a stale record.
         if (view === "memories" && selectedMemoryName !== undefined && state.memories !== undefined) {
-            const memory = selectedMemoryName === "" ? null : state.memories.find((m) => m.name === selectedMemoryName);
+            const found = selectedMemoryName === "" ? null : state.memories.find((m) => m.name === selectedMemoryName);
+            // Deleted elsewhere while its editor is open: the editor stays, saying so, so no edit is
+            // lost (a save creates it again).
+            const kept = lastMemory.current?.name === selectedMemoryName ? lastMemory.current : undefined;
+            const memory = found === undefined ? kept : found;
+            if (found) lastMemory.current = found;
             if (memory !== undefined) {
                 return (
                     <MemoryDetail
                         key={selectedMemoryName}
                         memory={memory}
+                        gone={found === undefined}
                         client={client}
                         onBack={() => client.closeTrackerMemory()}
                         suggestions={scopeSuggestions(
@@ -297,17 +353,29 @@ export function TrackerPane({
                                 </button>
                             </div>
                         ) : null}
-                        <ProjectPage
-                            detail={state.trackerProject}
-                            loadingMore={!!state.trackerProjectFeedLoading}
-                            onBack={() => switchView("missions")}
-                            onOpenMission={(num) => client.openTrackerView({ view: "missions", missionId: num })}
-                            onOpenItem={(num) => client.openTrackerItem(num, { keepProject: true })}
-                            onLoadMore={() => void client.loadMoreProjectActivity()}
-                            projects={state.projects}
-                            onMerge={(projectId, intoId) => client.mergeTrackerProject(projectId, intoId)}
-                            onMoveMission={moveMission}
-                        />
+                        {projectsLook === "new" ? (
+                            <ProjectMount
+                                client={client}
+                                detail={state.trackerProject}
+                                projects={state.projects}
+                                missions={state.missions}
+                                missionsError={state.missionsError}
+                                loadingMore={!!state.trackerProjectFeedLoading}
+                                onBack={() => switchView("missions")}
+                            />
+                        ) : (
+                            <ProjectPage
+                                detail={state.trackerProject}
+                                loadingMore={!!state.trackerProjectFeedLoading}
+                                onBack={() => switchView("missions")}
+                                onOpenMission={(num) => client.openTrackerView({ view: "missions", missionId: num })}
+                                onOpenItem={(num) => client.openTrackerItem(num, { keepProject: true })}
+                                onLoadMore={() => void client.loadMoreProjectActivity()}
+                                projects={state.projects}
+                                onMerge={(projectId, intoId) => client.mergeTrackerProject(projectId, intoId)}
+                                onMoveMission={moveMission}
+                            />
+                        )}
                     </>
                 );
             }
@@ -373,6 +441,18 @@ export function TrackerPane({
                     <LatestBriefingCard client={client} briefing={state.briefing} />
                 </div>
             ) : null;
+        // Projects in the new look: the weekly timeline, which loads on its own. All projects in it
+        // uses the projects list as far as loaded.
+        if (newProjectsShown) {
+            return (
+                <ProjectsMount
+                    client={client}
+                    projects={state.projects ?? []}
+                    missions={state.missions ?? []}
+                    header={briefingCard(false)}
+                />
+            );
+        }
         if (list.loaded === undefined) {
             return (
                 <>
@@ -487,7 +567,7 @@ export function TrackerPane({
         );
     })();
 
-    return (
+    const pane = (
         <div className="mj_TrackerPane">
             <div className="mj_TrackerPane_top">
                 <button
@@ -531,6 +611,7 @@ export function TrackerPane({
                     </div>
                 )}
                 {state.trackerLoading ? <span className="mj_TrackerPane_spinner" aria-label="Loading" /> : null}
+                <ShellHistoryArrows at="tracker" />
             </div>
 
             {state.trackerError ? (
@@ -539,7 +620,19 @@ export function TrackerPane({
                 </div>
             ) : null}
 
-            {forYouLook === "new" && view === "inbox" && selectedProjectId == null ? (
+            {memoriesLook === "new" && view === "memories" ? (
+                <div className="mj_TrackerPane_body" data-look="new">
+                    <Suspense
+                        fallback={
+                            <div className="mj_TrackerEmpty" role="status">
+                                <p className="mj_TrackerEmpty_title">Loading…</p>
+                            </div>
+                        }
+                    >
+                        <MemoriesMount client={client} state={state} />
+                    </Suspense>
+                </div>
+            ) : forYouLook === "new" && view === "inbox" && selectedProjectId == null ? (
                 <div className="mj_TrackerPane_body" data-look="new">
                     <ForYouMount
                         client={client}
@@ -552,9 +645,19 @@ export function TrackerPane({
                         }
                     />
                 </div>
+            ) : newSearch ? (
+                <div className="mj_TrackerPane_body" data-look="new">
+                    {body}
+                </div>
             ) : (
-                <div className="mj_TrackerPane_body">{body}</div>
+                <div
+                    className="mj_TrackerPane_body"
+                    {...(newMissionShown || newProjectShown || newProjectsShown ? { "data-look": "new" } : {})}
+                >
+                    {body}
+                </div>
             )}
         </div>
     );
+    return <TrackerHeadHost>{pane}</TrackerHeadHost>;
 }

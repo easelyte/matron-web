@@ -1,0 +1,706 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Boxes in the new look (BoxesScreen.tsx). Every rule is scoped under [data-look="new"]; values are
+   design tokens, and the few the design has no token for yet are in the next block. */
+
+[data-look="new"].mn_BoxesHost {
+    --mn-pending-bx-meter-label: 44px;
+    --mn-pending-bx-meter-pct: 34px;
+    --mn-pending-bx-bar-height: 5px;
+    --mn-pending-bx-gauge: 88px;
+    --mn-pending-bx-row-label: 44px;
+    --mn-pending-bx-letter-spacing: 0.05em;
+    --mn-pending-bx-track-mix: 12%;
+    --mn-pending-bx-sr-only: 1px;
+    --mn-pending-bx-stale-mix: 55%;
+    --mn-pending-bx-hist-chart: 80px;
+    --mn-pending-bx-hist-avg: 120px;
+    --mn-pending-bx-hist-name: 0.3fr;
+    /* Fluid table sizes: tight at the 960px fold, roomier on wide containers. */
+    --mn-pending-bx-col-gap: clamp(24px, calc(24px + (100cqw - 960px) * 0.12), 88px);
+    --mn-pending-bx-col-gap-tight: clamp(24px, calc(24px + (100cqw - 960px) * 0.02), 32px);
+    --mn-pending-bx-meter-bar: clamp(84px, calc(84px + (100cqw - 960px) * 0.155), 160px);
+}
+
+[data-look="new"].mn_BoxesHost {
+    container: boxes / inline-size;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Boxes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_Boxes_title {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-4);
+    margin: 0;
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_Boxes_count,
+[data-look="new"] .mn_BxSub,
+[data-look="new"] .mn_BxNote {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-weight: normal;
+}
+
+[data-look="new"] .mn_BxNote {
+    margin: 0;
+}
+
+[data-look="new"] .mn_BxNote_error {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_BxNa {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_BxSrOnly {
+    position: absolute;
+    width: var(--mn-pending-bx-sr-only);
+    height: var(--mn-pending-bx-sr-only);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* ---------- Box name ---------- */
+
+[data-look="new"] .mn_BxLink {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BxLink .mn_BoxChip,
+[data-look="new"] .mn_BxDetail_name .mn_BoxChip {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_BxLink:hover .mn_BoxChip {
+    color: var(--matron-text-primary);
+    text-decoration: underline;
+}
+
+[data-look="new"] .mn_BxLink:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-status-working);
+    outline-offset: var(--matron-space-1);
+    border-radius: var(--matron-space-1);
+}
+
+/* A box that is not online: a quiet dot. */
+[data-look="new"] .mn_BxLink_asleep .mn_BoxChip_dot,
+[data-look="new"] .mn_BxLink_offline .mn_BoxChip_dot {
+    background: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_BxSpacer {
+    flex: 1;
+}
+
+/* ---------- Meters (one pattern for Vitals and Usage) ---------- */
+
+[data-look="new"] .mn_BxMeters {
+    display: grid;
+    grid-template-columns:
+        var(--mn-pending-bx-meter-label) var(--mn-pending-bx-meter-bar)
+        var(--mn-pending-bx-meter-pct);
+    column-gap: var(--matron-space-4);
+    row-gap: var(--matron-space-1);
+    align-items: center;
+}
+
+[data-look="new"] .mn_BxMeter {
+    display: contents;
+}
+
+[data-look="new"] .mn_BxMeter_label {
+    overflow: hidden;
+    color: var(--matron-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_BxMeter_pct {
+    color: var(--matron-text-primary);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mn-pending-weight-medium);
+    text-align: right;
+}
+
+[data-look="new"] .mn_BxLevel_na .mn_BxMeter_pct,
+[data-look="new"] .mn_BxLevel_na .mn_BxCellMeter_head b,
+[data-look="new"] .mn_BxLevel_stale .mn_BxMeter_pct,
+[data-look="new"] .mn_BxLevel_stale .mn_BxCellMeter_head b,
+[data-look="new"] .mn_BxGauge.mn_BxLevel_stale .mn_BxGauge_ring b {
+    color: var(--matron-text-tertiary);
+    font-weight: normal;
+}
+
+/* Under a meter grid: why its muted bars are muted ("CPU and RAM sampled 2h ago"). */
+[data-look="new"] .mn_BxMeters_note {
+    grid-column: 1 / -1;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_BxBar {
+    display: block;
+    overflow: hidden;
+    height: var(--mn-pending-bx-bar-height);
+    border-radius: var(--matron-space-1);
+    background: var(--matron-usage-track);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
+}
+
+[data-look="new"] .mn_BxBar_fill {
+    display: block;
+    height: 100%;
+    background: var(--mn-bx-level, transparent);
+}
+
+[data-look="new"] .mn_BxLevel_ok {
+    --mn-bx-level: var(--matron-usage-ok);
+}
+
+[data-look="new"] .mn_BxLevel_warn {
+    --mn-bx-level: var(--matron-usage-warn);
+}
+
+[data-look="new"] .mn_BxLevel_critical {
+    --mn-bx-level: var(--matron-usage-critical);
+}
+
+/* An old reading: its value, without the threshold colour that would make it look live. */
+[data-look="new"] .mn_BxLevel_stale {
+    --mn-bx-level: color-mix(in srgb, var(--matron-text-tertiary) var(--mn-pending-bx-stale-mix), transparent);
+}
+
+[data-look="new"] .mn_BxNearLimit {
+    display: inline-flex;
+    flex: none;
+}
+
+[data-look="new"] .mn_BxUsage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_BxAccount_label {
+    margin-bottom: var(--matron-space-1);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-bx-letter-spacing);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_BxWake {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BxWake_failed {
+    color: var(--matron-status-failed);
+}
+
+/* ---------- Table ---------- */
+
+[data-look="new"] .mn_BxTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_BxTable th,
+[data-look="new"] .mn_BxTable td {
+    padding: var(--matron-space-5) var(--mn-pending-bx-col-gap) var(--matron-space-5) 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_BxTable th:first-child,
+[data-look="new"] .mn_BxTable th:nth-child(2),
+[data-look="new"] .mn_BxTable td:nth-child(2) {
+    padding-right: var(--mn-pending-bx-col-gap-tight);
+}
+
+[data-look="new"] .mn_BxTable tr > :last-child {
+    width: 100%;
+    padding-right: 0;
+}
+
+[data-look="new"] .mn_BxTable .mn_BxCell_actions {
+    text-align: right;
+}
+
+[data-look="new"] .mn_BxTable thead th {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-bx-letter-spacing);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_BxTable tbody th {
+    font-weight: normal;
+}
+
+[data-look="new"] .mn_BxCell_head {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BxFold {
+    display: none;
+}
+
+/* Under 960px: Sessions and Default fold into the Box cell. */
+@container boxes (max-width: 959.9px) {
+    [data-look="new"] .mn_BxCol_fold {
+        display: none;
+    }
+
+    [data-look="new"] .mn_BxFold {
+        display: block;
+    }
+}
+
+/* ---------- Narrow rows (under 560px: BoxesScreen measures and renders these instead) ---------- */
+
+[data-look="new"] .mn_BxPhone {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_BxPhoneRow {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    padding: var(--matron-space-4) 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_BxPhoneRow_line {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    min-height: var(--matron-height-pill);
+    min-width: 0;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_BxPhoneRow_line .mn_BxLink {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_BxGrid {
+    display: grid;
+    grid-template-columns: var(--mn-pending-bx-row-label) repeat(3, minmax(0, 1fr));
+    column-gap: var(--matron-space-5);
+    row-gap: var(--matron-space-4);
+    padding: var(--matron-space-3) 0;
+}
+
+[data-look="new"] .mn_BxPhoneRow_note {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_BxGrid_key {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_BxCellMeter {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_BxCellMeter_head {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_BxCellMeter_head b {
+    color: var(--matron-text-primary);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+/* ---------- Detail ---------- */
+
+[data-look="new"] .mn_BxDetail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_BxNav {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-3) 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_BxBack {
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-4);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: none;
+    color: var(--matron-status-working);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BxBack:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_BxDetail_name {
+    margin: 0 0 0 var(--matron-space-4);
+}
+
+[data-look="new"] .mn_BxDetail_name .mn_BoxChip {
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_BxSection {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BxSection_title {
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-bx-letter-spacing);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_BxGauges {
+    display: flex;
+    gap: var(--matron-space-7);
+    max-width: calc(var(--mn-pending-bx-gauge) * 4);
+    padding: var(--matron-space-5) var(--matron-space-6) var(--matron-space-6);
+}
+
+[data-look="new"] .mn_BxGauge {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--matron-space-2);
+    text-align: center;
+}
+
+[data-look="new"] .mn_BxGauge_ring {
+    position: relative;
+    width: 100%;
+    max-width: var(--mn-pending-bx-gauge);
+    aspect-ratio: 1;
+}
+
+[data-look="new"] .mn_BxGauge_ring svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+[data-look="new"] .mn_BxGauge_ring b {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-title);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_BxGauge_track {
+    stroke: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-bx-track-mix), var(--matron-surface-card));
+}
+
+[data-look="new"] .mn_BxGauge_fill {
+    stroke: var(--mn-bx-level);
+}
+
+[data-look="new"] .mn_BxGauge_label {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_BxGauge small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_BxRows {
+    margin: 0;
+}
+
+[data-look="new"] .mn_BxRow {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-6);
+    min-height: var(--matron-height-control);
+    padding: var(--matron-space-3) 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_BxRow dt {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_BxRow dd {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    margin: 0 0 0 auto;
+    color: var(--matron-text-secondary);
+    text-align: right;
+}
+
+[data-look="new"] .mn_BxRow_usage {
+    flex-wrap: wrap;
+    align-items: flex-start;
+}
+
+[data-look="new"] .mn_BxRow_usage .mn_BxUsage {
+    flex-direction: row;
+    gap: var(--matron-space-7);
+    font-size: var(--matron-type-meta);
+    text-align: left;
+}
+
+@container boxes (max-width: 559.9px) {
+    [data-look="new"] .mn_BxRow_usage dd {
+        flex: 1 0 100%;
+        margin: var(--matron-space-3) 0 0;
+    }
+}
+
+[data-look="new"] .mn_BxDot {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    border-radius: 50%;
+    background: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_BxDot_online {
+    background: var(--matron-status-done);
+}
+
+/* ---------- Tabs: Now | Usage history ---------- */
+
+[data-look="new"] .mn_BxTabs {
+    display: inline-flex;
+    align-self: flex-start;
+    gap: var(--matron-space-1);
+    padding: var(--matron-space-1);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_BxTab {
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-5);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: none;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BxTab_on {
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_BxTab:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-status-working);
+    outline-offset: var(--matron-space-1);
+}
+
+/* ---------- Usage history ---------- */
+
+[data-look="new"] .mn_BxHist {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_BxHist_rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_BxHist_row {
+    display: grid;
+    grid-template-columns: minmax(0, var(--mn-pending-bx-hist-name)) minmax(0, 1fr) var(--mn-pending-bx-hist-avg);
+    column-gap: var(--matron-space-7);
+    align-items: center;
+    padding: var(--matron-space-6) 0 var(--matron-space-7);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    --mn-bx-hist: var(--matron-usage-ok);
+    --mn-bx-hist-avg: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_BxHist_high {
+    --mn-bx-hist: var(--matron-usage-warn);
+    --mn-bx-hist-avg: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BxHist_name {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_BxHist_title {
+    overflow: hidden;
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_BxHist_bars,
+[data-look="new"] .mn_BxHist_axis {
+    display: grid;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    column-gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BxHist_bars {
+    align-items: end;
+    height: var(--mn-pending-bx-hist-chart);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_BxHist_bar {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+}
+
+[data-look="new"] .mn_BxHist_bar i {
+    display: block;
+    width: 100%;
+    min-height: var(--matron-space-2);
+    border-radius: var(--matron-space-2) var(--matron-space-2) 0 0;
+    background: var(--mn-bx-hist);
+}
+
+/* The week in progress: used so far as an outline, not a fill, and a line at the share of the week
+   gone by. */
+[data-look="new"] .mn_BxHist_bar_now {
+    position: relative;
+}
+
+[data-look="new"] .mn_BxHist_bar_now i {
+    background: none;
+    box-shadow: inset 0 0 0 var(--matron-space-1) var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_BxHist_elapsed {
+    position: absolute;
+    right: calc(-1 * var(--matron-space-1));
+    left: calc(-1 * var(--matron-space-1));
+    height: var(--matron-space-1);
+    background: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_BxHist_axis_now {
+    text-align: center;
+}
+
+[data-look="new"] .mn_BxHist_waste {
+    color: var(--mn-bx-hist-avg);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_BxHist_axis {
+    margin-top: var(--matron-space-2);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_BxHist_avg {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+[data-look="new"] .mn_BxHist_avg b {
+    color: var(--mn-bx-hist-avg);
+    font-size: var(--matron-type-root-title);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mn-pending-weight-bold);
+}
+
+/* Narrow: name and average on one line, the chart full width under them. */
+@container boxes (max-width: 559.9px) {
+    [data-look="new"] .mn_BxHist_row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_BxHist_chart {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}

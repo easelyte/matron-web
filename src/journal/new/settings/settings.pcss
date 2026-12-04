@@ -1,0 +1,515 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Settings in the new look (SettingsLayout.tsx). Every rule is scoped under [data-look="new"],
+   so none of it reaches the current look. The groups inside are the current sections
+   (SettingsSheet.tsx); the rules at the end restyle their rows, switches and buttons with the
+   design tokens. Values without a token yet are --mn-pending-* properties, once, here. */
+
+[data-look="new"].mn_SettingsSheet {
+    --mn-set-nav-width: 170px;
+    --mn-set-sheet-width: 880px;
+    --mn-set-sheet-height: 640px;
+    --mn-set-switch-width: 30px;
+    --mn-set-switch-height: 17px;
+    --mn-set-switch-knob: 13px;
+    --mn-set-switch-inset: 2px;
+    --mn-set-label-tracking: 0.06em;
+
+    container: settings / inline-size;
+    display: flex;
+    flex-direction: column;
+    width: min(var(--mn-set-sheet-width), calc(100vw - 2 * var(--matron-space-7)));
+    height: min(var(--mn-set-sheet-height), calc(100dvh - 2 * var(--matron-space-7)));
+    max-height: none;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--matron-radius-sheet);
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_Settings {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+/* ---------- Header ---------- */
+
+[data-look="new"] .mn_SetHead {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-6) var(--matron-space-7);
+    box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
+}
+
+[data-look="new"] .mn_SetHead_title {
+    margin: 0;
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_SetHead_sub {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_SetHead_space {
+    flex: 1;
+}
+
+/* ---------- Side list and pane ---------- */
+
+[data-look="new"] .mn_SetGrid {
+    display: grid;
+    flex: 1;
+    grid-template-columns: var(--mn-set-nav-width) minmax(0, 1fr);
+    min-height: 0;
+}
+
+[data-look="new"] .mn_SetNav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+    min-height: 0;
+    padding: var(--matron-space-4);
+    overflow: auto;
+    box-shadow: inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default);
+}
+
+[data-look="new"] .mn_SetNav_list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_SetNav_item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    padding: var(--matron-space-2) var(--matron-space-4);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+    font: inherit;
+    text-align: start;
+}
+
+[data-look="new"] .mn_SetNav_item:hover {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_SetNav_item[aria-current="page"] {
+    background: var(--matron-surface-selected);
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_SetNav_item:focus-visible,
+[data-look="new"] .mn_SetButton:focus-visible,
+[data-look="new"] .mn_SetBack:focus-visible {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-space-1));
+}
+
+[data-look="new"] .mn_SetNav_label {
+    flex: 1;
+    min-width: 0;
+}
+
+/* The chevron only shows on the narrow list, where a row opens a page. */
+[data-look="new"] .mn_SetNav_chevron {
+    display: none;
+    width: var(--mn-pending-status-glyph);
+    height: var(--mn-pending-status-glyph);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_SetPane {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-7);
+    min-height: 0;
+    padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-7);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+[data-look="new"] .mn_SetBack {
+    display: none;
+    align-items: center;
+    align-self: flex-start;
+    gap: var(--matron-space-1);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    cursor: pointer;
+    font: inherit;
+}
+
+[data-look="new"] .mn_SetBack svg {
+    width: var(--mn-pending-status-glyph);
+    height: var(--mn-pending-status-glyph);
+}
+
+/* A group with nothing to show on this server says so instead of an empty pane. */
+[data-look="new"] .mn_SetEmpty {
+    display: none;
+    margin: 0;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_SetGroup:empty {
+    display: none;
+}
+
+[data-look="new"] .mn_SetGroup:empty + .mn_SetEmpty {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_SetEmpty_title,
+[data-look="new"] .mn_Settings .mj_SettingsSheet_groupTitle {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-set-label-tracking);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_SetEmpty_none {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+}
+
+/* ---------- Buttons (Done, Sign out) ---------- */
+
+[data-look="new"] .mn_SetButton {
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_SetDone {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mn_SetSignOutArea {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_SetSignOut {
+    color: var(--matron-status-failed);
+}
+
+/* Sign out's question, in place of its button. */
+[data-look="new"] .mn_SetConfirm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_SetConfirm_question {
+    margin: 0;
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_SetConfirm_actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-2);
+}
+
+/* Side by side when they fit (narrow layout), one per row in the wide side list. */
+[data-look="new"] .mn_SetConfirm_actions .mn_SetButton {
+    flex: 1 1 auto;
+    padding: 0 var(--matron-space-4);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_SetConfirm_destructive {
+    border-color: var(--matron-status-failed);
+    background: var(--matron-status-failed);
+    color: var(--matron-accent-on);
+}
+
+/* ---------- Narrow: the list, then a group in its place ---------- */
+
+@container settings (max-width: 599.9px) {
+    [data-look="new"] .mn_SetHead_sub {
+        display: none;
+    }
+
+    [data-look="new"] .mn_SetGrid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    [data-look="new"] .mn_SetNav {
+        box-shadow: none;
+    }
+
+    [data-look="new"] .mn_SetNav_list {
+        flex: none;
+        gap: 0;
+        overflow: hidden;
+        border-radius: var(--matron-radius-card);
+        background: var(--matron-surface-card);
+    }
+
+    [data-look="new"] .mn_SetNav_list li + li {
+        box-shadow: inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
+    }
+
+    [data-look="new"] .mn_SetNav_item {
+        min-height: var(--matron-height-field);
+        border-radius: 0;
+        color: var(--matron-text-primary);
+    }
+
+    [data-look="new"] .mn_SetNav_item[aria-current="page"] {
+        background: transparent;
+        font-weight: inherit;
+    }
+
+    [data-look="new"] .mn_SetNav_chevron {
+        display: block;
+    }
+
+    [data-look="new"] .mn_Settings[data-page="list"] .mn_SetPane,
+    [data-look="new"] .mn_Settings[data-page="group"] .mn_SetNav_list,
+    [data-look="new"] .mn_Settings[data-page="group"] .mn_SetSignOutArea {
+        display: none;
+    }
+
+    [data-look="new"] .mn_Settings[data-page="group"] .mn_SetNav {
+        flex: none;
+    }
+
+    [data-look="new"] .mn_Settings[data-page="group"] .mn_SetGrid {
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    [data-look="new"] .mn_SetBack {
+        display: inline-flex;
+    }
+}
+
+/* ---------- The sections inside, in the new look ---------- */
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_group {
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rows {
+    overflow: hidden;
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_row {
+    min-height: var(--matron-height-field);
+    box-sizing: border-box;
+    align-items: center;
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-3) var(--matron-space-6);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_row + .mj_SettingsSheet_row {
+    border-top: 0;
+    box-shadow: inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_help,
+[data-look="new"] .mn_Settings .mj_SettingsSheet_error {
+    margin: 0;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_help {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_switchText .mj_SettingsSheet_help {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_error {
+    color: var(--matron-status-failed);
+}
+
+/* The approval-key note sits inside the rows box, as a row of its own. */
+[data-look="new"] .mn_Settings .mj_SettingsSheet_lockNote {
+    padding: var(--matron-space-3) var(--matron-space-6);
+    box-shadow: inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_switch {
+    width: var(--mn-set-switch-width);
+    height: var(--mn-set-switch-height);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_switch::after {
+    top: var(--mn-set-switch-inset);
+    left: var(--mn-set-switch-inset);
+    width: var(--mn-set-switch-knob);
+    height: var(--mn-set-switch-knob);
+    background: var(--matron-text-tertiary);
+    box-shadow: none;
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_switch[aria-checked="true"] {
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_switch[aria-checked="true"]::after {
+    background: var(--matron-accent-on);
+    transform: translateX(
+        calc(var(--mn-set-switch-width) - var(--mn-set-switch-knob) - 2 * var(--mn-set-switch-inset))
+    );
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_switch:disabled,
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton:disabled {
+    cursor: default;
+    opacity: var(--mn-pending-disabled-opacity);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton,
+[data-look="new"] .mn_Settings .mj_SettingsSheet_select {
+    height: var(--matron-height-button);
+    box-sizing: border-box;
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton_critical {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_Settings .mj_TrackerSegment {
+    background: var(--matron-surface-sunken);
+    border-radius: var(--mn-pending-radius-button);
+}
+
+[data-look="new"].mn_SettingsSheet:focus {
+    outline: none;
+}
+
+/* Rows a section lays out without a rows box (Appearance's switches) get the same card. */
+[data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row {
+    background: var(--matron-surface-card);
+    box-shadow:
+        inset var(--matron-border-hair) 0 0 var(--matron-line-default),
+        inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default),
+        inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row + .mj_SettingsSheet_row {
+    margin-top: calc(-1 * var(--matron-space-3));
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_group > :not(.mj_SettingsSheet_row) + .mj_SettingsSheet_row {
+    border-start-start-radius: var(--matron-radius-card);
+    border-start-end-radius: var(--matron-radius-card);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row:last-child {
+    border-end-start-radius: var(--matron-radius-card);
+    border-end-end-radius: var(--matron-radius-card);
+    box-shadow:
+        inset var(--matron-border-hair) 0 0 var(--matron-line-default),
+        inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default),
+        inset 0 var(--matron-border-hair) 0 var(--matron-line-default),
+        inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
+}
+
+/* A search that matches several groups lists them to open. */
+[data-look="new"] .mn_SetResults {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    list-style: none;
+}
+
+[data-look="new"] .mn_SetResults li + li {
+    box-shadow: inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
+}
+
+[data-look="new"] .mn_SetResult {
+    display: flex;
+    width: 100%;
+    min-height: var(--matron-height-field);
+    align-items: center;
+    padding: var(--matron-space-3) var(--matron-space-6);
+    border: 0;
+    background: transparent;
+    color: var(--matron-text-primary);
+    cursor: pointer;
+    font: inherit;
+    text-align: start;
+}
+
+[data-look="new"] .mn_SetResult:focus-visible {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-space-1));
+}
+
+[data-look="new"] .mn_SetResult_chevron {
+    width: var(--mn-pending-status-glyph);
+    height: var(--mn-pending-status-glyph);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_SetPane h3:focus {
+    outline: none;
+}

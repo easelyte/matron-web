@@ -1,0 +1,490 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Projects in the new look (ProjectsScreen.tsx): the weeks sidebar, story cards and list rows. The
+   shared parts (cards, pills, the segmented control) are in ../page/page.pcss. Values the design
+   has no token for yet are in the next block. */
+
+[data-look="new"] {
+    --mn-projects-side: 234px;
+    --mn-projects-art: 150px;
+    --mn-projects-thumb: 64px;
+    --mn-projects-card-min: 260px;
+    --mn-projects-indent: 28px;
+    --mn-projects-accent-tint: 8%;
+    --mn-px-card-size: 280px;
+    --mn-px-row-size: 100px;
+    --mn-px-flat-size: 44px;
+}
+
+[data-look="new"].mj_TrackerPane_body:has(> .mn_PxHost) {
+    overflow: hidden;
+}
+
+/* ---------- Frame ---------- */
+
+[data-look="new"] .mn_PxHost {
+    container: projects / inline-size;
+    height: 100%;
+    min-height: 0;
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_Px {
+    display: grid;
+    grid-template-columns: var(--mn-projects-side) minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+}
+
+[data-look="new"] .mn_PxSide,
+[data-look="new"] .mn_PxMain {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+[data-look="new"] .mn_PxSide {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    box-sizing: border-box;
+    padding: var(--matron-space-6) var(--matron-space-4);
+    border-right: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_PxMain {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-6);
+    box-sizing: border-box;
+    padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-7);
+}
+
+[data-look="new"] .mn_PxBack {
+    display: none;
+    align-self: flex-start;
+}
+
+/* Narrow: the sidebar, or the chosen page with Back. */
+@container projects (max-width: 759px) {
+    [data-look="new"] .mn_Px {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    [data-look="new"] .mn_PxHost[data-main="false"] .mn_PxMain,
+    [data-look="new"] .mn_PxHost[data-main="true"] .mn_PxSide {
+        display: none;
+    }
+
+    [data-look="new"] .mn_PxSide {
+        border-right: 0;
+    }
+
+    [data-look="new"] .mn_PxBack {
+        display: inline-flex;
+    }
+}
+
+/* ---------- Sidebar ---------- */
+
+[data-look="new"] .mn_PxSide_title {
+    margin: 0 var(--matron-space-3) var(--matron-space-4);
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_PxWeek_row {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_PxDisc,
+[data-look="new"] .mn_PxNav,
+[data-look="new"] .mn_PxSideProject,
+[data-look="new"] .mn_PxCard,
+[data-look="new"] .mn_PxRow,
+[data-look="new"] .mn_PxFlat {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_PxDisc {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--matron-height-pill);
+    height: var(--matron-height-pill);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_PxDisc svg {
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_PxDisc_open svg {
+    transform: rotate(90deg);
+}
+
+[data-look="new"] .mn_PxDisc_none {
+    cursor: default;
+}
+
+[data-look="new"] .mn_PxNav {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-4);
+    min-width: 0;
+    min-height: var(--matron-height-button);
+    padding: 0 var(--matron-space-4);
+    border-radius: var(--mn-pending-radius-button);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_PxWeek_row .mn_PxNav {
+    flex: 1;
+}
+
+[data-look="new"] .mn_PxNav:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_PxNav_on {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-projects-accent-tint), transparent);
+    color: var(--matron-accent-fill);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_PxNav_icon {
+    display: inline-grid;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_PxNav_icon svg {
+    width: var(--matron-type-row-title);
+    height: var(--matron-type-row-title);
+}
+
+[data-look="new"] .mn_PxNav_label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_PxNav_count,
+[data-look="new"] .mn_PxSideProject_need {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_PxSideProject_need {
+    color: var(--matron-status-needs-you);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_PxNav_more {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_PxWeek_projects {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_PxSideProject {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    min-height: var(--matron-height-button);
+    padding: 0 var(--matron-space-4) 0 var(--mn-projects-indent);
+    border-radius: var(--mn-pending-radius-button);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_PxSideProject:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_PxSideProject_title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_PxSide_gap {
+    flex: none;
+    height: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_PxSide .mn_PxSide_caption {
+    padding: var(--matron-space-6) var(--matron-space-4) var(--matron-space-2);
+}
+
+/* ---------- Main pane ---------- */
+
+[data-look="new"] .mn_PxHead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PxHead .mn_PageTitle {
+    flex: none;
+}
+
+[data-look="new"] .mn_PxHead_range {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_PxLede {
+    margin: 0;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_PxStatus {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-7);
+    color: var(--matron-text-secondary);
+    text-align: center;
+}
+
+[data-look="new"] .mn_PxStatus p {
+    margin: 0;
+}
+
+[data-look="new"] .mn_PxEmpty b {
+    color: var(--matron-text-primary);
+}
+
+/* ---------- Story cards ---------- */
+
+[data-look="new"] .mn_PxGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--mn-projects-card-min), 1fr));
+    gap: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_PxCard {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto var(--mn-px-card-size);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+}
+
+[data-look="new"] .mn_PxArt {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    height: var(--mn-projects-art);
+    overflow: hidden;
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_PxArt img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+[data-look="new"] .mn_PxArt svg {
+    width: var(--matron-height-pill);
+    height: var(--matron-height-pill);
+}
+
+[data-look="new"] .mn_PxArt_name {
+    position: absolute;
+    right: var(--matron-space-4);
+    bottom: var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_PxCard_body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-2);
+    padding: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_PxCard_title {
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_PxCard:hover .mn_PxCard_title,
+[data-look="new"] .mn_PxRow:hover .mn_PxCard_title,
+[data-look="new"] .mn_PxFlat:hover .mn_PxFlat_title {
+    text-decoration: underline;
+}
+
+[data-look="new"] .mn_PxCard_project {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_PxCard_text {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_PxMarks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3) var(--matron-space-6);
+    margin-top: var(--matron-space-2);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_PxMark {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_PxMark_you {
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_PxMark_done {
+    color: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_PxMark_next {
+    color: var(--matron-text-secondary);
+}
+
+/* List: a square thumbnail beside the text. */
+[data-look="new"] .mn_PxList {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_PxRow {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto var(--mn-px-row-size);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--matron-space-7);
+    padding: var(--matron-space-6) var(--matron-space-2);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_PxRow .mn_PxArt {
+    width: var(--mn-projects-thumb);
+    height: var(--mn-projects-thumb);
+    border-radius: var(--matron-radius-row);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_PxRow .mn_PxArt_name {
+    display: none;
+}
+
+[data-look="new"] .mn_PxRow .mn_PxCard_body {
+    padding: 0;
+}
+
+[data-look="new"] .mn_PxRow .mn_PxCard_title {
+    font-size: var(--matron-type-title);
+}
+
+[data-look="new"] .mn_PxAlso {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    align-self: flex-start;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+}
+
+/* ---------- Flat rows (lists, All projects) ---------- */
+
+[data-look="new"] .mn_PxFlat {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto var(--mn-px-flat-size);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-3) var(--matron-space-4);
+    padding: var(--matron-space-5) var(--matron-space-2);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_PxFlat_title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_PxFlat_note,
+[data-look="new"] .mn_PxFlat_count,
+[data-look="new"] .mn_PxFlat_match {
+    flex: none;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_PxFilter {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PxFilter_field {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_PxFilter_count {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_PxSection {
+    padding-top: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PxFold {
+    align-self: flex-start;
+}

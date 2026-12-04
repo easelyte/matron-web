@@ -94,8 +94,16 @@ import {
     ForgotPasswordForm,
     ResetPasswordPage,
     ShortcutSheet,
+    ShellTabBar,
+    RailPins,
 } from "./deferred-ui";
-import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
+import {
+    FOCUS_HIGHLIGHT_MS,
+    focusScrollTop,
+    isMacPlatform,
+    jumpToLastOwnShortcutLabel,
+    landingSeq,
+} from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { GoToNumberDialog, NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
 import { renderSnippet } from "./snippet";
@@ -104,7 +112,13 @@ export { renderSnippet };
 import { PinDialog, type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
-import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
+import {
+    destinationAriaKeyShortcut,
+    destinationShortcutLabel,
+    formatShortcut,
+    useShellShortcuts,
+    type ShellDestination,
+} from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -171,7 +185,7 @@ import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
 import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
-import { preloadDeferredUi } from "./lazy";
+import { preloadDeferredUi, useDeferredStatus } from "./lazy";
 import { createLongPressController, type LongPressController } from "./longPress";
 
 import { MarkdownBody, markdownToPlainText } from "./markdown";
@@ -181,14 +195,16 @@ import { useLook } from "./look";
 import {
     SHELL_PHONE_MAX,
     SHELL_STACKED_MAX,
+    shellChatListShown,
     shellTab,
     shellTabBarVisible,
+    useFocusPageWhenChatListHides,
+    useShellSteps,
     useWindowAtMost,
     windowAtMost,
 } from "./new/shell/shell-layout";
-import { ShellTabBar } from "./new/shell/ShellTabBar";
-import { RailPins, type RailPin } from "./new/shell/RailPins";
-import { AddressNotFound, HistoryArrows, type HistoryArrowControls } from "./new/shell/HistoryArrows";
+import type { RailPin } from "./new/shell/RailPins";
+import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
 import { isInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
@@ -509,8 +525,8 @@ export function formatDayDivider(timestamp: number, now: number = Date.now()): s
 function formatBytes(value: unknown): string | undefined {
     if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
     if (value < 1024) return `${value} B`;
-    if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
-    return `${(value / 1024 / 1024).toFixed(1)} MB`;
+    if (value < 1024 * 1024) return `${Math.round(value / 1024)} KiB`;
+    return `${(value / 1024 / 1024).toFixed(1)} MiB`;
 }
 
 function LoginScreen({
@@ -1626,17 +1642,24 @@ const ConversationRow = React.memo(function ConversationRow({
     );
 });
 
+/** The rail's entries and the shell destination each one's digit key reaches. */
+const RAIL_DESTINATIONS: ReadonlyArray<[NavKey | "coordinator", ShellDestination]> = [
+    ["coordinator", "coordinator"],
+    ["projects", "projects"],
+    ["decisions", "forYou"],
+    ["conversations", "chats"],
+    ["memories", "memories"],
+    ["ops", "ops"],
+];
+
 function ConversationListView({
     client,
     state,
     width,
-    historyArrows,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     width: number;
-    /** The new frame's Back and Forward, in the installed app window only. */
-    historyArrows?: HistoryArrowControls;
 }): React.ReactElement {
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
@@ -1657,6 +1680,8 @@ function ConversationListView({
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
+    const listPanelRef = useRef<HTMLElement>(null);
+    useFocusPageWhenChatListHides(listPanelRef, shellLook !== "new" || shellChatListShown(state));
     // The Coordinator's sheets (chooser, its new chat, Routines), one at a time. Opened from
     // Settings, they take its place and give it back when they close, as the Mac's sit over it.
     // "assigning": the new chat exists and PUT /coordinator is in flight; nothing shows.
@@ -2337,6 +2362,27 @@ function ConversationListView({
     // The ring marks the chat on screen: not while Tracker or Ops covers it. (Settings is a sheet
     // over the chat, which stays the one open.)
     const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
+    // The new frame's rail tooltips carry each destination's key, as the shortcut list shows it:
+    // Alt (Option) digits in a browser tab, ⌘ / Ctrl digits and ⌘, for Settings in the installed window.
+    // Whether this is the installed window, and the platform, don't change while the page is up.
+    const installedWindow = useMemo(() => isInstalledWindow(), []);
+    const mac = useMemo(() => isMacPlatform(), []);
+    const { railShortcuts, settingsKey } = useMemo(() => {
+        if (shellLook !== "new") return { railShortcuts: undefined, settingsKey: "" };
+        const shellKeys = { installed: installedWindow, mac };
+        return {
+            railShortcuts: Object.fromEntries(
+                RAIL_DESTINATIONS.map(([nav, destination]) => [
+                    nav,
+                    {
+                        label: destinationShortcutLabel(destination, shellKeys),
+                        aria: destinationAriaKeyShortcut(destination, shellKeys),
+                    },
+                ]),
+            ),
+            settingsKey: installedWindow ? ` (${formatShortcut({ mod: "primary", key: "," }, mac)})` : "",
+        };
+    }, [shellLook, installedWindow, mac]);
 
     return (
         <div
@@ -2347,6 +2393,7 @@ function ConversationListView({
                 active={navActive}
                 counts={navCounts}
                 labels={shellLook === "new" ? { conversations: "Chats" } : undefined}
+                shortcuts={railShortcuts}
                 pins={
                     railPins.length > 0 ? (
                         <RailPins
@@ -2384,7 +2431,7 @@ function ConversationListView({
                                   ? "connecting"
                                   : "offline"
                         }`}
-                        title={`Settings · ${
+                        title={`Settings${settingsKey} · ${
                             state.connection === "online"
                                 ? "connected"
                                 : state.connection === "connecting"
@@ -2419,7 +2466,12 @@ function ConversationListView({
                     }}
                 />
             )}
-            <nav className="mj_ConversationListPanel" aria-label="Room list" {...(chatsOn ? lookAttribute("new") : {})}>
+            <nav
+                ref={listPanelRef}
+                className="mj_ConversationListPanel"
+                aria-label="Room list"
+                {...(chatsOn ? lookAttribute("new") : {})}
+            >
                 <header
                     className="mj_ConversationListHeader"
                     aria-label="Room options"
@@ -2427,7 +2479,7 @@ function ConversationListView({
                 >
                     <h2 className="mj_ConversationListTitle">{chatsOn ? "Chats" : "Conversations"}</h2>
                     <div className="mj_ConversationListHeaderActions">
-                        {historyArrows && <HistoryArrows controls={historyArrows} />}
+                        <ShellHistoryArrows at="list" />
                         {tab !== "archived" && hasActiveUnread && (
                             <button
                                 className="mj_IconButton mj_MarkAllReadButton"
@@ -3059,7 +3111,6 @@ const ConversationList = React.memo(
     (previous, next) =>
         previous.client === next.client &&
         previous.width === next.width &&
-        previous.historyArrows === next.historyArrows &&
         sameStateExcept(previous.state, next.state, CONVERSATION_LIST_IGNORED_STATE),
 );
 
@@ -3599,6 +3650,7 @@ export function HeaderShell({
                     )}
                 {controls}
                 {persistentControls}
+                <ShellHistoryArrows at="chat" />
             </div>
         </header>
     );
@@ -9385,11 +9437,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const shellLook = useLook("shell");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
     const installedWindow = useMemo(() => isInstalledWindow(), []);
-    const { canBack, canForward, back, forward } = shellHistory;
-    const historyArrows = useMemo(
-        () => (shellLook === "new" && installedWindow ? { canBack, canForward, back, forward } : undefined),
-        [shellLook, installedWindow, canBack, canForward, back, forward],
-    );
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize();
     const [dragActive, setDragActive] = useState(state.dragActive);
@@ -9581,183 +9628,214 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const chatAreaRef = useRef<HTMLDivElement>(null);
     const chatArea = useChatArea(appContent, chatAreaRef, sidePane?.kind === "subchat");
 
-    return (
-        <ChatsLookContext.Provider value={chatsSkin}>
-            <MarkdownPreviewContext.Provider value={markdownPreview.context}>
-                <TrackerLinkInfoContext.Provider value={trackerLinkInfo}>
-                    <div
-                        className="mj_App_wrapper"
-                        data-shell={shellLook === "new" ? "new" : undefined}
-                        data-tabbar={shellLook === "new" && shellTabBarVisible(state) ? "on" : undefined}
-                    >
-                        <ConnectionBanner client={client} state={state} />
-                        {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
-                        <div ref={appContent} className="mj_App">
-                            <ConversationList
-                                client={client}
-                                state={state}
-                                width={leftPanel.width}
-                                historyArrows={historyArrows}
-                            />
-                            <div
-                                className="mj_ResizeHandle mj_ResizeHandle--horizontal"
-                                data-id="lp-resizer"
-                                onPointerDown={leftPanel.onPointerDown}
-                            >
-                                <div />
-                            </div>
-                            <div
-                                ref={chatAreaRef}
-                                // Covered by the subagent pane, the chat stays mounted but out of reach.
-                                inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea)}
-                                className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
-                            >
-                                {addressNotFound ? (
-                                    <AddressNotFound onHome={() => client.openTrackerView({ view: "inbox" })} />
-                                ) : state.trackerView?.open ? (
-                                    <TrackerPane client={client} state={state} />
-                                ) : state.opsView?.open ? (
-                                    <OpsPane client={client} state={state} />
-                                ) : state.selectedConversationId ? (
+    // Back and Forward in the installed window: one set, in the header of what is on screen.
+    // The width steps are read from the frame's wrapper, the container its stylesheet queries.
+    const appWrapper = useRef<HTMLDivElement>(null);
+    const shellSteps = useShellSteps(appWrapper, shellLook === "new");
+    // Without its tab bar (the chunk failed to load) a phone keeps the rail: see shell.pcss.
+    const tabBarStatus = useDeferredStatus(ShellTabBar);
+    const slot = historySlot(
+        {
+            trackerOpen: Boolean(state.trackerView?.open),
+            opsOpen: Boolean(state.opsView?.open),
+            chatOpen: Boolean(state.selectedConversationId),
+            notFound: addressNotFound,
+            chatCover:
+                sidePane?.kind === "subchat" && paneCoversChat(chatArea)
+                    ? "subchat"
+                    : sidePane?.kind === "tasks" && state.chatTasks
+                      ? "tasks"
+                      : undefined,
+        },
+        shellSteps.stacked,
+    );
+    const { canBack, canForward, back, forward } = shellHistory;
+    const shellHistoryArrows = useMemo(
+        () =>
+            shellLook === "new" && installedWindow
+                ? { controls: { canBack, canForward, back, forward }, slot, phone: shellSteps.phone }
+                : undefined,
+        [shellLook, installedWindow, canBack, canForward, back, forward, slot, shellSteps.phone],
+    );
+
+    const app = (
+        <MarkdownPreviewContext.Provider value={markdownPreview.context}>
+            <TrackerLinkInfoContext.Provider value={trackerLinkInfo}>
+                <div
+                    ref={appWrapper}
+                    className="mj_App_wrapper"
+                    data-shell={shellLook === "new" ? "new" : undefined}
+                    data-tabbar={
+                        shellLook !== "new"
+                            ? undefined
+                            : tabBarStatus === "failed"
+                              ? "failed"
+                              : shellTabBarVisible(state)
+                                ? "on"
+                                : undefined
+                    }
+                    data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
+                >
+                    <ConnectionBanner client={client} state={state} />
+                    {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
+                    <div ref={appContent} className="mj_App">
+                        <ConversationList client={client} state={state} width={leftPanel.width} />
+                        <div
+                            className="mj_ResizeHandle mj_ResizeHandle--horizontal"
+                            data-id="lp-resizer"
+                            onPointerDown={leftPanel.onPointerDown}
+                        >
+                            <div />
+                        </div>
+                        <div
+                            ref={chatAreaRef}
+                            // Covered by the subagent pane, the chat stays mounted but out of reach.
+                            inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea)}
+                            className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) || addressNotFound ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
+                        >
+                            {addressNotFound ? (
+                                <AddressNotFound onHome={() => client.openTrackerView({ view: "inbox" })} />
+                            ) : state.trackerView?.open ? (
+                                <TrackerPane client={client} state={state} />
+                            ) : state.opsView?.open ? (
+                                <OpsPane client={client} state={state} />
+                            ) : state.selectedConversationId ? (
+                                <div
+                                    className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}`}
+                                    onDragOver={(event) => {
+                                        if (!isFileDrag(event)) return;
+                                        event.preventDefault();
+                                        setDragActive(true);
+                                    }}
+                                    onDrop={(event) => {
+                                        if (!isFileDrag(event)) return;
+                                        event.preventDefault();
+                                        setDragActive(false);
+                                        if (childMode) return;
+                                        const files = [...event.dataTransfer.files];
+                                        if (files.length > 0) client.stageFiles(files);
+                                    }}
+                                    onDragLeave={(event) => {
+                                        const nextTarget = event.relatedTarget;
+                                        if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget))
+                                            return;
+                                        setDragActive(false);
+                                    }}
+                                    onDragEnd={() => setDragActive(false)}
+                                >
+                                    {dragActive && (
+                                        <div className="mj_DragOverlay" aria-hidden="true">
+                                            Drop files to attach
+                                        </div>
+                                    )}
                                     <div
-                                        className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}`}
-                                        onDragOver={(event) => {
-                                            if (!isFileDrag(event)) return;
-                                            event.preventDefault();
-                                            setDragActive(true);
-                                        }}
-                                        onDrop={(event) => {
-                                            if (!isFileDrag(event)) return;
-                                            event.preventDefault();
-                                            setDragActive(false);
-                                            if (childMode) return;
-                                            const files = [...event.dataTransfer.files];
-                                            if (files.length > 0) client.stageFiles(files);
-                                        }}
-                                        onDragLeave={(event) => {
-                                            const nextTarget = event.relatedTarget;
-                                            if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget))
-                                                return;
-                                            setDragActive(false);
-                                        }}
-                                        onDragEnd={() => setDragActive(false)}
+                                        ref={setBodyEl}
+                                        className="mj_ChatView_body"
+                                        data-layout="bubble"
+                                        {...(chatsSkin ? lookAttribute("new") : {})}
                                     >
-                                        {dragActive && (
-                                            <div className="mj_DragOverlay" aria-hidden="true">
-                                                Drop files to attach
-                                            </div>
+                                        {childMode ? (
+                                            <SubChatHeader client={client} state={state} collapse={collapse} />
+                                        ) : (
+                                            <ChatHeader client={client} state={state} collapse={collapse} />
                                         )}
-                                        <div
-                                            ref={setBodyEl}
-                                            className="mj_ChatView_body"
-                                            data-layout="bubble"
-                                            {...(chatsSkin ? lookAttribute("new") : {})}
-                                        >
-                                            {childMode ? (
-                                                <SubChatHeader client={client} state={state} collapse={collapse} />
-                                            ) : (
-                                                <ChatHeader client={client} state={state} collapse={collapse} />
-                                            )}
-                                            {!childMode && (
-                                                <CompactNudge
-                                                    key={state.selectedConversationId}
-                                                    context={state.sessionStatus?.context}
-                                                    send={(command) =>
-                                                        client.sendMessage(command, state.selectedConversationId)
-                                                    }
-                                                />
-                                            )}
-                                            <SubagentStrip
-                                                client={client}
-                                                state={state}
-                                                mode={childMode ? "child" : "parent"}
+                                        {!childMode && (
+                                            <CompactNudge
+                                                key={state.selectedConversationId}
+                                                context={state.sessionStatus?.context}
+                                                send={(command) =>
+                                                    client.sendMessage(command, state.selectedConversationId)
+                                                }
                                             />
-                                            {/* Pinned conversation summary, fed by the bridge's rolling digest. Renders
+                                        )}
+                                        <SubagentStrip
+                                            client={client}
+                                            state={state}
+                                            mode={childMode ? "child" : "parent"}
+                                        />
+                                        {/* Pinned conversation summary, fed by the bridge's rolling digest. Renders
                                             nothing when the conversation has no digest. The conversation-id key
                                             remounts on a room switch so disclosure state never carries across. */}
-                                            <PinnedSummary
-                                                key={`summary:${state.selectedConversationId ?? "no-convo"}`}
-                                                summary={conversationSummary(
-                                                    state.conversations.find(
-                                                        (conversation) =>
-                                                            conversation.id === state.selectedConversationId,
-                                                    ),
-                                                )}
+                                        <PinnedSummary
+                                            key={`summary:${state.selectedConversationId ?? "no-convo"}`}
+                                            summary={conversationSummary(
+                                                state.conversations.find(
+                                                    (conversation) => conversation.id === state.selectedConversationId,
+                                                ),
+                                            )}
+                                        />
+                                        {state.chatSearch?.conversationId === state.selectedConversationId && (
+                                            <FindInChatBar client={client} search={state.chatSearch} />
+                                        )}
+                                        <Timeline client={client} state={state} isReadOnly={childMode} />
+                                        {childMode ? (
+                                            <ReadOnlyHint />
+                                        ) : (
+                                            <Composer
+                                                client={client}
+                                                state={state}
+                                                drafts={drafts}
+                                                draftReloadTick={draftReloadTicks[state.selectedConversationId] ?? 0}
+                                                reloadDraft={reloadDraft}
+                                                sendingConvos={sendingConvos}
+                                                draftRevisions={draftRevisions}
+                                                sentHistory={sentHistory}
                                             />
-                                            {state.chatSearch?.conversationId === state.selectedConversationId && (
-                                                <FindInChatBar client={client} search={state.chatSearch} />
-                                            )}
-                                            <Timeline client={client} state={state} isReadOnly={childMode} />
-                                            {childMode ? (
-                                                <ReadOnlyHint />
-                                            ) : (
-                                                <Composer
-                                                    client={client}
-                                                    state={state}
-                                                    drafts={drafts}
-                                                    draftReloadTick={
-                                                        draftReloadTicks[state.selectedConversationId] ?? 0
-                                                    }
-                                                    reloadDraft={reloadDraft}
-                                                    sendingConvos={sendingConvos}
-                                                    draftRevisions={draftRevisions}
-                                                    sentHistory={sentHistory}
-                                                />
-                                            )}
-                                        </div>
+                                        )}
                                     </div>
-                                ) : (
-                                    <main className="mj_HomePage mj_HomePage_default">
-                                        <div className="mj_HomePage_default_wrapper">
-                                            <img src={matronLogo} alt={state.config.brand || "Matron"} />
-                                            <h1>Welcome to {state.config.brand || "Matron"}</h1>
-                                        </div>
-                                    </main>
-                                )}
-                                <VoiceNoteBar client={client} onOpen={openVoiceNoteTarget} />
-                            </div>
-                            {/* One slot beside the chat, decided by chatSidePane: never both panes at once. */}
-                            {sidePane?.kind === "subchat" ? (
-                                <SubChatPane
-                                    key={sidePane.parentId}
-                                    client={client}
-                                    conversations={state.conversations}
-                                    parentId={sidePane.parentId}
-                                    childId={sidePane.childId}
-                                    area={chatArea}
-                                    transcript={subChatTranscript}
-                                />
-                            ) : sidePane?.kind === "tasks" && state.chatTasks ? (
-                                <ChatTasksPane
-                                    client={client}
-                                    pane={state.chatTasks}
-                                    convoId={sidePane.convoId}
-                                    conversations={state.conversations}
-                                />
-                            ) : null}
-                            {fileViewer.target ? (
-                                <FileViewerPanel
-                                    client={client}
-                                    target={fileViewer.target}
-                                    onClose={fileViewer.close}
-                                />
-                            ) : null}
-                            {markdownPreview.target ? (
-                                <MarkdownPreviewPanel
-                                    client={client}
-                                    target={markdownPreview.target}
-                                    onClose={markdownPreview.close}
-                                />
-                            ) : null}
+                                </div>
+                            ) : (
+                                <main className="mj_HomePage mj_HomePage_default">
+                                    <div className="mj_HomePage_default_wrapper">
+                                        <img src={matronLogo} alt={state.config.brand || "Matron"} />
+                                        <h1>Welcome to {state.config.brand || "Matron"}</h1>
+                                    </div>
+                                </main>
+                            )}
+                            <VoiceNoteBar client={client} onOpen={openVoiceNoteTarget} />
                         </div>
-                        {state.goToNumberOpen && <GoToNumberDialog client={client} />}
-                        {paletteOpen && composerConvo && (
-                            <CommandPalette onPick={pickCommand} onClose={() => setPaletteOpen(false)} />
-                        )}
+                        {/* One slot beside the chat, decided by chatSidePane: never both panes at once. */}
+                        {sidePane?.kind === "subchat" ? (
+                            <SubChatPane
+                                key={sidePane.parentId}
+                                client={client}
+                                conversations={state.conversations}
+                                parentId={sidePane.parentId}
+                                childId={sidePane.childId}
+                                area={chatArea}
+                                transcript={subChatTranscript}
+                            />
+                        ) : sidePane?.kind === "tasks" && state.chatTasks ? (
+                            <ChatTasksPane
+                                client={client}
+                                pane={state.chatTasks}
+                                convoId={sidePane.convoId}
+                                conversations={state.conversations}
+                            />
+                        ) : null}
+                        {fileViewer.target ? (
+                            <FileViewerPanel client={client} target={fileViewer.target} onClose={fileViewer.close} />
+                        ) : null}
+                        {markdownPreview.target ? (
+                            <MarkdownPreviewPanel
+                                client={client}
+                                target={markdownPreview.target}
+                                onClose={markdownPreview.close}
+                            />
+                        ) : null}
                     </div>
-                </TrackerLinkInfoContext.Provider>
-            </MarkdownPreviewContext.Provider>
-        </ChatsLookContext.Provider>
+                    {state.goToNumberOpen && <GoToNumberDialog client={client} />}
+                    {paletteOpen && composerConvo && (
+                        <CommandPalette onPick={pickCommand} onClose={() => setPaletteOpen(false)} />
+                    )}
+                </div>
+            </TrackerLinkInfoContext.Provider>
+        </MarkdownPreviewContext.Provider>
+    );
+    return (
+        <ShellHistoryContext.Provider value={shellHistoryArrows}>
+            <ChatsLookContext.Provider value={chatsSkin}>{app}</ChatsLookContext.Provider>
+        </ShellHistoryContext.Provider>
     );
 }
 

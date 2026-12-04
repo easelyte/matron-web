@@ -21,6 +21,7 @@ import { DESIGN, OUT, ensureDesign, readJson } from "./lib.mjs";
 import { MAX_STEP, maxStep } from "./same-pixels.mjs";
 import { checkNames } from "./sheet.mjs";
 import { checkPwa } from "./pwa.mjs";
+import { layoutProblems, networkProblems, pinProblems, sweepProblems } from "./shell.mjs";
 import { checkRows } from "./shoot.mjs";
 
 let failures = 0;
@@ -113,6 +114,107 @@ expect(
         ],
         ["A", "x", "B"],
     ).length === 0,
+);
+
+// 4b. The app frame's layout checks fail each width step's promise broken on purpose.
+const frame = (width, extra = {}) => ({
+    shell: true,
+    viewport: { width, height: 800 },
+    scrollWidth: width,
+    rail: width >= 600 ? { width: 64 } : null,
+    navLabels: { total: 6, shown: width >= 900 ? 6 : 0 },
+    tabBar: null,
+    chatList: false,
+    list: false,
+    content: true,
+    opened: true,
+    pins: null,
+    ...extra,
+});
+expect("frame check passes an opened item at 1280", layoutProblems("item", 1280, frame(1280)).length === 0);
+expect("frame check passes an opened item at 700", layoutProblems("item", 700, frame(700)).length === 0);
+expect(
+    "frame check passes For you at 1280",
+    layoutProblems("for-you", 1280, frame(1280, { list: true, opened: false })).length === 0,
+);
+expect(
+    "frame check passes the Chats list at 850",
+    layoutProblems("chats", 850, frame(850, { chatList: true })).length === 0,
+);
+expect(
+    "frame check passes the Chats list at 390",
+    layoutProblems("chats", 390, frame(390, { chatList: true, tabBar: { top: 720 } })).length === 0,
+);
+const frameFails = (name, page, width, extra, word) => {
+    const problems = layoutProblems(page, width, frame(width, extra));
+    expect(
+        `frame check fails ${name}`,
+        problems.some((p) => p.includes(word)),
+        problems.join("; "),
+    );
+};
+frameFails("a rail 72 wide", "item", 1280, { rail: { width: 72 } }, "rail 72 wide");
+frameFails("labels hidden at 1280", "item", 1280, { navLabels: { total: 6, shown: 0 } }, "want all");
+frameFails("labels shown at 850", "item", 850, { navLabels: { total: 6, shown: 6 } }, "want none");
+frameFails("the chat list beside an opened item at 700", "item", 700, { chatList: true }, "shown beside item");
+frameFails("the chat list beside an opened item at 1280", "item", 1280, { chatList: true }, "shown beside item");
+frameFails("the chat list beside For you at 1280", "for-you", 1280, { chatList: true }, "shown beside for-you");
+frameFails("the chat list hidden on Chats at 850", "chats", 850, {}, "hidden on the Chats screen");
+frameFails("no rail at 700", "item", 700, { rail: null }, "no rail");
+frameFails("a rail at 390", "chats", 390, { rail: { width: 64 }, chatList: true, tabBar: { top: 720 } }, "rail shown");
+frameFails("no tab bar on a list at 390", "chats", 390, { chatList: true }, "no tab bar");
+frameFails("a tab bar on an opened item at 390", "item", 390, { tabBar: { top: 720 } }, "opened item");
+frameFails("horizontal overflow", "item", 1280, { scrollWidth: 1300 }, "overflows");
+const pinFacts = (shown, more) => ({
+    navLabels: { total: 6, shown: 6 },
+    pins: { shown, more, labels: shown + (more ? 1 : 0), tiles: shown + (more ? 1 : 0) },
+});
+expect("pin check passes 3 and +5 at 830 tall", pinProblems(830, pinFacts(3, "+5")).length === 0);
+expect("pin check fails 4 pins at 830 tall", pinProblems(830, pinFacts(4, "+4")).length > 0);
+expect("pin check fails 3 pins at 460 tall", pinProblems(460, pinFacts(3, "+5")).length > 0);
+expect(
+    "pin check fails a hidden pin label",
+    pinProblems(830, { ...pinFacts(3, "+5"), pins: { shown: 3, more: "+5", labels: 3, tiles: 4 } }).length > 0,
+);
+expect(
+    "pin sweep fails a taller window with fewer pins",
+    sweepProblems([
+        [400, 1],
+        [450, 2],
+        [500, 1],
+    ]).length === 1,
+);
+expect(
+    "pin sweep passes rising counts",
+    sweepProblems([
+        [400, 0],
+        [450, 1],
+        [500, 1],
+    ]).length === 0,
+);
+expect(
+    "network check passes the expected /notify and /coordinator reads",
+    networkProblems(
+        [],
+        [
+            "GET https://journal.example/notify",
+            "GET https://journal.example/coordinator",
+            "GET https://journal.example/notify",
+        ],
+    ).length === 0,
+);
+expect(
+    "network check fails a stray request",
+    networkProblems([], ["GET https://cdn.example.com/font.woff2"]).length === 1,
+);
+expect("network check fails a page error", networkProblems(["TypeError: x is undefined"], []).length === 1);
+expect(
+    "network check fails another path on the journal",
+    networkProblems([], ["GET https://journal.example/notify", "GET https://journal.example/items"]).length === 1,
+);
+expect(
+    "network check fails another method on an expected path",
+    networkProblems([], ["POST https://journal.example/notify"]).length === 1,
 );
 
 // 5. The contact-sheet feed fails a misnamed or missized screenshot.

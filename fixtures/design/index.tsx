@@ -13,9 +13,16 @@ Please see LICENSE files in the repository root for full details.
  *
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
+ *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
+ *   ?screen=project&look.projects=new                      the project page, likewise
+ *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
+ *                                                          fixture (no design frames yet)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
+ *   &view=list                                             For you with no item open, at any width
+ *   &view=chats                                            the Chats list: no tracker view, no chat open
+ *   &pins=N                                                N journal pins on the fixture's conversations
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
@@ -40,6 +47,7 @@ import {
     chatsDemoItems,
 } from "./chats-demo";
 import { MatronApp } from "../../src/journal/components";
+import { preloadShellChunks } from "../../src/journal/deferred-ui";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
 import {
     fixtureScreen,
@@ -47,6 +55,9 @@ import {
     type FixtureItems,
     type FixtureState,
 } from "../../src/journal/new/for-you/fixtures";
+import { missionFixture } from "../../src/journal/new/mission/fixtures";
+import { projectFixture } from "../../src/journal/new/project/fixtures";
+import { timelineFixture } from "../../src/journal/new/projects/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -263,6 +274,8 @@ function stubClient(client: MatronJournalClient): void {
         "loadMemories",
         "loadMission",
         "loadProjects",
+        "loadProject",
+        "loadBriefing",
         "markItemSeen",
         "answerConsentItem",
     ]) {
@@ -270,8 +283,76 @@ function stubClient(client: MatronJournalClient): void {
     }
 }
 
+/** The harness's `view` param: unset keeps each state's own view (For you, its item open as the
+ *  state has it); `list` shows For you with nothing open; `chats` shows the Chats list. */
+const view = params.get("view");
+
+/** `pins=N`: N journal pins on the first N fixture conversations, in that order. */
+function fixturePins(conversations: Conversation[], now: number): ClientState["journalPins"] {
+    const count = Number.parseInt(params.get("pins") ?? "", 10);
+    if (!Number.isFinite(count) || count <= 0) return null;
+    if (count > conversations.length) {
+        throw new Error(`design harness: pins=${count}, but the fixture has ${conversations.length} conversations`);
+    }
+    return conversations.slice(0, count).map((c, position) => ({
+        convo_id: c.id,
+        label: c.title,
+        emoji: "",
+        position,
+        device_id: null,
+        created_at: now,
+        updated_at: now,
+    }));
+}
+
+/** The mission or project page from its own fixture: the design repository has no frames for them yet. */
+function mountMission(screen: "mission" | "project" | "projects"): void {
+    const now = Date.now();
+    const { detail, others } = missionFixture(now);
+    const project = projectFixture(now);
+    const client = new MatronJournalClient();
+    stubClient(client);
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations: [],
+        agents: [],
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+    };
+    const tracker = state as unknown as Record<string, unknown>;
+    tracker.inboxItems = [];
+    tracker.missions = screen === "mission" ? [] : project.missions;
+    tracker.projects = screen === "projects" ? project.projects : others;
+    if (screen === "projects") {
+        const timeline = timelineFixture(now);
+        const timelineStub = client as unknown as Record<string, unknown>;
+        timelineStub.fetchTimelineWeeks = async () => ({ weeks: timeline.weeks, next_before: null });
+        timelineStub.fetchTimelineWeek = async (week: string) => {
+            const page = timeline.pages[week];
+            if (!page) throw new Error("no such week");
+            return page;
+        };
+        timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
+        timelineStub.fetchTimelineFinished = async () => timeline.finished;
+        tracker.trackerView = { open: true, view: "missions" };
+    } else if (screen === "project") {
+        tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
+        tracker.trackerProject = project.detail;
+    } else {
+        tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
+        tracker.trackerMission = detail;
+    }
+    (client as unknown as { state: ClientState }).state = state;
+    const container = document.getElementById("matron");
+    if (!container) throw new Error("design container missing");
+    createRoot(container).render(<MatronApp client={client} />);
+}
+
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
- *  opens with &chat=r-1. */
+ *  opens with &chat=r-1; &list=1 opens no chat. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -304,10 +385,8 @@ function mountChats(): void {
 
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
-    if (screen === "chats") {
-        mountChats();
-        return;
-    }
+    if (screen === "chats") return mountChats();
+    if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
@@ -331,7 +410,10 @@ async function mountScreen(): Promise<void> {
     // The current look shows the list or one item, never both: only its detail states open one.
     // The new look shows the selected item beside the list on Mac and web, as the frames do.
     const newLook = params.get("look.for-you") === "new";
-    const selected = st.selected_id != null && (stateName.startsWith("detail") || (newLook && platform !== "iphone"));
+    const selected =
+        view === null &&
+        st.selected_id != null &&
+        (stateName.startsWith("detail") || (newLook && platform !== "iphone"));
     const selectedItem = selected ? byNum.get(st.selected_id as number) : undefined;
     const state: ClientState = {
         ...client.getSnapshot(),
@@ -343,6 +425,8 @@ async function mountScreen(): Promise<void> {
         pendingMessages: [],
         connection: "online",
     };
+    const pins = fixturePins(ctx.conversations, now);
+    if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = inboxItems;
     tracker.inboxDone = { items: st.item_ids.length === 0 ? [] : done, nextCursor: null, loading: false };
@@ -358,9 +442,12 @@ async function mountScreen(): Promise<void> {
         open_items: 0,
         needs_you: 0,
     }));
-    tracker.trackerView = selectedItem
-        ? { open: true, view: "inbox", selectedItemId: selectedItem.num }
-        : { open: true, view: "inbox" };
+    tracker.trackerView =
+        view === "chats"
+            ? { open: false, view: "inbox" }
+            : selectedItem
+              ? { open: true, view: "inbox", selectedItemId: selectedItem.num }
+              : { open: true, view: "inbox" };
     if (selectedItem) {
         // The whole thread as the design fixture has it: the opening message with its files, then
         // every reply (the user's included), each at its own age. Items without a thread fall back
@@ -597,15 +684,20 @@ function waitFor(selector: string, timeoutMs = 15_000): Promise<void> {
 
 (params.has("gallery")
     ? mountGallery()
-    : mountScreen().then(() =>
-          waitFor(
-              params.get("screen") === "chats"
-                  ? params.get("look.chats") === "new"
-                      ? '.mj_ConversationListPanel[data-look="new"]'
-                      : ".mj_ConversationListPanel"
-                  : ".mj_TrackerPane_body",
-          ),
-      )
+    : mountScreen()
+          .then(() =>
+              waitFor(
+                  params.get("screen") === "chats"
+                      ? params.get("look.chats") === "new"
+                          ? '.mj_ConversationListPanel[data-look="new"]'
+                          : ".mj_ConversationListPanel"
+                      : view === "chats"
+                        ? ".mj_ConversationListPanel"
+                        : ".mj_TrackerPane_body",
+              ),
+          )
+          // The new frame's rail pins and tab bar are lazy chunks too.
+          .then(() => preloadShellChunks())
 )
     .then(
         () =>

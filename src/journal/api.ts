@@ -50,6 +50,10 @@ import {
     type ProjectDetail,
     type ProjectFeedKind,
     type ProjectFeedPage,
+    type TimelineFinishedPage,
+    type TimelineListRow,
+    type TimelineWeek,
+    type TimelineWeekSummary,
     type UserDefaults,
     type JournalUser,
 } from "./types";
@@ -862,6 +866,43 @@ export class JournalApi {
         return this.json<{ project: Project }>("/projects", { method: "POST", body, ...idempotencyHeader(idemKey) });
     }
 
+    /** PATCH /projects/:id — rename the project or change its description (409 once closed). */
+    public patchProject(id: string | number, fields: { title?: string; body?: string }): Promise<{ project: Project }> {
+        return this.json<{ project: Project }>(`/projects/${encodeTrackerId(id)}`, { method: "PATCH", body: fields });
+    }
+
+    /** POST /projects/:id/close — close the project with a summary; its missions stay as they are. */
+    public closeProject(id: string | number, summary: string): Promise<{ project: Project }> {
+        return this.json<{ project: Project }>(`/projects/${encodeTrackerId(id)}/close`, {
+            method: "POST",
+            body: { summary },
+        });
+    }
+
+    /** GET /timeline/weeks — weeks newest first from the current one; `before` a week key to page on. */
+    public timelineWeeks(
+        before?: string | null,
+    ): Promise<{ weeks: TimelineWeekSummary[]; next_before: string | null }> {
+        const query = before ? `?before=${encodeURIComponent(before)}` : "";
+        return this.json<{ weeks: TimelineWeekSummary[]; next_before: string | null }>(`/timeline/weeks${query}`);
+    }
+
+    /** GET /timeline/weeks/:week — one week's story cards and the other projects that moved. */
+    public timelineWeek(week: string): Promise<TimelineWeek> {
+        return this.json<TimelineWeek>(`/timeline/weeks/${encodeURIComponent(week)}`);
+    }
+
+    /** GET /timeline/quiet or /timeline/long — "Went quiet" and "Open a long time": the top rows and a total. */
+    public timelineList(kind: "quiet" | "long"): Promise<{ total: number; rows: TimelineListRow[] }> {
+        return this.json<{ total: number; rows: TimelineListRow[] }>(`/timeline/${kind}`);
+    }
+
+    /** GET /timeline/finished — finished projects, newest first, paged by `before`. */
+    public timelineFinished(before?: string | null): Promise<TimelineFinishedPage> {
+        const query = before ? `?before=${encodeURIComponent(before)}` : "";
+        return this.json<TimelineFinishedPage>(`/timeline/finished${query}`);
+    }
+
     /** POST /projects/:id/merge — every mission of `id` moves to `into`, and `id` closes as merged. */
     public mergeProject(id: string | number, into: string | number): Promise<{ project: Project; merged: Project }> {
         return this.json<{ project: Project; merged: Project }>(`/projects/${encodeTrackerId(id)}/merge`, {
@@ -1043,6 +1084,11 @@ export class JournalApi {
         return this.json<unknown>("/coordinator");
     }
 
+    /** GET /approval-keys — `{enabled, journal, keys, requests}`. Unvalidated (parseApprovalKeyLock reads it). */
+    public approvalKeys(): Promise<unknown> {
+        return this.json<unknown>("/approval-keys");
+    }
+
     /** PUT /coordinator {consent} — the Coordinator consent-approval switch. Unvalidated `{convo_id, consent}`. */
     public async putCoordinatorConsent(consent: boolean): Promise<unknown> {
         return this.json<unknown>("/coordinator", { method: "PUT", body: { consent } });
@@ -1063,6 +1109,15 @@ export class JournalApi {
      */
     public async putCoordinator(convoId: string | null): Promise<unknown> {
         return this.json<unknown>("/coordinator", { method: "PUT", body: { convo_id: convoId } });
+    }
+
+    /**
+     * GET /usage/history?weeks=N — each account's weekly meters: the allowance left unused when
+     * each recent week reset, and the week in progress. Unvalidated (boxes/history.ts parses it);
+     * 404 on a journal without it.
+     */
+    public usageHistory(weeks: number): Promise<unknown> {
+        return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}`);
     }
 
     // ── Coordinator routines (journal /routines; 404 on the collection = a journal without them) ──

@@ -1,0 +1,430 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The Boxes screen in the new look, as data: one row per agent box from GET /devices (its
+ * `status` box report, merged with any newer live `box_status` frame by the caller) and its
+ * defaults for new sessions. Pure: `now` is passed in, so ages are computed at render and tests
+ * pin them.
+ */
+
+import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
+import { splitLimitLines, type BoxLimitLine } from "../../ops/model";
+import { formatSampleAge, isSampleStale, sampleAgeMs } from "../../status";
+import type { BoxDefaults, BoxStatus, DeviceDTO } from "../../types";
+
+/** Bar and gauge colour: under 50 ok, 50 to 79 warn, 80 and over critical. */
+export type Level = "ok" | "warn" | "critical";
+
+export function levelOf(percent: number): Level {
+    return percent < 50 ? "ok" : percent < 80 ? "warn" : "critical";
+}
+
+/** Clamped to 0..100 and rounded, so the colour always matches the number shown; null if unusable. */
+export function percentOf(value: number | null | undefined): number | null {
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
+    return Math.round(Math.min(100, Math.max(0, value)));
+}
+
+/** A limit line at or over this is "Near limit". */
+export const NEAR_LIMIT = 80;
+
+/**
+ * online: connected now. asleep: not connected, but a bridge that has reported (bridges idle-stop
+ * and wake on demand). offline: not connected and never sent a box report.
+ */
+export type BoxState = "online" | "asleep" | "offline";
+
+export interface Meter {
+    key: string;
+    /** Short label in its account group: "Week", "Fable", "Weekly". */
+    label: string;
+    /** Unambiguous on its own, for screen readers and the Near limit pill's title: "Claude Week". */
+    name: string;
+    percent: number | null;
+}
+
+/** The meter that makes a box "Near limit": the fullest shown weekly line at or over NEAR_LIMIT. */
+export interface NearLimit {
+    /** "Week 92%": the pill's visible reason. */
+    text: string;
+    /** "Claude Week at 92%". */
+    title: string;
+}
+
+export interface UsageGroup {
+    account: "claude" | "codex";
+    label: string;
+    meters: Meter[];
+}
+
+export interface BoxDisk {
+    usedPercent: number | null;
+    free: string;
+    total: string;
+}
+
+export interface BoxRow {
+    id: number;
+    name: string;
+    state: BoxState;
+    /** "Online · as of 4m ago", "Asleep · last seen 3d ago", "Offline". */
+    stateText: string;
+    /** Live sessions; null when the box is not online or does not say. */
+    live: number | null;
+    /** "3 live" or "—". */
+    sessionsText: string;
+    /** Default agent and model for new sessions; null when the journal does not say. */
+    defaultText: string | null;
+    /** Null when the box is not connected or its report has no vitals. */
+    cpu: number | null;
+    ram: number | null;
+    /** The report carries CPU and RAM (a bridge that predates vitals does not). */
+    reportsVitals: boolean;
+    /**
+     * CPU and RAM were sampled longer ago than HOST_VITALS_STALE_MS: shown muted, not as live.
+     * `vitalsAge` is then "sampled 2h ago".
+     */
+    vitalsStale: boolean;
+    vitalsAge: string | null;
+    disk: BoxDisk | null;
+    /** The disk reading is from the last report of a box that is not online: shown muted. */
+    diskStale: boolean;
+    /** "last reported 3d ago" (or "last reported" with no time) when `diskStale`. */
+    diskAge: string | null;
+    usage: UsageGroup[];
+    nearLimit: NearLimit | null;
+    /** The box has sent a box report at all (only a Matron bridge does). */
+    reported: boolean;
+    /**
+     * Set by `boxRows` on the box(es) whose account has the most weekly allowance left per day
+     * until its reset; absent or null otherwise (and on a row built alone by `boxRow`).
+     */
+    mostSpare?: MostSpare | null;
+}
+
+/** The "Most spare" pill: which weekly meter makes it, and by how much. */
+export interface MostSpare {
+    /** "Claude Week: 78% left, resets in 6d, about 13% a day". */
+    title: string;
+}
+
+const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex" };
+const MODEL_LABEL: Record<string, string> = {
+    opus: "Opus",
+    "opus[1m]": "Opus 1M",
+    sonnet: "Sonnet",
+    "sonnet[1m]": "Sonnet 1M",
+    haiku: "Haiku",
+    opusplan: "Opus Plan",
+    fable: "Fable",
+};
+
+/** "Claude Opus", "Codex", "Opus" (no agent set), "Box default" (nothing set); null if unknown. */
+export function defaultLabel(defaults: BoxDefaults | undefined): string | null {
+    if (!defaults) return null;
+    const agent = defaults.agent ? (AGENT_LABEL[defaults.agent] ?? defaults.agent) : null;
+    const model = defaults.model ? (MODEL_LABEL[defaults.model] ?? defaults.model) : null;
+    if (!agent && !model) return "Box default";
+    return [agent, model].filter(Boolean).join(" ");
+}
+
+/** Weekly allowance lines only: a box view has no 5-hour or context row. */
+function isWeekLine(line: BoxLimitLine): boolean {
+    const id = line.id.replace(/^codex:(codex:)?/, "");
+    return id.startsWith("week") || /week/i.test(line.label) || id === "secondary";
+}
+
+/** "Week" for the all-models week, the model name for a per-model week, "Weekly" for Codex. */
+function weekLabel(line: BoxLimitLine): string {
+    if (line.id === "week_all") return "Week";
+    const label = limitLabel(line.id, line.label);
+    const perModel = /^Week · (.+)$/.exec(label);
+    return perModel ? perModel[1] : label;
+}
+
+function usageGroups(lines: BoxLimitLine[] | undefined): UsageGroup[] {
+    const { claude, codex } = splitLimitLines(lines);
+    const groups: UsageGroup[] = [];
+    const meters = (list: BoxLimitLine[], account: string): Meter[] =>
+        list.filter(isWeekLine).map((line) => {
+            const label = weekLabel(line);
+            return { key: line.id, label, name: `${account} ${label}`, percent: percentOf(line.percent) };
+        });
+    const claudeMeters = meters(claude, "Claude");
+    const codexMeters = meters(codex, "Codex");
+    if (claudeMeters.length) groups.push({ account: "claude", label: "Claude", meters: claudeMeters });
+    if (codexMeters.length) groups.push({ account: "codex", label: "Codex", meters: codexMeters });
+    return groups;
+}
+
+/** Near limit from the meters the row shows, naming the fullest one; null when none is near. */
+export function nearLimitOf(groups: UsageGroup[]): NearLimit | null {
+    let top: Meter | null = null;
+    for (const group of groups)
+        for (const meter of group.meters)
+            if (meter.percent !== null && meter.percent >= NEAR_LIMIT && (top === null || meter.percent > top.percent!))
+                top = meter;
+    return top ? { text: `${top.label} ${top.percent}%`, title: `${top.name} at ${top.percent}%` } : null;
+}
+
+export function diskOf(disk: BoxStatus["disk"]): BoxDisk | null {
+    if (!disk || !Number.isFinite(disk.total_bytes) || disk.total_bytes <= 0) return null;
+    const free = Math.min(Math.max(disk.free_bytes, 0), disk.total_bytes);
+    return {
+        usedPercent: percentOf(((disk.total_bytes - free) / disk.total_bytes) * 100),
+        free: formatBytes(free),
+        total: formatBytes(disk.total_bytes),
+    };
+}
+
+/** The newest moment the report speaks for: the full report or a later vitals-only one. */
+function reportedAt(status: BoxStatus | undefined): number | null {
+    if (!status) return null;
+    const times = [status.reported_at, status.vitals?.sampled_at_ms].filter(
+        (t): t is number => typeof t === "number" && Number.isFinite(t) && t > 0,
+    );
+    return times.length ? Math.max(...times) : null;
+}
+
+function validTime(t: number | null | undefined): t is number {
+    return typeof t === "number" && Number.isFinite(t) && t > 0;
+}
+
+export function boxRow(
+    device: DeviceDTO,
+    status: BoxStatus | undefined,
+    defaults: BoxDefaults | undefined,
+    now: number,
+): BoxRow {
+    const state: BoxState = device.connected ? "online" : status ? "asleep" : "offline";
+    const asOf = reportedAt(status);
+    // An asleep box's age: when the journal last saw it, else its last report.
+    const lastSeen = validTime(device.last_seen_at)
+        ? device.last_seen_at
+        : validTime(status?.reported_at)
+          ? status.reported_at
+          : null;
+    const stateText =
+        state === "online"
+            ? asOf !== null
+                ? `Online · as of ${formatRelative(asOf, now)}`
+                : "Online"
+            : state === "asleep"
+              ? lastSeen !== null
+                  ? `Asleep · last seen ${formatRelative(lastSeen, now)}`
+                  : "Asleep"
+              : "Offline";
+    const live = state === "online" && status?.activity ? Math.max(0, Math.round(status.activity.live_sessions)) : null;
+    const up = state === "online";
+    const usage = up ? usageGroups(status?.limits?.lines) : [];
+    // CPU and RAM age by their own sample time, not the report's: an idle box re-sends an old
+    // reading.
+    const sampledAt = status?.vitals?.sampled_at_ms;
+    const vitalsStale = up && status?.vitals !== undefined && isSampleStale(sampledAt, now);
+    const disk = diskOf(status?.disk);
+    const diskStale = !up && disk !== null;
+    const reportTime = validTime(status?.reported_at) ? status.reported_at : null;
+    return {
+        id: device.device_id,
+        name: device.name?.trim() || `Box ${device.device_id}`,
+        state,
+        stateText,
+        live,
+        sessionsText: live ? `${live} live` : "—",
+        defaultText: defaultLabel(defaults ?? device.defaults),
+        cpu: up ? percentOf(status?.vitals?.cpu_pct) : null,
+        ram: up ? percentOf(status?.vitals?.ram_pct) : null,
+        reportsVitals: status?.vitals !== undefined,
+        vitalsStale,
+        vitalsAge: vitalsStale ? `sampled ${formatSampleAge(sampleAgeMs(sampledAt, now) ?? 0)}` : null,
+        disk,
+        diskStale,
+        diskAge: diskStale
+            ? reportTime !== null
+                ? `last reported ${formatRelative(reportTime, now)}`
+                : "last reported"
+            : null,
+        usage,
+        nearLimit: nearLimitOf(usage),
+        reported: status !== undefined,
+    };
+}
+
+/** "4 live · Claude Opus" / "No live sessions · Codex": the Box cell's fold line on a narrow table. */
+export function foldText(row: BoxRow): string {
+    const sessions = row.live ? `${row.live} live` : row.state === "online" ? "No live sessions" : null;
+    return [sessions, row.defaultText].filter(Boolean).join(" · ");
+}
+
+/** Gauge sub-line under each vital. */
+export function gaugeSub(kind: "cpu" | "ram" | "disk", row: BoxRow): string {
+    if (kind === "disk") return row.disk ? (row.diskAge ?? `${row.disk.free} free`) : "no reading";
+    if (row.state !== "online") return row.state === "asleep" ? "asleep" : "offline";
+    if (!row.reportsVitals) return "not reported";
+    if (row.vitalsAge) return row.vitalsAge;
+    return kind === "cpu" ? "busy now" : "in use";
+}
+
+/** The reading is old: shown muted, without its threshold colour. */
+export function vitalStale(kind: "cpu" | "ram" | "disk", row: BoxRow): boolean {
+    return kind === "disk" ? row.diskStale : row.vitalsStale;
+}
+
+export const VITAL_LABEL = { cpu: "CPU", ram: "RAM", disk: "Disk" } as const;
+
+/** Gauge aria-label: "CPU 34%", "RAM not available", "CPU 34%, sampled 2h ago". */
+export function gaugeLabel(kind: "cpu" | "ram" | "disk", percent: number | null, age?: string | null): string {
+    const value = `${VITAL_LABEL[kind]} ${percent === null ? "not available" : `${percent}%`}`;
+    return percent !== null && age ? `${value}, ${age}` : value;
+}
+
+/** What a row's rendering depends on, so an unchanged row is not re-rendered on each tick. */
+export function rowSignature(row: BoxRow): string {
+    return JSON.stringify(row);
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * A box's limit lines older than this are ignored by "Most spare": a weekly meter read six hours
+ * ago may since have been used up on another box of the same login, and it would still rank.
+ * Measured from the report's `limits.as_of` (else its `reported_at`).
+ */
+export const SPARE_LIMITS_MAX_AGE_MS = 6 * 3_600_000;
+
+/** One account's spare weekly allowance, as one box's report shows it. */
+export interface AccountSpare {
+    /** Boxes on one login are one account: "claude:alice@example.com"; else per box. */
+    account: string;
+    /** "Claude Week", "Codex Weekly". */
+    name: string;
+    /** Percent of the week's allowance still left. */
+    left: number;
+    /** Time to the reset, in days (fractional). */
+    days: number;
+    /** `left` spread over the days to the reset, counting a part day as one: the ranking key. */
+    perDay: number;
+    /** When the report read these limits (epoch ms): of two boxes on one account, the newer wins. */
+    asOf?: number;
+}
+
+/** "6d", "5h", "under 1h". */
+function untilText(ms: number): string {
+    if (ms >= DAY_MS) return `${Math.round(ms / DAY_MS)}d`;
+    if (ms >= 3_600_000) return `${Math.round(ms / 3_600_000)}h`;
+    return "under 1h";
+}
+
+function isAllModelsWeek(line: BoxLimitLine): boolean {
+    if (line.id === "week_all") return true;
+    const id = line.id.replace(/^codex:(codex:)?/, "");
+    return line.id.startsWith("codex:") && (id === "secondary" || /· Weekly$/.test(line.label));
+}
+
+/** When the report read its limits: `limits.as_of`, else the report time; null if neither is usable. */
+function limitsAsOf(status: BoxStatus | undefined): number | null {
+    if (validTime(status?.limits?.as_of)) return status.limits.as_of;
+    return validTime(status?.reported_at) ? status.reported_at : null;
+}
+
+/**
+ * Each account's all-models weekly meter (Claude Week, Codex Weekly) that has a reset time still
+ * ahead: what is left and how much of it there is per remaining day. Empty without a report, or
+ * when its limits are older than SPARE_LIMITS_MAX_AGE_MS.
+ */
+export function spareOf(deviceId: number, status: BoxStatus | undefined, now: number): AccountSpare[] {
+    const asOf = limitsAsOf(status);
+    if (asOf === null || now - asOf > SPARE_LIMITS_MAX_AGE_MS) return [];
+    const email = status?.account?.email?.trim().toLowerCase();
+    const spares: AccountSpare[] = [];
+    for (const line of status?.limits?.lines ?? []) {
+        if (!isAllModelsWeek(line)) continue;
+        const percent = percentOf(line.percent);
+        const reset = typeof line.resets_at === "string" ? Date.parse(line.resets_at) : Number.NaN;
+        if (percent === null || !Number.isFinite(reset) || reset <= now) continue;
+        const codex = line.id.startsWith("codex:");
+        const left = 100 - percent;
+        const days = (reset - now) / DAY_MS;
+        spares.push({
+            // A box report names only the Claude login (`account.email`); Codex lines carry no
+            // account identity, so each box is its own Codex account (as the journal files it).
+            account: codex ? `codex:box:${deviceId}` : email ? `claude:${email}` : `claude:box:${deviceId}`,
+            name: codex ? "Codex Weekly" : "Claude Week",
+            left,
+            days,
+            perDay: left / Math.max(1, days),
+            asOf,
+        });
+    }
+    return spares;
+}
+
+function spareTitle(spare: AccountSpare): string {
+    return `${spare.name}: ${spare.left}% left, resets in ${untilText(spare.days * DAY_MS)}, about ${Math.round(spare.perDay)}% a day`;
+}
+
+/**
+ * Marks "Most spare" on online boxes of the account with the most weekly allowance left per
+ * remaining day. Claude accounts are ranked against Claude accounts and Codex against Codex, so
+ * each agent can have its own winner (a box winning both gets one pill naming both).
+ *
+ * - Each account counts once, with its newest reading (`asOf`) across its online boxes.
+ * - An agent needs at least two accounts with a reading among the online boxes, Near limit ones
+ *   included: one account is not "most".
+ * - A Near limit box never gets the pill: the winner is the roomiest account that has an online
+ *   box that is not Near limit, and only those boxes are marked.
+ *
+ * `spares` is keyed by box id (see `spareOf`). Returns new row objects.
+ */
+export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]>): BoxRow[] {
+    const online = rows.filter((row) => row.state === "online");
+    // Newest reading per account, and which of its boxes may wear the pill.
+    const newest = new Map<string, AccountSpare>();
+    const eligible = new Map<string, Set<number>>();
+    for (const row of online)
+        for (const spare of spares.get(row.id) ?? []) {
+            const held = newest.get(spare.account);
+            if (held === undefined || (spare.asOf ?? 0) > (held.asOf ?? 0)) newest.set(spare.account, spare);
+            if (row.nearLimit === null) {
+                const ids = eligible.get(spare.account) ?? new Set<number>();
+                ids.add(row.id);
+                eligible.set(spare.account, ids);
+            }
+        }
+    const titles = new Map<number, string[]>();
+    for (const agent of ["claude", "codex"]) {
+        const accounts = [...newest.values()].filter((spare) => spare.account.startsWith(`${agent}:`));
+        if (accounts.length < 2) continue;
+        let best: AccountSpare | null = null;
+        for (const spare of accounts)
+            if (eligible.has(spare.account) && (best === null || spare.perDay > best.perDay)) best = spare;
+        if (best === null) continue;
+        for (const id of eligible.get(best.account)!) titles.set(id, [...(titles.get(id) ?? []), spareTitle(best)]);
+    }
+    if (!titles.size) return rows;
+    return rows.map((row) => {
+        const list = titles.get(row.id);
+        return list ? { ...row, mostSpare: { title: list.join("; ") } } : row;
+    });
+}
+
+/** Rows in roster order, near-limit boxes first (stable), for every agent device the journal lists. */
+export function boxRows(
+    devices: DeviceDTO[],
+    statusOf: (device: DeviceDTO) => BoxStatus | undefined,
+    defaultsOf: (id: number) => BoxDefaults | undefined,
+    now: number,
+): BoxRow[] {
+    const spares = new Map<number, AccountSpare[]>();
+    const rows = devices.map((device) => {
+        const status = statusOf(device);
+        spares.set(device.device_id, spareOf(device.device_id, status, now));
+        return boxRow(device, status, defaultsOf(device.device_id), now);
+    });
+    return withMostSpare(rows, spares).sort((a, b) => Number(b.nearLimit !== null) - Number(a.nearLimit !== null));
+}

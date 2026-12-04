@@ -19,7 +19,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { setLook } from "../look";
-import { chatOverlayQuery, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
+import { chatOverlayQuery, shellChatListShown, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
 import type { ClientState, Conversation, Session, TrackerViewState } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
@@ -152,6 +152,120 @@ describe("the app frame look switch", () => {
         setLook("shell", "new");
         await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
         expect(wrapper().dataset.tabbar).toBeUndefined();
+    });
+});
+
+describe("the Chats list column", () => {
+    const forYouItem = { trackerView: { open: true, view: "inbox", selectedItemId: 7 } as TrackerViewState };
+    const projects = { trackerView: { open: true, view: "missions" } as TrackerViewState };
+    const ops = { opsView: { open: true } as ClientState["opsView"] };
+    const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+
+    it("is marked hidden on For you, Projects and Ops, keeping the rail and the tab bar host", async () => {
+        setLook("shell", "new");
+        for (const over of [forYouItem, projects, ops]) {
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await render(signedInClient([convo("c1")], over));
+            expect(wrapper().dataset.chatList).toBe("hidden");
+            expect(container.querySelector(".mj_Sidebar_outerWrapper [data-testid='nav-rail']")).not.toBeNull();
+            expect(container.querySelector(".mj_Sidebar_outerWrapper .mn_ShellTabBarHost")).not.toBeNull();
+        }
+    });
+
+    it("shows on Chats, an open chat and the Coordinator", async () => {
+        setLook("shell", "new");
+        for (const over of [{}, { selectedConversationId: "c1" }, coordinator]) {
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await render(signedInClient([convo("c1"), convo("coord")], over));
+            expect(wrapper().dataset.chatList).toBeUndefined();
+            expect(container.querySelector(".mj_ConversationListPanel")).not.toBeNull();
+        }
+    });
+
+    it("is left alone in the current frame", async () => {
+        await render(signedInClient([convo("c1")], forYouItem));
+        expect(wrapper().hasAttribute("data-chat-list")).toBe(false);
+    });
+
+    it("follows the destination", () => {
+        const base = signedInClient([convo("c1"), convo("coord")]).getSnapshot();
+        expect(shellChatListShown({ ...base })).toBe(true);
+        expect(shellChatListShown({ ...base, ...coordinator })).toBe(true);
+        expect(shellChatListShown({ ...base, ...forYouItem })).toBe(false);
+        expect(shellChatListShown({ ...base, ...projects })).toBe(false);
+        expect(shellChatListShown({ ...base, ...ops })).toBe(false);
+    });
+});
+
+describe("leaving Chats for a page that hides the list", () => {
+    const rail = (key: string): HTMLButtonElement =>
+        container.querySelector<HTMLButtonElement>(`[data-testid="nav-rail"] button[data-nav="${key}"]`)!;
+    const listWidth = (): string =>
+        container
+            .querySelector<HTMLElement>(".mj_Sidebar_outerWrapper")!
+            .style.getPropertyValue("--mj-left-panel-width");
+
+    it("moves focus from inside the list to the new page's heading", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        const search = container.querySelector<HTMLInputElement>(".mj_ConversationListPanel input")!;
+        search.focus();
+        expect(document.activeElement).toBe(search);
+        await act(async () => rail("decisions").click());
+        expect(wrapper().dataset.chatList).toBe("hidden");
+        const heading = container.querySelector<HTMLElement>(".mj_ChatView_wrapper h1")!;
+        expect(heading).not.toBeNull();
+        expect(document.activeElement).toBe(heading);
+        expect(heading.tabIndex).toBe(-1);
+    });
+
+    it("leaves focus that was outside the list where it is", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        rail("projects").focus();
+        await act(async () => rail("projects").click());
+        expect(wrapper().dataset.chatList).toBe("hidden");
+        expect(document.activeElement).toBe(rail("projects"));
+    });
+
+    it("leaves focus alone in the current frame, where the list stays", async () => {
+        await render(signedInClient([convo("c1")]));
+        const search = container.querySelector<HTMLInputElement>(".mj_ConversationListPanel input")!;
+        search.focus();
+        await act(async () => rail("decisions").click());
+        expect(document.activeElement).toBe(search);
+    });
+
+    it("keeps the dragged list width through a Projects round trip", async () => {
+        setLook("shell", "new");
+        const widthGetter = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+        try {
+            await render(signedInClient([convo("c1")]));
+            const resizer = container.querySelector<HTMLElement>('[data-id="lp-resizer"]')!;
+            await act(async () => {
+                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+                // The list starts past the rail: 372 is 300 of list (the default is 350).
+                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 372 }));
+                window.dispatchEvent(new MouseEvent("pointerup"));
+            });
+            expect(listWidth()).toBe("300px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
+            await act(async () => rail("projects").click());
+            expect(wrapper().dataset.chatList).toBe("hidden");
+            await act(async () => rail("conversations").click());
+            expect(wrapper().dataset.chatList).toBeUndefined();
+            expect(listWidth()).toBe("300px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
+            // A fresh load still reads the dragged width.
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await render(signedInClient([convo("c1")]));
+            expect(listWidth()).toBe("300px");
+        } finally {
+            widthGetter.mockRestore();
+        }
     });
 });
 
@@ -313,6 +427,108 @@ describe("the phone tab bar", () => {
     });
 });
 
+describe("the rail's shortcut tooltips", () => {
+    const realMatchMedia = window.matchMedia;
+    const realPlatform = Object.getOwnPropertyDescriptor(Navigator.prototype, "platform")!;
+    afterEach(() => {
+        window.matchMedia = realMatchMedia;
+        Object.defineProperty(Navigator.prototype, "platform", realPlatform);
+    });
+
+    const railEntry = (key: string): HTMLButtonElement =>
+        container.querySelector<HTMLButtonElement>(`[data-testid="nav-rail"] button[data-nav="${key}"]`)!;
+    const settings = (): HTMLButtonElement => container.querySelector<HTMLButtonElement>(".mj_NavRail_settings")!;
+    const installedWindow = (): void => {
+        window.matchMedia = ((query: string) => ({
+            matches: query === "(display-mode: standalone)",
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        })) as unknown as typeof window.matchMedia;
+    };
+    const platform = (value: string): void => {
+        Object.defineProperty(Navigator.prototype, "platform", { get: () => value, configurable: true });
+    };
+    const coordinated = (): MatronJournalClient =>
+        signedInClient([convo("c1", { unread_count: 2, read_up_to_seq: 3 }), convo("coord")], {
+            coordinatorConvoId: "coord",
+        });
+
+    /** The tooltip of an entry with a shortcut: an aria-hidden layer, so the button has no title. */
+    const tip = (nav: string): string | null => {
+        const button = railEntry(nav);
+        const layer = button.querySelector(".mj_NavRail_tip");
+        expect(button.hasAttribute("title")).toBe(false);
+        expect(layer?.getAttribute("aria-hidden")).toBe("true");
+        return layer?.getAttribute("title") ?? null;
+    };
+
+    it("leaves the current frame's tooltips as they were", async () => {
+        platform("Linux x86_64");
+        await render(coordinated());
+        expect(railEntry("coordinator").title).toBe("Coordinator");
+        expect(railEntry("decisions").title).toBe("For you");
+        expect(railEntry("conversations").title).toBe("Conversations");
+        expect(railEntry("decisions").hasAttribute("aria-keyshortcuts")).toBe(false);
+        expect(railEntry("decisions").querySelector(".mj_NavRail_tip")).toBeNull();
+        expect(railEntry("search").title).toBe("Search (Ctrl+K)");
+        expect(settings().title).toBe("Settings · connected");
+    });
+
+    it("shows Alt digits in a browser tab off a Mac, and keeps the accessible names", async () => {
+        platform("Linux x86_64");
+        setLook("shell", "new");
+        await render(coordinated());
+        expect(tip("coordinator")).toBe("Coordinator (Alt+1)");
+        expect(tip("projects")).toBe("Projects (Alt+2)");
+        expect(tip("decisions")).toBe("For you (Alt+3)");
+        expect(tip("conversations")).toBe("Chats (Alt+4)");
+        expect(tip("memories")).toBe("Memories (Alt+5)");
+        expect(tip("ops")).toBe("Ops (Alt+6)");
+        expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Alt+3");
+        expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 2 unread");
+        // The key reaches assistive tech once: not in the name, and no title to become a description.
+        expect(railEntry("coordinator").getAttribute("aria-label")).toBe("Coordinator");
+        expect(railEntry("coordinator").getAttribute("aria-keyshortcuts")).toBe("Alt+1");
+        expect(railEntry("search").title).toBe("Search (Ctrl+K)");
+        // The browser keeps Ctrl+, in a tab.
+        expect(settings().title).toBe("Settings · connected");
+    });
+
+    it("shows Option digits in a browser tab on a Mac", async () => {
+        platform("MacIntel");
+        setLook("shell", "new");
+        await render(coordinated());
+        expect(tip("decisions")).toBe("For you (⌥3)");
+        expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Alt+3");
+        expect(railEntry("search").title).toBe("Search (⌘K)");
+        expect(settings().title).toBe("Settings · connected");
+    });
+
+    it("shows Ctrl digits and Settings' key in the installed window", async () => {
+        platform("Linux x86_64");
+        installedWindow();
+        setLook("shell", "new");
+        await render(coordinated());
+        expect(tip("coordinator")).toBe("Coordinator (Ctrl+1)");
+        expect(tip("decisions")).toBe("For you (Ctrl+3)");
+        expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Control+3");
+        expect(railEntry("search").title).toBe("Search (Ctrl+K)");
+        expect(settings().title).toBe("Settings (Ctrl+,) · connected");
+        expect(settings().getAttribute("aria-label")).toBe("Settings, connected");
+    });
+
+    it("shows ⌘ digits in the installed window on a Mac", async () => {
+        platform("MacIntel");
+        installedWindow();
+        setLook("shell", "new");
+        await render(coordinated());
+        expect(tip("decisions")).toBe("For you (⌘3)");
+        expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Meta+3");
+        expect(settings().title).toBe("Settings (⌘,) · connected");
+    });
+});
+
 describe("shell layout rules", () => {
     const base = signedInClient([convo("c1"), convo("coord")]).getSnapshot();
     const tracker = (over: Partial<TrackerViewState>): Partial<ClientState> => ({
@@ -389,6 +605,49 @@ describe("the frame's stylesheet", () => {
         }
         // The spinner is never hidden, and the bar only goes when it has no spinner in it.
         expect(selectorsHiding().filter((s) => /mj_TrackerPane_spinner(?!\))/.test(s))).toEqual([]);
+    });
+
+    it("hides the Chats list column and its resizer off Chats at every width, keeping the rail", () => {
+        const hidden = selectorsHiding().filter((s) => s.includes('[data-chat-list="hidden"]'));
+        expect(hidden).toEqual([
+            '[data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper > .mj_ConversationListPanel',
+            '[data-shell="new"][data-chat-list="hidden"] .mj_App > .mj_ResizeHandle[data-id="lp-resizer"]',
+        ]);
+        // Outside every width step, and never on the sidebar itself (the rail and the tab bar host).
+        const firstStep = raw.indexOf("@container shell");
+        expect(raw.indexOf('[data-chat-list="hidden"]')).toBeLessThan(firstStep);
+        expect(raw.lastIndexOf('[data-chat-list="hidden"]')).toBeLessThan(firstStep);
+        expect(
+            selectorsHiding().filter((s) => /mj_Sidebar_outerWrapper$|mj_NavRail$|mn_ShellTabBarHost$/.test(s)),
+        ).toEqual([
+            '[data-shell="new"] .mn_ShellTabBarHost',
+            '[data-shell="new"]:not([data-tabbar="failed"]) .mj_NavRail',
+        ]);
+    });
+
+    it("pads the rail's labels inside the rail and ends them with an ellipsis", () => {
+        const label = /\[data-shell="new"\] \.mj_NavRail_label \{([^}]*)\}/.exec(css)![1];
+        expect(label).toMatch(/padding: 0 var\(--matron-space-\d\)/);
+        expect(label).toContain("box-sizing: border-box");
+        const base = readFileSync("src/journal/shell.pcss", "utf8");
+        expect(/\.mj_NavRail_label \{([^}]*)\}/.exec(base)![1]).toContain("text-overflow: ellipsis");
+    });
+
+    it("keeps the rail and the tracker's switch on a phone whose tab bar failed to load", () => {
+        const phone = css.slice(css.lastIndexOf("@container {"));
+        const rules = [...phone.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].flatMap((rule) =>
+            rule[1].split(",").map((selector) => ({ selector: selector.replace(/\s+/g, " ").trim(), body: rule[2] })),
+        );
+        const gated = (pattern: RegExp): void => {
+            const matching = rules.filter((rule) => pattern.test(rule.selector));
+            expect(matching.length).toBeGreaterThan(0);
+            for (const { selector } of matching)
+                expect(selector).toMatch(/:not\(\[data-tabbar="failed"\]\)|\[data-tabbar="on"\]/);
+        };
+        gated(/\.mj_NavRail$/);
+        gated(/\.mj_TrackerViewSwitch$/);
+        gated(/\.mj_TrackerPane_title$/);
+        gated(/\.mj_Sidebar_mobileHidden$/);
     });
 
     it("never hides a live voice note's bar along with the stacked chat", () => {

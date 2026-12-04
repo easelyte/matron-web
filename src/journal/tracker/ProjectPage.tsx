@@ -46,6 +46,7 @@ import {
 } from "./projectActivity";
 import { MergeProjectSheet, mergeTargets, useRowMove } from "./ProjectFiling";
 import { activityClass, NeedsYouPill } from "./ProjectsDashboard";
+import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 
 /** The head's "…" menu: "Merge into…", disabled with nowhere to merge into. */
 function ProjectActionsMenu({ canMerge, onMerge }: { canMerge: boolean; onMerge: () => void }): React.ReactElement {
@@ -170,6 +171,7 @@ export function ProjectPage({
                 {onMerge && project.state === "open" ? (
                     <ProjectActionsMenu canMerge={merges.length > 0} onMerge={() => setMergingId(project.id)} />
                 ) : null}
+                <TrackerHeadArrows />
             </div>
             {mergingId === project.id && project.state === "open" && onMerge ? (
                 <MergeProjectSheet

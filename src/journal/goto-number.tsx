@@ -60,7 +60,7 @@ export function useGoToNumberShortcut(client: MatronJournalClient, enabled: bool
  * Asks the journal what `num` is once the text has settled, and answers `undefined` until the
  * journal has spoken for the number held now: an answer for an earlier number never shows.
  */
-function useNumberLookup(client: MatronJournalClient, num: number | null): NumberLookupOutcome | undefined {
+export function useNumberLookup(client: MatronJournalClient, num: number | null): NumberLookupOutcome | undefined {
     const [answer, setAnswer] = useState<{ num: number; outcome: NumberLookupOutcome }>();
 
     useEffect(() => {

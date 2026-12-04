@@ -16,7 +16,9 @@ import { createPortal } from "react-dom";
 
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
+import { getLook } from "./look";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
+import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
 type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").SettingsSheet>;
 type AcceptInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").AcceptInviteSheet>;
@@ -31,6 +33,7 @@ type TwoFactorSignInProps = ComponentProps<typeof import("./TwoFactor").TwoFacto
 type ForgotPasswordFormProps = ComponentProps<typeof import("./PasswordReset").ForgotPasswordForm>;
 type ResetPasswordPageProps = ComponentProps<typeof import("./PasswordReset").ResetPasswordPage>;
 type ShortcutSheetProps = ComponentProps<typeof import("./new/shell/ShortcutSheet").ShortcutSheet>;
+type SearchMountProps = ComponentProps<typeof import("./new/search/SearchMount").SearchMount>;
 
 const LOAD_FAILED = "Couldn't load this. Check your connection and try again.";
 
@@ -158,6 +161,7 @@ export function ChatTasksFrame({ close, failed }: { close: () => void; failed: b
                 >
                     <CloseIcon aria-hidden />
                 </button>
+                <ShellHistoryArrows at="tasks" />
             </header>
             {failed ? (
                 <p className="mj_DeferredFailed" role="alert">
@@ -187,6 +191,7 @@ export const OpsPane = deferred<OpsPaneProps>(
                     <CloseIcon />
                 </button>
                 <h1 className="mj_TrackerPane_title">Ops</h1>
+                <ShellHistoryArrows at="ops" />
             </div>
             {failed ? (
                 <p className="mj_DeferredFailed" role="alert">
@@ -211,6 +216,7 @@ export function TrackerFrame({ close, failed }: { close: () => void; failed: boo
                     <CloseIcon />
                 </button>
                 <h1 className="mj_TrackerPane_title">Tracker</h1>
+                <ShellHistoryArrows at="tracker" />
             </div>
             {failed ? (
                 <div className="mj_TrackerEmpty" role="alert">
@@ -356,4 +362,58 @@ export const ShortcutSheet = deferred<ShortcutSheetProps>(
             onClose={props.onClose}
         />
     ),
+);
+
+/**
+ * The new frame's phone tab bar: only look.shell=new draws it, so it is fetched on first use. If
+ * its chunk fails, the app frame keeps the rail on phones (SignedInApp reads the chunk's status)
+ * and the chunk is fetched again when the browser comes back online.
+ */
+export const ShellTabBar = deferred<ComponentProps<typeof import("./new/shell/ShellTabBar").ShellTabBar>>(
+    () => import("./new/shell/ShellTabBar").then((module) => module.ShellTabBar),
+    () => null,
+    false,
+);
+
+/** The new frame's pinned chats in the rail: only look.shell=new has them, so fetched on first use. */
+export const RailPins = deferred<ComponentProps<typeof import("./new/shell/RailPins").RailPins>>(
+    () => import("./new/shell/RailPins").then((module) => module.RailPins),
+    () => null,
+    false,
+);
+
+/** With the new frame on, its rail pins and tab bar load at once: both show on the first screen. */
+export function preloadShellChunks(): Promise<void> {
+    if (getLook("shell") !== "new") return Promise.resolve();
+    return Promise.all([ShellTabBar.preload(), RailPins.preload()]).then(
+        () => undefined,
+        () => undefined,
+    );
+}
+void preloadShellChunks();
+
+/**
+ * Search in the new look. Its chunk (and its styles) load only when the look is switched on, so
+ * it stays out of the idle preload; until then the page says it is loading.
+ */
+export const NewSearchScreen = deferred<SearchMountProps>(
+    () => import("./new/search/SearchMount").then((module) => module.SearchMount),
+    (_props, failed) =>
+        failed ? (
+            <div className="mj_TrackerEmpty" role="alert">
+                <p className="mj_TrackerEmpty_title">{LOAD_FAILED}</p>
+            </div>
+        ) : (
+            <div className="mj_TrackerEmpty" role="status">
+                <p className="mj_TrackerEmpty_title">Loading…</p>
+            </div>
+        ),
+    false,
+);
+
+/** The opt-in timeline is fetched only when the new Projects look is opened. */
+export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projects/ProjectsMount").ProjectsMount>>(
+    () => import("./new/projects/ProjectsMount").then((module) => module.ProjectsMount),
+    (_props, failed) => <p role="status">{failed ? LOAD_FAILED : "Loading…"}</p>,
+    false,
 );

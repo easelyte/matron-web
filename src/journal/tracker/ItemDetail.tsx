@@ -80,6 +80,7 @@ import {
 import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
 import { hidingReplacedComments } from "./replaced-comments";
 import { useWorkingLabel, WorkingIndicator } from "./working";
+import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 
 /** Answers one of a comment's buttons; resolves once the tap is sent (or has failed). */
 type TapAction = (comment: TrackerComment, label: string) => Promise<void>;
@@ -1470,6 +1471,7 @@ export function ItemDetail({
                         ) : null}
                     </div>
                 ) : null}
+                <TrackerHeadArrows />
             </div>
 
             <div className="mj_TrackerDetail_scroll" ref={scrollRef}>

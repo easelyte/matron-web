@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /* The new app frame (design shell spec): the rail, the width steps and the phone tab bar. Every
    rule sits under [data-shell="new"], set on the app's outer wrapper only when the frame's look
-   switch is on, so the current frame is untouched. The steps follow the window width alone:
+   switch is on, so the current frame is untouched. The steps follow that wrapper's width (the
+   `shell` container), which useShellSteps in shell-layout.ts measures for the script's side:
 
      900 and up   full rail with labels          list and detail side by side
      760 to 899   icons-only rail                list and detail side by side
@@ -31,6 +32,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-back-room: 46px;
     /* The room a live voice note's bar, pinned along the bottom, takes from the list above it. */
     --mn-pending-voice-bar-room: 72px;
+    /* The rail labels' tracking: slightly tight, so "Coordinator" fits inside the rail's label
+       padding even in a wide fallback face. */
+    --mn-pending-rail-label-tracking: -0.04em;
 
     container: shell / inline-size;
 }
@@ -50,6 +54,13 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-1);
     border-radius: 0;
     color: var(--matron-text-secondary);
+}
+
+/* The tooltip layer of an entry with a shortcut (NavRail's entryHint): covers the whole tile so
+   hovering anywhere on it shows the title, while assistive tech never sees it. */
+[data-shell="new"] .mj_NavRail_tip {
+    position: absolute;
+    inset: 0;
 }
 
 [data-shell="new"] .mj_NavRail_entry:hover,
@@ -75,10 +86,12 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] .mj_NavRail_label {
+    box-sizing: border-box;
     max-width: var(--mn-pending-rail);
+    padding: 0 var(--matron-space-1);
     font-size: var(--matron-type-label);
     font-weight: 400;
-    letter-spacing: 0;
+    letter-spacing: var(--mn-pending-rail-label-tracking);
 }
 
 [data-shell="new"] .mj_NavRail_entry[aria-current="page"] .mj_NavRail_label {
@@ -207,6 +220,22 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
+/* ---------- The Chats list column (SH-15, destinations) ---------- */
+
+/* The Chats list column belongs to Chats and the Coordinator. On every other destination, at
+   every width, the sidebar keeps only its rail (and, under 600, the tab bar host) and the page
+   takes the room. Under 760 the sidebar is already down to its rail with a page open; these
+   rules say the same, and under 600 its display: contents still wins. */
+[data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper {
+    flex: none;
+    width: auto;
+}
+
+[data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper > .mj_ConversationListPanel,
+[data-shell="new"][data-chat-list="hidden"] .mj_App > .mj_ResizeHandle[data-id="lp-resizer"] {
+    display: none;
+}
+
 /* ---------- 760 to 899: icons-only rail (SH-15) ---------- */
 
 @container shell (max-width: 899px) {
@@ -229,6 +258,20 @@ Please see LICENSE files in the repository root for full details.
         display: flex;
         flex: none;
         width: auto;
+    }
+
+    /* The not-found page is the page on screen, even with nothing else open. */
+    [data-shell="new"] .mj_App:has(> .mj_ChatView_wrapper > .mn_ShellNotFound) > .mj_Sidebar_outerWrapper {
+        display: flex;
+        flex: none;
+        width: auto;
+    }
+
+    [data-shell="new"]
+        .mj_App:has(> .mj_ChatView_wrapper > .mn_ShellNotFound)
+        > .mj_Sidebar_outerWrapper
+        > .mj_ConversationListPanel {
+        display: none;
     }
 
     /* A live voice note's bar is the exception: it stays, pinned along the bottom (below). */
@@ -323,8 +366,11 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Under 600: the phone tab bar replaces the rail (SH-5, SH-15) ---------- */
 
+/* If the tab bar's code could not be loaded (data-tabbar="failed"), a phone keeps the 600 to 759
+   layout instead: the icons-only rail, and the tracker's own switch, so it still has a way around. */
+
 @container shell (max-width: 599px) {
-    [data-shell="new"] .mj_NavRail {
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_NavRail {
         display: none;
     }
 
@@ -332,19 +378,26 @@ Please see LICENSE files in the repository root for full details.
        title, so a phone shows one header, not two. The Ops header (box, Updated, Refresh) stays,
        as does the loading spinner. The close button goes where the tab bar is the way out; on a
        page without the tab bar it stays, unless the page has its own Back (its detail head). */
-    [data-shell="new"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
-    [data-shell="new"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
     [data-shell="new"][data-tabbar="on"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_close,
     [data-shell="new"] .mj_TrackerPane:has(.mj_TrackerDetail_head) .mj_TrackerPane_close {
         display: none;
     }
 
-    /* With nothing left in it, the bar itself goes. */
-    [data-shell="new"][data-tabbar="on"] .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)),
+    /* With nothing left in it, the bar itself goes. On a list page the installed window's Back and
+       Forward keep it; a detail page carries them in its own head (TrackerHeadArrows). */
+    [data-shell="new"][data-tabbar="on"]
+        .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)),
     [data-shell="new"]
         .mj_TrackerPane:has(.mj_TrackerDetail_head)
         > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)) {
         display: none;
+    }
+
+    /* The tracker's switch is hidden here, so the arrows take the bar's end themselves. */
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) > .mn_ShellHistory {
+        margin-inline-start: auto;
     }
 
     /* A live voice note's bar sits above the tab bar, not under it. */
@@ -353,7 +406,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* With a page open the sidebar shows nothing but the tab bar, which is fixed to the window. */
-    [data-shell="new"] .mj_Sidebar_outerWrapper.mj_Sidebar_mobileHidden {
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_Sidebar_outerWrapper.mj_Sidebar_mobileHidden {
         display: contents;
     }
 
@@ -499,6 +552,25 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-1);
 }
 
+/* In the tracker's and Ops' top bar they sit at its end; the view switch or Updated, where
+   shown, already push them there. */
+[data-shell="new"]
+    .mj_TrackerPane_top:not(:has(.mj_TrackerViewSwitch)):not(:has(.mj_OpsPane_updated))
+    > .mn_ShellHistory {
+    margin-inline-start: auto;
+}
+
+/* In a tracker detail page's own head (a phone), at its end; an actions menu already goes there. */
+[data-shell="new"] .mj_TrackerDetail_head:not(:has(> .mj_TrackerMenu)) > .mn_ShellHistory {
+    margin-inline-start: auto;
+}
+
+[data-shell="new"] .mn_ShellNotFound > .mn_ShellHistory {
+    position: absolute;
+    top: var(--matron-space-4);
+    right: var(--matron-space-4);
+}
+
 [data-shell="new"] .mn_ShellHistory_button {
     display: inline-flex;
     width: var(--matron-height-button);
@@ -525,6 +597,7 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- An address with nothing to show (SH-14) ---------- */
 
 [data-shell="new"] .mn_ShellNotFound {
+    position: relative;
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;

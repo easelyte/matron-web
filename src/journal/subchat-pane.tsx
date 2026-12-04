@@ -20,6 +20,7 @@ import type { MatronJournalClient } from "./client";
 import { ChevronLeftIcon, CloseIcon } from "./icons";
 import { buildMediaCorpus, MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "./media-viewer";
 import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPreview } from "./markdown-preview";
+import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 import { displayTitle } from "./SessionTag";
 import { clampSidePaneWidth, SIDE_BY_SIDE_MIN_WIDTH, SIDE_PANE_MIN_WIDTH } from "./subtask";
 import { childrenOf, type Conversation, type JournalEvent } from "./types";
@@ -342,6 +343,7 @@ export function SubChatPane({
                             <CloseIcon aria-hidden />
                         </button>
                     )}
+                    <ShellHistoryArrows at="subchat" />
                 </header>
                 <div
                     ref={scrollRef}

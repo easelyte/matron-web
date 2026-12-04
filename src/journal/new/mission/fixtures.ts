@@ -1,0 +1,140 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Made-up data for the mission page in the design harness (fixtures/design, `?screen=mission`):
+ * one open mission with a status, chats on it now and earlier, milestones (one of them the user's
+ * own input), items waiting on the user and with the agent, and the project it is filed in.
+ */
+
+import type { MissionDetail, Project } from "../../types";
+
+const MIN = 60_000;
+
+export function missionFixture(now: number): { detail: MissionDetail; project: Project; others: Project[] } {
+    const project: Project = {
+        id: "pj_reliability",
+        num: 40,
+        state: "open",
+        title: "App reliability",
+        body: "Restarts never drop a turn, and idle tabs stop draining batteries.",
+        status: "Restarts are safe and the battery fix is almost in.",
+        status_by: "agent",
+        status_updated_at: now - 20 * MIN,
+        created_at: now - 20 * 24 * 60 * MIN,
+        updated_at: now - 12 * MIN,
+        missions: { running: 2, waiting: 2, idle: 1, quiet: 0, closed: 1 },
+        needs_you: 5,
+        open_items: 9,
+        last_activity_at: now - 12 * MIN,
+    };
+    const others: Project[] = [
+        project,
+        { ...project, id: "pj_refresh", num: 41, title: "Visual refresh", needs_you: 3 },
+        { ...project, id: "pj_release", num: 42, title: "Release train", needs_you: 1 },
+    ];
+    const milestone = (num: number, kind: "progress" | "user_input", title: string, body: string, ago: number) => ({
+        id: `ml_${num}`,
+        mission_id: "ms_fixture",
+        num,
+        kind,
+        title,
+        body,
+        convo_id: "c-trace",
+        seq: num,
+        device_id: 1,
+        created_by: kind === "user_input" ? ("user" as const) : ("agent" as const),
+        created_at: now - ago,
+    });
+    const item = (
+        num: number,
+        kind: "question" | "task" | "decision" | "notice",
+        awaiting: "user" | "agent",
+        title: string,
+        ago: number,
+    ) => ({
+        id: `it_${num}`,
+        num,
+        kind,
+        state: "open" as const,
+        awaiting,
+        title,
+        origin_convo_id: "c-trace",
+        updated_at: now - ago,
+    });
+    const detail: MissionDetail = {
+        mission: {
+            id: "ms_fixture",
+            num: 188,
+            state: "open",
+            title: "Fix hidden-tab battery drain",
+            name: "Battery drain",
+            body: "Hidden tabs keep polling and animating. Find every wakeup and stop the ones a hidden tab does not need.",
+            close_summary: null,
+            closed_by: null,
+            closed_over_open_items: 0,
+            origin_convo_id: "c-trace",
+            created_by: "agent",
+            created_at: now - 3 * 24 * 60 * MIN,
+            updated_at: now - 12 * MIN,
+            last_milestone_at: now - 16 * MIN,
+            closed_at: null,
+            open_items: 4,
+            needs_you: 3,
+            conversations: 3,
+            milestones: 4,
+            last_milestone: null,
+            project_id: project.id,
+            project_num: project.num,
+            status: "The poll loop now backs off to once a minute while the tab is hidden, and that is merged. Two things are left: one animation still fires in hidden tabs, and I need your call on whether to pause the websocket heartbeat too.",
+            status_by: "agent",
+            status_updated_at: now - 12 * MIN,
+        },
+        milestones: [
+            milestone(
+                4,
+                "user_input",
+                "You: pause only the animation for now",
+                "Keep the heartbeat until the reconnect is faster.",
+                16 * MIN,
+            ),
+            milestone(3, "progress", "Poll backoff merged to main", "Hidden tabs poll once a minute.", 7 * 60 * MIN),
+            milestone(2, "progress", "Trace shows 12 wakeups a minute", "One animation still fires.", 9 * 60 * MIN),
+            milestone(1, "progress", "Mission started", "", 3 * 24 * 60 * MIN),
+        ],
+        items: [
+            item(301, "question", "user", "Pause the websocket heartbeat in hidden tabs too?", 60 * MIN),
+            item(302, "decision", "user", "Ship the backoff to everyone, or behind a setting first?", 2 * 60 * MIN),
+            item(303, "notice", "user", "The trace on box-b shows no wakeups after the fix", 3 * 60 * MIN),
+            item(304, "task", "agent", "Stop the spinner animation while the tab is hidden", 4 * 60 * MIN),
+        ],
+        conversations: [
+            {
+                id: "c-trace",
+                title: "[ab] Battery drain",
+                auto_title: "Hidden-tab trace",
+                state: "running",
+                box: "box-a",
+            },
+            {
+                id: "c-review",
+                title: "[cd] Battery drain",
+                auto_title: "Review the backoff",
+                state: "waiting",
+                box: "box-b",
+            },
+            {
+                id: "c-first",
+                title: "[ef] Battery drain",
+                auto_title: "First measurements",
+                state: "done",
+                box: "box-a",
+            },
+        ],
+    };
+    return { detail, project, others };
+}

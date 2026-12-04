@@ -19,6 +19,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import type { MatronJournalClient } from "../client";
 import { CloseIcon } from "../icons";
 import { chatOverlayQuery } from "../new/shell/shell-layout";
+import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import type { ChatTasksState, Conversation, TrackerItem, TrackerItemCreate } from "../types";
 import { chatTaskSections } from "./chat-tasks";
 import { itemOriginTitle, kindLabel } from "./format";
@@ -179,6 +180,7 @@ export function ChatTasksPane({
                 >
                     <CloseIcon aria-hidden />
                 </button>
+                <ShellHistoryArrows at="tasks" />
             </header>
             <div className="mj_ChatTasks_toolbar">
                 <div className="mj_TrackerInboxToggle mj_ChatTasks_scope" role="tablist" aria-label="Items to show">

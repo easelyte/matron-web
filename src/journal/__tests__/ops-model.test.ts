@@ -166,8 +166,8 @@ it("parses journal metrics", () => {
 
 describe("format", () => {
     it("formats bytes, counts, money", () => {
-        expect(formatBytes(92635176960)).toBe("86 GB");
-        expect(formatBytes(3.4 * 1024 ** 3)).toBe("3.4 GB");
+        expect(formatBytes(92635176960)).toBe("86 GiB");
+        expect(formatBytes(3.4 * 1024 ** 3)).toBe("3.4 GiB");
         expect(formatBytes(512)).toBe("512 B");
         expect(formatCount(12_400)).toBe("12.4k");
         expect(formatCount(3_000_000)).toBe("3M");

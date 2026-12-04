@@ -16,12 +16,14 @@ Please see LICENSE files in the repository root for full details.
  *   ok         — one healthy bridge box + a non-bridge agent; every section answers.
  *   problems   — open P1/P2 alerts, a failed and an overdue timer, a 91% weekly quota.
  *   old-bridge — today's live bridge: no Codex lines, no vitals, and ops_snapshot unknown_method.
- *   two-boxes  — a second (asleep) box, so the box switch shows.
+ *   two-boxes  — a second (asleep) box, so the box switch shows; the first box's vitals are 2h old.
+ *   fleet      — the Boxes screen's fleet: box-a and box-b online on two logins (box-b has the
+ *                most weekly allowance to spare), box-c asleep; with a usage history.
  *   loading    — the snapshot never answers (skeletons).
  *   empty      — no agent boxes at all.
  */
 
-export type OpsFixtureMode = "ok" | "problems" | "old-bridge" | "two-boxes" | "loading" | "empty";
+export type OpsFixtureMode = "ok" | "problems" | "old-bridge" | "two-boxes" | "fleet" | "loading" | "empty";
 
 const NOW = Date.now();
 const M = 60_000;
@@ -74,12 +76,155 @@ function boxStatus(mode: OpsFixtureMode, deviceId: number): Record<string, unkno
         limits: { as_of: NOW - 2 * M, lines: old ? claude : [...claude, ...codex] },
         disk: { free_bytes: 86 * GB, total_bytes: 144 * GB },
         account: { email: "operator@example.com" },
-        ...(old ? {} : { vitals: { cpu_pct: hot ? 78 : 23, ram_pct: hot ? 88 : 61, sampled_at_ms: NOW - 2 * M } }),
+        // Live in most modes; in two-boxes the reading is two hours old (an idle bridge), so the
+        // stale look shows.
+        ...(old
+            ? {}
+            : {
+                  vitals: {
+                      cpu_pct: hot ? 78 : 23,
+                      ram_pct: hot ? 88 : 61,
+                      sampled_at_ms: NOW - (mode === "two-boxes" ? 2 * H : 20_000),
+                  },
+              }),
+    };
+}
+
+function fleetStatus(email: string, week: number, resetIn: number, codex?: number): Record<string, unknown> {
+    return {
+        reported_at: NOW - 2 * M,
+        activity: { live_sessions: codex === undefined ? 1 : 2, last_hour: [] },
+        limits: {
+            as_of: NOW - 2 * M,
+            lines: [
+                { id: "week_all", label: "Week (all models)", percent: week, resets_at: iso(NOW + resetIn) },
+                {
+                    id: "week_fable",
+                    label: "Week (Fable)",
+                    percent: Math.round(week / 4),
+                    resets_at: iso(NOW + resetIn),
+                },
+                ...(codex === undefined
+                    ? []
+                    : [
+                          {
+                              id: "codex:codex:secondary",
+                              label: "Codex · Weekly",
+                              percent: codex,
+                              resets_at: iso(NOW + 5 * D),
+                          },
+                      ]),
+            ],
+        },
+        disk: { free_bytes: 120 * GB, total_bytes: 400 * GB },
+        account: { email },
+        vitals: { cpu_pct: 18, ram_pct: 44, sampled_at_ms: NOW - 20_000 },
+    };
+}
+
+function fleetDevices(): unknown[] {
+    const agent = { kind: "agent", is_self: false };
+    return [
+        {
+            ...agent,
+            device_id: 31,
+            name: "box-a",
+            connected: true,
+            last_seen_at: NOW - 20_000,
+            status: fleetStatus("alice@example.com", 63, 4 * D, 12),
+            defaults: { agent: "claude", model: "opus", effort: null },
+        },
+        {
+            ...agent,
+            device_id: 32,
+            name: "box-b",
+            connected: true,
+            last_seen_at: NOW - 20_000,
+            status: fleetStatus("bob@example.com", 34, 2 * D),
+            defaults: { agent: "claude", model: "sonnet", effort: null },
+        },
+        {
+            ...agent,
+            device_id: 33,
+            name: "box-c",
+            connected: false,
+            last_seen_at: NOW - 6 * H,
+            status: { ...fleetStatus("alice@example.com", 20, 4 * D), reported_at: NOW - 6 * H },
+            defaults: { agent: "codex", model: null, effort: null },
+        },
+    ];
+}
+
+/** GET /usage/history for the fleet: two Claude logins (one with a Fable week) and a Codex box. */
+export function opsUsageHistory(): unknown {
+    const reset = NOW + 4 * D;
+    const series = (unused: Array<number | null>) =>
+        unused
+            .map((u, i) => ({ u, back: unused.length - i }))
+            .filter((w): w is { u: number; back: number } => w.u !== null)
+            .map(({ u, back }) => ({
+                resets_at: iso(reset - back * 7 * D),
+                percent: 100 - u,
+                unused: u,
+                peak: 100 - u,
+                first_at: 0,
+                last_at: 0,
+            }));
+    const avg = (unused: Array<number | null>) => {
+        const v = unused.filter((u): u is number => u !== null);
+        return Math.round(v.reduce((a, b) => a + b, 0) / v.length);
+    };
+    const meter = (id: string, label: string, primary: boolean, unused: Array<number | null>, current: number) => ({
+        id,
+        label,
+        primary,
+        current: { resets_at: iso(reset), percent: 100 - current, unused: current, as_of: NOW },
+        windows: series(unused).reverse(),
+        average_unused: avg(unused),
+    });
+    const alice = [31, 22, 18, 40, 12, 9, 25, 30, 14, 20, 11, 16];
+    const bob = [72, 65, 80, 58, 61, null, 77, 69, 55, 70, 66, 74];
+    const codex = [44, 51, 38, 60, 47, 52, 41, 39, 55, 49, 46, 50];
+    return {
+        now: NOW,
+        weeks: 12,
+        accounts: [
+            {
+                key: "claude:login:alice@example.com",
+                agent: "claude",
+                email: "alice@example.com",
+                boxes: ["box-a", "box-c"],
+                meters: [
+                    meter("week_all", "Week (all models)", true, alice, 37),
+                    meter(
+                        "week_fable",
+                        "Week (Fable)",
+                        false,
+                        alice.map((u) => Math.min(100, u + 60)),
+                        85,
+                    ),
+                ],
+            },
+            {
+                key: "claude:login:bob@example.com",
+                agent: "claude",
+                email: "bob@example.com",
+                boxes: ["box-b"],
+                meters: [meter("week_all", "Week (all models)", true, bob, 66)],
+            },
+            {
+                key: "codex:device:31:1",
+                agent: "codex",
+                boxes: ["box-a"],
+                meters: [meter("codex:codex:secondary", "Codex · Weekly", true, codex, 88)],
+            },
+        ],
     };
 }
 
 export function opsDevices(mode: OpsFixtureMode): unknown[] {
     if (mode === "empty") return [];
+    if (mode === "fleet") return fleetDevices();
     const bridge = {
         device_id: 1,
         kind: "agent",

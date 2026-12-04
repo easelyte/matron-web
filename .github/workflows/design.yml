@@ -36,6 +36,10 @@ jobs:
             MATRON_DESIGN_OUT=.design-out-again pnpm design:shoot --look $look > /dev/null
             node scripts/design/same-pixels.mjs .design-out/$look/for-you .design-out-again/$look/for-you
           done
+      # The new app frame at each width step (1280, 850, 700, 390), light and dark: rail width
+      # and labels, the stacked list, the phone tab bar, rail pins folding with the window's
+      # height, no overflow, no page errors, nothing past the local server.
+      - run: pnpm design:shell
       - run: pnpm design:sheet --look current
       - run: pnpm design:sheet --look new
       - run: pnpm design:gallery --look current
