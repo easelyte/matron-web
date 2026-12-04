@@ -23,7 +23,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 
 import type { MatronJournalClient } from "../client";
 import { CheckIcon, CloseIcon } from "../icons";
-import { useLook } from "../look";
+import { lookAttribute, useLook } from "../look";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import { normalizePercent, resetDisplay, usageLevel } from "../status";
 import type { ClientState, DeviceDTO } from "../types";
@@ -54,6 +54,7 @@ import {
     snapshotTargets,
     splitLimitLines,
 } from "./model";
+import { useOpsLook } from "./ops-look";
 
 // The tests and the new-session sheet read these without loading the pane.
 export { effectiveStatus, snapshotTargets };
@@ -199,9 +200,15 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     // Boxes in the new look replaces the box cards; the rest of the page stays as it is.
     const boxesLook = useLook("boxes");
     const noBridge = devices !== null && targets.length === 0;
+    // The new Ops look restyles the whole page, and its Boxes section is the new Boxes screen.
+    const opsNew = useOpsLook();
 
     return (
-        <div className="mj_OpsPane" data-spec="ops.pane">
+        <div
+            className={opsNew ? "mj_OpsPane mn_OpsHost" : "mj_OpsPane"}
+            data-spec="ops.pane"
+            {...(opsNew ? lookAttribute("new") : {})}
+        >
             <div className="mj_TrackerPane_top mj_OpsPane_top">
                 <button
                     type="button"
@@ -246,7 +253,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                 <div className="mj_OpsPane_column">
                     <OpsSummary agents={agents} live={state.boxStatuses} sections={sections} target={target} />
 
-                    {boxesLook === "new" ? (
+                    {boxesLook === "new" || opsNew ? (
                         <Suspense
                             fallback={
                                 <OpsSectionFrame title="Boxes" spec="ops.boxes">

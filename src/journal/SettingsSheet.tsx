@@ -861,6 +861,11 @@ export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; h
         label: "New file preview",
         help: "A file you tap in a chat or an item opens in a preview beside it, with Open for the full viewer.",
     },
+    {
+        screen: "ops",
+        label: "New Ops look",
+        help: "Try the redesigned Ops page on this device: host, alerts, timers, usage and security.",
+    },
 ];
 
 function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {
