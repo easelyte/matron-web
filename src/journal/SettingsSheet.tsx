@@ -743,26 +743,54 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
             </div>
             {view.mode !== "custom" && <p className="mj_SettingsSheet_help">Changing a switch moves you to Custom.</p>}
             <div className="mj_SettingsSheet_rows">
-                <label className="mj_SettingsSheet_row">
-                    <span>On this device</span>
-                    <select
-                        className="mj_SettingsSheet_select"
-                        data-setting="notify-device-level"
-                        value={view.device_level}
-                        onChange={(event) =>
-                            void notifier.changeSettings({
-                                kind: "device_level",
-                                level: event.target.value as NotifyDeviceLevel,
-                            })
-                        }
-                    >
-                        {NOTIFY_DEVICE_LEVELS.map((level) => (
-                            <option key={level} value={level}>
-                                {NOTIFY_DEVICE_LEVEL_TITLES[level]}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                {fresh ? (
+                    // The new look: the same three levels as segments, as the design shows them.
+                    <div className="mj_SettingsSheet_row mn_SetSegmentsRow">
+                        <span id="mj-settings-notify-device">On this device</span>
+                        <div
+                            className="mn_SetSegments"
+                            role="radiogroup"
+                            aria-labelledby="mj-settings-notify-device"
+                            data-setting="notify-device-level"
+                        >
+                            {NOTIFY_DEVICE_LEVELS.map((level) => (
+                                <label key={level}>
+                                    <input
+                                        type="radio"
+                                        name="mj-settings-notify-device"
+                                        data-notify-level={level}
+                                        checked={view.device_level === level}
+                                        onChange={() => void notifier.changeSettings({ kind: "device_level", level })}
+                                    />
+                                    <span className="mj_SettingsSheet_switchText">
+                                        <span>{NOTIFY_DEVICE_LEVEL_TITLES[level]}</span>
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+                ) : (
+                    <label className="mj_SettingsSheet_row">
+                        <span>On this device</span>
+                        <select
+                            className="mj_SettingsSheet_select"
+                            data-setting="notify-device-level"
+                            value={view.device_level}
+                            onChange={(event) =>
+                                void notifier.changeSettings({
+                                    kind: "device_level",
+                                    level: event.target.value as NotifyDeviceLevel,
+                                })
+                            }
+                        >
+                            {NOTIFY_DEVICE_LEVELS.map((level) => (
+                                <option key={level} value={level}>
+                                    {NOTIFY_DEVICE_LEVEL_TITLES[level]}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
             </div>
             {overrides.length > 0 && (
                 <>

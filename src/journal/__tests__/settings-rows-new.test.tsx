@@ -221,6 +221,35 @@ describe("Settings rows in each look", () => {
             expect(clear.classList.contains("mj_SettingsSheet_rowButton")).toBe(fresh);
         });
 
+        it(`Notifications sets this device's level from ${fresh ? "segments" : "a list"}`, async () => {
+            const update = jest
+                .spyOn(JournalApi.prototype, "updateNotify")
+                .mockResolvedValue({ ...NOTIFY, device_level: "off" });
+            await open(look, "notifications");
+
+            const control = find('[data-setting="notify-device-level"]')!;
+            if (fresh) {
+                expect(control.getAttribute("role")).toBe("radiogroup");
+                const levels = [...control.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+                expect(levels.map((radio) => radio.closest("label")!.textContent)).toEqual([
+                    "All of the above",
+                    "Needs-me only",
+                    "Off",
+                ]);
+                expect(levels[0].checked).toBe(true);
+                await act(async () => levels[2].click());
+            } else {
+                const select = control as HTMLSelectElement;
+                expect(select.tagName).toBe("SELECT");
+                expect(select.value).toBe("all");
+                await act(async () => {
+                    select.value = "off";
+                    select.dispatchEvent(new Event("change", { bubbles: true }));
+                });
+            }
+            expect(update).toHaveBeenCalledWith(expect.objectContaining({ device_level: "off" }));
+        });
+
         it(`Coordinator ${fresh ? "marks" : "leaves"} the approval-key notes, with the same states`, async () => {
             const lock = (): HTMLElement | null => find('[data-setting="approval-lock"]');
             const approvalKeys = jest

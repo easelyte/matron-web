@@ -798,3 +798,23 @@ Please see LICENSE files in the repository root for full details.
     > .mj_SettingsSheet_help {
     display: none;
 }
+
+/* "On this device": the label, and the levels as segments at the row's end (under it, narrow). */
+[data-look="new"] .mn_Settings .mn_SetSegmentsRow {
+    flex-wrap: wrap;
+    row-gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegmentsRow .mn_SetSegments {
+    flex: none;
+    grid-template-columns: repeat(var(--mn-set-segments), auto);
+    margin-inline-start: auto;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegmentsRow .mj_SettingsSheet_switchText > :first-child {
+    padding-inline: var(--matron-space-6);
+    white-space: nowrap;
+}
