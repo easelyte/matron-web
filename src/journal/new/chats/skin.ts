@@ -20,6 +20,7 @@ export * from "./screen-model";
 export {
     ChatAvatar,
     ChatHeaderMeta,
+    GaugeGlyph,
     HeaderSearchButton,
     NarrowHeaderItems,
     SendGlyph,

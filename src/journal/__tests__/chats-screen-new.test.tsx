@@ -161,6 +161,7 @@ describe("new chat screen", () => {
 
     it("lays the header out as the design: folder tail kept, meters in words, controls in order", async () => {
         await render({
+            conversations: [{ ...CONVERSATION, title: "🐣 [3b] Release checklist" }],
             sessionStatus: {
                 model: "claude-opus-4",
                 effort: "high",
@@ -170,6 +171,11 @@ describe("new chat screen", () => {
             },
         });
         await lookOn();
+
+        // The title goes without the bridge's marker and short tag.
+        expect(container.querySelector(".mj_ChatHeader .mj_ChatHeader_truncated")!.textContent).toBe(
+            "Release checklist",
+        );
 
         // The folder's prefix can truncate on its own; the last segment is a separate, whole part.
         const path = container.querySelector(".mj_ChatHeader .mn_ChatMeta_path")!;
@@ -184,12 +190,13 @@ describe("new chat screen", () => {
             container.querySelector('.mj_ChatHeader [role="progressbar"][aria-label="weekly, all models"]'),
         ).not.toBeNull();
 
-        // Find in chat, Tasks, Media, Compact, then the rest, More last.
+        // Find in chat, Usage details, Tasks, Media, Compact, then the rest, More last.
         const controls = [...container.querySelectorAll(".mj_HeaderControls button")]
             .map((button) => button.getAttribute("aria-label"))
             .filter((label) =>
                 [
                     "Search in chat",
+                    "Usage details",
                     "Tasks and decisions",
                     "Media, files and links",
                     "Compact conversation",
@@ -198,6 +205,7 @@ describe("new chat screen", () => {
             );
         expect(controls).toEqual([
             "Search in chat",
+            "Usage details",
             "Tasks and decisions",
             "Media, files and links",
             "Compact conversation",

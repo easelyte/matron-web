@@ -121,6 +121,17 @@ export function usageWord(meter: { id?: string | null; label: string }): string 
     }
 }
 
+/** The Usage details button's gauge. */
+export function GaugeGlyph(): React.ReactElement {
+    return (
+        <Icon aria-hidden="true">
+            <path d="M4.6 17a8.2 8.2 0 1 1 14.8 0" />
+            <path d="M12 14.2l3.4-4" />
+            <circle cx="12" cy="14.4" r="1.2" fill="currentColor" stroke="none" />
+        </Icon>
+    );
+}
+
 /** Opens Find in chat. */
 export function HeaderSearchButton({ onClick }: { onClick: () => void }): React.ReactElement {
     return (

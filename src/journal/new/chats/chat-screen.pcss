@@ -113,11 +113,19 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--mn-pending-head-col-gap);
     padding: var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-    background: var(--matron-surface-page);
+    background: var(--matron-surface-card);
 }
 
 [data-look="new"] .mj_ChatHeader:hover {
-    background: var(--matron-surface-page);
+    background: var(--matron-surface-card);
+}
+
+/* The Usage details gauge sits in the button row like any icon button. */
+[data-look="new"] .mj_ChatHeader .mn_UsageGauge,
+[data-look="new"] .mj_ChatHeader .mn_UsageGauge_disclosure {
+    position: relative;
+    display: inline-flex;
+    outline: none;
 }
 
 [data-look="new"].mj_ChatView_body .mn_ChatAvatar {
@@ -965,24 +973,19 @@ Please see LICENSE files in the repository root for full details.
 
 /* A phone window (600px and under): the chat fills the screen. */
 @media (max-width: 600px) {
-    /* Back in a 44px glass circle, no avatar, a 16px title over two lines at most. */
+    /* Back in a 44px circle, no avatar, a 16px title on one line; no glass on the web. */
     [data-look="new"] .mj_ChatHeader {
         grid-template-columns: auto minmax(0, 1fr) auto;
         padding: var(--matron-space-4) var(--matron-space-4) var(--matron-space-4) var(--matron-space-4);
-        border-bottom: 0;
+        border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     }
 
     [data-look="new"] .mj_ChatHeader .mj_BackButton {
         position: static;
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
         border-radius: 50%;
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
-        box-shadow: var(--matron-shadow-glass);
         color: var(--matron-text-primary);
-        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
     }
 
     [data-look="new"] .mj_ChatHeader .mn_ChatAvatar {
@@ -994,7 +997,20 @@ Please see LICENSE files in the repository root for full details.
         line-height: var(--mn-pending-head-phone-title-lh);
     }
 
+    [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading .mj_lineClamp {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        -webkit-line-clamp: none;
+    }
+
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
+        display: none;
+    }
+
+    /* Usage stays in the ⋯ menu on a phone. */
+    [data-look="new"] .mj_ChatHeader .mn_UsageGauge {
         display: none;
     }
 
@@ -1002,17 +1018,12 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-label);
     }
 
-    /* One 44px glass capsule holds the controls. */
+    /* The controls: search, tasks and more, in one 44px row. */
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
         height: var(--matron-height-glass);
         box-sizing: border-box;
         padding: 0 var(--matron-space-2);
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
         border-radius: var(--matron-radius-glass);
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
-        box-shadow: var(--matron-shadow-glass);
-        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
