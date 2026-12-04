@@ -38,7 +38,7 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   an opened item. No
   shot may overflow the window's width, raise a page error or send a request past the local
   server (beyond the notification-settings reads every signed-in page makes). With 8 pinned
-  chats, 1280x830 shows 3 pins and "+5", 1280x460 fewer, labels kept; a sweep from 400 to
+  chats, 1280x830 shows 4 pins and "+4" (no count cap), 1280x460 fewer, labels kept; a sweep from 400 to
   1000 tall, 50 at a time (each step waits until the pin count reads the same three frames
   running), fails if a taller window shows fewer pins. The harness params it
   uses: `view=list` (For you, nothing open), `view=chats` (the Chats list), `pins=N` (N journal

@@ -621,6 +621,8 @@ describe("the frame's stylesheet", () => {
     const path = "src/journal/new/shell/shell.pcss";
     const css = readFileSync(path, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
+        // Keyframes name steps, not elements: nothing in them to scope.
+        .replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
         .replace(/@container[^{]*\{/g, "@container {");
     const raw = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 

@@ -40,6 +40,10 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail-rule: 30px;
     --mn-pending-hairline: 1px;
     --mn-pending-rail-fade: 0.12s;
+    /* The running ring on a pin, as the prototype's rail draws it. */
+    --mn-pending-rail-run-gap: 12%;
+    --mn-pending-rail-run-width: 1px;
+    --mn-pending-rail-run-spin: 3.2s;
     /* Hover is a light tint of the active shape, pressed a stronger one; on the active shape
        hover lightens it and pressed darkens it. */
     --mn-pending-rail-hover: color-mix(in srgb, var(--matron-accent-fill) 14%, transparent);
@@ -274,11 +278,18 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-on);
 }
 
-/* On an avatar the badge sits on the rim at 45 degrees, top right for unread. */
+/* On an avatar the badges sit on the rim at 45 degrees: unread top right, needs you top left. */
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge,
 [data-shell="new"] .mn_RailPin_avatar .mn_ShellBadge {
     top: calc(50% - var(--mn-pending-pin-avatar) * 0.3536 - var(--matron-badge-offset-y));
     left: calc(50% + var(--mn-pending-pin-avatar) * 0.3536 + var(--matron-badge-offset-x));
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge_needs,
+[data-shell="new"] .mn_RailPin_avatar .mn_RailPin_needs {
+    left: calc(50% - var(--mn-pending-pin-avatar) * 0.3536 - var(--matron-badge-offset-x));
+    background: color-mix(in srgb, var(--matron-badge-needs-you) 95%, var(--matron-surface-card));
+    color: var(--matron-surface-page);
 }
 
 /* The rail fits the window: pins fold first (RailPins), and it scrolls only as a last resort. */
@@ -323,6 +334,37 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     font-weight: 600;
+}
+
+/* A pin whose agent is working: a thin arc outside the avatar, its top in the working colour,
+   turning slowly (still, and whole, with reduced motion). */
+[data-shell="new"] .mn_RailPin_running::after {
+    position: absolute;
+    inset: calc(-1 * var(--mn-pending-rail-run-gap));
+    border: var(--mn-pending-rail-run-width) solid transparent;
+    border-top-color: var(--matron-status-working);
+    border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
+    border-radius: 50%;
+    content: "";
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-shell="new"] .mn_RailPin_running::after {
+        animation: mn_RailRun var(--mn-pending-rail-run-spin) linear infinite;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-shell="new"] .mn_RailPin_running::after {
+        border-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
+    }
+}
+
+@keyframes mn_RailRun {
+    to {
+        transform: rotate(1turn);
+    }
 }
 
 /* "+N": a rounded square on the sunken surface. */

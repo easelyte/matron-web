@@ -2469,9 +2469,27 @@ function ConversationListView({
                   });
         return pins.flatMap((pin) => {
             const conversation = byId.get(pin.id);
-            return conversation && inChats(conversation) ? [{ ...pin, unread: conversation.unread_count ?? 0 }] : [];
+            return conversation && inChats(conversation)
+                ? [
+                      {
+                          ...pin,
+                          unread: conversation.unread_count ?? 0,
+                          needsYou: needsYouCounts.get(pin.id) ?? 0,
+                          running: conversation.session_state === "running",
+                      },
+                  ]
+                : [];
         });
-    }, [shellLook, journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds, inChats]);
+    }, [
+        shellLook,
+        journalPins,
+        shownPins,
+        state.conversations,
+        state.pinnedIds,
+        state.archivedIds,
+        inChats,
+        needsYouCounts,
+    ]);
     // The ring marks the chat on screen: not while Tracker or Ops covers it. (Settings is a sheet
     // over the chat, which stays the one open.)
     const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
