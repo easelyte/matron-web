@@ -202,6 +202,9 @@ export function TrackerPane({
         selectedProjectId == null &&
         !state.projectsUnsupported;
 
+    // The Projects sidebar stays beside a new-look mission or project page when Projects is new too.
+    const sideShown = projectsLook === "new" && !state.projectsUnsupported && (newMissionShown || newProjectShown);
+
     const body = ((): React.ReactElement => {
         if (newSearch) return <NewSearchScreen client={client} state={state} />;
         if (view === "search") return <SearchPage client={client} state={state} />;
@@ -675,7 +678,17 @@ export function TrackerPane({
                 </div>
             ) : (
                 <div className="mj_TrackerPane_body" {...(pageHead ? { "data-look": "new" } : {})}>
-                    {body}
+                    {sideShown ? (
+                        <ProjectsMount
+                            client={client}
+                            projects={state.projects ?? []}
+                            missions={state.missions ?? []}
+                            detail={body}
+                            selectedProject={newProjectShown ? selectedProjectId : missionProjectNum}
+                        />
+                    ) : (
+                        body
+                    )}
                 </div>
             )}
         </div>

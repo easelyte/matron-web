@@ -780,3 +780,22 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxFilter_field .mj_SearchField_input {
     font-size: var(--matron-type-bar);
 }
+
+/* ---------- A mission or project page beside the sidebar ---------- */
+
+[data-look="new"] .mn_PxDetail {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxDetail {
+    height: 100%;
+}
+
+[data-look="new"] .mn_PxSideProject_on {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-projects-accent-tint), transparent);
+    color: var(--matron-accent-fill);
+    font-weight: var(--mn-pending-weight-medium);
+}

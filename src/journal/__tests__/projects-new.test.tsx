@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
+import { missionFixture } from "../new/mission/fixtures";
 import { projectFixture } from "../new/project/fixtures";
 import { timelineFixture } from "../new/projects/fixtures";
 import {
@@ -343,6 +344,32 @@ describe("ProjectsScreen", () => {
         expect(onNewProject).toHaveBeenCalled();
     });
 
+    it("shows a detail beside the sidebar, marking its project and no page", () => {
+        const timeline = timelineFixture(NOW);
+        const first = timeline.pages[timeline.weeks[0].week];
+        const num = (first as { stories: { project: { num: number } }[] }).stories[0].project.num;
+        const props = render({ detail: <p className="probe">A mission</p>, selectedProject: num });
+        const host = container.querySelector(".mn_PxHost")!;
+        expect(host.getAttribute("data-side")).toBe("on");
+        expect(container.querySelector(".mn_PxSide")).not.toBeNull();
+        expect(container.querySelector(".mn_PxDetail .probe")).not.toBeNull();
+        expect(container.querySelector(".mn_PxMain")).toBeNull();
+        expect(container.querySelector(".mn_PxNav_on")).toBeNull();
+        const on = container.querySelectorAll(".mn_PxSideProject_on");
+        expect(on).toHaveLength(1);
+        expect(on[0].getAttribute("aria-current")).toBe("page");
+        act(() => buttonByText("Went quiet", ".mn_PxNav").click());
+        expect(props.onPage).toHaveBeenCalledWith({ kind: "quiet" });
+    });
+
+    it("narrow: a detail takes the full width, with no sidebar", () => {
+        render({ narrow: true, detail: <p className="probe">A mission</p> });
+        expect(container.querySelector(".mn_PxSide")).toBeNull();
+        expect(container.querySelector(".mn_PxBar")).toBeNull();
+        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-side")).toBeNull();
+        expect(container.querySelector(".mn_PxDetail .probe")).not.toBeNull();
+    });
+
     it("narrow: opens on the current week's page, with no sidebar", () => {
         render({ narrow: true });
         expect(container.querySelector(".mn_PxSide")).toBeNull();
@@ -502,6 +529,59 @@ describe("TrackerPane with look.projects on the dashboard", () => {
         renderPane();
         expect(container.querySelector(".mn_PxHost")).toBeNull();
         expect(container.querySelector(".mj_ProjectsDashboard")).not.toBeNull();
+    });
+
+    function renderDetail(kind: "mission" | "project"): MatronJournalClient {
+        const project = projectFixture(NOW);
+        const client = timelineClient();
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            phase: "signed-in",
+            inboxItems: [],
+            missions: project.missions,
+            projects: project.projects,
+            trackerView:
+                kind === "project"
+                    ? { open: true, view: "missions", selectedProjectId: project.detail.project.num }
+                    : { open: true, view: "missions", selectedMissionId: missionFixture(NOW).detail.mission.num },
+            trackerProject: kind === "project" ? project.detail : null,
+            trackerMission: kind === "mission" ? missionFixture(NOW).detail : null,
+        } as ClientState;
+        for (const name of ["loadInbox", "loadMissions", "loadProjects", "loadBriefing"] as const)
+            jest.spyOn(client, name).mockResolvedValue(undefined as never);
+        act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
+        return client;
+    }
+
+    it("keeps the sidebar beside a project page when look.projects is new, and a tap leaves the page", async () => {
+        setLook("projects", "new");
+        const client = renderDetail("project");
+        const open = jest.spyOn(client, "openTrackerView").mockImplementation(() => undefined);
+        await flush();
+        await flush();
+        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-side")).toBe("on");
+        expect(container.querySelector(".mn_PxDetail")).not.toBeNull();
+        expect(container.querySelectorAll(".mn_PxSideProject_on")).toHaveLength(1);
+        act(() => buttonByText("Last week", ".mn_PxNav").click());
+        await flush();
+        expect(open).toHaveBeenCalledWith({ view: "missions", itemId: null, missionId: null, projectId: null });
+    });
+
+    it("keeps the sidebar beside a mission page, marking the mission's project", async () => {
+        setLook("projects", "new");
+        setLook("mission", "new");
+        renderDetail("mission");
+        await flush();
+        await flush();
+        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-side")).toBe("on");
+        expect(container.querySelector(".mn_PxDetail")).not.toBeNull();
+    });
+
+    it("shows no sidebar beside a new-look mission page while Projects is current", async () => {
+        setLook("mission", "new");
+        renderDetail("mission");
+        await flush();
+        expect(container.querySelector(".mn_PxHost")).toBeNull();
     });
 
     it("shows the weekly timeline when look.projects is new", async () => {

@@ -95,6 +95,10 @@ export interface ProjectsScreenProps {
     narrow?: boolean;
     /** The narrow bar's ‹ button. Without it, no button. */
     onBack?: () => void;
+    /** A page shown in place of the main pane (a mission or project), the sidebar staying beside it. */
+    detail?: React.ReactNode;
+    /** The project the detail belongs to: its sidebar row is marked, and no week or list page is. */
+    selectedProject?: number | null;
 }
 
 const NARROW_PX = 760;
@@ -453,8 +457,8 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const navRow = (target: ProjectsPage, label: string, count?: number | null, icon?: React.ReactNode) => (
         <button
             type="button"
-            className={`mn_PxNav${samePage(page, target) ? " mn_PxNav_on" : ""}`}
-            aria-current={samePage(page, target) ? "page" : undefined}
+            className={`mn_PxNav${props.detail == null && samePage(page, target) ? " mn_PxNav_on" : ""}`}
+            aria-current={props.detail == null && samePage(page, target) ? "page" : undefined}
             onClick={() => go(target)}
         >
             {icon ? <span className="mn_PxNav_icon">{icon}</span> : null}
@@ -508,7 +512,8 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                                     <button
                                         key={row.num}
                                         type="button"
-                                        className="mn_PxSideProject"
+                                        className={`mn_PxSideProject${row.num === props.selectedProject ? " mn_PxSideProject_on" : ""}`}
+                                        aria-current={row.num === props.selectedProject ? "page" : undefined}
                                         onClick={() => onOpenProject(row.num)}
                                     >
                                         <span className="mn_PxSideProject_title">{row.title}</span>
@@ -700,8 +705,21 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const longTotal = long && long !== "error" ? long.total : null;
     const pickerLabel = page.kind === "week" && week ? weekLabel(week, now) : pageTitle(page, week, now);
 
+    const detail = props.detail;
+    if (detail != null && narrow)
+        return (
+            <div ref={host} className="mn_PxHost" data-narrow="true">
+                <div className="mn_PxDetail">{detail}</div>
+            </div>
+        );
+
     return (
-        <div ref={host} className="mn_PxHost" data-narrow={narrow ? "true" : "false"}>
+        <div
+            ref={host}
+            className="mn_PxHost"
+            data-narrow={narrow ? "true" : "false"}
+            data-side={detail != null ? "on" : undefined}
+        >
             {narrow ? (
                 <div className="mn_PxBar">
                     {props.onBack ? (
@@ -727,24 +745,28 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
             ) : null}
             <div className="mn_Px">
                 {narrow ? null : sidebar}
-                <section className="mn_PxMain" aria-label={pageTitle(page, week, now)}>
-                    <header className="mn_PxHead">
-                        {narrow ? null : <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>}
-                        {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
-                        <span className="mn_Spacer" />
-                        {page.kind === "week" ? viewSwitch : null}
-                    </header>
-                    {body}
-                    {narrow && page.kind === "week" ? (
-                        <div className="mn_PxFoot">
-                            {footRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
-                            <h3 className="mn_Section mn_PxSide_caption">Worth a look</h3>
-                            {footRow({ kind: "quiet" }, "Went quiet", quietTotal, <ClockIcon />)}
-                            {footRow({ kind: "long" }, "Open a long time", longTotal, <HourglassIcon />)}
-                            {footRow({ kind: "finished" }, "Finished", null, <CheckMarkIcon />)}
-                        </div>
-                    ) : null}
-                </section>
+                {detail != null ? (
+                    <div className="mn_PxDetail">{detail}</div>
+                ) : (
+                    <section className="mn_PxMain" aria-label={pageTitle(page, week, now)}>
+                        <header className="mn_PxHead">
+                            {narrow ? null : <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>}
+                            {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
+                            <span className="mn_Spacer" />
+                            {page.kind === "week" ? viewSwitch : null}
+                        </header>
+                        {body}
+                        {narrow && page.kind === "week" ? (
+                            <div className="mn_PxFoot">
+                                {footRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
+                                <h3 className="mn_Section mn_PxSide_caption">Worth a look</h3>
+                                {footRow({ kind: "quiet" }, "Went quiet", quietTotal, <ClockIcon />)}
+                                {footRow({ kind: "long" }, "Open a long time", longTotal, <HourglassIcon />)}
+                                {footRow({ kind: "finished" }, "Finished", null, <CheckMarkIcon />)}
+                            </div>
+                        ) : null}
+                    </section>
+                )}
             </div>
             {narrow && picking ? (
                 <div className="mn_PxSheet_scrim" onClick={() => setPicking(false)}>
