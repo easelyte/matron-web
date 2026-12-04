@@ -1,0 +1,284 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Search in the new look (SearchScreen.tsx). Every rule is scoped
+   under [data-look="new"]; values are design tokens, and the few the design has no token for yet
+   are in the next block. The field reuses the shared search capsule (primitives.pcss). */
+
+[data-look="new"].mn_SearchHost {
+    --mn-pending-glyph-column: 20px;
+    --mn-pending-search-glyph: 14px;
+    --mn-pending-section-top: 14px;
+    --mn-pending-section-bottom: 3px;
+    --mn-pending-section-tracking: 0.06em;
+    --mn-pending-chip-radius: 11px;
+    --mn-pending-chip-height: 24px;
+    --mn-pending-mark-tint: 10%;
+    --mn-pending-mark-radius: 2px;
+    --mn-pending-results-bottom: 20px;
+    --mn-pending-empty-top: 40px;
+    --mn-pending-stale-opacity: 0.55;
+}
+
+/* ---------- Layout ---------- */
+
+/* The tracker pane's body hosts the screen, which scrolls on its own. */
+[data-look="new"].mj_TrackerPane_body:has(> .mn_SearchHost) {
+    overflow: hidden;
+}
+
+[data-look="new"].mn_SearchHost {
+    container: mnsearch / inline-size;
+    height: 100%;
+    min-height: 0;
+}
+
+[data-look="new"] .mn_Search {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+/* ---------- Header, field and chips ---------- */
+
+/* The pane's own bar carries the title beside its close button; the new frame on a phone hides that
+   bar's title (the tab bar is the way around), so the page shows its own there. */
+[data-look="new"] .mn_Search_header {
+    display: none;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-7) var(--matron-space-7) var(--matron-space-2);
+}
+
+[data-look="new"] .mn_Search_title {
+    margin: 0;
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_Search_top {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-5) var(--matron-space-7);
+}
+
+[data-look="new"] .mn_Search_chips {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--matron-space-2);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+[data-look="new"] .mn_Search_chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-height: var(--mn-pending-chip-height);
+    margin: 0;
+    padding: var(--matron-space-1) var(--matron-space-4);
+    border: 0;
+    border-radius: var(--mn-pending-chip-radius);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Search_chip:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_Search_chip_on,
+[data-look="new"] .mn_Search_chip_on:hover {
+    background: var(--matron-text-primary);
+    color: var(--matron-surface-page);
+}
+
+[data-look="new"] .mn_Search_chip:focus-visible,
+[data-look="new"] .mn_Search_row:focus-visible {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-badge-ring));
+}
+
+/* ---------- Results: sections and rows, kept clear of the window edges ---------- */
+
+[data-look="new"] .mn_Search_results {
+    padding: 0 var(--matron-space-7) var(--mn-pending-results-bottom);
+}
+
+[data-look="new"] .mn_Search_section {
+    margin: 0;
+}
+
+/* While new text is searched, the last answer stays, dimmed (the region is aria-busy). */
+[data-look="new"] .mn_Search_results_stale .mn_Search_section:not([data-section="chats"]):not([data-section="goto"]) {
+    opacity: var(--mn-pending-stale-opacity);
+}
+
+[data-look="new"] .mn_Search_gotoNote {
+    margin: 0;
+    padding: var(--matron-space-5) var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Search_sectionTitle {
+    margin: 0;
+    padding: var(--mn-pending-section-top) var(--matron-space-1) var(--mn-pending-section-bottom);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-section-tracking);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_Search_list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_Search_row {
+    display: grid;
+    grid-template-columns: var(--mn-pending-glyph-column) minmax(0, 1fr) auto;
+    gap: 0 var(--matron-space-5);
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border: 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: transparent;
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    text-align: left;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Search_row:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_Search_glyph {
+    display: inline-flex;
+    align-items: center;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_Search_glyph svg {
+    width: var(--mn-pending-search-glyph);
+    height: var(--mn-pending-search-glyph);
+}
+
+[data-look="new"] .mn_Search_text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_Search_rowTitle {
+    font-weight: var(--mn-pending-weight-medium);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_Search_meta {
+    overflow: hidden;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_Search_mark {
+    border-radius: var(--mn-pending-mark-radius);
+    background: color-mix(in srgb, var(--matron-kind-question) var(--mn-pending-mark-tint), transparent);
+    color: inherit;
+}
+
+/* The "why" tag: how a fuzzy hit was found, in the neutral kind colour. */
+[data-look="new"] .mn_Search_why {
+    padding: 0 var(--matron-space-1);
+    color: var(--matron-kind-notice);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+    white-space: nowrap;
+}
+
+/* ---------- States ---------- */
+
+[data-look="new"] .mn_Search_status,
+[data-look="new"] .mn_Search_notice {
+    margin: 0;
+    padding: var(--matron-space-6) var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Search_notice {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_Search_empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--matron-space-2);
+    padding: var(--mn-pending-empty-top) var(--matron-space-7);
+    color: var(--matron-text-tertiary);
+    text-align: center;
+}
+
+[data-look="new"] .mn_Search_emptyTitle,
+[data-look="new"] .mn_Search_emptyHint {
+    margin: 0;
+}
+
+[data-look="new"] .mn_Search_emptyTitle {
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* ---------- Phone width: large title and roomier rows (the field is the shared capsule) ---------- */
+
+/* (Container conditions cannot read custom properties, so the width is written here.) */
+/* The page's own header follows the frame's phone step (the `shell` container, as shell.pcss and
+   the arrows' placement read it), so the tracker's bar and this header never both show a title. */
+@container shell (max-width: 599px) {
+    [data-shell="new"] [data-look="new"] .mn_Search_header {
+        display: flex;
+    }
+
+    [data-shell="new"] [data-look="new"] .mn_Search_header > .mn_ShellHistory {
+        margin-inline-start: auto;
+    }
+}
+
+@container mnsearch (max-width: 599px) {
+    [data-look="new"] .mn_Search_title {
+        font-size: var(--matron-type-root-title);
+        font-weight: var(--mn-pending-weight-bold);
+    }
+
+    [data-look="new"] .mn_Search_rowTitle {
+        font-size: var(--matron-type-row-title);
+    }
+}

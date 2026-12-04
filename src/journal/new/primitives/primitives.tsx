@@ -200,6 +200,13 @@ export function SearchCapsule({
     onCancel,
     autoFocus,
     label,
+    inputRef,
+    onEnter,
+    id,
+    maxLength,
+    testId,
+    className,
+    autoComplete,
 }: {
     value: string;
     onChange: (value: string) => void;
@@ -210,22 +217,41 @@ export function SearchCapsule({
     onCancel?: () => void;
     autoFocus?: boolean;
     label?: string;
+    /** The input element, for a caller that moves focus into it. */
+    inputRef?: React.RefObject<HTMLInputElement | null>;
+    /** Enter pressed in the field (not while an input method is composing). */
+    onEnter?: () => void;
+    id?: string;
+    maxLength?: number;
+    testId?: string;
+    /** Extra classes on the input, e.g. a screen's hook. */
+    className?: string;
+    /** The input's autocomplete; unset leaves the browser's default. */
+    autoComplete?: string;
 }): React.ReactElement {
-    const input = useRef<HTMLInputElement>(null);
+    const ownInput = useRef<HTMLInputElement>(null);
+    const input = inputRef ?? ownInput;
     return (
         <div className={cx("mn_SearchCapsule", `mn_SearchCapsule_${variant}`)}>
             <label className={cx("mn_SearchCapsule_box", variant === "glass" && "mn_Glass mn_Glass_capsule")}>
                 <SearchIcon className="mn_SearchCapsule_icon" />
                 <input
                     ref={input}
+                    id={id}
+                    data-testid={testId}
                     type="search"
-                    className="mn_SearchCapsule_input"
+                    className={cx("mn_SearchCapsule_input", className)}
                     value={value}
                     placeholder={placeholder}
                     aria-label={label ?? placeholder}
                     autoFocus={autoFocus}
+                    autoComplete={autoComplete}
+                    maxLength={maxLength}
                     onChange={(event) => onChange(event.target.value)}
                     onKeyDown={(event) => {
+                        // Not while an input method is composing (Safari reports that as key code 229).
+                        if (event.key === "Enter" && onEnter && !event.nativeEvent.isComposing && event.keyCode !== 229)
+                            onEnter();
                         if (event.key === "Escape" && value) {
                             event.stopPropagation();
                             onChange("");

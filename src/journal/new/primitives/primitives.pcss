@@ -276,14 +276,66 @@ Please see LICENSE files in the repository root for full details.
     cursor: text;
 }
 
+/* The Mac and web field is a compact control, as tall as the others beside it; a phone's field is
+   the 44 glass capsule (the glass variant, or a screen's narrow rule). */
 [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
-    height: var(--matron-height-field);
+    height: var(--matron-height-control);
     border-radius: var(--mn-pending-radius-field);
     background: var(--matron-surface-sunken);
 }
 
 [data-look="new"] .mn_SearchCapsule_glass .mn_SearchCapsule_box {
     height: var(--matron-height-glass);
+}
+
+/* Under 600 the field is the phone's one search field: the 44 glass capsule, on every screen that
+   uses it. Inside the new app frame the frame's own width decides (the `shell` container, the
+   same phone step as shell.pcss); outside it (the current frame), the window's width does.
+   (Container and media conditions cannot read custom properties, so the width is written here.) */
+@container shell (max-width: 599px) {
+    [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
+        height: var(--matron-height-glass);
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: var(--matron-radius-glass);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
+            var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_input {
+        font-size: var(--matron-type-row-title);
+    }
+}
+
+@media (max-width: 599px) {
+    [data-look="new"]:not([data-shell="new"] *) .mn_SearchCapsule_field .mn_SearchCapsule_box {
+        height: var(--matron-height-glass);
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: var(--matron-radius-glass);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
+            var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"]:not([data-shell="new"] *) .mn_SearchCapsule_field .mn_SearchCapsule_input {
+        font-size: var(--matron-type-row-title);
+    }
+}
+
+@media (max-width: 599px) and (prefers-reduced-transparency: reduce) {
+    [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
+        background: var(--matron-surface-raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
 }
 
 [data-look="new"] .mn_SearchCapsule_icon {
