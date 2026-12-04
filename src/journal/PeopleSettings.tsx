@@ -23,7 +23,7 @@ Please see LICENSE files in the repository root for full details.
  * fingerprint another way. Only Accept sends anything; Cancel just closes.
  */
 
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "./client";
 import {
@@ -47,7 +47,9 @@ import {
 } from "./contacts";
 import { copyText } from "./clipboard";
 import { DeviceSheet, QrCode } from "./DevicesSettings";
+import { type Look, useLook } from "./look";
 import type { Session } from "./types";
+import "./new/people/people.pcss";
 
 function useMounted(): React.RefObject<boolean> {
     const mounted = useRef(true);
@@ -61,6 +63,25 @@ function useMounted(): React.RefObject<boolean> {
 }
 
 const canShare = (): boolean => typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+/**
+ * The People sheets open over the page (DeviceSheet renders into document.body), outside the
+ * screen whose look they take. In the new look this marks the sheet's scrim with data-look="new",
+ * so the scoped styles in new/people/people.pcss reach it; the current look renders nothing.
+ */
+function SheetLook({ look }: { look: Look }): React.ReactElement | null {
+    const marker = useRef<HTMLSpanElement>(null);
+    useLayoutEffect(() => {
+        const scrim = marker.current?.closest<HTMLElement>(".mj_DeviceSheet_scrim");
+        if (look !== "new" || !scrim) return;
+        scrim.setAttribute("data-look", "new");
+        return () => scrim.removeAttribute("data-look");
+    }, [look]);
+    return look === "new" ? <span ref={marker} hidden /> : null;
+}
+
+/** The sheet's class names: its own, plus the new look's hook. */
+const sheetClass = (look: Look, own = ""): string => (look === "new" ? `${own} mn_PeopleSheet` : own).trim();
 
 /** A freshly minted invite link: its QR code, the link itself, and Copy / Share. */
 export function InviteLinkView({ link, note }: { link: string; note: string }): React.ReactElement {
@@ -99,10 +120,12 @@ type MintPhase = { kind: "minting" } | { kind: "shown"; link: string } | { kind:
 /** POST /contacts/invites, and the link it returns, shown this once. */
 function InviteSheet({
     client,
+    look,
     onDone,
     onClose,
 }: {
     client: MatronJournalClient;
+    look: Look;
     onDone: () => void;
     onClose: () => void;
 }): React.ReactElement {
@@ -140,9 +163,10 @@ function InviteSheet({
         <DeviceSheet
             id="mj-invite-title"
             title="Invite someone on another Matron"
-            className="mj_InviteSheet"
+            className={sheetClass(look, "mj_InviteSheet")}
             onClose={close}
         >
+            <SheetLook look={look} />
             <div className="mj_LinkDeviceSheet_body" aria-live="polite">
                 {phase.kind === "minting" && <p role="status">Making an invite…</p>}
                 {phase.kind === "shown" && <InviteLinkView link={phase.link} note={INVITE_SHEET_NOTE} />}
@@ -168,9 +192,24 @@ function InviteSheet({
 }
 
 /** The link the journal minted for an approved agent ask, shown once on this device. */
-export function MintedInviteSheet({ link, onClose }: { link: string; onClose: () => void }): React.ReactElement {
+export function MintedInviteSheet({
+    link,
+    look = "current",
+    onClose,
+}: {
+    link: string;
+    /** The look of the screen it opens over. */
+    look?: Look;
+    onClose: () => void;
+}): React.ReactElement {
     return (
-        <DeviceSheet id="mj-minted-invite-title" title="Invite link" className="mj_InviteSheet" onClose={onClose}>
+        <DeviceSheet
+            id="mj-minted-invite-title"
+            title="Invite link"
+            className={sheetClass(look, "mj_InviteSheet")}
+            onClose={onClose}
+        >
+            <SheetLook look={look} />
             <div className="mj_LinkDeviceSheet_body">
                 <InviteLinkView
                     link={link}
@@ -188,9 +227,11 @@ export function MintedInviteSheet({ link, onClose }: { link: string; onClose: ()
 
 /** "Open an invite link": a pasted link, checked for shape, then the accept sheet. */
 function PasteInviteSheet({
+    look,
     onOpen,
     onClose,
 }: {
+    look: Look;
     onOpen: (link: string) => void;
     onClose: () => void;
 }): React.ReactElement {
@@ -205,7 +246,14 @@ function PasteInviteSheet({
         onOpen(link);
     };
     return (
-        <DeviceSheet id="mj-paste-invite-title" title="Open an invite link" onClose={onClose} onSubmit={submit}>
+        <DeviceSheet
+            id="mj-paste-invite-title"
+            title="Open an invite link"
+            className={sheetClass(look)}
+            onClose={onClose}
+            onSubmit={submit}
+        >
+            <SheetLook look={look} />
             <label className="mj_DeviceSheet_box">
                 <span>Paste the link someone sent you.</span>
                 <input
@@ -252,11 +300,14 @@ type AcceptPhase =
 export function AcceptInviteSheet({
     client,
     link,
+    look = "current",
     onAccepted,
     onClose,
 }: {
     client: MatronJournalClient;
     link: string;
+    /** The look of the screen it opens over. */
+    look?: Look;
     onAccepted?: () => void;
     onClose: () => void;
 }): React.ReactElement {
@@ -303,7 +354,13 @@ export function AcceptInviteSheet({
     const canAccept = (phase.kind === "open" || phase.kind === "accepting") && !existing;
 
     return (
-        <DeviceSheet id="mj-accept-invite-title" title="Contact invite" className="mj_AcceptInvite" onClose={onClose}>
+        <DeviceSheet
+            id="mj-accept-invite-title"
+            title="Contact invite"
+            className={sheetClass(look, "mj_AcceptInvite")}
+            onClose={onClose}
+        >
+            <SheetLook look={look} />
             {phase.kind === "opening" && <p role="status">Checking the link with their journal…</p>}
             {opened && (
                 <>
@@ -383,6 +440,8 @@ export function PeopleSettings({
     const [dialog, setDialog] = useState<PeopleDialog>();
     const mounted = useMounted();
     const loadSeq = useRef(0);
+    // Settings → People takes the Settings look; its sheets open in the same look.
+    const look = useLook("settings");
 
     const refresh = useCallback(async (): Promise<void> => {
         const seq = ++loadSeq.current;
@@ -424,7 +483,10 @@ export function PeopleSettings({
     if (!session) return null;
 
     return (
-        <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-people">
+        <section
+            className={look === "new" ? "mj_SettingsSheet_group mn_People" : "mj_SettingsSheet_group"}
+            aria-labelledby="mj-settings-people"
+        >
             <h3 id="mj-settings-people" className="mj_SettingsSheet_groupTitle">
                 People
             </h3>
@@ -467,14 +529,44 @@ export function PeopleSettings({
             )}
             {contacts && contacts.length === 0 && !error && <p className="mj_SettingsSheet_help">No contacts yet.</p>}
             {error && <p className="mj_SettingsSheet_help mj_PeopleList_error">{error}</p>}
-            <div className="mj_DevicesList_footer mj_PeopleList_footer">
-                <button type="button" data-action="paste-invite" onClick={() => setDialog({ kind: "paste" })}>
-                    Open an invite link
-                </button>
-                <button type="button" data-action="invite-remote" onClick={() => setDialog({ kind: "invite" })}>
-                    Invite someone on another Matron
-                </button>
-            </div>
+            {look === "new" ? (
+                // The new look lists the two ways in as rows, each with its own button.
+                <ul className="mj_SettingsSheet_rows mn_PeopleActions">
+                    <li className="mj_SettingsSheet_row">
+                        <span id="mn-people-paste">Open an invite link</span>
+                        <button
+                            type="button"
+                            className="mj_SettingsSheet_rowButton"
+                            data-action="paste-invite"
+                            aria-labelledby="mn-people-paste"
+                            onClick={() => setDialog({ kind: "paste" })}
+                        >
+                            Open
+                        </button>
+                    </li>
+                    <li className="mj_SettingsSheet_row">
+                        <span id="mn-people-invite">Invite someone on another Matron</span>
+                        <button
+                            type="button"
+                            className="mj_SettingsSheet_rowButton"
+                            data-action="invite-remote"
+                            aria-labelledby="mn-people-invite"
+                            onClick={() => setDialog({ kind: "invite" })}
+                        >
+                            Invite
+                        </button>
+                    </li>
+                </ul>
+            ) : (
+                <div className="mj_DevicesList_footer mj_PeopleList_footer">
+                    <button type="button" data-action="paste-invite" onClick={() => setDialog({ kind: "paste" })}>
+                        Open an invite link
+                    </button>
+                    <button type="button" data-action="invite-remote" onClick={() => setDialog({ kind: "invite" })}>
+                        Invite someone on another Matron
+                    </button>
+                </div>
+            )}
             {invites.length > 0 && (
                 <>
                     <h4 className="mj_PeopleList_subhead">Open invites</h4>
@@ -509,10 +601,16 @@ export function PeopleSettings({
                 </p>
             )}
             {dialog?.kind === "invite" && (
-                <InviteSheet client={client} onDone={() => void refresh()} onClose={() => setDialog(undefined)} />
+                <InviteSheet
+                    client={client}
+                    look={look}
+                    onDone={() => void refresh()}
+                    onClose={() => setDialog(undefined)}
+                />
             )}
             {dialog?.kind === "paste" && (
                 <PasteInviteSheet
+                    look={look}
                     onOpen={(link) => {
                         setDialog(undefined);
                         client.openContactInvite(link);

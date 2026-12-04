@@ -1,0 +1,303 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* People in the new look (PeopleSettings.tsx): Settings → People, the invite and accept sheets,
+   and an invite link wherever it shows. Loaded with People's own chunk. Every rule is scoped under
+   [data-look="new"] and a People hook (.mn_People, .mn_PeopleSheet, .mj_InviteLink), so none of it
+   reaches the current look or another screen's rows. Values the design has no token for yet are
+   --mn-people-* properties, declared once below. */
+
+[data-look="new"] .mn_People,
+[data-look="new"] .mn_PeopleSheet,
+[data-look="new"] .mj_PeopleCard {
+    --mn-people-radius-button: 8px;
+    --mn-people-radius-field: 11px;
+    --mn-people-weight-medium: 500;
+    --mn-people-weight-semibold: 600;
+    --mn-people-label-tracking: 0.06em;
+    --mn-people-mono-tracking: 0.04em;
+    --mn-people-disabled-opacity: 0.45;
+    --mn-people-sheet-width: 480px;
+    --mn-people-close: 28px;
+    --mn-people-tint: 10%;
+    --mn-people-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* ---------- Settings → People ---------- */
+
+[data-look="new"] .mn_People .mj_DevicesList_text {
+    gap: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_People .mj_DevicesList_name {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-people-weight-medium);
+}
+
+[data-look="new"] .mn_People .mj_DevicesList_caption {
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_People .mj_PeopleList_address {
+    font-family: var(--mn-people-mono);
+}
+
+/* A changed key or a journal that stopped answering: the needs-you colour, as the design's
+   warning row has it. */
+[data-look="new"] .mn_People .mj_DevicesList_caption.mj_PeopleList_warning {
+    color: var(--matron-status-needs-you);
+    font-weight: var(--mn-people-weight-medium);
+}
+
+[data-look="new"] .mn_People .mn_PeopleActions {
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_People .mn_PeopleActions .mj_SettingsSheet_row {
+    justify-content: space-between;
+}
+
+[data-look="new"] .mn_People .mj_SettingsSheet_rowButton {
+    flex: none;
+    cursor: pointer;
+    font-weight: var(--mn-people-weight-medium);
+}
+
+[data-look="new"] .mn_People .mj_PeopleList_subhead {
+    margin: var(--matron-space-3) 0 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-people-weight-semibold);
+    letter-spacing: var(--mn-people-label-tracking);
+    line-height: var(--matron-line-meta);
+}
+
+/* Withdraw: the row button, as every other row in the new Settings. */
+[data-look="new"] .mn_People .mj_DevicesList_actions button {
+    height: var(--matron-height-button);
+    box-sizing: border-box;
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-people-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-people-weight-medium);
+}
+
+[data-look="new"] .mn_People .mj_DevicesList_actions button:hover,
+[data-look="new"] .mn_People .mj_SettingsSheet_rowButton:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_People .mj_DevicesList_actions button:focus-visible,
+[data-look="new"] .mn_People .mj_SettingsSheet_rowButton:focus-visible {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mn_People .mj_PeopleList_error {
+    color: var(--matron-status-failed);
+}
+
+/* ---------- The sheets: invite, open a link, accept, a minted link ---------- */
+
+[data-look="new"].mj_DeviceSheet_scrim:has(> .mn_PeopleSheet) {
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-scrim);
+}
+
+[data-look="new"] .mn_PeopleSheet {
+    width: min(100%, var(--mn-people-sheet-width));
+    gap: var(--matron-space-6);
+    padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-7);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-sheet);
+    background: var(--matron-surface-raised);
+    box-shadow: var(--matron-shadow-popover);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_NewSessionSheet_head {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_title {
+    font: inherit;
+    font-size: var(--matron-type-bar);
+    font-weight: var(--mn-people-weight-semibold);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_NewSessionSheet_close {
+    width: var(--mn-people-close);
+    height: var(--mn-people-close);
+    border-radius: var(--matron-radius-chip);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_NewSessionSheet_close:hover {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_PeopleSheet p {
+    font: inherit;
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_DeviceSheet_muted {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_DeviceSheet_warning {
+    padding: var(--matron-space-3) var(--matron-space-5);
+    border-radius: var(--matron-radius-row);
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-people-tint), transparent);
+    color: var(--matron-status-needs-you);
+    font-weight: var(--mn-people-weight-medium);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_DeviceSheet_success {
+    color: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_error {
+    color: var(--matron-status-failed);
+    font: inherit;
+}
+
+/* Open an invite link: the field. */
+[data-look="new"] .mn_PeopleSheet .mj_DeviceSheet_box {
+    gap: var(--matron-space-3);
+    padding: 0;
+    border: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_DeviceSheet_box input {
+    height: var(--matron-height-field);
+    box-sizing: border-box;
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-people-radius-field);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_DeviceSheet_box input:focus {
+    border-color: var(--matron-accent-fill);
+    outline: none;
+}
+
+/* Accept: who sent it, as a card of labelled rows. */
+[data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_headline {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_details {
+    gap: var(--matron-space-3) var(--matron-space-6);
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    font: inherit;
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_details dt {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_details .mj_AcceptInvite_fingerprint {
+    font: inherit;
+    font-family: var(--mn-people-mono);
+    font-weight: var(--mn-people-weight-medium);
+    letter-spacing: var(--mn-people-mono-tracking);
+}
+
+/* Footer buttons: Done / Open / Accept filled, the rest outlined. */
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions button {
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-people-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-weight: var(--mn-people-weight-medium);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions button:hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+    filter: none;
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions button.mj_UploadConfirm_send,
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions button.mj_UploadConfirm_send:hover:not(:disabled) {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions button:focus-visible {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions button:disabled {
+    opacity: var(--mn-people-disabled-opacity);
+}
+
+/* ---------- An invite link, shown once (a sheet, or the invite ask's card in a chat) ---------- */
+
+[data-look="new"] .mj_InviteLink {
+    gap: var(--matron-space-5);
+}
+
+[data-look="new"] .mj_InviteLink .mj_QrCode {
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"] .mj_InviteLink .mj_InviteLink_url {
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--matron-space-3) var(--matron-space-5);
+    border: 0;
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-family: var(--mn-people-mono);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_InviteLink .mj_DeviceSheet_muted {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_InviteLink .mj_InviteLink_actions {
+    justify-content: center;
+}

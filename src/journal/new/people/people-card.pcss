@@ -1,0 +1,181 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Person-to-person cards in a chat or room (people-card.tsx, invite-ask.tsx) in the new Chats
+   look. Loaded with the Chats skin; the chat body carries data-look="new". The card keeps the
+   skin's card frame (no coloured stripe, a light heading bar) and reads like the design's consent
+   card: the kind in small capitals, the ask as the card's title, labelled detail rows, then one
+   filled answer, an outlined second one and a plain link to the item. Values without a token yet
+   are --mn-people-* properties, declared on the card. */
+
+[data-look="new"] .mj_PeopleCard {
+    --mn-people-detail-label: 64px;
+    --mn-people-radius-button: 8px;
+    --mn-people-weight-medium: 500;
+    --mn-people-weight-semibold: 600;
+    --mn-people-label-tracking: 0.06em;
+    --mn-people-disabled-opacity: 0.45;
+    gap: var(--matron-space-5);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptLabel {
+    color: var(--matron-text-secondary);
+    font-weight: var(--mn-people-weight-semibold);
+    letter-spacing: var(--mn-people-label-tracking);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptTime {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptGlyph {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptQuestion {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-people-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+}
+
+/* Topic, access, why, and a hand-over's counts: label and value rows. */
+[data-look="new"] .mj_PeopleCard .mj_SpawnDetails {
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_SpawnDetail {
+    gap: var(--matron-space-4);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_SpawnDetail_label {
+    flex: 0 0 var(--mn-people-detail-label);
+    color: var(--matron-text-tertiary);
+    font-weight: var(--mn-people-weight-medium);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_SpawnDetail_value {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_HandoverBrief,
+[data-look="new"] .mj_PeopleCard .mj_HandoverKeep_hint,
+[data-look="new"] .mj_PeopleCard .mj_HandoverHint,
+[data-look="new"] .mj_PeopleCard .mj_PeopleCard_hint {
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_HandoverBrief_body {
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+
+/* ---------- Buttons ---------- */
+
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions {
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions button {
+    min-height: 0;
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-people-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-people-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions button:hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+    filter: none;
+}
+
+/* The card's one filled answer: Approve / Accept, or the item link when it is the only action. */
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions button.mj_PromptOption_affirmative,
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions button.mj_PeopleCard_open {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions button.mj_PromptOption_affirmative:hover:not(:disabled),
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions button.mj_PeopleCard_open:hover {
+    background: var(--matron-accent-fill);
+}
+
+/* Beside answer buttons, the item link is plain. */
+[data-look="new"] .mj_PeopleCard:has(.mj_HandoverOptions) .mj_PromptOptions button.mj_PeopleCard_open {
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mj_PeopleCard:has(.mj_HandoverOptions) .mj_PromptOptions button.mj_PeopleCard_open:hover {
+    background: transparent;
+    text-decoration: underline;
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions button:focus-visible {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PromptOptions button:disabled {
+    cursor: default;
+    opacity: var(--mn-people-disabled-opacity);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_PeopleCard_footer {
+    min-height: var(--matron-height-pill);
+    justify-content: flex-start;
+}
+
+/* The minted link on an invite ask's card: Copy is the card's filled action. */
+[data-look="new"] .mj_PeopleCard .mj_InviteLink {
+    align-items: flex-start;
+    margin-top: 0;
+    text-align: start;
+}
+
+[data-look="new"] .mj_PeopleCard .mj_InviteLink .mj_InviteLink_actions {
+    justify-content: flex-start;
+}
+
+[data-look="new"] .mj_PeopleCard .mj_InviteLink .mj_UploadConfirm_actions button {
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-people-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-people-weight-medium);
+}
+
+[data-look="new"] .mj_PeopleCard .mj_InviteLink button[data-action="copy-invite"] {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
