@@ -1,0 +1,330 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import type { MatronJournalClient } from "../client";
+import { reloadLooks, setLook } from "../look";
+import { BoxesScreen } from "../new/boxes/BoxesScreen";
+import * as model from "../new/boxes/model";
+import { boxRow } from "../new/boxes/model";
+import { sectionStateFromReply } from "../ops/model";
+import { OpsPane } from "../ops/OpsPane";
+import type { BoxStatus, ClientState, DeviceDTO } from "../types";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const NOW = Date.now();
+const GB = 1024 ** 3;
+
+const reportA: BoxStatus = {
+    reported_at: NOW - 60_000,
+    activity: { live_sessions: 2, last_hour: [] },
+    limits: {
+        as_of: NOW,
+        lines: [
+            { id: "week_all", label: "Week (all models)", percent: 85 },
+            { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 6 },
+        ],
+    },
+    disk: { free_bytes: 30 * GB, total_bytes: 100 * GB },
+    vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: NOW - 60_000 },
+};
+
+const boxA: DeviceDTO = {
+    device_id: 1,
+    kind: "agent",
+    name: "box-a",
+    connected: true,
+    is_self: false,
+    status: reportA,
+    defaults: { agent: "claude", model: "opus", effort: null },
+};
+const boxB: DeviceDTO = {
+    device_id: 2,
+    kind: "agent",
+    name: "box-b",
+    connected: false,
+    is_self: false,
+    status: { reported_at: NOW - 3_600_000, disk: { free_bytes: 50 * GB, total_bytes: 200 * GB } },
+};
+// An older bridge: a report without vitals.
+const boxC: DeviceDTO = {
+    device_id: 3,
+    kind: "agent",
+    name: "box-c",
+    connected: true,
+    is_self: false,
+    status: { reported_at: NOW - 60_000, disk: { free_bytes: 10 * GB, total_bytes: 100 * GB } },
+};
+
+const rows = [boxA, boxB, boxC].map((d) => boxRow(d, d.status, undefined, NOW));
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(() => {
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+});
+
+const table = (): HTMLTableElement => container.querySelector("table")!;
+const gauge = (kind: string): Element => container.querySelector(`[data-gauge="${kind}"]`)!;
+
+it("renders one table row per box, with headers and the state lines", () => {
+    act(() => root.render(<BoxesScreen rows={rows} />));
+    expect(container.querySelector("[data-look='new']")).not.toBeNull();
+    const headers = [...table().querySelectorAll("thead th")].map((th) => th.textContent);
+    expect(headers).toEqual(["Box", "Sessions", "Default", "Vitals", "Usage"]);
+    const bodyRows = table().querySelectorAll("tbody tr");
+    expect(bodyRows).toHaveLength(3);
+    expect(bodyRows[0].textContent).toContain("box-a");
+    expect(bodyRows[0].textContent).toContain("Online · as of 1m ago · 30 GiB free");
+    const pill = bodyRows[0].querySelector<HTMLElement>(".mn_BxNearLimit")!;
+    expect(pill.textContent).toBe("Near limit · Week 85%");
+    expect(pill.title).toBe("Claude Week at 85%");
+    expect(bodyRows[0].textContent).toContain("2 live");
+    expect(bodyRows[0].textContent).toContain("Claude Opus");
+    expect(bodyRows[1].textContent).toContain("Asleep · last seen 1h ago · 50 GiB free");
+    expect(bodyRows[1].textContent).not.toContain("Near limit");
+    const meters = [...bodyRows[0].querySelectorAll("[role='meter']")];
+    expect(meters.map((m) => m.getAttribute("aria-valuetext"))).toEqual(["34%", "62%", "70%", "85%", "6%"]);
+    // Every meter's name stands on its own: no two "Week"s.
+    expect(meters.map((m) => m.getAttribute("aria-label"))).toEqual([
+        "CPU",
+        "RAM",
+        "Disk",
+        "Claude Week",
+        "Codex Weekly",
+    ]);
+    // Asleep: CPU and RAM empty, disk still shown but muted and marked as the last report.
+    const asleep = [...bodyRows[1].querySelectorAll("[role='meter']")];
+    expect(asleep.map((m) => m.getAttribute("aria-valuetext"))).toEqual([
+        "not available",
+        "not available",
+        "75%, last reported 1h ago",
+    ]);
+    expect(asleep[2].closest(".mn_BxMeter")!.className).toContain("mn_BxLevel_stale");
+    expect(bodyRows[1].textContent).toContain("Disk last reported 1h ago");
+    // An asleep box has no usage: its "—" says why.
+    const dash = bodyRows[1].querySelector<HTMLElement>("td:last-child .mn_BxNa")!;
+    expect(dash.title).toBe("Not reported");
+    expect(dash.textContent).toBe("—Not reported");
+    expect(dash.querySelector("[aria-hidden='true']")!.textContent).toBe("—");
+    // Box names are buttons.
+    expect(bodyRows[0].querySelector("button")!.textContent).toBe("box-a");
+});
+
+it("opens a box's detail with three labelled gauges and goes back", () => {
+    act(() => root.render(<BoxesScreen rows={rows} />));
+    const link = table().querySelector<HTMLButtonElement>("[data-box='1']")!;
+    act(() => link.click());
+    expect(table()).toBeNull();
+    const detail = container.querySelector("[data-box-detail='1']")!;
+    expect(detail).not.toBeNull();
+    expect(gauge("cpu").getAttribute("role")).toBe("img");
+    expect(gauge("cpu").getAttribute("aria-label")).toBe("CPU 34%");
+    expect(gauge("ram").getAttribute("aria-label")).toBe("RAM 62%");
+    expect(gauge("disk").getAttribute("aria-label")).toBe("Disk 70%");
+    expect(gauge("cpu").className).toContain("mn_BxLevel_ok");
+    expect(gauge("ram").className).toContain("mn_BxLevel_warn");
+    expect(gauge("cpu").textContent).toContain("busy now");
+    expect(gauge("ram").textContent).toContain("in use");
+    expect(gauge("disk").textContent).toContain("30 GiB free");
+    // Ring: r 40, starts at 12 o'clock.
+    const fill = gauge("cpu").querySelector(".mn_BxGauge_fill")!;
+    expect(fill.getAttribute("r")).toBe("40");
+    expect(fill.getAttribute("transform")).toBe("rotate(-90 50 50)");
+    expect(detail.textContent).toContain("30 GiB free of 100 GiB");
+    expect(detail.textContent).toContain("Account usage");
+    const back = [...detail.querySelectorAll("button")].find((b) => b.textContent === "‹ Boxes")!;
+    expect(document.activeElement).toBe(back);
+    act(() => back.click());
+    expect(table()).not.toBeNull();
+});
+
+it("shows dashes and no fill for a box that does not report CPU and RAM", () => {
+    act(() => root.render(<BoxesScreen rows={rows} initialSelectedId={3} />));
+    expect(gauge("cpu").getAttribute("aria-label")).toBe("CPU not available");
+    expect(gauge("cpu").querySelector(".mn_BxGauge_fill")).toBeNull();
+    expect(gauge("cpu").textContent).toContain("—");
+    expect(gauge("disk").getAttribute("aria-label")).toBe("Disk 90%");
+    expect(gauge("disk").className).toContain("mn_BxLevel_critical");
+    expect(container.textContent).toContain("does not report CPU and RAM");
+});
+
+it("an asleep box's detail has no account usage and says why CPU and RAM are empty", () => {
+    act(() => root.render(<BoxesScreen rows={rows} initialSelectedId={2} />));
+    expect(gauge("cpu").textContent).toContain("asleep");
+    expect(gauge("disk").className).toContain("mn_BxLevel_stale");
+    expect(gauge("disk").textContent).toContain("last reported 1h ago");
+    expect(gauge("disk").getAttribute("aria-label")).toBe("Disk 75%, last reported 1h ago");
+    expect(container.textContent).toContain("Asleep · last seen 1h ago");
+    expect(container.textContent).not.toContain("Account usage");
+    expect(container.textContent).toContain("CPU and RAM show while the box is online");
+});
+
+describe("stale vitals", () => {
+    const stale: DeviceDTO = {
+        ...boxA,
+        device_id: 4,
+        name: "box-d",
+        status: { ...reportA, vitals: { cpu_pct: 34, ram_pct: 92, sampled_at_ms: NOW - 2 * 3_600_000 } },
+    };
+    const staleRows = [boxRow(stale, stale.status, undefined, NOW)];
+
+    it("mutes old CPU and RAM in the list, with their age, instead of a threshold colour", () => {
+        act(() => root.render(<BoxesScreen rows={staleRows} />));
+        const meters = [...table().querySelectorAll("[role='meter']")];
+        expect(meters[0].getAttribute("aria-valuetext")).toBe("34%, sampled 2h ago");
+        expect(meters[1].getAttribute("aria-valuetext")).toBe("92%, sampled 2h ago");
+        expect(meters[1].closest(".mn_BxMeter")!.className).toContain("mn_BxLevel_stale");
+        expect(meters[1].closest(".mn_BxMeter")!.className).not.toContain("mn_BxLevel_critical");
+        // Disk is from a fresh report: still coloured.
+        expect(meters[2].closest(".mn_BxMeter")!.className).toContain("mn_BxLevel_warn");
+        expect(table().textContent).toContain("CPU and RAM sampled 2h ago");
+    });
+
+    it("mutes the detail gauges and puts the age under them", () => {
+        act(() => root.render(<BoxesScreen rows={staleRows} initialSelectedId={4} />));
+        expect(gauge("ram").className).toContain("mn_BxLevel_stale");
+        expect(gauge("ram").textContent).toContain("sampled 2h ago");
+        expect(gauge("ram").textContent).not.toContain("in use");
+        expect(gauge("cpu").getAttribute("aria-label")).toBe("CPU 34%, sampled 2h ago");
+    });
+});
+
+describe("layout by width", () => {
+    type Callback = (entries: { contentRect: { width: number } }[]) => void;
+    let observers: Callback[] = [];
+
+    beforeEach(() => {
+        observers = [];
+        (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+            private readonly callback: Callback;
+            public constructor(callback: Callback) {
+                this.callback = callback;
+            }
+            public observe(): void {
+                observers.push(this.callback);
+            }
+            public disconnect(): void {
+                observers = observers.filter((c) => c !== this.callback);
+            }
+        };
+    });
+
+    afterEach(() => {
+        delete (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+    });
+
+    const resize = (width: number): void => act(() => observers.forEach((c) => c([{ contentRect: { width } }])));
+
+    it("renders the table alone before the first measurement and without ResizeObserver", () => {
+        act(() => root.render(<BoxesScreen rows={rows} />));
+        expect(table()).not.toBeNull();
+        expect(container.querySelector(".mn_BxPhone")).toBeNull();
+    });
+
+    it("renders only the narrow rows under 560px, and only the table from 560px", () => {
+        act(() => root.render(<BoxesScreen rows={rows} />));
+        resize(559);
+        expect(table()).toBeNull();
+        expect(container.querySelectorAll(".mn_BxPhone li")).toHaveLength(3);
+        expect(container.querySelector("[data-layout]")!.getAttribute("data-layout")).toBe("narrow");
+        // Narrow meters carry the same unambiguous names.
+        const names = [...container.querySelectorAll("[data-box-row='1'] [role='meter']")].map((m) =>
+            m.getAttribute("aria-label"),
+        );
+        expect(names).toEqual(["Claude Week", "Codex Weekly", "CPU", "RAM", "Disk"]);
+        resize(560);
+        expect(table()).not.toBeNull();
+        expect(container.querySelector(".mn_BxPhone")).toBeNull();
+        // A hidden container (0 wide) keeps the last layout.
+        resize(0);
+        expect(table()).not.toBeNull();
+    });
+});
+
+it("does not re-render a row whose content is unchanged on a clock tick", () => {
+    act(() => root.render(<BoxesScreen rows={rows} />));
+    // foldText runs once per table row render.
+    const renders = jest.spyOn(model, "foldText");
+    const same = [boxA, boxB, boxC].map((d) => boxRow(d, d.status, undefined, NOW));
+    expect(same[0]).not.toBe(rows[0]);
+    act(() => root.render(<BoxesScreen rows={same} />));
+    expect(renders).not.toHaveBeenCalled();
+    // Two minutes later the online rows' "as of" text changes, so they re-render; the asleep
+    // row still reads "last seen 1h ago" and does not.
+    const later = [boxA, boxB, boxC].map((d) => boxRow(d, d.status, undefined, NOW + 120_000));
+    act(() => root.render(<BoxesScreen rows={later} />));
+    expect(renders.mock.calls.map(([row]) => row.id).sort()).toEqual([1, 3]);
+    renders.mockRestore();
+});
+
+describe("on the Ops page", () => {
+    function fakeClient(devices: DeviceDTO[]) {
+        return {
+            listAgents: jest.fn().mockResolvedValue(devices),
+            journalMetrics: jest.fn().mockResolvedValue(null),
+            opsSnapshot: jest.fn(async (_id: number, section: "host") =>
+                sectionStateFromReply(section, { ok: false, code: "unknown_method" }),
+            ),
+            closeOpsView: jest.fn(),
+        };
+    }
+
+    async function mountOps(): Promise<void> {
+        const client = fakeClient([boxA, boxB]);
+        await act(async () => {
+            root.render(
+                <OpsPane
+                    client={client as unknown as MatronJournalClient}
+                    state={{ opsView: { open: true }, boxStatuses: {} } as unknown as ClientState}
+                />,
+            );
+        });
+        for (let i = 0; i < 2; i++)
+            await act(async () => {
+                await new Promise((r) => setTimeout(r, 0));
+            });
+    }
+
+    it("does not import the Boxes screen statically, so the current look never loads its chunk", () => {
+        const source = readFileSync(join(__dirname, "../ops/OpsPane.tsx"), "utf8");
+        expect(source).not.toMatch(/^import[^;]*from "\.\.\/new\/boxes\//m);
+        expect(source).toMatch(/import\([^)]*"\.\.\/new\/boxes\/BoxesMount"\)/);
+    });
+
+    it("keeps the box cards in the current look", async () => {
+        await mountOps();
+        expect(container.querySelector('[data-spec="ops.boxes"]')).not.toBeNull();
+        expect(container.querySelector('[data-spec="boxes"]')).toBeNull();
+    });
+
+    it("puts the new Boxes screen in place of the box cards, other sections kept", async () => {
+        setLook("boxes", "new");
+        await mountOps();
+        expect(container.querySelector('[data-spec="ops.boxes"]')).toBeNull();
+        expect(container.querySelectorAll('[data-spec="ops.box"]')).toHaveLength(0);
+        const screen = container.querySelector('[data-spec="boxes"]')!;
+        expect(screen.getAttribute("data-look")).toBe("new");
+        expect(screen.querySelectorAll("tbody tr")).toHaveLength(2);
+        expect(container.querySelector('[data-spec="ops.journal"]')).not.toBeNull();
+    });
+});

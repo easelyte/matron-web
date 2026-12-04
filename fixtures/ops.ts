@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  *   ok         — one healthy bridge box + a non-bridge agent; every section answers.
  *   problems   — open P1/P2 alerts, a failed and an overdue timer, a 91% weekly quota.
  *   old-bridge — today's live bridge: no Codex lines, no vitals, and ops_snapshot unknown_method.
- *   two-boxes  — a second (asleep) box, so the box switch shows.
+ *   two-boxes  — a second (asleep) box, so the box switch shows; the first box's vitals are 2h old.
  *   loading    — the snapshot never answers (skeletons).
  *   empty      — no agent boxes at all.
  */
@@ -74,7 +74,17 @@ function boxStatus(mode: OpsFixtureMode, deviceId: number): Record<string, unkno
         limits: { as_of: NOW - 2 * M, lines: old ? claude : [...claude, ...codex] },
         disk: { free_bytes: 86 * GB, total_bytes: 144 * GB },
         account: { email: "operator@example.com" },
-        ...(old ? {} : { vitals: { cpu_pct: hot ? 78 : 23, ram_pct: hot ? 88 : 61, sampled_at_ms: NOW - 2 * M } }),
+        // Live in most modes; in two-boxes the reading is two hours old (an idle bridge), so the
+        // stale look shows.
+        ...(old
+            ? {}
+            : {
+                  vitals: {
+                      cpu_pct: hot ? 78 : 23,
+                      ram_pct: hot ? 88 : 61,
+                      sampled_at_ms: NOW - (mode === "two-boxes" ? 2 * H : 20_000),
+                  },
+              }),
     };
 }
 

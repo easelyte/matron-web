@@ -1,0 +1,537 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The Boxes screen in the new look: a table of the account's agent boxes (state, sessions, default
+ * for new sessions, CPU / RAM / Disk, weekly usage per account) and, on a box's name, its detail
+ * with three ring gauges. Presentational: rows come from model.ts, the mount (BoxesMount) feeds
+ * them. Wide containers get the table; under 960px Sessions and Default fold into the Box cell;
+ * under 560px (measured with a ResizeObserver, so only one layout is in the DOM) two-line rows
+ * with a meter grid instead. Old readings (CPU and RAM past HOST_VITALS_STALE_MS, an asleep
+ * box's disk) show muted with their age, never in a threshold colour.
+ */
+
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { lookAttribute } from "../../look";
+import { BoxChip, StatusPill } from "../primitives/primitives";
+import {
+    type BoxRow,
+    type UsageGroup,
+    foldText,
+    gaugeLabel,
+    gaugeSub,
+    levelOf,
+    rowSignature,
+    VITAL_LABEL,
+    vitalStale,
+} from "./model";
+import "./boxes.pcss";
+
+export interface BoxesScreenProps {
+    rows: BoxRow[];
+    /** Shown instead of the rows: loading, a load failure, or no boxes. */
+    notice?: { text: string; tone?: "quiet" | "error" };
+    /** Open this box's detail first (fixtures, tests). */
+    initialSelectedId?: number | null;
+}
+
+type Vital = "cpu" | "ram" | "disk";
+
+/** Below this container width the list is two-line rows with a meter grid instead of the table. */
+export const NARROW_WIDTH = 560;
+
+/** "na" (no value), "stale" (an old reading: muted, no threshold colour) or the threshold level. */
+function levelClass(percent: number | null, stale = false): string {
+    return percent === null ? "na" : stale ? "stale" : levelOf(percent);
+}
+
+function percentText(percent: number | null): string {
+    return percent === null ? "—" : `${percent}%`;
+}
+
+/** "—" that says what it means: a hover title, and words for a screen reader. */
+function NotReported(): React.ReactElement {
+    return (
+        <span className="mn_BxNa" title="Not reported">
+            <span aria-hidden="true">—</span>
+            <span className="mn_BxSrOnly">Not reported</span>
+        </span>
+    );
+}
+
+/* ---------- Meters ---------- */
+
+interface MeterProps {
+    /** Visible label, short within its group: "Week". */
+    label: string;
+    /** Spoken label, unambiguous on its own: "Claude Week". */
+    name: string;
+    percent: number | null;
+    /** An old reading, and how old ("sampled 2h ago"): muted, and said with the value. */
+    stale?: string | null;
+}
+
+/** One label / bar / percent row inside a meter grid (Vitals and Usage share the columns). */
+function MeterRow({ label, name, percent, stale }: MeterProps): React.ReactElement {
+    return (
+        <div className={`mn_BxMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
+            <span className="mn_BxMeter_label">{label}</span>
+            <Bar name={name} percent={percent} stale={stale} />
+            <span className="mn_BxMeter_pct">{percentText(percent)}</span>
+        </div>
+    );
+}
+
+function Bar({ name, percent, stale }: Omit<MeterProps, "label">): React.ReactElement {
+    return (
+        <span
+            className="mn_BxBar"
+            role="meter"
+            aria-label={name}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent ?? undefined}
+            aria-valuetext={percent === null ? "not available" : stale ? `${percent}%, ${stale}` : `${percent}%`}
+        >
+            <span className="mn_BxBar_fill" style={{ width: `${percent ?? 0}%` }} />
+        </span>
+    );
+}
+
+/** "CPU and RAM sampled 2h ago", "Disk last reported 3d ago": why a vitals bar is muted. */
+function staleNotes(row: BoxRow): string[] {
+    return [row.vitalsAge ? `CPU and RAM ${row.vitalsAge}` : null, row.diskAge ? `Disk ${row.diskAge}` : null].filter(
+        (note): note is string => note !== null,
+    );
+}
+
+function VitalsMeters({ row }: { row: BoxRow }): React.ReactElement {
+    const notes = staleNotes(row);
+    return (
+        <div className="mn_BxMeters">
+            <MeterRow label="CPU" name="CPU" percent={row.cpu} stale={row.vitalsAge} />
+            <MeterRow label="RAM" name="RAM" percent={row.ram} stale={row.vitalsAge} />
+            <MeterRow label="Disk" name="Disk" percent={row.disk?.usedPercent ?? null} stale={row.diskAge} />
+            {notes.map((note) => (
+                <span key={note} className="mn_BxMeters_note">
+                    {note}
+                </span>
+            ))}
+        </div>
+    );
+}
+
+function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
+    if (!groups.length) return <NotReported />;
+    return (
+        <div className="mn_BxUsage">
+            {groups.map((group) => (
+                <div key={group.account} className="mn_BxAccount">
+                    <div className="mn_BxAccount_label">{group.label}</div>
+                    <div className="mn_BxMeters">
+                        {group.meters.map((meter) => (
+                            <MeterRow key={meter.key} label={meter.label} name={meter.name} percent={meter.percent} />
+                        ))}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/* ---------- Box name ---------- */
+
+function BoxLink({ row, onOpen }: { row: BoxRow; onOpen: (id: number) => void }): React.ReactElement {
+    return (
+        <button
+            type="button"
+            className={`mn_BxLink mn_BxLink_${row.state}`}
+            onClick={() => onOpen(row.id)}
+            data-box={row.id}
+        >
+            <BoxChip name={row.name} tone={row.state === "online" ? "done" : "working"} />
+        </button>
+    );
+}
+
+function NearLimit({ row }: { row: BoxRow }): React.ReactElement | null {
+    return row.nearLimit ? (
+        <span className="mn_BxNearLimit" title={row.nearLimit.title}>
+            <StatusPill tone="failed" icon={false}>
+                Near limit · {row.nearLimit.text}
+            </StatusPill>
+        </span>
+    ) : null;
+}
+
+function stateLine(row: BoxRow): string {
+    return [row.stateText, row.disk ? `${row.disk.free} free` : null].filter(Boolean).join(" · ");
+}
+
+/* ---------- Rows: re-rendered only when what they show changes ---------- */
+
+interface RowProps {
+    row: BoxRow;
+    onOpen: (id: number) => void;
+}
+
+// The mount rebuilds every row object on each clock tick; compare what the row shows instead.
+const signatures = new WeakMap<BoxRow, string>();
+function signatureOf(row: BoxRow): string {
+    let signature = signatures.get(row);
+    if (signature === undefined) {
+        signature = rowSignature(row);
+        signatures.set(row, signature);
+    }
+    return signature;
+}
+
+function sameRow(a: RowProps, b: RowProps): boolean {
+    return a.onOpen === b.onOpen && (a.row === b.row || signatureOf(a.row) === signatureOf(b.row));
+}
+
+/* ---------- List: table ---------- */
+
+const TableRow = React.memo(function TableRow({ row, onOpen }: RowProps): React.ReactElement {
+    const fold = foldText(row);
+    return (
+        <tr data-box-row={row.id}>
+            <th scope="row" className="mn_BxCell_box">
+                <div className="mn_BxCell_head">
+                    <BoxLink row={row} onOpen={onOpen} />
+                    <NearLimit row={row} />
+                </div>
+                <div className="mn_BxSub">{stateLine(row)}</div>
+                {fold ? <div className="mn_BxSub mn_BxFold">{fold}</div> : null}
+            </th>
+            <td className="mn_BxCol_fold">{row.sessionsText}</td>
+            <td className="mn_BxCol_fold">{row.defaultText ?? <NotReported />}</td>
+            <td>{row.reported ? <VitalsMeters row={row} /> : <NotReported />}</td>
+            <td>
+                <UsageGroups groups={row.usage} />
+            </td>
+        </tr>
+    );
+}, sameRow);
+
+function BoxesTable({ rows, onOpen }: { rows: BoxRow[]; onOpen: (id: number) => void }): React.ReactElement {
+    return (
+        <table className="mn_BxTable">
+            <thead>
+                <tr>
+                    <th scope="col">Box</th>
+                    <th scope="col" className="mn_BxCol_fold">
+                        Sessions
+                    </th>
+                    <th scope="col" className="mn_BxCol_fold">
+                        Default
+                    </th>
+                    <th scope="col">Vitals</th>
+                    <th scope="col">Usage</th>
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map((row) => (
+                    <TableRow key={row.id} row={row} onOpen={onOpen} />
+                ))}
+            </tbody>
+        </table>
+    );
+}
+
+/* ---------- List: narrow rows ---------- */
+
+function Cell({ label, name, percent, stale }: MeterProps): React.ReactElement {
+    return (
+        <div className={`mn_BxCellMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
+            <div className="mn_BxCellMeter_head">
+                <span>{label}</span>
+                <b>{percentText(percent)}</b>
+            </div>
+            <Bar name={name} percent={percent} stale={stale} />
+        </div>
+    );
+}
+
+const PhoneRow = React.memo(function PhoneRow({ row, onOpen }: RowProps): React.ReactElement {
+    const short =
+        row.state === "online" ? row.stateText.replace(/^Online · as of /, "").replace(/^Online$/, "") : row.stateText;
+    const right = [row.live ? `${row.live} live` : null, row.disk ? `${row.disk.free} free` : null]
+        .filter(Boolean)
+        .join(" · ");
+    const up = row.state === "online";
+    const notes = staleNotes(row);
+    return (
+        <li className="mn_BxPhoneRow" data-box-row={row.id}>
+            <div className="mn_BxPhoneRow_line">
+                <BoxLink row={row} onOpen={onOpen} />
+                <NearLimit row={row} />
+                {short ? <span className="mn_BxSub">· {short}</span> : null}
+                <span className="mn_BxSpacer" />
+                {right ? <span className="mn_BxSub">{right}</span> : null}
+            </div>
+            {row.reported ? (
+                <div className="mn_BxGrid">
+                    {row.usage.map((group) => (
+                        <React.Fragment key={group.account}>
+                            <span className="mn_BxGrid_key">{group.label}</span>
+                            {[0, 1, 2].map((i) => {
+                                const meter = group.meters[i];
+                                return meter ? (
+                                    <Cell
+                                        key={meter.key}
+                                        label={meter.label}
+                                        name={meter.name}
+                                        percent={meter.percent}
+                                    />
+                                ) : (
+                                    <span key={i} />
+                                );
+                            })}
+                        </React.Fragment>
+                    ))}
+                    <span className="mn_BxGrid_key">Box</span>
+                    {up ? (
+                        <>
+                            <Cell label="CPU" name="CPU" percent={row.cpu} stale={row.vitalsAge} />
+                            <Cell label="RAM" name="RAM" percent={row.ram} stale={row.vitalsAge} />
+                        </>
+                    ) : (
+                        <>
+                            <span />
+                            <span />
+                        </>
+                    )}
+                    <Cell label="Disk" name="Disk" percent={row.disk?.usedPercent ?? null} stale={row.diskAge} />
+                </div>
+            ) : null}
+            {notes.length ? <div className="mn_BxSub mn_BxPhoneRow_note">{notes.join(" · ")}</div> : null}
+        </li>
+    );
+}, sameRow);
+
+/* ---------- Detail ---------- */
+
+const RADIUS = 40;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
+/** A full ring from 12 o'clock, clockwise; no fill and "—" when the value is unknown. */
+export function Gauge({
+    kind,
+    percent,
+    sub,
+    stale = false,
+}: {
+    kind: Vital;
+    percent: number | null;
+    sub: string;
+    /** An old reading: muted, and `sub` (its age) is said with the value. */
+    stale?: boolean;
+}): React.ReactElement {
+    const dash = percent === null ? 0 : (CIRCUMFERENCE * percent) / 100;
+    return (
+        <div
+            className={`mn_BxGauge mn_BxLevel_${levelClass(percent, stale)}`}
+            role="img"
+            aria-label={gaugeLabel(kind, percent, stale ? sub : null)}
+            data-gauge={kind}
+        >
+            <div className="mn_BxGauge_ring">
+                <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
+                    <circle className="mn_BxGauge_track" cx="50" cy="50" r={RADIUS} strokeWidth={9} />
+                    {percent !== null ? (
+                        <circle
+                            className="mn_BxGauge_fill"
+                            cx="50"
+                            cy="50"
+                            r={RADIUS}
+                            strokeWidth={9}
+                            strokeLinecap="round"
+                            strokeDasharray={`${dash} ${CIRCUMFERENCE}`}
+                            transform="rotate(-90 50 50)"
+                        />
+                    ) : null}
+                </svg>
+                <b>{percentText(percent)}</b>
+            </div>
+            <div className="mn_BxGauge_label">{VITAL_LABEL[kind]}</div>
+            <small>{sub}</small>
+        </div>
+    );
+}
+
+function BoxDetail({ row, onBack }: { row: BoxRow; onBack: () => void }): React.ReactElement {
+    const back = useRef<HTMLButtonElement>(null);
+    useEffect(() => back.current?.focus(), []);
+    const disk = row.disk?.usedPercent ?? null;
+    return (
+        <div className="mn_BxDetail" data-box-detail={row.id}>
+            <div className="mn_BxNav">
+                <button ref={back} type="button" className="mn_BxBack" onClick={onBack}>
+                    ‹ Boxes
+                </button>
+                <h3 className="mn_BxDetail_name">
+                    <BoxChip name={row.name} tone={row.state === "online" ? "done" : "working"} />
+                </h3>
+            </div>
+
+            <section className="mn_BxSection" aria-label="Vitals">
+                <h4 className="mn_BxSection_title">Vitals</h4>
+                <div className="mn_BxGauges">
+                    {(["cpu", "ram"] as const).map((kind) => (
+                        <Gauge
+                            key={kind}
+                            kind={kind}
+                            percent={row[kind]}
+                            sub={gaugeSub(kind, row)}
+                            stale={vitalStale(kind, row)}
+                        />
+                    ))}
+                    <Gauge kind="disk" percent={disk} sub={gaugeSub("disk", row)} stale={vitalStale("disk", row)} />
+                </div>
+                {row.state === "online" && row.reported && !row.reportsVitals ? (
+                    <p className="mn_BxNote">
+                        This box does not report CPU and RAM. Its bridge predates host vitals; they show up after it is
+                        updated.
+                    </p>
+                ) : row.state === "asleep" ? (
+                    <p className="mn_BxNote">
+                        CPU and RAM show while the box is online. Disk shows the last reported value.
+                    </p>
+                ) : !row.reported ? (
+                    <p className="mn_BxNote">No box report. Only a Matron bridge sends one.</p>
+                ) : null}
+            </section>
+
+            <section className="mn_BxSection" aria-label="Details">
+                <h4 className="mn_BxSection_title">Details</h4>
+                <dl className="mn_BxRows">
+                    <div className="mn_BxRow">
+                        <dt>State</dt>
+                        <dd>
+                            <span className={`mn_BxDot mn_BxDot_${row.state}`} aria-hidden="true" />
+                            {row.stateText}
+                        </dd>
+                    </div>
+                    <div className="mn_BxRow">
+                        <dt>Live sessions</dt>
+                        <dd>{row.sessionsText}</dd>
+                    </div>
+                    <div className="mn_BxRow">
+                        <dt>Default for new sessions</dt>
+                        <dd>{row.defaultText ?? "—"}</dd>
+                    </div>
+                    <div className="mn_BxRow">
+                        <dt>Disk</dt>
+                        <dd>
+                            {row.disk
+                                ? [`${row.disk.free} free of ${row.disk.total}`, row.diskAge]
+                                      .filter(Boolean)
+                                      .join(" · ")
+                                : "—"}
+                        </dd>
+                    </div>
+                    {row.state === "online" ? (
+                        <div className="mn_BxRow mn_BxRow_usage">
+                            <dt>Account usage</dt>
+                            <dd>
+                                <UsageGroups groups={row.usage} />
+                            </dd>
+                        </div>
+                    ) : null}
+                </dl>
+            </section>
+        </div>
+    );
+}
+
+/* ---------- Screen ---------- */
+
+/** True when the element is narrower than NARROW_WIDTH; false until first measured (the table). */
+function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
+    const [narrow, setNarrow] = useState(false);
+    useLayoutEffect(() => {
+        const element = ref.current;
+        // No ResizeObserver (jsdom, very old browsers): keep the table.
+        if (!element || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver((entries) => {
+            const width = entries[entries.length - 1]?.contentRect.width ?? 0;
+            // A hidden container measures 0: keep the last layout rather than flip to narrow.
+            if (width > 0) setNarrow(width < NARROW_WIDTH);
+        });
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [ref]);
+    return narrow;
+}
+
+export function BoxesScreen({ rows, notice, initialSelectedId = null }: BoxesScreenProps): React.ReactElement {
+    const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
+    const selected = selectedId === null ? undefined : rows.find((row) => row.id === selectedId);
+    const hostRef = useRef<HTMLElement>(null);
+    const narrow = useNarrow(hostRef);
+    // Back to the list returns focus to the box it left from.
+    const returnTo = useRef<number | null>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (selected || returnTo.current === null) return;
+        const id = returnTo.current;
+        returnTo.current = null;
+        listRef.current?.querySelector<HTMLButtonElement>(`[data-box="${id}"]`)?.focus();
+    }, [selected]);
+
+    const back = (): void => {
+        returnTo.current = selectedId;
+        setSelectedId(null);
+    };
+
+    return (
+        <section
+            {...lookAttribute("new")}
+            ref={hostRef}
+            className="mn_BoxesHost"
+            aria-labelledby="mn-boxes-title"
+            data-spec="boxes"
+            data-layout={narrow ? "narrow" : "table"}
+        >
+            <div className="mn_Boxes">
+                <h2 className="mn_Boxes_title" id="mn-boxes-title">
+                    <span>Boxes</span>
+                    {rows.length ? (
+                        <span className="mn_Boxes_count">
+                            {rows.length} {rows.length === 1 ? "box" : "boxes"}
+                        </span>
+                    ) : null}
+                </h2>
+                {notice ? (
+                    <p
+                        className={`mn_BxNote mn_BxNote_${notice.tone ?? "quiet"}`}
+                        role={notice.tone === "error" ? "alert" : undefined}
+                    >
+                        {notice.text}
+                    </p>
+                ) : null}
+                {selected ? (
+                    <BoxDetail key={selected.id} row={selected} onBack={back} />
+                ) : rows.length ? (
+                    <div className="mn_BxList" ref={listRef}>
+                        {narrow ? (
+                            <ul className="mn_BxPhone" aria-label="Boxes">
+                                {rows.map((row) => (
+                                    <PhoneRow key={row.id} row={row} onOpen={setSelectedId} />
+                                ))}
+                            </ul>
+                        ) : (
+                            <BoxesTable rows={rows} onOpen={setSelectedId} />
+                        )}
+                    </div>
+                ) : null}
+            </div>
+        </section>
+    );
+}
