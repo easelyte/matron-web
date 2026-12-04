@@ -1486,6 +1486,8 @@ export interface ConversationRowActions {
     pointerCancel(event: React.PointerEvent): void;
     menuTrigger(conversationId: string, element: HTMLButtonElement | null): void;
     menuButton(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
+    /** The new Chats look's mission line: opens the conversation's mission. */
+    openMission(num: number): void;
 }
 
 interface ConversationRowProps {
@@ -1506,6 +1508,8 @@ interface ConversationRowProps {
     needsYou: number;
     isNew: boolean;
     timestamp: string;
+    /** The render clock, for the new look's relative row time. */
+    now?: number;
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
@@ -1529,6 +1533,7 @@ const ConversationRow = React.memo(function ConversationRow({
     needsYou,
     isNew,
     timestamp,
+    now,
     collapsedCount,
     collapsedUnread,
     agents,
@@ -1552,6 +1557,8 @@ const ConversationRow = React.memo(function ConversationRow({
                 needsYou={needsYou}
                 isNew={isNew}
                 timestamp={timestamp}
+                lastTs={conversation.last_ts ?? conversation.created_at}
+                now={now}
                 collapsedCount={collapsedCount}
                 collapsedUnread={collapsedUnread}
                 preview={preview}
@@ -2158,6 +2165,9 @@ function ConversationListView({
                 event.stopPropagation();
                 openAtElement(conversationId, event.currentTarget);
             },
+            openMission(num) {
+                client.openTrackerMission(num);
+            },
         }),
         [client, openAtElement, listenForLongPressScroll, cancelLongPress],
     );
@@ -2332,6 +2342,7 @@ function ConversationListView({
                 needsYou={needsYou}
                 isNew={isNew}
                 timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
+                now={renderNow}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
@@ -3074,6 +3085,23 @@ function ConversationListView({
                             Add to Favorites
                         </button>
                     )}
+                    {chatsOn &&
+                        menuConversation.mission_num != null &&
+                        menuConversation.auto_title != null &&
+                        menuConversation.auto_title !== menuConversation.title && (
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    closeConversationMenu();
+                                    client.openTrackerMission(menuConversation.mission_num!);
+                                }}
+                            >
+                                <ProjectsIcon aria-hidden />
+                                Open mission
+                            </button>
+                        )}
                     {!state.archivedIds.has(menuConversation.id) &&
                         !effectiveUnread(menuConversation, state.unreadOverrideIds) && (
                             <button

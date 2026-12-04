@@ -15,7 +15,15 @@ import React from "react";
 
 import { workerKind } from "../../client";
 import type { ConversationRowActions } from "../../components";
-import { BranchIcon, ConversationsIcon, KebabIcon, PinIcon, ProjectsIcon } from "../../icons";
+import {
+    BranchIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    ConversationsIcon,
+    KebabIcon,
+    PinIcon,
+    ProjectsIcon,
+} from "../../icons";
 import { pinGlyph } from "../../pins";
 import { displayRawTitle, displayTitle } from "../../SessionTag";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
@@ -43,11 +51,25 @@ export interface ChatRowProps {
     needsYou: number;
     isNew: boolean;
     timestamp: string;
+    /** Last activity and the render clock, for the relative time on the right; absent shows the clock label. */
+    lastTs?: number;
+    now?: number;
     collapsedCount: number;
     collapsedUnread: boolean;
     preview: string;
     agents: ClientState["agents"];
     actions: ConversationRowActions;
+}
+
+/** The row time as the new look writes it: now, 25m, 3h, 2d, 3w. */
+export function relativeAge(ageMs: number): string {
+    const minutes = Math.floor(Math.max(0, ageMs) / 60_000);
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+    const days = Math.floor(hours / 24);
+    return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
 
 /** One chat or room row: box avatar with the running ring, title, state line, preview, time and badges. */
@@ -63,6 +85,8 @@ export function ChatRow({
     needsYou,
     isNew,
     timestamp,
+    lastTs,
+    now,
     collapsedCount,
     collapsedUnread,
     preview,
@@ -71,10 +95,12 @@ export function ChatRow({
 }: ChatRowProps): React.ReactElement {
     const boxName = agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name.trim();
     const room = isRoomConversation(conversation);
+    const relative = lastTs !== undefined && now !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
     const worker = workerKind(conversation);
     const autoTitle = conversation.auto_title;
     const mission = autoTitle && autoTitle !== conversation.title;
+    const missionNum = mission ? (conversation.mission_num ?? null) : null;
     const rowTitle = pin ? pin.label : mission ? displayRawTitle(autoTitle) : displayTitle(conversation);
     return (
         <div className="mj_ConversationListItem_wrapper" role="listitem">
@@ -126,13 +152,27 @@ export function ChatRow({
                             </span>
                         )}
                         {worker && <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>}
+                        {mission && (
+                            // Inside the row's button, so not a control of its own: a click opens
+                            // the mission, and the row's menu offers the same for the keyboard.
+                            <span
+                                className={`mn_ChatRow_mission${missionNum ? " mn_ChatRow_mission_link" : ""}`}
+                                aria-hidden="true"
+                                title={missionNum ? `Open mission ${missionNum}` : undefined}
+                                onClick={
+                                    missionNum
+                                        ? (event) => {
+                                              event.stopPropagation();
+                                              actions.openMission(missionNum);
+                                          }
+                                        : undefined
+                                }
+                            >
+                                <ProjectsIcon />
+                                <span>{displayTitle(conversation)}</span>
+                            </span>
+                        )}
                     </span>
-                    {mission && (
-                        <span className="mn_ChatRow_mission" aria-hidden="true">
-                            <ProjectsIcon />
-                            <span>{displayTitle(conversation)}</span>
-                        </span>
-                    )}
                     {(pin || preview) && (
                         <span className="mn_ChatRow_preview" title={pin ? displayTitle(conversation) : preview}>
                             {pin ? displayTitle(conversation) : preview}
@@ -140,7 +180,19 @@ export function ChatRow({
                     )}
                 </span>
                 <span className="mn_ChatRow_side">
-                    <span className="mn_ChatRow_time">{timestamp}</span>
+                    <span
+                        className="mn_ChatRow_time"
+                        title={
+                            relative
+                                ? new Date(lastTs).toLocaleString(undefined, {
+                                      dateStyle: "medium",
+                                      timeStyle: "short",
+                                  })
+                                : undefined
+                        }
+                    >
+                        {relative ? relativeAge(now - lastTs) : timestamp}
+                    </span>
                     {(isNew || needsYou > 0 || conversation.unread_count > 0 || overrideUnread) && (
                         <span className="mn_ChatRow_badges">
                             {isNew && (
@@ -188,6 +240,12 @@ export function ChatRow({
     );
 }
 
+/** Rooms and Archived always show their count, even 0; Needs you only above 0; All never. */
+function shownCount(tab: ChatTab, count: number | null): number | null {
+    if (count === null) return null;
+    return tab === "rooms" || tab === "archived" || count > 0 ? count : null;
+}
+
 export interface ChatListFiltersProps {
     tab: ChatTab;
     /** The count beside each tab; null or 0 shows none. */
@@ -201,6 +259,30 @@ export interface ChatListFiltersProps {
 
 /** The tabs (All, Needs you, Rooms, Archived) and the box filter row under the search field. */
 export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatListFiltersProps): React.ReactElement {
+    const scroller = React.useRef<HTMLDivElement>(null);
+    const [more, setMore] = React.useState({ left: false, right: false });
+    const measure = React.useCallback((): void => {
+        const element = scroller.current;
+        if (!element) return;
+        const left = element.scrollLeft > 2;
+        const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 2;
+        setMore((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    }, []);
+    const chipCount = boxes.length;
+    React.useLayoutEffect(() => {
+        measure();
+        const element = scroller.current;
+        if (!element || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [measure, chipCount]);
+    const scrollBy = (direction: -1 | 1): void => {
+        const element = scroller.current;
+        if (!element) return;
+        element.scrollBy({ left: direction * Math.max(120, element.clientWidth * 0.7) });
+        measure();
+    };
     return (
         <>
             <div className="mn_ChatTabs" role="group" aria-label="Filter chats">
@@ -211,33 +293,67 @@ export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatL
                         data-tab={key}
                         className="mn_ChatTabs_tab"
                         aria-pressed={tab === key}
-                        aria-label={counts[key] ? `${CHAT_TAB_LABELS[key]}, ${counts[key]}` : CHAT_TAB_LABELS[key]}
+                        aria-label={
+                            shownCount(key, counts[key]) !== null
+                                ? `${CHAT_TAB_LABELS[key]}, ${counts[key]}`
+                                : CHAT_TAB_LABELS[key]
+                        }
                         onClick={(event) => {
                             onTab(key);
                             event.currentTarget.focus({ preventScroll: true });
                         }}
                     >
                         {CHAT_TAB_LABELS[key]}
-                        {counts[key] ? <span className="mn_ChatTabs_count">{counts[key]}</span> : null}
+                        {shownCount(key, counts[key]) !== null && (
+                            <span className="mn_ChatTabs_count">{counts[key]}</span>
+                        )}
                     </button>
                 ))}
             </div>
             {boxes.length > 1 && (
-                <div className="mn_BoxFilter" role="group" aria-label="Filter by box">
-                    <span className="mn_BoxFilter_label" aria-hidden="true">
-                        Box
-                    </span>
-                    {[{ id: null, name: "All" } as { id: number | null; name: string }, ...boxes].map((entry) => (
+                <div className="mn_BoxFilter_wrap">
+                    <div
+                        className="mn_BoxFilter"
+                        role="group"
+                        aria-label="Filter by box"
+                        ref={scroller}
+                        onScroll={measure}
+                    >
+                        <span className="mn_BoxFilter_label" aria-hidden="true">
+                            Box
+                        </span>
+                        {[{ id: null, name: "All" } as { id: number | null; name: string }, ...boxes].map((entry) => (
+                            <button
+                                key={entry.id ?? "all"}
+                                type="button"
+                                className="mn_BoxFilter_chip"
+                                aria-pressed={box === entry.id}
+                                onClick={() => onBox(entry.id)}
+                            >
+                                {entry.name}
+                            </button>
+                        ))}
+                    </div>
+                    {more.left && (
                         <button
-                            key={entry.id ?? "all"}
                             type="button"
-                            className="mn_BoxFilter_chip"
-                            aria-pressed={box === entry.id}
-                            onClick={() => onBox(entry.id)}
+                            className="mn_BoxFilter_arrow mn_BoxFilter_arrow_left"
+                            aria-label="Scroll boxes left"
+                            onClick={() => scrollBy(-1)}
                         >
-                            {entry.name}
+                            <ChevronLeftIcon aria-hidden />
                         </button>
-                    ))}
+                    )}
+                    {more.right && (
+                        <button
+                            type="button"
+                            className="mn_BoxFilter_arrow mn_BoxFilter_arrow_right"
+                            aria-label="Scroll boxes right"
+                            onClick={() => scrollBy(1)}
+                        >
+                            <ChevronRightIcon aria-hidden />
+                        </button>
+                    )}
                 </div>
             )}
         </>

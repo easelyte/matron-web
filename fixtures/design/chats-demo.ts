@@ -21,6 +21,10 @@ export const CHATS_DEMO_AGENTS: AgentRosterEntry[] = [
     { device_id: 11, name: "ash", tag_char: "A" },
     { device_id: 12, name: "birch", tag_char: "B" },
     { device_id: 13, name: "cedar", tag_char: "C" },
+    { device_id: 14, name: "box-d", tag_char: "D" },
+    { device_id: 15, name: "box-e", tag_char: "E" },
+    { device_id: 16, name: "box-f", tag_char: "F" },
+    { device_id: 17, name: "box-g", tag_char: "G" },
 ];
 
 function chat(id: string, title: string, ago: number, over: Partial<Conversation> = {}): Conversation {
@@ -62,6 +66,7 @@ export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
     }),
     chat("c-docs", "Documentation refresh", 55 * MIN, {
         auto_title: "🐣 [a9] Docs site search",
+        mission_num: 12,
         session_state: "running",
         snippet: "Indexing 412 pages",
         agent_device_id: 13,
@@ -76,6 +81,10 @@ export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
         agent_device_id: 12,
         agent_kind: "codex",
     }),
+    chat("c-d1", "🐣 [d6] Build cache", 7 * HOUR, { snippet: "Cache warmed", agent_device_id: 14 }),
+    chat("c-e1", "🐣 [e7] Release notes", 9 * HOUR, { snippet: "Draft ready", agent_device_id: 15 }),
+    chat("c-f1", "🐣 [f8] Metrics review", 11 * HOUR, { snippet: "Dashboards checked", agent_device_id: 16 }),
+    chat("c-g1", "🐣 [g9] Staging deploy", 13 * HOUR, { snippet: "Deploy queued", agent_device_id: 17 }),
     chat("r-1", "A:3b ↔ B:7c review of the list", 20 * MIN, {
         snippet: "Round 2: 4 of 4 clear",
         participant_convos: [CHATS_DEMO_SELECTED, "c-api"],

@@ -211,9 +211,44 @@ describe("chats list, new look", () => {
         expect(missions).toHaveLength(1);
         expect(missions[0].textContent).toBe("Example project");
         expect(missions[0].querySelector("svg")).not.toBeNull();
-        expect(missions[0].previousElementSibling?.classList.contains("mn_ChatRow_meta")).toBe(true);
+        // In the meta line, as its last item, as the design draws it.
+        expect(missions[0].parentElement?.classList.contains("mn_ChatRow_meta")).toBe(true);
+        expect(missions[0].nextElementSibling).toBeNull();
         const row = missions[0].closest("button")!;
         expect(row.getAttribute("aria-label")).toContain(", on mission Example project,");
+    });
+
+    it("opens the mission from its line and from the row's menu, without opening the chat", async () => {
+        const client = signedInClient([
+            convo("c1", { title: "Example project", auto_title: "[ab] Review notes", mission_num: 7 }),
+            convo("c2", { title: "Other project", auto_title: "[cd] Notes" }),
+        ]);
+        const openMission = jest.spyOn(client, "openTrackerMission").mockImplementation(() => undefined);
+        const select = jest.spyOn(client, "selectConversation").mockImplementation(async () => undefined);
+        await render(client);
+        await turnOn();
+        const [linked, plain] = Array.from(panel().querySelectorAll<HTMLElement>(".mn_ChatRow_mission"));
+        expect(linked.classList.contains("mn_ChatRow_mission_link")).toBe(true);
+        expect(plain.classList.contains("mn_ChatRow_mission_link")).toBe(false);
+        act(() => linked.click());
+        expect(openMission).toHaveBeenCalledWith(7);
+        expect(select).not.toHaveBeenCalled();
+        act(() => plain.click());
+        expect(openMission).toHaveBeenCalledTimes(1);
+
+        const row = linked.closest("button")!;
+        act(() => {
+            row.dispatchEvent(
+                new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+            );
+        });
+        const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+            (el) => el.textContent === "Open mission",
+        );
+        expect(item).toBeDefined();
+        act(() => item!.click());
+        expect(openMission).toHaveBeenCalledTimes(2);
+        expect(openMission).toHaveBeenLastCalledWith(7);
     });
 
     it("draws rows with a box avatar, a state line and the time on the right", async () => {
@@ -275,6 +310,96 @@ describe("chats list, new look", () => {
         expect(names()).toEqual(["Chat old"]);
     });
 
+    it("always counts Rooms and Archived, and counts Needs you only above zero", async () => {
+        await render(signedInClient([convo("c1")]));
+        await turnOn();
+        expect(tab("needs").textContent).toBe("Needs you");
+        expect(tab("needs").getAttribute("aria-label")).toBe("Needs you");
+        expect(tab("rooms").textContent).toBe("Rooms0");
+        expect(tab("archived").textContent).toBe("Archived0");
+        expect(tab("all").querySelector(".mn_ChatTabs_count")).toBeNull();
+    });
+
+    it("counts the archived chats on the Archived tab", async () => {
+        await render(signedInClient([convo("c1"), convo("o1"), convo("o2")], { archivedIds: new Set(["o1", "o2"]) }));
+        await turnOn();
+        expect(tab("archived").textContent).toBe("Archived2");
+        expect(tab("archived").getAttribute("aria-label")).toBe("Archived, 2");
+        await act(async () => tab("archived").click());
+        expect(names()).toHaveLength(2);
+    });
+
+    it("writes the row time as a relative age with the full time in the title, in the new look only", async () => {
+        const ago = (ms: number): number => Date.now() - ms;
+        const minute = 60_000;
+        const client = signedInClient([
+            convo("c1", { last_ts: ago(10_000) }),
+            convo("c2", { last_ts: ago(25 * minute + 5_000) }),
+            convo("c3", { last_ts: ago(61 * minute) }),
+            convo("c4", { last_ts: ago(26 * 60 * minute) }),
+            convo("c5", { last_ts: ago(15 * 24 * 60 * minute) }),
+        ]);
+        await render(client);
+        const clockTimes = [...container.querySelectorAll(".mj_ConversationListTime")].map((n) => n.textContent);
+        expect(clockTimes).toHaveLength(5);
+        expect(container.querySelector(".mn_ChatRow_time")).toBeNull();
+        await turnOn();
+        const times = [...container.querySelectorAll<HTMLElement>(".mn_ChatRow_time")];
+        expect(times.map((node) => node.textContent)).toEqual(["now", "25m", "1h", "1d", "2w"]);
+        for (const node of times) expect(node.getAttribute("title")).toMatch(/\d{4}.*\d/);
+        const row = times[1].closest("button")!;
+        expect(row.getAttribute("aria-label")).toMatch(/, last activity \S+/);
+        expect(row.getAttribute("aria-label")).not.toContain("last activity 25m");
+    });
+
+    it("shows scroll buttons for the box chips only while there is more to scroll that way", async () => {
+        const boxes: AgentRosterEntry[] = ["a", "b", "c"].map((letter, index) => ({
+            device_id: index + 1,
+            name: `box-${letter}`,
+            tag_char: null,
+        }));
+        await render(
+            signedInClient(
+                boxes.map((box) => convo(`c${box.device_id}`, { agent_device_id: box.device_id })),
+                { agents: boxes },
+            ),
+        );
+        await turnOn();
+        const scroller = container.querySelector<HTMLElement>(".mn_BoxFilter")!;
+        const buttons = (): string[] =>
+            [...container.querySelectorAll(".mn_BoxFilter_arrow")].map((node) => node.getAttribute("aria-label")!);
+        expect(buttons()).toEqual([]);
+
+        Object.defineProperty(scroller, "scrollWidth", { value: 600, configurable: true });
+        Object.defineProperty(scroller, "clientWidth", { value: 200, configurable: true });
+        let left = 0;
+        Object.defineProperty(scroller, "scrollLeft", { get: () => left, configurable: true });
+        const scrollBy = jest.fn(({ left: by }: { left: number }) => {
+            left += by;
+        });
+        scroller.scrollBy = scrollBy as unknown as typeof scroller.scrollBy;
+        await act(async () => {
+            scroller.dispatchEvent(new Event("scroll"));
+        });
+        expect(buttons()).toEqual(["Scroll boxes right"]);
+
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Scroll boxes right"]')!.click(),
+        );
+        expect(scrollBy).toHaveBeenCalledWith({ left: 140 });
+        expect(buttons()).toEqual(["Scroll boxes left", "Scroll boxes right"]);
+
+        left = 400;
+        await act(async () => {
+            scroller.dispatchEvent(new Event("scroll"));
+        });
+        expect(buttons()).toEqual(["Scroll boxes left"]);
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Scroll boxes left"]')!.click(),
+        );
+        expect(scrollBy).toHaveBeenLastCalledWith({ left: -140 });
+    });
+
     it("filters by box", async () => {
         await render(signedInClient([convo("c1"), convo("c2", { agent_device_id: 2 })]));
         await turnOn();
@@ -311,7 +436,7 @@ describe("chats list, new look", () => {
         await act(async () => chip("box-b").click());
         expect(names()).toEqual(["Desk p2", "Chat c3"]);
         expect(tab("needs").textContent).toBe("Needs you");
-        expect(tab("archived").textContent).toBe("Archived");
+        expect(tab("archived").textContent).toBe("Archived0");
         // box-b's chats go: the filter lets go instead of showing an empty list.
         await act(async () =>
             (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
