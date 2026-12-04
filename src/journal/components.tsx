@@ -113,9 +113,7 @@ import {
     ArrowUpToLineIcon,
     CheckIcon,
     ChevronDownIcon,
-    BranchIcon,
     ChevronLeftIcon,
-    ConversationsIcon,
     ChevronUpIcon,
     ChecklistIcon,
     ClipboardIcon,
@@ -141,7 +139,6 @@ import {
     MarkUnreadIcon,
     OpenAIMark,
     PinIcon,
-    PulseIcon,
     SettingsIcon,
     StarFilledIcon,
     StarIcon,
@@ -323,18 +320,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
-import {
-    CHAT_TAB_LABELS,
-    CHAT_TABS,
-    type ChatTab,
-    boxInitial,
-    boxSlot,
-    isRoomConversation,
-    onTab,
-    foldPins,
-    ROW_STATE_LABELS,
-    rowState,
-} from "./new/chats/model";
+import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -1425,7 +1411,7 @@ export function MessageSearchResults({
 
 /** What a sidebar row does when used; one stable object for the whole list, so a row's props
  *  only change when what it shows changes. */
-interface ConversationRowActions {
+export interface ConversationRowActions {
     open(conversationId: string, event: React.MouseEvent): void;
     contextMenu(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
     pointerDown(conversationId: string, event: React.PointerEvent<HTMLButtonElement>): void;
@@ -1484,122 +1470,28 @@ const ConversationRow = React.memo(function ConversationRow({
 }: ConversationRowProps): React.ReactElement {
     const name = pin ? pin.label : conversationTitle(conversation);
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
-    // The new Chats look: a box avatar with the running ring, a meta line and the time on the right.
-    const chatsOn = useChatsLookOn();
-    if (chatsOn && !isSubagent) {
-        const boxName = agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name.trim();
-        const room = isRoomConversation(conversation);
-        const state = rowState(conversation);
-        const worker = workerKind(conversation);
+    // The new Chats look draws its own row (box avatar, running ring, state line, time on the right).
+    const chatsSkin = useContext(ChatsLookContext);
+    if (chatsSkin && !isSubagent) {
         return (
-            <div className="mj_ConversationListItem_wrapper" role="listitem">
-                <button
-                    className={`mj_ConversationListItem mn_ChatRow${selected ? " mj_ConversationListItem_selected" : ""}`}
-                    type="button"
-                    aria-current={selected ? "page" : undefined}
-                    aria-label={`Open ${room ? "room" : "chat"} ${name}, ${ROW_STATE_LABELS[state]}${
-                        boxName ? `, on ${boxName}` : ""
-                    }, last activity ${timestamp}${isNew ? ", new session" : ""}${
-                        needsYou > 0 ? `, ${needsYou} ${needsYou === 1 ? "item needs" : "items need"} you` : ""
-                    }${conversation.unread_count > 0 ? `, ${conversation.unread_count} unread` : ""}${overrideUnread ? ", marked unread" : ""}${
-                        collapsedCount > 0
-                            ? `, ${collapsedCount} subagent${collapsedCount === 1 ? "" : "s"} hidden${collapsedUnread ? " (unread)" : ""}`
-                            : ""
-                    }`}
-                    onClick={(event) => actions.open(conversation.id, event)}
-                    onContextMenu={(event) => actions.contextMenu(conversation.id, event)}
-                    onPointerDown={(event) => actions.pointerDown(conversation.id, event)}
-                    onPointerMove={actions.pointerMove}
-                    onPointerUp={actions.pointerUp}
-                    onPointerCancel={actions.pointerCancel}
-                >
-                    <span
-                        className={`mn_ChatAvatar${pin || pinned ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}${
-                            state === "running" ? " mn_ChatAvatar_running" : ""
-                        }`}
-                        data-box={boxName && !room && !pin && !pinned ? boxSlot(boxName) : undefined}
-                        aria-hidden="true"
-                    >
-                        {pin ? (
-                            pinGlyph(pin)
-                        ) : pinned ? (
-                            <PinIcon />
-                        ) : room ? (
-                            <ConversationsIcon />
-                        ) : (
-                            boxInitial(boxName)
-                        )}
-                    </span>
-                    <span className={`mn_ChatRow_text${unread ? " mn_ChatRow_unread" : ""}`}>
-                        {/* The avatar carries the box, so the title goes without the box tag. */}
-                        <span className="mn_ChatRow_title" title={name} data-testid="conversation-name">
-                            {pin ? pin.label : displayTitle(conversation)}
-                        </span>
-                        <span className="mn_ChatRow_meta">
-                            <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>
-                                {ROW_STATE_LABELS[state]}
-                            </span>
-                            {boxName && (
-                                <span className="mn_ChatRow_box" data-box={boxSlot(boxName)}>
-                                    {boxName}
-                                </span>
-                            )}
-                            {worker && (
-                                <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>
-                            )}
-                        </span>
-                        {(pin || preview) && (
-                            <span className="mn_ChatRow_preview" title={pin ? displayTitle(conversation) : preview}>
-                                {pin ? displayTitle(conversation) : preview}
-                            </span>
-                        )}
-                    </span>
-                    <span className="mn_ChatRow_side">
-                        <span className="mn_ChatRow_time">{timestamp}</span>
-                        {(isNew || needsYou > 0 || conversation.unread_count > 0 || overrideUnread) && (
-                            <span className="mn_ChatRow_badges">
-                                {isNew && (
-                                    <span className="mn_ChatRow_new" aria-hidden="true">
-                                        New
-                                    </span>
-                                )}
-                                {needsYou > 0 && (
-                                    <span className="mn_ChatRow_needs" aria-hidden="true">
-                                        ? {needsYou}
-                                    </span>
-                                )}
-                                {conversation.unread_count > 0 ? (
-                                    <span className="mn_ChatRow_unreadCount" aria-hidden="true">
-                                        {conversation.unread_count}
-                                    </span>
-                                ) : overrideUnread ? (
-                                    <span className="mn_ChatRow_unreadDot" aria-hidden="true" />
-                                ) : null}
-                            </span>
-                        )}
-                        {collapsedCount > 0 && (
-                            <span
-                                className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}
-                                aria-hidden="true"
-                            >
-                                <BranchIcon aria-hidden />
-                                {collapsedCount}
-                            </span>
-                        )}
-                    </span>
-                </button>
-                <button
-                    className="mj_ConversationMenu_trigger"
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded={menuOpen}
-                    aria-label="Conversation options"
-                    ref={(element) => actions.menuTrigger(conversation.id, element)}
-                    onClick={(event) => actions.menuButton(conversation.id, event)}
-                >
-                    <KebabIcon />
-                </button>
-            </div>
+            <chatsSkin.ChatRow
+                conversation={conversation}
+                name={name}
+                pin={pin}
+                pinned={pinned}
+                selected={selected}
+                unread={unread}
+                overrideUnread={overrideUnread}
+                menuOpen={menuOpen}
+                needsYou={needsYou}
+                isNew={isNew}
+                timestamp={timestamp}
+                collapsedCount={collapsedCount}
+                collapsedUnread={collapsedUnread}
+                preview={preview}
+                agents={agents}
+                actions={actions}
+            />
         );
     }
     return (
@@ -1752,6 +1644,7 @@ function ConversationListView({
     // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
     // pins fold. The current look keeps Active / Favorites / Archived.
     const chatsOn = useChatsLookOn();
+    const chatsSkin = useContext(ChatsLookContext);
     const [chatTab, setChatTab] = useState<ChatTab>("all");
     const [boxFilter, setBoxFilter] = useState<number | null>(null);
     const [pinsExpanded, setPinsExpanded] = useState(false);
@@ -2600,54 +2493,15 @@ function ConversationListView({
                         maxLength={256}
                     />
                 </div>
-                {chatsOn && chatTabCounts && (
-                    <>
-                        <div className="mn_ChatTabs" role="group" aria-label="Filter chats">
-                            {CHAT_TABS.map((key) => (
-                                <button
-                                    key={key}
-                                    type="button"
-                                    data-tab={key}
-                                    className="mn_ChatTabs_tab"
-                                    aria-pressed={chatTab === key}
-                                    aria-label={
-                                        chatTabCounts[key]
-                                            ? `${CHAT_TAB_LABELS[key]}, ${chatTabCounts[key]}`
-                                            : CHAT_TAB_LABELS[key]
-                                    }
-                                    onClick={(event) => {
-                                        setChatTab(key);
-                                        event.currentTarget.focus({ preventScroll: true });
-                                    }}
-                                >
-                                    {CHAT_TAB_LABELS[key]}
-                                    {chatTabCounts[key] ? (
-                                        <span className="mn_ChatTabs_count">{chatTabCounts[key]}</span>
-                                    ) : null}
-                                </button>
-                            ))}
-                        </div>
-                        {filterBoxes.length > 1 && (
-                            <div className="mn_BoxFilter" role="group" aria-label="Filter by box">
-                                <span className="mn_BoxFilter_label" aria-hidden="true">
-                                    Box
-                                </span>
-                                {[{ id: null, name: "All" } as { id: number | null; name: string }, ...filterBoxes].map(
-                                    (box) => (
-                                        <button
-                                            key={box.id ?? "all"}
-                                            type="button"
-                                            className="mn_BoxFilter_chip"
-                                            aria-pressed={boxFilter === box.id}
-                                            onClick={() => setBoxFilter(box.id)}
-                                        >
-                                            {box.name}
-                                        </button>
-                                    ),
-                                )}
-                            </div>
-                        )}
-                    </>
+                {chatsSkin && chatTabCounts && (
+                    <chatsSkin.ChatListFilters
+                        tab={chatTab}
+                        counts={chatTabCounts}
+                        onTab={setChatTab}
+                        boxes={filterBoxes}
+                        box={boxFilter}
+                        onBox={setBoxFilter}
+                    />
                 )}
                 {state.preferencesUnavailable && (
                     <div className="mj_ConnectionError" role="status">
@@ -4430,54 +4284,26 @@ function ChatHeader({
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
     const narrowItems =
-        narrow && conversation
+        narrow && skin && conversation
             ? (pick: (run: () => void) => void, menu: OverflowMenuControls): React.ReactNode => (
-                  <>
-                      <button
-                          className="mj_ConversationMenu_item"
-                          type="button"
-                          role="menuitem"
-                          aria-haspopup="dialog"
-                          onClick={() => {
-                              menu.dismiss();
-                              setFilesFor(conversation.id);
-                          }}
-                      >
-                          <MediaBrowserIcon aria-hidden />
-                          Media, files and links
-                      </button>
-                      {compactButton && (
-                          <button
-                              className="mj_ConversationMenu_item"
-                              type="button"
-                              role="menuitem"
-                              onClick={() =>
-                                  pick(
-                                      () =>
-                                          void client.sendMessage("/snap-compact").catch((error) => {
-                                              console.warn("Snap-compact command failed to send:", error);
-                                          }),
-                                  )
-                              }
-                          >
-                              <CompactIcon aria-hidden />
-                              Compact conversation
-                          </button>
-                      )}
-                      {meters.length > 0 && (
-                          <button
-                              className="mj_ConversationMenu_item"
-                              type="button"
-                              role="menuitem"
-                              aria-haspopup="dialog"
-                              onClick={menu.openUsage}
-                          >
-                              <PulseIcon aria-hidden />
-                              Usage
-                          </button>
-                      )}
-                      <div className="mj_OverflowSection_separator" role="separator" />
-                  </>
+                  <skin.NarrowHeaderItems
+                      onFiles={() => {
+                          menu.dismiss();
+                          setFilesFor(conversation.id);
+                      }}
+                      onCompact={
+                          compactButton
+                              ? () =>
+                                    pick(
+                                        () =>
+                                            void client.sendMessage("/snap-compact").catch((error) => {
+                                                console.warn("Snap-compact command failed to send:", error);
+                                            }),
+                                    )
+                              : undefined
+                      }
+                      onUsage={meters.length > 0 ? menu.openUsage : undefined}
+                  />
               )
             : undefined;
     return (

@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
-import { ConversationsIcon, Icon, SearchIcon } from "../../icons";
+import { CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
 import { boxInitial, boxSlot } from "./model";
 import { modelEffortLine } from "./screen-model";
 
@@ -109,5 +109,53 @@ export function SenderInitial({ name }: { name: string }): React.ReactElement {
         <span className="mn_SenderInitial" aria-hidden="true">
             {boxInitial(name)}
         </span>
+    );
+}
+
+/**
+ * The ⋯ menu's first items when the new look's header is phone-narrow: Files, Compact and Usage,
+ * with the names and actions of the buttons they stand in for. A missing handler hides its item.
+ */
+export function NarrowHeaderItems({
+    onFiles,
+    onCompact,
+    onUsage,
+}: {
+    onFiles: () => void;
+    onCompact?: () => void;
+    onUsage?: () => void;
+}): React.ReactElement {
+    return (
+        <>
+            <button
+                className="mj_ConversationMenu_item"
+                type="button"
+                role="menuitem"
+                aria-haspopup="dialog"
+                onClick={onFiles}
+            >
+                <MediaBrowserIcon aria-hidden />
+                Media, files and links
+            </button>
+            {onCompact && (
+                <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onCompact}>
+                    <CompactIcon aria-hidden />
+                    Compact conversation
+                </button>
+            )}
+            {onUsage && (
+                <button
+                    className="mj_ConversationMenu_item"
+                    type="button"
+                    role="menuitem"
+                    aria-haspopup="dialog"
+                    onClick={onUsage}
+                >
+                    <PulseIcon aria-hidden />
+                    Usage
+                </button>
+            )}
+            <div className="mj_OverflowSection_separator" role="separator" />
+        </>
     );
 }

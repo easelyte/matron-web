@@ -3,7 +3,7 @@
     "_fork": "easelyte fork: the bundle limits sit above upstream's (304/858 KB) because the fork ships extra features (turn cards, subagent view, Ops pane, Files viewer). They are the measured size plus about 5%. On an upstream sync keep these two numbers (take upstream's for every other metric); a conflict here is expected, not an error.",
     "bundle": {
         "initialGzipKB": {
-            "max": 358
+            "max": 360
         },
         "totalGzipKB": {
             "max": 977

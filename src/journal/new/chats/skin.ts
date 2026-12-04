@@ -17,4 +17,12 @@ import "./chat-screen.pcss";
 
 export * from "./model";
 export * from "./screen-model";
-export { ChatAvatar, ChatHeaderMeta, HeaderSearchButton, SendGlyph, SenderInitial } from "./ChatScreen";
+export {
+    ChatAvatar,
+    ChatHeaderMeta,
+    HeaderSearchButton,
+    NarrowHeaderItems,
+    SendGlyph,
+    SenderInitial,
+} from "./ChatScreen";
+export { ChatListFilters, ChatRow } from "./ChatListParts";
