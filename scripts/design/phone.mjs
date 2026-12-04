@@ -9,7 +9,8 @@ Please see LICENSE files in the repository root for full details.
  * Phone-width check of the new frame and its screens: For you (list, opened item), the More
  * sheet, Settings, Search, Memories (list, a memory, the new-memory form), Chats (the list, an
  * open chat, the New Chat sheet, the chat's tasks sheet and a task in it), the full file viewer,
- * the mission page, Projects (list, week, a project) and Boxes on Ops (fleet, history, a box).
+ * the mission page, Projects (this week as tiles and as a list, its page picker, a project) and
+ * Boxes on Ops (fleet, history, a box).
  * Each page is opened at 390x844 and 430x932, light and dark, with iPhone safe-area insets emulated (Chromium's own override, and
  * viewport-fit=cover as the app's index.html sets), and checked for:
  *
@@ -157,16 +158,31 @@ export const PAGES = {
     chat: { params: "screen=chats", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
     mission: { params: "screen=mission", wait: ".mj_TrackerPane_body .mn_ConvoRow", tabBar: true },
     // Wait on the loaded screens, not the pane: the pane holds a "Loading…" placeholder until the
-    // lazy Projects chunk, the weeks and the project land.
-    projects: { params: "screen=projects", wait: ".mn_PxWeek .mn_PxSideProject", tabBar: true },
-    "projects-week": {
+    // lazy Projects chunk and its data land, and Projects takes its phone layout once measured.
+    projects: {
+        params: "screen=projects",
+        wait: '.mn_PxHost[data-layout="phone"] :is(.mn_PxCard, .mn_PxRow)',
+        tabBar: true,
+    },
+    // On a phone Projects opens on this week's page: in List view, and its page picker.
+    "projects-list": {
         params: "screen=projects",
         go: async (page) => {
-            await page.getByText("This week", { exact: true }).first().click();
-            await page.locator(".mn_PxCard, .mn_PxRow").first().waitFor();
+            await page.locator('.mn_PxHost[data-layout="phone"] :is(.mn_PxCard, .mn_PxRow)').first().waitFor();
+            await page.getByRole("tab", { name: "List" }).click();
+            await page.locator(".mn_PxList .mn_PxRow").first().waitFor();
         },
-        wait: ".mj_TrackerPane_body",
+        wait: ".mn_PxList .mn_PxRow",
         tabBar: true,
+    },
+    "projects-picker": {
+        params: "screen=projects",
+        go: async (page) => {
+            await page.locator('.mn_PxHost[data-layout="phone"] :is(.mn_PxCard, .mn_PxRow)').first().waitFor();
+            await page.getByRole("button", { name: "Choose a page" }).click();
+        },
+        wait: ".mn_PxSheet",
+        tabBar: false,
     },
     project: { params: "screen=project", wait: ".mn_ProjectHost", tabBar: true },
     // Boxes on Ops, from the fixtures app's made-up fleet: the list, Usage history, one box.

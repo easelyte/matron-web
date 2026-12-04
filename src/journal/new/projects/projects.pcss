@@ -669,6 +669,19 @@ Please see LICENSE files in the repository root for full details.
     translate: -50% -50%;
 }
 
+/* The two icons sit closer than 44, so their hit areas meet at the middle of the gap between them
+   and grow outwards: Tiles to the left, List to the right. */
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg_item:first-child::before {
+    left: auto;
+    right: calc(var(--matron-space-1) / -2);
+    translate: 0 -50%;
+}
+
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg_item:last-child::before {
+    left: calc(var(--matron-space-1) / -2);
+    translate: 0 -50%;
+}
+
 [data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg_item_on {
     background: var(--mn-projects-seg-on);
     box-shadow: var(--matron-shadow-glass);
@@ -767,6 +780,32 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxSheet_head {
     display: flex;
     align-items: center;
+}
+
+/* On a phone the picker is a screen-wide sheet like the app's others: over the tab bar and the
+   status bar's band, clear of the home indicator. */
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxSheet_scrim {
+    position: fixed;
+    z-index: var(--mn-pending-layer-sheet);
+}
+
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxSheet {
+    padding-bottom: calc(var(--mn-projects-sheet-bottom) + env(safe-area-inset-bottom, 0px));
+}
+
+/* Close keeps its size and takes taps across a 44 square. */
+[data-look="new"] .mn_PxSheet_head .mn_IconButton {
+    position: relative;
+}
+
+[data-look="new"] .mn_PxSheet_head .mn_IconButton::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--matron-height-glass));
+    height: max(100%, var(--matron-height-glass));
+    content: "";
+    translate: -50% -50%;
 }
 
 [data-look="new"] .mn_PxSheet .mn_PxSide_title {
