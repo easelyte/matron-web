@@ -1,0 +1,289 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { TextEncoder as NodeTextEncoder } from "node:util";
+
+import { channelsDestination } from "../channels";
+import { archiveStore, MatronJournalClient } from "../client";
+import { MatronApp } from "../components";
+import type { JournalDatabase } from "../database";
+import { LOOK_SCREENS, reloadLooks, setLook } from "../look";
+import { NavRail } from "../NavRail";
+import { channelsFixture } from "../new/channels/fixtures";
+import { applyRoute, parseRoute, routeFromState } from "../new/shell/routes";
+import { channelOnScreen, shellChatListShown, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
+import { ShellTabBar } from "../new/shell/ShellTabBar";
+import { LOOK_SWITCHES } from "../SettingsSheet";
+import type { ClientState, Session } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+const SESSION: Session = {
+    serverUrl: "https://example.com",
+    token: "token",
+    deviceId: 1,
+    userId: 2,
+    username: "alice",
+};
+const CHANNEL = "box-a-alerts";
+const CHAT = "00000000-0000-4000-8000-000000000001";
+const OPEN = { open: true } as const;
+
+function signedInClient(over: Partial<ClientState> = {}): MatronJournalClient {
+    const client = new MatronJournalClient();
+    const internals = client as unknown as { state: ClientState; database: JournalDatabase };
+    internals.state = {
+        ...client.getSnapshot(),
+        ...channelsFixture(Date.now()),
+        phase: "signed-in",
+        session: SESSION,
+        connection: "online",
+        ...over,
+    };
+    // No network or IndexedDB: selection still runs the real client setters and local refresh.
+    internals.database = {
+        events: jest.fn().mockResolvedValue([]),
+        outbox: jest.fn().mockResolvedValue([]),
+    } as unknown as JournalDatabase;
+    return client;
+}
+
+function enableChannels(): void {
+    setLook("shell", "new");
+    setLook("channels", "new");
+}
+
+let root: Root;
+let container: HTMLDivElement;
+
+beforeAll(() => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    Object.defineProperty(globalThis, "TextEncoder", { value: NodeTextEncoder, configurable: true });
+});
+
+beforeEach(() => {
+    window.history.replaceState(null, "", "/");
+    sessionStorage.clear();
+    localStorage.clear();
+    reloadLooks({ fresh: true });
+    archiveStore.read(SESSION);
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    localStorage.clear();
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
+    reloadLooks({ fresh: true });
+    jest.restoreAllMocks();
+});
+
+describe("Channels routes", () => {
+    it("addresses the Channels list, including when the retained selection is a chat", () => {
+        for (const selectedConversationId of [undefined, CHAT]) {
+            const state = signedInClient({ channelsView: OPEN, selectedConversationId }).getSnapshot();
+            expect(routeFromState(state, "alice")).toMatchObject({
+                path: "/app/channels",
+                title: "Channels — Matron",
+                screen: "channels",
+                route: { kind: "screen", screen: "channels" },
+            });
+        }
+    });
+
+    it("addresses an open channel with its own path and chat pane", () => {
+        const state = signedInClient({ channelsView: OPEN, selectedConversationId: CHANNEL }).getSnapshot();
+        expect(routeFromState(state, "alice")).toMatchObject({
+            path: "/app/channels/box-a-alerts",
+            title: "Alerts — Matron",
+            screen: "channels",
+            pane: "chat:box-a-alerts",
+            route: { kind: "channel", conversationId: CHANNEL },
+        });
+    });
+
+    it("parses both Channels addresses", () => {
+        expect(parseRoute("/app/channels", "alice")).toEqual({ kind: "screen", screen: "channels" });
+        expect(parseRoute("/app/channels/box-a-alerts", "alice")).toEqual({
+            kind: "channel",
+            conversationId: CHANNEL,
+        });
+    });
+
+    it("applies the Channels list only with both looks new", async () => {
+        const client = signedInClient();
+        const open = jest.spyOn(client, "openChannelsView");
+        const route = { kind: "screen", screen: "channels" } as const;
+        for (const [shell, channels] of [
+            ["current", "current"],
+            ["new", "current"],
+            ["current", "new"],
+        ] as const) {
+            setLook("shell", shell);
+            setLook("channels", channels);
+            expect(channelsDestination()).toBe(false);
+            expect(await applyRoute(route, client)).toEqual({ ok: false, reason: "none" });
+            expect(open).not.toHaveBeenCalled();
+        }
+
+        enableChannels();
+        expect(channelsDestination()).toBe(true);
+        expect(await applyRoute(route, client)).toEqual({ ok: true });
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(client.getSnapshot().channelsView).toEqual(OPEN);
+    });
+
+    it("selects a channel address but rejects an ordinary chat or missing id", async () => {
+        enableChannels();
+        const client = signedInClient();
+        const select = jest.spyOn(client, "selectConversation");
+        expect(await applyRoute({ kind: "channel", conversationId: CHANNEL }, client)).toEqual({ ok: true });
+        expect(select).toHaveBeenCalledWith(CHANNEL, { suppressNotFound: true });
+        expect(client.getSnapshot().selectedConversationId).toBe(CHANNEL);
+        select.mockClear();
+        for (const conversationId of [CHAT, "box-a-missing"]) {
+            expect(await applyRoute({ kind: "channel", conversationId }, client)).toEqual({
+                ok: false,
+                reason: "none",
+            });
+        }
+        expect(select).not.toHaveBeenCalled();
+        expect(client.getSnapshot().selectedConversationId).toBe(CHANNEL);
+    });
+});
+
+describe("Channels shell layout", () => {
+    it("hides Chats and selects More while Channels is open", () => {
+        const base = signedInClient().getSnapshot();
+        expect(shellChatListShown(base)).toBe(true);
+        const state = { ...base, channelsView: OPEN };
+        expect(shellChatListShown(state)).toBe(false);
+        expect(shellTab(state)).toBe("more");
+    });
+
+    it("shows the tab bar on the list, not on an open channel", () => {
+        const base = signedInClient({ channelsView: OPEN }).getSnapshot();
+        for (const selectedConversationId of [undefined, CHAT]) {
+            const state = { ...base, selectedConversationId };
+            expect(channelOnScreen(state)).toBe(false);
+            expect(shellTabBarVisible(state)).toBe(true);
+        }
+        const channel = { ...base, selectedConversationId: CHANNEL };
+        expect(channelOnScreen(channel)).toBe(true);
+        expect(shellTabBarVisible(channel)).toBe(false);
+        expect(channelOnScreen({ ...channel, channelsView: undefined })).toBe(false);
+    });
+});
+
+describe("Channels client state", () => {
+    it("opens Channels exclusively with Tracker and Ops, in both directions", () => {
+        const client = signedInClient();
+        client.openTrackerView();
+        client.openChannelsView();
+        expect(client.getSnapshot().channelsView).toEqual(OPEN);
+        expect(client.getSnapshot().trackerView).toBeUndefined();
+
+        client.openTrackerView();
+        expect(client.getSnapshot().trackerView?.open).toBe(true);
+        expect(client.getSnapshot().channelsView).toBeUndefined();
+
+        client.openOpsView();
+        client.openChannelsView();
+        expect(client.getSnapshot().channelsView).toEqual(OPEN);
+        expect(client.getSnapshot().opsView).toBeUndefined();
+
+        client.openOpsView();
+        expect(client.getSnapshot().opsView?.open).toBe(true);
+        expect(client.getSnapshot().channelsView).toBeUndefined();
+    });
+
+    it("selects a channel under Channels only with both looks new", async () => {
+        const client = signedInClient();
+        for (const [shell, channels] of [
+            ["current", "current"],
+            ["new", "current"],
+            ["current", "new"],
+            ["new", "new"],
+        ] as const) {
+            setLook("shell", shell);
+            setLook("channels", channels);
+            await client.selectConversation(CHANNEL);
+            expect(client.getSnapshot().selectedConversationId).toBe(CHANNEL);
+            expect(client.getSnapshot().channelsView).toEqual(shell === "new" && channels === "new" ? OPEN : undefined);
+        }
+    });
+
+    it("clears Channels when selecting an ordinary chat", async () => {
+        enableChannels();
+        const client = signedInClient();
+        await client.selectConversation(CHANNEL);
+        expect(client.getSnapshot().channelsView).toEqual(OPEN);
+        await client.selectConversation(CHAT);
+        expect(client.getSnapshot().selectedConversationId).toBe(CHAT);
+        expect(client.getSnapshot().channelsView).toBeUndefined();
+    });
+});
+
+describe("Channels navigation", () => {
+    it("offers an optional rail entry with its unread count", async () => {
+        const props = { active: "conversations" as const, counts: { channels: 3 }, onSelect: jest.fn() };
+        await act(async () => root.render(<NavRail {...props} />));
+        expect(container.querySelector('[data-nav="channels"]')).toBeNull();
+        await act(async () => root.render(<NavRail {...props} extra={["channels"]} />));
+        expect(container.querySelector('[data-nav="channels"]')?.getAttribute("aria-label")).toBe("Channels, 3 unread");
+    });
+
+    it("offers Channels in More without adding its unread posts to the More badge", async () => {
+        const props = {
+            tab: "chats" as const,
+            visible: true,
+            counts: { projects: 2, channels: 3 },
+            coordinator: false,
+            coordinatorUnread: 0,
+            onCoordinator: jest.fn(),
+            onSelect: jest.fn(),
+            onSettings: jest.fn(),
+        };
+        await act(async () => root.render(<ShellTabBar {...props} channels />));
+        const more = container.querySelector<HTMLButtonElement>('[data-tab="more"]')!;
+        expect(more.getAttribute("aria-label")).toBe("More, 2 need you");
+        expect(more.querySelector(".mn_ShellBadge")?.textContent).toBe("2");
+        await act(async () => more.click());
+        const row = container.querySelector<HTMLButtonElement>('.mn_ShellMore [data-nav="channels"]');
+        expect(row?.getAttribute("aria-label")).toBe("Channels, 3 unread");
+        expect(row?.querySelector(".mn_ShellBadge")?.textContent).toBe("3");
+        await act(async () => row!.click());
+        expect(props.onSelect).toHaveBeenCalledWith("channels");
+    });
+
+    it("registers Channels in the look keys and Settings switches", () => {
+        expect(LOOK_SCREENS).toContain("channels");
+        expect(LOOK_SWITCHES.find((entry) => entry.screen === "channels")?.label).toBe("Channels");
+    });
+
+    it("keeps channels out of Chats and gives them their own rail entry in MatronApp", async () => {
+        enableChannels();
+        const client = signedInClient();
+        await act(async () => root.render(<MatronApp client={client} />));
+        const list = container.querySelector(".mj_ConversationListPanel");
+        expect(list).not.toBeNull();
+        const names = [...list!.querySelectorAll('[data-testid="conversation-name"]')].map((row) => row.textContent);
+        expect(names).toContain("Documentation");
+        expect(names).toContain("Release notes");
+        expect(names).not.toContain("Alerts");
+        expect(names).not.toContain("Digests");
+        expect(
+            container.querySelector('[data-testid="nav-rail"] [data-nav="channels"]')?.getAttribute("aria-label"),
+        ).toBe("Channels, 3 unread");
+    });
+});

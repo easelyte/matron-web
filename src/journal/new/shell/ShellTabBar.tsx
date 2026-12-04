@@ -18,6 +18,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 import type { NavKey } from "../../NavRail";
 import {
+    BellIcon,
     ConversationsIcon,
     DecisionsIcon,
     KebabIcon,
@@ -43,6 +44,8 @@ export interface ShellTabBarProps {
     coordinatorUnread: number;
     /** Whether the Coordinator tab is offered (the rail's rule: only with a Coordinator chat or chooser). */
     coordinator: boolean;
+    /** Whether More offers Channels (the Channels screen in the new look). */
+    channels?: boolean;
     onCoordinator: () => void;
     onSelect: (key: NavKey) => void;
     onSettings: () => void;
@@ -61,10 +64,15 @@ function named(label: string, count: number, noun: string): string {
     return count > 0 ? `${label}, ${count} ${noun}` : label;
 }
 
-const MORE_ROWS: ReadonlyArray<{ key: NavKey; label: string; Icon: IconComponent; noun: string }> = [
-    { key: "projects", label: "Projects", Icon: ProjectsIcon, noun: "need you" },
-    { key: "memories", label: "Memories", Icon: MemoriesIcon, noun: "need you" },
-    { key: "ops", label: "Ops", Icon: PulseIcon, noun: "" },
+type MoreRow = { key: NavKey; label: string; Icon: IconComponent; noun: string; tone: "needs-you" | "unread" };
+
+/** Channels' row, after Projects: its badge counts unread posts, which More's own badge leaves out. */
+const CHANNELS_ROW: MoreRow = { key: "channels", label: "Channels", Icon: BellIcon, noun: "unread", tone: "unread" };
+
+const MORE_ROWS: ReadonlyArray<MoreRow> = [
+    { key: "projects", label: "Projects", Icon: ProjectsIcon, noun: "need you", tone: "needs-you" },
+    { key: "memories", label: "Memories", Icon: MemoriesIcon, noun: "need you", tone: "needs-you" },
+    { key: "ops", label: "Ops", Icon: PulseIcon, noun: "", tone: "needs-you" },
 ];
 
 /** More's sheet: modal while open, so Tab stays inside it (focus goes to its first row). */
@@ -84,10 +92,12 @@ export function ShellTabBar({
     counts,
     coordinatorUnread,
     coordinator,
+    channels = false,
     onCoordinator,
     onSelect,
     onSettings,
 }: ShellTabBarProps): React.ReactElement {
+    const rows = channels ? [MORE_ROWS[0], CHANNELS_ROW, ...MORE_ROWS.slice(1)] : MORE_ROWS;
     const [moreOpen, setMoreOpen] = useState(false);
     const moreButton = useRef<HTMLButtonElement>(null);
     const moreCount = MORE_ROWS.reduce((sum, row) => sum + (counts[row.key] ?? 0), 0);
@@ -194,7 +204,7 @@ export function ShellTabBar({
                 <>
                     <div className="mn_ShellMore_scrim" aria-hidden="true" onClick={() => setMoreOpen(false)} />
                     <MoreSheet>
-                        {MORE_ROWS.map(({ key, label, Icon, noun }) => {
+                        {rows.map(({ key, label, Icon, noun, tone }) => {
                             const count = counts[key] ?? 0;
                             return (
                                 <button
@@ -207,7 +217,7 @@ export function ShellTabBar({
                                 >
                                     <Icon aria-hidden="true" />
                                     <span className="mn_ShellMore_label">{label}</span>
-                                    <Badge count={count} tone="needs-you" />
+                                    <Badge count={count} tone={tone} />
                                 </button>
                             );
                         })}

@@ -20,6 +20,8 @@ Please see LICENSE files in the repository root for full details.
  *   /app/projects                 Projects (the tracker's "missions" view)
  *   /app/memories                 Memories (the list, or the new-memory form)
  *   /app/memories/<name>          a memory (the name URI-encoded)
+ *   /app/channels                 Channels, no channel open
+ *   /app/channels/<conversationId> a channel (the id URI-encoded)
  *   /app/search                   Search
  *   /app/ops                      Ops
  *   /u/<user>/<number>            an item, mission or project
@@ -43,16 +45,18 @@ Please see LICENSE files in the repository root for full details.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "../../client";
+import { channelsDestination, isChannel } from "../../channels";
 import { parseTrackerLinkPath } from "../../link-path";
 import type { ClientState } from "../../types";
 
-export type ShellScreen = "coordinator" | "projects" | "for-you" | "chats" | "memories" | "search" | "ops";
+export type ShellScreen = "coordinator" | "projects" | "for-you" | "chats" | "channels" | "memories" | "search" | "ops";
 export type NumberKind = "item" | "mission" | "project";
 
 /** What an address names. `tab` is the tab inside the screen, when the address carries one. */
 export type Route = (
     | { kind: "screen"; screen: ShellScreen }
     | { kind: "chat"; conversationId: string }
+    | { kind: "channel"; conversationId: string }
     | { kind: "memory"; name: string }
     | {
           kind: "number";
@@ -85,6 +89,7 @@ const SCREEN_TITLES: Record<ShellScreen, string> = {
     projects: "Projects",
     "for-you": "For you",
     chats: "Chats",
+    channels: "Channels",
     memories: "Memories",
     search: "Search",
     ops: "Ops",
@@ -106,6 +111,7 @@ export type RouteState = Pick<
     | "conversations"
     | "trackerView"
     | "opsView"
+    | "channelsView"
     | "trackerItem"
     | "trackerMission"
     | "trackerProject"
@@ -189,6 +195,17 @@ export function routeFromState(state: RouteState, username: string, tab?: string
         return screenLocation(screen, tab);
     }
     const id = state.selectedConversationId;
+    if (state.channelsView?.open) {
+        const channel = id ? state.conversations.find((conversation) => conversation.id === id) : undefined;
+        if (!channel || !isChannel(channel)) return screenLocation("channels", tab);
+        return {
+            path: withTab(`/app/channels/${encodeURIComponent(channel.id)}`, tab),
+            title: windowTitle(channel.title?.trim() || SCREEN_TITLES.channels),
+            screen: "channels",
+            pane: `chat:${channel.id}`,
+            route: { kind: "channel", conversationId: channel.id, ...(tab ? { tab } : {}) },
+        };
+    }
     if (!id) return screenLocation("chats", tab);
     if (id === state.coordinatorConvoId) return { ...screenLocation("coordinator", tab), pane: `chat:${id}` };
     const title = state.conversations.find((conversation) => conversation.id === id)?.title?.trim();
@@ -235,6 +252,7 @@ export function parseRoute(path: string, username: string): Route | null {
     const value = decode(second);
     if (!value) return null;
     if (first === "chats") return { kind: "chat", conversationId: value, ...extra };
+    if (first === "channels") return { kind: "channel", conversationId: value, ...extra };
     if (first === "memories") return { kind: "memory", name: value, ...extra };
     return null;
 }
@@ -266,6 +284,7 @@ export type ShellClient = Pick<
     | "closeTrackerView"
     | "closeOpsView"
     | "openOpsView"
+    | "openChannelsView"
     | "openTrackerItem"
     | "openTrackerMission"
     | "openTrackerProject"
@@ -304,6 +323,13 @@ export async function applyRoute(
         case "chat": {
             const known = client.getSnapshot().conversations.some((row) => row.id === route.conversationId);
             if (!known) return { ok: false, reason: "none" };
+            await client.selectConversation(route.conversationId, { suppressNotFound: true });
+            return { ok: true };
+        }
+        case "channel": {
+            const channel = client.getSnapshot().conversations.find((row) => row.id === route.conversationId);
+            if (!channel || !isChannel(channel)) return { ok: false, reason: "none" };
+            // Under Channels in the new look (the client decides); as a chat otherwise.
             await client.selectConversation(route.conversationId, { suppressNotFound: true });
             return { ok: true };
         }
@@ -347,6 +373,10 @@ export async function applyRoute(
                     return { ok: true };
                 case "ops":
                     client.openOpsView();
+                    return { ok: true };
+                case "channels":
+                    if (!channelsDestination()) return { ok: false, reason: "none" };
+                    client.openChannelsView();
                     return { ok: true };
             }
     }
@@ -400,6 +430,7 @@ interface EntryState {
 interface NavMark {
     trackerView: ClientState["trackerView"];
     opsView: ClientState["opsView"];
+    channelsView: ClientState["channelsView"];
     selectedConversationId: ClientState["selectedConversationId"];
 }
 
@@ -440,6 +471,8 @@ function routeTarget(route: Route, username: string): string {
             return `/app/${route.screen}`;
         case "chat":
             return `/app/chats/${encodeURIComponent(route.conversationId)}`;
+        case "channel":
+            return `/app/channels/${encodeURIComponent(route.conversationId)}`;
         case "memory":
             return `/app/memories/${encodeURIComponent(route.name)}`;
         case "number":
@@ -451,6 +484,7 @@ function navMark(state: ClientState): NavMark {
     return {
         trackerView: state.trackerView,
         opsView: state.opsView,
+        channelsView: state.channelsView,
         selectedConversationId: state.selectedConversationId,
     };
 }
@@ -459,6 +493,7 @@ function sameMark(a: NavMark, b: NavMark): boolean {
     return (
         a.trackerView === b.trackerView &&
         a.opsView === b.opsView &&
+        a.channelsView === b.channelsView &&
         a.selectedConversationId === b.selectedConversationId
     );
 }
@@ -633,7 +668,7 @@ export class ShellHistory {
 
     /** applyRoute, after waiting for a chat the stored list may not have yet (CHAT_WAIT_MS). */
     private async applyWhenListed(route: Route, current: () => boolean): Promise<ApplyResult> {
-        if (route.kind === "chat") {
+        if (route.kind === "chat" || route.kind === "channel") {
             await this.chatListed(route.conversationId, current);
             if (!current()) return { ok: false, reason: "failed" };
         }

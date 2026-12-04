@@ -17,6 +17,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { isChannel } from "../../channels";
 import { getLook } from "../../look";
 import type { ClientState } from "../../types";
 
@@ -102,6 +103,7 @@ function coordinatorOnScreen(state: ClientState): boolean {
     return (
         !state.trackerView?.open &&
         !state.opsView?.open &&
+        !state.channelsView?.open &&
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId
     );
@@ -114,7 +116,7 @@ export function shellTab(state: ClientState): ShellTab {
         if (state.trackerView.view === "inbox") return "for-you";
         return state.trackerView.view === "search" ? "search" : "more";
     }
-    if (state.opsView?.open) return "more";
+    if (state.opsView?.open || state.channelsView?.open) return "more";
     return "chats";
 }
 
@@ -135,6 +137,8 @@ export function shellTabBarVisible(state: ClientState): boolean {
         );
     }
     if (state.opsView?.open) return true;
+    // Channels shows the bar on its list; an open channel is a pushed page, like a chat.
+    if (state.channelsView?.open) return !channelOnScreen(state);
     return !state.selectedConversationId;
 }
 
@@ -144,7 +148,16 @@ export function shellTabBarVisible(state: ClientState): boolean {
  * page takes the room the Chats list would; the rail stays.
  */
 export function shellChatListShown(state: ClientState): boolean {
-    return !state.trackerView?.open && !state.opsView?.open;
+    return !state.trackerView?.open && !state.opsView?.open && !state.channelsView?.open;
+}
+
+/** Whether Channels has a channel open beside its list: the selected conversation is one. */
+export function channelOnScreen(
+    state: Pick<ClientState, "channelsView" | "selectedConversationId" | "conversations">,
+): boolean {
+    if (!state.channelsView?.open || !state.selectedConversationId) return false;
+    const selected = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
+    return selected ? isChannel(selected) : false;
 }
 
 /** Where focus lands on the page that takes the Chats list's room: its heading, else the page. */

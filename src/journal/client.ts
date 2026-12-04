@@ -33,6 +33,7 @@ import {
     resetSessionStops,
     spawnConsentRowsIn,
 } from "./coordinator-consent";
+import { channelsDestination, isChannel } from "./channels";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
 import {
@@ -1515,6 +1516,8 @@ export class MatronJournalClient {
             // Selecting a conversation closes Tracker and Ops so the chosen room becomes visible.
             trackerView: undefined,
             opsView: undefined,
+            // A channel opens under Channels, any other conversation under Chats.
+            channelsView: this.opensUnderChannels(conversationId) ? { open: true } : undefined,
             ...(this.state.trackerView ? { trackerItem: null, trackerMission: null, trackerProject: null } : {}),
             events: [],
             pendingMessages: [],
@@ -2849,6 +2852,7 @@ export class MatronJournalClient {
         } = {},
     ): void {
         this.closeOpsView();
+        this.closeChannelsView();
         const prev = this.state.trackerView;
         const view = opts.view ?? prev?.view ?? "inbox";
         // An open briefing survives only an update in the same view that touches no other
@@ -2916,6 +2920,7 @@ export class MatronJournalClient {
 
     public openOpsView(): void {
         this.closeTrackerView();
+        this.closeChannelsView();
         if (this.state.opsView?.open) return;
         this.patch({ opsView: { open: true } });
     }
@@ -2923,6 +2928,29 @@ export class MatronJournalClient {
     public closeOpsView(): void {
         if (!this.state.opsView) return;
         this.patch({ opsView: undefined });
+    }
+
+    // ── Channels ───────────────────────────────────────────────
+    // The new frame's Channels destination: its list, with the selected conversation beside it
+    // when that is a channel. Same one-surface-at-a-time rule as Ops; the list is read from the
+    // conversations already in the store, so nothing is fetched.
+
+    public openChannelsView(): void {
+        this.closeTrackerView();
+        this.closeOpsView();
+        if (this.state.channelsView?.open) return;
+        this.patch({ channelsView: { open: true } });
+    }
+
+    public closeChannelsView(): void {
+        if (!this.state.channelsView) return;
+        this.patch({ channelsView: undefined });
+    }
+
+    private opensUnderChannels(conversationId: string): boolean {
+        if (!channelsDestination()) return false;
+        const conversation = this.state.conversations.find((candidate) => candidate.id === conversationId);
+        return conversation ? isChannel(conversation) : false;
     }
 
     /** Journal health for the Ops page; null when the server has no /metrics or it failed. */
