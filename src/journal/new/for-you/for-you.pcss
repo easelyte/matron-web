@@ -420,27 +420,14 @@ Please see LICENSE files in the repository root for full details.
         font-weight: var(--mn-pending-weight-bold);
     }
 
-    /* FY-3 on a phone: a glass search button; the field opens as a glass capsule with Cancel. */
+    /* FY-3 on a phone: a glass search button; the field (the shared capsule, glass under 600) opens
+       with Cancel. */
     [data-look="new"] .mn_FySearchToggle {
         display: inline-flex;
     }
 
     [data-look="new"] .mn_FySearch:not([data-open]) {
         display: none;
-    }
-
-    [data-look="new"] .mn_FySearch .mn_SearchCapsule_box {
-        height: var(--matron-height-glass);
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
-        border-radius: var(--matron-radius-glass);
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
-        box-shadow:
-            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-            var(--matron-shadow-glass);
-    }
-
-    [data-look="new"] .mn_FySearch .mn_SearchCapsule_input {
-        font-size: var(--matron-type-row-title);
     }
 
     [data-look="new"] .mn_FySearch .mn_SearchCapsule_cancel {

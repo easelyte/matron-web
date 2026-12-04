@@ -211,11 +211,12 @@ describe("new-look styles", () => {
         "src/journal/new/memories/memories.pcss",
         "src/journal/new/search/search.pcss",
     ];
-    // Comments and @container conditions out (a container condition cannot read a custom property).
+    // Comments and @container / @media conditions out (neither condition can read a custom property).
     const css = (path: string): string =>
         readFileSync(path, "utf8")
             .replace(/\/\*[\s\S]*?\*\//g, "")
-            .replace(/@container[^{]*\{/g, "@container {");
+            .replace(/@container[^{]*\{/g, "@container {")
+            .replace(/@media[^{]*\{/g, "@media {");
 
     it("scope every rule under the new look", () => {
         for (const path of SHEETS) {

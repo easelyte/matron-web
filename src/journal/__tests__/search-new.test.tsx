@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -12,6 +13,8 @@ import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
 import { buildSections, queryPattern, splitMarked, splitMatches } from "../new/search/model";
 import { SearchCapsule } from "../new/primitives/primitives";
+import { SettingsLayout } from "../new/settings/SettingsLayout";
+import { SETTINGS_GROUPS } from "../new/settings/groups";
 import { SearchMount } from "../new/search/SearchMount";
 import { SearchScreen, type SearchScreenProps } from "../new/search/SearchScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
@@ -542,5 +545,66 @@ describe("SearchCapsule autocomplete", () => {
             ),
         );
         expect(container.querySelector(".mn_Search_input")!.getAttribute("autocomplete")).toBe("off");
+    });
+});
+
+describe("one phone search field", () => {
+    const sheet = (path: string): string => readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+    it("makes the shared capsule the 44 glass field under 600, inside the frame and outside it", () => {
+        const css = sheet("src/journal/new/primitives/primitives.pcss");
+        const block = (condition: string): string => {
+            const at = css.indexOf(condition);
+            expect(at).toBeGreaterThanOrEqual(0);
+            return css.slice(at, css.indexOf("\n}\n", at));
+        };
+        for (const condition of ["@container shell (max-width: 599px)", "@media (max-width: 599px) {"]) {
+            const rules = block(condition);
+            expect(rules).toMatch(
+                /\.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*height: var\(--matron-height-glass\)/,
+            );
+            expect(rules).toMatch(/border-radius: var\(--matron-radius-glass\)/);
+        }
+        // From 600 up, the compact control height.
+        expect(css).toMatch(
+            /\n\[data-look="new"\] \.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*height: var\(--matron-height-control\)/,
+        );
+    });
+
+    it("leaves the capsule's size and surface to the primitive on every screen", () => {
+        for (const path of [
+            "src/journal/new/search/search.pcss",
+            "src/journal/new/settings/settings.pcss",
+            "src/journal/new/for-you/for-you.pcss",
+        ]) {
+            for (const rule of sheet(path).matchAll(/([^{}]*\.mn_SearchCapsule_(?:box|input)[^{}]*)\{([^}]*)\}/g)) {
+                expect(`${path}: ${rule[1].trim()} { ${rule[2]} }`).not.toMatch(
+                    /(?:^|[\s;{])(?:height|min-height|border-radius|background|font-size):/,
+                );
+            }
+        }
+    });
+
+    it("renders the same capsule in Settings and Search", () => {
+        const groups = Object.fromEntries(SETTINGS_GROUPS.map((group) => [group.key, null])) as never;
+        act(() => root.render(<SettingsLayout groups={groups} onClose={jest.fn()} onSignOut={jest.fn()} />));
+        const settings = container.querySelector(".mn_SearchCapsule")!.className;
+        act(() =>
+            root.render(
+                <SearchScreen
+                    query=""
+                    onQueryChange={jest.fn()}
+                    onEnter={jest.fn()}
+                    onOpen={jest.fn()}
+                    number={null}
+                    titles={[]}
+                    results={[]}
+                    chats={[]}
+                    status="done"
+                />,
+            ),
+        );
+        expect(container.querySelector(".mn_SearchCapsule")!.className).toBe(settings);
+        expect(settings).toBe("mn_SearchCapsule mn_SearchCapsule_field");
     });
 });
