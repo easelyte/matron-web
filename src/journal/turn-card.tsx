@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * detail, which reuses the tool / diff card markup handed in by the caller (renderDetail).
  */
 
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { List, type RowComponentProps } from "react-window";
 
 import {
@@ -35,6 +35,7 @@ import {
     type TurnItem,
     turnIssues,
 } from "./turn-grouping";
+import { ChatsLookContext } from "./chats-look";
 import { V6Icon, type V6IconName } from "./v6-icons";
 
 /** The live line changes at most once per interval; a newer text replaces a queued one (§2). */
@@ -230,6 +231,9 @@ export function TurnCard({
     const allSteps = useMemo(() => (isRunning && running ? [...steps, running] : steps), [steps, isRunning, running]);
     const issues = turnIssues(items) || mode === "stopped";
     const n = steps.length;
+    // The new Chats look says what the folded run did ("Ran 3 commands · Changed 2 files").
+    const skin = useContext(ChatsLookContext);
+    const summary = useMemo(() => (skin ? skin.stepsSummary(items) : ""), [skin, items]);
 
     // Resolve choreography: glyph + meta fade in the same box when a run finishes on screen.
     const wasRunningRef = useRef(mode === "running");
@@ -354,6 +358,7 @@ export function TurnCard({
         meta = (
             <>
                 <span className="mj_TurnCard_countLabel">{stepCount(n)}</span>
+                {summary && <span className="mn_StepsSummary">{summary}</span>}
                 <span className="mj_TurnCard_sep mj_TurnCard_elapsedTotal">·</span>
                 <span className="mj_TurnCard_elapsedTotal">{formatDuration(durationMs)}</span>
             </>

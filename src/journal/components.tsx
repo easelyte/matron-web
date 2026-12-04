@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React, {
     type FormEvent,
     useCallback,
+    useContext,
     useEffect,
     useId,
     useLayoutEffect,
@@ -3461,6 +3462,7 @@ export function HeaderShell({
     persistentControls,
     hideControlsWhenCompact = false,
     collapse,
+    avatar,
 }: {
     mode: "parent" | "child";
     onBack: () => void;
@@ -3484,6 +3486,8 @@ export function HeaderShell({
     persistentControls?: React.ReactNode;
     hideControlsWhenCompact?: boolean;
     collapse: { usageCollapsed: boolean; titleCollapsed: boolean };
+    /** The new Chats look's avatar before the title; absent in the current look. */
+    avatar?: React.ReactNode;
 }): React.ReactElement {
     const { usageCollapsed, titleCollapsed } = collapse;
     const headerRef = useRef<HTMLElement>(null);
@@ -3522,6 +3526,7 @@ export function HeaderShell({
             <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
                 <ChevronLeftIcon />
             </button>
+            {avatar}
             {withAccessory(
                 titleCollapsed ? (
                     <HeaderDisclosure
@@ -4231,6 +4236,19 @@ function ChatHeader({
     }, [client, convoId]);
     const missionLinks =
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
+    // The new Chats look: an avatar, a box · model · folder line and its own control order.
+    const skin = useContext(ChatsLookContext);
+    const boxName = skin
+        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name
+        : undefined;
+    const room = Boolean(skin && conversation && skin.isRoomConversation(conversation));
+    const compactButton = status?.context && (
+        <CompactButton
+            client={client}
+            contextTokens={status.context.tokens}
+            iconOnly={controlsFolded || Boolean(skin)}
+        />
+    );
     return (
         <HeaderShell
             mode="parent"
@@ -4238,15 +4256,28 @@ function ChatHeader({
             backLabel="Back to conversations"
             title={title}
             titleNode={conversation ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined}
+            avatar={skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />}
             subtitle={
-                <>
-                    {status?.model && <span className="mj_HeaderModel">{modelLine(status.model, status.effort)}</span>}
-                    <LimitsResetIndicator limits={limits} />
-                    {/* The account the session runs under, after its workdir, as on the Mac. */}
-                    {status?.email && <span className="mj_HeaderEmail">{status.email}</span>}
-                    {runState && <span className={`mj_HeaderState mj_HeaderState_${runState}`}>{runState}</span>}
-                    {browserToolsIndicator("Browser tools")}
-                </>
+                skin ? (
+                    <skin.ChatHeaderMeta
+                        boxName={boxName}
+                        model={status?.model}
+                        effort={status?.effort}
+                        workdir={status?.workdir}
+                        room={room}
+                    />
+                ) : (
+                    <>
+                        {status?.model && (
+                            <span className="mj_HeaderModel">{modelLine(status.model, status.effort)}</span>
+                        )}
+                        <LimitsResetIndicator limits={limits} />
+                        {/* The account the session runs under, after its workdir, as on the Mac. */}
+                        {status?.email && <span className="mj_HeaderEmail">{status.email}</span>}
+                        {runState && <span className={`mj_HeaderState mj_HeaderState_${runState}`}>{runState}</span>}
+                        {browserToolsIndicator("Browser tools")}
+                    </>
+                )
             }
             subtitleCompact={
                 (shortModel || runState || browserTools) && (
@@ -4260,67 +4291,121 @@ function ChatHeader({
                     </span>
                 )
             }
-            hasSubtitle={Boolean(status?.model || status?.workdir || status?.email || runState || browserTools)}
+            hasSubtitle={Boolean(
+                status?.model || status?.workdir || status?.email || runState || browserTools || room || boxName,
+            )}
             titleAccessory={
                 conversation && missionLinks.length > 0 ? (
                     <MissionChip client={client} conversation={conversation} links={missionLinks} />
                 ) : undefined
             }
-            rightControls={
-                status?.context && (
-                    <CompactButton client={client} contextTokens={status.context.tokens} iconOnly={controlsFolded} />
-                )
-            }
+            rightControls={skin ? undefined : compactButton}
             persistentControls={
                 // Keyed by conversation id so a selection change while the menu is open
                 // remounts (and closes) it, instead of silently retargeting the actions.
                 conversation && (
-                    <>
-                        {!controlsFolded && (
-                            <RoomsControl
-                                key={`rooms-${conversation.id}`}
+                    <HeaderControlsInOrder
+                        newLook={Boolean(skin)}
+                        search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
+                        compact={!collapse.titleCollapsed && compactButton}
+                        rooms={
+                            !controlsFolded && (
+                                <RoomsControl
+                                    key={`rooms-${conversation.id}`}
+                                    client={client}
+                                    state={state}
+                                    conversation={conversation}
+                                />
+                            )
+                        }
+                        media={
+                            <MediaBrowserButton
+                                key={`media:${conversation.id}`}
                                 client={client}
-                                state={state}
-                                conversation={conversation}
+                                convoId={conversation.id}
                             />
-                        )}
-                        <MediaBrowserButton
-                            key={`media:${conversation.id}`}
-                            client={client}
-                            convoId={conversation.id}
-                        />
-                        <ChatTasksButton client={client} state={state} convoId={conversation.id} />
-                        <ConvoNotifyBell
-                            key={`notify-${conversation.id}`}
-                            client={client}
-                            convoId={conversation.id}
-                            onlyWhenSilenced={controlsFolded}
-                        />
-                        <HeaderOverflowMenu
-                            key={conversation.id}
-                            client={client}
-                            conversation={conversation}
-                            state={state}
-                            extras={
-                                controlsFolded
-                                    ? (pick) => (
-                                          <OverflowRoomsAndNotify
-                                              client={client}
-                                              state={state}
-                                              conversation={conversation}
-                                              onPick={pick}
-                                          />
-                                      )
-                                    : undefined
-                            }
-                        />
-                    </>
+                        }
+                        tasks={<ChatTasksButton client={client} state={state} convoId={conversation.id} />}
+                        bell={
+                            <ConvoNotifyBell
+                                key={`notify-${conversation.id}`}
+                                client={client}
+                                convoId={conversation.id}
+                                onlyWhenSilenced={controlsFolded}
+                            />
+                        }
+                        more={
+                            <HeaderOverflowMenu
+                                key={conversation.id}
+                                client={client}
+                                conversation={conversation}
+                                state={state}
+                                extras={
+                                    controlsFolded
+                                        ? (pick) => (
+                                              <OverflowRoomsAndNotify
+                                                  client={client}
+                                                  state={state}
+                                                  conversation={conversation}
+                                                  onPick={pick}
+                                              />
+                                          )
+                                        : undefined
+                                }
+                            />
+                        }
+                    />
                 )
             }
             hideControlsWhenCompact
             limits={meters}
             collapse={collapse}
         />
+    );
+}
+
+/**
+ * The chat header's controls in the look's order. Current: rooms, media, tasks, bell, more (the
+ * compact button sits before them, with the usage). New: search, tasks, files, compact, rooms,
+ * bell, more.
+ */
+function HeaderControlsInOrder({
+    newLook,
+    search,
+    compact,
+    rooms,
+    media,
+    tasks,
+    bell,
+    more,
+}: {
+    newLook: boolean;
+    search?: React.ReactNode;
+    compact?: React.ReactNode;
+    rooms: React.ReactNode;
+    media: React.ReactNode;
+    tasks: React.ReactNode;
+    bell: React.ReactNode;
+    more: React.ReactNode;
+}): React.ReactElement {
+    return newLook ? (
+        <>
+            {search}
+            {tasks}
+            {media}
+            {compact}
+            {rooms}
+            {bell}
+            {more}
+        </>
+    ) : (
+        <>
+            {rooms}
+            {media}
+            {tasks}
+            {bell}
+            {more}
+        </>
     );
 }
 
@@ -5474,6 +5559,8 @@ function AuthenticatedMedia({
     const [expired, setExpired] = useState(() => client.isMediaExpired(mediaId));
     const viewer = useMediaViewer();
     const markdownPreview = useMarkdownPreview();
+    // The new Chats look's hook for a file preview surface: when one is registered, a file chip opens it.
+    const openFile = useContext(ChatsLookContext)?.onOpenFile();
 
     const load = useCallback(async (): Promise<void> => {
         setLoading(true);
@@ -5550,6 +5637,21 @@ function AuthenticatedMedia({
     const sizeTag = sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>;
     const KindIcon = FILE_KIND_ICON[fileKindFromMime(contentType)];
     const fileLabel = filename || "Download attachment";
+    if (openFile) {
+        return (
+            <>
+                <button
+                    className="mj_File mj_File_preview"
+                    onClick={() => openFile({ mediaId, name: filename, contentType, size })}
+                    aria-label={`Open ${fileLabel}`}
+                >
+                    <KindIcon className="mj_FileIcon" />
+                    <span className="mj_FileName">{fileLabel}</span>
+                </button>
+                {sizeTag}
+            </>
+        );
+    }
     // Markdown up to 2 MB opens in the side preview panel (which offers Download); larger files
     // keep the download chip.
     if (markdownPreview && isPreviewableMarkdown({ mime: contentType, name: filename, size })) {
@@ -6708,10 +6810,16 @@ function SenderHeader({
     // A sender with no kind (the journal's own cards) keeps the plain header, with its time.
     const label = roomLabel?.side === "other" ? null : roomLabel;
     const sideText = label?.side === "ours" ? "Our side" : label?.side === "theirs" ? "Their side" : undefined;
+    // The new Chats look names the agent by its model ("Opus") beside an initial circle.
+    const skin = useContext(ChatsLookContext);
+    const model = useSyncExternalStore(client.subscribe, () =>
+        skin ? client.getSnapshot().sessionStatus?.model : undefined,
+    );
+    const name = label ? label.name : skin ? skin.agentName(model, event.sender) : displaySender(event.sender);
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
-            {label?.side !== "system" && <MsgAvatar />}
-            <span className="mj_SenderName_displayName">{label ? label.name : displaySender(event.sender)}</span>
+            {label?.side !== "system" && (skin ? <skin.SenderInitial name={name} /> : <MsgAvatar />)}
+            <span className="mj_SenderName_displayName">{name}</span>
             {label?.detail && <span className="mj_SenderName_detail">{label.detail}</span>}
             {sideText && <span className="mj_SenderName_side">{sideText}</span>}
             {showTime && label?.side !== "system" && (
@@ -7075,6 +7183,7 @@ function Timeline({
     state: ClientState;
     isReadOnly?: boolean;
 }): React.ReactElement {
+    const chatsSkin = useContext(ChatsLookContext);
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -7892,7 +8001,7 @@ function Timeline({
                             data-self="false"
                         >
                             <span className="mj_SenderName">
-                                <MsgAvatar />
+                                {chatsSkin ? <chatsSkin.SenderInitial name="agent" /> : <MsgAvatar />}
                                 <span className="mj_SenderName_displayName">agent</span>
                             </span>
                             <div className="mj_EventTile_line">
@@ -8160,6 +8269,7 @@ function Composer({
     const textarea = useRef<HTMLTextAreaElement | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const convoId = state.selectedConversationId;
+    const chatsSkin = useContext(ChatsLookContext);
     const convoIdRef = useRef(convoId);
     convoIdRef.current = convoId;
     const prevConvoIdRef = useRef(convoId);
@@ -8617,15 +8727,18 @@ function Composer({
                         <VoiceMicButton recorder={voice} className="mj_ComposerControl mj_ComposerMic" />
                         {/* Mac: the send glyph (arrow.up.circle.fill) appears only once there is
                             something to send — text, or a file in the tray. */}
-                        {(body.trim() || tray.length > 0) && (
+                        {/* The new Chats look keeps Send in place (dimmed while empty) so it never moves. */}
+                        {(body.trim() || tray.length > 0 || chatsSkin) && (
                             <button
                                 className="mj_ComposerSend"
                                 type="button"
-                                disabled={trayHeld || voiceState === "requesting"}
+                                disabled={
+                                    trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
+                                }
                                 onClick={() => void send()}
                                 aria-label="Send message"
                             >
-                                <ArrowUpCircleIcon />
+                                {chatsSkin ? <chatsSkin.SendGlyph /> : <ArrowUpCircleIcon />}
                             </button>
                         )}
                     </div>

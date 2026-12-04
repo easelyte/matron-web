@@ -4,3 +4,974 @@ Copyright 2026 Matron Contributors.
 SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
+
+/* The chat screen in the new Chats look: header, timeline, composer and the controls that float
+   above it, as a skin over the current components (the chat body carries data-look="new"). Every
+   rule is scoped under [data-look="new"]; values are design tokens, and the ones the design has no
+   token for yet are declared once in the next block. */
+
+[data-look="new"].mj_ChatView_body {
+    /* Box colours, slots 1 to 7 (model.ts boxSlot). */
+    --mn-pending-box-1: #196436;
+    --mn-pending-box-2: #774f00;
+    --mn-pending-box-3: #09615d;
+    --mn-pending-box-4: #6a459a;
+    --mn-pending-box-5: #215895;
+    --mn-pending-box-6: #9c2a54;
+    --mn-pending-box-7: #4f5863;
+    --mn-pending-box-tint: 16%;
+
+    --mn-pending-cap-gap: 8px;
+    --mn-pending-fade-h: 72px;
+    --mn-pending-card-width: 960px;
+    --mn-pending-usage-bar: 44px;
+    --mn-pending-usage-bar-h: 5px;
+    --mn-pending-ring-share: 0.12;
+    --mn-pending-ring-w: 1.5px;
+    --mn-pending-ring-spin: 3.2s;
+    --mn-pending-working-line: 2px;
+    --mn-pending-avatar-header: 36px;
+    --mn-pending-avatar-msg: 22px;
+    --mn-pending-avatar-gap: 7px;
+    --mn-pending-bubble-indent: 29px;
+    --mn-pending-bubble-radius: 14px;
+    --mn-pending-bubble-pad-y: 5px;
+    --mn-pending-bubble-pad-x: 10px;
+    --mn-pending-bubble-line: 1.42;
+    --mn-pending-bubble-max: 86%;
+    --mn-pending-steps-radius: 7px;
+    --mn-pending-steps-pad-y: 3px;
+    --mn-pending-bar-radius: 28px;
+    --mn-pending-bar-pad-x: 10px;
+    --mn-pending-field-lines: 10;
+    --mn-pending-field-share: 40vh;
+    --mn-pending-stop-glyph: 11px;
+    --mn-pending-stop-glyph-radius: 3px;
+    --mn-pending-pill-radius: 10px;
+    --mn-pending-pill-pad-left: 9px;
+    --mn-pending-pill-pad-right: 11px;
+    --mn-pending-pill-type: 11.5px;
+    --mn-pending-type-chat-title: 16px;
+    --mn-pending-head-gap: 10px;
+    --mn-pending-card-head-tint: 45%;
+    --mn-pending-card-head-ink: 85%;
+    --mn-pending-hover-ink: 3%;
+    --mn-pending-group-gap: 16px;
+
+    /* Derived: the floating bar's width and where Send sits under it. */
+    --mn-bar-width: min(var(--mn-pending-card-width), calc(100% - 2 * var(--mn-pending-cap-gap)));
+    --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-bar-pad-x));
+    --mn-ring-gap: calc(var(--mn-pending-avatar-header) * var(--mn-pending-ring-share));
+
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+}
+
+:root[data-theme="dark"] [data-look="new"].mj_ChatView_body {
+    --mn-pending-box-1: #75dc9d;
+    --mn-pending-box-2: #ffc452;
+    --mn-pending-box-3: #5ff1eb;
+    --mn-pending-box-4: #c1aedb;
+    --mn-pending-box-5: #90bae7;
+    --mn-pending-box-6: #e5a1ba;
+    --mn-pending-box-7: #afb6c0;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"].mj_ChatView_body {
+        --mn-pending-box-1: #75dc9d;
+        --mn-pending-box-2: #ffc452;
+        --mn-pending-box-3: #5ff1eb;
+        --mn-pending-box-4: #c1aedb;
+        --mn-pending-box-5: #90bae7;
+        --mn-pending-box-6: #e5a1ba;
+        --mn-pending-box-7: #afb6c0;
+    }
+}
+
+[data-look="new"] [data-box="1"] {
+    --mn-box: var(--mn-pending-box-1);
+}
+[data-look="new"] [data-box="2"] {
+    --mn-box: var(--mn-pending-box-2);
+}
+[data-look="new"] [data-box="3"] {
+    --mn-box: var(--mn-pending-box-3);
+}
+[data-look="new"] [data-box="4"] {
+    --mn-box: var(--mn-pending-box-4);
+}
+[data-look="new"] [data-box="5"] {
+    --mn-box: var(--mn-pending-box-5);
+}
+[data-look="new"] [data-box="6"] {
+    --mn-box: var(--mn-pending-box-6);
+}
+[data-look="new"] [data-box="7"] {
+    --mn-box: var(--mn-pending-box-7);
+}
+
+/* ---------- Running ring ---------- */
+
+/* The ring round a running chat's avatar: a gap of 12% of the avatar, the top in the working
+   colour and the right side at 45%, turning; still and even at 65% when motion is reduced. */
+[data-look="new"] .mn_RunRing {
+    position: relative;
+}
+
+[data-look="new"] .mn_RunRing::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--mn-ring-gap) * -1);
+    border: var(--mn-pending-ring-w) solid transparent;
+    border-top-color: var(--matron-status-working);
+    border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
+    border-radius: 50%;
+    animation: mn-ring-spin var(--mn-pending-ring-spin) linear infinite;
+    pointer-events: none;
+}
+
+@keyframes mn-ring-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mn_RunRing::after {
+        border-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
+        animation: none;
+    }
+}
+
+/* ---------- Header ---------- */
+
+[data-look="new"] .mj_ChatHeader {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 0;
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-page);
+}
+
+[data-look="new"] .mj_ChatHeader:hover {
+    background: var(--matron-surface-page);
+}
+
+[data-look="new"] .mn_ChatAvatar {
+    display: grid;
+    width: var(--mn-pending-avatar-header);
+    height: var(--mn-pending-avatar-header);
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: color-mix(
+        in srgb,
+        var(--mn-box, var(--matron-text-secondary)) var(--mn-pending-box-tint),
+        var(--matron-surface-card)
+    );
+    color: var(--mn-box, var(--matron-text-secondary));
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_ChatAvatar_room {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-height-tab-icon);
+}
+
+[data-look="new"] .mn_ChatAvatar_room svg {
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
+    color: var(--matron-text-primary);
+    font-size: var(--mn-pending-type-chat-title);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-item-title);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--mn-pending-head-gap);
+    margin-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderMeta > :not(:first-child)::before {
+    content: none;
+}
+
+[data-look="new"] .mn_ChatMeta_box {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_ChatMeta_dot {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    border-radius: 50%;
+    background: var(--mn-box, var(--matron-text-tertiary));
+}
+
+[data-look="new"] .mn_ChatMeta_part {
+    flex: none;
+}
+
+[data-look="new"] .mn_ChatMeta_path {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: var(--mj-font-family-mono, monospace);
+}
+
+/* Mission chip: icon, "#num" and the name, 8px after the title. */
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
+    column-gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_MissionChip_trigger {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* Usage: one row of groups, each label, a 44px bar and the percent. */
+[data-look="new"] .mj_ChatHeader .mj_UsageBars {
+    display: flex;
+    align-items: center;
+    gap: var(--mn-pending-group-gap);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageCluster_collapsed .mj_UsageBars {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageCluster {
+    height: auto;
+    margin-right: var(--matron-space-6);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageRow {
+    display: grid;
+    grid-template-columns: auto var(--mn-pending-usage-bar) auto;
+    align-items: center;
+    gap: var(--matron-space-4);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageLabel {
+    color: var(--matron-text-tertiary);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageTrack {
+    width: var(--mn-pending-usage-bar);
+    height: var(--mn-pending-usage-bar-h);
+    border-radius: var(--matron-space-1);
+    background: var(--matron-usage-track);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageFill_low {
+    background: var(--matron-usage-ok);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageFill_medium {
+    background: var(--matron-usage-warn);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageFill_high {
+    background: var(--matron-usage-critical);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsagePercent {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageReset,
+[data-look="new"] .mj_ChatHeader .mj_HeaderDivider {
+    display: none;
+}
+
+/* Controls: 32px buttons with 22px glyphs, 4px apart. */
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton,
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton {
+    width: var(--matron-height-control);
+    min-width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    padding: 0;
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: transparent;
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton:hover,
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton:hover {
+    background: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton svg,
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton svg {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
+}
+
+@container mj-chat (max-width: 700px) {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+        gap: 0;
+    }
+
+    /* Tight: the bars stay, their words go (each bar keeps its name and value for assistive tech). */
+    [data-look="new"] .mj_ChatHeader .mj_UsageLabel,
+    [data-look="new"] .mj_ChatHeader .mj_UsagePercent {
+        display: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_UsageRow {
+        grid-template-columns: var(--mn-pending-usage-bar);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton {
+        width: var(--matron-height-button);
+        min-width: var(--matron-height-button);
+        height: var(--matron-height-button);
+    }
+}
+
+/* ---------- Sub-agent bar ---------- */
+
+[data-look="new"] .mj_SubagentStrip {
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-page);
+}
+
+[data-look="new"] .mj_SubagentStripLabel {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mj_SubagentPill {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+}
+
+/* ---------- Timeline ---------- */
+
+[data-look="new"] .mj_ChatView_messageList {
+    padding: 0 var(--matron-space-6) calc(var(--matron-height-send) + 2 * var(--mn-pending-cap-gap));
+}
+
+[data-look="new"] .mj_EventTile[data-layout="bubble"],
+[data-look="new"] .mj_EventTile[data-layout="bubble"].mj_EventTile_lastInSection {
+    margin: var(--matron-space-3) 0 0;
+}
+
+/* Agent: "Opus · 10:42" with a 22px initial circle, the bubble indented under the name. */
+[data-look="new"] .mj_SenderName {
+    gap: var(--mn-pending-avatar-gap);
+    margin: 0 0 var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: 400;
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_SenderName > a {
+    margin-left: calc(var(--matron-space-2) - var(--mn-pending-avatar-gap));
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_SenderName > a::before {
+    content: "· ";
+}
+
+[data-look="new"] .mj_SenderName .mj_MessageTimestamp {
+    color: inherit;
+    font-size: inherit;
+}
+
+[data-look="new"] .mn_SenderInitial {
+    display: grid;
+    width: var(--mn-pending-avatar-msg);
+    height: var(--mn-pending-avatar-msg);
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_EventTile_line {
+    max-width: none;
+    padding: 0 0 0 var(--mn-pending-bubble-indent);
+}
+
+[data-look="new"] .mj_AgentTurn_blocks {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_AgentTurn_blocks > * {
+    max-width: 100%;
+}
+
+[data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock,
+[data-look="new"] .mj_AgentTurn_blocks > .mj_TurnCard {
+    align-self: stretch;
+}
+
+[data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown_streaming {
+    width: fit-content;
+    max-width: var(--mn-pending-bubble-max);
+    box-sizing: border-box;
+    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+    border-radius: var(--mn-pending-bubble-radius);
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--mn-pending-bubble-line);
+}
+
+/* Own: right-aligned, own-bubble fill, no avatar and no time inside the bubble. */
+[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
+[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
+    max-width: var(--mn-pending-bubble-max);
+    min-height: 0;
+    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+    border: 0;
+    border-radius: var(--mn-pending-bubble-radius);
+    background: var(--matron-surface-own-bubble);
+    box-shadow: none;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--mn-pending-bubble-line);
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line > a {
+    display: none;
+}
+
+[data-look="new"] .mj_SendingLabel {
+    display: block;
+    margin-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    text-align: right;
+}
+
+/* Date separator: 11px tertiary text between hairlines. */
+[data-look="new"] .mj_DateDivider {
+    gap: var(--matron-space-6);
+    margin: var(--matron-space-6) 0 var(--matron-space-3);
+}
+
+[data-look="new"] .mj_DateDivider_rule {
+    height: var(--matron-border-hair);
+    background: var(--matron-line-default);
+}
+
+[data-look="new"] .mj_DateDivider_label {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: 400;
+}
+
+/* System notes: a centred 11px chip on the sunken surface. */
+[data-look="new"] .mj_SystemNotice,
+[data-look="new"] .mj_TrackerMissionNotice {
+    align-self: center;
+    width: fit-content;
+    margin: var(--matron-space-3) auto 0;
+    padding: var(--matron-space-1) var(--matron-space-4);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+}
+
+/* Tool runs folded into one line: chevron, "N steps", what they did, how long. */
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard):not(.is-open) {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 0;
+    align-items: center;
+    gap: var(--matron-space-3);
+    padding: var(--mn-pending-steps-pad-y) var(--matron-space-4);
+    border-radius: var(--mn-pending-steps-radius);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_chevron {
+    order: -1;
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_TurnCard_done:not(.mj_SubagentCard) .mj_TurnCard_glyph,
+[data-look="new"] .mj_TurnCard_stopped:not(.mj_SubagentCard) .mj_TurnCard_glyph,
+[data-look="new"] .mj_TurnCard_running:not(.mj_SubagentCard) .mj_TurnCard_chevron,
+[data-look="new"] .mj_TurnCard_slow:not(.mj_SubagentCard) .mj_TurnCard_chevron,
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_stopSpace,
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_sep {
+    display: none;
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_TurnCard_countLabel {
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_StepsSummary {
+    margin-left: var(--matron-space-3);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_elapsedTotal,
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_elapsed {
+    margin-left: var(--matron-space-5);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_TurnCard_running .mj_TurnCard_live,
+[data-look="new"] .mj_TurnCard_slow .mj_TurnCard_live {
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_TurnCard_running .mj_TurnCard_glyph,
+[data-look="new"] .mj_TurnCard_slow .mj_TurnCard_glyph {
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard).is-open {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+
+/* Cards (items, milestones, approvals): no coloured stripes, a light heading bar, radius 12. */
+[data-look="new"] .mj_PromptCard,
+[data-look="new"] .mj_SubagentCard {
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: none;
+}
+
+[data-look="new"] .mj_PromptHeader {
+    margin: calc(var(--matron-space-6) * -1) calc(var(--matron-space-7) * -1) 0;
+    padding: var(--matron-space-3) var(--matron-space-7);
+    background: color-mix(
+        in srgb,
+        var(--matron-surface-sunken) var(--mn-pending-card-head-tint),
+        var(--matron-surface-card)
+    );
+}
+
+[data-look="new"] .mj_PromptLabel {
+    color: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-card-head-ink), transparent);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_TrackerCard_row {
+    background: color-mix(
+        in srgb,
+        var(--matron-surface-sunken) var(--mn-pending-card-head-tint),
+        var(--matron-surface-card)
+    );
+    color: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-card-head-ink), transparent);
+}
+
+/* ---------- Floating controls above the bar ---------- */
+
+/* Stop: a glass circle the size of Send, 8px above the bar, centred over Send. */
+[data-look="new"] .mj_StopTurn {
+    top: auto;
+    right: var(--mn-send-right);
+    bottom: var(--mn-pending-cap-gap);
+    z-index: 3;
+    width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow: var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+[data-look="new"] .mj_StopTurn svg {
+    width: var(--mn-pending-stop-glyph);
+    height: var(--mn-pending-stop-glyph);
+    border-radius: var(--mn-pending-stop-glyph-radius);
+}
+
+/* Jump to latest: bottom right, 8px left of Stop when Stop shows. */
+[data-look="new"] .mj_JumpToBottom,
+[data-look="new"] .mj_JumpToLastOwn {
+    top: auto;
+    right: var(--mn-send-right);
+    bottom: var(--mn-pending-cap-gap);
+    z-index: 3;
+    width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    background: var(--matron-surface-card);
+    box-shadow:
+        0 0 0 var(--matron-border-hair) var(--matron-line-default),
+        var(--matron-shadow-float);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_StopTurn ~ .mj_JumpToBottom,
+[data-look="new"] .mj_JumpToLastOwn {
+    right: calc(var(--mn-send-right) + var(--matron-height-send) + var(--mn-pending-cap-gap));
+}
+
+[data-look="new"] .mj_StopTurn ~ .mj_JumpToLastOwn {
+    top: auto;
+    right: calc(var(--mn-send-right) + 2 * (var(--matron-height-send) + var(--mn-pending-cap-gap)));
+}
+
+[data-look="new"] .mj_JumpToBottom:hover,
+[data-look="new"] .mj_JumpToLastOwn:hover,
+[data-look="new"] .mj_StopTurn:hover {
+    background: var(--matron-surface-sunken);
+}
+
+/* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb …". */
+[data-look="new"] .mj_TypingIndicator.mj_Activity {
+    position: sticky;
+    bottom: var(--mn-pending-cap-gap);
+    z-index: 3;
+    display: inline-flex;
+    align-self: flex-start;
+    height: var(--matron-height-pill);
+    box-sizing: border-box;
+    align-items: center;
+    gap: var(--matron-space-3);
+    margin: var(--matron-space-3) 0 0;
+    padding: 0 var(--mn-pending-pill-pad-right) 0 var(--mn-pending-pill-pad-left);
+    border-radius: var(--mn-pending-pill-radius);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-secondary);
+    font-size: var(--mn-pending-pill-type);
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:first-child {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    margin: 0;
+    background: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(2),
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(3) {
+    display: none;
+}
+
+/* ---------- Composer: a floating glass bar ---------- */
+
+[data-look="new"] .mj_Composer {
+    position: relative;
+    z-index: 1;
+    min-height: 0;
+    background: transparent;
+}
+
+/* Content fades out to the page colour above the bar instead of being cut at its edge. */
+[data-look="new"] .mj_Composer::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: var(--mn-pending-fade-h);
+    background: linear-gradient(to bottom, transparent, var(--matron-surface-page));
+    pointer-events: none;
+}
+
+[data-look="new"] .mj_Composer_wrapper {
+    width: var(--mn-bar-width);
+    box-sizing: border-box;
+    margin: 0 auto var(--mn-pending-cap-gap);
+    padding: var(--matron-space-4) var(--mn-pending-bar-pad-x);
+    border: 0;
+    border-radius: var(--mn-pending-bar-radius);
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+        var(--matron-shadow-glass);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-look="new"] .mj_Composer_wrapper {
+        background: var(--matron-surface-raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+[data-look="new"] .mj_ComposerRow {
+    align-items: flex-end;
+    gap: var(--matron-space-2);
+}
+
+/* The field sits in the bar itself: no shell, no focus ring; it grows to 10 lines or 40%. */
+[data-look="new"] .mj_ComposerField,
+[data-look="new"] .mj_ComposerField:focus-within {
+    min-height: var(--matron-height-send);
+    padding: 0 var(--matron-space-2);
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+}
+
+[data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input {
+    max-height: min(
+        var(--mn-pending-field-share),
+        calc(var(--mn-pending-field-lines) * var(--mn-pending-bubble-line) * var(--matron-type-title))
+    );
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-title);
+    line-height: var(--mn-pending-bubble-line);
+}
+
+[data-look="new"] .mj_ComposerInput_input::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_ComposerControl {
+    width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    border-radius: 50%;
+    color: var(--matron-text-secondary);
+}
+
+/* Send: a 36px accent circle, always in place; dimmed while there is nothing to send. */
+[data-look="new"] .mj_ComposerSend,
+[data-look="new"] .mj_ComposerSend:hover,
+[data-look="new"] .mj_ComposerSend:disabled:hover {
+    width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    border-radius: 50%;
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mj_ComposerSend:disabled {
+    opacity: var(--mn-pending-disabled-opacity);
+}
+
+[data-look="new"] .mj_ComposerSend .mn_SendGlyph {
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
+}
+
+/* Working line: a 2px accent sweep along the bar's top rim while the agent runs. */
+[data-look="new"]:has(.mj_StopTurn) .mj_Composer_wrapper::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: var(--mn-pending-bar-radius);
+    left: var(--mn-pending-bar-radius);
+    height: var(--mn-pending-working-line);
+    border-radius: var(--mn-pending-working-line);
+    background: linear-gradient(
+            90deg,
+            transparent,
+            var(--matron-accent-fill) 40%,
+            var(--matron-accent-fill) 60%,
+            transparent
+        )
+        0 0 / 40% 100% no-repeat;
+    animation: mn-working-sweep 1.8s ease-in-out infinite;
+    pointer-events: none;
+}
+
+@keyframes mn-working-sweep {
+    from {
+        background-position: -70% 0;
+    }
+
+    to {
+        background-position: 170% 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"]:has(.mj_StopTurn) .mj_Composer_wrapper::after {
+        background: var(--matron-accent-fill);
+        opacity: 0.6;
+        animation: none;
+    }
+}
+
+/* ---------- Rooms ---------- */
+
+/* Every message is an agent row; the other side's rule down the edge goes. */
+[data-look="new"] .mj_EventTile:has(> .mj_SenderName_theirs) {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+}
+
+[data-look="new"] .mj_SenderName_room .mj_SenderName_displayName,
+[data-look="new"] .mj_SenderName_theirs .mj_SenderName_displayName {
+    color: var(--matron-text-secondary);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mj_SenderName_side {
+    border-color: var(--matron-line-default);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_line {
+    padding-left: var(--mn-pending-bubble-indent);
+}
+
+[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_TurnBlock > .mj_Markdown,
+[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_content > .mj_Markdown {
+    width: fit-content;
+    max-width: var(--mn-pending-bubble-max);
+    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+    border-radius: var(--mn-pending-bubble-radius);
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+/* ---------- Phone ---------- */
+
+@media (max-width: 700px) {
+    /* Back in a 44px glass circle, no avatar, a 16px title over two lines at most. */
+    [data-look="new"] .mj_ChatHeader {
+        padding: var(--matron-space-4) var(--matron-space-4) var(--matron-space-4) var(--matron-space-4);
+        border-bottom: 0;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_BackButton {
+        position: static;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow: var(--matron-shadow-glass);
+        color: var(--matron-text-primary);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatAvatar,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderUsageDisclosure,
+    [data-look="new"] .mj_ChatHeader .mj_UsageCluster,
+    [data-look="new"] .mj_ChatHeader .mj_MediaBrowserToggle,
+    [data-look="new"] .mj_ChatHeader .mj_CompactButton {
+        display: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
+        font-size: var(--matron-type-label);
+    }
+
+    /* One 44px glass capsule holds the controls. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+        height: var(--matron-height-glass);
+        box-sizing: border-box;
+        padding: 0 var(--matron-space-2);
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: var(--matron-radius-glass);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow: var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
+        width: var(--matron-height-control);
+        min-width: var(--matron-height-control);
+        height: var(--matron-height-control);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton svg {
+        width: var(--mn-pending-glyph);
+        height: var(--mn-pending-glyph);
+    }
+
+    /* The bar: a glass capsule, 16px in from the edges. */
+    [data-look="new"] .mj_Composer_wrapper {
+        width: auto;
+        margin: 0 var(--matron-space-7) var(--mn-pending-cap-gap);
+        padding: var(--matron-space-2) var(--matron-space-3);
+    }
+
+    [data-look="new"].mj_ChatView_body {
+        --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
+        --mn-send-right: calc(var(--matron-space-7) + var(--matron-space-3));
+    }
+
+    [data-look="new"] .mj_ChatView_messageList {
+        padding-inline: var(--matron-space-5);
+    }
+}

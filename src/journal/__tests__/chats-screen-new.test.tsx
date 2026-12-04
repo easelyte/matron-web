@@ -1,0 +1,195 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { loadChatsSkin } from "../chats-look";
+import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
+import { MatronApp } from "../components";
+import { reloadLooks, setLook } from "../look";
+import { agentName, modelEffortLine, onOpenFile, setOnOpenFile, stepsSummary } from "../new/chats/screen-model";
+import type { Step } from "../turn-grouping";
+import type { ClientState, Conversation, JournalEvent, Session } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const SESSION: Session = {
+    serverUrl: "https://journal.example",
+    token: "t",
+    deviceId: 1,
+    userId: 2,
+    username: "alice",
+};
+
+const CONVERSATION: Conversation = {
+    id: "c1",
+    title: "Release checklist",
+    agent_device_id: 7,
+    session_state: "running",
+    last_seq: 2,
+    unread_count: 0,
+    snippet: "",
+    created_at: 1,
+    read_up_to_seq: 2,
+};
+
+const T = 1_782_000_000_000;
+const EVENTS: JournalEvent[] = [
+    { seq: 1, convo_id: "c1", ts: T, sender: "user:alice", type: "text", payload: { body: "Where are we?" } },
+    { seq: 2, convo_id: "c1", ts: T + 1000, sender: "agent:claude", type: "text", payload: { body: "Nearly done." } },
+];
+
+function signedInClient(): MatronJournalClient {
+    const client = new MatronJournalClient();
+    (client as unknown as { state: ClientState }).state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations: [CONVERSATION],
+        agents: [{ device_id: 7, name: "box-a" }],
+        selectedConversationId: "c1",
+        events: EVENTS,
+        pendingMessages: [],
+        connection: "online",
+        sessionStatus: { model: "claude-opus-4", effort: "high", workdir: "/srv/app" },
+        archivedIds: new Set(),
+        pinnedIds: pinnedStore.read(SESSION).ids,
+        favoriteIds: favoriteStore.read(SESSION).ids,
+        unreadOverrideIds: unreadStore.read(SESSION).ids,
+    };
+    return client;
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    document.body.innerHTML = "";
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+});
+
+async function render(): Promise<MatronJournalClient> {
+    const client = signedInClient();
+    await act(async () => root.render(<MatronApp client={client} />));
+    return client;
+}
+
+const body = (): HTMLElement => container.querySelector<HTMLElement>(".mj_ChatView_body")!;
+const sendButton = (): HTMLButtonElement | null =>
+    container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
+
+describe("new chat screen", () => {
+    it("adds nothing while the look is off", async () => {
+        await render();
+        expect(body().hasAttribute("data-look")).toBe(false);
+        expect(container.querySelector(".mn_ChatAvatar")).toBeNull();
+        expect(container.querySelector(".mn_SenderInitial")).toBeNull();
+        expect(container.querySelector(".mn_HeaderSearch")).toBeNull();
+        expect(container.querySelector(".mj_MsgAvatar")).not.toBeNull();
+        expect(container.querySelector(".mj_SenderName_displayName")!.textContent).toBe("claude");
+        // The current composer shows Send only once there is something to send.
+        expect(sendButton()).toBeNull();
+    });
+
+    it("skins the chat once the look is on and its chunk is loaded", async () => {
+        await render();
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+        });
+        expect(body().getAttribute("data-look")).toBe("new");
+
+        // Header: avatar with the box initial and the running ring, then box · model · folder.
+        const avatar = container.querySelector(".mj_ChatHeader .mn_ChatAvatar")!;
+        expect(avatar.textContent).toBe("B");
+        expect(avatar.classList.contains("mn_RunRing")).toBe(true);
+        expect(avatar.getAttribute("data-box")).toMatch(/^[1-7]$/);
+        const meta = container.querySelector(".mj_ChatHeader .mj_HeaderMeta")!;
+        expect([...meta.children].map((part) => part.textContent)).toEqual(["box-a", "Opus · high", "/srv/app"]);
+
+        // Controls in the new order, search first.
+        const controls = [...container.querySelectorAll(".mj_HeaderControls button")].map((button) =>
+            button.getAttribute("aria-label"),
+        );
+        expect(controls[0]).toBe("Search in chat");
+
+        // Messages: the agent is named by its model, beside an initial circle.
+        expect(container.querySelector(".mj_MsgAvatar")).toBeNull();
+        expect(container.querySelector(".mn_SenderInitial")!.textContent).toBe("O");
+        expect(container.querySelector(".mj_SenderName_displayName")!.textContent).toBe("Opus");
+
+        // Send stays in place, disabled while the field is empty.
+        expect(sendButton()).not.toBeNull();
+        expect(sendButton()!.disabled).toBe(true);
+    });
+
+    it("opens Find in chat from the header's search button", async () => {
+        const client = await render();
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+        });
+        const open = jest.spyOn(client, "openChatSearch");
+        await act(async () => container.querySelector<HTMLButtonElement>(".mn_HeaderSearch")!.click());
+        expect(open).toHaveBeenCalled();
+    });
+});
+
+describe("chat screen rules", () => {
+    const step = (id: string, tool: string, input: Step["input"]): Step => ({
+        kind: "step",
+        id,
+        tool,
+        input,
+        status: "ok",
+    });
+
+    it("names the agent by its model family", () => {
+        expect(agentName("claude-opus-4", "agent:claude")).toBe("Opus");
+        expect(agentName("claude-sonnet", "agent:claude")).toBe("Sonnet");
+        expect(agentName("gpt-5-codex", "agent:codex")).toBe("Codex");
+        expect(agentName(undefined, "agent:claude")).toBe("Claude");
+        expect(modelEffortLine("claude-opus-4", "high")).toBe("Opus · high");
+        expect(modelEffortLine("claude-opus-4", null)).toBe("Opus");
+    });
+
+    it("sums a folded run of steps", () => {
+        expect(stepsSummary([])).toBe("");
+        expect(
+            stepsSummary([
+                step("1", "Bash", { command: "pnpm build" }),
+                step("2", "Bash", { command: "make" }),
+                step("3", "Edit", { path: "a.ts" }),
+                step("4", "Edit", { path: "b.ts" }),
+                step("5", "Edit", { path: "a.ts" }),
+                step("6", "Read", { path: "c.ts" }),
+                { kind: "narration", text: "Looking." },
+            ]),
+        ).toBe("Ran 2 commands · Changed 2 files · Read 1 file");
+    });
+
+    it("keeps one file opener at a time", () => {
+        expect(onOpenFile()).toBeUndefined();
+        const first = jest.fn();
+        const remove = setOnOpenFile(first);
+        expect(onOpenFile()).toBe(first);
+        remove();
+        expect(onOpenFile()).toBeUndefined();
+    });
+});
