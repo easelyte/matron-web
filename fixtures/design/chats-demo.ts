@@ -1,0 +1,159 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Made-up data for the design harness's Chats screen (?screen=chats): boxes, chats, a room, pins,
+ * one open item and a short turn in the selected chat. The design repo has no Chats fixtures yet;
+ * when it does, this file gives way to them. Every name here is invented.
+ */
+
+import type { AgentRosterEntry, Conversation, ConvoPin, JournalEvent, TrackerItem } from "../../src/journal/types";
+
+export const CHATS_DEMO_NOW = Date.parse("2026-06-10T10:42:00Z");
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+export const CHATS_DEMO_AGENTS: AgentRosterEntry[] = [
+    { device_id: 11, name: "ash", tag_char: "A" },
+    { device_id: 12, name: "birch", tag_char: "B" },
+    { device_id: 13, name: "cedar", tag_char: "C" },
+];
+
+function chat(id: string, title: string, ago: number, over: Partial<Conversation> = {}): Conversation {
+    const ts = CHATS_DEMO_NOW - ago;
+    return {
+        id,
+        title,
+        session_state: "idle",
+        last_seq: 12,
+        unread_count: 0,
+        snippet: "",
+        created_at: ts - 2 * HOUR,
+        last_ts: ts,
+        read_up_to_seq: 12,
+        agent_device_id: 11,
+        agent_kind: "claude",
+        ...over,
+    };
+}
+
+export const CHATS_DEMO_SELECTED = "c-web";
+
+export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
+    chat("c-desk", "🐣 [d1] Daily desk", 3 * MIN, { snippet: "Morning summary posted" }),
+    chat("c-ops", "🐣 [o2] Ops watch", 40 * MIN, { snippet: "All services healthy", agent_device_id: 12 }),
+    chat("c-notes", "🐣 [n3] Notes", 2 * HOUR, { snippet: "Saved the meeting notes", agent_device_id: 13 }),
+    chat("c-mail", "🐣 [m4] Mail triage", 3 * HOUR, { snippet: "Two replies drafted", agent_device_id: 12 }),
+    chat("c-home", "🐣 [h5] Home lab", 5 * HOUR, { snippet: "Backup finished", agent_device_id: 13 }),
+    chat(CHATS_DEMO_SELECTED, "🐣 [3b] Web client · new chat list", 1 * MIN, {
+        session_state: "running",
+        snippet: "Running the list tests",
+        agent_device_id: 11,
+    }),
+    chat("c-api", "🐣 [7c] API rate limits", 12 * MIN, {
+        snippet: "Which limit should the free plan get?",
+        unread_count: 3,
+        agent_device_id: 12,
+        agent_kind: "codex",
+    }),
+    chat("c-docs", "🐣 [a9] Docs site search", 55 * MIN, {
+        session_state: "running",
+        snippet: "Indexing 412 pages",
+        agent_device_id: 13,
+    }),
+    chat("c-bill", "🐣 [e4] Invoice export", 26 * HOUR, {
+        session_state: "done",
+        snippet: "Export works for every month",
+        agent_device_id: 11,
+    }),
+    chat("c-ci", "🐣 [5f] Flaky test hunt", 30 * HOUR, {
+        snippet: "Found the race in the upload test",
+        agent_device_id: 12,
+        agent_kind: "codex",
+    }),
+    chat("r-1", "A:3b ↔ B:7c review of the list", 20 * MIN, {
+        snippet: "Round 2: 4 of 4 clear",
+        participant_convos: [CHATS_DEMO_SELECTED, "c-api"],
+    }),
+    chat("r-2", "C:a9 ↔ A:3b search index", 3 * HOUR, {
+        snippet: "Index format agreed",
+        participant_convos: ["c-docs", CHATS_DEMO_SELECTED],
+        agent_device_id: 13,
+    }),
+];
+
+export const CHATS_DEMO_PINS: ConvoPin[] = ["c-desk", "c-ops", "c-notes", "c-mail", "c-home"].map((id, position) => ({
+    convo_id: id,
+    label: ["Desk", "Ops", "Notes", "Mail", "Home"][position],
+    emoji: ["☀️", "🛠️", "📝", "✉️", "🏠"][position],
+    position,
+    device_id: null,
+    created_at: 1,
+    updated_at: 1,
+}));
+
+export function chatsDemoItems(): TrackerItem[] {
+    return [
+        {
+            id: "it_demo_1",
+            num: 41,
+            kind: "question",
+            state: "open",
+            resolution: null,
+            awaiting: "user",
+            rank: 0,
+            title: "Which limit should the free plan get?",
+            body: "",
+            labels: [],
+            links: [],
+            supersedes: null,
+            origin_convo_id: "c-api",
+            origin_convo_title: "API rate limits",
+            created_by: "agent",
+            created_at: CHATS_DEMO_NOW - 12 * MIN,
+            updated_at: CHATS_DEMO_NOW - 12 * MIN,
+            closed_at: null,
+            mission_id: null,
+        } as unknown as TrackerItem,
+    ];
+}
+
+export function chatsDemoEvents(): JournalEvent[] {
+    let seq = 0;
+    const at = (minutesAgo: number): number => CHATS_DEMO_NOW - minutesAgo * MIN;
+    const ev = (type: string, payload: Record<string, unknown>, sender: string, minutesAgo: number): JournalEvent => {
+        seq += 1;
+        return { seq, convo_id: CHATS_DEMO_SELECTED, ts: at(minutesAgo), sender, type, payload };
+    };
+    return [
+        ev("text", { body: "Can you move the chat list to the new look?" }, "user:alice", 14),
+        ev("text", { body: "Yes. I'll start with the tabs and the rows.", from: "assistant" }, "agent:ash", 13),
+        ev(
+            "tool_output",
+            { command: "rg -n ConversationRow src", exit_code: 0, snippet: "12 matches" },
+            "agent:ash",
+            12,
+        ),
+        ev("tool_output", { command: "pnpm test chats", exit_code: 0, snippet: "11 passed" }, "agent:ash", 11),
+        ev(
+            "text",
+            {
+                body: "The tabs, the box filter and the pins fold are in. Rows show the box, the state and the time.",
+                from: "assistant",
+            },
+            "agent:ash",
+            10,
+        ),
+        ev("text", { body: "Nice. Does the running ring respect reduced motion?" }, "user:alice", 3),
+        ev(
+            "text",
+            { body: "It does: with reduced motion the ring stays still at 65%.", from: "assistant" },
+            "agent:ash",
+            2,
+        ),
+    ];
+}

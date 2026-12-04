@@ -37,6 +37,15 @@ import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 
 import { MatronJournalClient } from "../../src/journal/client";
+import {
+    CHATS_DEMO_AGENTS,
+    CHATS_DEMO_CONVERSATIONS,
+    CHATS_DEMO_NOW,
+    CHATS_DEMO_PINS,
+    CHATS_DEMO_SELECTED,
+    chatsDemoEvents,
+    chatsDemoItems,
+} from "./chats-demo";
 import { MatronApp } from "../../src/journal/components";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
 import { getLook } from "../../src/journal/look";
@@ -349,8 +358,41 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     createRoot(container).render(<MatronApp client={client} />);
 }
 
+/** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
+ *  opens with &chat=r-1; &list=1 opens no chat. */
+function mountChats(): void {
+    if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
+        console.warn("design harness: clock not frozen for the chats demo");
+    }
+    const client = new MatronJournalClient();
+    stubClient(client);
+    const stub = client as unknown as Record<string, unknown>;
+    for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
+        stub[name] = async () => undefined;
+    }
+    const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations: CHATS_DEMO_CONVERSATIONS,
+        agents: CHATS_DEMO_AGENTS,
+        selectedConversationId: params.has("list") ? undefined : selected,
+        events: selected === CHATS_DEMO_SELECTED ? chatsDemoEvents() : [],
+        pendingMessages: [],
+        connection: "online",
+        journalPins: CHATS_DEMO_PINS,
+        inboxItems: chatsDemoItems(),
+    };
+    (client as unknown as { state: ClientState }).state = state;
+    const container = document.getElementById("matron");
+    if (!container) throw new Error("design container missing");
+    createRoot(container).render(<MatronApp client={client} />);
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
+    if (screen === "chats") return mountChats();
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
@@ -662,7 +704,17 @@ function shellChunksRendered(): Promise<void> {
 (params.has("gallery")
     ? mountGallery()
     : mountScreen()
-          .then(() => waitFor(view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body"))
+          .then(() =>
+              waitFor(
+                  params.get("screen") === "chats"
+                      ? params.get("look.chats") === "new"
+                          ? '.mj_ConversationListPanel[data-look="new"]'
+                          : ".mj_ConversationListPanel"
+                      : view === "chats"
+                        ? ".mj_ConversationListPanel"
+                        : ".mj_TrackerPane_body",
+              ),
+          )
           // The new frame's rail pins and tab bar are lazy chunks too.
           .then(() => preloadShellChunks())
           .then(() => shellChunksRendered())

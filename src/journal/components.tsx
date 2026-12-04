@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React, {
     type FormEvent,
     useCallback,
+    useContext,
     useEffect,
     useId,
     useLayoutEffect,
@@ -335,6 +336,9 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
+import { ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
+import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
+import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
 const NAV_VIEW = { search: "search", projects: "missions", decisions: "inbox", memories: "memories" } as const;
@@ -1408,7 +1412,7 @@ export function MessageSearchResults({
 
 /** What a sidebar row does when used; one stable object for the whole list, so a row's props
  *  only change when what it shows changes. */
-interface ConversationRowActions {
+export interface ConversationRowActions {
     open(conversationId: string, event: React.MouseEvent): void;
     contextMenu(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
     pointerDown(conversationId: string, event: React.PointerEvent<HTMLButtonElement>): void;
@@ -1467,6 +1471,30 @@ const ConversationRow = React.memo(function ConversationRow({
 }: ConversationRowProps): React.ReactElement {
     const name = pin ? pin.label : conversationTitle(conversation);
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
+    // The new Chats look draws its own row (box avatar, running ring, state line, time on the right).
+    const chatsSkin = useContext(ChatsLookContext);
+    if (chatsSkin && !isSubagent) {
+        return (
+            <chatsSkin.ChatRow
+                conversation={conversation}
+                name={name}
+                pin={pin}
+                pinned={pinned}
+                selected={selected}
+                unread={unread}
+                overrideUnread={overrideUnread}
+                menuOpen={menuOpen}
+                needsYou={needsYou}
+                isNew={isNew}
+                timestamp={timestamp}
+                collapsedCount={collapsedCount}
+                collapsedUnread={collapsedUnread}
+                preview={preview}
+                agents={agents}
+                actions={actions}
+            />
+        );
+    }
     return (
         <div className="mj_ConversationListItem_wrapper" role="listitem">
             <button
@@ -1620,7 +1648,19 @@ function ConversationListView({
 }): React.ReactElement {
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
-    const [tab, setTab] = useState<"active" | "favorites" | "archived">("active");
+    const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
+    // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
+    // pins fold. The current look keeps Active / Favorites / Archived.
+    const chatsOn = useChatsLookOn();
+    const chatsSkin = useContext(ChatsLookContext);
+    const [chatTab, setChatTab] = useState<ChatTab>("all");
+    const [boxFilter, setBoxFilter] = useState<number | null>(null);
+    const [pinsExpanded, setPinsExpanded] = useState(false);
+    const tab: "active" | "favorites" | "archived" = chatsOn
+        ? chatTab === "archived"
+            ? "archived"
+            : "active"
+        : currentTab;
     const [accountOpen, setAccountOpen] = useState(false);
     const newSessionLook = useLook("newsession");
     const [newSessionOpen, setNewSessionOpen] = useState(false);
@@ -1889,12 +1929,59 @@ function ConversationListView({
                         .includes(normalized),
             );
     }, [query, state.archivedIds, state.conversations]);
+    function archivedTotalCount(): number {
+        return state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
+    }
+    // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
+    const filterBoxes = chatsOn
+        ? state.agents
+              .filter((agent) =>
+                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
+              )
+              .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
+              .sort((a, b) => a.name.localeCompare(b.name))
+        : [];
+    // A box that has left the list (its chats archived or gone) no longer filters anything.
+    const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
+    useEffect(() => {
+        if (boxFilter !== null && activeBox === null) setBoxFilter(null);
+    }, [boxFilter, activeBox]);
+    const inBox = (conversation: Conversation | undefined): boolean =>
+        activeBox === null || conversation?.agent_device_id === activeBox;
     const visibleRows =
         tab === "favorites"
             ? active.filter((conversation) => state.favoriteIds.has(conversation.id))
             : tab === "archived"
-              ? archived
-              : active;
+              ? chatsOn
+                  ? archived.filter(inBox)
+                  : archived
+              : chatsOn && chatTab !== "archived"
+                ? active.filter(
+                      (conversation) =>
+                          inBox(conversation) &&
+                          onTab(chatTab, isRoomConversation(conversation), needsYouCounts.get(conversation.id) ?? 0),
+                  )
+                : active;
+    // New look: the count beside each tab (none on All), over the whole list, not the search.
+    const chatTabCounts = chatsOn
+        ? (() => {
+              // Counted within the box filter, as the rows are; the search does not change them.
+              let needs = 0;
+              let rooms = 0;
+              let archivedInBox = 0;
+              for (const conversation of state.conversations) {
+                  if (!inBox(conversation)) continue;
+                  if (state.archivedIds.has(conversation.id)) {
+                      archivedInBox++;
+                      continue;
+                  }
+                  if (!isTopLevelRow(conversation)) continue;
+                  if (isRoomConversation(conversation)) rooms++;
+                  if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
+              }
+              return { all: null, needs, rooms, archived: archivedInBox } as Record<ChatTab, number | null>;
+          })()
+        : undefined;
     const hasAnyActive = state.conversations.some(
         (conversation) => !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation),
     );
@@ -1906,7 +1993,7 @@ function ConversationListView({
     );
     // Count every archived conversation (parents AND archived children of active parents) so
     // the tab badge matches the flat Archived list they render into.
-    const archivedTotal = state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
+    const archivedTotal = archivedTotalCount();
     // Visibility is computed from the UNFILTERED conversation set (minus archived), NOT the
     // search-filtered `active` — mark-all operates on the full active partition regardless of
     // the search box, so the button must not vanish just because the search hides the unread rows.
@@ -2012,7 +2099,10 @@ function ConversationListView({
     const renderNow = Date.now();
     const pinnedRows = journalPins ? [] : visibleRows.filter((conversation) => state.pinnedIds.has(conversation.id));
     const unpinnedRows = journalPins
-        ? visibleRows.filter((conversation) => tab !== "active" || !journalPinnedIds.has(conversation.id))
+        ? visibleRows.filter(
+              (conversation) =>
+                  tab !== "active" || (chatsOn && chatTab !== "all") || !journalPinnedIds.has(conversation.id),
+          )
         : visibleRows.filter((conversation) => !state.pinnedIds.has(conversation.id));
     const rowGroups = [
         ...(pinnedRows.length ? [{ label: "Pinned", rows: pinnedRows }] : []),
@@ -2029,7 +2119,7 @@ function ConversationListView({
         [journalPins, state.archivedIds],
     );
     const pinSection =
-        journalPins && tab === "active"
+        journalPins && tab === "active" && (!chatsOn || chatTab === "all")
             ? shownPins
                   .map((pin) => ({
                       pin,
@@ -2037,6 +2127,8 @@ function ConversationListView({
                           ? undefined
                           : state.conversations.find((conversation) => conversation.id === pin.convo_id),
                   }))
+                  // New look: pins follow the box filter too (a missing pin only shows unfiltered).
+                  .filter(({ conversation }) => !chatsOn || activeBox === null || inBox(conversation))
                   .filter(({ pin, conversation }) => {
                       const normalized = query.trim().toLocaleLowerCase();
                       if (!normalized) return true;
@@ -2045,6 +2137,14 @@ function ConversationListView({
                           .includes(normalized);
                   })
             : [];
+    // New look: pins past the fold, except any that must stay in view (open, unread, needs you).
+    const pinMustShow = ({ conversation }: { conversation?: Conversation }): boolean =>
+        !!conversation &&
+        (state.selectedConversationId === conversation.id ||
+            effectiveUnread(conversation, state.unreadOverrideIds) ||
+            (needsYouCounts.get(conversation.id) ?? 0) > 0);
+    const pinFold = chatsOn ? foldPins(pinSection, pinsExpanded, pinMustShow) : { shown: pinSection, hidden: 0 };
+    const pinsFoldable = chatsOn && foldPins(pinSection, false, pinMustShow).hidden > 0;
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -2352,13 +2452,18 @@ function ConversationListView({
                     }}
                 />
             )}
-            <nav ref={listPanelRef} className="mj_ConversationListPanel" aria-label="Room list">
+            <nav
+                ref={listPanelRef}
+                className="mj_ConversationListPanel"
+                aria-label="Room list"
+                {...(chatsOn ? lookAttribute("new") : {})}
+            >
                 <header
                     className="mj_ConversationListHeader"
                     aria-label="Room options"
                     data-testid="conversation-list-header"
                 >
-                    <h2 className="mj_ConversationListTitle">Conversations</h2>
+                    <h2 className="mj_ConversationListTitle">{chatsOn ? "Chats" : "Conversations"}</h2>
                     <div className="mj_ConversationListHeaderActions">
                         <ShellHistoryArrows at="list" />
                         {tab !== "archived" && hasActiveUnread && (
@@ -2387,43 +2492,55 @@ function ConversationListView({
                         </button>
                     </div>
                 </header>
-                <div className="mj_ConversationListTabs" role="group" aria-label="Filter conversations">
-                    {(
-                        [
-                            ["active", "Active"],
-                            ["favorites", "Favorites"],
-                            ["archived", "Archived"],
-                        ] as const
-                    ).map(([key, label]) => (
-                        <button
-                            key={key}
-                            type="button"
-                            data-tab={key}
-                            className={`mj_Seg_item mj_ConversationListTab${tab === key ? " mj_Seg_item_on mj_ConversationListTab_active" : ""}`}
-                            aria-pressed={tab === key}
-                            aria-label={key === "favorites" ? "Favorites" : undefined}
-                            onClick={(event) => {
-                                setTab(key);
-                                event.currentTarget.focus({ preventScroll: true });
-                            }}
-                        >
-                            {label}
-                        </button>
-                    ))}
-                </div>
+                {!chatsOn && (
+                    <div className="mj_ConversationListTabs" role="group" aria-label="Filter conversations">
+                        {(
+                            [
+                                ["active", "Active"],
+                                ["favorites", "Favorites"],
+                                ["archived", "Archived"],
+                            ] as const
+                        ).map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                data-tab={key}
+                                className={`mj_Seg_item mj_ConversationListTab${tab === key ? " mj_Seg_item_on mj_ConversationListTab_active" : ""}`}
+                                aria-pressed={tab === key}
+                                aria-label={key === "favorites" ? "Favorites" : undefined}
+                                onClick={(event) => {
+                                    setTab(key);
+                                    event.currentTarget.focus({ preventScroll: true });
+                                }}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div data-testid="conversation-search" className="mj_ConversationSearch" role="search">
                     <SearchField
                         id="conversation-search-input"
                         className="mj_SearchField_subtle mj_ConversationSearch_field"
                         value={query}
                         onChange={setQuery}
-                        placeholder="Search"
-                        label="Search"
+                        placeholder={chatsOn ? "Search chats" : "Search"}
+                        label={chatsOn ? "Search chats" : "Search"}
                         // Server rejects message-search queries over 256 chars; cap the shared
                         // box so a giant paste can't produce a misleading "unavailable" state.
                         maxLength={256}
                     />
                 </div>
+                {chatsSkin && chatTabCounts && (
+                    <chatsSkin.ChatListFilters
+                        tab={chatTab}
+                        counts={chatTabCounts}
+                        onTab={setChatTab}
+                        boxes={filterBoxes}
+                        box={boxFilter}
+                        onBox={setBoxFilter}
+                    />
+                )}
                 {state.preferencesUnavailable && (
                     <div className="mj_ConnectionError" role="status">
                         {PREFERENCES_UNAVAILABLE_ERROR}
@@ -2469,9 +2586,10 @@ function ConversationListView({
                         <section className="mj_ConversationListGroup" aria-label="Pinned">
                             <div className="mj_ConversationListGroup_label" aria-hidden="true">
                                 Pinned
+                                {chatsOn && <span className="mn_ChatList_groupCount">{pinSection.length}</span>}
                             </div>
-                            <div role="list">
-                                {pinSection.flatMap(({ pin, conversation }) =>
+                            <div role="list" id={chatsOn ? "mn-chat-list-pins" : undefined}>
+                                {pinFold.shown.flatMap(({ pin, conversation }) =>
                                     conversation
                                         ? [
                                               renderConversation(conversation, false, false, pin),
@@ -2483,6 +2601,17 @@ function ConversationListView({
                                           ),
                                 )}
                             </div>
+                            {pinsFoldable && (
+                                <button
+                                    type="button"
+                                    className="mn_ChatList_morePins"
+                                    aria-expanded={pinsExpanded}
+                                    aria-controls="mn-chat-list-pins"
+                                    onClick={() => setPinsExpanded((expanded) => !expanded)}
+                                >
+                                    {pinsExpanded ? "Fewer pinned" : `More pinned (${pinFold.hidden})`}
+                                </button>
+                            )}
                         </section>
                     )}
                     {rowGroups.map((group) => (
@@ -2498,15 +2627,40 @@ function ConversationListView({
                             </div>
                         </section>
                     ))}
-                    {tab === "active" && !hasAnyActive && archivedTotal === 0 && !pinSection.length && (
-                        <p className="mj_ConversationListEmpty">Your agent conversations will appear here.</p>
+                    {tab === "active" &&
+                        (!chatsOn || chatTab === "all") &&
+                        !hasAnyActive &&
+                        archivedTotal === 0 &&
+                        !pinSection.length && (
+                            <p className="mj_ConversationListEmpty">Your agent conversations will appear here.</p>
+                        )}
+                    {tab === "active" &&
+                        (!chatsOn || chatTab === "all") &&
+                        !hasAnyActive &&
+                        archivedTotal > 0 &&
+                        !pinSection.length && <p className="mj_ConversationListEmpty">No active conversations.</p>}
+                    {chatsOn && chatTab === "needs" && !visibleRows.length && (
+                        <p className="mj_ConversationListEmpty">
+                            {query.trim() || activeBox !== null ? "No chats match." : "No chat needs you."}
+                        </p>
                     )}
-                    {tab === "active" && !hasAnyActive && archivedTotal > 0 && !pinSection.length && (
-                        <p className="mj_ConversationListEmpty">No active conversations.</p>
+                    {chatsOn && chatTab === "rooms" && !visibleRows.length && (
+                        <p className="mj_ConversationListEmpty">
+                            {query.trim() || activeBox !== null ? "No rooms match." : "No rooms yet."}
+                        </p>
                     )}
-                    {tab === "active" && hasAnyActive && !visibleRows.length && !pinSection.length && (
-                        <p className="mj_ConversationListEmpty">No conversations match your search.</p>
-                    )}
+                    {chatsOn &&
+                        chatTab === "all" &&
+                        activeBox !== null &&
+                        !visibleRows.length &&
+                        !pinSection.length && <p className="mj_ConversationListEmpty">No chats on this box.</p>}
+                    {tab === "active" &&
+                        (!chatsOn || (chatTab === "all" && activeBox === null)) &&
+                        hasAnyActive &&
+                        !visibleRows.length &&
+                        !pinSection.length && (
+                            <p className="mj_ConversationListEmpty">No conversations match your search.</p>
+                        )}
                     {tab === "favorites" && !hasAnyFavorite && (
                         <p className="mj_ConversationListEmpty">No favorite conversations yet.</p>
                     )}
@@ -2965,15 +3119,25 @@ const USAGE_COLLAPSE_PX = 720;
 const USAGE_COLLAPSE_WIDE_PX = 960;
 const USAGE_WIDE_METER_COUNT = 4; // >4 meters ⇒ 3rd column ⇒ use the wide threshold
 const TITLE_COLLAPSE_PX = 560;
+// The new Chats look's phone layout (chat-screen.pcss, `@container mj-chat (max-width: 700px)`):
+// at or below this pane width its header moves Files, Compact and the usage into the ⋯ menu.
+const CHAT_PANE_NARROW_PX = 700;
 
 export interface HeaderCollapse {
     usageCollapsed: boolean;
     titleCollapsed: boolean;
     /** Rooms · n and the bell live in the ⋯ menu and Compact keeps only its icon. */
     controlsFolded: boolean;
+    /** The pane is phone-narrow (only the new Chats look acts on it). */
+    narrow?: boolean;
 }
 
-const EXPANDED_HEADER: HeaderCollapse = { usageCollapsed: false, titleCollapsed: false, controlsFolded: false };
+const EXPANDED_HEADER: HeaderCollapse = {
+    usageCollapsed: false,
+    titleCollapsed: false,
+    controlsFolded: false,
+    narrow: false,
+};
 
 export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): HeaderCollapse {
     const usageCollapsePx = meterCount > USAGE_WIDE_METER_COUNT ? USAGE_COLLAPSE_WIDE_PX : USAGE_COLLAPSE_PX;
@@ -2984,7 +3148,7 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
     useEffect(() => {
         if (bodyEl == null || typeof ResizeObserver === "undefined") {
             const current = collapseRef.current;
-            if (current.usageCollapsed || current.titleCollapsed || current.controlsFolded) {
+            if (current.usageCollapsed || current.titleCollapsed || current.controlsFolded || current.narrow) {
                 collapseRef.current = EXPANDED_HEADER;
                 setCollapse(EXPANDED_HEADER);
             }
@@ -3006,12 +3170,14 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
                 // Folded below the width the current usage form needs: the collapsed two-bar
                 // disclosure is far narrower than either grid.
                 const controlsFolded = latestWidth < (usageCollapsed ? CONTROLS_FOLD_USAGE_COLLAPSED_PX : foldPx);
+                const narrow = latestWidth <= CHAT_PANE_NARROW_PX;
                 if (
                     collapseRef.current.usageCollapsed !== usageCollapsed ||
                     collapseRef.current.titleCollapsed !== titleCollapsed ||
-                    collapseRef.current.controlsFolded !== controlsFolded
+                    collapseRef.current.controlsFolded !== controlsFolded ||
+                    collapseRef.current.narrow !== narrow
                 ) {
-                    const next = { usageCollapsed, titleCollapsed, controlsFolded };
+                    const next = { usageCollapsed, titleCollapsed, controlsFolded, narrow };
                     collapseRef.current = next;
                     setCollapse(next);
                 }
@@ -3329,6 +3495,7 @@ export function HeaderShell({
     persistentControls,
     hideControlsWhenCompact = false,
     collapse,
+    avatar,
 }: {
     mode: "parent" | "child";
     onBack: () => void;
@@ -3352,6 +3519,8 @@ export function HeaderShell({
     persistentControls?: React.ReactNode;
     hideControlsWhenCompact?: boolean;
     collapse: { usageCollapsed: boolean; titleCollapsed: boolean };
+    /** The new Chats look's avatar before the title; absent in the current look. */
+    avatar?: React.ReactNode;
 }): React.ReactElement {
     const { usageCollapsed, titleCollapsed } = collapse;
     const headerRef = useRef<HTMLElement>(null);
@@ -3390,6 +3559,7 @@ export function HeaderShell({
             <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
                 <ChevronLeftIcon />
             </button>
+            {avatar}
             {withAccessory(
                 titleCollapsed ? (
                     <HeaderDisclosure
@@ -3480,6 +3650,11 @@ export function HeaderShell({
 // The items a header menu's arrow keys walk: actions, and the level choices' radio items.
 const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
 
+interface OverflowMenuControls {
+    dismiss: () => void;
+    openUsage: () => void;
+}
+
 // Header "⋯" overflow: the selected conversation's actions (same set as the sidebar
 // row menu), opened by click only (never hover — these mutate state).
 function HeaderOverflowMenu({
@@ -3487,13 +3662,18 @@ function HeaderOverflowMenu({
     conversation,
     state,
     extras,
+    usage,
 }: {
     client: MatronJournalClient;
     conversation: Conversation;
     state: ClientState;
     /** Sections shown above the actions (the folded Rooms and bell); `pick` closes the menu,
-     *  runs the choice and gives focus back to the ⋯ button. */
-    extras?: (pick: (run: () => void) => void) => React.ReactNode;
+     *  runs the choice and gives focus back to the ⋯ button. `menu.dismiss` closes it and leaves
+     *  focus to what the choice opens; `menu.openUsage` opens the usage popover. */
+    extras?: (pick: (run: () => void) => void, menu: OverflowMenuControls) => React.ReactNode;
+    /** The usage meters the usage popover under the ⋯ button shows (`menu.openUsage`), when the
+     *  header has no room to show them itself. */
+    usage?: NonNullable<SessionStatus["limits"]>;
 }): React.ReactElement {
     const [open, setOpen] = useState(false);
     const openerRef = useRef<HTMLButtonElement>(null);
@@ -3501,9 +3681,17 @@ function HeaderOverflowMenu({
     const restoreFrameRef = useRef<number | undefined>(undefined);
     const close = useCallback(() => setOpen(false), []);
     useDismissablePopover(open, close, { openerRef, panelRef });
+    const [usageOpen, setUsageOpen] = useState(false);
+    const usagePanelRef = useRef<HTMLDivElement>(null);
+    const closeUsage = useCallback(() => setUsageOpen(false), []);
+    useDismissablePopover(usageOpen && Boolean(usage), closeUsage, { openerRef, panelRef: usagePanelRef });
+    useLayoutEffect(() => {
+        if (usageOpen) usagePanelRef.current?.focus();
+    }, [usageOpen]);
     const toggle = usePressToggle(open, (next) => {
         setOpen(next);
-        if (!next) openerRef.current?.focus();
+        if (next) setUsageOpen(false);
+        else openerRef.current?.focus();
     });
     useLayoutEffect(() => {
         if (open) panelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
@@ -3562,7 +3750,10 @@ function HeaderOverflowMenu({
             className="mj_HeaderOverflow"
             onBlur={(event) => {
                 // Tab / Shift+Tab out of the menu closes it (focus left the whole control).
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close();
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    close();
+                    if (usage) closeUsage();
+                }
             }}
         >
             <button
@@ -3604,7 +3795,13 @@ function HeaderOverflowMenu({
                         }
                     }}
                 >
-                    {extras?.(act)}
+                    {extras?.(act, {
+                        dismiss: close,
+                        openUsage: () => {
+                            close();
+                            setUsageOpen(true);
+                        },
+                    })}
                     {showBrowserRow && (
                         <button
                             className="mj_ConversationMenu_item"
@@ -3728,6 +3925,17 @@ function HeaderOverflowMenu({
                         {isArchived ? <UnarchiveIcon aria-hidden /> : <ArchiveIcon aria-hidden />}
                         {isArchived ? "Unarchive" : "Archive"}
                     </button>
+                </div>
+            )}
+            {usage && usageOpen && (
+                <div
+                    ref={usagePanelRef}
+                    className="mj_HeaderMenu mj_UsagePopover"
+                    role="dialog"
+                    aria-label="Usage"
+                    tabIndex={-1}
+                >
+                    <UsageCluster limits={usage} />
                 </div>
             )}
             {pinDialog && (
@@ -4070,7 +4278,7 @@ function ChatHeader({
     client: MatronJournalClient;
     state: ClientState;
     /** `controlsFolded`: too narrow for every control beside the title (useAdaptiveHeader). */
-    collapse?: { usageCollapsed: boolean; titleCollapsed: boolean; controlsFolded?: boolean };
+    collapse?: { usageCollapsed: boolean; titleCollapsed: boolean; controlsFolded?: boolean; narrow?: boolean };
 }): React.ReactElement {
     const conversation = client.selectedConversation();
     const controlsFolded = collapse.controlsFolded === true;
@@ -4100,22 +4308,79 @@ function ChatHeader({
     }, [client, convoId]);
     const missionLinks =
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
+    // The new Chats look: an avatar, a box · model · folder line and its own control order.
+    const skin = useContext(ChatsLookContext);
+    const boxName = skin
+        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name
+        : undefined;
+    const room = Boolean(skin && conversation && skin.isRoomConversation(conversation));
+    const compactButton = status?.context && (
+        <CompactButton
+            client={client}
+            contextTokens={status.context.tokens}
+            iconOnly={controlsFolded || Boolean(skin)}
+        />
+    );
+    // The new look on a phone-narrow pane: Files, Compact and the usage leave the header for the
+    // ⋯ menu, with the same names and actions.
+    const narrow = Boolean(skin) && collapse.narrow === true;
+    const [filesFor, setFilesFor] = useState<string>();
+    const closeFiles = useCallback(() => setFilesFor(undefined), []);
+    const narrowItems =
+        narrow && skin && conversation
+            ? (pick: (run: () => void) => void, menu: OverflowMenuControls): React.ReactNode => (
+                  <skin.NarrowHeaderItems
+                      onFiles={() => {
+                          menu.dismiss();
+                          setFilesFor(conversation.id);
+                      }}
+                      onCompact={
+                          compactButton
+                              ? () =>
+                                    pick(
+                                        () =>
+                                            void client.sendMessage("/snap-compact").catch((error) => {
+                                                console.warn("Snap-compact command failed to send:", error);
+                                            }),
+                                    )
+                              : undefined
+                      }
+                      onUsage={meters.length > 0 ? menu.openUsage : undefined}
+                  />
+              )
+            : undefined;
     return (
         <HeaderShell
             mode="parent"
             onBack={() => client.clearSelection()}
             backLabel="Back to conversations"
             title={title}
-            titleNode={conversation ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined}
+            // The new look's avatar carries the box, so its title goes without the box tag.
+            titleNode={
+                conversation && !skin ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined
+            }
+            avatar={skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />}
             subtitle={
-                <>
-                    {status?.model && <span className="mj_HeaderModel">{modelLine(status.model, status.effort)}</span>}
-                    <LimitsResetIndicator limits={limits} />
-                    {/* The account the session runs under, after its workdir, as on the Mac. */}
-                    {status?.email && <span className="mj_HeaderEmail">{status.email}</span>}
-                    {runState && <span className={`mj_HeaderState mj_HeaderState_${runState}`}>{runState}</span>}
-                    {browserToolsIndicator("Browser tools")}
-                </>
+                skin ? (
+                    <skin.ChatHeaderMeta
+                        boxName={boxName}
+                        model={status?.model}
+                        effort={status?.effort}
+                        workdir={status?.workdir}
+                        room={room}
+                    />
+                ) : (
+                    <>
+                        {status?.model && (
+                            <span className="mj_HeaderModel">{modelLine(status.model, status.effort)}</span>
+                        )}
+                        <LimitsResetIndicator limits={limits} />
+                        {/* The account the session runs under, after its workdir, as on the Mac. */}
+                        {status?.email && <span className="mj_HeaderEmail">{status.email}</span>}
+                        {runState && <span className={`mj_HeaderState mj_HeaderState_${runState}`}>{runState}</span>}
+                        {browserToolsIndicator("Browser tools")}
+                    </>
+                )
             }
             subtitleCompact={
                 (shortModel || runState || browserTools) && (
@@ -4129,67 +4394,147 @@ function ChatHeader({
                     </span>
                 )
             }
-            hasSubtitle={Boolean(status?.model || status?.workdir || status?.email || runState || browserTools)}
+            hasSubtitle={Boolean(
+                status?.model || status?.workdir || status?.email || runState || browserTools || room || boxName,
+            )}
             titleAccessory={
                 conversation && missionLinks.length > 0 ? (
                     <MissionChip client={client} conversation={conversation} links={missionLinks} />
                 ) : undefined
             }
-            rightControls={
-                status?.context && (
-                    <CompactButton client={client} contextTokens={status.context.tokens} iconOnly={controlsFolded} />
-                )
-            }
+            rightControls={skin ? undefined : compactButton}
             persistentControls={
                 // Keyed by conversation id so a selection change while the menu is open
                 // remounts (and closes) it, instead of silently retargeting the actions.
                 conversation && (
-                    <>
-                        {!controlsFolded && (
-                            <RoomsControl
-                                key={`rooms-${conversation.id}`}
+                    <HeaderControlsInOrder
+                        newLook={Boolean(skin)}
+                        search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
+                        compact={!narrow && !collapse.titleCollapsed && compactButton}
+                        rooms={
+                            !controlsFolded && (
+                                <RoomsControl
+                                    key={`rooms-${conversation.id}`}
+                                    client={client}
+                                    state={state}
+                                    conversation={conversation}
+                                />
+                            )
+                        }
+                        media={
+                            narrow ? (
+                                filesFor === conversation.id && (
+                                    <MediaBrowserPortal
+                                        key={`media:${conversation.id}`}
+                                        client={client}
+                                        convoId={conversation.id}
+                                        onClose={closeFiles}
+                                    />
+                                )
+                            ) : (
+                                <MediaBrowserButton
+                                    key={`media:${conversation.id}`}
+                                    client={client}
+                                    convoId={conversation.id}
+                                />
+                            )
+                        }
+                        tasks={<ChatTasksButton client={client} state={state} convoId={conversation.id} />}
+                        bell={
+                            <ConvoNotifyBell
+                                key={`notify-${conversation.id}`}
                                 client={client}
-                                state={state}
-                                conversation={conversation}
+                                convoId={conversation.id}
+                                onlyWhenSilenced={controlsFolded}
                             />
-                        )}
-                        <MediaBrowserButton
-                            key={`media:${conversation.id}`}
-                            client={client}
-                            convoId={conversation.id}
-                        />
-                        <ChatTasksButton client={client} state={state} convoId={conversation.id} />
-                        <ConvoNotifyBell
-                            key={`notify-${conversation.id}`}
-                            client={client}
-                            convoId={conversation.id}
-                            onlyWhenSilenced={controlsFolded}
-                        />
-                        <HeaderOverflowMenu
-                            key={conversation.id}
-                            client={client}
-                            conversation={conversation}
-                            state={state}
-                            extras={
-                                controlsFolded
-                                    ? (pick) => (
-                                          <OverflowRoomsAndNotify
-                                              client={client}
-                                              state={state}
-                                              conversation={conversation}
-                                              onPick={pick}
-                                          />
-                                      )
-                                    : undefined
-                            }
-                        />
-                    </>
+                        }
+                        more={
+                            <HeaderOverflowMenu
+                                key={conversation.id}
+                                client={client}
+                                conversation={conversation}
+                                state={state}
+                                extras={
+                                    narrowItems
+                                        ? (pick, menu) => (
+                                              <>
+                                                  {narrowItems(pick, menu)}
+                                                  {controlsFolded && (
+                                                      <OverflowRoomsAndNotify
+                                                          client={client}
+                                                          state={state}
+                                                          conversation={conversation}
+                                                          onPick={pick}
+                                                      />
+                                                  )}
+                                              </>
+                                          )
+                                        : controlsFolded
+                                          ? (pick) => (
+                                                <OverflowRoomsAndNotify
+                                                    client={client}
+                                                    state={state}
+                                                    conversation={conversation}
+                                                    onPick={pick}
+                                                />
+                                            )
+                                          : undefined
+                                }
+                                usage={narrow ? meters : undefined}
+                            />
+                        }
+                    />
                 )
             }
             hideControlsWhenCompact
-            limits={meters}
+            limits={narrow ? undefined : meters}
             collapse={collapse}
         />
+    );
+}
+
+/**
+ * The chat header's controls in the look's order. Current: rooms, media, tasks, bell, more (the
+ * compact button sits before them, with the usage). New: search, tasks, files, compact, rooms,
+ * bell, more.
+ */
+function HeaderControlsInOrder({
+    newLook,
+    search,
+    compact,
+    rooms,
+    media,
+    tasks,
+    bell,
+    more,
+}: {
+    newLook: boolean;
+    search?: React.ReactNode;
+    compact?: React.ReactNode;
+    rooms: React.ReactNode;
+    media: React.ReactNode;
+    tasks: React.ReactNode;
+    bell: React.ReactNode;
+    more: React.ReactNode;
+}): React.ReactElement {
+    return newLook ? (
+        <>
+            {search}
+            {tasks}
+            {media}
+            {compact}
+            {rooms}
+            {bell}
+            {more}
+        </>
+    ) : (
+        <>
+            {rooms}
+            {media}
+            {tasks}
+            {bell}
+            {more}
+        </>
     );
 }
 
@@ -4198,6 +4543,34 @@ function ChatHeader({
 function MediaBrowserButton({ client, convoId }: { client: MatronJournalClient; convoId: string }): React.ReactElement {
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
+    return (
+        <>
+            <button
+                type="button"
+                className="mj_IconButton mj_MediaBrowserToggle"
+                aria-label="Media, files and links"
+                aria-haspopup="dialog"
+                title="Media, files & links"
+                onClick={() => setOpen(true)}
+            >
+                <MediaBrowserIcon aria-hidden />
+            </button>
+            {open && <MediaBrowserPortal client={client} convoId={convoId} onClose={close} />}
+        </>
+    );
+}
+
+// The Media / Files / Links sheet, on the document body: opened by the header's Files button or,
+// when the new look's header has no room for it, by the ⋯ menu.
+function MediaBrowserPortal({
+    client,
+    convoId,
+    onClose,
+}: {
+    client: MatronJournalClient;
+    convoId: string;
+    onClose: () => void;
+}): React.ReactElement {
     // A Files row: the chat's own file chip, so a file opens the same way it does in the chat.
     const renderFile = useCallback(
         (item: MediaItem): React.ReactNode =>
@@ -4215,24 +4588,9 @@ function MediaBrowserButton({ client, convoId }: { client: MatronJournalClient; 
             ),
         [client],
     );
-    return (
-        <>
-            <button
-                type="button"
-                className="mj_IconButton mj_MediaBrowserToggle"
-                aria-label="Media, files and links"
-                aria-haspopup="dialog"
-                title="Media, files & links"
-                onClick={() => setOpen(true)}
-            >
-                <MediaBrowserIcon aria-hidden />
-            </button>
-            {open &&
-                createPortal(
-                    <MediaBrowserSheet client={client} convoId={convoId} renderFile={renderFile} onClose={close} />,
-                    document.body,
-                )}
-        </>
+    return createPortal(
+        <MediaBrowserSheet client={client} convoId={convoId} renderFile={renderFile} onClose={onClose} />,
+        document.body,
     );
 }
 
@@ -5343,6 +5701,8 @@ function AuthenticatedMedia({
     const [expired, setExpired] = useState(() => client.isMediaExpired(mediaId));
     const viewer = useMediaViewer();
     const markdownPreview = useMarkdownPreview();
+    // The new Chats look's hook for a file preview surface: when one is registered, a file chip opens it.
+    const openFile = useContext(ChatsLookContext)?.onOpenFile();
 
     const load = useCallback(async (): Promise<void> => {
         setLoading(true);
@@ -5419,6 +5779,21 @@ function AuthenticatedMedia({
     const sizeTag = sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>;
     const KindIcon = FILE_KIND_ICON[fileKindFromMime(contentType)];
     const fileLabel = filename || "Download attachment";
+    if (openFile) {
+        return (
+            <>
+                <button
+                    className="mj_File mj_File_preview"
+                    onClick={() => openFile({ mediaId, name: filename, contentType, size })}
+                    aria-label={`Open ${fileLabel}`}
+                >
+                    <KindIcon className="mj_FileIcon" />
+                    <span className="mj_FileName">{fileLabel}</span>
+                </button>
+                {sizeTag}
+            </>
+        );
+    }
     // Markdown up to 2 MB opens in the side preview panel (which offers Download); larger files
     // keep the download chip.
     if (markdownPreview && isPreviewableMarkdown({ mime: contentType, name: filename, size })) {
@@ -6577,10 +6952,16 @@ function SenderHeader({
     // A sender with no kind (the journal's own cards) keeps the plain header, with its time.
     const label = roomLabel?.side === "other" ? null : roomLabel;
     const sideText = label?.side === "ours" ? "Our side" : label?.side === "theirs" ? "Their side" : undefined;
+    // The new Chats look names the chat's own agent by the model that wrote the message ("Opus"),
+    // beside an initial circle. Only the message's own model counts: the session's current model
+    // would relabel older messages after a /model switch. Everyone else keeps their own name.
+    const skin = useContext(ChatsLookContext);
+    const model = skin && !label ? ownAgentModel(event) : undefined;
+    const name = label ? label.name : skin && model ? skin.agentName(model, event.sender) : displaySender(event.sender);
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
-            {label?.side !== "system" && <MsgAvatar />}
-            <span className="mj_SenderName_displayName">{label ? label.name : displaySender(event.sender)}</span>
+            {label?.side !== "system" && (skin ? <skin.SenderInitial name={name} /> : <MsgAvatar />)}
+            <span className="mj_SenderName_displayName">{name}</span>
             {label?.detail && <span className="mj_SenderName_detail">{label.detail}</span>}
             {sideText && <span className="mj_SenderName_side">{sideText}</span>}
             {showTime && label?.side !== "system" && (
@@ -6596,6 +6977,13 @@ function SenderHeader({
             )}
         </span>
     );
+}
+
+/** The model an agent's own message says it was written by, when the event carries one. */
+function ownAgentModel(event: JournalEvent): string | undefined {
+    if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) return undefined;
+    const model = event.payload?.model;
+    return typeof model === "string" && model.trim() ? model : undefined;
 }
 
 function MsgAvatar(): React.ReactElement {
@@ -6944,6 +7332,19 @@ function Timeline({
     state: ClientState;
     isReadOnly?: boolean;
 }): React.ReactElement {
+    const chatsSkin = useContext(ChatsLookContext);
+    // The new look names a streaming reply as its agent's last message was named, so the name
+    // does not change when the reply lands; "agent" before the agent has written anything.
+    const streamName = useMemo(() => {
+        if (!chatsSkin) return "agent";
+        for (let index = state.events.length - 1; index >= 0; index -= 1) {
+            const event = state.events[index];
+            if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) continue;
+            const model = ownAgentModel(event);
+            return model ? chatsSkin.agentName(model, event.sender) : displaySender(event.sender);
+        }
+        return "agent";
+    }, [chatsSkin, state.events]);
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -7761,8 +8162,8 @@ function Timeline({
                             data-self="false"
                         >
                             <span className="mj_SenderName">
-                                <MsgAvatar />
-                                <span className="mj_SenderName_displayName">agent</span>
+                                {chatsSkin ? <chatsSkin.SenderInitial name={streamName} /> : <MsgAvatar />}
+                                <span className="mj_SenderName_displayName">{streamName}</span>
                             </span>
                             <div className="mj_EventTile_line">
                                 <div className="mj_TextBody mj_EventTile_content">
@@ -8029,6 +8430,7 @@ function Composer({
     const textarea = useRef<HTMLTextAreaElement | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const convoId = state.selectedConversationId;
+    const chatsSkin = useContext(ChatsLookContext);
     const convoIdRef = useRef(convoId);
     convoIdRef.current = convoId;
     const prevConvoIdRef = useRef(convoId);
@@ -8313,7 +8715,11 @@ function Composer({
     };
     return (
         <div className="mj_Composer" role="region" aria-label="Message composer" ref={voice.containerRef}>
-            <div className="mj_Composer_wrapper">
+            <div
+                className="mj_Composer_wrapper"
+                // The new look's working line along the bar runs while the chat's agent works.
+                data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
+            >
                 {state.connectionError && state.connectionErrorSeq !== dismissedSeq && (
                     <div className="mj_ConnectionError">
                         <span role="status">{state.connectionError}</span>
@@ -8486,15 +8892,18 @@ function Composer({
                         <VoiceMicButton recorder={voice} className="mj_ComposerControl mj_ComposerMic" />
                         {/* Mac: the send glyph (arrow.up.circle.fill) appears only once there is
                             something to send — text, or a file in the tray. */}
-                        {(body.trim() || tray.length > 0) && (
+                        {/* The new Chats look keeps Send in place (dimmed while empty) so it never moves. */}
+                        {(body.trim() || tray.length > 0 || chatsSkin) && (
                             <button
                                 className="mj_ComposerSend"
                                 type="button"
-                                disabled={trayHeld || voiceState === "requesting"}
+                                disabled={
+                                    trayHeld || voiceState === "requesting" || (!body.trim() && tray.length === 0)
+                                }
                                 onClick={() => void send()}
                                 aria-label="Send message"
                             >
-                                <ArrowUpCircleIcon />
+                                {chatsSkin ? <chatsSkin.SendGlyph /> : <ArrowUpCircleIcon />}
                             </button>
                         )}
                     </div>
@@ -9024,6 +9433,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [dragActive, setDragActive] = useState(state.dragActive);
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+    // The new Chats look's skin, once loaded; undefined renders the current look.
+    const chatsSkin = useChatsLook();
     // Meter count drives the usage collapse threshold: the synthetic ctx bar, each non-blank
     // account limit, and the host cpu/ram meters. >4 (host cpu/ram present) needs the wider
     // pane before the 3-column grid renders inline instead of collapsing to the popover.
@@ -9308,7 +9719,12 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                             Drop files to attach
                                         </div>
                                     )}
-                                    <div ref={setBodyEl} className="mj_ChatView_body" data-layout="bubble">
+                                    <div
+                                        ref={setBodyEl}
+                                        className="mj_ChatView_body"
+                                        data-layout="bubble"
+                                        {...(chatsSkin ? lookAttribute("new") : {})}
+                                    >
                                         {childMode ? (
                                             <SubChatHeader client={client} state={state} collapse={collapse} />
                                         ) : (
@@ -9407,7 +9823,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             </TrackerLinkInfoContext.Provider>
         </MarkdownPreviewContext.Provider>
     );
-    return <ShellHistoryContext.Provider value={shellHistoryArrows}>{app}</ShellHistoryContext.Provider>;
+    return (
+        <ShellHistoryContext.Provider value={shellHistoryArrows}>
+            <ChatsLookContext.Provider value={chatsSkin}>{app}</ChatsLookContext.Provider>
+        </ShellHistoryContext.Provider>
+    );
 }
 
 export function MatronApp({ client }: { client: MatronJournalClient }): React.ReactElement {
