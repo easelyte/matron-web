@@ -207,6 +207,7 @@ import { useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
 import {
     SHELL_PHONE_MAX,
+    SHELL_RAIL_WIDTH,
     SHELL_STACKED_MAX,
     channelOnScreen,
     shellChatListShown,
@@ -217,6 +218,7 @@ import {
     useWindowAtMost,
     windowAtMost,
 } from "./new/shell/shell-layout";
+import { splitListWidth } from "./new/shell/split";
 import type { RailPin } from "./new/shell/RailPins";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
 import { useInstalledWindow, useShellHistory } from "./new/shell/routes";
@@ -372,12 +374,24 @@ const LEFT_PANEL_DEFAULT_WIDTH = 350;
  *  by dragging is kept either way. */
 const CHATS_LIST_DEFAULT_WIDTH = 427;
 const LEFT_PANEL_MIN_WIDTH = 224;
+/** The new frame's list column with nothing stored: the design prototype's 435. */
+const SHELL_LEFT_PANEL_DEFAULT_WIDTH = 435;
 
-function clampLeftPanelWidth(width: number, containerWidth: number): number {
+/**
+ * The list's width beside a detail `containerWidth` wide (the rail already taken off). The new
+ * frame keeps the split rule (SH-10): the detail never under 416, the list never under 280; the
+ * current frame caps the list at half the room.
+ */
+export function clampLeftPanelWidth(width: number, containerWidth: number, newShell = false): number {
+    if (newShell) return splitListWidth(containerWidth, width);
     return Math.min(Math.max(width, LEFT_PANEL_MIN_WIDTH), Math.max(LEFT_PANEL_MIN_WIDTH, containerWidth / 2));
 }
 
-function initialLeftPanelWidth(defaultWidth: number): number {
+/** The rail beside the list: the new frame's, or the current frame's. */
+const railWidth = (newShell: boolean): number => (newShell ? SHELL_RAIL_WIDTH : NAV_RAIL_WIDTH);
+
+/** The list's width on load: the stored one, else the frame's default (`defaultWidth` in the current frame). */
+export function initialLeftPanelWidth(newShell = false, defaultWidth = LEFT_PANEL_DEFAULT_WIDTH): number {
     let storedWidth = Number.NaN;
     try {
         const legacy = window.localStorage.getItem(LEGACY_LEFT_PANEL_SIZE_KEY);
@@ -392,29 +406,48 @@ function initialLeftPanelWidth(defaultWidth: number): number {
         // Storage can be unavailable; the default width remains usable.
     }
     return clampLeftPanelWidth(
-        Number.isFinite(storedWidth) && storedWidth >= LEFT_PANEL_MIN_WIDTH ? storedWidth : defaultWidth,
+        Number.isFinite(storedWidth) && storedWidth >= LEFT_PANEL_MIN_WIDTH
+            ? storedWidth
+            : newShell
+              ? SHELL_LEFT_PANEL_DEFAULT_WIDTH
+              : defaultWidth,
         // The stored width is the list's; the fixed nav rail sits beside it.
-        document.documentElement.clientWidth - NAV_RAIL_WIDTH,
+        document.documentElement.clientWidth - railWidth(newShell),
+        newShell,
     );
 }
 
-function useLeftPanelResize(defaultWidth: number): {
+function useLeftPanelResize(
+    newShell: boolean,
+    defaultWidth: number,
+): {
     width: number;
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
 } {
-    const [width, setWidth] = useState(() => initialLeftPanelWidth(defaultWidth));
+    const [width, setWidth] = useState(() => initialLeftPanelWidth(newShell, defaultWidth));
     const widthRef = useRef(width);
     const stopDraggingRef = useRef<() => void>(() => undefined);
+    const newShellRef = useRef(newShell);
 
     useEffect(() => {
         widthRef.current = width;
     }, [width]);
 
+    // The frame's look switched: its own default, rail and clamp apply.
+    useEffect(() => {
+        if (newShellRef.current === newShell) return;
+        newShellRef.current = newShell;
+        const nextWidth = initialLeftPanelWidth(newShell, defaultWidth);
+        widthRef.current = nextWidth;
+        setWidth(nextWidth);
+    }, [newShell, defaultWidth]);
+
     useEffect(() => {
         const clampToWindow = (): void => {
             const nextWidth = clampLeftPanelWidth(
                 widthRef.current,
-                document.documentElement.clientWidth - NAV_RAIL_WIDTH,
+                document.documentElement.clientWidth - railWidth(newShellRef.current),
+                newShellRef.current,
             );
             widthRef.current = nextWidth;
             setWidth(nextWidth);
@@ -446,9 +479,11 @@ function useLeftPanelResize(defaultWidth: number): {
             stopDraggingRef.current = () => undefined;
         };
         const onPointerMove = (moveEvent: PointerEvent): void => {
+            const rail = railWidth(newShellRef.current);
             const nextWidth = clampLeftPanelWidth(
-                moveEvent.clientX - containerLeft - NAV_RAIL_WIDTH,
-                container.clientWidth - NAV_RAIL_WIDTH,
+                moveEvent.clientX - containerLeft - rail,
+                container.clientWidth - rail,
+                newShellRef.current,
             );
             widthRef.current = nextWidth;
             setWidth(nextWidth);
@@ -9693,6 +9728,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const installedWindow = useInstalledWindow();
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize(
+        shellLook === "new",
         useLook("chats") === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
     );
     const [dragActive, setDragActive] = useState(state.dragActive);

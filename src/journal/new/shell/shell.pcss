@@ -470,6 +470,13 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
+/* The sidebar is the rail and the list column beside it: the list's width (components.tsx, 435
+   with nothing stored, never leaving the detail under 416) plus this frame's rail. */
+[data-shell="new"] .mj_Sidebar_outerWrapper {
+    flex: 0 0 calc(var(--mj-left-panel-width) + var(--mn-pending-rail));
+    width: calc(var(--mj-left-panel-width) + var(--mn-pending-rail));
+}
+
 /* The phone tab bar and its More sheet exist only under 600 wide. */
 [data-shell="new"] .mn_ShellTabBarHost {
     display: none;

@@ -291,8 +291,8 @@ describe("leaving Chats for a page that hides the list", () => {
             const resizer = container.querySelector<HTMLElement>('[data-id="lp-resizer"]')!;
             await act(async () => {
                 resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-                // The list starts past the rail: 372 is 300 of list (the default is 350).
-                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 372 }));
+                // The list starts past the new frame's 76 rail: 376 is 300 of list (the default is 435).
+                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 376 }));
                 window.dispatchEvent(new MouseEvent("pointerup"));
             });
             expect(listWidth()).toBe("300px");
