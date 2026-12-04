@@ -26,6 +26,7 @@
         "design:fidelity": "node scripts/design/measure.mjs",
         "design:pwa": "node scripts/design/pwa.mjs",
         "design:shell": "node scripts/design/shell.mjs",
+        "design:typing": "node scripts/design/chat-typing.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
         "conformance": "node scripts/conformance/replay.mjs",

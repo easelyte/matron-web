@@ -7871,6 +7871,24 @@ function Timeline({
         });
     };
 
+    // The message bar growing or shrinking (a new line in the field, a tray, a voice note) changes
+    // how tall the timeline is. A reader at the bottom stays at the bottom in that same frame:
+    // re-pinned before the browser paints, so the list never shows the step and then jumps back.
+    const followingTail = useRef(isFollowingTail);
+    followingTail.current = isFollowingTail;
+    useLayoutEffect(() => {
+        const node = scrollRef.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        let height = node.clientHeight;
+        const observer = new ResizeObserver(() => {
+            if (node.clientHeight === height) return;
+            height = node.clientHeight;
+            if (followingTail.current) node.scrollTop = node.scrollHeight;
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
+
     // Opening a conversation goes to its bottom, or back to where the reader left it.
     useLayoutEffect(() => {
         const id = state.selectedConversationId;
