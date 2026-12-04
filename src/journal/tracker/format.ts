@@ -377,9 +377,9 @@ export function oneLine(text: string): string {
     return text.replace(/\s*\n+\s*/g, " ").trim();
 }
 
-const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
+const SIZE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
 
-/** Human-readable byte size. 0 → "0 B"; keeps one decimal above KB (e.g. "1.4 MB"). */
+/** Human-readable byte size. 0 → "0 B"; keeps one decimal above KiB (e.g. "1.4 MiB"). */
 export function humanizeSize(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
     let value = bytes;
