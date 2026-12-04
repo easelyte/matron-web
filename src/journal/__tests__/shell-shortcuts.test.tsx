@@ -161,10 +161,19 @@ describe("isInstalledWindow", () => {
         delete (navigator as Navigator & { standalone?: boolean }).standalone;
     });
 
-    it("reads display-mode standalone, or navigator.standalone", () => {
+    it("reads an installed display mode, or navigator.standalone", () => {
         expect(isInstalledWindow()).toBe(false);
         window.matchMedia = ((query: string) => ({ matches: query === "(display-mode: standalone)" })) as never;
         expect(isInstalledWindow()).toBe(true);
+        // A Chrome app window with its title bar folded into the page, or full screen.
+        window.matchMedia = ((query: string) => ({
+            matches: query === "(display-mode: window-controls-overlay)",
+        })) as never;
+        expect(isInstalledWindow()).toBe(true);
+        window.matchMedia = ((query: string) => ({ matches: query === "(display-mode: fullscreen)" })) as never;
+        expect(isInstalledWindow()).toBe(true);
+        window.matchMedia = ((query: string) => ({ matches: query === "(display-mode: browser)" })) as never;
+        expect(isInstalledWindow()).toBe(false);
         window.matchMedia = (() => ({ matches: false })) as never;
         expect(isInstalledWindow()).toBe(false);
         Object.defineProperty(navigator, "standalone", { value: true, configurable: true });

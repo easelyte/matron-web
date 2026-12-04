@@ -216,7 +216,7 @@ import {
 } from "./new/shell/shell-layout";
 import type { RailPin } from "./new/shell/RailPins";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
-import { isInstalledWindow, useShellHistory } from "./new/shell/routes";
+import { useInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -2477,8 +2477,9 @@ function ConversationListView({
     const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
     // The new frame's rail tooltips carry each destination's key, as the shortcut list shows it:
     // Alt (Option) digits in a browser tab, ⌘ / Ctrl digits and ⌘, for Settings in the installed window.
-    // Whether this is the installed window, and the platform, don't change while the page is up.
-    const installedWindow = useMemo(() => isInstalledWindow(), []);
+    // The installed window follows its display mode (going full screen, folding the title bar);
+    // the platform doesn't change while the page is up.
+    const installedWindow = useInstalledWindow();
     const mac = useMemo(() => isMacPlatform(), []);
     const { railShortcuts, settingsKey } = useMemo(() => {
         if (shellLook !== "new") return { railShortcuts: undefined, settingsKey: "" };
@@ -9644,7 +9645,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const shellLook = useLook("shell");
     const channelsLook = useLook("channels");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
-    const installedWindow = useMemo(() => isInstalledWindow(), []);
+    const installedWindow = useInstalledWindow();
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize(
         useLook("chats") === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,

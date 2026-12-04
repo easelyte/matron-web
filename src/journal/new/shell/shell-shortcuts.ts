@@ -38,6 +38,7 @@ import { useEffect, useRef } from "react";
 
 import { isMacPlatform, modalDialogOpen } from "../../jump-to-message";
 import { isTextField } from "../../shortcuts";
+import { isInstalledWindow } from "./installed-window";
 
 /** Destinations in digit order: the first five as the Mac's View menu, then the rail's own order. */
 export const SHELL_DESTINATIONS = ["coordinator", "projects", "forYou", "chats", "memories", "ops"] as const;
@@ -68,7 +69,7 @@ export type ShellCommand =
 export type ShellCommandKind = ShellCommand["kind"];
 
 export interface ShellContext {
-    /** The installed app window (display-mode standalone), not a browser tab. */
+    /** The installed app window (any installed display mode), not a browser tab. */
     installed: boolean;
     /** ⌘ and ⌥ on a Mac; Ctrl and Alt elsewhere. */
     mac: boolean;
@@ -76,13 +77,8 @@ export interface ShellContext {
 
 export type ShellKey = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
 
-/** True in the installed app window: display-mode standalone, or iOS Safari's home-screen app. */
-export function isInstalledWindow(): boolean {
-    if (typeof window === "undefined") return false;
-    const standalone =
-        typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches;
-    return standalone || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
+// True in the installed app window, in any display mode it can report (installed-window.ts).
+export { isInstalledWindow };
 
 /** The destination for a physical digit key (Digit1 … Digit9), or null for an unused digit. */
 function destinationFor(code: string): ShellCommand | null {
