@@ -1,0 +1,703 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Ops section bodies in the new look: host tiles, tables, rows, alerts, timers, usage, posture.
+   Page chrome and the shared card/chip pieces live in ops-chrome.pcss. Every rule is scoped under
+   [data-look="new"]; values are design tokens, and the few the design has no token for yet are in
+   the next block. */
+
+[data-look="new"].mn_OpsHost {
+    --mn-pending-opss-weight-medium: 500;
+    --mn-pending-opss-weight-semibold: 600;
+    --mn-pending-opss-letter-spacing: 0.05em;
+    --mn-pending-opss-mono: ui-monospace, "SF Mono", "Fira Code", Menlo, monospace;
+    --mn-pending-opss-bar-height: 5px;
+    --mn-pending-opss-bar-radius: 2px;
+    --mn-pending-opss-dot: 8px;
+    --mn-pending-opss-dot-top: 5px;
+    --mn-pending-opss-alert-gap: 7px;
+    --mn-pending-opss-alert-pad-y: 11px;
+    --mn-pending-opss-alert-pad-x: 14px;
+    --mn-pending-opss-quiet-pad-y: 9px;
+    --mn-pending-opss-cell-pad-y: 10px;
+    --mn-pending-opss-tile-min: 120px;
+    --mn-pending-opss-num-col: 56px;
+    --mn-pending-opss-user-col: 72px;
+    --mn-pending-opss-bars-name: minmax(0, 17ch);
+    --mn-pending-opss-bars-value: 7ch;
+    --mn-pending-opss-bars-sub: 5ch;
+    --mn-pending-opss-bars-sub-narrow: 4ch;
+    --mn-pending-opss-barcell-value: 7ch;
+    --mn-pending-opss-cron-col: 13ch;
+    --mn-pending-opss-chart-height: 96px;
+    --mn-pending-opss-chart-gap: 2px;
+    --mn-pending-opss-chart-dim: 0.7;
+    --mn-pending-opss-chart-rest: 0.9;
+    --mn-pending-opss-posture-gap: 24px;
+    --mn-pending-opss-posture-gap-narrow: 20px;
+    --mn-pending-opss-hair: 1px;
+    --mn-pending-opss-tile-gap-x: 24px;
+    --mn-pending-opss-tile-gap-y: 16px;
+    --mn-pending-opss-mono-size: 11px;
+}
+
+/* ---------- Tiles: no fills, just spacing ---------- */
+
+[data-look="new"] .mj_OpsTiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(var(--mn-pending-opss-tile-min), 1fr));
+    gap: var(--mn-pending-opss-tile-gap-y) var(--mn-pending-opss-tile-gap-x);
+}
+
+[data-look="new"] .mj_OpsTiles.mj_OpsTiles_three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+[data-look="new"] .mj_OpsTile {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    padding: 0;
+    border-radius: 0;
+    background: none;
+}
+
+[data-look="new"] .mj_OpsTile_label {
+    overflow: hidden;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-opss-weight-semibold);
+    letter-spacing: var(--mn-pending-opss-letter-spacing);
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_OpsTile_value {
+    overflow: hidden;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-row-title);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mn-pending-opss-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_OpsTile_sub {
+    overflow: hidden;
+    color: var(--matron-text-tertiary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The 5px meter bar (same as Boxes). */
+[data-look="new"] .mj_OpsTile_track,
+[data-look="new"] .mj_OpsBarCell_track,
+[data-look="new"] .mj_OpsBars_track {
+    display: block;
+    height: var(--mn-pending-opss-bar-height);
+    overflow: hidden;
+    border-radius: var(--mn-pending-opss-bar-radius);
+    background: var(--matron-usage-track);
+    box-shadow: inset 0 0 0 var(--mn-pending-opss-hair) var(--matron-usage-ring);
+}
+
+[data-look="new"] .mj_OpsTile_track {
+    margin-top: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_OpsTile_track .mj_UsageFill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+}
+
+[data-look="new"] .mj_OpsTile_track .mj_UsageFill_low {
+    background: var(--matron-usage-ok);
+}
+
+[data-look="new"] .mj_OpsTile_track .mj_UsageFill_medium {
+    background: var(--matron-usage-warn);
+}
+
+[data-look="new"] .mj_OpsTile_track .mj_UsageFill_high {
+    background: var(--matron-usage-critical);
+}
+
+[data-look="new"] .mj_OpsTile_track .mj_UsageFill_unknown {
+    background: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_OpsTiles_three .mj_OpsTile_sub {
+    white-space: normal;
+}
+
+@container ops (max-width: 800px) {
+    [data-look="new"] .mj_OpsTiles {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container ops (max-width: 520px) {
+    [data-look="new"] .mj_OpsTiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--mn-pending-opss-tile-gap-y) var(--matron-space-7);
+    }
+
+    [data-look="new"] .mj_OpsTiles.mj_OpsTiles_three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--matron-space-6);
+    }
+}
+
+/* ---------- Process table ---------- */
+
+[data-look="new"] .mj_OpsTable {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-variant-numeric: tabular-nums;
+    table-layout: fixed;
+}
+
+[data-look="new"] .mj_OpsTable_caption {
+    padding: 0 0 var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-opss-weight-semibold);
+    letter-spacing: var(--mn-pending-opss-letter-spacing);
+    text-align: left;
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mj_OpsTable th {
+    padding: 0 var(--matron-space-4) var(--matron-space-4);
+    border-bottom: var(--mn-pending-opss-hair) solid var(--matron-line-default);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-opss-weight-semibold);
+    letter-spacing: var(--mn-pending-opss-letter-spacing);
+    text-align: left;
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mj_OpsTable td {
+    padding: var(--mn-pending-opss-cell-pad-y) var(--matron-space-4);
+    border-bottom: var(--mn-pending-opss-hair) solid var(--matron-line-default);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_OpsTable th:first-child,
+[data-look="new"] .mj_OpsTable td:first-child {
+    padding-left: 0;
+}
+
+[data-look="new"] .mj_OpsTable th:last-child,
+[data-look="new"] .mj_OpsTable td:last-child {
+    padding-right: 0;
+}
+
+[data-look="new"] .mj_OpsTable tbody tr:last-child td {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+[data-look="new"] .mj_OpsTable .mj_OpsTable_user {
+    width: var(--mn-pending-opss-user-col);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mj_OpsTable .mj_OpsTable_num,
+[data-look="new"] .mj_OpsTable th.mj_OpsTable_num {
+    width: var(--mn-pending-opss-num-col);
+    text-align: right;
+}
+
+[data-look="new"] .mj_OpsTable .mj_OpsTable_mem {
+    width: 38%;
+}
+
+[data-look="new"] .mj_OpsTable td.mj_OpsProcs_name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_OpsBarCell {
+    display: grid;
+    grid-template-columns: minmax(var(--matron-space-7), 1fr) var(--mn-pending-opss-barcell-value);
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_OpsBarCell_fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mj_OpsBarCell_value {
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-opss-weight-medium);
+    text-align: right;
+}
+
+@container ops (max-width: 520px) {
+    [data-look="new"] .mj_OpsTable .mj_OpsTable_user {
+        display: none;
+    }
+
+    [data-look="new"] .mj_OpsTable .mj_OpsTable_mem {
+        width: 48%;
+    }
+}
+
+/* ---------- Rows and lists ---------- */
+
+[data-look="new"] .mj_OpsList {
+    gap: var(--matron-space-5);
+}
+
+[data-look="new"] .mj_OpsList_toolbar {
+    display: flex;
+    padding: 0;
+}
+
+[data-look="new"] .mj_OpsRows {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mj_OpsRow {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: var(--matron-space-5);
+    padding: var(--mn-pending-opss-cell-pad-y) 0;
+    border-bottom: var(--mn-pending-opss-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_OpsRow:first-child {
+    padding-top: 0;
+}
+
+[data-look="new"] .mj_OpsRow:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+[data-look="new"] .mj_OpsRow > .mj_OpsSev {
+    margin-top: 0;
+}
+
+[data-look="new"] .mj_OpsRow_main {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+}
+
+[data-look="new"] .mj_OpsRow_lead {
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mj_OpsRow_meta {
+    color: var(--matron-text-tertiary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mj_OpsRow_aside {
+    flex: none;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_OpsRow_aside.mj_OpsRow_aside_num {
+    display: flex;
+    flex-direction: column;
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-opss-weight-semibold);
+}
+
+[data-look="new"] .mj_OpsRow_asideSub {
+    color: var(--matron-text-tertiary);
+    font-weight: normal;
+}
+
+[data-look="new"] .mj_OpsRows_quiet .mj_OpsRow_lead {
+    color: var(--matron-text-secondary);
+}
+
+/* ---------- Alerts: each open alert is its own card ---------- */
+
+[data-look="new"] .mj_OpsRows:has(> .mj_OpsAlert) {
+    gap: var(--mn-pending-opss-alert-gap);
+}
+
+[data-look="new"] .mj_OpsRow.mj_OpsAlert {
+    align-items: center;
+    padding: var(--mn-pending-opss-alert-pad-y) var(--mn-pending-opss-alert-pad-x);
+    border: 0;
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--mn-pending-opss-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mj_OpsRow.mj_OpsAlert:first-child,
+[data-look="new"] .mj_OpsRow.mj_OpsAlert:last-child {
+    padding: var(--mn-pending-opss-alert-pad-y) var(--mn-pending-opss-alert-pad-x);
+}
+
+[data-look="new"] .mj_OpsAlert .mj_OpsRow_lead {
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-opss-weight-semibold);
+}
+
+[data-look="new"] .mj_OpsAlert .mj_OpsRow_meta {
+    color: var(--matron-text-tertiary);
+}
+
+/* Resolved: transparent, no ring, compact. */
+[data-look="new"] .mj_OpsRows_quiet {
+    gap: 0;
+}
+
+[data-look="new"] .mj_OpsRows_quiet .mj_OpsRow {
+    align-items: center;
+    padding: var(--mn-pending-opss-quiet-pad-y) var(--mn-pending-opss-alert-pad-x);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+[data-look="new"] .mj_OpsRows_quiet .mj_OpsRow:first-child {
+    padding-top: var(--mn-pending-opss-quiet-pad-y);
+}
+
+[data-look="new"] .mj_OpsRows_quiet .mj_OpsRow:last-child {
+    padding-bottom: var(--mn-pending-opss-quiet-pad-y);
+}
+
+/* ---------- Timers and cron ---------- */
+
+[data-look="new"] .mj_OpsTimer_dot {
+    flex: none;
+    width: var(--mn-pending-opss-dot);
+    height: var(--mn-pending-opss-dot);
+    margin-top: var(--mn-pending-opss-dot-top);
+    border-radius: 50%;
+    background: var(--matron-usage-ok);
+}
+
+[data-look="new"] .mj_OpsTimer_dot.mj_OpsTimer_dot_critical {
+    background: var(--matron-usage-critical);
+}
+
+[data-look="new"] .mj_OpsTimer_dot.mj_OpsTimer_dot_warn {
+    background: var(--matron-usage-warn);
+}
+
+[data-look="new"] .mj_OpsTimer_dot.mj_OpsTimer_dot_run {
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mj_OpsTimer_name {
+    font-weight: var(--mn-pending-opss-weight-medium);
+}
+
+[data-look="new"] .mj_OpsCron {
+    align-items: baseline;
+}
+
+[data-look="new"] .mj_OpsCron_schedule {
+    flex: none;
+    min-width: var(--mn-pending-opss-cron-col);
+    color: var(--matron-text-tertiary);
+    font-family: var(--mn-pending-opss-mono);
+    font-size: var(--mn-pending-opss-mono-size);
+}
+
+@container ops (max-width: 480px) {
+    [data-look="new"] .mj_OpsTimer {
+        flex-wrap: wrap;
+    }
+
+    [data-look="new"] .mj_OpsTimer .mj_OpsRow_aside {
+        flex-basis: 100%;
+        padding-left: calc(var(--mn-pending-opss-dot) + var(--matron-space-5));
+        text-align: left;
+    }
+
+    [data-look="new"] .mj_OpsCron {
+        flex-wrap: wrap;
+        gap: var(--matron-space-1) var(--matron-space-5);
+    }
+}
+
+/* ---------- Usage ---------- */
+
+[data-look="new"] .mj_OpsUsage {
+    gap: var(--matron-space-7);
+}
+
+[data-look="new"] .mj_OpsChart {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+    margin: 0;
+}
+
+[data-look="new"] .mj_OpsChart_caption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--matron-space-1) var(--matron-space-5);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_OpsChart_readout {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mj_OpsChart_plot {
+    display: flex;
+    align-items: stretch;
+    gap: var(--mn-pending-opss-chart-gap);
+    height: var(--mn-pending-opss-chart-height);
+    border-bottom: var(--mn-pending-opss-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_OpsChart_bar,
+[data-look="new"] .mj_OpsChart_bar:hover,
+[data-look="new"] .mj_OpsChart_bar.mj_OpsChart_bar_on {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+    align-items: flex-end;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: default;
+}
+
+[data-look="new"] .mj_OpsChart_bar:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-status-working);
+    outline-offset: 0;
+}
+
+[data-look="new"] .mj_OpsChart_fill {
+    display: block;
+    width: 100%;
+    border-radius: var(--mn-pending-opss-bar-radius) var(--mn-pending-opss-bar-radius) 0 0;
+    background: var(--matron-accent-fill);
+    opacity: var(--mn-pending-opss-chart-rest);
+}
+
+[data-look="new"] .mj_OpsChart_plot:has(.mj_OpsChart_bar_on, .mj_OpsChart_bar:focus-visible) .mj_OpsChart_fill {
+    opacity: var(--mn-pending-opss-chart-dim);
+}
+
+[data-look="new"] .mj_OpsChart_plot .mj_OpsChart_bar_on .mj_OpsChart_fill,
+[data-look="new"] .mj_OpsChart_plot .mj_OpsChart_bar:focus-visible .mj_OpsChart_fill {
+    opacity: 1;
+}
+
+[data-look="new"] .mj_OpsChart_axis {
+    display: flex;
+    justify-content: space-between;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_OpsBars_pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--matron-space-7);
+}
+
+@container ops (max-width: 640px) {
+    [data-look="new"] .mj_OpsBars_pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+[data-look="new"] .mj_OpsBars,
+[data-look="new"] .mj_OpsRecent {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+}
+
+[data-look="new"] .mj_OpsBars ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mj_OpsBars_row {
+    display: grid;
+    grid-template-columns:
+        var(--mn-pending-opss-bars-name) minmax(var(--matron-space-7), 1fr)
+        var(--mn-pending-opss-bars-value) var(--mn-pending-opss-bars-sub);
+    align-items: center;
+    gap: var(--matron-space-4);
+    font-size: var(--matron-type-meta);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mj_OpsBars_name {
+    overflow: hidden;
+    color: var(--matron-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_OpsBars_value {
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-opss-weight-medium);
+    text-align: right;
+}
+
+[data-look="new"] .mj_OpsBars_sub {
+    color: var(--matron-text-tertiary);
+    text-align: right;
+}
+
+[data-look="new"] .mj_OpsBars_row .mj_OpsBarCell_fill {
+    background: var(--matron-accent-fill);
+}
+
+@container ops (max-width: 420px) {
+    [data-look="new"] .mj_OpsBars_row {
+        grid-template-columns:
+            minmax(0, 11ch) minmax(var(--matron-space-7), 1fr)
+            var(--mn-pending-opss-bars-value) var(--mn-pending-opss-bars-sub-narrow);
+        gap: var(--matron-space-3);
+    }
+}
+
+/* ---------- Posture and counts ---------- */
+
+[data-look="new"] .mj_OpsPosture {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mn-pending-opss-posture-gap);
+}
+
+[data-look="new"] .mj_OpsPosture_security,
+[data-look="new"] .mj_OpsPosture_api {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+}
+
+@container ops (max-width: 640px) {
+    [data-look="new"] .mj_OpsPosture {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--mn-pending-opss-posture-gap-narrow);
+    }
+}
+
+[data-look="new"] .mj_OpsPosture_status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-4);
+    margin: 0;
+}
+
+[data-look="new"] .mj_OpsPosture_actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-2);
+    margin: 0;
+    padding-left: var(--matron-space-7);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_OpsPosture_actions li::marker {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_OpsCount {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--matron-space-5);
+    padding: var(--mn-pending-opss-cell-pad-y) 0;
+    border-bottom: var(--mn-pending-opss-hair) solid var(--matron-line-default);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_OpsCount:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+[data-look="new"] .mj_OpsCount .mj_OpsMeter_label {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_OpsCount_value {
+    color: var(--matron-text-primary);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mn-pending-opss-weight-medium);
+    text-align: right;
+}
+
+[data-look="new"] .mj_OpsBox_groupTitle {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--matron-space-4);
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-opss-weight-semibold);
+    letter-spacing: var(--mn-pending-opss-letter-spacing);
+    text-transform: uppercase;
+}
