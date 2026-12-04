@@ -915,17 +915,23 @@ describe("MatronJournalClient tracker mutations", () => {
             missions: jest.fn().mockResolvedValue({ missions: [] }),
         };
 
-        await client.closeTrackerMission("ms_1", "wrapped up");
+        await expect(client.closeTrackerMission("ms_1", "wrapped up")).resolves.toBeNull();
 
         expect(state.api.closeMission).toHaveBeenCalledWith("ms_1", { summary: "wrapped up" }, expect.any(String));
         expect(state.api.mission).toHaveBeenCalledWith("ms_1");
         expect(state.api.missions).toHaveBeenCalled();
     });
 
+    it("closeTrackerMission returns the failure reason", async () => {
+        const { client, state } = makeClient();
+        state.api = { closeMission: jest.fn().mockRejectedValue(new Error("Cannot close yet")) };
+        await expect(client.closeTrackerMission("ms_1", "done")).resolves.toBe("Cannot close yet");
+    });
+
     it.each([
         ["saveMissionEdits", (client: MatronJournalClient) => client.saveMissionEdits("ms_1", { title: "t" })],
         ["closeTrackerMission", (client: MatronJournalClient) => client.closeTrackerMission("ms_1", "done")],
-    ])("%s does not supersede the load of a mission selected while the write was in flight", async (_name, run) => {
+    ])("%s does not supersede the load of a mission selected while the write was in flight", async (name, run) => {
         const { client, state } = makeClient({
             trackerView: { open: true, view: "missions", selectedMissionId: 5 },
             trackerMission: missionDetail(),
@@ -947,7 +953,7 @@ describe("MatronJournalClient tracker mutations", () => {
         const nine = client.loadMission(9);
         landWrite();
 
-        await expect(pending).resolves.toBe(true);
+        await expect(pending).resolves.toBe(name === "closeTrackerMission" ? null : true);
         await nine;
         expect(state.api.mission).toHaveBeenCalledTimes(1);
         expect(state.api.mission).toHaveBeenCalledWith(9);

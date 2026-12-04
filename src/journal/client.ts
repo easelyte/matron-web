@@ -5337,19 +5337,19 @@ export class MatronJournalClient {
         return true;
     }
 
-    public async closeTrackerMission(id: number | string, summary: string): Promise<boolean> {
+    public async closeTrackerMission(id: number | string, summary: string): Promise<string | null> {
         const api = this.api;
-        if (!api) return false;
+        if (!api) return "Not signed in.";
         try {
             await api.closeMission(id, { summary }, crypto.randomUUID());
         } catch (error) {
             if (this.api === api) this.patch({ trackerError: errorMessage(error) });
-            return false;
+            return errorMessage(error);
         }
-        if (this.api !== api) return true;
+        if (this.api !== api) return null;
         if (this.isSelectedTrackerMission(id)) await this.loadMission(id);
         if (this.state.missions) await this.loadMissions();
-        return true;
+        return null;
     }
 
     // ── Project filing (the Mac's "New project", "Move to project…" and "Merge into…"). ──

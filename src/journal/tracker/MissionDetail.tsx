@@ -331,8 +331,8 @@ export function MissionDetail({
         try {
             // Dismiss the confirm dialog ONLY on a confirmed successful close — a failed close
             // (offline/auth/5xx) keeps the dialog and the typed summary so nothing is lost (F2).
-            const ok = await client.closeTrackerMission(mission.id, body);
-            if (ok) setConfirming(false);
+            const failure = await client.closeTrackerMission(mission.id, body);
+            if (failure === null) setConfirming(false);
         } finally {
             setBusy(false);
         }

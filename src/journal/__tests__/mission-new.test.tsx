@@ -5,9 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import * as clipboard from "../clipboard";
+import { MissionMount } from "../new/mission/MissionMount";
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
 import {
@@ -136,6 +139,20 @@ function click(el: Element | null): void {
     act(() => (el as HTMLElement).click());
 }
 
+function button(label: string): HTMLButtonElement {
+    return [...document.querySelectorAll("button")].find((b) => b.textContent === label)!;
+}
+
+function expectBusySheet(): void {
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(button("Cancel").disabled).toBe(true);
+    click(button("Cancel"));
+    click(dialog.querySelector(".mn_Sheet_close"));
+    act(() => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    act(() => dialog.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+    expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+}
+
 describe("mission model", () => {
     it("splits conversations into on it now and earlier", () => {
         const groups = conversationGroups([
@@ -186,6 +203,11 @@ describe("mission model", () => {
 });
 
 describe("MissionScreen", () => {
+    it("uses the two-column page layout starting at 1000px", () => {
+        const css = readFileSync("src/journal/new/page/page.pcss", "utf8");
+        expect(css).toMatch(/@container page \(min-width: 1000px\)/);
+    });
+
     it("shows the head: project, number, needs-you count and the title", () => {
         render();
         expect(text(".mn_ProjectChip")).toEqual(["Reliability"]);
@@ -233,6 +255,15 @@ describe("MissionScreen", () => {
         expect(props.onJump).toHaveBeenCalledWith(expect.objectContaining({ num: 13 }));
     });
 
+    it("keeps the inputs switch available when the last input disappears", () => {
+        render();
+        click(document.querySelector('[role="switch"]'));
+        render({ detail: detail({ milestones: [milestone()] }) });
+        click(document.querySelector('[role="switch"]'));
+        expect(text(".mn_MilestoneRow_title")).toEqual(["Poll backoff merged"]);
+        expect(document.querySelector('[role="switch"]')).toBeNull();
+    });
+
     it("pages milestones five at a time", () => {
         const many = Array.from({ length: 7 }, (_, i) => milestone({ num: i + 1, created_at: NOW - i * MIN }));
         render({ detail: detail({ milestones: many }) });
@@ -264,7 +295,15 @@ describe("MissionScreen", () => {
     });
 
     it("closes the mission with a summary, keeping it when the close fails", async () => {
-        const onClose = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        let finish!: (reason: string) => void;
+        const onClose = jest
+            .fn()
+            .mockReturnValueOnce(
+                new Promise<string>((resolve) => {
+                    finish = resolve;
+                }),
+            )
+            .mockResolvedValueOnce(null);
         render({ onClose });
         click(
             [...document.querySelectorAll(".mn_TasksCard .mn_PillButton")].find(
@@ -281,9 +320,11 @@ describe("MissionScreen", () => {
             setter.call(field, "Shipped the backoff.");
             field.dispatchEvent(new Event("input", { bubbles: true }));
         });
-        await act(async () => confirm.click());
+        click(confirm);
+        expectBusySheet();
+        await act(async () => finish("Cannot close yet"));
         expect(onClose).toHaveBeenCalledWith("Shipped the backoff.");
-        expect(document.querySelector('[role="alert"]')!.textContent).toContain("Your summary is kept");
+        expect(document.querySelector('[role="alert"]')!.textContent).toContain("Cannot close yet");
         expect(document.querySelector("textarea")!.value).toBe("Shipped the backoff.");
         await act(async () =>
             [...document.querySelectorAll('[role="dialog"] button')]
@@ -295,7 +336,12 @@ describe("MissionScreen", () => {
     });
 
     it("moves the mission to another open project from the menu", async () => {
-        const onMove = jest.fn().mockResolvedValue(null);
+        let finish!: (reason: null) => void;
+        const onMove = jest.fn().mockReturnValue(
+            new Promise<null>((resolve) => {
+                finish = resolve;
+            }),
+        );
         render({
             onClose: jest.fn(),
             onMove,
@@ -310,7 +356,15 @@ describe("MissionScreen", () => {
         click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === "Move to project…")!);
         // The mission's own project is not a choice.
         expect(text(".mn_Choice_title")).toEqual(["Visual refresh"]);
-        await act(async () => (document.querySelector(".mn_Choice") as HTMLElement).click());
+        const confirm = button("Move");
+        expect(confirm.disabled).toBe(true);
+        click(document.querySelector(".mn_Choice"));
+        expect(onMove).not.toHaveBeenCalled();
+        expect(document.querySelector(".mn_Choice")!.getAttribute("aria-pressed")).toBe("true");
+        expect(confirm.disabled).toBe(false);
+        click(confirm);
+        expectBusySheet();
+        await act(async () => finish(null));
         expect(onMove).toHaveBeenCalledWith("pj_2");
         expect(document.querySelector('[role="dialog"]')).toBeNull();
     });
@@ -353,6 +407,60 @@ describe("MissionScreen", () => {
         expect(loadClosedItems).toHaveBeenCalledWith(null);
         const done = document.querySelectorAll(".mn_BoardColumn")[2];
         expect(done.querySelector(".mn_MiniRow_text")!.textContent).toBe("#90 Measure the wakeups");
+    });
+    it("keeps the Done scan across tabs and guards and deduplicates pagination", async () => {
+        const item = trackerItem({ id: "it_90", num: 90, state: "closed" });
+        let finish!: (page: { items: TrackerItem[]; cursor: string | null }) => void;
+        const loadClosedItems = jest
+            .fn()
+            .mockResolvedValueOnce({ items: [], cursor: "next" })
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+            )
+            .mockResolvedValueOnce({ items: [item], cursor: null });
+        render({ loadClosedItems });
+        expect(loadClosedItems).not.toHaveBeenCalled();
+        await act(async () => button("Board").click());
+        expect(text(".mn_BoardColumn .mn_Empty")).toContain("None found yet.");
+        click(button("Overview"));
+        click(button("Board"));
+        expect(loadClosedItems).toHaveBeenCalledTimes(1);
+        const more = button("Show more");
+        act(() => {
+            more.click();
+            more.click();
+        });
+        expect(loadClosedItems).toHaveBeenCalledTimes(2);
+        expect(button("Loading…").disabled).toBe(true);
+        click(button("Overview"));
+        await act(async () => finish({ items: [item, item], cursor: "last" }));
+        click(button("Board"));
+        expect(loadClosedItems).toHaveBeenCalledTimes(2);
+        expect(loadClosedItems).toHaveBeenLastCalledWith("next");
+        await act(async () => button("Show more").click());
+        expect(loadClosedItems).toHaveBeenLastCalledWith("last");
+        expect(document.querySelectorAll(".mn_BoardColumn")[2].querySelectorAll(".mn_MiniRow")).toHaveLength(1);
+    });
+
+    it("shows copy feedback for success and failure", async () => {
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "getSnapshot").mockReturnValue({
+            ...client.getSnapshot(),
+            session: { serverUrl: "https://example.com", username: "alice" },
+        } as ClientState);
+        const copy = jest.spyOn(clipboard, "copyText").mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        try {
+            act(() => root.render(<MissionMount client={client} detail={detail()} onBack={jest.fn()} />));
+            for (const message of ["Link copied", "Couldn't copy link."]) {
+                click(document.querySelector('[aria-label="Mission actions"]'));
+                await act(async () => button("Copy link").click());
+                expect(text(".mn_Toast_text")).toEqual([message]);
+            }
+        } finally {
+            copy.mockRestore();
+        }
     });
 });
 

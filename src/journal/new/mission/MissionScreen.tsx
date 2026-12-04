@@ -31,7 +31,7 @@ import type {
     TrackerLinkHandler,
 } from "../../types";
 import { closedStatusLabel, missionLabel, statusByline } from "../../tracker/format";
-import { Card, MiniRow, NeedRow, NeedsYouPill, Switch } from "../page/parts";
+import { Card, dismissUnlessBusy, MiniRow, NeedRow, NeedsYouPill, Switch } from "../page/parts";
 import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import {
     boardColumns,
@@ -68,8 +68,8 @@ export interface MissionScreenProps {
     moveTargets?: Project[];
     /** Resolves to why it did not move, or null once moved. */
     onMove?: (projectId: string) => Promise<string | null>;
-    /** Resolves true once closed; a failure keeps the sheet and the typed summary. */
-    onClose?: (summary: string) => Promise<boolean>;
+    /** Resolves to why it did not close, or null once closed. */
+    onClose?: (summary: string) => Promise<string | null>;
     onCopyLink?: () => void;
     /** The board's Done column, a page at a time. */
     loadClosedItems?: (cursor: string | null) => Promise<ClosedItemsPage>;
@@ -124,12 +124,12 @@ function CloseMissionSheet({
     onDone,
 }: {
     openItems: number;
-    onClose: (summary: string) => Promise<boolean>;
+    onClose: (summary: string) => Promise<string | null>;
     onDone: () => void;
 }): React.ReactElement {
     const [summary, setSummary] = useState("");
     const [busy, setBusy] = useState(false);
-    const [failed, setFailed] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const mounted = useRef(true);
     useEffect(
         () => () => {
@@ -141,17 +141,17 @@ function CloseMissionSheet({
         const text = summary.trim();
         if (!text || busy) return;
         setBusy(true);
-        setFailed(false);
-        const ok = await onClose(text);
+        setError(null);
+        const failure = await onClose(text);
         if (!mounted.current) return;
         setBusy(false);
-        if (ok) onDone();
-        else setFailed(true);
+        if (failure === null) onDone();
+        else setError(failure);
     };
     return (
         <Sheet
             title="Close mission"
-            onClose={onDone}
+            onClose={dismissUnlessBusy(busy, onDone)}
             footer={
                 <>
                     <PillButton variant="outline" onClick={onDone} disabled={busy}>
@@ -178,9 +178,9 @@ function CloseMissionSheet({
                 />
             </label>
             {openItems > 0 ? <p className="mn_SheetNote">{closeQuestion(openItems)}</p> : null}
-            {failed ? (
+            {error ? (
                 <p className="mn_SheetError" role="alert">
-                    Couldn't close the mission. Your summary is kept; try again.
+                    {error}
                 </p>
             ) : null}
         </Sheet>
@@ -207,8 +207,10 @@ function MoveSheet({
         },
         [],
     );
-    const move = async (projectId: string): Promise<void> => {
-        if (busy) return;
+    const [selected, setSelected] = useState<string | null>(null);
+    const projectId = targets.find((project) => project.id === selected && project.id !== currentProjectId)?.id;
+    const move = async (): Promise<void> => {
+        if (busy || !projectId) return;
         setBusy(true);
         setError(null);
         const failure = await onMove(projectId);
@@ -220,24 +222,29 @@ function MoveSheet({
     return (
         <Sheet
             title="Move to project"
-            onClose={onDone}
+            onClose={dismissUnlessBusy(busy, onDone)}
             footer={
-                <PillButton variant="outline" onClick={onDone}>
-                    Cancel
-                </PillButton>
+                <>
+                    <PillButton variant="outline" onClick={onDone} disabled={busy}>
+                        Cancel
+                    </PillButton>
+                    <PillButton disabled={!projectId || busy} onClick={() => void move()}>
+                        {busy ? "Moving…" : "Move"}
+                    </PillButton>
+                </>
             }
         >
-            <div className="mn_Choices" role="list" aria-label="Projects">
+            <div className="mn_Choices" role="group" aria-label="Projects">
                 {targets
                     .filter((project) => project.id !== currentProjectId)
                     .map((project) => (
                         <button
                             key={project.id}
                             type="button"
-                            role="listitem"
-                            className="mn_Choice"
+                            aria-pressed={selected === project.id}
+                            className="mn_Choice mn_MissionChoice"
                             disabled={busy}
-                            onClick={() => void move(project.id)}
+                            onClick={() => setSelected(project.id)}
                         >
                             <ProjectsIcon className="mn_Choice_icon" aria-hidden="true" />
                             <span className="mn_Choice_title">{project.title}</span>
@@ -257,43 +264,24 @@ function Board({
     detail,
     now,
     onOpenItem,
-    loadClosedItems,
+    done,
+    cursor,
+    loading,
+    failed,
+    load,
+    showDone,
 }: {
     detail: MissionDetail;
     now: number;
     onOpenItem: (num: number) => void;
-    loadClosedItems?: (cursor: string | null) => Promise<ClosedItemsPage>;
+    done: TrackerItem[] | null;
+    cursor: string | null;
+    loading: boolean;
+    failed: boolean;
+    load: (cursor: string | null) => Promise<void>;
+    showDone: boolean;
 }): React.ReactElement {
     const columns = useMemo(() => boardColumns(detail.items), [detail.items]);
-    const [done, setDone] = useState<TrackerItem[] | null>(null);
-    const [cursor, setCursor] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [failed, setFailed] = useState(false);
-    const missionId = detail.mission.id;
-
-    const load = async (from: string | null): Promise<void> => {
-        if (!loadClosedItems) return;
-        setLoading(true);
-        setFailed(false);
-        try {
-            const page = await loadClosedItems(from);
-            setDone((current) => [...(from ? (current ?? []) : []), ...page.items]);
-            setCursor(page.cursor);
-        } catch {
-            setFailed(true);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // The Done column loads when the board opens, and again for another mission.
-    useEffect(() => {
-        setDone(null);
-        setCursor(null);
-        void load(null);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [missionId]);
-
     const column = (title: string, rows: React.ReactNode, empty: boolean, extra?: React.ReactNode) => (
         <Card title={title} className="mn_BoardColumn">
             {empty ? <p className="mn_Empty">Empty</p> : rows}
@@ -313,7 +301,7 @@ function Board({
                 columns.withAgent.map((item) => <MiniRow key={item.id} item={item} onOpen={onOpenItem} />),
                 columns.withAgent.length === 0,
             )}
-            {loadClosedItems
+            {showDone
                 ? column(
                       "Done",
                       (done ?? []).map((item) => (
@@ -323,13 +311,15 @@ function Board({
                       <>
                           {done === null && loading ? <p className="mn_Empty">Loading…</p> : null}
                           {failed ? <p className="mn_Empty">Couldn't load closed items.</p> : null}
-                          {(cursor || failed) && !loading ? (
+                          {done?.length === 0 && cursor ? <p className="mn_Empty">None found yet.</p> : null}
+                          {cursor || failed ? (
                               <button
                                   type="button"
                                   className="mn_TextButton"
+                                  disabled={loading}
                                   onClick={() => void load(failed && done === null ? null : cursor)}
                               >
-                                  {failed ? "Try again" : "Show more"}
+                                  {loading ? "Loading…" : failed ? "Try again" : "Show more"}
                               </button>
                           ) : null}
                       </>,
@@ -362,6 +352,36 @@ export function MissionScreen({
     const [limit, setLimit] = useState(MILESTONE_STEP);
     const [sheet, setSheet] = useState<"close" | "move" | null>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+
+    const [done, setDone] = useState<TrackerItem[] | null>(null);
+    const [cursor, setCursor] = useState<string | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const loadingRef = useRef(false);
+
+    const load = async (from: string | null): Promise<void> => {
+        if (!loadClosedItems || loadingRef.current) return;
+        loadingRef.current = true;
+        setLoading(true);
+        setFailed(false);
+        try {
+            const page = await loadClosedItems(from);
+            setDone((current) => [
+                ...new Map([...(from ? (current ?? []) : []), ...page.items].map((item) => [item.id, item])).values(),
+            ]);
+            setCursor(page.cursor);
+        } catch {
+            setFailed(true);
+        } finally {
+            loadingRef.current = false;
+            setLoading(false);
+        }
+    };
+
+    // MissionMount keys the screen by mission id; keep the scan across tab changes.
+    useEffect(() => {
+        if (tab === "board" && done === null && !failed) void load(null);
+    }, [tab, done, failed, loadClosedItems]);
 
     const closed = mission.state === "closed";
     const handedTo = closed ? mission.handed_over?.to?.trim() || null : null;
@@ -445,7 +465,7 @@ export function MissionScreen({
             title="Milestones"
             count={detail.milestones?.length ?? 0}
             trailing={
-                hasInputs ? (
+                hasInputs || inputsOnly ? (
                     <Switch
                         checked={inputsOnly}
                         label="Only your inputs"
@@ -587,7 +607,17 @@ export function MissionScreen({
                     </div>
                 </header>
                 {tab === "board" ? (
-                    <Board detail={detail} now={now} onOpenItem={onOpenItem} loadClosedItems={loadClosedItems} />
+                    <Board
+                        detail={detail}
+                        now={now}
+                        onOpenItem={onOpenItem}
+                        done={done}
+                        cursor={cursor}
+                        loading={loading}
+                        failed={failed}
+                        load={load}
+                        showDone={!!loadClosedItems}
+                    />
                 ) : (
                     <>
                         {closedCard}
