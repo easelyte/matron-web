@@ -84,9 +84,6 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Top row and head ---------- */
 
-[data-look="new"] .mn_PageTop,
-[data-look="new"] .mn_PageMeta,
-[data-look="new"] .mn_PageTitleRow,
 [data-look="new"] .mn_NeedRow_head {
     display: flex;
     align-items: center;
@@ -156,11 +153,6 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-3);
 }
 
-[data-look="new"] .mn_PageMeta {
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-body);
-}
-
 [data-look="new"] .mn_ProjectChip {
     display: inline-flex;
     align-items: center;
@@ -216,11 +208,6 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-semibold);
     white-space: nowrap;
-}
-
-[data-look="new"] .mn_PageTitleRow {
-    flex-wrap: wrap;
-    align-items: flex-start;
 }
 
 [data-look="new"] .mn_PageTitle {
@@ -656,10 +643,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_IconButton {
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
-    }
-
-    [data-look="new"] .mn_PageTop .mn_IconButton {
-        margin-inline-end: calc((var(--matron-height-glass) - var(--matron-height-button)) / -2);
     }
 
     /* Room for the buttons' hit areas below the card's last row. */
