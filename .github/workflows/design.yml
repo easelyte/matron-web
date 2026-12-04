@@ -60,6 +60,8 @@ jobs:
             # Measurements of the new look against frames/metrics.json, via the design repo's own
             # compare tool. Reported, not yet a gate: some gaps wait on server data.
             - run: pnpm design:fidelity
+            # For you row typography and spacing against the prototype at 1440, 1000 and 390.
+            - run: pnpm design:for-you --strict
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
