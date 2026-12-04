@@ -272,10 +272,9 @@ Please see LICENSE files in the repository root for full details.
    and the name (down to glyph and number when tight). The meta line runs under both. */
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
     display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(0, auto);
+    grid-template-columns: minmax(0, max-content) minmax(auto, 1fr);
     grid-template-rows: auto auto;
     align-content: center;
-    justify-content: start;
     gap: var(--matron-space-2) var(--matron-space-4);
 }
 
@@ -292,6 +291,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderMeta {
     grid-row: 2;
     grid-column: 1 / -1;
+    /* The second line must not widen the title's track. */
+    contain: inline-size;
 }
 
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderTitleDisclosure {
@@ -303,6 +304,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
     grid-row: 1;
     grid-column: 2;
+    justify-self: start;
     max-width: 100%;
 }
 
@@ -1332,6 +1334,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderMeta {
         grid-column: 1;
         width: auto;
+        contain: none;
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {

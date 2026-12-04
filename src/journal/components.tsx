@@ -4246,6 +4246,8 @@ function naturalTextWidth(el: HTMLElement | null | undefined): number {
 function useChipFit(
     triggerRef: React.RefObject<HTMLButtonElement | null>,
     name: string | null,
+    newLook: boolean,
+    compactName: boolean,
 ): { nameFits: boolean; minWidth: number | null } {
     const [fit, setFit] = useState<{ nameFits: boolean; minWidth: number | null }>({ nameFits: true, minWidth: null });
     useLayoutEffect(() => {
@@ -4260,7 +4262,10 @@ function useChipFit(
             // The title's one-line width comes from its text, not from its box: a title that wraps
             // to two lines once the name shows would read narrower, give the name room it does not
             // have, and flip the layout back and forth on every frame.
-            const titleWant = Math.max(naturalTextWidth(heading), contentWidth(meta));
+            const titleWant =
+                newLook && window.innerWidth > CHAT_PANE_NARROW_PX
+                    ? naturalTextWidth(heading)
+                    : Math.max(naturalTextWidth(heading), contentWidth(meta));
             // The title's stub: `min-width: min(6rem, 100%)` on the title cluster in the CSS.
             const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
             const titleStub = Math.min(titleWant, CHIP_TITLE_STUB_REM * rem);
@@ -4293,9 +4298,9 @@ function useChipFit(
                     parseFloat(style.marginRight);
             }
             numberOnly = Math.ceil(numberOnly);
-            const full = Math.min(CHIP_MAX_PX, numberOnly + (name ? nameEl.scrollWidth + 4 : 0));
+            const full = Math.min(CHIP_MAX_PX, numberOnly + (name ? naturalTextWidth(nameEl) + 4 : 0));
             const room = row.clientWidth - titleWant - gap;
-            const nameFits = !!name && (room >= full || room >= numberOnly + CHIP_MIN_NAME_PX);
+            const nameFits = !compactName && !!name && (room >= full || room >= numberOnly + CHIP_MIN_NAME_PX);
             const minWidth = row.clientWidth - titleStub - gap >= numberOnly ? numberOnly : null;
             setFit((prev) =>
                 prev.nameFits === nameFits && prev.minWidth === minWidth ? prev : { nameFits, minWidth },
@@ -4311,7 +4316,7 @@ function useChipFit(
         const heading = row.firstElementChild?.querySelector(".mj_ChatHeader_heading");
         if (heading) observer.observe(heading);
         return () => observer.disconnect();
-    }, [triggerRef, name]);
+    }, [triggerRef, name, newLook, compactName]);
     return fit;
 }
 
@@ -4324,10 +4329,13 @@ export function MissionChip({
     conversation,
     links,
     glyph,
+    compactName = false,
 }: {
     client: MatronJournalClient;
     conversation: Conversation;
     links: readonly ConversationMissionLink[];
+    /** The header has shed its inline usage bars, as in the prototype. */
+    compactName?: boolean;
     /** The new Chats look's drawing in place of the current look's flag. */
     glyph?: React.ReactNode;
 }): React.ReactElement | null {
@@ -4341,7 +4349,7 @@ export function MissionChip({
     }, [open]);
 
     const label = chipLabel(links, conversation.title);
-    const fit = useChipFit(openerRef, label?.name ?? null);
+    const fit = useChipFit(openerRef, label?.name ?? null, Boolean(glyph), compactName);
     if (!label) return null;
     const sections = missionSections(links);
     const headline = chipHeadline(sections)!;
@@ -4612,6 +4620,7 @@ function ChatHeader({
                         conversation={conversation}
                         links={missionLinks}
                         glyph={skin && <skin.MissionGlyph />}
+                        compactName={Boolean(skin) && step >= 2 && meters.length > 0}
                     />
                 ) : undefined
             }

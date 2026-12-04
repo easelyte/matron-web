@@ -36,10 +36,13 @@ const WIDTHS = [1440, 1280, 1000, 772, 700, 390];
  * numbers in light and dark). Positions are in px from the header's top (baselines), its centre
  * (bar and button centres) or its right edge (rightPad, usageToBtn). At 700 the prototype puts Back in a
  * bar above the header and the app keeps it in the header, so the left edge there (titleX) is not
- * compared; at 772 the app's pane is narrower than the prototype's and its mission chip has gone.
+ * compared. The gap is from the end of the visible title text to the mission chip; the
+ * phone puts the chip on the second line instead.
  */
 const EXPECTED = {
     1440: {
+        titleChipGap: 8,
+        chipNameVisible: true,
         hdrH: 61,
         titleFs: 15,
         titleFw: 600,
@@ -75,6 +78,8 @@ const EXPECTED = {
         rightPad: 12,
     },
     1280: {
+        titleChipGap: 8,
+        chipNameVisible: true,
         hdrH: 61,
         titleFs: 15,
         titleFw: 600,
@@ -109,6 +114,8 @@ const EXPECTED = {
         rightPad: 12,
     },
     1000: {
+        titleChipGap: 8,
+        chipNameVisible: false,
         hdrH: 61,
         titleFs: 15,
         titleFw: 600,
@@ -133,6 +140,8 @@ const EXPECTED = {
         rightPad: 12,
     },
     772: {
+        titleChipGap: 8,
+        chipNameVisible: false,
         hdrH: 61,
         titleFs: 15,
         titleFw: 600,
@@ -157,6 +166,8 @@ const EXPECTED = {
         rightPad: 12,
     },
     700: {
+        titleChipGap: 8,
+        chipNameVisible: false,
         hdrH: 61,
         titleFs: 15,
         titleFw: 600,
@@ -265,7 +276,7 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
         const av = q(h, cfg.avatar)[0];
         o.avatar = box(av);
         const chip = q(h, cfg.chip)[0];
-        o.chip = chip ? { ...box(chip), t: text(chip) } : null;
+        o.chip = chip ? { ...box(chip), t: text(chip), nameVisible: q(chip, cfg.chipName).length > 0 } : null;
         const bx = q(h, cfg.boxChip)[0];
         o.boxChip = bx ? { ...box(bx), t: text(bx), dot: box(q(bx, cfg.dot)[0]) } : null;
         const mdl = q(h, cfg.model)[0];
@@ -306,6 +317,8 @@ function summarize(m) {
     const T = m.title,
         hh = m.hdr.h;
     const o = { hdrH: r(hh), titleFs: T.fs, titleFw: T.fw, titleBase: r(T.base), titleX: r(T.x) };
+    o.titleChipGap = m.chip ? r(m.chip.x - Math.min(T.x + T.w, m.titleBox.r)) : null;
+    o.chipNameVisible = m.chip?.nameVisible ?? false;
     if (m.avatar) {
         o.avatarW = r(m.avatar.w);
     }
@@ -360,6 +373,7 @@ const APP = {
     title: ".mj_ChatHeader_heading",
     avatar: ".mn_ChatAvatar",
     chip: ".mj_MissionChip_trigger",
+    chipName: ".mj_MissionChip_name",
     boxChip: ".mn_ChatMeta_box",
     dot: ".mn_ChatMeta_dot",
     model: ".mj_HeaderMeta .mn_ChatMeta_part:not(.mn_ChatMeta_path)",
