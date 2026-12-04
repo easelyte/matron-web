@@ -489,6 +489,7 @@ describe("Settings sheet: Coordinator consent approval", () => {
         coordinator: jest.Mock;
         putCoordinatorConsent: jest.Mock;
         putCoordinatorTransferConsent: jest.Mock;
+        approvalKeys: jest.Mock;
     };
 
     beforeAll(() => {
@@ -521,6 +522,10 @@ describe("Settings sheet: Coordinator consent approval", () => {
         ).api = {
             twoFactorStatus: olderJournal(),
             accountEmail: olderJournal(),
+            // An account without approval keys, unless a test says otherwise.
+            approvalKeys: jest
+                .fn()
+                .mockResolvedValue({ enabled: true, journal: "chat.example", keys: [], requests: [] }),
             ...api,
         };
         return client;
@@ -682,6 +687,127 @@ describe("Settings sheet: Coordinator consent approval", () => {
         );
 
         expect(toggle()).toBeNull();
+    });
+
+    const lockNote = (): Element | null => document.querySelector('.mj_SettingsSheet [data-setting="approval-lock"]');
+
+    it("locks the Coordinator and both switches when the account has an approval key", async () => {
+        const putCoordinatorConsent = jest.fn();
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                approvalKeys: jest.fn().mockResolvedValue({ enabled: true, keys: [{ key_id: "k", revoked_at: null }] }),
+                putCoordinatorConsent,
+            }),
+        );
+
+        expect(toggle()?.disabled).toBe(true);
+        expect(transferToggle()?.disabled).toBe(true);
+        expect(lockNote()?.textContent).toContain("Change this on your iPhone or Mac.");
+        await act(async () => toggle()!.click());
+        expect(putCoordinatorConsent).not.toHaveBeenCalled();
+    });
+
+    it("keeps the guarded rows disabled, saying Checking…, until the key state is known", async () => {
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                approvalKeys: jest.fn(() => new Promise(() => undefined)),
+            }),
+        );
+
+        expect(toggle()?.disabled).toBe(true);
+        expect(transferToggle()?.disabled).toBe(true);
+        expect(lockNote()?.textContent).toBe("Checking…");
+    });
+
+    it("tries a failed key check once more, then says so with a Retry that unlocks on success", async () => {
+        const approvalKeys = jest
+            .fn()
+            .mockRejectedValueOnce(new JournalApiError("Server error", 500))
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValue({ enabled: true, journal: "chat.example", keys: [], requests: [] });
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                approvalKeys,
+            }),
+        );
+
+        expect(approvalKeys).toHaveBeenCalledTimes(2);
+        expect(toggle()?.disabled).toBe(true);
+        expect(lockNote()?.textContent).toContain("Couldn't check approval keys.");
+        await act(async () =>
+            document.querySelector<HTMLButtonElement>('[data-setting="approval-keys-retry"]')!.click(),
+        );
+        expect(toggle()?.disabled).toBe(false);
+        expect(lockNote()).toBeNull();
+    });
+
+    it("reads the key state again when the page is shown again", async () => {
+        const approvalKeys = jest
+            .fn()
+            .mockResolvedValueOnce({ enabled: true, keys: [] })
+            .mockResolvedValue({ enabled: true, keys: [{ key_id: "k", revoked_at: null }] });
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                approvalKeys,
+            }),
+        );
+        expect(toggle()?.disabled).toBe(false);
+
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect(toggle()?.disabled).toBe(true);
+        expect(lockNote()?.textContent).toContain("Change this on your iPhone or Mac.");
+    });
+
+    it("re-reads the key state after an approval_invalid refusal instead of assuming a lock", async () => {
+        const approvalKeys = jest.fn().mockResolvedValue({ enabled: true, keys: [] });
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                approvalKeys,
+                putCoordinatorConsent: jest
+                    .fn()
+                    .mockRejectedValue(new JournalApiError("Approval didn't check out", 400, "approval_invalid")),
+            }),
+        );
+
+        await act(async () => toggle()!.click());
+        expect(approvalKeys).toHaveBeenCalledTimes(2);
+        expect(toggle()?.disabled).toBe(false);
+        expect(toggle()!.closest("section")!.querySelector('[role="alert"]')?.textContent).toContain("Couldn't save");
+    });
+
+    it("leaves everything editable with only revoked keys", async () => {
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                approvalKeys: jest.fn().mockResolvedValue({ enabled: true, keys: [{ key_id: "k", revoked_at: 9 }] }),
+            }),
+        );
+
+        expect(toggle()?.disabled).toBe(false);
+        expect(lockNote()).toBeNull();
+    });
+
+    it("locks after a write the journal refuses for want of an approval", async () => {
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                putCoordinatorTransferConsent: jest
+                    .fn()
+                    .mockRejectedValue(new JournalApiError("needs approval", 403, "approval_required")),
+            }),
+        );
+
+        await act(async () => transferToggle()!.click());
+        expect(transferToggle()?.getAttribute("aria-checked")).toBe("false");
+        expect(transferToggle()?.disabled).toBe(true);
+        expect(lockNote()?.textContent).toContain("Change this on your iPhone or Mac.");
+        expect(transferToggle()!.closest("section")!.textContent).not.toContain("Couldn't save");
     });
 });
 

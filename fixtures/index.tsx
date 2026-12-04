@@ -24,7 +24,7 @@ import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 
-import { JournalApi, JournalApiError } from "../src/journal/api";
+import { JournalApi, JournalApiError, parseBoxStatus } from "../src/journal/api";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../src/journal/client";
 import { MatronApp } from "../src/journal/components";
 import type { FileMeta, FilesApiLike } from "../src/journal/files/filesApi";
@@ -44,7 +44,7 @@ import { SHOW_THE_WORK_KEY } from "../src/journal/show-the-work";
 import { v6Fixture, type V6Scenario } from "./v6-thread";
 import { ROOM_TITLE, roomFixture } from "./room";
 import { opsDevices, opsMetrics, opsReply, type OpsFixtureMode } from "./ops";
-import { parseBoxStatus, parseMetrics, sectionStateFromReply, type OpsSection } from "../src/journal/ops/model";
+import { parseMetrics, sectionStateFromReply, type OpsSection } from "../src/journal/ops/model";
 import { REAL_STATUS, subagentFixture, type SubagentScenario } from "./subagents";
 import "../src/design/matron-tokens.css";
 import "../src/journal/shell.pcss";
@@ -3296,4 +3296,16 @@ if (fixtureParams.get("boxes") === "1") {
 
 const container = document.getElementById("matron");
 if (!container) throw new Error("fixture container missing");
+// ?settings=1: Settings → Coordinator with both approval switches, and (with &lock=1) an approval
+// key on the account, which locks them on this app.
+if (fixtureParams.get("settings") === "1") {
+    const stub = client as unknown as Record<string, unknown>;
+    const patch = (update: Partial<ClientState>): void =>
+        (client as unknown as { patch: (update: Partial<ClientState>) => void }).patch(update);
+    stub.loadCoordinatorConsent = async () =>
+        patch({ coordinatorConsent: { enabled: true }, coordinatorTransferConsent: { enabled: false } });
+    stub.loadApprovalKeys = async () => patch({ approvalKeyLock: fixtureParams.get("lock") === "1" });
+    stub.setCoordinatorTransferConsent = async (enabled: boolean) => patch({ coordinatorTransferConsent: { enabled } });
+}
+
 createRoot(container).render(<MatronApp client={client} />);

@@ -1043,6 +1043,11 @@ export class JournalApi {
         return this.json<unknown>("/coordinator");
     }
 
+    /** GET /approval-keys — `{enabled, journal, keys, requests}`. Unvalidated (parseApprovalKeyLock reads it). */
+    public approvalKeys(): Promise<unknown> {
+        return this.json<unknown>("/approval-keys");
+    }
+
     /** PUT /coordinator {consent} — the Coordinator consent-approval switch. Unvalidated `{convo_id, consent}`. */
     public async putCoordinatorConsent(consent: boolean): Promise<unknown> {
         return this.json<unknown>("/coordinator", { method: "PUT", body: { consent } });

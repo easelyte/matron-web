@@ -895,6 +895,12 @@ export interface ClientState {
     /** Settings → Coordinator: whether the Coordinator may also approve file transfers it had another
      *  session send (`transfer_consent` on GET /coordinator). Same shape and rules as `coordinatorConsent`. */
     coordinatorTransferConsent?: { enabled?: boolean; error?: string };
+    /** Whether the account has a live approval key (GET /approval-keys): the Coordinator and its
+     *  consent switches then change only with a signed approval, which this app cannot make.
+     *  Undefined = not known yet (or the read failed). */
+    approvalKeyLock?: boolean;
+    /** Set when the approval-key state could not be read and is still unknown. */
+    approvalKeysError?: string;
     /** The user's Coordinator conversation (GET/PUT /coordinator `convo_id`, `hello_ok`
      *  `coordinator_convo_id`). Undefined = not known yet; null = none set. */
     coordinatorConvoId?: string | null;

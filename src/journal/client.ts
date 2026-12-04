@@ -26,6 +26,8 @@ import { FilesApi } from "./files/filesApi";
 import { viewingConvoId, watchTabFocus } from "./viewing";
 import { effectiveUnread, makeIdSetStore, type IdSetStore } from "./conversation-flags";
 import {
+    COORDINATOR_LOCKED,
+    parseApprovalKeyLock,
     parseCoordinatorConsent,
     parseCoordinatorTransferConsent,
     resetSessionStops,
@@ -3441,6 +3443,53 @@ export class MatronJournalClient {
     }
 
     /**
+     * GET /approval-keys: whether the account has a live approval key (`approvalKeyLock`). Settings
+     * reads it on open and when the page is shown again. A journal without the route (404) has no
+     * keys. Any other failure is tried once more; if the state is still unknown after that,
+     * `approvalKeysError` says so (Settings keeps the guarded rows locked and offers a retry). A
+     * failed re-read keeps a state already known.
+     */
+    public async loadApprovalKeys(): Promise<void> {
+        const api = this.api;
+        if (!api) return;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            try {
+                const lock = parseApprovalKeyLock(await api.approvalKeys());
+                if (this.api !== api) return;
+                if (lock !== undefined) {
+                    this.patch({ approvalKeyLock: lock, approvalKeysError: undefined });
+                    return;
+                }
+            } catch (error) {
+                if (this.api !== api) return;
+                if (error instanceof JournalApiError && error.status === 404) {
+                    this.patch({ approvalKeyLock: false, approvalKeysError: undefined });
+                    return;
+                }
+            }
+        }
+        if (this.state.approvalKeyLock === undefined) {
+            this.patch({ approvalKeysError: "Couldn't check approval keys." });
+        }
+    }
+
+    /**
+     * A Coordinator write the journal refused for want of a signed approval. `approval_required`
+     * means the account has a live key: the rows lock, and their note replaces the error. An
+     * `approval_invalid` only says the statement failed, so the key state is read again.
+     * True when the refusal locked the rows.
+     */
+    private lockOnApprovalRefusal(error: unknown): boolean {
+        const code = error instanceof JournalApiError ? error.code : undefined;
+        if (code === "approval_required") {
+            this.patch({ approvalKeyLock: true, approvalKeysError: undefined });
+            return true;
+        }
+        if (code === "approval_invalid") void this.loadApprovalKeys();
+        return false;
+    }
+
+    /**
      * PUT /coordinator {consent}. The switch moves at once; a failed write puts it back to the
      * journal's last known value and says why. Writes go one at a time, in tap order, so the
      * journal ends on the last tap, and only the latest write's answer moves the switch.
@@ -3459,9 +3508,15 @@ export class MatronJournalClient {
                 this.coordinatorConsentConfirmed = stored;
                 if (this.coordinatorConsentEpoch === epoch) this.patch({ coordinatorConsent: { enabled: stored } });
             } catch (error) {
-                if (this.api !== api || this.coordinatorConsentEpoch !== epoch) return;
+                if (this.api !== api) return;
+                // An approval refusal locks the rows, whose note says where to make the change.
+                const locked = this.lockOnApprovalRefusal(error);
+                if (this.coordinatorConsentEpoch !== epoch) return;
                 this.patch({
-                    coordinatorConsent: { enabled: this.coordinatorConsentConfirmed, error: errorMessage(error) },
+                    coordinatorConsent: {
+                        enabled: this.coordinatorConsentConfirmed,
+                        error: locked ? undefined : errorMessage(error),
+                    },
                 });
             }
         });
@@ -3490,11 +3545,13 @@ export class MatronJournalClient {
                     this.patch({ coordinatorTransferConsent: { enabled: stored } });
                 }
             } catch (error) {
-                if (this.api !== api || this.coordinatorTransferEpoch !== epoch) return;
+                if (this.api !== api) return;
+                const locked = this.lockOnApprovalRefusal(error);
+                if (this.coordinatorTransferEpoch !== epoch) return;
                 this.patch({
                     coordinatorTransferConsent: {
                         enabled: this.coordinatorTransferConfirmed,
-                        error: errorMessage(error),
+                        error: locked ? undefined : errorMessage(error),
                     },
                 });
             }
@@ -3575,6 +3632,7 @@ export class MatronJournalClient {
             if (error instanceof JournalApiError && error.status === 404) {
                 return "That conversation can't be the Coordinator: it no longer exists, or it isn't yours.";
             }
+            if (this.api === api && this.lockOnApprovalRefusal(error)) return COORDINATOR_LOCKED;
             return `Couldn't change the Coordinator: ${errorMessage(error)}`;
         }
     }
