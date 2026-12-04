@@ -48,11 +48,34 @@ const ENTRIES: ReadonlyArray<{
     { key: "ops", label: "Ops", Icon: PulseIcon, countNoun: "" },
 ];
 
+/** A rail entry's keyboard shortcut: shown in its tooltip ("⌥3") and named for assistive tech ("Alt+3"). */
+export interface NavRailShortcut {
+    label: string;
+    aria: string;
+}
+
 /** The Coordinator entry: whether its conversation is on screen, its unread count, and the tap. */
 export interface NavRailCoordinator {
     selected: boolean;
     unread: number;
     onOpen: () => void;
+}
+
+/**
+ * An entry's tooltip and key. Without a shortcut the button keeps its plain title. With one, the
+ * key reaches assistive tech once, through aria-keyshortcuts: a title on the button would also
+ * become its accessible description (the name comes from aria-label) and read the key a second
+ * time, so the tooltip goes on an aria-hidden layer over the entry instead.
+ */
+function entryHint(
+    label: string,
+    shortcut: NavRailShortcut | undefined,
+): { button: { title?: string; "aria-keyshortcuts"?: string }; tip: React.ReactNode } {
+    if (!shortcut) return { button: { title: label }, tip: null };
+    return {
+        button: { "aria-keyshortcuts": shortcut.aria },
+        tip: <span className="mj_NavRail_tip" aria-hidden="true" title={`${label} (${shortcut.label})`} />,
+    };
 }
 
 export function NavRail({
@@ -63,7 +86,10 @@ export function NavRail({
     footer,
     labels,
     pins,
+    shortcuts,
 }: {
+    /** The new frame's destination shortcuts, added to the tooltips; the accessible names stay as they are. */
+    shortcuts?: Partial<Record<NavKey | "coordinator", NavRailShortcut>>;
     /** The new frame's pinned chats, under the Coordinator. */
     pins?: React.ReactNode;
     active: NavKey;
@@ -74,6 +100,7 @@ export function NavRail({
     coordinator?: NavRailCoordinator;
     footer?: React.ReactNode;
 }): React.ReactElement {
+    const coordinatorHint = entryHint("Coordinator", shortcuts?.coordinator);
     return (
         <nav className="mj_NavRail" aria-label="Sections" data-testid="nav-rail">
             {coordinator && (
@@ -83,7 +110,7 @@ export function NavRail({
                     data-nav="coordinator"
                     aria-current={coordinator.selected ? "page" : undefined}
                     aria-label={coordinator.unread > 0 ? `Coordinator, ${coordinator.unread} unread` : "Coordinator"}
-                    title="Coordinator"
+                    {...coordinatorHint.button}
                     onClick={coordinator.onOpen}
                 >
                     <span className="mj_NavRail_icon" aria-hidden="true">
@@ -97,6 +124,7 @@ export function NavRail({
                     <span className="mj_NavRail_label" aria-hidden="true">
                         Coordinator
                     </span>
+                    {coordinatorHint.tip}
                 </button>
             )}
             {pins}
@@ -105,6 +133,7 @@ export function NavRail({
                 const count = counts[key] ?? 0;
                 // The Coordinator's conversation is under Conversations, but its own entry is current.
                 const selected = key === active && !(key === "conversations" && coordinator?.selected);
+                const hint = entryHint(label, shortcuts?.[key]);
                 return (
                     <button
                         key={key}
@@ -113,7 +142,7 @@ export function NavRail({
                         data-nav={key}
                         aria-current={selected ? "page" : undefined}
                         aria-label={count > 0 ? `${label}, ${count} ${countNoun}` : label}
-                        title={label}
+                        {...hint.button}
                         onClick={() => onSelect(key)}
                     >
                         <span className="mj_NavRail_icon" aria-hidden="true">
@@ -123,6 +152,7 @@ export function NavRail({
                         <span className="mj_NavRail_label" aria-hidden="true">
                             {label}
                         </span>
+                        {hint.tip}
                     </button>
                 );
             })}

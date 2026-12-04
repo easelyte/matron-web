@@ -52,6 +52,13 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
 }
 
+/* The tooltip layer of an entry with a shortcut (NavRail's entryHint): covers the whole tile so
+   hovering anywhere on it shows the title, while assistive tech never sees it. */
+[data-shell="new"] .mj_NavRail_tip {
+    position: absolute;
+    inset: 0;
+}
+
 [data-shell="new"] .mj_NavRail_entry:hover,
 [data-shell="new"] .mj_NavRail_entry[aria-current="page"] {
     background: transparent;
