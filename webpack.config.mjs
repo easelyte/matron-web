@@ -178,6 +178,7 @@ export default (_environment, arguments_) => {
                 ],
             }),
             new webpack.DefinePlugin({
+                "process.env.MATRON_FIXTURES": JSON.stringify("false"),
                 "process.env.VERSION": JSON.stringify(version),
                 "process.env.PUBLIC_PATH": JSON.stringify(publicPath),
             }),

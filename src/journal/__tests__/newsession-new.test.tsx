@@ -16,7 +16,6 @@ import { type SessionOptions } from "../new-session";
 import { boxRow, boxRows } from "../new/boxes/model";
 import { capacityLine, pickerBoxes } from "../new/newsession/model";
 import { NewSessionSheetNew } from "../new/newsession/NewSessionSheetNew";
-import { LOOK_SWITCHES } from "../SettingsSheet";
 import type { BoxStatus, ClientState, DeviceDTO, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -814,10 +813,6 @@ describe("New session look switch", () => {
         await app();
         expect(document.querySelector('[data-look="new"].mn_NsScrim .mn_Ns[role="dialog"]')).not.toBeNull();
         expect(document.querySelector(".mj_FolderList")).toBeNull();
-    });
-
-    it("has an Appearance switch in Settings", () => {
-        expect(LOOK_SWITCHES.find((entry) => entry.screen === "newsession")?.label).toBe("New Chat: new look");
     });
 
     it("does not fetch the new look in the idle preload", async () => {

@@ -38,6 +38,76 @@ describe("per-screen look switch", () => {
         for (const screen of look.LOOK_SCREENS) expect(look.getLook(screen)).toBe("current");
     });
 
+    describe("production default and migration", () => {
+        const originalEnv = process.env.NODE_ENV;
+
+        beforeEach(() => {
+            process.env.NODE_ENV = "production";
+        });
+
+        afterEach(() => {
+            process.env.NODE_ENV = originalEnv;
+        });
+
+        it("defaults every screen to new and migrates only old choices once", () => {
+            const marker = "matron-look.default-v2";
+            for (const screen of sharedLook.LOOK_SCREENS) {
+                localStorage.setItem(sharedLook.lookStorageKey(screen), "current");
+            }
+            localStorage.setItem("matron-look.signin", "new");
+            localStorage.setItem("matron-look.unknown", "current");
+            setUrl("?look.shell=current");
+            const look = freshModule();
+            expect(look.DEFAULT_LOOK).toBe("new");
+            for (const screen of look.LOOK_SCREENS) {
+                expect(look.getLook(screen)).toBe(screen === "shell" ? "current" : "new");
+                expect(localStorage.getItem(look.lookStorageKey(screen))).toBe(screen === "signin" ? "new" : null);
+            }
+            expect(localStorage.getItem("matron-look.unknown")).toBe("current");
+            expect(localStorage.getItem(marker)).toBe("1");
+
+            setUrl("");
+            look.setAllLooks("current");
+            const next = freshModule();
+            for (const screen of next.LOOK_SCREENS) {
+                expect(next.getLook(screen)).toBe("current");
+                expect(localStorage.getItem(next.lookStorageKey(screen))).toBe("current");
+            }
+            next.setAllLooks("new");
+            const final = freshModule();
+            for (const screen of final.LOOK_SCREENS) {
+                expect(final.getLook(screen)).toBe("new");
+                expect(localStorage.getItem(final.lookStorageKey(screen))).toBeNull();
+            }
+        });
+
+        it("uses the new default when storage is unavailable", () => {
+            const spy = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                throw new Error("storage blocked");
+            });
+            try {
+                const look = freshModule();
+                expect(look.getLook("shell")).toBe("new");
+            } finally {
+                spy.mockRestore();
+            }
+        });
+    });
+
+    it("changes all screens atomically, including URL overrides", () => {
+        setUrl("?look.shell=new&look.signin=current");
+        const look = freshModule();
+        const listener = jest.fn(() => {
+            for (const screen of look.LOOK_SCREENS) expect(look.getLook(screen)).toBe("new");
+        });
+        const unsubscribe = look.subscribeLooks(listener);
+        look.setAllLooks("new");
+        expect(listener).toHaveBeenCalledTimes(1);
+        unsubscribe();
+        look.reloadLooks();
+        for (const screen of look.LOOK_SCREENS) expect(look.getLook(screen)).toBe("new");
+    });
+
     it("reads a saved choice per screen", () => {
         window.localStorage.setItem("matron-look.for-you", "new");
         expect(freshModule().getLook("for-you")).toBe("new");
