@@ -59,17 +59,20 @@ export function TrackerPane({
     const briefingOpen = state.trackerView?.briefingOpen === true;
     // For you in the new look replaces the inbox list (and shows the opened item beside it).
     const forYouLook = useLook("for-you");
-    // In the new frame the rail (or the phone's tab bar) is the way between Projects, For you and
-    // Memories, so the new For you has no tracker bar above it: its own header carries its title
-    // and, in the installed window, Back and Forward (SH-8).
-    const forYouOwnsTop =
-        useLook("shell") === "new" && forYouLook === "new" && view === "inbox" && selectedProjectId == null;
     // The open memory as last seen in the list, for an editor whose memory is deleted elsewhere.
     const lastMemory = useRef<Memory | null>(null);
     // Memories in the new look replaces the whole Memories view: the list, the open memory and its editor.
     const memoriesLook = useLook("memories");
     // Search in the new look replaces the Search page; its code loads only when it is switched on.
     const newSearch = useLook("search") === "new" && view === "search";
+    // In the new frame the rail (or the phone's tab bar) is the way between Projects, For you,
+    // Memories and Search, so the new For you, Memories and Search have no tracker bar above them:
+    // each screen's own header carries its title and, in the installed window, Back and Forward (SH-8).
+    const screenOwnsTop =
+        useLook("shell") === "new" &&
+        ((forYouLook === "new" && view === "inbox" && selectedProjectId == null) ||
+            (memoriesLook === "new" && view === "memories") ||
+            newSearch);
     // The mission page in the new look replaces the current one when its switch is on.
     const missionLook = useLook("mission");
     // Likewise the project page, behind look.projects.
@@ -594,7 +597,7 @@ export function TrackerPane({
     const pageHead = newMissionShown || newProjectShown || newProjectsShown;
     const pane = (
         <div className="mj_TrackerPane" {...(pageHead ? { "data-head": "page" } : {})}>
-            {forYouOwnsTop ? null : (
+            {screenOwnsTop ? null : (
                 <div className="mj_TrackerPane_top">
                     <button
                         type="button"
