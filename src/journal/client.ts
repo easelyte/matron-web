@@ -5050,8 +5050,18 @@ export class MatronJournalClient {
      * "Already answered", decided on the card, on another device or by the Coordinator) refetches
      * the inbox so the stale row leaves, and then shows the journal's own sentence in the banner.
      */
-    public async answerConsentItem(num: number, label: string, idempotencyKey: string): Promise<boolean> {
-        const outcome = await this.postTrackerComment(num, { action: label, body: label }, idempotencyKey);
+    public async answerConsentItem(
+        num: number,
+        label: string,
+        idempotencyKey: string,
+        replyTo?: string,
+    ): Promise<boolean> {
+        // `replyTo` is the follow-up comment whose buttons were tapped; absent for the item's own.
+        const outcome = await this.postTrackerComment(
+            num,
+            replyTo ? { action: label, reply_to: replyTo } : { action: label, body: label },
+            idempotencyKey,
+        );
         if (outcome.ok) return true;
         if (outcome.reason === undefined) return false;
         if (this.inboxTracked()) await this.loadInbox();

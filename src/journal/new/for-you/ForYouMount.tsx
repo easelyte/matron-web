@@ -11,16 +11,81 @@ Please see LICENSE files in the repository root for full details.
  * when `look.for-you` is `new` (see TrackerPane).
  */
 
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { copyText } from "../../clipboard";
-import type { ClientState, TrackerResolution } from "../../types";
+import type { ClientState, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
 import { fromTrackerItem, type ForYouItem, type ForYouTab } from "./model";
 import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
 
 export function itemLink(serverUrl: string, user: string, num: number): string {
     return `${serverUrl.replace(/\/+$/, "")}/u/${encodeURIComponent(user)}/${num}`;
+}
+
+/** What decides whether a loaded thread is still the item's: a new comment moves either. */
+function threadKey(item: Pick<TrackerItem, "comment_count" | "last_comment_at">): string {
+    return `${item.comment_count}:${item.last_comment_at ?? ""}`;
+}
+
+/**
+ * Each open item's comments, so a row can offer the newest set of answers (a follow-up's) and not
+ * the item's own, older one. An item with no comments needs none. A thread is loaded once per
+ * change to the item's comments, so a comment that lands refreshes the row; the open detail's
+ * thread is used as is. `null` while an item's thread is not in yet.
+ */
+function useRowThreads(
+    client: MatronJournalClient,
+    state: ClientState,
+    inbox: TrackerItem[] | undefined,
+): (item: TrackerItem) => readonly TrackerComment[] | null {
+    const [loaded, setLoaded] = useState<ReadonlyMap<string, { key: string; comments: TrackerComment[] }>>(
+        () => new Map(),
+    );
+    const requested = useRef(new Map<string, string>());
+    const detail = state.trackerItem;
+    const detailThread = useCallback(
+        (item: TrackerItem): TrackerComment[] | undefined =>
+            detail && detail.item.id === item.id && threadKey(detail.item) === threadKey(item)
+                ? detail.comments
+                : undefined,
+        [detail],
+    );
+    const mounted = useRef(true);
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+    useEffect(() => {
+        for (const item of inbox ?? []) {
+            if (item.comment_count === 0 || item.state !== "open") continue;
+            const key = threadKey(item);
+            if (loaded.get(item.id)?.key === key || requested.current.get(item.id) === key) continue;
+            requested.current.set(item.id, key);
+            client.readItem(item.num).then(
+                (read) => {
+                    if (!mounted.current || !read || requested.current.get(item.id) !== key) return;
+                    setLoaded((current) => new Map(current).set(item.id, { key, comments: read.comments }));
+                },
+                () => {
+                    // Retried the next time the item's comments change.
+                    if (requested.current.get(item.id) === key) requested.current.delete(item.id);
+                },
+            );
+        }
+    }, [client, inbox, loaded]);
+    return useCallback(
+        (item: TrackerItem) => {
+            if (item.comment_count === 0) return [];
+            const own = detailThread(item);
+            if (own) return own;
+            const entry = loaded.get(item.id);
+            return entry && entry.key === threadKey(item) ? entry.comments : null;
+        },
+        [detailThread, loaded],
+    );
 }
 
 export function ForYouMount({
@@ -45,7 +110,11 @@ export function ForYouMount({
 
     const inbox = state.inboxItems;
     const done = state.inboxDone?.items;
-    const items = useMemo(() => (inbox ?? []).map((item) => fromTrackerItem(item, names)), [inbox, names]);
+    const threadOf = useRowThreads(client, state, inbox);
+    const items = useMemo(
+        () => (inbox ?? []).map((item) => fromTrackerItem(item, names, threadOf(item))),
+        [inbox, names, threadOf],
+    );
     const doneItems = useMemo(
         () =>
             done
@@ -94,8 +163,9 @@ export function ForYouMount({
             const slot = `${num}\n${label}`;
             const key = keys.current.get(slot) ?? crypto.randomUUID();
             keys.current.set(slot, key);
+            const replyTo = item?.replyTo;
             void withBusy(num, async () => {
-                if (await client.answerConsentItem(num, label, key)) keys.current.delete(slot);
+                if (await client.answerConsentItem(num, label, key, replyTo)) keys.current.delete(slot);
             });
         },
         [client, withBusy],

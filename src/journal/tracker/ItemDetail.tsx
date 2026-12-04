@@ -68,6 +68,8 @@ import {
     kindLabel,
     needsUser,
     offeredItemActions,
+    answeredSet,
+    newestActionSet,
     resolveActionLabel,
     ROUTE_ELSEWHERE_LABEL,
     contributorWords,
@@ -1370,13 +1372,9 @@ export function ItemDetail({
     // one that never was shows only a note there, so a single row of buttons can ever be tapped.
     // The current look leaves every set live while open.
     const itemAnswered = !!chosenAction || (item.chosen_actions?.length ?? 0) > 0;
-    const answeredSet = (set: { chosen_action?: string | null; chosen_actions?: string[] }): boolean =>
-        !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
-    const newestSet: string | null =
-        [...thread].reverse().find((comment) => (comment.actions?.length ?? 0) > 0)?.id ??
-        (offeredActions.length > 0 ? item.id : null);
-    const newestAnswered =
-        newestSet === item.id ? itemAnswered : answeredSet(thread.find((comment) => comment.id === newestSet) ?? {});
+    const newest = newestActionSet(item, offeredActions, thread, itemAnswered);
+    const newestSet: string | null = newest?.id ?? null;
+    const newestAnswered = newest?.answered ?? false;
     const liveSet = variant === "new" && newestAnswered ? null : newestSet;
     const isRecord = (setId: string): boolean => variant === "new" && setId !== liveSet;
     const isSuperseded = (setId: string): boolean => variant === "new" && newestSet !== null && setId !== newestSet;
