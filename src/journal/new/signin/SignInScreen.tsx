@@ -7,11 +7,13 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * Sign-in and the welcome screen in the new look, shown when `look.signin` is `new`. Both are
- * views only: LoginScreen (components.tsx) keeps the fields, the checks, the call to the client,
- * the Forgot password? and two-factor steps, and hands them over as a SignInView. One centred
- * card on the page surface, labels above the fields, one filled button. The Forgot password? and
- * two-factor steps render inside the same card; signin.pcss restyles their fields and buttons.
- * Loaded in its own chunk (deferred-ui.tsx), so the current look never downloads it.
+ * views only. LoginScreen (components.tsx) owns the fields, the checks and the call to the client,
+ * and builds the Forgot password? and two-factor steps; it hands all of that over as a SignInView.
+ *
+ * One centred card on the page surface, labels above the fields, one filled button. When a step
+ * is open it renders inside the same card, in place of the form, and signin.pcss restyles its
+ * fields and buttons. The page, card and head styles are in signin-frame.pcss, which the loading
+ * frame shares. Loaded in its own chunk (deferred-ui.tsx), so the current look never downloads it.
  */
 
 import React, { type ReactNode } from "react";
@@ -19,6 +21,7 @@ import React, { type ReactNode } from "react";
 import { lookAttribute } from "../../look";
 import type { SignInView } from "./types";
 import "../primitives/primitives.pcss";
+import "./signin-frame.pcss";
 import "./signin.pcss";
 
 export function SignInScreen({
@@ -69,7 +72,7 @@ function SignInForm({ view }: { view: SignInView }): React.ReactElement {
                         autoCorrect="off"
                         autoCapitalize="none"
                         required
-                        autoFocus
+                        autoFocus={view.autoFocus}
                     />
                 </label>
             )}
@@ -86,7 +89,7 @@ function SignInForm({ view }: { view: SignInView }): React.ReactElement {
                     autoCorrect="off"
                     autoCapitalize="none"
                     required
-                    autoFocus={view.fixedServer}
+                    autoFocus={view.autoFocus && view.fixedServer}
                 />
             </label>
             <label className="mn_SignIn_field" htmlFor="mj_LoginForm_password">

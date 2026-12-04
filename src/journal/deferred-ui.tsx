@@ -11,12 +11,21 @@ Please see LICENSE files in the repository root for full details.
  * or the code lands back in the initial bundle.
  */
 
-import React, { useEffect, useRef, useState, type ComponentProps } from "react";
+import React, {
+    useEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type ComponentProps,
+    type ComponentType,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
-import { getLook } from "./look";
+import { hasStoredSession } from "./client";
+import { getLook, lookAttribute } from "./look";
+import "./new/signin/signin-frame.pcss";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
@@ -456,25 +465,98 @@ export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
     false,
 );
 
+type SignInChunkProps = SignInScreenProps & { currentLook: React.ReactNode };
+
+/** How long the sign-in screen waits for the new look's chunk before showing the current look. */
+export const SIGNIN_CHUNK_TIMEOUT_MS = 3000;
+
 /**
- * Sign-in and the welcome screen in the new look: one chunk, fetched only when look.signin is
- * `new` (at start-up when the choice is already saved, else on first use). Until it arrives the
- * page stays blank; if it cannot be fetched, the current look shows instead, so signing in never
- * depends on the new code.
+ * The new sign-in look's frame while its chunk loads: the card with the logo, the title and a
+ * Loading… line, from signin-frame.pcss (in the first download).
  */
-export const NewSignInScreen = deferred<SignInScreenProps & { currentLook: React.ReactNode }>(
-    () =>
-        import(/* webpackChunkName: "signin-new" */ "./new/signin/SignInScreen").then((module) => module.SignInScreen),
-    (props, failed) => (failed ? props.currentLook : <div className="mj_Login" aria-busy="true" />),
-    false,
+function SignInFrame({ brand, logo }: { brand: string; logo: string }): React.ReactElement {
+    return (
+        <div className="mn_SignInPage" {...lookAttribute("new")}>
+            <main className="mn_SignIn">
+                <section className="mn_SignIn_card">
+                    <header className="mn_SignIn_head">
+                        <img className="mn_SignIn_logo" src={logo} alt={brand} />
+                        <h1 className="mn_SignIn_title">Sign in to {brand}</h1>
+                        <p className="mn_SignIn_loading" role="status">
+                            Loading…
+                        </p>
+                    </header>
+                </section>
+            </main>
+        </div>
+    );
+}
+
+/**
+ * Sign-in in the new look, from `load` (its own chunk). The frame shows while the chunk loads.
+ * If it fails, or has not arrived within SIGNIN_CHUNK_TIMEOUT_MS (a request that stalls as well as
+ * one that fails), the current look shows instead and stays for as long as this screen is
+ * mounted: a chunk that arrives later (or on coming back online) never replaces a form the user
+ * may be typing in. Exported for tests; the app uses NewSignInScreen.
+ */
+export function signInScreenLoader(
+    load: () => Promise<ComponentType<SignInChunkProps>>,
+): ((props: SignInChunkProps) => React.ReactElement) & { preload: () => Promise<unknown> } {
+    const Chunk = deferred<SignInChunkProps>(
+        load,
+        (props, failed) =>
+            failed ? props.currentLook : <SignInFrame brand={props.view.brand} logo={props.view.logo} />,
+        false,
+    );
+    function SignInLoader(props: SignInChunkProps): React.ReactElement {
+        const status = useSyncExternalStore(Chunk.subscribe, Chunk.status, Chunk.status);
+        // Latched for this mount: once the current look is up, it stays.
+        const [gaveUp, setGaveUp] = useState(() => Chunk.status() === "failed");
+        const fallBack = gaveUp || status === "failed";
+        useEffect(() => {
+            if (fallBack) {
+                if (!gaveUp) setGaveUp(true);
+                return;
+            }
+            if (Chunk.status() === "loaded") return;
+            Chunk.preload().catch(() => undefined);
+            const timer = window.setTimeout(() => {
+                if (Chunk.status() !== "loaded") setGaveUp(true);
+            }, SIGNIN_CHUNK_TIMEOUT_MS);
+            return () => window.clearTimeout(timer);
+            // Started once per mount: a status change (idle, then loading) does not restart the clock.
+        }, [fallBack]);
+        if (fallBack) return <>{props.currentLook}</>;
+        return <Chunk {...props} />;
+    }
+    SignInLoader.preload = Chunk.preload;
+    return SignInLoader;
+}
+
+/** Sign-in in the new look: the signin-new chunk, fetched only when look.signin is `new`. */
+export const NewSignInScreen = signInScreenLoader(() =>
+    import(/* webpackChunkName: "signin-new" */ "./new/signin/SignInScreen").then((module) => module.SignInScreen),
 );
 
+/**
+ * The welcome screen in the new look, from the same chunk. The current welcome shows until it
+ * arrives (nothing to type there, so the swap loses nothing), and stays if it cannot load.
+ */
 export const NewWelcomeScreen = deferred<WelcomeScreenProps & { currentLook: React.ReactNode }>(
     () =>
         import(/* webpackChunkName: "signin-new" */ "./new/signin/SignInScreen").then((module) => module.WelcomeScreen),
-    (props, failed) =>
-        failed ? props.currentLook : <main className="mj_HomePage mj_HomePage_default" aria-busy="true" />,
+    (props) => props.currentLook,
     false,
 );
 
-if (getLook("signin") === "new") NewSignInScreen.preload().catch(() => undefined);
+/**
+ * Starts the signin-new chunk at start-up, alongside the main bundle, when this device is signed
+ * out and its sign-in look is `new` (saved, or ?look.signin=new). Signed in, nothing is fetched
+ * here. Returns whether it started. Reads storage and the URL only.
+ */
+export function prefetchSignIn(preload: () => Promise<unknown> = NewSignInScreen.preload): boolean {
+    if (getLook("signin") !== "new" || hasStoredSession()) return false;
+    preload().catch(() => undefined);
+    return true;
+}
+prefetchSignIn();

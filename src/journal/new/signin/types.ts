@@ -18,6 +18,8 @@ export interface SignInView {
     logo: string;
     /** config.json fixes the server: no Server field, and the host is named under the title. */
     fixedServer: boolean;
+    /** Focus the first field on mount; false while the user is already in a field. */
+    autoFocus: boolean;
     /** "Signing in to chat.example.com", when the server is fixed. */
     serverNote?: string;
     server: string;

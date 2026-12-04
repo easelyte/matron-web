@@ -617,6 +617,7 @@ function LoginScreen({
         brand,
         logo: matronLogo,
         fixedServer: Boolean(fixedServer),
+        autoFocus: !fieldHasFocus(),
         serverNote: fixedServer ? `Signing in to ${hostLabel(fixedServer)}` : undefined,
         server,
         onServer: setServer,
@@ -640,6 +641,12 @@ function LoginScreen({
     // The new look's code is in its own chunk; if it cannot be fetched, the current form shows.
     if (look === "new") return <NewSignInScreen view={view} currentLook={<CurrentLoginView view={view} />} />;
     return <CurrentLoginView view={view} />;
+}
+
+/** A text field already has focus: a screen that mounts now must not take it away. */
+function fieldHasFocus(): boolean {
+    const active = document.activeElement;
+    return active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement;
 }
 
 /** The sign-in screen in the current look. */
@@ -666,7 +673,7 @@ function CurrentLoginView({ view }: { view: SignInView }): React.ReactElement {
                                     autoCorrect="off"
                                     autoCapitalize="none"
                                     required
-                                    autoFocus
+                                    autoFocus={view.autoFocus}
                                 />
                             </label>
                         )}
@@ -682,7 +689,7 @@ function CurrentLoginView({ view }: { view: SignInView }): React.ReactElement {
                                 autoCorrect="off"
                                 autoCapitalize="none"
                                 required
-                                autoFocus={view.fixedServer}
+                                autoFocus={view.autoFocus && view.fixedServer}
                             />
                         </label>
                         <label className="mj_LoginField" htmlFor="mj_LoginForm_password">

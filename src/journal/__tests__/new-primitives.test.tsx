@@ -212,6 +212,7 @@ describe("new-look styles", () => {
         "src/journal/new/search/search.pcss",
         "src/journal/new/newsession/newsession.pcss",
         "src/journal/new/signin/signin.pcss",
+        "src/journal/new/signin/signin-frame.pcss",
     ];
     // Comments and @container / @media conditions out (neither condition can read a custom property).
     const css = (path: string): string =>

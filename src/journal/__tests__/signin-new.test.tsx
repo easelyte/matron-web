@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from "node:util";
 
@@ -13,6 +13,8 @@ import { JournalApiError } from "../api";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore, type TwoFactorChallenge } from "../client";
 import { MatronApp } from "../components";
 import { getLook, LOOK_SCREENS, lookStorageKey, reloadLooks } from "../look";
+import { prefetchSignIn, SIGNIN_CHUNK_TIMEOUT_MS, signInScreenLoader } from "../deferred-ui";
+import type { SignInView } from "../new/signin/types";
 import { FORGOT_CHECK_DEBOUNCE_MS } from "../PasswordReset";
 import { LOOK_SWITCHES, LookSwitches } from "../SettingsSheet";
 import type { ClientState, Conversation, MatronConfig, Session } from "../types";
@@ -288,4 +290,166 @@ describe("welcome screen", () => {
         expect(welcome?.querySelector(".mn_Welcome_card h1")?.textContent).toBe("Welcome to Matron");
         expect($(".mj_HomePage_default")).toBeNull();
     });
+});
+
+describe("loading the new sign-in look", () => {
+    const VIEW: SignInView = {
+        brand: "Matron",
+        logo: "matron-logo.svg",
+        fixedServer: false,
+        autoFocus: true,
+        server: "",
+        onServer: () => undefined,
+        username: "",
+        onUsername: () => undefined,
+        password: "",
+        onPassword: () => undefined,
+        busy: false,
+        canSubmit: false,
+        forgotEnabled: false,
+        onForgot: () => undefined,
+        onSubmit: () => undefined,
+        step: null,
+    };
+    const CURRENT = <input id="current-look-field" aria-label="Current look" />;
+
+    /** A chunk whose import is settled by the test: never, until resolve or reject is called. */
+    function controlledChunk(): {
+        load: jest.Mock;
+        resolve: () => void;
+        reject: () => void;
+    } {
+        const loaded = (): React.ReactElement => <div className="loaded-new-look" />;
+        let settle: { resolve: (value: typeof loaded) => void; reject: (error: Error) => void } | undefined;
+        const load = jest.fn(
+            () =>
+                new Promise<typeof loaded>((resolve, reject) => {
+                    settle = { resolve, reject };
+                }),
+        );
+        return {
+            load,
+            resolve: () => settle?.resolve(loaded),
+            reject: () => settle?.reject(new Error("offline")),
+        };
+    }
+
+    async function mount(Loader: ReturnType<typeof signInScreenLoader>): Promise<void> {
+        await act(async () => root.render(<Loader view={VIEW} currentLook={CURRENT} />));
+    }
+
+    it("shows the card's frame, with the logo, the title and a Loading… status, while the chunk loads", async () => {
+        const chunk = controlledChunk();
+        await mount(signInScreenLoader(chunk.load));
+        expect(chunk.load).toHaveBeenCalledTimes(1);
+        const frame = $(".mn_SignInPage");
+        expect(frame?.getAttribute("data-look")).toBe("new");
+        expect(frame?.querySelector<HTMLImageElement>(".mn_SignIn_card img.mn_SignIn_logo")?.alt).toBe("Matron");
+        expect(frame?.querySelector(".mn_SignIn_card h1")?.textContent).toBe("Sign in to Matron");
+        expect(frame?.querySelector("[role=status]")?.textContent).toBe("Loading…");
+        expect($("#current-look-field")).toBeNull();
+
+        await act(async () => chunk.resolve());
+        await settle();
+        expect($(".loaded-new-look")).not.toBeNull();
+        expect($(".mn_SignInPage")).toBeNull();
+    });
+
+    it("shows the current look when the chunk stalls past the timeout, and keeps it when the chunk arrives late", async () => {
+        jest.useFakeTimers();
+        const chunk = controlledChunk();
+        await mount(signInScreenLoader(chunk.load));
+        await act(async () => jest.advanceTimersByTime(SIGNIN_CHUNK_TIMEOUT_MS - 1));
+        expect($(".mn_SignInPage")).not.toBeNull();
+        await act(async () => jest.advanceTimersByTime(1));
+        expect($(".mn_SignInPage")).toBeNull();
+        const field = $<HTMLInputElement>("#current-look-field")!;
+        field.focus();
+        field.value = "12345";
+
+        await act(async () => chunk.resolve());
+        await settle();
+        expect($(".loaded-new-look")).toBeNull();
+        expect($("#current-look-field")).toBe(field);
+        expect(document.activeElement).toBe(field);
+        expect(field.value).toBe("12345");
+    });
+
+    it("shows the current look when the chunk fails, and does not swap when a retry succeeds", async () => {
+        const chunk = controlledChunk();
+        await mount(signInScreenLoader(chunk.load));
+        await act(async () => chunk.reject());
+        await settle();
+        const field = $<HTMLInputElement>("#current-look-field")!;
+        expect(field).not.toBeNull();
+        field.focus();
+        field.value = "half-typed";
+
+        // Back online: lazy.tsx fetches the chunk again, and this time it arrives.
+        await act(async () => window.dispatchEvent(new Event("online")));
+        expect(chunk.load).toHaveBeenCalledTimes(2);
+        await act(async () => chunk.resolve());
+        await settle();
+        expect($(".loaded-new-look")).toBeNull();
+        expect($("#current-look-field")).toBe(field);
+        expect(document.activeElement).toBe(field);
+        expect(field.value).toBe("half-typed");
+    });
+
+    describe("prefetch at start-up", () => {
+        const session = (): void =>
+            localStorage.setItem(
+                "matron_journal_session_v1",
+                JSON.stringify({
+                    serverUrl: "https://chat.example.com",
+                    token: "t",
+                    deviceId: 1,
+                    userId: 2,
+                    username: "alice",
+                }),
+            );
+
+        it("starts when signed out with the look saved as new", () => {
+            useNewLook();
+            const preload = jest.fn().mockResolvedValue(undefined);
+            expect(prefetchSignIn(preload)).toBe(true);
+            expect(preload).toHaveBeenCalledTimes(1);
+        });
+
+        it("starts when signed out with ?look.signin=new", () => {
+            window.history.replaceState(null, "", "/app/?look.signin=new");
+            reloadLooks({ fresh: true });
+            const preload = jest.fn().mockResolvedValue(undefined);
+            expect(prefetchSignIn(preload)).toBe(true);
+        });
+
+        it("does not start in the current look", () => {
+            const preload = jest.fn().mockResolvedValue(undefined);
+            expect(prefetchSignIn(preload)).toBe(false);
+            expect(preload).not.toHaveBeenCalled();
+        });
+
+        it("does not start when signed in", () => {
+            useNewLook();
+            session();
+            const preload = jest.fn().mockResolvedValue(undefined);
+            expect(prefetchSignIn(preload)).toBe(false);
+            expect(preload).not.toHaveBeenCalled();
+        });
+    });
+});
+
+describe("sign-in autofocus", () => {
+    for (const look of ["current", "new"] as const) {
+        it(`does not take focus from a field that has it (${look} look)`, async () => {
+            if (look === "new") useNewLook();
+            const outside = document.createElement("input");
+            document.body.append(outside);
+            outside.focus();
+            await render(signedOutClient());
+            expect(field("mj_LoginForm_server")).not.toBeNull();
+            expect(document.activeElement).toBe(outside);
+            outside.remove();
+        });
+    }
 });

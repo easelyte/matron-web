@@ -8,93 +8,17 @@ Please see LICENSE files in the repository root for full details.
 /* Sign-in and the welcome screen in the new look (SignInScreen.tsx). Every rule is scoped under
    [data-look="new"], so none of it reaches the current look. One centred card on the page
    surface; the Forgot password? and two-factor steps (PasswordReset.tsx, TwoFactor.tsx) keep
-   their markup and are restyled inside the card by the rules at the end. Values are design
-   tokens; the few the design has no token for yet are in the next block. */
+   their markup and are restyled inside the card by the rules at the end. The page, the card and
+   its head are in signin-frame.pcss, which ships in the first download so the frame can show
+   while this chunk loads. Values are design tokens; the few the design has no token for yet are
+   in the next block. */
 
 [data-look="new"].mn_SignInPage,
 [data-look="new"].mn_Welcome {
-    --mn-pending-si-card-width: 400px;
-    --mn-pending-si-card-pad: 28px;
-    --mn-pending-si-logo: 48px;
     --mn-pending-si-welcome-logo: 72px;
     --mn-pending-si-error-tint: 10%;
     --mn-pending-si-focus-ring: 3px;
     --mn-pending-si-focus-mix: 28%;
-    --mn-pending-si-logo-invert: brightness(0) invert(1);
-}
-
-/* ---------- Page ---------- */
-
-[data-look="new"].mn_SignInPage {
-    display: flex;
-    width: 100%;
-    height: 100%;
-    box-sizing: border-box;
-    justify-content: center;
-    /* A short window (landscape phone, keyboard open) scrolls the card instead of clipping it. */
-    overflow: auto;
-    padding: var(--matron-space-7);
-    background: var(--matron-surface-page);
-    color: var(--matron-text-primary);
-    font-size: var(--matron-type-body);
-}
-
-[data-look="new"] .mn_SignIn {
-    display: flex;
-    width: min(var(--mn-pending-si-card-width), 100%);
-    margin: auto;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--matron-space-7);
-}
-
-/* ---------- Card ---------- */
-
-[data-look="new"] .mn_SignIn_card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--matron-space-7);
-    box-sizing: border-box;
-    padding: var(--mn-pending-si-card-pad);
-    border-radius: var(--matron-radius-sheet);
-    background: var(--matron-surface-card);
-    box-shadow:
-        inset 0 0 0 var(--matron-border-hair) var(--matron-line-default),
-        var(--matron-shadow-glass);
-}
-
-[data-look="new"] .mn_SignIn_head {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--matron-space-4);
-    text-align: center;
-}
-
-[data-look="new"] .mn_SignIn_logo {
-    width: var(--mn-pending-si-logo);
-    height: var(--mn-pending-si-logo);
-    margin-bottom: var(--matron-space-2);
-}
-
-/* The line-art mark is dark: white on a dark card, as in the current look. */
-:root[data-theme="dark"] [data-look="new"] .mn_SignIn_logo {
-    filter: var(--mn-pending-si-logo-invert);
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) [data-look="new"] .mn_SignIn_logo {
-        filter: var(--mn-pending-si-logo-invert);
-    }
-}
-
-[data-look="new"] .mn_SignIn_title {
-    margin: 0;
-    color: var(--matron-text-primary);
-    font-size: var(--matron-type-page);
-    font-weight: var(--mn-pending-weight-semibold);
-    line-height: var(--matron-line-item-title);
-    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mn_SignIn_note {
@@ -287,6 +211,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Welcome_card {
     width: min(var(--mn-pending-si-card-width), 100%);
+    box-sizing: border-box;
     align-items: center;
     text-align: center;
 }
@@ -294,16 +219,4 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Welcome_logo {
     width: var(--mn-pending-si-welcome-logo);
     height: var(--mn-pending-si-welcome-logo);
-}
-
-/* ---------- Phone ---------- */
-
-@media (max-width: 480px) {
-    [data-look="new"] .mn_SignIn_card {
-        padding: var(--matron-space-7);
-    }
-
-    [data-look="new"].mn_SignInPage {
-        padding: var(--matron-space-6);
-    }
 }
