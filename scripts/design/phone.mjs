@@ -7,16 +7,18 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * Phone-width check of the new frame and its screens: For you (list, opened item), the More
- * sheet, Settings, Search, Memories (list, a memory, the new-memory form) and Chats (the list, an
- * open chat). Each page is opened at 390x844 and 430x932, light and dark, with iPhone safe-area
- * insets emulated (Chromium's own override, and viewport-fit=cover as the app's index.html sets),
- * and checked for:
+ * sheet, Settings, Search, Memories (list, a memory, the new-memory form), Chats (the list, an
+ * open chat, the New Chat sheet), the full file viewer, the mission page, Projects (list, week,
+ * a project) and Boxes on Ops (fleet, history, a box). Each page is opened at 390x844 and
+ * 430x932, light and dark, with iPhone safe-area insets emulated (Chromium's own override, and
+ * viewport-fit=cover as the app's index.html sets), and checked for:
  *
  *   overflow   the document wider than the window, or an element past its right edge
  *   tap        an interactive element whose hit area is under 44x44 (padding and pseudo-elements
  *              count: the hit area is probed with elementFromPoint, not read off the box)
  *   inset      the tab bar, page headers, sheets and fixed footers clear the safe-area insets
  *   clip       a title, label or badge cut or ellipsized
+ *   zoom       a field whose text is under 16 (iOS zooms in on focus)
  *
  *   node scripts/design/phone.mjs [--shots dir] [--only name,name]   (after `pnpm build:design`)
  *
@@ -36,7 +38,19 @@ const THEMES = ["light", "dark"];
 /** An iPhone's portrait insets: the status bar with the Dynamic Island, and the home indicator. */
 export const INSETS = { top: 59, bottom: 34, left: 0, right: 0 };
 const TAP = 44;
-const LOOKS = ["for-you", "shell", "settings", "search", "memories", "chats", "files", "boxes"]
+const LOOKS = [
+    "for-you",
+    "shell",
+    "settings",
+    "search",
+    "memories",
+    "chats",
+    "files",
+    "boxes",
+    "mission",
+    "projects",
+    "newsession",
+]
     .map((k) => `look.${k}=new`)
     .join("&");
 const MEMORIES_NOW = "list";
@@ -140,6 +154,58 @@ export const PAGES = {
     },
     chats: { params: "screen=chats&list=1", wait: '.mj_ConversationListPanel[data-look="new"]', tabBar: true },
     chat: { params: "screen=chats", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
+    mission: { params: "screen=mission", wait: ".mj_TrackerPane_body .mn_ConvoRow", tabBar: true },
+    projects: { params: "screen=projects", wait: ".mj_TrackerPane_body", tabBar: true },
+    "projects-week": {
+        params: "screen=projects",
+        go: async (page) => {
+            await page.getByText("This week", { exact: true }).first().click();
+            await page.locator(".mn_PxCard, .mn_PxRow").first().waitFor();
+        },
+        wait: ".mj_TrackerPane_body",
+        tabBar: true,
+    },
+    project: { params: "screen=project", wait: ".mj_TrackerPane_body", tabBar: true },
+    // Boxes on Ops, from the fixtures app's made-up fleet: the list, Usage history, one box.
+    boxes: {
+        params: "screen=for-you&state=list&view=list&ops=fleet",
+        go: async (page) => {
+            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await page.locator(".mn_BxLink").first().waitFor();
+        },
+        wait: ".mn_BoxesHost",
+        tabBar: true,
+    },
+    "boxes-history": {
+        params: "screen=for-you&state=list&view=list&ops=fleet",
+        go: async (page) => {
+            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await page.locator(".mn_BxTab", { hasText: "Usage history" }).click();
+            await page.waitForLoadState("networkidle");
+        },
+        wait: ".mn_BoxesHost",
+        tabBar: true,
+    },
+    "boxes-detail": {
+        params: "screen=for-you&state=list&view=list&ops=fleet",
+        go: async (page) => {
+            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await page.locator(".mn_BxLink").first().click();
+        },
+        wait: ".mn_BoxesHost",
+        tabBar: true,
+    },
+    // The New Chat sheet, from the Chats header's New session.
+    newsession: {
+        params: "screen=chats&list=1",
+        go: async (page) => {
+            await page.getByRole("button", { name: "New session" }).first().click();
+            await page.locator(".mn_Ns").first().waitFor();
+            await page.waitForLoadState("networkidle");
+        },
+        wait: ".mn_Ns",
+        tabBar: false,
+    },
     // Under 760 a file chip opens the full viewer (look.files): an image, notes with a wide table
     // and code (the markdown preview), and a picture far wider than the screen. Other files
     // download.
@@ -165,12 +231,16 @@ export const DESIGNED_ELLIPSIS = [
     ".mn_MemRow_name",
     ".mn_Search_meta",
     ".mj_TrackerImageName_head",
+    ".mn_PjMission_status",
+    // The current look's Ops tiles, outside Boxes.
+    ".mj_OpsTile_sub",
 ];
 
 /**
  * Small targets left as they are, each with the reason; listed, not counted.
  */
 export const KNOWN_TAP = [
+    [".mj_OpsPane_top .mj_Seg_item", "the current look's Ops header, outside Boxes"],
     [
         ".mj_ChatHeader .mj_HeaderControls .mj_IconButton, .mj_ConversationListHeaderActions > .mj_IconButton:not(:only-child)",
         "36 wide cells in the 44 glass capsule (SH-7)",
@@ -291,7 +361,13 @@ export async function audit(page, insets) {
                 const height = span(0, -1) + span(0, 1) + 1;
                 // Partly scrolled out of its strip: only the part on screen can be measured.
                 const wide = width >= TAP - 1 || box.right - box.left < b.width - 1;
-                const tall = height >= TAP - 1;
+                // Partly under a bar or a sheet's footer (scrolled there): measured once scrolled clear.
+                const edge = (y) => {
+                    const hit = document.elementFromPoint(cx, y);
+                    return !hit || target.contains(hit) || hit.contains(target);
+                };
+                const tall =
+                    height >= TAP - 1 || box.bottom - box.top < b.height - 1 || !edge(b.top + 1) || !edge(b.bottom - 1);
                 if (wide && tall) continue;
                 out.tap.push(
                     `${describe(target)} ${r(b.width)}x${r(b.height)}, hit ${width}x${height} at ${r(b.left)},${r(b.top)}`,

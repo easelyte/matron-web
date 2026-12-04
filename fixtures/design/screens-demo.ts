@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * Made-up data for the design harness's Memories (?memories=demo) and Search (?search=demo)
- * screens: the design repo has no fixtures for them yet. Every name here is invented.
+ * screens and the New Chat sheet: the design repo has no fixtures for them yet. Every name here
+ * is invented.
  */
 
 import type { GlobalSearchResponse, Memory } from "../../src/journal/types";
@@ -170,4 +171,31 @@ export function demoFile(blobRef: string): Blob | null {
         );
     }
     return null;
+}
+
+/** A box's `recent_folders` answer for the New Chat sheet: made-up folders, both agents, models
+ *  and efforts (the wire shape parseSessionOptions reads). */
+export function newSessionDemo(now: number): unknown {
+    return {
+        folders: [
+            { path: "/srv/app/web", last_used: now - 150 * 60_000 },
+            { path: "/srv/app/api", last_used: now - 3 * 24 * 60 * 60_000 },
+            { path: "/srv/app", last_used: null },
+        ],
+        agent_options: [{ value: "claude" }, { value: "codex" }],
+        default_agent: "claude",
+        model_options: [
+            { value: "opus", label: "Opus" },
+            { value: "sonnet", label: "Sonnet" },
+            { value: "haiku", label: "Haiku" },
+        ],
+        default_model: "opus",
+        effort_options: [
+            { value: "low", label: "Low" },
+            { value: "medium", label: "Medium" },
+            { value: "high", label: "High" },
+            { value: "max", label: "Max" },
+        ],
+        default_effort: "high",
+    };
 }
