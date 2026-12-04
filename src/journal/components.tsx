@@ -186,6 +186,7 @@ import {
     windowAtMost,
 } from "./new/shell/shell-layout";
 import { ShellTabBar } from "./new/shell/ShellTabBar";
+import { RailPins, type RailPin } from "./new/shell/RailPins";
 import { AddressNotFound, HistoryArrows, type HistoryArrowControls } from "./new/shell/HistoryArrows";
 import { isInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
@@ -2207,6 +2208,23 @@ function ConversationListView({
         });
     };
     const navCounts = { projects: projectsNeedsYouTotal, conversations: unreadTotal, decisions: needsYouTotal };
+    // The new frame's rail pins: the journal's pins in their order, or this browser's own while
+    // the journal has none; a pin whose chat is gone stays in the list, not on the rail.
+    const railPins: RailPin[] =
+        shellLook !== "new"
+            ? []
+            : (journalPins
+                  ? [...journalPins]
+                        .filter((pin) => !pin.missing)
+                        .sort((a, b) => a.position - b.position)
+                        .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
+                  : state.conversations
+                        .filter((conversation) => state.pinnedIds.has(conversation.id))
+                        .map((conversation) => ({ id: conversation.id, label: conversation.title, emoji: "" }))
+              ).map((pin) => ({
+                  ...pin,
+                  unread: state.conversations.find((conversation) => conversation.id === pin.id)?.unread_count ?? 0,
+              }));
 
     return (
         <div
@@ -2217,6 +2235,21 @@ function ConversationListView({
                 active={navActive}
                 counts={navCounts}
                 labels={shellLook === "new" ? { conversations: "Chats" } : undefined}
+                pins={
+                    railPins.length > 0 ? (
+                        <RailPins
+                            pins={railPins}
+                            openId={state.trackerView?.open ? undefined : state.selectedConversationId}
+                            onOpen={(id) => {
+                                setAccountOpen(false);
+                                closeConversationMenu();
+                                client.closeTrackerView();
+                                client.closeOpsView();
+                                void client.selectConversation(id);
+                            }}
+                        />
+                    ) : undefined
+                }
                 onSelect={(key) => selectNav(key)}
                 coordinator={{
                     selected:

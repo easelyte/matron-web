@@ -62,7 +62,10 @@ export function NavRail({
     coordinator,
     footer,
     labels,
+    pins,
 }: {
+    /** The new frame's pinned chats, under the Coordinator. */
+    pins?: React.ReactNode;
     active: NavKey;
     /** Per-entry label overrides (the new frame calls Conversations "Chats"). */
     labels?: Partial<Record<NavKey, string>>;
@@ -96,6 +99,7 @@ export function NavRail({
                     </span>
                 </button>
             )}
+            {pins}
             {ENTRIES.map(({ key, label: defaultLabel, Icon, countNoun }) => {
                 const label = labels?.[key] ?? defaultLabel;
                 const count = counts[key] ?? 0;
