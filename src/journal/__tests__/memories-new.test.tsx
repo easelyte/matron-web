@@ -12,8 +12,11 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
-import { LIST_WIDTH_KEY, MemoriesScreen, type MemoriesScreenProps } from "../new/memories/MemoriesScreen";
+import { DETAIL_MIN, LIST_WIDTH_KEY, MemoriesScreen, type MemoriesScreenProps } from "../new/memories/MemoriesScreen";
+import * as model from "../new/memories/model";
 import { inScopeTab, placeLabel, scopeTabCounts, visibleSections } from "../new/memories/model";
+import { clearMemoryDrafts } from "../tracker/memory-draft";
+import { MemoryDetail } from "../tracker/MemoryDetail";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState, Memory } from "../types";
 
@@ -71,15 +74,19 @@ afterEach(() => {
     document.body.innerHTML = "";
     window.localStorage.clear();
     reloadLooks({ fresh: true });
+    clearMemoryDrafts();
 });
 
 function writer(memories: Memory[] = MEMORIES): MemoriesScreenProps["writer"] & {
     saveMemory: jest.Mock;
     deleteMemory: jest.Mock;
+    loadMemories: jest.Mock;
+    getSnapshot: jest.Mock;
 } {
     return {
         saveMemory: jest.fn().mockResolvedValue(true),
         deleteMemory: jest.fn().mockResolvedValue(true),
+        loadMemories: jest.fn().mockResolvedValue(undefined),
         getSnapshot: jest.fn().mockReturnValue({ memories }),
     } as never;
 }
@@ -486,5 +493,290 @@ describe("Memories in the tracker pane", () => {
             trackerView: { open: true, view: "inbox" },
         } as never);
         expect(container.querySelector(".mn_Memories")).toBeNull();
+    });
+});
+
+describe("unsaved edits", () => {
+    function editDescription(value: string): void {
+        type($<HTMLInputElement>('input[maxlength="200"]'), value);
+    }
+
+    it("asks before a row tap, New memory or Back leaves an editor with unsaved edits", () => {
+        const props = render({ selectedName: "commit-style", initialEditing: true });
+        click($('.mn_MemRow[data-name="tz"]'));
+        // Nothing changed yet: no question.
+        expect(props.onOpen).toHaveBeenCalledWith("tz");
+        (props.onOpen as jest.Mock).mockClear();
+        editDescription("Changed");
+        click($('.mn_MemRow[data-name="tz"]'));
+        expect(props.onOpen).not.toHaveBeenCalled();
+        expect($(".mn_MemConfirm_text").textContent).toBe("Discard changes? Your edits are not saved.");
+        expect(document.activeElement).toBe($('[role="alertdialog"]'));
+        click($('[data-action="keep-editing"]'));
+        expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+        click($(".mn_MemNew"));
+        expect(props.onNew).not.toHaveBeenCalled();
+        click($('[data-action="discard"]'));
+        expect(props.onNew).toHaveBeenCalled();
+    });
+
+    it("asks before Cancel drops the edits of an open memory", () => {
+        render({ selectedName: "commit-style", initialEditing: true });
+        editDescription("Changed");
+        click($(".mn_MemEditor_actions .mn_MemButton_quiet"));
+        expect(container.querySelector(".mn_MemEditor")).not.toBeNull();
+        click($('[data-action="discard"]'));
+        expect(container.querySelector(".mn_MemView")).not.toBeNull();
+    });
+
+    it("keeps the draft of an editor that goes away unasked (history, a look switch), and says so on return", () => {
+        render({ selectedName: "commit-style", initialEditing: true });
+        editDescription("Half-written rule");
+        // The history arrows close the memory: the screen just renders without it.
+        render({ selectedName: undefined });
+        expect(container.querySelector(".mn_MemEditor")).toBeNull();
+        render({ selectedName: "commit-style" });
+        expect($<HTMLInputElement>('input[maxlength="200"]').value).toBe("Half-written rule");
+        expect($('[data-notice="restored"]').textContent).toContain("Unsaved changes from earlier are back.");
+        click($('[data-notice="restored"] .mn_MemLink'));
+        expect($<HTMLInputElement>('input[maxlength="200"]').value).toBe("Write commit messages in the imperative");
+    });
+
+    it("guards the page's unload only while there are unsaved edits", () => {
+        render({ selectedName: "commit-style", initialEditing: true });
+        const unload = (): boolean => {
+            const event = new Event("beforeunload", { cancelable: true });
+            window.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        expect(unload()).toBe(false);
+        editDescription("Changed");
+        expect(unload()).toBe(true);
+        editDescription("Write commit messages in the imperative");
+        expect(unload()).toBe(false);
+    });
+
+    it("keeps the form when the memory is deleted elsewhere, and a save creates it again with its scope", async () => {
+        const w = writer();
+        render({ selectedName: "lint-first", writer: w, initialEditing: true });
+        editDescription("Run the linter first, always");
+        const without = MEMORIES.filter((memory) => memory.name !== "lint-first");
+        render({ selectedName: "lint-first", writer: w, memories: without });
+        expect($('[data-notice="gone"]').textContent).toContain("deleted elsewhere");
+        expect($<HTMLInputElement>('input[maxlength="200"]').value).toBe("Run the linter first, always");
+        await clickAsync($(".mn_MemSave"));
+        expect(w.saveMemory).toHaveBeenCalledWith("lint-first", {
+            description: "Run the linter first, always",
+            body: "",
+            type: "feedback",
+            scope: "coordinator,repo:web-app",
+        });
+    });
+
+    it("leaves a memory deleted elsewhere for the list when it is only being viewed", () => {
+        render({ selectedName: "lint-first" });
+        render({ selectedName: "lint-first", memories: MEMORIES.filter((memory) => memory.name !== "lint-first") });
+        expect($(".mn_MemDetail_none").textContent).toBe("Select a memory");
+    });
+});
+
+describe("a save over a newer version", () => {
+    it("refetches first, and offers Reload or Overwrite when the memory changed since it was opened", async () => {
+        const w = writer();
+        const newer = { ...MEMORIES[1], description: "Imperative mood, under 72 characters", updated_at: NOW };
+        w.loadMemories.mockImplementation(async () => {
+            w.getSnapshot.mockReturnValue({ memories: [MEMORIES[0], newer, ...MEMORIES.slice(2)] });
+        });
+        render({ selectedName: "commit-style", writer: w, initialEditing: true });
+        type($<HTMLInputElement>('input[maxlength="200"]'), "Mine");
+        await clickAsync($(".mn_MemSave"));
+        expect(w.loadMemories).toHaveBeenCalled();
+        expect(w.saveMemory).not.toHaveBeenCalled();
+        expect($('[data-notice="conflict"]').textContent).toContain("Changed since you opened it.");
+        expect(document.activeElement).toBe($('[data-notice="conflict"]'));
+        await clickAsync($('[data-action="overwrite"]'));
+        expect(w.saveMemory).toHaveBeenCalledWith("commit-style", expect.objectContaining({ description: "Mine" }));
+    });
+
+    it("reloads the newer version into the form", async () => {
+        const w = writer();
+        const newer = { ...MEMORIES[1], description: "Imperative mood, under 72 characters", updated_at: NOW };
+        w.loadMemories.mockImplementation(async () => {
+            w.getSnapshot.mockReturnValue({ memories: [newer] });
+        });
+        render({ selectedName: "commit-style", writer: w, initialEditing: true });
+        type($<HTMLInputElement>('input[maxlength="200"]'), "Mine");
+        await clickAsync($(".mn_MemSave"));
+        click($('[data-action="reload"]'));
+        expect($<HTMLInputElement>('input[maxlength="200"]').value).toBe("Imperative mood, under 72 characters");
+        expect(container.querySelector('[data-notice="conflict"]')).toBeNull();
+        await clickAsync($(".mn_MemSave"));
+        expect(w.saveMemory).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("the editor's keys and focus", () => {
+    it("does not add a typed place on an input method's Enter", () => {
+        render({ selectedName: "lint-first", initialEditing: true });
+        act(() => {
+            const select = $<HTMLSelectElement>(".mn_MemAddPlace");
+            select.value = "type:box";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        const input = $<HTMLInputElement>('input[aria-label="Box name"]');
+        type(input, "box-b");
+        act(() => {
+            input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+        });
+        expect($$(".mn_MemPlace").map((el) => el.getAttribute("data-place"))).not.toContain("box:box-b");
+        act(() => {
+            input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        expect($$(".mn_MemPlace").map((el) => el.getAttribute("data-place"))).toContain("box:box-b");
+    });
+
+    it("does not save while an input method is composing", async () => {
+        const w = writer();
+        render({ selectedName: "commit-style", writer: w, initialEditing: true });
+        const description = $<HTMLInputElement>('input[maxlength="200"]');
+        act(() => {
+            description.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+        });
+        await act(async () => description.form!.requestSubmit());
+        expect(w.saveMemory).not.toHaveBeenCalled();
+        act(() => {
+            description.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+        });
+        await act(async () => description.form!.requestSubmit());
+        expect(w.saveMemory).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the fields focusable while a save is in flight, and focuses the error when it fails", async () => {
+        const w = writer();
+        let finish: (ok: boolean) => void = () => undefined;
+        w.saveMemory.mockImplementation(() => new Promise<boolean>((resolve) => (finish = resolve)));
+        render({ selectedName: "commit-style", writer: w, initialEditing: true });
+        const description = $<HTMLInputElement>('input[maxlength="200"]');
+        description.focus();
+        await clickAsync($(".mn_MemSave"));
+        expect(description.disabled).toBe(false);
+        expect(description.readOnly).toBe(true);
+        expect(description.getAttribute("aria-disabled")).toBe("true");
+        expect($(".mn_MemSave").hasAttribute("disabled")).toBe(false);
+        expect(document.activeElement).toBe(description);
+        // A second Save while busy is ignored.
+        await clickAsync($(".mn_MemSave"));
+        expect(w.saveMemory).toHaveBeenCalledTimes(1);
+        await act(async () => finish(false));
+        expect($(".mn_MemError").textContent).toBe("Couldn't save this memory. Check the connection and try again.");
+        expect(document.activeElement).toBe($(".mn_MemError"));
+        expect(description.readOnly).toBe(false);
+    });
+
+    it("focuses a validation error", async () => {
+        render({ selectedName: "", initialEditing: true });
+        await clickAsync($(".mn_MemSave"));
+        expect(document.activeElement).toBe($(".mn_MemError"));
+    });
+});
+
+describe("list rendering and the divider", () => {
+    it("re-renders a row's age by the minute, not on every render", () => {
+        const spy = jest.spyOn(model, "toRow");
+        const props = render();
+        spy.mockClear();
+        act(() => root.render(<MemoriesScreen {...props} now={NOW + 20_000} />));
+        expect(spy).not.toHaveBeenCalled();
+        act(() => root.render(<MemoriesScreen {...props} now={NOW + 90_000} />));
+        expect(spy).toHaveBeenCalledTimes(MEMORIES.length);
+        spy.mockRestore();
+    });
+
+    it("ends a drag on pointer cancel or a lost capture, keeping the width", () => {
+        render();
+        const divider = $(".mn_MemDivider");
+        for (const end of ["pointercancel", "lostpointercapture"]) {
+            act(() => divider.dispatchEvent(new MouseEvent("pointerdown", { clientX: 435, bubbles: true })));
+            act(() => divider.dispatchEvent(new MouseEvent("pointermove", { clientX: 400, bubbles: true })));
+            act(() => divider.dispatchEvent(new MouseEvent(end, { bubbles: true })));
+            const width = divider.getAttribute("aria-valuenow");
+            expect(window.localStorage.getItem(LIST_WIDTH_KEY)).toBe(width);
+            // Moves after the end do nothing.
+            act(() => divider.dispatchEvent(new MouseEvent("pointermove", { clientX: 300, bubbles: true })));
+            expect(divider.getAttribute("aria-valuenow")).toBe(width);
+        }
+    });
+
+    it("keeps the detail's minimum width: the list grows no wider than the screen less it", () => {
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.classList.contains("mn_Memories") ? 900 : 0;
+            },
+        });
+        try {
+            render();
+            const divider = $(".mn_MemDivider");
+            expect(divider.getAttribute("aria-valuemax")).toBe(String(900 - DETAIL_MIN));
+            for (let i = 0; i < 10; i++) {
+                act(() => divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+            }
+            expect(divider.getAttribute("aria-valuenow")).toBe(String(900 - DETAIL_MIN));
+        } finally {
+            // jsdom defines clientWidth on Element; drop the override to fall back to it.
+            delete (HTMLElement.prototype as unknown as { clientWidth?: number }).clientWidth;
+        }
+    });
+});
+
+describe("the current look's editor", () => {
+    function client(): MatronJournalClient & { saveMemory: jest.Mock; loadMemories: jest.Mock } {
+        return {
+            saveMemory: jest.fn().mockResolvedValue(true),
+            deleteMemory: jest.fn().mockResolvedValue(true),
+            loadMemories: jest.fn().mockResolvedValue(undefined),
+            openTrackerMemory: jest.fn(),
+            getSnapshot: jest.fn().mockReturnValue({ memories: MEMORIES }),
+        } as never;
+    }
+
+    it("asks before Back drops unsaved edits", () => {
+        const onBack = jest.fn();
+        act(() => root.render(<MemoryDetail memory={MEMORIES[1]} client={client()} onBack={onBack} />));
+        click($(".mj_TrackerDetail_head .mj_TrackerTextButton"));
+        expect(onBack).toHaveBeenCalledTimes(1);
+        type($<HTMLInputElement>("#mj-memory-description"), "Changed");
+        click($(".mj_TrackerDetail_head .mj_TrackerTextButton"));
+        expect(onBack).toHaveBeenCalledTimes(1);
+        click($('[data-action="discard"]'));
+        expect(onBack).toHaveBeenCalledTimes(2);
+    });
+
+    it("offers Reload or Overwrite over a newer version", async () => {
+        const c = client();
+        c.loadMemories.mockImplementation(async () => {
+            (c.getSnapshot as jest.Mock).mockReturnValue({ memories: [{ ...MEMORIES[1], updated_at: NOW }] });
+        });
+        act(() => root.render(<MemoryDetail memory={MEMORIES[1]} client={c} onBack={jest.fn()} />));
+        await clickAsync($(".mj_TrackerMemoryForm_save"));
+        expect(c.saveMemory).not.toHaveBeenCalled();
+        expect($('[data-notice="conflict"]').textContent).toContain("Changed since you opened it.");
+        await clickAsync($('[data-action="overwrite"]'));
+        expect(c.saveMemory).toHaveBeenCalled();
+    });
+
+    it("keeps the editor with a notice when the memory is deleted elsewhere", () => {
+        const c = client();
+        const state = (memories: Memory[]): ClientState =>
+            ({
+                agents: [],
+                memories,
+                trackerView: { open: true, view: "memories", selectedMemoryName: "tz" },
+            }) as never;
+        act(() => root.render(<TrackerPane client={c} state={state(MEMORIES)} />));
+        type($<HTMLInputElement>("#mj-memory-description"), "Works in UTC+1");
+        act(() => root.render(<TrackerPane client={c} state={state(MEMORIES.slice(0, 4))} />));
+        expect($('[data-notice="gone"]').textContent).toContain("deleted elsewhere");
+        expect($<HTMLInputElement>("#mj-memory-description").value).toBe("Works in UTC+1");
     });
 });

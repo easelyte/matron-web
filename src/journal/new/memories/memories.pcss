@@ -373,7 +373,9 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 
-[data-look="new"] .mn_MemButton:disabled {
+[data-look="new"] .mn_MemButton:disabled,
+[data-look="new"] .mn_MemButton[aria-disabled="true"],
+[data-look="new"] .mn_MemBarCapsule_button[aria-disabled="true"] {
     opacity: var(--mn-pending-disabled-opacity);
     cursor: default;
 }
@@ -428,6 +430,10 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemEmpty_body {
     margin: 0;
     color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_MemNotice_inline {
+    margin: var(--matron-space-6) 0 0;
 }
 
 [data-look="new"] .mn_MemNotice {
@@ -671,7 +677,9 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--matron-shadow-glass);
 }
 
-[data-look="new"] .mn_MemSegment button:disabled {
+[data-look="new"] .mn_MemSegment button:disabled,
+[data-look="new"] .mn_MemSegment button[aria-disabled="true"],
+[data-look="new"] .mn_MemInput[aria-disabled="true"] {
     opacity: var(--mn-pending-disabled-opacity);
     cursor: default;
 }
@@ -707,6 +715,12 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MemAddPlace {
     align-self: flex-start;
     width: auto;
+}
+
+[data-look="new"] .mn_MemError:focus,
+[data-look="new"] .mn_MemConfirm:focus {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
 }
 
 [data-look="new"] .mn_MemError {

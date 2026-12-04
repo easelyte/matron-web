@@ -16,7 +16,16 @@ Please see LICENSE files in the repository root for full details.
  * Ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
-import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, {
+    useCallback,
+    useDeferredValue,
+    useEffect,
+    useId,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 
 import { ChevronLeftIcon, ComposeIcon, Icon, SearchIcon, TrashIcon } from "../../icons";
 import { lookAttribute } from "../../look";
@@ -24,8 +33,12 @@ import { MarkdownBody } from "../../markdown";
 import { formatRelativeTime } from "../../tracker/format";
 import { memoryTypeLabel } from "../../tracker/MemoriesList";
 import {
+    CHANGED_SINCE_OPENED,
+    DELETED_ELSEWHERE,
     EVERY_SESSION_FOOTER,
+    hasMemoryDraft,
     MEMORY_DESCRIPTION_MAX,
+    RESTORED_DRAFT,
     MEMORY_TYPES,
     type MemoryWriter,
     SOME_SESSIONS_FOOTER,
@@ -58,10 +71,11 @@ import "./memories.pcss";
 export const LIST_WIDTH_KEY = "matron-list-width.memories";
 const LIST_DEFAULT = 435;
 const LIST_MIN = Math.min(280, LIST_DEFAULT);
-const LIST_MAX = 640;
+/** The room the detail keeps beside the list: the list never grows past the screen's width less this. */
+export const DETAIL_MIN = 416;
 
-function clampWidth(width: number): number {
-    return Math.min(LIST_MAX, Math.max(LIST_MIN, Math.round(width)));
+function clampWidth(width: number, max = Infinity): number {
+    return Math.min(Math.max(LIST_MIN, max), Math.max(LIST_MIN, Math.round(width)));
 }
 
 function storedWidth(): number {
@@ -137,8 +151,24 @@ export function MemoriesScreen({
     const [query, setQuery] = useState(initialQuery);
     const [searchOpen, setSearchOpen] = useState(initialQuery !== "");
     const deferredQuery = useDeferredValue(query);
-    const [listWidth, setListWidth] = useState(storedWidth);
+    const [storedListWidth, setListWidth] = useState(storedWidth);
     const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+    // The widest the list may be: the screen's width less the detail's minimum (none until measured).
+    const screen = useRef<HTMLDivElement>(null);
+    const [maxWidth, setMaxWidth] = useState(Infinity);
+    useLayoutEffect(() => {
+        const node = screen.current;
+        if (!node) return undefined;
+        const measure = (): void => {
+            if (node.clientWidth > 0) setMaxWidth(node.clientWidth - DETAIL_MIN);
+        };
+        measure();
+        if (typeof ResizeObserver !== "function") return undefined;
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
+    const listWidth = clampWidth(storedListWidth, maxWidth);
     const searchBox = useRef<HTMLDivElement>(null);
     const [focusSearch, setFocusSearch] = useState(false);
     useEffect(() => {
@@ -150,24 +180,67 @@ export function MemoriesScreen({
     const tabs = visibleScopeTabs(counts, tab);
     const shown = useMemo(() => visibleSections(list, tab, type, deferredQuery), [list, tab, type, deferredQuery]);
 
-    // A name no longer in the list (deleted elsewhere) shows the list, not a stale record.
+    // Ages move by the minute: rows re-render when it changes, not on every render of the screen.
+    const minute = Math.floor(now / 60_000) * 60_000;
+
+    // The memory being edited, by name ("" is the new-memory form, always an editor).
+    const [editing, setEditing] = useState<string | null>(initialEditing ? (selectedName ?? null) : null);
+    // Whether the open editor has unsaved edits (it reports them), and a navigation waiting on the
+    // "Discard changes?" answer.
+    const dirty = useRef(false);
+    const [pendingLeave, setPendingLeave] = useState<{ run: () => void } | null>(null);
+    const reportDirty = useCallback((value: boolean): void => {
+        dirty.current = value;
+    }, []);
+    const guard = useCallback((run: () => void): void => {
+        if (dirty.current) setPendingLeave({ run });
+        else run();
+    }, []);
+
+    // The open memory. A name no longer in the list (deleted elsewhere) shows the list, not a stale
+    // record, unless its editor is open: then the editor stays, with its last record, and says so.
+    const lastSeen = useRef(new Map<string, Memory>());
+    const found =
+        selectedName && memories !== undefined ? memories.find((memory) => memory.name === selectedName) : undefined;
+    if (found) lastSeen.current.set(found.name, found);
+    // An editor left with unsaved edits (by the history arrows, say) opens again with them.
+    const keptDraft = found !== undefined && hasMemoryDraft(found, writer);
+    const editingSelected =
+        selectedName !== undefined && (selectedName === "" || editing === selectedName || keptDraft);
+    useEffect(() => {
+        if (keptDraft && selectedName && editing !== selectedName) setEditing(selectedName);
+    }, [keptDraft, selectedName, editing]);
+    const kept = selectedName && editingSelected ? lastSeen.current.get(selectedName) : undefined;
     const selected =
-        selectedName === undefined || memories === undefined
-            ? undefined
-            : selectedName === ""
-              ? null
-              : memories.find((memory) => memory.name === selectedName);
+        selectedName === undefined || memories === undefined ? undefined : selectedName === "" ? null : (found ?? kept);
+    const gone = selected != null && found === undefined;
     const hasDetail = selected !== undefined;
 
+    // Stable row handler: a row tap away from an editor with unsaved edits asks first.
+    const latest = useRef({ onOpen, selectedName });
+    latest.current = { onOpen, selectedName };
+    const openRow = useCallback(
+        (name: string): void => {
+            if (name === latest.current.selectedName) return;
+            guard(() => latest.current.onOpen(name));
+        },
+        [guard],
+    );
+
     const resize = (width: number): void => {
-        const next = clampWidth(width);
+        const next = clampWidth(width, maxWidth);
         setListWidth(next);
         saveWidth(next);
+    };
+    const endDrag = (): void => {
+        if (drag.current) saveWidth(listWidth);
+        drag.current = null;
     };
 
     return (
         <div {...lookAttribute("new")} className="mn_MemoriesHost">
             <div
+                ref={screen}
                 className="mn_Memories"
                 data-has-detail={hasDetail ? "true" : undefined}
                 style={{ "--mn-mem-list-width": `${listWidth}px` } as React.CSSProperties}
@@ -176,7 +249,11 @@ export function MemoriesScreen({
                     <header className="mn_MemHeader">
                         <h1 className="mn_MemHeader_title">Memories</h1>
                         {memories !== undefined && <span className="mn_MemHeader_count">{list.length}</span>}
-                        <button type="button" className="mn_MemButton mn_MemButton_primary mn_MemNew" onClick={onNew}>
+                        <button
+                            type="button"
+                            className="mn_MemButton mn_MemButton_primary mn_MemNew"
+                            onClick={() => guard(onNew)}
+                        >
                             <PlusIcon />
                             New memory
                         </button>
@@ -197,7 +274,7 @@ export function MemoriesScreen({
                                 type="button"
                                 className="mn_MemBarCapsule_button"
                                 aria-label="New memory"
-                                onClick={onNew}
+                                onClick={() => guard(onNew)}
                             >
                                 <PlusIcon />
                             </button>
@@ -301,28 +378,15 @@ export function MemoriesScreen({
                                         <span className="mn_MemSection_count">{section.memories.length}</span>
                                     </h2>
                                     <ul className="mn_MemRows" role="list">
-                                        {section.memories.map((memory) => {
-                                            const row = toRow(memory, now);
-                                            const isSelected = memory.name === selectedName;
-                                            return (
-                                                <li key={memory.id}>
-                                                    <button
-                                                        type="button"
-                                                        className={`mn_MemRow${isSelected ? " mn_MemRow_selected" : ""}`}
-                                                        data-name={memory.name}
-                                                        aria-current={isSelected ? "true" : undefined}
-                                                        onClick={() => onOpen(memory.name)}
-                                                    >
-                                                        <span className="mn_MemRow_title">{row.title}</span>
-                                                        <span className="mn_MemRow_time">{row.updated}</span>
-                                                        <span className="mn_MemRow_meta">
-                                                            <span className="mn_MemRow_name">{row.name}</span>
-                                                            <span className="mn_MemPill">{row.typeLabel}</span>
-                                                        </span>
-                                                    </button>
-                                                </li>
-                                            );
-                                        })}
+                                        {section.memories.map((memory) => (
+                                            <MemoryRow
+                                                key={memory.id}
+                                                memory={memory}
+                                                selected={memory.name === selectedName}
+                                                minute={minute}
+                                                onOpen={openRow}
+                                            />
+                                        ))}
                                     </ul>
                                 </section>
                             ))
@@ -335,7 +399,7 @@ export function MemoriesScreen({
                     aria-orientation="vertical"
                     aria-label="Resize the list"
                     aria-valuemin={LIST_MIN}
-                    aria-valuemax={LIST_MAX}
+                    aria-valuemax={Number.isFinite(maxWidth) ? Math.max(LIST_MIN, maxWidth) : undefined}
                     aria-valuenow={listWidth}
                     tabIndex={0}
                     onKeyDown={(event) => {
@@ -350,12 +414,13 @@ export function MemoriesScreen({
                     }}
                     onPointerMove={(event) => {
                         if (!drag.current) return;
-                        setListWidth(clampWidth(drag.current.startWidth + event.clientX - drag.current.startX));
+                        setListWidth(
+                            clampWidth(drag.current.startWidth + event.clientX - drag.current.startX, maxWidth),
+                        );
                     }}
-                    onPointerUp={() => {
-                        if (drag.current) saveWidth(listWidth);
-                        drag.current = null;
-                    }}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                    onLostPointerCapture={endDrag}
                     onDoubleClick={() => resize(LIST_DEFAULT)}
                 />
                 <section className="mn_MemDetail" aria-label="Memory">
@@ -365,12 +430,25 @@ export function MemoriesScreen({
                         <MemoryPane
                             key={selectedName}
                             memory={selected}
+                            gone={gone}
                             now={now}
                             writer={writer}
                             suggestions={suggestions}
-                            onClose={onClose}
+                            editing={editingSelected}
+                            onEdit={() => setEditing(selectedName ?? null)}
+                            onEditDone={() => setEditing(null)}
+                            onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
+                            onClose={() => guard(onClose)}
                             onCreated={onCreated}
-                            initialEditing={initialEditing}
+                            leaving={pendingLeave !== null}
+                            onLeave={() => {
+                                const pending = pendingLeave;
+                                setPendingLeave(null);
+                                dirty.current = false;
+                                pending?.run();
+                            }}
+                            onStay={() => setPendingLeave(null)}
+                            onDirty={reportDirty}
                         />
                     )}
                 </section>
@@ -379,48 +457,98 @@ export function MemoriesScreen({
     );
 }
 
+const MemoryRow = React.memo(
+    function MemoryRow({
+        memory,
+        selected,
+        minute,
+        onOpen,
+    }: {
+        memory: Memory;
+        selected: boolean;
+        minute: number;
+        onOpen: (name: string) => void;
+    }): React.ReactElement {
+        const row = toRow(memory, minute);
+        return (
+            <li>
+                <button
+                    type="button"
+                    className={`mn_MemRow${selected ? " mn_MemRow_selected" : ""}`}
+                    data-name={memory.name}
+                    aria-current={selected ? "true" : undefined}
+                    onClick={() => onOpen(memory.name)}
+                >
+                    <span className="mn_MemRow_title">{row.title}</span>
+                    <span className="mn_MemRow_time">{row.updated}</span>
+                    <span className="mn_MemRow_meta">
+                        <span className="mn_MemRow_name">{row.name}</span>
+                        <span className="mn_MemPill">{row.typeLabel}</span>
+                    </span>
+                </button>
+            </li>
+        );
+    },
+    // A row changes with its memory's version, its selection and the minute its age is read in.
+    (a, b) =>
+        a.memory.id === b.memory.id &&
+        a.memory.updated_at === b.memory.updated_at &&
+        a.selected === b.selected &&
+        a.minute === b.minute &&
+        a.onOpen === b.onOpen,
+);
+
 /** The open memory: its view with Edit and Delete, or the editor (always, for a new memory). */
 function MemoryPane({
     memory,
+    gone,
     now,
     writer,
     suggestions,
+    editing,
+    onEdit,
+    onEditDone,
+    onCancelEdit,
     onClose,
     onCreated,
-    initialEditing,
+    leaving,
+    onLeave,
+    onStay,
+    onDirty,
 }: {
     memory: Memory | null;
+    gone: boolean;
     now: number;
     writer: MemoryWriter;
     suggestions: ScopeSuggestions;
+    editing: boolean;
+    onEdit: () => void;
+    onEditDone: () => void;
+    onCancelEdit: () => void;
     onClose: () => void;
     onCreated: (name: string) => void;
-    initialEditing: boolean;
+    leaving: boolean;
+    onLeave: () => void;
+    onStay: () => void;
+    onDirty: (dirty: boolean) => void;
 }): React.ReactElement {
-    const [editing, setEditing] = useState(initialEditing);
-    if (memory === null) {
-        return (
-            <MemoryEditor
-                memory={null}
-                writer={writer}
-                suggestions={suggestions}
-                onCancel={onClose}
-                onSaved={(name) => onCreated(name)}
-            />
-        );
-    }
-    if (editing) {
+    if (memory === null || editing) {
         return (
             <MemoryEditor
                 memory={memory}
+                gone={gone}
                 writer={writer}
                 suggestions={suggestions}
-                onCancel={() => setEditing(false)}
-                onSaved={() => setEditing(false)}
+                onCancel={onCancelEdit}
+                onSaved={(name) => (memory === null ? onCreated(name) : onEditDone())}
+                leaving={leaving}
+                onLeave={onLeave}
+                onStay={onStay}
+                onDirty={onDirty}
             />
         );
     }
-    return <MemoryView memory={memory} now={now} writer={writer} onClose={onClose} onEdit={() => setEditing(true)} />;
+    return <MemoryView memory={memory} now={now} writer={writer} onClose={onClose} onEdit={onEdit} />;
 }
 
 function BackBar({
@@ -487,8 +615,8 @@ function MemoryView({
                         type="button"
                         className="mn_MemBarCapsule_button"
                         aria-label="Delete"
-                        disabled={busy}
-                        onClick={() => setConfirming(true)}
+                        aria-disabled={busy || undefined}
+                        onClick={() => setConfirming(!busy || confirming)}
                     >
                         <TrashIcon />
                     </button>
@@ -513,8 +641,8 @@ function MemoryView({
                         <button
                             type="button"
                             className="mn_MemButton mn_MemButton_quiet mn_MemButton_danger"
-                            disabled={busy}
-                            onClick={() => setConfirming(true)}
+                            aria-disabled={busy || undefined}
+                            onClick={() => setConfirming(!busy || confirming)}
                         >
                             Delete
                         </button>
@@ -529,16 +657,20 @@ function MemoryView({
                             <button
                                 type="button"
                                 className="mn_MemButton"
-                                disabled={busy}
-                                onClick={() => setConfirming(false)}
+                                aria-disabled={busy || undefined}
+                                onClick={() => {
+                                    if (!busy) setConfirming(false);
+                                }}
                             >
                                 Cancel
                             </button>
                             <button
                                 type="button"
                                 className="mn_MemButton mn_MemButton_dangerFill"
-                                disabled={busy}
-                                onClick={() => void remove()}
+                                aria-disabled={busy || undefined}
+                                onClick={() => {
+                                    if (!busy) void remove();
+                                }}
                             >
                                 {busy ? "Deleting…" : "Delete"}
                             </button>
@@ -569,33 +701,92 @@ function MemoryView({
 
 function MemoryEditor({
     memory,
+    gone,
     writer,
     suggestions,
     onCancel,
     onSaved,
+    leaving,
+    onLeave,
+    onStay,
+    onDirty,
 }: {
     memory: Memory | null;
+    gone: boolean;
     writer: MemoryWriter;
     suggestions: ScopeSuggestions;
     onCancel: () => void;
     onSaved: (name: string) => void;
+    /** A navigation away waits on "Discard changes?". */
+    leaving: boolean;
+    onLeave: () => void;
+    onStay: () => void;
+    onDirty: (dirty: boolean) => void;
 }): React.ReactElement {
-    const draft = useMemoryDraft(memory, writer);
+    const draft = useMemoryDraft(memory, writer, { gone });
     const [notesMode, setNotesMode] = useState<"edit" | "preview">("edit");
     const id = useId();
     const isNew = memory === null;
     const { busy, places, typing, typedPart } = draft;
+    // While a save is in flight the fields stay focusable (read-only, aria-disabled), so focus is
+    // never dropped; the handlers below ignore input until it lands.
+    const lock = { readOnly: busy, "aria-disabled": busy || undefined };
+    const unlessBusy =
+        (run: () => void): (() => void) =>
+        () => {
+            if (!busy) run();
+        };
 
-    const save = async (): Promise<void> => {
-        if (await draft.save()) onSaved(draft.name);
+    useEffect(() => {
+        onDirty(draft.dirty);
+    }, [draft.dirty, onDirty]);
+    useEffect(() => () => onDirty(false), [onDirty]);
+
+    // A failed save moves focus to what failed (the error, or the conflict's choices), which may be
+    // below the fold.
+    const [attempt, setAttempt] = useState(0);
+    const errorRef = useRef<HTMLParagraphElement>(null);
+    const conflictRef = useRef<HTMLDivElement>(null);
+    const leaveRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (attempt === 0) return;
+        (draft.conflict ? conflictRef.current : errorRef.current)?.focus();
+        // Only on a new failed attempt: not when the conflict flag alone changes.
+    }, [attempt]);
+    useEffect(() => {
+        if (leaving) leaveRef.current?.focus();
+    }, [leaving]);
+
+    // An input method's Enter confirms a candidate; it must not save the form.
+    const composing = useRef(false);
+
+    const save = async (overwrite = false): Promise<void> => {
+        if (busy) return;
+        const ok = await (overwrite ? draft.overwrite() : draft.save());
+        if (ok) onSaved(draft.name);
+        else setAttempt((n) => n + 1);
     };
 
     return (
         <form
             className="mn_MemEditor"
             aria-label={isNew ? "New memory" : `Edit ${memory.name}`}
+            aria-busy={busy || undefined}
+            onCompositionStart={() => {
+                composing.current = true;
+            }}
+            onCompositionEnd={() => {
+                composing.current = false;
+            }}
+            onKeyDown={(event) => {
+                // Enter while composing never reaches the form's implicit submission.
+                if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+                    event.preventDefault();
+                }
+            }}
             onSubmit={(event) => {
                 event.preventDefault();
+                if (composing.current) return;
                 void save();
             }}
         >
@@ -606,6 +797,75 @@ function MemoryEditor({
             />
             <div className="mn_MemView_scroll">
                 <h2 className="mn_MemEditor_title">{isNew ? "New memory" : memory.name}</h2>
+
+                {leaving && (
+                    <div
+                        ref={leaveRef}
+                        className="mn_MemConfirm"
+                        role="alertdialog"
+                        aria-label="Discard changes?"
+                        tabIndex={-1}
+                    >
+                        <p className="mn_MemConfirm_text">Discard changes? Your edits are not saved.</p>
+                        <div className="mn_MemConfirm_actions">
+                            <button type="button" className="mn_MemButton" data-action="keep-editing" onClick={onStay}>
+                                Keep editing
+                            </button>
+                            <button
+                                type="button"
+                                className="mn_MemButton mn_MemButton_dangerFill"
+                                data-action="discard"
+                                onClick={() => {
+                                    draft.discard();
+                                    onLeave();
+                                }}
+                            >
+                                Discard
+                            </button>
+                        </div>
+                    </div>
+                )}
+                {draft.restored && (
+                    <p className="mn_MemNotice mn_MemNotice_inline" role="status" data-notice="restored">
+                        {RESTORED_DRAFT}{" "}
+                        <button type="button" className="mn_MemLink" onClick={draft.discardRestored}>
+                            Discard them
+                        </button>
+                    </p>
+                )}
+                {draft.gone && (
+                    <p className="mn_MemNotice mn_MemNotice_inline" role="status" data-notice="gone">
+                        {DELETED_ELSEWHERE}
+                    </p>
+                )}
+                {draft.conflict && (
+                    <div ref={conflictRef} className="mn_MemConfirm" role="alert" data-notice="conflict" tabIndex={-1}>
+                        <p className="mn_MemConfirm_text">
+                            {CHANGED_SINCE_OPENED} Reload to see the new version (your edits are dropped), or overwrite
+                            it with yours.
+                        </p>
+                        <div className="mn_MemConfirm_actions">
+                            <button
+                                type="button"
+                                className="mn_MemButton"
+                                data-action="reload"
+                                aria-disabled={busy || undefined}
+                                onClick={unlessBusy(draft.reload)}
+                            >
+                                Reload
+                            </button>
+                            <button
+                                type="button"
+                                className="mn_MemButton mn_MemButton_primary"
+                                data-action="overwrite"
+                                aria-disabled={busy || undefined}
+                                onClick={() => void save(true)}
+                            >
+                                Overwrite
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {isNew && (
                     <div className="mn_MemField">
@@ -618,7 +878,7 @@ function MemoryEditor({
                             className="mn_MemInput mn_MemInput_mono"
                             placeholder="avoid-elm-and-fir"
                             value={draft.name}
-                            disabled={busy}
+                            {...lock}
                             autoCapitalize="none"
                             autoCorrect="off"
                             spellCheck={false}
@@ -639,8 +899,8 @@ function MemoryEditor({
                                 role="radio"
                                 data-type={option}
                                 aria-checked={draft.type === option}
-                                disabled={busy}
-                                onClick={() => draft.setType(option)}
+                                aria-disabled={busy || undefined}
+                                onClick={unlessBusy(() => draft.setType(option))}
                             >
                                 {memoryTypeLabel(option)}
                             </button>
@@ -659,8 +919,8 @@ function MemoryEditor({
                                 type="button"
                                 data-scope={some ? "some" : "every"}
                                 aria-pressed={draft.someSessions === some}
-                                disabled={busy}
-                                onClick={() => draft.setSomeSessions(some)}
+                                aria-disabled={busy || undefined}
+                                onClick={unlessBusy(() => draft.setSomeSessions(some))}
                             >
                                 {some ? "Only some sessions" : "Every session"}
                             </button>
@@ -678,8 +938,8 @@ function MemoryEditor({
                                                 className="mn_MemPlace_remove"
                                                 aria-label={`Remove ${scopeLabel(place)}`}
                                                 title="Remove"
-                                                disabled={busy}
-                                                onClick={() => draft.removePlace(place)}
+                                                aria-disabled={busy || undefined}
+                                                onClick={unlessBusy(() => draft.removePlace(place))}
                                             >
                                                 ×
                                             </button>
@@ -695,15 +955,17 @@ function MemoryEditor({
                                         aria-label={typing === "box" ? "Box name" : "Repo name"}
                                         placeholder={typing === "box" ? "box-a" : "web-app"}
                                         value={draft.typedName}
-                                        disabled={busy}
+                                        {...lock}
                                         autoFocus
                                         autoCapitalize="none"
                                         autoCorrect="off"
                                         spellCheck={false}
                                         onChange={(event) => draft.setTypedName(event.target.value)}
                                         onKeyDown={(event) => {
+                                            // Enter adds the place, unless an input method is composing.
                                             if (event.key === "Enter") {
                                                 event.preventDefault();
+                                                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                                                 draft.addTyped();
                                             } else if (event.key === "Escape") {
                                                 event.stopPropagation();
@@ -714,16 +976,17 @@ function MemoryEditor({
                                     <button
                                         type="button"
                                         className="mn_MemButton"
-                                        disabled={busy || !typedPart || scopeContains(places, typedPart)}
-                                        onClick={draft.addTyped}
+                                        disabled={!typedPart || scopeContains(places, typedPart)}
+                                        aria-disabled={busy || undefined}
+                                        onClick={unlessBusy(draft.addTyped)}
                                     >
                                         Add
                                     </button>
                                     <button
                                         type="button"
                                         className="mn_MemButton mn_MemButton_quiet"
-                                        disabled={busy}
-                                        onClick={() => draft.setTyping(null)}
+                                        aria-disabled={busy || undefined}
+                                        onClick={unlessBusy(() => draft.setTyping(null))}
                                     >
                                         Cancel
                                     </button>
@@ -733,8 +996,10 @@ function MemoryEditor({
                                     className="mn_MemInput mn_MemAddPlace"
                                     aria-label="Add a place"
                                     value=""
-                                    disabled={busy}
-                                    onChange={(event) => draft.pick(event.target.value)}
+                                    aria-disabled={busy || undefined}
+                                    onChange={(event) => {
+                                        if (!busy) draft.pick(event.target.value);
+                                    }}
                                 >
                                     <option value="">Add a place…</option>
                                     {scopeContains(places, SCOPE_COORDINATOR) ? null : (
@@ -773,7 +1038,7 @@ function MemoryEditor({
                         className="mn_MemInput"
                         placeholder="The rule, in one line — this is what the Coordinator reads"
                         value={draft.description}
-                        disabled={busy}
+                        {...lock}
                         maxLength={MEMORY_DESCRIPTION_MAX}
                         aria-describedby={`${id}-count`}
                         onChange={(event) => draft.setDescription(event.target.value)}
@@ -808,7 +1073,7 @@ function MemoryEditor({
                             className="mn_MemInput mn_MemTextarea"
                             placeholder="Why, and how to apply it (markdown)"
                             value={draft.body}
-                            disabled={busy}
+                            {...lock}
                             onChange={(event) => draft.setBody(event.target.value)}
                         />
                     ) : (
@@ -823,19 +1088,23 @@ function MemoryEditor({
                 </div>
 
                 {draft.error && (
-                    <p className="mn_MemError" role="alert">
+                    <p ref={errorRef} className="mn_MemError" role="alert" tabIndex={-1}>
                         {draft.error}
                     </p>
                 )}
                 <div className="mn_MemEditor_actions">
-                    <button type="submit" className="mn_MemButton mn_MemButton_primary mn_MemSave" disabled={busy}>
+                    <button
+                        type="submit"
+                        className="mn_MemButton mn_MemButton_primary mn_MemSave"
+                        aria-disabled={busy || undefined}
+                    >
                         {busy ? "Saving…" : "Save"}
                     </button>
                     <button
                         type="button"
                         className="mn_MemButton mn_MemButton_quiet"
-                        disabled={busy}
-                        onClick={onCancel}
+                        aria-disabled={busy || undefined}
+                        onClick={unlessBusy(onCancel)}
                     >
                         Cancel
                     </button>

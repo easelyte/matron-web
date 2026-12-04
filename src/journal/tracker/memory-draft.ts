@@ -10,12 +10,22 @@ Please see LICENSE files in the repository root for full details.
  * (MemoryDetail in the current look, the new Memories screen in the new one), so the two validate
  * and write a memory the same way. The views decide where to go once a save or delete is done.
  *
+ * Unsaved edits are never dropped without a word: `dirty` says the form differs from the memory it
+ * opened, the page asks before it unloads while it does, and an editor that goes away while dirty
+ * (the history arrows, a look or tab switch, anything the view cannot ask about first) keeps its
+ * draft for this page load: the next editor for the same memory opens with it and says so.
+ *
+ * A save first reloads the list. If the memory changed since the editor opened (the journal has no
+ * version or If-Match on PUT, so updated_at is the check), it is not written: the editor says so
+ * and offers Reload or Overwrite. If the memory is gone (deleted elsewhere), the form stays and a
+ * save creates it again, with its whole scope.
+ *
  * "Who it's for" sets the memory's scope: every session, or some places (the Coordinator, repos,
  * boxes). The scope is sent only when it differs from the one the editor opened with, so saving
  * a memory whose scope an agent changed meanwhile keeps the agent's change.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { type Memory, type MemoryType, type MemoryWrite, utf8Length } from "../types";
@@ -72,6 +82,64 @@ export function memoryFormError(fields: {
     return null;
 }
 
+export const CHANGED_SINCE_OPENED = "Changed since you opened it.";
+export const DELETED_ELSEWHERE =
+    "This memory was deleted elsewhere. Your text is still here: Save creates it again, or copy what you need.";
+export const RESTORED_DRAFT = "Unsaved changes from earlier are back.";
+export const SAVE_FAILED = "Couldn't save this memory. Check the connection and try again.";
+
+/** The form's fields, as compared for `dirty` and kept for a draft that was left unsaved. */
+interface Fields {
+    name: string;
+    type: MemoryType;
+    description: string;
+    body: string;
+    someSessions: boolean;
+    places: string[];
+    typing: ScopeKind | null;
+    typedName: string;
+}
+
+function fieldsOf(memory: Memory | null): Fields {
+    const scope = memoryScope(memory);
+    return {
+        name: memory?.name ?? "",
+        type: memory?.type ?? "feedback",
+        description: memory?.description ?? "",
+        body: memory?.body ?? "",
+        someSessions: scope !== SCOPE_GLOBAL,
+        places: scope === SCOPE_GLOBAL ? [] : scopeParts(scope),
+        typing: null,
+        typedName: "",
+    };
+}
+
+function sameFields(a: Fields, b: Fields): boolean {
+    return (
+        a.name === b.name &&
+        a.type === b.type &&
+        a.description === b.description &&
+        a.body === b.body &&
+        a.someSessions === b.someSessions &&
+        (!a.someSessions || a.places.join(",") === b.places.join(",")) &&
+        (!a.someSessions || !a.typing || a.typedName.trim() === "")
+    );
+}
+
+/** Drafts left unsaved, per user and memory id ("new" for the new-memory form), for this page load only. */
+const drafts = new Map<string, Fields>();
+
+/** Forgets every kept draft (tests, and a sign-out). */
+export function clearMemoryDrafts(): void {
+    drafts.clear();
+}
+
+/** Per signed-in user, so a draft never shows to the next account signed in on this page. */
+function draftKey(memory: Memory | null, client: Pick<MemoryWriter, "getSnapshot">): string {
+    const user = client.getSnapshot().session?.username ?? "";
+    return `${user}\n${memory ? `id:${memory.id}` : "new"}`;
+}
+
 export interface MemoryDraft {
     isNew: boolean;
     name: string;
@@ -98,32 +166,105 @@ export interface MemoryDraft {
     addTyped: () => void;
     /** The Add a place menu: a place goes straight into the list; "type:box|repo" opens a field. */
     pick: (value: string) => void;
+    /** The form differs from the memory it opened (or, for a new one, from an empty form). */
+    dirty: boolean;
+    /** The memory changed on the journal since the editor opened: Reload or Overwrite. */
+    conflict: boolean;
+    /** The memory is no longer on the journal: a save creates it again. */
+    gone: boolean;
+    /** The form opened with a draft left unsaved earlier. */
+    restored: boolean;
     /** Validates and saves; true once the journal took it. */
     save: () => Promise<boolean>;
+    /** Saves over the newer version (after a conflict). */
+    overwrite: () => Promise<boolean>;
+    /** Drops the edits and loads the memory as it is now (after a conflict). */
+    reload: () => void;
+    /** Drops the edits for good: leaving the editor keeps no draft. */
+    discard: () => void;
+    /** Drops a restored draft and shows the memory as saved. */
+    discardRestored: () => void;
     /** Deletes the memory; true once the journal took it. */
     remove: () => Promise<boolean>;
 }
 
 /** The client calls the editor makes. */
-export type MemoryWriter = Pick<MatronJournalClient, "saveMemory" | "deleteMemory" | "getSnapshot">;
+export type MemoryWriter = Pick<MatronJournalClient, "saveMemory" | "deleteMemory" | "getSnapshot" | "loadMemories">;
 
-export function useMemoryDraft(memory: Memory | null, client: MemoryWriter): MemoryDraft {
-    const [name, setName] = useState(memory?.name ?? "");
-    const [type, setType] = useState<MemoryType>(memory?.type ?? "feedback");
-    const [description, setDescription] = useState(memory?.description ?? "");
-    const [body, setBody] = useState(memory?.body ?? "");
+export function useMemoryDraft(
+    memory: Memory | null,
+    client: MemoryWriter,
+    options: {
+        /** The view knows the memory is gone from the list (deleted elsewhere while open). */
+        gone?: boolean;
+    } = {},
+): MemoryDraft {
+    const key = draftKey(memory, client);
+    // What the form compares against: the memory as opened (or as reloaded after a conflict).
+    const [base, setBase] = useState(() => fieldsOf(memory));
+    const [kept] = useState(() => drafts.get(key));
+    const start = kept ?? base;
+    const [name, setName] = useState(start.name);
+    const [type, setType] = useState<MemoryType>(start.type);
+    const [description, setDescription] = useState(start.description);
+    const [body, setBody] = useState(start.body);
+    const [someSessions, setSomeSessions] = useState(start.someSessions);
+    const [places, setPlaces] = useState<string[]>(start.places);
+    const [typing, setTyping] = useState<ScopeKind | null>(start.typing);
+    const [typedName, setTypedName] = useState(start.typedName);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    // The scope the editor opened with: a save sends `scope` only when the picks differ from it.
-    const [openedScope] = useState(() => memoryScope(memory));
-    const [someSessions, setSomeSessions] = useState(() => openedScope !== SCOPE_GLOBAL);
-    const [places, setPlaces] = useState<string[]>(() => (openedScope === SCOPE_GLOBAL ? [] : scopeParts(openedScope)));
-    const [typing, setTyping] = useState<ScopeKind | null>(null);
-    const [typedName, setTypedName] = useState("");
+    const [restored, setRestored] = useState(kept !== undefined);
+    // The version the editor opened (or reloaded), to catch an edit made elsewhere meanwhile.
+    const [opened, setOpened] = useState(() => ({ scope: memoryScope(memory), updatedAt: memory?.updated_at }));
+    const [conflict, setConflict] = useState(false);
+    const [goneSeen, setGoneSeen] = useState(false);
+    const gone = memory !== null && (options.gone === true || goneSeen);
 
     const isNew = memory === null;
+    const fields: Fields = { name, type, description, body, someSessions, places, typing, typedName };
+    const dirty = !sameFields(fields, base);
 
-    const save = async (): Promise<boolean> => {
+    // Leaving while dirty keeps the draft for the next editor of this memory, unless it was saved
+    // or discarded.
+    const latest = useRef({ fields, dirty, settled: false });
+    latest.current = { ...latest.current, fields, dirty };
+    useEffect(() => {
+        latest.current.settled = false;
+        return () => {
+            if (latest.current.dirty && !latest.current.settled) drafts.set(key, latest.current.fields);
+            else drafts.delete(key);
+        };
+    }, [key]);
+
+    useEffect(() => {
+        if (!dirty) return undefined;
+        const onBeforeUnload = (event: BeforeUnloadEvent): void => {
+            event.preventDefault();
+            // Older browsers show the prompt only when returnValue is set.
+            event.returnValue = "";
+        };
+        window.addEventListener("beforeunload", onBeforeUnload);
+        return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    }, [dirty]);
+
+    const fill = (next: Fields): void => {
+        setName(next.name);
+        setType(next.type);
+        setDescription(next.description);
+        setBody(next.body);
+        setSomeSessions(next.someSessions);
+        setPlaces(next.places);
+        setTyping(next.typing);
+        setTypedName(next.typedName);
+    };
+
+    const settle = (): void => {
+        latest.current.settled = true;
+        drafts.delete(key);
+    };
+
+    const write = async (force: boolean): Promise<boolean> => {
         // A name still in the "Type a … name" field counts as added: Save must not drop it. The name is
         // checked on its own first, since a comma in it would read as more places once joined into the
         // scope; a repeated one is refused by the scope rules.
@@ -147,11 +288,57 @@ export function useMemoryDraft(memory: Memory | null, client: MemoryWriter): Mem
         }
         setError(null);
         setBusy(true);
-        const write: MemoryWrite = { description: description.trim(), body, type };
-        if (scope !== null && scope !== openedScope) write.scope = scope;
-        const ok = await client.saveMemory(name, write);
+        let recreate = gone;
+        if (!isNew && !force && !gone) {
+            // The journal has no version check on PUT: compare the freshly loaded record with the one
+            // the editor opened, so a save never silently replaces a newer edit.
+            await client.loadMemories();
+            const list = client.getSnapshot().memories;
+            // No list to compare with (never loaded): nothing to check against.
+            const live = list?.find((existing) => existing.name === name);
+            if (list && !live) {
+                setGoneSeen(true);
+                setBusy(false);
+                setError(DELETED_ELSEWHERE);
+                return false;
+            }
+            if (live && live.updated_at !== opened.updatedAt) {
+                setBusy(false);
+                setConflict(true);
+                return false;
+            }
+        }
+        if (force && !isNew && !(client.getSnapshot().memories ?? []).some((m) => m.name === name)) recreate = true;
+        const out: MemoryWrite = { description: description.trim(), body, type };
+        // A memory created again gets its whole scope: the journal would make it global otherwise.
+        if (scope !== null && (recreate || scope !== opened.scope)) out.scope = scope;
+        const ok = await client.saveMemory(name, out);
         setBusy(false);
+        if (ok) {
+            settle();
+            setConflict(false);
+        } else {
+            setError(SAVE_FAILED);
+        }
         return ok;
+    };
+
+    const reload = (): void => {
+        const live = (client.getSnapshot().memories ?? []).find((existing) => existing.name === name);
+        if (!live) return;
+        const next = fieldsOf(live);
+        setBase(next);
+        fill(next);
+        setOpened({ scope: memoryScope(live), updatedAt: live.updated_at });
+        setConflict(false);
+        setRestored(false);
+        setError(null);
+    };
+
+    const discardRestored = (): void => {
+        fill(base);
+        setRestored(false);
+        drafts.delete(key);
     };
 
     const typedPart = typing && isValidScopeName(typedName.trim()) ? scopePart(typing, typedName.trim()) : null;
@@ -176,6 +363,7 @@ export function useMemoryDraft(memory: Memory | null, client: MemoryWriter): Mem
         setBusy(true);
         const ok = await client.deleteMemory(memory.name);
         setBusy(false);
+        if (ok) settle();
         return ok;
     };
 
@@ -202,7 +390,20 @@ export function useMemoryDraft(memory: Memory | null, client: MemoryWriter): Mem
         typedPart,
         addTyped,
         pick,
-        save,
+        dirty,
+        conflict,
+        gone,
+        restored,
+        save: () => write(false),
+        overwrite: () => write(true),
+        reload,
+        discard: settle,
+        discardRestored,
         remove,
     };
+}
+
+/** Is a draft of this memory (null: the new-memory form) kept from an editor left unsaved? */
+export function hasMemoryDraft(memory: Memory | null, client: Pick<MemoryWriter, "getSnapshot">): boolean {
+    return drafts.has(draftKey(memory, client));
 }

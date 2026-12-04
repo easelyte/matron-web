@@ -21,7 +21,7 @@ import { CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
-import type { ClientState } from "../types";
+import type { ClientState, Memory } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
 import { ItemsInbox } from "./ItemsInbox";
@@ -52,6 +52,8 @@ export function TrackerPane({
     const briefingOpen = state.trackerView?.briefingOpen === true;
     // For you in the new look replaces the inbox list (and shows the opened item beside it).
     const forYouLook = useLook("for-you");
+    // The open memory as last seen in the list, for an editor whose memory is deleted elsewhere.
+    const lastMemory = useRef<Memory | null>(null);
     // Memories in the new look replaces the whole Memories view: the list, the open memory and its editor.
     const memoriesLook = useLook("memories");
 
@@ -257,12 +259,18 @@ export function TrackerPane({
         // loaded, else the list. A name that is no longer in the list (deleted elsewhere) falls back
         // to the list rather than an editor bound to a stale record.
         if (view === "memories" && selectedMemoryName !== undefined && state.memories !== undefined) {
-            const memory = selectedMemoryName === "" ? null : state.memories.find((m) => m.name === selectedMemoryName);
+            const found = selectedMemoryName === "" ? null : state.memories.find((m) => m.name === selectedMemoryName);
+            // Deleted elsewhere while its editor is open: the editor stays, saying so, so no edit is
+            // lost (a save creates it again).
+            const kept = lastMemory.current?.name === selectedMemoryName ? lastMemory.current : undefined;
+            const memory = found === undefined ? kept : found;
+            if (found) lastMemory.current = found;
             if (memory !== undefined) {
                 return (
                     <MemoryDetail
                         key={selectedMemoryName}
                         memory={memory}
+                        gone={found === undefined}
                         client={client}
                         onBack={() => client.closeTrackerMemory()}
                         suggestions={scopeSuggestions(

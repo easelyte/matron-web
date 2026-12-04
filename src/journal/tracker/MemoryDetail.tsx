@@ -24,8 +24,11 @@ import type { MatronJournalClient } from "../client";
 import type { Memory, MemoryType } from "../types";
 import { formatRelativeTime } from "./format";
 import {
+    CHANGED_SINCE_OPENED,
+    DELETED_ELSEWHERE,
     EVERY_SESSION_FOOTER,
     MEMORY_DESCRIPTION_MAX,
+    RESTORED_DRAFT,
     MEMORY_TYPES,
     SOME_SESSIONS_FOOTER,
     useMemoryDraft,
@@ -60,6 +63,7 @@ export function MemoryDetail({
     client,
     onBack,
     suggestions = NO_SUGGESTIONS,
+    gone = false,
 }: {
     /** The memory being edited, or null for the new-memory form. */
     memory: Memory | null;
@@ -67,8 +71,10 @@ export function MemoryDetail({
     onBack: () => void;
     /** Box and repo names the Add a place menu offers. */
     suggestions?: ScopeSuggestions;
+    /** The memory is no longer in the list (deleted elsewhere while open): the form stays. */
+    gone?: boolean;
 }): React.ReactElement {
-    const draft = useMemoryDraft(memory, client);
+    const draft = useMemoryDraft(memory, client, { gone });
     const isNew = memory === null;
     const {
         name,
@@ -93,10 +99,24 @@ export function MemoryDetail({
         pick,
     } = draft;
     const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [confirmingLeave, setConfirmingLeave] = useState(false);
     const [notesMode, setNotesMode] = useState<"edit" | "preview">("edit");
+
+    // Back asks first while there are unsaved edits.
+    const back = (): void => {
+        if (draft.dirty) setConfirmingLeave(true);
+        else onBack();
+    };
 
     const save = async (): Promise<void> => {
         if (await draft.save()) {
+            if (isNew) client.openTrackerMemory(name);
+            else onBack();
+        }
+    };
+
+    const overwrite = async (): Promise<void> => {
+        if (await draft.overwrite()) {
             if (isNew) client.openTrackerMemory(name);
             else onBack();
         }
@@ -110,7 +130,7 @@ export function MemoryDetail({
     return (
         <div className="mj_TrackerDetail mj_TrackerMemoryForm">
             <div className="mj_TrackerDetail_head">
-                <button type="button" className="mj_TrackerTextButton" onClick={onBack}>
+                <button type="button" className="mj_TrackerTextButton" onClick={back}>
                     ‹ Memories
                 </button>
                 <TrackerHeadArrows />
@@ -128,6 +148,71 @@ export function MemoryDetail({
                         </p>
                     ) : null}
                 </header>
+
+                {confirmingLeave ? (
+                    <div className="mj_TrackerConfirm" role="alertdialog" aria-label="Discard changes?">
+                        <p className="mj_TrackerConfirm_title">Discard changes? Your edits are not saved.</p>
+                        <div className="mj_TrackerConfirm_actions">
+                            <button
+                                type="button"
+                                className="mj_TrackerTextButton"
+                                data-action="keep-editing"
+                                onClick={() => setConfirmingLeave(false)}
+                            >
+                                Keep editing
+                            </button>
+                            <button
+                                type="button"
+                                className="mj_TrackerButton mj_TrackerButton_danger"
+                                data-action="discard"
+                                onClick={() => {
+                                    draft.discard();
+                                    onBack();
+                                }}
+                            >
+                                Discard
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
+                {draft.restored ? (
+                    <div className="mj_TrackerStaleNotice" role="status" data-notice="restored">
+                        {RESTORED_DRAFT}{" "}
+                        <button type="button" className="mj_TrackerTextButton" onClick={draft.discardRestored}>
+                            Discard them
+                        </button>
+                    </div>
+                ) : null}
+                {draft.gone ? (
+                    <div className="mj_TrackerStaleNotice" role="status" data-notice="gone">
+                        {DELETED_ELSEWHERE}
+                    </div>
+                ) : null}
+                {draft.conflict ? (
+                    <div className="mj_TrackerConfirm" role="alert" data-notice="conflict">
+                        <p className="mj_TrackerConfirm_title">{CHANGED_SINCE_OPENED}</p>
+                        <div className="mj_TrackerConfirm_actions">
+                            <button
+                                type="button"
+                                className="mj_TrackerTextButton"
+                                data-action="reload"
+                                disabled={busy}
+                                onClick={draft.reload}
+                            >
+                                Reload
+                            </button>
+                            <button
+                                type="button"
+                                className="mj_TrackerButton"
+                                data-action="overwrite"
+                                disabled={busy}
+                                onClick={() => void overwrite()}
+                            >
+                                Overwrite
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
 
                 <section className="mj_TrackerSection">
                     {isNew ? (
