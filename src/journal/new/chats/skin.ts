@@ -21,11 +21,14 @@ export {
     AttachGlyph,
     ChatAvatar,
     ChatHeaderMeta,
+    GaugeGlyph,
     HeaderSearchButton,
     MicGlyph,
     NarrowHeaderItems,
     SendGlyph,
     SenderInitial,
     StopGlyph,
+    splitFolderPath,
+    usageWord,
 } from "./ChatScreen";
 export { ChatListFilters, ChatRow } from "./ChatListParts";

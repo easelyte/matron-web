@@ -185,6 +185,7 @@ import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl } from "./ChatHea
 import { useDismissablePopover } from "./use-dismissable-popover";
 import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
+import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
 import { preloadDeferredUi, useDeferredStatus } from "./lazy";
@@ -3339,6 +3340,8 @@ export function UsageCluster({
     now?: number;
 }): React.ReactElement {
     const displayNow = useMinuteClock(now);
+    // The new Chats look names each meter in a word ("Context", "Week") instead of the short tag.
+    const chatsSkin = useContext(ChatsLookContext);
     return (
         <div className="mj_UsageBars" role="group" aria-label="Usage limits">
             {limits
@@ -3386,7 +3389,7 @@ export function UsageCluster({
                                 A stale host reading folds its sample age into the accessible
                                 name so SR users hear it (visible bar is just dimmed). */}
                             <span className="mj_UsageLabel" aria-hidden="true">
-                                {usageShortLabel(limit)}
+                                {chatsSkin?.usageWord(limit) ?? usageShortLabel(limit)}
                             </span>
                             <span
                                 className="mj_UsageTrack"
@@ -4417,9 +4420,14 @@ function ChatHeader({
             onBack={() => client.clearSelection()}
             backLabel="Back to conversations"
             title={title}
-            // The new look's avatar carries the box, so its title goes without the box tag.
+            // The new look's avatar carries the box, so its title goes without the box tag and the
+            // bridge's marker emoji.
             titleNode={
-                conversation && !skin ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined
+                conversation && !skin ? (
+                    <TaggedTitle conversation={conversation} agents={state.agents} />
+                ) : conversation ? (
+                    splitTitle(conversationTitle(conversation)).title || title
+                ) : undefined
             }
             avatar={skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />}
             subtitle={
@@ -4472,6 +4480,10 @@ function ChatHeader({
                     <HeaderControlsInOrder
                         newLook={Boolean(skin)}
                         search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
+                        usage={
+                            skin &&
+                            meters.length > 0 && <UsageGaugeButton meters={meters} glyph={<skin.GaugeGlyph />} />
+                        }
                         compact={!narrow && !collapse.titleCollapsed && compactButton}
                         rooms={
                             !controlsFolded && (
@@ -4555,14 +4567,40 @@ function ChatHeader({
     );
 }
 
+/** The new look's Usage details button: a gauge that opens every meter, as the bars' popover does. */
+function UsageGaugeButton({
+    meters,
+    glyph,
+}: {
+    meters: NonNullable<SessionStatus["limits"]>;
+    glyph: React.ReactNode;
+}): React.ReactElement {
+    const ref = useRef<HTMLSpanElement>(null);
+    return (
+        <span ref={ref} className="mn_UsageGauge" tabIndex={-1}>
+            <HeaderDisclosure
+                className="mj_HeaderUsageDisclosure mn_UsageGauge_disclosure"
+                triggerClassName="mj_IconButton mn_UsageGauge_trigger"
+                panelClassName="mj_HeaderMenu mj_UsagePopover"
+                label="Usage details"
+                headerRef={ref}
+                trigger={glyph}
+            >
+                <UsageCluster limits={meters} />
+            </HeaderDisclosure>
+        </span>
+    );
+}
+
 /**
  * The chat header's controls in the look's order. Current: rooms, media, tasks, bell, more (the
- * compact button sits before them, with the usage). New: search, tasks, files, compact, rooms,
- * bell, more.
+ * compact button sits before them, with the usage). New: search, usage, tasks, files, compact,
+ * rooms, bell, more.
  */
 function HeaderControlsInOrder({
     newLook,
     search,
+    usage,
     compact,
     rooms,
     media,
@@ -4572,6 +4610,7 @@ function HeaderControlsInOrder({
 }: {
     newLook: boolean;
     search?: React.ReactNode;
+    usage?: React.ReactNode;
     compact?: React.ReactNode;
     rooms: React.ReactNode;
     media: React.ReactNode;
@@ -4582,6 +4621,7 @@ function HeaderControlsInOrder({
     return newLook ? (
         <>
             {search}
+            {usage}
             {tasks}
             {media}
             {compact}

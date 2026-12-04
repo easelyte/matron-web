@@ -161,6 +161,73 @@ describe("new chat screen", () => {
         expect(sendButton()!.disabled).toBe(true);
     });
 
+    it("lays the header out as the design: folder tail kept, meters in words, controls in order", async () => {
+        await render({
+            conversations: [{ ...CONVERSATION, title: "🐣 [3b] Release checklist" }],
+            sessionStatus: {
+                model: "claude-opus-4",
+                effort: "high",
+                workdir: "~/work/web-client",
+                context: { tokens: 82_000, window: 200_000, pct: 41 },
+                limits: [{ id: "week_all", label: "Week (all models)", percent: 63, resets: "4d" }],
+            },
+        });
+        await lookOn();
+
+        // The title goes without the bridge's marker and short tag.
+        expect(container.querySelector(".mj_ChatHeader .mj_ChatHeader_truncated")!.textContent).toBe(
+            "Release checklist",
+        );
+
+        // The folder's prefix can truncate on its own; the last segment is a separate, whole part.
+        const path = container.querySelector(".mj_ChatHeader .mn_ChatMeta_path")!;
+        expect(path.getAttribute("title")).toBe("~/work/web-client");
+        expect(path.querySelector(".mn_ChatMeta_pathHead")!.textContent).toBe("~/work/");
+        expect(path.querySelector(".mn_ChatMeta_pathTail")!.textContent).toBe("web-client");
+
+        // The usage meters say "Context" and "Week", not the short tags; names for assistive tech stay.
+        const labels = [...container.querySelectorAll(".mj_ChatHeader .mj_UsageLabel")].map((l) => l.textContent);
+        expect(labels).toEqual(expect.arrayContaining(["Context", "Week"]));
+        expect(
+            container.querySelector('.mj_ChatHeader [role="progressbar"][aria-label="weekly, all models"]'),
+        ).not.toBeNull();
+
+        // Find in chat, Usage details, Tasks, Media, Compact, then the rest, More last.
+        const controls = [...container.querySelectorAll(".mj_HeaderControls button")]
+            .map((button) => button.getAttribute("aria-label"))
+            .filter((label) =>
+                [
+                    "Search in chat",
+                    "Usage details",
+                    "Tasks and decisions",
+                    "Media, files and links",
+                    "Compact conversation",
+                    "Conversation actions",
+                ].includes(label!),
+            );
+        expect(controls).toEqual([
+            "Search in chat",
+            "Usage details",
+            "Tasks and decisions",
+            "Media, files and links",
+            "Compact conversation",
+            "Conversation actions",
+        ]);
+    });
+
+    it("keeps the current look's short usage tags", async () => {
+        await render({
+            sessionStatus: {
+                model: "claude-opus-4",
+                context: { tokens: 82_000, window: 200_000, pct: 41 },
+                limits: [{ id: "week_all", label: "Week (all models)", percent: 63, resets: "4d" }],
+            },
+        });
+        const labels = [...container.querySelectorAll(".mj_ChatHeader .mj_UsageLabel")].map((l) => l.textContent);
+        expect(labels).not.toContain("Context");
+        expect(labels).not.toContain("Week");
+    });
+
     it("opens Find in chat from the header's search button", async () => {
         const client = await render();
         await act(async () => {
