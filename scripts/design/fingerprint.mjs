@@ -99,7 +99,7 @@ export const PROBES = [
         token: "surface.sunken",
         kind: "colour",
         prop: "background-color",
-        select: { current: '[data-component="search-field"] .mj_ConversationSearch_inputWrapper' },
+        select: { current: '[data-component="search-field"] .mj_SearchField' },
     },
     {
         token: "height.pill",

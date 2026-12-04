@@ -44,9 +44,14 @@ import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
 import { NeedsYouBadge, TrackerGlyph } from "../../src/journal/tracker/glyphs";
 import type { ClientState, Conversation, Session, TrackerItem } from "../../src/journal/types";
 import "../../src/design/matron-tokens.css";
+// The app's own style sheets, in the order src/journal/index.tsx loads them.
 import "../../src/journal/shell.pcss";
+import "../../src/journal/controls.pcss";
 import "../../src/journal/journal.pcss";
 import "../../src/journal/tracker.pcss";
+import "../../src/journal/ops.pcss";
+import "../../src/journal/subagents.pcss";
+import "../../src/journal/mobile.pcss";
 import "../../src/journal/coordinator.pcss";
 import "./gallery.css";
 
