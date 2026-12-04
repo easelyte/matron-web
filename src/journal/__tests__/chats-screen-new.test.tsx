@@ -537,7 +537,7 @@ describe("new chat screen: the activity pill", () => {
         return events;
     };
 
-    it("keeps the pill after the newest message while a turn streams three messages", async () => {
+    it("keeps one pill, fixed over the thread, while a turn with a steps card streams three messages", async () => {
         const client = await render({
             events: turnEvents(1),
             conversations: [{ ...CONVERSATION, last_seq: 3, read_up_to_seq: 3 }],
@@ -555,14 +555,12 @@ describe("new chat screen: the activity pill", () => {
 
         const pill = container.querySelector<HTMLElement>('[data-spec="chat.activity"]');
         expect(pill).not.toBeNull();
-        const list = pill!.parentElement!;
-        // The pill is the list's last item, after the newest message.
-        expect(list.lastElementChild).toBe(pill);
-        const last = [...list.querySelectorAll("li")].filter((item) =>
-            item.textContent?.includes("Message 3 of the turn."),
-        );
-        expect(last.length).toBeGreaterThan(0);
-        expect(last[last.length - 1]!.compareDocumentPosition(pill!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // Not a message in the scrolling list: it sits in the overlay layer with Stop.
+        expect(pill!.closest("ol")).toBeNull();
+        expect(pill!.closest(".mj_ChatView_messagePanel")).toBeNull();
+        expect(pill!.parentElement!.querySelector(":scope > .mj_StopTurn")).not.toBeNull();
+        expect(container.querySelectorAll('[data-spec="chat.activity"]')).toHaveLength(1);
+        expect(container.textContent).toContain("Message 3 of the turn.");
         expect(pill!.textContent).toMatch(/^(Working…|Thinking…|Running)/);
         // The turn's card no longer carries a "Working…" line where the turn began.
         const card = container.querySelector(".mj_TurnCard");
@@ -570,16 +568,17 @@ describe("new chat screen: the activity pill", () => {
         expect(card!.textContent).not.toMatch(/Working…/);
     });
 
-    it("shows the pill's words and sets it in the fade, 8 px above the bar", () => {
+    it("shows the pill's words and pins it 8 px above the bar, just inside its left edge", () => {
         const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
         const rule = (selector: string): string => {
             const at = css.indexOf(`${selector} {`);
             expect(at).toBeGreaterThan(-1);
             return css.slice(at, css.indexOf("}", at));
         };
-        expect(rule('[data-look="new"] .mj_TypingIndicator.mj_Activity')).toMatch(
-            /margin: calc\(var\(--mn-pending-fade-h\) - var\(--matron-height-pill\)\) 0 calc\(-1 \* var\(--mn-pending-fade-h\)\);/,
-        );
+        const pill = rule('[data-look="new"] .mj_TypingIndicator.mj_Activity');
+        expect(pill).toMatch(/position: absolute;/);
+        expect(pill).toMatch(/bottom: var\(--mn-pending-cap-gap\);/);
+        expect(pill).toMatch(/left: var\(--mn-pill-left\);/);
         expect(rule('[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText')).toMatch(/width: auto;/);
         expect(css).not.toMatch(/\.mj_Activity > span:nth-child\(2\),/);
     });

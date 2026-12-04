@@ -46,6 +46,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-pill-pad-left: 9px;
     --mn-pending-pill-pad-right: 11px;
     --mn-pending-pill-type: 11.5px;
+    --mn-pending-pill-inset: 11px;
+    --mn-pending-pill-inset-phone: 13px;
     --mn-pending-type-chat-title: 16px;
     --mn-pending-head-gap: 10px;
     --mn-pending-card-head-tint: 45%;
@@ -56,6 +58,8 @@ Please see LICENSE files in the repository root for full details.
     /* Derived: the floating bar's width and where Send sits under it. */
     --mn-bar-width: min(var(--mn-pending-card-width), calc(100% - 2 * var(--mn-pending-cap-gap)));
     --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-bar-pad-x));
+    /* The activity pill's left edge, just inside the bar's. */
+    --mn-pill-left: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-pill-inset));
 
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
@@ -791,18 +795,18 @@ Please see LICENSE files in the repository root for full details.
 
 /* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb …". */
 [data-look="new"] .mj_TypingIndicator.mj_Activity {
-    position: sticky;
+    position: absolute;
     bottom: var(--mn-pending-cap-gap);
+    left: var(--mn-pill-left);
     z-index: 3;
     display: inline-flex;
-    align-self: flex-start;
+    max-width: calc(100% - 2 * var(--mn-pill-left) - 3 * var(--matron-height-send));
     height: var(--matron-height-pill);
     box-sizing: border-box;
     align-items: center;
     gap: var(--matron-space-3);
-    /* The pill sits in the fade, 8 px above the bar, where the list's bottom padding would be;
-       the messages above keep the place they have without it. */
-    margin: calc(var(--mn-pending-fade-h) - var(--matron-height-pill)) 0 calc(-1 * var(--mn-pending-fade-h));
+    overflow: hidden;
+    margin: 0;
     padding: 0 var(--mn-pending-pill-pad-right) 0 var(--mn-pending-pill-pad-left);
     border-radius: var(--mn-pending-pill-radius);
     background: var(--matron-surface-card);
@@ -1122,5 +1126,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mj_ChatView_body > * {
         --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
         --mn-send-right: calc(var(--matron-space-7) + var(--mn-pending-bar-pad-x));
+        --mn-pill-left: calc(var(--matron-space-7) + var(--mn-pending-pill-inset-phone));
     }
 }

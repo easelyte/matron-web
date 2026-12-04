@@ -7828,9 +7828,7 @@ function Timeline({
     // the turn has no card yet (the agent is thinking before its first step).
     const lastTurnHasCard =
         lastTurn !== undefined && (stepsOf(lastTurn.items).length > 0 || Boolean(lastTurnLive.running));
-    // In the new Chats look the pill is the one live line: it always sits after the newest message,
-    // and the turn's steps card keeps its quiet summary instead.
-    const showActivityIndicator = showTheWork || !lastTurnHasCard || Boolean(chatsSkin);
+    const showActivityIndicator = showTheWork || !lastTurnHasCard;
     // With Show the work OFF the list is one row per operator turn (plus notices and
     // pending sends) in place of one row per event; the windowing below treats both the same.
     const displayRows = useMemo((): TimelineRow[] => {
@@ -8388,21 +8386,7 @@ function Timeline({
                         Object.values(state.toolStreams).map((stream) => (
                             <ToolStream key={stream.messageRef} stream={stream} />
                         ))}
-                    {chatsSkin && sessionRunning ? (
-                        <li className="mj_TypingIndicator mj_Activity" data-spec="chat.activity">
-                            <span />
-                            <chatsSkin.ActivityText
-                                text={
-                                    lastTurnLive.mode === "running" && lastTurnLive.running
-                                        ? liveLine(lastTurnLive.running)
-                                        : state.activity?.state === "thinking"
-                                          ? "Thinking…"
-                                          : "Working…"
-                                }
-                                since={lastTurnLive.mode === "running" ? lastTurnLive.runningSince : undefined}
-                            />
-                        </li>
-                    ) : (
+                    {!chatsSkin &&
                         showActivityIndicator &&
                         state.activity &&
                         state.activity.state !== "idle" &&
@@ -8415,10 +8399,26 @@ function Timeline({
                                     ? "Thinking"
                                     : `Running ${state.activity.detail || "a tool"}`}
                             </li>
-                        )
-                    )}
+                        )}
                 </ol>
             </div>
+            {chatsSkin && sessionRunning && (
+                // The new look's activity pill sits in the overlay layer with Stop and the jump
+                // arrows: fixed 8 px above the bar, so it stays put while the thread scrolls.
+                <div className="mj_TypingIndicator mj_Activity" data-spec="chat.activity">
+                    <span />
+                    <chatsSkin.ActivityText
+                        text={
+                            lastTurnLive.mode === "running" && lastTurnLive.running
+                                ? liveLine(lastTurnLive.running)
+                                : state.activity?.state === "thinking"
+                                  ? "Thinking…"
+                                  : "Working…"
+                        }
+                        since={lastTurnLive.mode === "running" ? lastTurnLive.runningSince : undefined}
+                    />
+                </div>
+            )}
             {!isReadOnly && state.selectedConversationId && (
                 <StopTurnButton
                     key={state.selectedConversationId}
