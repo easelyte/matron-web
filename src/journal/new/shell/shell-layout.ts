@@ -20,19 +20,23 @@ import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore
 import { channelsShown, isChannel } from "../../channels";
 import { getLook } from "../../look";
 import type { ClientState } from "../../types";
+import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "./split";
 
-/** The rail's width in the new frame, in CSS px (SH-1; the design prototype's 76, at every width). */
+/** The rail's width in the new frame, in CSS px (SH-1; the design prototype's 76). */
 export const SHELL_RAIL_WIDTH = 76;
 
-/** The list column's narrowest, and the detail's narrowest beside it (SH-10). */
-export const SHELL_LIST_MIN = 280;
-export const SHELL_DETAIL_MIN = 416;
+/**
+ * The icons-only rail's width, under 900 (shell.pcss --mn-pending-rail-icons). The same 76 as the
+ * full rail, as the prototype draws it; at 64 the stacked line below would fall back to 760.
+ */
+export const SHELL_RAIL_ICONS_WIDTH = 76;
 
 /**
  * The widest window on which the list and the opened page stack (shell.pcss, the 771 step): the
- * narrowest where the rail, the list and the detail all fit at their minimums, less one.
+ * narrowest where the rail, the list and the detail all fit at their minimums (split.ts), less one.
+ * The file preview uses it too: under it a file opens the full viewer directly.
  */
-export const SHELL_STACKED_MAX = SHELL_RAIL_WIDTH + SHELL_LIST_MIN + SHELL_DETAIL_MIN - 1;
+export const SHELL_STACKED_MAX = SHELL_RAIL_ICONS_WIDTH + SPLIT_LIST_MIN + SPLIT_DETAIL_MIN - 1;
 /** The widest window on which the phone tab bar replaces the rail (shell.pcss, the 599 step). */
 export const SHELL_PHONE_MAX = 599;
 /** The current frame's phone line (mobile.pcss and friends). */

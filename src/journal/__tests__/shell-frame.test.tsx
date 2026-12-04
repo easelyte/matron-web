@@ -21,6 +21,8 @@ import { MatronApp } from "../components";
 import { setLook } from "../look";
 import {
     chatOverlayQuery,
+    SHELL_RAIL_ICONS_WIDTH,
+    SHELL_RAIL_WIDTH,
     SHELL_STACKED_MAX,
     shellChatListShown,
     shellTab,
@@ -638,6 +640,9 @@ describe("the frame's stylesheet", () => {
         const steps = [...raw.matchAll(/@container shell \(max-width: (\d+)px\)/g)].map((m) => Number(m[1]));
         expect(steps).toEqual([899, SHELL_STACKED_MAX, 599]);
         expect(SHELL_STACKED_MAX).toBe(771);
+        // The rail's widths in the stylesheet are the ones the steps are worked out from.
+        expect(raw).toContain(`--mn-pending-rail: ${SHELL_RAIL_WIDTH}px;`);
+        expect(raw).toContain(`--mn-pending-rail-icons: ${SHELL_RAIL_ICONS_WIDTH}px;`);
     });
 
     const selectorsHiding = (): string[] =>
