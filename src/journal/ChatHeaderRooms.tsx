@@ -192,10 +192,13 @@ export function RoomsControl({
     client,
     state,
     conversation,
+    glyph,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     conversation: Conversation;
+    /** The new Chats look's icon button (a glyph and the count) in place of the "Rooms · n" pill. */
+    glyph?: React.ReactNode;
 }): React.ReactElement | null {
     const rooms = useConversationRooms(state, conversation.id);
     const { open, setOpen, close, openerRef, panelRef } = useHeaderMenu();
@@ -211,14 +214,23 @@ export function RoomsControl({
             <button
                 ref={openerRef}
                 type="button"
-                className="mj_RoomsControl_trigger"
+                className={`mj_RoomsControl_trigger${glyph ? " mj_IconButton mn_RoomsTrigger" : ""}`}
                 aria-label={roomsAccessibilityLabel(rooms.length)}
                 title="Agent chat rooms this conversation is in"
                 aria-haspopup="menu"
                 aria-expanded={open}
                 onClick={() => setOpen((current) => !current)}
             >
-                {label}
+                {glyph ? (
+                    <>
+                        {glyph}
+                        <span className="mn_RoomsBadge" aria-hidden="true">
+                            {rooms.length}
+                        </span>
+                    </>
+                ) : (
+                    label
+                )}
             </button>
             {open && (
                 <div

@@ -3267,7 +3267,11 @@ const USAGE_WIDE_METER_COUNT = 4; // >4 meters ⇒ 3rd column ⇒ use the wide t
 const TITLE_COLLAPSE_PX = 560;
 // The new Chats look's phone layout (chat-screen.pcss, `@container mj-chat (max-width: 700px)`):
 // at or below this pane width its header moves Files, Compact and the usage into the ⋯ menu.
-const CHAT_PANE_NARROW_PX = 700;
+const CHAT_PANE_NARROW_PX = 600;
+// The new Chats look sheds the header's parts one at a time as the pane narrows (the design's
+// header steps): the full usage grid above NEW_HEADER_GRID_PX, then Context alone with the gauge
+// button, then the gauge alone; then Rooms, Compact and Files go.
+const NEW_HEADER_STEP_PX = [835, 755, 605, 570, 535];
 
 export interface HeaderCollapse {
     usageCollapsed: boolean;
@@ -3276,6 +3280,8 @@ export interface HeaderCollapse {
     controlsFolded: boolean;
     /** The pane is phone-narrow (only the new Chats look acts on it). */
     narrow?: boolean;
+    /** The new Chats look's header step, 0 (everything shows) to 5 (Rooms, Compact and Files gone). */
+    step?: number;
 }
 
 const EXPANDED_HEADER: HeaderCollapse = {
@@ -3283,6 +3289,7 @@ const EXPANDED_HEADER: HeaderCollapse = {
     titleCollapsed: false,
     controlsFolded: false,
     narrow: false,
+    step: 0,
 };
 
 export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): HeaderCollapse {
@@ -3294,7 +3301,13 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
     useEffect(() => {
         if (bodyEl == null || typeof ResizeObserver === "undefined") {
             const current = collapseRef.current;
-            if (current.usageCollapsed || current.titleCollapsed || current.controlsFolded || current.narrow) {
+            if (
+                current.usageCollapsed ||
+                current.titleCollapsed ||
+                current.controlsFolded ||
+                current.narrow ||
+                current.step
+            ) {
                 collapseRef.current = EXPANDED_HEADER;
                 setCollapse(EXPANDED_HEADER);
             }
@@ -3316,14 +3329,18 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
                 // Folded below the width the current usage form needs: the collapsed two-bar
                 // disclosure is far narrower than either grid.
                 const controlsFolded = latestWidth < (usageCollapsed ? CONTROLS_FOLD_USAGE_COLLAPSED_PX : foldPx);
-                const narrow = latestWidth <= CHAT_PANE_NARROW_PX;
+                // Phone-narrow: a narrow pane in a phone-size window; a narrow pane beside a list in a
+                // wide window keeps the desktop header.
+                const narrow = latestWidth <= CHAT_PANE_NARROW_PX && window.innerWidth <= CHAT_PANE_NARROW_PX;
+                const step = NEW_HEADER_STEP_PX.filter((px) => latestWidth < px).length;
                 if (
+                    collapseRef.current.step !== step ||
                     collapseRef.current.usageCollapsed !== usageCollapsed ||
                     collapseRef.current.titleCollapsed !== titleCollapsed ||
                     collapseRef.current.controlsFolded !== controlsFolded ||
                     collapseRef.current.narrow !== narrow
                 ) {
-                    const next = { usageCollapsed, titleCollapsed, controlsFolded, narrow };
+                    const next = { usageCollapsed, titleCollapsed, controlsFolded, narrow, step };
                     collapseRef.current = next;
                     setCollapse(next);
                 }
@@ -3407,6 +3424,18 @@ export function buildUsageMeters(
     return meters
         .map((meter, index) => ({ meter, index }))
         .sort((a, b) => usageOrderRank(a.meter) - usageOrderRank(b.meter) || a.index - b.index)
+        .map((entry) => entry.meter);
+}
+
+/** The meters with the all-models week ahead of the per-model weeks (stable otherwise). */
+function weekBeforeModelWeeks(meters: NonNullable<SessionStatus["limits"]>): NonNullable<SessionStatus["limits"]> {
+    const rank = (meter: NonNullable<SessionStatus["limits"]>[number]): number => {
+        const base = usageOrderRank(meter);
+        return base === 4 ? 5 : base === 5 ? 4 : base;
+    };
+    return meters
+        .map((meter, index) => ({ meter, index }))
+        .sort((a, b) => rank(a.meter) - rank(b.meter) || a.index - b.index)
         .map((entry) => entry.meter);
 }
 
@@ -3815,10 +3844,13 @@ function HeaderOverflowMenu({
     state,
     extras,
     usage,
+    glyph,
 }: {
     client: MatronJournalClient;
     conversation: Conversation;
     state: ClientState;
+    /** The new Chats look's ⋯ drawing. */
+    glyph?: React.ReactNode;
     /** Sections shown above the actions (the folded Rooms and bell); `pick` closes the menu,
      *  runs the choice and gives focus back to the ⋯ button. `menu.dismiss` closes it and leaves
      *  focus to what the choice opens; `menu.openUsage` opens the usage popover. */
@@ -3921,7 +3953,7 @@ function HeaderOverflowMenu({
                 onKeyDown={toggle.onKeyDown}
                 onClick={toggle.onClick}
             >
-                <KebabIcon aria-hidden />
+                {glyph ?? <KebabIcon aria-hidden />}
             </button>
             {open && (
                 <div
@@ -4118,11 +4150,14 @@ function CompactButton({
     client,
     contextTokens,
     iconOnly = false,
+    glyph,
 }: {
     client: MatronJournalClient;
     contextTokens: number;
     /** Too narrow for the label: the header folds the pill to its icon. */
     iconOnly?: boolean;
+    /** The new Chats look's drawing in place of the current look's. */
+    glyph?: React.ReactNode;
 }): React.ReactElement {
     const [compacting, setCompacting] = useState(false);
     const baselineRef = useRef<number | null>(null);
@@ -4158,7 +4193,7 @@ function CompactButton({
             disabled={compacting}
             onClick={onClick}
         >
-            <CompactIcon aria-hidden />
+            {glyph ?? <CompactIcon aria-hidden />}
             {!iconOnly && <span>{compacting ? "Compacting…" : "Compact"}</span>}
         </button>
     );
@@ -4247,6 +4282,24 @@ const CHIP_MIN_NAME_PX = 40;
 const CHIP_MAX_PX = 240;
 const CHIP_TITLE_STUB_REM = 6;
 
+/** The width an element's children take together: unlike `scrollWidth`, not stretched by a box that fills its row. */
+function contentWidth(el: HTMLElement | null | undefined): number {
+    const first = el?.firstElementChild;
+    const last = el?.lastElementChild;
+    if (!first || !last) return el?.scrollWidth ?? 0;
+    return Math.ceil(last.getBoundingClientRect().right - first.getBoundingClientRect().left);
+}
+
+/** The width an element's text takes on one line, in its own font; 0 for no element. */
+function naturalTextWidth(el: HTMLElement | null | undefined): number {
+    if (!el) return 0;
+    const style = getComputedStyle(el);
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return el.scrollWidth;
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return Math.ceil(context.measureText(el.textContent ?? "").width);
+}
+
 /**
  * How the chip fits beside the conversation title: the title comes first and the chip takes what it
  * leaves. The name shows while there is room for at least CHIP_MIN_NAME_PX of it, else the chip
@@ -4268,13 +4321,42 @@ function useChipFit(
             const title = row.firstElementChild as HTMLElement | null;
             const heading = title?.querySelector<HTMLElement>(".mj_ChatHeader_heading");
             const meta = title?.querySelector<HTMLElement>(".mj_HeaderMeta, .mj_HeaderTitleDisclosure");
-            const titleWant = Math.max(heading?.scrollWidth ?? 0, meta?.scrollWidth ?? 0);
+            // The title's one-line width comes from its text, not from its box: a title that wraps
+            // to two lines once the name shows would read narrower, give the name room it does not
+            // have, and flip the layout back and forth on every frame.
+            const titleWant = Math.max(naturalTextWidth(heading), contentWidth(meta));
             // The title's stub: `min-width: min(6rem, 100%)` on the title cluster in the CSS.
             const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
             const titleStub = Math.min(titleWant, CHIP_TITLE_STUB_REM * rem);
             const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
             // The chip without its name ("#12 +2"), and with all of it, capped like the CSS.
-            const numberOnly = Math.ceil(trigger.scrollWidth - nameEl.getBoundingClientRect().width);
+            // What the chip takes without its name: its other parts, one by one. The chip's own
+            // width will not do: it may already carry the minimum width set from an earlier read,
+            // and scrollWidth counts the hidden name's overflow.
+            const triggerStyle = getComputedStyle(trigger);
+            let numberOnly =
+                parseFloat(triggerStyle.paddingLeft) +
+                parseFloat(triggerStyle.paddingRight) +
+                parseFloat(triggerStyle.borderLeftWidth) +
+                parseFloat(triggerStyle.borderRightWidth);
+            for (const part of Array.from(trigger.children)) {
+                if (part === nameEl) continue;
+                const style = getComputedStyle(part);
+                if (style.display === "none") continue;
+                // A text part by its text: a part stretched to fill a minimum width would read wider.
+                const range = document.createRange();
+                range.selectNodeContents(part);
+                const own =
+                    part instanceof SVGElement || typeof range.getBoundingClientRect !== "function"
+                        ? part.getBoundingClientRect().width
+                        : range.getBoundingClientRect().width;
+                numberOnly +=
+                    own +
+                    (part instanceof SVGElement ? 0 : parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)) +
+                    parseFloat(style.marginLeft) +
+                    parseFloat(style.marginRight);
+            }
+            numberOnly = Math.ceil(numberOnly);
             const full = Math.min(CHIP_MAX_PX, numberOnly + (name ? nameEl.scrollWidth + 4 : 0));
             const room = row.clientWidth - titleWant - gap;
             const nameFits = !!name && (room >= full || room >= numberOnly + CHIP_MIN_NAME_PX);
@@ -4287,6 +4369,9 @@ function useChipFit(
         if (typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(measure);
         observer.observe(row);
+        // The chip's own parts too: their styles (the look's, loaded on its own) can change its
+        // number-only width, which a minimum width already set on the chip would hide.
+        for (const part of Array.from(trigger.children)) observer.observe(part);
         const heading = row.firstElementChild?.querySelector(".mj_ChatHeader_heading");
         if (heading) observer.observe(heading);
         return () => observer.disconnect();
@@ -4302,10 +4387,13 @@ export function MissionChip({
     client,
     conversation,
     links,
+    glyph,
 }: {
     client: MatronJournalClient;
     conversation: Conversation;
     links: readonly ConversationMissionLink[];
+    /** The new Chats look's drawing in place of the current look's flag. */
+    glyph?: React.ReactNode;
 }): React.ReactElement | null {
     const [open, setOpen] = useState(false);
     const openerRef = useRef<HTMLButtonElement>(null);
@@ -4353,7 +4441,7 @@ export function MissionChip({
                 aria-expanded={open}
                 onClick={() => setOpen((current) => !current)}
             >
-                <ProjectsIcon className="mj_MissionChip_flag" aria-hidden="true" />
+                {glyph ?? <ProjectsIcon className="mj_MissionChip_flag" aria-hidden="true" />}
                 <span className="mj_MissionChip_num">{label.number}</span>
                 {/* Always rendered, empty when unused: the chip's grid has a fixed column for each. */}
                 <span className={`mj_MissionChip_name${fit.nameFits ? "" : " mj_MissionChip_name_hidden"}`}>
@@ -4434,7 +4522,7 @@ function ChatHeader({
     client: MatronJournalClient;
     state: ClientState;
     /** `controlsFolded`: too narrow for every control beside the title (useAdaptiveHeader). */
-    collapse?: { usageCollapsed: boolean; titleCollapsed: boolean; controlsFolded?: boolean; narrow?: boolean };
+    collapse?: Partial<HeaderCollapse> & { usageCollapsed: boolean; titleCollapsed: boolean };
 }): React.ReactElement {
     const conversation = client.selectedConversation();
     // In the new frame the Coordinator is a root destination: no Back, the rail or tab bar leads out.
@@ -4444,7 +4532,10 @@ function ChatHeader({
     const status = state.sessionStatus;
     const runState = conversation?.session_state;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
-    const meters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
+    // The new Chats look reads Week over Fable; the current look's grid reads Fable over Week.
+    const skinOn = Boolean(useContext(ChatsLookContext));
+    const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
+    const meters = skinOn ? weekBeforeModelWeeks(builtMeters) : builtMeters;
     const shortModel = status?.model ? shortModelName(status.model) : undefined;
     const browserTools = status?.extras?.includes("browser");
     const browserToolsIndicator = (label?: string): React.ReactNode =>
@@ -4477,23 +4568,34 @@ function ChatHeader({
             client={client}
             contextTokens={status.context.tokens}
             iconOnly={controlsFolded || Boolean(skin)}
+            glyph={skin && <skin.CompactGlyph />}
         />
     );
     // The new look on a phone-narrow pane: Files, Compact and the usage leave the header for the
     // ⋯ menu, with the same names and actions.
     const narrow = Boolean(skin) && collapse.narrow === true;
+    // The header's steps (see NEW_HEADER_STEP_PX): what has moved out of the row by now. A phone
+    // has moved everything.
+    const step = skin ? (narrow ? 6 : (collapse.step ?? 0)) : 0;
+    const foldRooms = step >= 3;
+    const foldCompact = step >= 4;
+    const foldFiles = step >= 5;
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
     const narrowItems =
-        narrow && skin && conversation
+        skin && conversation && (foldFiles || foldCompact)
             ? (pick: (run: () => void) => void, menu: OverflowMenuControls): React.ReactNode => (
                   <skin.NarrowHeaderItems
-                      onFiles={() => {
-                          menu.dismiss();
-                          setFilesFor(conversation.id);
-                      }}
+                      onFiles={
+                          foldFiles
+                              ? () => {
+                                    menu.dismiss();
+                                    setFilesFor(conversation.id);
+                                }
+                              : undefined
+                      }
                       onCompact={
-                          compactButton
+                          foldCompact && compactButton
                               ? () =>
                                     pick(
                                         () =>
@@ -4503,10 +4605,13 @@ function ChatHeader({
                                     )
                               : undefined
                       }
-                      onUsage={meters.length > 0 ? menu.openUsage : undefined}
+                      onUsage={narrow && meters.length > 0 ? menu.openUsage : undefined}
                   />
               )
             : undefined;
+    // The usage in the header's row: all the meters, then Context alone, then none (the gauge
+    // button stands for them from the second step).
+    const rowMeters = narrow || step >= 2 ? [] : step === 1 ? meters.filter((meter) => meter.id === "context") : meters;
     return (
         <HeaderShell
             mode="parent"
@@ -4562,7 +4667,12 @@ function ChatHeader({
             )}
             titleAccessory={
                 conversation && missionLinks.length > 0 ? (
-                    <MissionChip client={client} conversation={conversation} links={missionLinks} />
+                    <MissionChip
+                        client={client}
+                        conversation={conversation}
+                        links={missionLinks}
+                        glyph={skin && <skin.MissionGlyph />}
+                    />
                 ) : undefined
             }
             rightControls={skin ? undefined : compactButton}
@@ -4575,21 +4685,23 @@ function ChatHeader({
                         search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
                         usage={
                             skin &&
+                            step >= 1 &&
                             meters.length > 0 && <UsageGaugeButton meters={meters} glyph={<skin.GaugeGlyph />} />
                         }
-                        compact={!narrow && !collapse.titleCollapsed && compactButton}
+                        compact={skin ? !foldCompact && compactButton : !collapse.titleCollapsed && compactButton}
                         rooms={
-                            !controlsFolded && (
+                            !(skin ? foldRooms : controlsFolded) && (
                                 <RoomsControl
                                     key={`rooms-${conversation.id}`}
                                     client={client}
                                     state={state}
                                     conversation={conversation}
+                                    glyph={skin && <skin.RoomsGlyph />}
                                 />
                             )
                         }
                         media={
-                            narrow ? (
+                            foldFiles ? (
                                 filesFor === conversation.id && (
                                     <MediaBrowserPortal
                                         key={`media:${conversation.id}`}
@@ -4603,17 +4715,27 @@ function ChatHeader({
                                     key={`media:${conversation.id}`}
                                     client={client}
                                     convoId={conversation.id}
+                                    glyph={skin && <skin.FilesGlyph />}
                                 />
                             )
                         }
-                        tasks={<ChatTasksButton client={client} state={state} convoId={conversation.id} />}
-                        bell={
-                            <ConvoNotifyBell
-                                key={`notify-${conversation.id}`}
+                        tasks={
+                            <ChatTasksButton
                                 client={client}
+                                state={state}
                                 convoId={conversation.id}
-                                onlyWhenSilenced={controlsFolded}
+                                glyph={skin && <skin.TasksGlyph />}
                             />
+                        }
+                        bell={
+                            !skin && (
+                                <ConvoNotifyBell
+                                    key={`notify-${conversation.id}`}
+                                    client={client}
+                                    convoId={conversation.id}
+                                    onlyWhenSilenced={controlsFolded}
+                                />
+                            )
                         }
                         more={
                             <HeaderOverflowMenu
@@ -4622,20 +4744,10 @@ function ChatHeader({
                                 conversation={conversation}
                                 state={state}
                                 extras={
-                                    narrowItems
-                                        ? (pick, menu) => (
-                                              <>
-                                                  {narrowItems(pick, menu)}
-                                                  {controlsFolded && (
-                                                      <OverflowRoomsAndNotify
-                                                          client={client}
-                                                          state={state}
-                                                          conversation={conversation}
-                                                          onPick={pick}
-                                                      />
-                                                  )}
-                                              </>
-                                          )
+                                    skin
+                                        ? narrowItems
+                                            ? (pick, menu) => narrowItems(pick, menu)
+                                            : undefined
                                         : controlsFolded
                                           ? (pick) => (
                                                 <OverflowRoomsAndNotify
@@ -4648,14 +4760,15 @@ function ChatHeader({
                                           : undefined
                                 }
                                 usage={narrow ? meters : undefined}
+                                glyph={skin && <skin.MoreGlyph />}
                             />
                         }
                     />
                 )
             }
             hideControlsWhenCompact
-            limits={narrow ? undefined : meters}
-            collapse={collapse}
+            limits={skin ? rowMeters : meters}
+            collapse={skin ? { usageCollapsed: false, titleCollapsed: false } : collapse}
         />
     );
 }
@@ -4735,7 +4848,15 @@ function HeaderControlsInOrder({
 
 // Opens the conversation's Media / Files / Links browser. Keyed by conversation, so moving to
 // another chat closes it.
-function MediaBrowserButton({ client, convoId }: { client: MatronJournalClient; convoId: string }): React.ReactElement {
+function MediaBrowserButton({
+    client,
+    convoId,
+    glyph,
+}: {
+    client: MatronJournalClient;
+    convoId: string;
+    glyph?: React.ReactNode;
+}): React.ReactElement {
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
     return (
@@ -4748,7 +4869,7 @@ function MediaBrowserButton({ client, convoId }: { client: MatronJournalClient; 
                 title="Media, files & links"
                 onClick={() => setOpen(true)}
             >
-                <MediaBrowserIcon aria-hidden />
+                {glyph ?? <MediaBrowserIcon aria-hidden />}
             </button>
             {open && <MediaBrowserPortal client={client} convoId={convoId} onClose={close} />}
         </>
@@ -4795,10 +4916,12 @@ function ChatTasksButton({
     client,
     state,
     convoId,
+    glyph,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     convoId: string;
+    glyph?: React.ReactNode;
 }): React.ReactElement {
     const needsYou = useMemo(
         () => (state.inboxItems ?? []).filter((item) => item.origin_convo_id === convoId && needsUser(item)).length,
@@ -4815,7 +4938,7 @@ function ChatTasksButton({
             title="Tasks & decisions"
             onClick={() => client.toggleChatTasks(!open)}
         >
-            <ChecklistIcon aria-hidden />
+            {glyph ?? <ChecklistIcon aria-hidden />}
             <NeedsYouBadge count={needsYou} />
         </button>
     );

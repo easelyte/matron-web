@@ -124,10 +124,69 @@ export function usageWord(meter: { id?: string | null; label: string }): string 
 /** The Usage details button's gauge. */
 export function GaugeGlyph(): React.ReactElement {
     return (
-        <Icon aria-hidden="true">
+        <Icon strokeWidth="1.5" aria-hidden="true">
             <path d="M4.6 17a8.2 8.2 0 1 1 14.8 0" />
             <path d="M12 14.2l3.4-4" />
             <circle cx="12" cy="14.4" r="1.2" fill="currentColor" stroke="none" />
+        </Icon>
+    );
+}
+
+/** The header's Tasks, Files, Compact and ⋯ drawings, at the design's 1.5 stroke. */
+export function TasksGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <rect x="4.5" y="4.5" width="15" height="15" rx="4" />
+            <path d="M8.5 12.2l2.4 2.4 4.6-5" />
+        </Icon>
+    );
+}
+
+export function FilesGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <rect x="4" y="5" width="16" height="14" rx="2.5" />
+            <circle cx="9" cy="10" r="1.6" />
+            <path d="M4.5 17l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5" />
+        </Icon>
+    );
+}
+
+/** The mission chip's glyph: three stacked layers. */
+export function MissionGlyph(): React.ReactElement {
+    return (
+        <Icon className="mj_MissionChip_flag" strokeWidth="1.5" aria-hidden="true">
+            <path d="M12 4l8 4-8 4-8-4z" />
+            <path d="M4 12l8 4 8-4" />
+            <path d="M4 16l8 4 8-4" />
+        </Icon>
+    );
+}
+
+export function CompactGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <path d="M5 9h5V4M19 9h-5V4M5 15h5v5M19 15h-5v5" />
+        </Icon>
+    );
+}
+
+export function MoreGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
+            <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+            <circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none" />
+        </Icon>
+    );
+}
+
+/** The Rooms button's glyph: two people. */
+export function RoomsGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <circle cx="9" cy="9" r="3" />
+            <path d="M3.5 18a5.5 5.5 0 0 1 11 0M16 7.5a2.7 2.7 0 0 1 0 5.2M17.5 14.2a5 5 0 0 1 3 4" />
         </Icon>
     );
 }
@@ -204,22 +263,24 @@ export function NarrowHeaderItems({
     onCompact,
     onUsage,
 }: {
-    onFiles: () => void;
+    onFiles?: () => void;
     onCompact?: () => void;
     onUsage?: () => void;
 }): React.ReactElement {
     return (
         <>
-            <button
-                className="mj_ConversationMenu_item"
-                type="button"
-                role="menuitem"
-                aria-haspopup="dialog"
-                onClick={onFiles}
-            >
-                <MediaBrowserIcon aria-hidden />
-                Media, files and links
-            </button>
+            {onFiles && (
+                <button
+                    className="mj_ConversationMenu_item"
+                    type="button"
+                    role="menuitem"
+                    aria-haspopup="dialog"
+                    onClick={onFiles}
+                >
+                    <MediaBrowserIcon aria-hidden />
+                    Media, files and links
+                </button>
+            )}
             {onCompact && (
                 <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onCompact}>
                     <CompactIcon aria-hidden />
