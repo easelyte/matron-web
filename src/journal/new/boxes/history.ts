@@ -239,3 +239,31 @@ export function barsLabel(row: HistoryRow): string {
     const current = row.bars.find((bar) => bar.current)!;
     return `Unused per week, oldest first: ${weeks.join(", ")}. ${current.title}.`;
 }
+
+/** How long a usage history answer is reused: it changes once a week per meter, plus the week in progress. */
+export const USAGE_HISTORY_CACHE_MS = 10 * 60_000;
+
+let historyCache: { session: number; at: number; value: unknown } | undefined;
+
+/**
+ * Read GET /usage/history through a short cache, so reopening the tab doesn't ask again. An answer
+ * belongs to the session it was read under (`session()`, which moves on at sign-out); a failure is
+ * not kept, and `fresh` bypasses and refreshes the cache.
+ */
+export async function readUsageHistory(
+    read: () => Promise<unknown>,
+    session: () => number,
+    fresh = false,
+): Promise<unknown> {
+    const current = session();
+    const cached = historyCache;
+    if (!fresh && cached?.session === current && Date.now() - cached.at < USAGE_HISTORY_CACHE_MS) return cached.value;
+    const value = await read();
+    if (session() === current) historyCache = { session: current, at: Date.now(), value };
+    return value;
+}
+
+/** Forget the cached answer (tests). */
+export function resetUsageHistoryCache(): void {
+    historyCache = undefined;
+}

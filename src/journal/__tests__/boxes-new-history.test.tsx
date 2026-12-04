@@ -9,11 +9,20 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { JournalApiError } from "../api";
-import { MatronJournalClient, USAGE_HISTORY_CACHE_MS } from "../client";
+import { MatronJournalClient } from "../client";
 import { BoxesScreen } from "../new/boxes/BoxesScreen";
 import { BoxesMount } from "../new/boxes/BoxesMount";
 import { boxRow } from "../new/boxes/model";
-import { barsLabel, historyRows, parseUsageHistory, shortDate, type UsageHistory } from "../new/boxes/history";
+import {
+    barsLabel,
+    historyRows,
+    parseUsageHistory,
+    readUsageHistory,
+    resetUsageHistoryCache,
+    shortDate,
+    USAGE_HISTORY_CACHE_MS,
+    type UsageHistory,
+} from "../new/boxes/history";
 import type { ClientState } from "../types";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -361,41 +370,57 @@ describe("the Usage history tab", () => {
 });
 
 describe("the usage history cache", () => {
+    let session = 1;
+    const sessionOf = (): number => session;
+    beforeEach(() => {
+        session = 1;
+        resetUsageHistoryCache();
+    });
     afterEach(() => jest.useRealTimers());
 
-    const signedIn = (): { client: MatronJournalClient; read: jest.Mock } => {
-        const client = new MatronJournalClient();
-        const read = jest.fn().mockImplementation(async () => ({ accounts: [], n: read.mock.calls.length }));
-        (client as unknown as { api: { usageHistory: jest.Mock } }).api = { usageHistory: read };
-        return { client, read };
+    const reader = (): jest.Mock => {
+        const read: jest.Mock = jest.fn().mockImplementation(async () => ({ accounts: [], n: read.mock.calls.length }));
+        return read;
     };
 
     it("reuses an answer for ten minutes, unless asked for a fresh one", async () => {
         jest.useFakeTimers({ now: NOW });
-        const { client, read } = signedIn();
-        expect(await client.usageHistory()).toEqual({ accounts: [], n: 1 });
+        const read = reader();
+        expect(await readUsageHistory(read, sessionOf)).toEqual({ accounts: [], n: 1 });
         jest.setSystemTime(NOW + USAGE_HISTORY_CACHE_MS - 1);
-        expect(await client.usageHistory()).toEqual({ accounts: [], n: 1 });
+        expect(await readUsageHistory(read, sessionOf)).toEqual({ accounts: [], n: 1 });
         expect(read).toHaveBeenCalledTimes(1);
-        expect(await client.usageHistory(12, { fresh: true })).toEqual({ accounts: [], n: 2 });
+        expect(await readUsageHistory(read, sessionOf, true)).toEqual({ accounts: [], n: 2 });
         expect(read).toHaveBeenCalledTimes(2);
         jest.setSystemTime(NOW + 2 * USAGE_HISTORY_CACHE_MS);
-        expect(await client.usageHistory()).toEqual({ accounts: [], n: 3 });
+        expect(await readUsageHistory(read, sessionOf)).toEqual({ accounts: [], n: 3 });
         expect(USAGE_HISTORY_CACHE_MS).toBe(10 * 60_000);
     });
 
     it("does not keep a failure, and does not carry an answer into another session", async () => {
-        const { client, read } = signedIn();
+        const read = reader();
         read.mockRejectedValueOnce(new Error("offline"));
-        await expect(client.usageHistory()).rejects.toThrow("offline");
-        await client.usageHistory();
+        await expect(readUsageHistory(read, sessionOf)).rejects.toThrow("offline");
+        await readUsageHistory(read, sessionOf);
         expect(read).toHaveBeenCalledTimes(2);
-        // Signed in again (a new session): its own read.
+        // Signed out and in again (a new session): its own read.
+        session = 2;
         const other = jest.fn().mockResolvedValue({ accounts: ["other"] });
-        (client as unknown as { api: { usageHistory: jest.Mock } }).api = { usageHistory: other };
-        expect(await client.usageHistory()).toEqual({ accounts: ["other"] });
-        // Signed out: nothing is answered from the cache.
-        (client as unknown as { api: undefined }).api = undefined;
-        await expect(client.usageHistory()).rejects.toThrow("Not signed in.");
+        expect(await readUsageHistory(other, sessionOf)).toEqual({ accounts: ["other"] });
+    });
+
+    it("drops an answer that arrives after sign-out", async () => {
+        const read = jest.fn().mockImplementation(async () => {
+            session = 2;
+            return { accounts: ["stale"] };
+        });
+        await readUsageHistory(read, sessionOf);
+        const next = jest.fn().mockResolvedValue({ accounts: [] });
+        await readUsageHistory(next, sessionOf);
+        expect(next).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects when signed out", async () => {
+        await expect(new MatronJournalClient().usageHistory()).rejects.toThrow("Not signed in.");
     });
 });

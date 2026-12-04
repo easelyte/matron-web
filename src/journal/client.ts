@@ -231,8 +231,6 @@ function sanitizeGlobalChats(response: unknown): GlobalSearchChat[] {
             typeof (c as GlobalSearchChat).top?.excerpt === "string",
     );
 }
-/** How long a usage history answer is reused (MatronJournalClient.usageHistory). */
-export const USAGE_HISTORY_CACHE_MS = 10 * 60_000;
 /** How long a tracker link's looked-up title is kept before it is asked for again. */
 const TRACKER_LINK_CACHE_MS = 5 * 60_000;
 /** At most this many tracker link answers are kept. */
@@ -647,8 +645,6 @@ export class MatronJournalClient {
     private readonly listeners = new Set<() => void>();
     private readonly liveListeners = new Set<LiveListener>();
     private api?: JournalApi;
-    /** The last GET /usage/history answer, tied to the session (`api`) it was read under. */
-    private usageHistoryCache?: { api: JournalApi; weeks: number; at: number; value: unknown };
     // What tracker links point at, per session generation (trackerLinkInfo).
     private readonly trackerLinkCache = new Map<string, { outcome: Promise<NumberLookupOutcome>; until: number }>();
     // Monotonic guard so only the latest message-search request writes its results — an earlier
@@ -1090,7 +1086,6 @@ export class MatronJournalClient {
         this.database?.close();
         this.database = undefined;
         this.api = undefined;
-        this.usageHistoryCache = undefined;
         this.coordinatorConsentConfirmed = undefined;
         this.coordinatorTransferConfirmed = undefined;
         resetSessionStops();
@@ -2935,21 +2930,10 @@ export class MatronJournalClient {
         }
     }
 
-    /**
-     * GET /usage/history, unparsed (the Boxes screen parses it). Throws when signed out. A
-     * successful answer is reused for USAGE_HISTORY_CACHE_MS (it changes once a week per meter,
-     * plus the week in progress), per session and week count; `fresh` bypasses and refreshes it.
-     */
-    public async usageHistory(weeks = 12, { fresh = false }: { fresh?: boolean } = {}): Promise<unknown> {
-        const api = this.api;
-        if (!api) throw new Error("Not signed in.");
-        const cached = this.usageHistoryCache;
-        if (!fresh && cached?.api === api && cached.weeks === weeks && Date.now() - cached.at < USAGE_HISTORY_CACHE_MS)
-            return cached.value;
-        const value = await api.usageHistory(weeks);
-        // Only keep it if the session it was read under is still the current one.
-        if (this.api === api) this.usageHistoryCache = { api, weeks, at: Date.now(), value };
-        return value;
+    /** GET /usage/history, unparsed (the Boxes screen parses and caches it). Throws when signed out. */
+    public usageHistory(weeks = 12): Promise<unknown> {
+        if (!this.api) return Promise.reject(new Error("Not signed in."));
+        return this.api.usageHistory(weeks);
     }
 
     /** One Ops snapshot section from a box (`x_ops_snapshot`, else the built-in `ops_snapshot`), mapped onto the page's section state. Read-only. */

@@ -20,9 +20,11 @@ import React, { useCallback, useMemo } from "react";
 import { JournalApiError } from "../../api";
 import { effectiveStatus } from "../../ops/model";
 import type { BoxDefaults, ClientState, DeviceDTO } from "../../types";
-import { parseUsageHistory, type UsageHistory } from "./history";
+import { parseUsageHistory, readUsageHistory, type UsageHistory } from "./history";
 import { boxRows } from "./model";
 import { BoxesScreen, type WakeOutcome } from "./BoxesScreen";
+
+const noSession = (): number => 0;
 
 export function BoxesMount({
     devices,
@@ -32,6 +34,7 @@ export function BoxesMount({
     probe,
     reload,
     usageHistory,
+    session,
 }: {
     /** null while the first load is in flight. */
     devices: DeviceDTO[] | null;
@@ -42,11 +45,10 @@ export function BoxesMount({
     probe?: (deviceId: number) => Promise<WakeOutcome>;
     /** Re-read the roster (GET /devices). */
     reload?: () => Promise<void> | void;
-    /**
-     * GET /usage/history, unparsed (MatronJournalClient.usageHistory); `fresh` bypasses its cache.
-     * Absent = no history tab.
-     */
-    usageHistory?: (options?: { fresh?: boolean }) => Promise<unknown>;
+    /** GET /usage/history, unparsed (MatronJournalClient.usageHistory). Absent = no history tab. */
+    usageHistory?: () => Promise<unknown>;
+    /** The sign-in session (MatronJournalClient.sessionGeneration), so a cached answer stays in its session. */
+    session?: () => number;
 }): React.ReactElement {
     const live = state.boxStatuses;
     // Settings → Boxes holds the freshest defaults (unsaved picks included) once loaded; otherwise
@@ -85,7 +87,9 @@ export function BoxesMount({
     const loadHistory = useCallback(
         async (options?: { fresh?: boolean }): Promise<UsageHistory | "unsupported"> => {
             try {
-                const history = parseUsageHistory(await usageHistory!(options));
+                const history = parseUsageHistory(
+                    await readUsageHistory(usageHistory!, session ?? noSession, options?.fresh),
+                );
                 if (!history) throw new Error("the journal sent an unreadable answer");
                 return history;
             } catch (error) {
@@ -93,7 +97,7 @@ export function BoxesMount({
                 throw error;
             }
         },
-        [usageHistory],
+        [usageHistory, session],
     );
 
     return (
