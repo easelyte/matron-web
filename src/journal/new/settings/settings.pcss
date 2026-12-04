@@ -298,7 +298,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_SetNav_item {
-        min-height: var(--matron-height-field);
+        min-height: var(--matron-height-glass);
         border-radius: 0;
         color: var(--matron-text-primary);
     }
@@ -328,6 +328,53 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_SetBack {
         display: inline-flex;
+    }
+
+    /* Touch targets: Done, Back, the sign-out and row buttons keep their size and take taps across
+       a 44 band around them; a select, which cannot reach past itself, is 44 high, with 16 text
+       (iOS zooms into a field under 16 when it takes focus). */
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_select {
+        height: var(--matron-height-glass);
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button {
+        min-width: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_SetButton,
+    [data-look="new"] .mn_SetBack,
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton,
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button {
+        position: relative;
+    }
+
+    /* A switch draws its knob with ::after, so its band is the ::before. */
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_switch::before,
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button::after,
+    [data-look="new"] .mn_SetButton::after,
+    [data-look="new"] .mn_SetBack::after,
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
+    }
+}
+
+/* On a phone the sheet fills the screen, a page of its own as on iPhone, and keeps its header and
+   its last row clear of the status bar and the home indicator (SH-13). A media query: the sheet is
+   the settings container, and a container query cannot style the container itself. */
+@media (max-width: 599.9px) {
+    [data-look="new"].mn_SettingsSheet {
+        width: 100%;
+        height: 100%;
+        padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0)
+            env(safe-area-inset-left, 0);
+        border-radius: 0;
     }
 }
 
