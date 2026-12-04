@@ -248,6 +248,8 @@ describe("chats list, new look", () => {
         );
         expect(items.length).toBeGreaterThan(0);
         expect(items).not.toContain("Open mission");
+        // Nor Favorites: the new look has none.
+        expect(items.filter((item) => /Favorites/.test(item ?? ""))).toEqual([]);
     });
 
     it("draws rows with a box avatar, a state line and the time on the right", async () => {

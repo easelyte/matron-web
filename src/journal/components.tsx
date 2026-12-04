@@ -2343,7 +2343,7 @@ function ConversationListView({
                 unread={effectiveUnread(conversation, state.unreadOverrideIds)}
                 overrideUnread={overrideUnread}
                 pinned={isPinned(conversation.id)}
-                favorite={state.favoriteIds.has(conversation.id)}
+                favorite={!chatsOn && state.favoriteIds.has(conversation.id)}
                 menuOpen={conversationMenu?.conversationId === conversation.id}
                 needsYou={needsYou}
                 isNew={isNew}
@@ -3067,7 +3067,8 @@ function ConversationListView({
                             Pin
                         </button>
                     )}
-                    {state.favoriteIds.has(menuConversation.id) ? (
+                    {/* The new look has no Favorites. */}
+                    {chatsOn ? null : state.favoriteIds.has(menuConversation.id) ? (
                         <button
                             className="mj_ConversationMenu_item"
                             type="button"
@@ -3871,6 +3872,8 @@ function HeaderOverflowMenu({
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
     const isPinned = state.pinnedIds.has(id);
     const isFavorite = state.favoriteIds.has(id);
+    // The new look has no Favorites.
+    const chatsOn = useChatsLookOn();
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
     // "Enable browser tools" restarts the session with the extra. Shown only while it is off or a
@@ -4045,19 +4048,21 @@ function HeaderOverflowMenu({
                             {isPinned ? "Unpin" : "Pin"}
                         </button>
                     )}
-                    <button
-                        className="mj_ConversationMenu_item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() =>
-                            act(() =>
-                                isFavorite ? client.unfavoriteConversation(id) : client.favoriteConversation(id),
-                            )
-                        }
-                    >
-                        {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
-                        {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
-                    </button>
+                    {chatsOn ? null : (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() =>
+                                act(() =>
+                                    isFavorite ? client.unfavoriteConversation(id) : client.favoriteConversation(id),
+                                )
+                            }
+                        >
+                            {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
+                            {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+                        </button>
+                    )}
                     {!isArchived && (
                         <button
                             className="mj_ConversationMenu_item"
@@ -9949,7 +9954,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <FindInChatBar client={client} search={state.chatSearch} />
                 )}
                 <Timeline client={client} state={state} isReadOnly={childMode} />
-                {childMode ? (
+                {/* Channels are read-only in the new look: no message bar under them. */}
+                {channelChat ? null : childMode ? (
                     <ReadOnlyHint />
                 ) : (
                     <Composer
