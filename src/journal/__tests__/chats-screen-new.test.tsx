@@ -428,6 +428,12 @@ describe("new chat screen: message bar styles", () => {
         expect(css).toMatch(/line-height: var\(--mn-pending-field-line\);/);
     });
 
+    it("turns the running ring round Stop, keeps an empty Send at full colour, and draws no line on the bar", () => {
+        expect(css).toMatch(/\.mj_StopTurn::after \{[^}]*animation: mn-ring-spin/);
+        expect(css).toMatch(/\.mj_ComposerSend:disabled \{\s*opacity: 1;/);
+        expect(css).not.toMatch(/\.mj_Composer_wrapper\[data-running\]::after/);
+    });
+
     it("gives Stop Send's size and a 44px target", () => {
         expect(css).toMatch(
             /\.mj_StopTurn::before \{[^}]*inset: calc\(\(var\(--matron-height-send\) - var\(--matron-height-glass\)\) \/ 2\);/,
