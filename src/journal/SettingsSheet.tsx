@@ -54,6 +54,7 @@ import {
 } from "./notifications";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
+import { setLook, useLook } from "./look";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
 import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
 import type { BoxDefaults, BoxDefaultsState, DefaultsState, Session, UserDefaultKey } from "./types";
@@ -789,6 +790,7 @@ export function SettingsSheet({
     const preference = useSyncExternalStore(subscribe, getSnapshot);
     const [developerView, setDeveloperView] = useShowTheWork();
     const plainTools = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
+    const forYouLook = useLook("for-you");
     const sheetRef = useRef<HTMLDivElement>(null);
     // The latest onClose without re-running the focus effect when a caller passes a new function.
     const onCloseRef = useRef(onClose);
@@ -925,6 +927,24 @@ export function SettingsSheet({
                             aria-labelledby="mj-settings-plain-tool-cards"
                             aria-describedby="mj-settings-plain-tool-cards-help"
                             onClick={() => setPlainToolCards(!plainTools)}
+                        />
+                    </div>
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-look-for-you">New For you look</span>
+                            <span id="mj-settings-look-for-you-help" className="mj_SettingsSheet_help">
+                                Try the redesigned For you list on this device. The rest of the app stays as it is.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting="look-for-you"
+                            aria-checked={forYouLook === "new"}
+                            aria-labelledby="mj-settings-look-for-you"
+                            aria-describedby="mj-settings-look-for-you-help"
+                            onClick={() => setLook("for-you", forYouLook === "new" ? "current" : "new")}
                         />
                     </div>
                 </section>

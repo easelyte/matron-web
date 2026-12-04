@@ -12,6 +12,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { JournalApiError } from "../api";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
+import { getLook, reloadLooks } from "../look";
 import { getSnapshot, setTheme } from "../theme";
 import { plainToolCards } from "../step-phrases";
 import type { ClientState, Conversation, DeviceDTO, ServerFrame, Session, UserDefaults } from "../types";
@@ -132,6 +133,24 @@ describe("Settings sheet (Mac grouped form)", () => {
         expect(plainToolCards()).toBe(true);
         await act(async () => toggle().click());
         expect(plainToolCards()).toBe(false);
+    });
+
+    it("turns the new For you look on and off from Appearance, saved for the next load", async () => {
+        reloadLooks({ fresh: true });
+        await openSettings();
+        const toggle = (): HTMLButtonElement =>
+            sheet()!.querySelector<HTMLButtonElement>('button[data-setting="look-for-you"]')!;
+        const row = toggle().closest(".mj_SettingsSheet_row")!;
+        expect(row.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
+        expect(row.textContent).toContain("New For you look");
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        await act(async () => toggle().click());
+        expect(toggle().getAttribute("aria-checked")).toBe("true");
+        expect(getLook("for-you")).toBe("new");
+        expect(localStorage.getItem("matron-look.for-you")).toBe("new");
+        await act(async () => toggle().click());
+        expect(getLook("for-you")).toBe("current");
+        expect(localStorage.getItem("matron-look.for-you")).toBeNull();
     });
 
     it("signs out from the sheet and closes on Escape", async () => {
@@ -269,7 +288,9 @@ describe("Settings sheet (Mac grouped form)", () => {
             (client as unknown as { state: ClientState }).state.userSettings = { notices: true };
             await openSettings(client);
             expect(toggle()).toBeNull();
-            expect(sheet()!.textContent).not.toContain("For you");
+            // No For you section (Appearance's "New For you look" switch is not it).
+            const titles = [...sheet()!.querySelectorAll(".mj_SettingsSheet_groupTitle")].map((h) => h.textContent);
+            expect(titles).not.toContain("For you");
         });
 
         it("shows the auto-archive choice when the journal has it, and saves a change", async () => {
