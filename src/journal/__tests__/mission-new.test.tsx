@@ -22,6 +22,7 @@ import {
     shortAge,
     shownMilestones,
 } from "../new/mission/model";
+import { ShellHistoryContext, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import { MissionScreen, type MissionScreenProps } from "../new/mission/MissionScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState, Milestone, MissionDetail, MissionItemRef, TrackerItem } from "../types";
@@ -131,6 +132,30 @@ function render(props: Partial<MissionScreenProps> = {}): MissionScreenProps {
     act(() => root.render(<MissionScreen {...full} />));
     return full;
 }
+
+it("carries the installed window's Back and Forward in its head on a phone", () => {
+    const controls = { canBack: true, canForward: false, back: jest.fn(), forward: jest.fn() };
+    const props: MissionScreenProps = {
+        detail: detail(),
+        project: { num: 7, title: "Reliability" },
+        now: NOW,
+        onBack: jest.fn(),
+        onOpenProject: jest.fn(),
+        onOpenItem: jest.fn(),
+        onOpenConversation: jest.fn(),
+        onJump: jest.fn(),
+    };
+    act(() =>
+        root.render(
+            <ShellHistoryContext.Provider value={{ controls, slot: "tracker", phone: true }}>
+                <TrackerHeadHost>
+                    <MissionScreen {...props} />
+                </TrackerHeadHost>
+            </ShellHistoryContext.Provider>,
+        ),
+    );
+    expect(document.querySelector(".mn_PageTop .mn_ShellHistory")).not.toBeNull();
+});
 
 const text = (selector: string): string[] => [...document.querySelectorAll(selector)].map((el) => el.textContent ?? "");
 

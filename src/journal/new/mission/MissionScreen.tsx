@@ -31,6 +31,7 @@ import type {
     TrackerLinkHandler,
 } from "../../types";
 import { closedStatusLabel, missionLabel, statusByline } from "../../tracker/format";
+import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import { Card, dismissUnlessBusy, MiniRow, NeedRow, NeedsYouPill, Switch } from "../page/parts";
 import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import {
@@ -575,6 +576,7 @@ export function MissionScreen({
                             <KebabIcon />
                         </button>
                     ) : null}
+                    <TrackerHeadArrows />
                 </div>
                 <header className="mn_PageHead">
                     <div className="mn_PageMeta">
