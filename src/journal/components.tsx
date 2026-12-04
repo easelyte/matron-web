@@ -92,6 +92,7 @@ import {
     TwoFactorSignIn,
     ForgotPasswordForm,
     ResetPasswordPage,
+    ShortcutSheet,
 } from "./deferred-ui";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
@@ -101,7 +102,8 @@ import { renderSnippet } from "./snippet";
 export { renderSnippet };
 import { PinDialog, type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
-import { shortcutLabel, useAppShortcuts, useShortcutCommand } from "./shortcuts";
+import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
+import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -1720,6 +1722,11 @@ function ConversationListView({
         if (restoreFocus) conversationMenuOpenerRef.current?.focus();
     }, []);
 
+    // The new frame's ⌘, in the installed window.
+    useShortcutCommand("openSettings", () => {
+        setNewSessionOpen(false);
+        setAccountOpen(true);
+    });
     // ⌘N and ⇧⌘F (shortcuts.ts). Like the Mac, search-all-chats acts only on Conversations,
     // where its field is.
     useShortcutCommand("newSession", () => {
@@ -9042,9 +9049,47 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         return () => document.removeEventListener("keydown", onKey);
     }, [hasParent, parentId, client]);
 
-    useGoToNumberShortcut(client, true);
+    // The new frame binds its own keys (Alt+digit in a browser tab, the full set in the installed
+    // window); the current frame keeps today's.
+    const newShell = shellLook === "new";
+    useGoToNumberShortcut(client, !newShell);
     // Ctrl/⌘F finds in the conversation on screen; with none open the browser keeps the key.
-    useFindInChatShortcut(client, Boolean(state.selectedConversationId) && !state.trackerView?.open);
+    const chatOnScreen = Boolean(state.selectedConversationId) && !state.trackerView?.open && !state.opsView?.open;
+    useFindInChatShortcut(client, !newShell && Boolean(state.selectedConversationId) && !state.trackerView?.open);
+    const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
+    useShortcutCommand("showShortcuts", () => setShortcutSheetOpen(true));
+    const showDestination = (destination: ShellDestination): void => {
+        if (destination === "ops") {
+            if (!state.opsView?.open) client.openOpsView();
+            return;
+        }
+        if (destination === "chats") {
+            client.closeTrackerView();
+            client.closeOpsView();
+            return;
+        }
+        client.closeOpsView();
+        void showSection(
+            client,
+            destination === "forYou" ? "decisions" : destination === "coordinator" ? "coordinator" : destination,
+        );
+    };
+    useShellShortcuts(
+        {
+            destination: showDestination,
+            search: () => client.openSearch(),
+            gotoNumber: () => client.openGoToNumber(),
+            findInChat: chatOnScreen ? () => client.openChatSearch() : undefined,
+            searchAll: () => dispatchShortcutCommand("searchAllChats"),
+            newSession: () => dispatchShortcutCommand("newSession"),
+            jumpToMine: () => void client.jumpToLastOwnMessage(),
+            back: shellHistory.back,
+            forward: shellHistory.forward,
+            settings: () => dispatchShortcutCommand("openSettings"),
+            showShortcuts: () => setShortcutSheetOpen(true),
+        },
+        { enabled: newShell },
+    );
 
     const reloadDraft = useCallback(
         (conversationId: string) =>
@@ -9058,6 +9103,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useEffect(() => setPaletteOpen(false), [composerConvo]);
     useAppShortcuts(client, {
         enabled: true,
+        paletteOnly: newShell,
         onCommandPalette: composerConvo ? () => setPaletteOpen((open) => !open) : undefined,
     });
     // A pick replaces the draft with the command, ready for arguments, as the composer's own palette does.
@@ -9093,6 +9139,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-tabbar={shellLook === "new" && shellTabBarVisible(state) ? "on" : undefined}
                 >
                     <ConnectionBanner client={client} state={state} />
+                    {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
                         <ConversationList
                             client={client}

@@ -79,13 +79,13 @@ export function shortcutLabel(key: string, { shift = false, mac = isMacPlatform(
     return `Ctrl+${shift ? "Shift+" : ""}${upper}`;
 }
 
-const isTextField = (target: EventTarget | null): boolean =>
+export const isTextField = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement &&
     (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "INPUT");
 
 // ── Command bus ──
 
-type BusCommand = "newSession" | "searchAllChats";
+type BusCommand = "newSession" | "searchAllChats" | "openSettings" | "showShortcuts";
 const bus = new EventTarget();
 
 export function dispatchShortcutCommand(command: BusCommand): void {
@@ -146,6 +146,8 @@ export interface AppShortcutHandlers {
     enabled: boolean;
     /** ⇧⌘K: toggles the palette. Unset when no conversation with a composer is open. */
     onCommandPalette?: () => void;
+    /** Only ⇧⌘K: the new app frame binds every other key itself (new/shell/shell-shortcuts.ts). */
+    paletteOnly?: boolean;
 }
 
 /** Binds the app-wide shortcuts on the document for as long as the signed-in app is mounted. */
@@ -160,6 +162,7 @@ export function useAppShortcuts(client: MatronJournalClient, handlers: AppShortc
             const mac = isMacPlatform();
             const command = matchShortcut(event, mac);
             if (!command) return;
+            if (handlersRef.current.paletteOnly && command.kind !== "commandPalette") return;
             if (command.kind === "jumpToLastOwnMessage" && !mac && isTextField(event.target)) return;
             // Another sheet or dialog is up: it owns the keyboard. The palette closes itself on ⌘K.
             if (modalDialogOpen()) return;
