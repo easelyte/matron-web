@@ -153,3 +153,8 @@ if (typeof window !== "undefined") {
         if (event.key === null || event.key.startsWith("matron-look.")) reloadLooks();
     });
 }
+
+/** Whether Settings is in its new look: its sections swap a few class names for the new rows. */
+export function useNewSettings(): boolean {
+    return useLook("settings") === "new";
+}

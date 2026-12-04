@@ -56,7 +56,7 @@ import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { preloadShellChunks } from "./deferred-ui";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
-import { lookAttribute, type LookScreen, setLook, useLook } from "./look";
+import { lookAttribute, type LookScreen, setLook, useLook, useNewSettings } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
@@ -381,6 +381,8 @@ function CoordinatorSettings({
     const keysError = useSyncExternalStore(client.subscribe, () => client.getSnapshot().approvalKeysError);
     const locked = keyLock !== false;
     const [saveError, setSaveError] = useState<string>();
+    // The new Settings look sets the approval-key notes apart from the rows around them.
+    const note = `mj_SettingsSheet_help mj_SettingsSheet_lockNote${useNewSettings() ? " mn_SetNote" : ""}`;
 
     useEffect(() => {
         void client.loadCoordinatorConsent();
@@ -522,15 +524,11 @@ function CoordinatorSettings({
                     </div>
                 )}
                 {keyLock === true ? (
-                    <p className="mj_SettingsSheet_help mj_SettingsSheet_lockNote" data-setting="approval-lock">
+                    <p className={note} data-setting="approval-lock">
                         {COORDINATOR_LOCKED}
                     </p>
                 ) : keyLock === undefined && keysError ? (
-                    <p
-                        className="mj_SettingsSheet_help mj_SettingsSheet_lockNote mj_SettingsSheet_lockNote_retry"
-                        data-setting="approval-lock"
-                        role="alert"
-                    >
+                    <p className={`${note} mj_SettingsSheet_lockNote_retry`} data-setting="approval-lock" role="alert">
                         <span>{keysError}</span>
                         <button
                             type="button"
@@ -542,7 +540,7 @@ function CoordinatorSettings({
                         </button>
                     </p>
                 ) : keyLock === undefined ? (
-                    <p className="mj_SettingsSheet_help mj_SettingsSheet_lockNote" data-setting="approval-lock">
+                    <p className={note} data-setting="approval-lock">
                         Checking…
                     </p>
                 ) : null}
@@ -662,6 +660,8 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
     const notifier = notificationsFor(client);
     const { view, error, now } = useSyncExternalStore(notifier.subscribeSettings, notifier.getSettingsSnapshot);
     const conversations = useSyncExternalStore(client.subscribe, () => client.getSnapshot().conversations);
+    // The new Settings look shows the mode as a segmented control, and Clear as a row button.
+    const fresh = useNewSettings();
     // On opening as well as on every connect: a change missed while the socket was down is caught here.
     useEffect(() => {
         void notifier.refreshSettings();
@@ -684,7 +684,11 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
             <h4 id="mj-settings-notify-mode" className="mj_SettingsSheet_groupTitle">
                 Notify me about
             </h4>
-            <div className="mj_SettingsSheet_rows" role="radiogroup" aria-labelledby="mj-settings-notify-mode">
+            <div
+                className={fresh ? "mn_SetSegments" : "mj_SettingsSheet_rows"}
+                role="radiogroup"
+                aria-labelledby="mj-settings-notify-mode"
+            >
                 {NOTIFY_MODES.map((mode) => (
                     <label key={mode} className="mj_SettingsSheet_row mj_SettingsSheet_radioRow">
                         <input
@@ -739,26 +743,54 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
             </div>
             {view.mode !== "custom" && <p className="mj_SettingsSheet_help">Changing a switch moves you to Custom.</p>}
             <div className="mj_SettingsSheet_rows">
-                <label className="mj_SettingsSheet_row">
-                    <span>On this device</span>
-                    <select
-                        className="mj_SettingsSheet_select"
-                        data-setting="notify-device-level"
-                        value={view.device_level}
-                        onChange={(event) =>
-                            void notifier.changeSettings({
-                                kind: "device_level",
-                                level: event.target.value as NotifyDeviceLevel,
-                            })
-                        }
-                    >
-                        {NOTIFY_DEVICE_LEVELS.map((level) => (
-                            <option key={level} value={level}>
-                                {NOTIFY_DEVICE_LEVEL_TITLES[level]}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                {fresh ? (
+                    // The new look: the same three levels as segments, as the design shows them.
+                    <div className="mj_SettingsSheet_row mn_SetSegmentsRow">
+                        <span id="mj-settings-notify-device">On this device</span>
+                        <div
+                            className="mn_SetSegments"
+                            role="radiogroup"
+                            aria-labelledby="mj-settings-notify-device"
+                            data-setting="notify-device-level"
+                        >
+                            {NOTIFY_DEVICE_LEVELS.map((level) => (
+                                <label key={level}>
+                                    <input
+                                        type="radio"
+                                        name="mj-settings-notify-device"
+                                        data-notify-level={level}
+                                        checked={view.device_level === level}
+                                        onChange={() => void notifier.changeSettings({ kind: "device_level", level })}
+                                    />
+                                    <span className="mj_SettingsSheet_switchText">
+                                        <span>{NOTIFY_DEVICE_LEVEL_TITLES[level]}</span>
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+                ) : (
+                    <label className="mj_SettingsSheet_row">
+                        <span>On this device</span>
+                        <select
+                            className="mj_SettingsSheet_select"
+                            data-setting="notify-device-level"
+                            value={view.device_level}
+                            onChange={(event) =>
+                                void notifier.changeSettings({
+                                    kind: "device_level",
+                                    level: event.target.value as NotifyDeviceLevel,
+                                })
+                            }
+                        >
+                            {NOTIFY_DEVICE_LEVELS.map((level) => (
+                                <option key={level} value={level}>
+                                    {NOTIFY_DEVICE_LEVEL_TITLES[level]}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
             </div>
             {overrides.length > 0 && (
                 <>
@@ -778,7 +810,7 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
                                 </span>
                                 <button
                                     type="button"
-                                    className="mj_SettingsSheet_clear"
+                                    className={fresh ? "mj_SettingsSheet_rowButton" : "mj_SettingsSheet_clear"}
                                     aria-label={`Clear the override for ${titleOf(row.convo_id)}`}
                                     onClick={() =>
                                         void notifier.changeSettings({ kind: "clear_convo", convoId: row.convo_id })
