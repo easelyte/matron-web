@@ -30,12 +30,15 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   (`?look.shell=new`) and the new For you, and shoots three pages (For you with nothing open,
   the Chats list, one opened item) at 1280, 850, 700 and 390 wide, 800 tall, light and dark.
   Each shot is checked against its width step: at 900 and up a 64-wide rail with every label;
-  760 to 899 the rail without labels; under 760 an open page hides the chat list and the rail
-  stays; under 600 no rail, and the phone tab bar on list pages but not on an opened item. No
+  under 900 the rail without labels; under 760 an opened item hides the For you list and the
+  rail stays; under 600 no rail, and the phone tab bar on list pages but not on an opened item.
+  At every width the Chats list column shows on the Chats screen only, never beside For you or
+  an opened item. No
   shot may overflow the window's width, raise a page error or send a request past the local
   server (beyond the notification-settings reads every signed-in page makes). With 8 pinned
   chats, 1280x830 shows 3 pins and "+5", 1280x460 fewer, labels kept; a sweep from 400 to
-  1000 tall, 50 at a time, fails if a taller window shows fewer pins. The harness params it
+  1000 tall, 50 at a time (each step waits until the pin count reads the same three frames
+  running), fails if a taller window shows fewer pins. The harness params it
   uses: `view=list` (For you, nothing open), `view=chats` (the Chats list), `pins=N` (N journal
   pins on the fixture's conversations). Writes `manifest.json` with every shot's measured
   facts; exits non-zero on a failed check.

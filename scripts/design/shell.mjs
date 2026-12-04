@@ -11,9 +11,10 @@ Please see LICENSE files in the repository root for full details.
  * layout facts each step promises:
  *
  *   1280  full rail (64 wide) with labels          850  icons-only rail
- *    700  icons-only rail; an opened page hides the list beside it
+ *    700  icons-only rail; an opened item hides the For you list beside it
  *    390  no rail; the phone tab bar on list pages, not on an opened item
  *
+ * and, at every width, the Chats list column on the Chats screen and nowhere else. It does so
  * for three pages (For you with nothing open, the Chats list, one opened item), plus pinned chats
  * on the rail: 8 pins at 1280x830 show 3 and "+5", at 1280x460 fewer, labels kept, and a sweep
  * from 400 to 1000 tall where a taller window never shows fewer pins. Every shot must also keep
@@ -40,13 +41,14 @@ const CHAT_LIST = ".mj_ConversationListPanel";
 const OPENED_ITEM = ".mn_FyDetail .mj_TrackerDetail_scroll";
 
 /**
- * The pages shot at each width. `page` is a page open beside the chat list (For you is one, even
- * with no item open); `content` is what the page itself must show at every width.
+ * The pages shot at each width. `chatList` is whether the Chats list column shows: the new frame
+ * keeps it on the Chats screen only, never beside For you or an opened item; `content` is what
+ * the page itself must show at every width.
  */
 export const PAGES = {
-    "for-you": { params: "state=list&view=list", page: true, opened: false, content: ".mn_FyRows" },
-    chats: { params: "state=list&view=chats", page: false, opened: false, content: CHAT_LIST },
-    item: { params: "state=detail-question", page: true, opened: true, content: OPENED_ITEM },
+    "for-you": { params: "state=list&view=list", chatList: false, opened: false, content: ".mn_FyRows" },
+    chats: { params: "state=list&view=chats", chatList: true, opened: false, content: CHAT_LIST },
+    item: { params: "state=detail-question", chatList: false, opened: true, content: OPENED_ITEM },
 };
 
 /**
@@ -127,12 +129,9 @@ export function layoutProblems(pageName, width, f) {
         p.push(`${f.navLabels.shown} rail labels shown at ${width}, want none`);
     }
     if (!f.content) p.push(`page content (${page.content}) not shown`);
-    // 760 and up: the chat list stays beside any page; below, an open page takes its room.
-    if (width >= 760 || !page.page) {
-        if (!f.chatList) p.push(`chat list hidden at ${width}`);
-    } else if (f.chatList) {
-        p.push(`chat list still shown beside an open page at ${width}`);
-    }
+    // The chat list column belongs to the Chats screen alone, at every width.
+    if (page.chatList && !f.chatList) p.push(`chat list hidden on the Chats screen at ${width}`);
+    if (!page.chatList && f.chatList) p.push(`chat list shown beside ${pageName} at ${width}`);
     if (page.opened && width < 760 && f.list) p.push(`For you list still shown beside the opened item at ${width}`);
     return p;
 }
@@ -164,7 +163,8 @@ export function sweepProblems(counts) {
     return p;
 }
 
-function networkProblems(errors, blocked) {
+/** Page errors, and requests that left the local server beyond the expected ones. */
+export function networkProblems(errors, blocked) {
     return [
         ...errors.map((e) => `page error: ${e}`),
         ...[...new Set(blocked)]
@@ -173,14 +173,34 @@ function networkProblems(errors, blocked) {
     ];
 }
 
-const settled = (page) =>
-    page.waitForFunction(
-        () =>
-            new Promise((resolve) => {
-                const before = document.body.innerHTML;
-                requestAnimationFrame(() => requestAnimationFrame(() => resolve(document.body.innerHTML === before)));
-            }),
-    );
+/**
+ * Waits for the rail to settle after a resize: polls the shown pin count once a frame until it
+ * reads the same `stable` times in a row. Throws if it has not settled within `timeout` ms.
+ */
+async function settled(page, { stable = 3, timeout = 5000 } = {}) {
+    const deadline = Date.now() + timeout;
+    let last = null;
+    let same = 0;
+    const counts = [];
+    while (Date.now() < deadline) {
+        const n = await page.evaluate(
+            () =>
+                new Promise((resolve) =>
+                    requestAnimationFrame(() =>
+                        resolve(
+                            document.querySelectorAll('[data-testid="rail-pins"] .mn_RailPin:not(.mn_RailPins_more)')
+                                .length,
+                        ),
+                    ),
+                ),
+        );
+        counts.push(n);
+        same = n === last ? same + 1 : 1;
+        last = n;
+        if (same >= stable) return n;
+    }
+    throw new Error(`rail pins did not settle within ${timeout} ms: ${counts.join(",")}`);
+}
 
 async function main() {
     const sha = ensureDesign();
