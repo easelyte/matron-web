@@ -1989,6 +1989,49 @@ button.mj_TrackerCard {
     color: var(--mj-color-text-critical-primary);
 }
 
+/* Memory form: "Who it's for" (scope). A segmented Every session / Only some sessions switch, the
+   chosen places as removable rows, an Add a place menu, and a footer saying who sees it. */
+.mj_TrackerMemoryScope_places {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-radius: var(--mj-radius-composer);
+    background: var(--mj-color-bg-canvas-default);
+    box-shadow: var(--mj-shadow-sm);
+}
+
+.mj_TrackerMemoryScope_place {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    font: 400 13px/17px var(--mj-font-family-ui);
+}
+
+.mj_TrackerMemoryScope_place + .mj_TrackerMemoryScope_place {
+    border-top: 1px solid var(--mj-color-border-subtle);
+}
+
+.mj_TrackerMemoryScope_remove {
+    color: var(--mj-color-text-critical-primary);
+}
+
+.mj_TrackerMemoryScope_typed {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.mj_TrackerMemoryScope_typed .mj_TrackerInput {
+    flex: 1;
+}
+
+.mj_TrackerMemoryScope_footer {
+    color: var(--mj-color-text-secondary);
+    font: 400 11px/15px var(--mj-font-family-ui);
+}
+
 /* Memory form (Mac grouped form): description counter, Edit/Preview segmented notes. */
 .mj_TrackerMemoryForm_counter {
     align-self: flex-end;

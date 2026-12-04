@@ -1564,12 +1564,13 @@ if (trackerMode === "projects" || trackerMode === "project" || trackerMode === "
 
 if (trackerMode === "memories" || trackerMode === "memory") {
     const now = Date.now();
-    const memory = (name: string, type: string, description: string, body: string, ago: number) => ({
+    const memory = (name: string, type: string, description: string, body: string, ago: number, scope = "global") => ({
         id: `me_${name}`,
         name,
         type,
         description,
         body,
+        scope,
         origin_convo_id: "c1",
         origin_device_id: 1,
         created_by: "agent",
@@ -1591,8 +1592,16 @@ if (trackerMode === "memories" || trackerMode === "memory") {
             "The style guide lives in docs/style.md; follow it for new code.",
             "",
             86_400_000,
+            "repo:web-app",
         ),
-        memory("lint-before-commit", "feedback", "Run the linter before every commit.", "", 2 * 86_400_000),
+        memory(
+            "lint-before-commit",
+            "feedback",
+            "Run the linter before every commit.",
+            "",
+            2 * 86_400_000,
+            "coordinator,box:birch",
+        ),
     ];
     const stub = client as unknown as Record<string, unknown>;
     for (const name of ["loadInbox", "loadMissions", "loadItem", "loadMemories", "loadMission"]) {
@@ -1602,7 +1611,7 @@ if (trackerMode === "memories" || trackerMode === "memory") {
     tracker.memories = memories;
     tracker.trackerView =
         trackerMode === "memory"
-            ? { open: true, view: "memories", selectedMemoryName: "full-pr-urls" }
+            ? { open: true, view: "memories", selectedMemoryName: fixtureParams.get("memory") ?? "full-pr-urls" }
             : { open: true, view: "memories" };
 }
 
@@ -1790,14 +1799,20 @@ if (trackerMode === "inbox" || trackerMode === "item") {
         // tappable here.
         const itemActions =
             actionsParam === "stepup"
-                ? { actions: ["Merge", "Hold"], chosen_action: null, awaiting: "user", step_up: true, subject: { op: "merge" } }
-                : actionsParam === "offered" || actionsParam === "chosen"
                 ? {
-                      actions: ["Confirm the order", "Discuss first"],
-                      chosen_action: actionsParam === "chosen" ? "Confirm the order" : null,
-                      awaiting: actionsParam === "chosen" ? "agent" : "user",
+                      actions: ["Merge", "Hold"],
+                      chosen_action: null,
+                      awaiting: "user",
+                      step_up: true,
+                      subject: { op: "merge" },
                   }
-                : {};
+                : actionsParam === "offered" || actionsParam === "chosen"
+                  ? {
+                        actions: ["Confirm the order", "Discuss first"],
+                        chosen_action: actionsParam === "chosen" ? "Confirm the order" : null,
+                        awaiting: actionsParam === "chosen" ? "agent" : "user",
+                    }
+                  : {};
         tracker.trackerItem = {
             item: { ...items[0], working, ...itemActions },
             comments: [

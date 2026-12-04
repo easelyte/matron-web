@@ -18,6 +18,7 @@ import HtmlWebpackPlugin from "html-webpack-plugin";
 import MiniCssExtractPlugin from "mini-css-extract-plugin";
 import MinimizerPlugin from "minimizer-webpack-plugin";
 import postcssPresetEnv from "postcss-preset-env";
+import webpack from "webpack";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
@@ -73,5 +74,10 @@ export default () => ({
     plugins: [
         new MiniCssExtractPlugin({ filename: "assets/[name].[contenthash:8].css" }),
         new HtmlWebpackPlugin({ template: "./fixtures/index.html", filename: "index.html" }),
+        // The app build defines these; the fixtures page needs them too or it throws on load.
+        new webpack.DefinePlugin({
+            "process.env.VERSION": JSON.stringify("fixtures"),
+            "process.env.PUBLIC_PATH": JSON.stringify("/"),
+        }),
     ],
 });
