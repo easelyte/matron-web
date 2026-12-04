@@ -10,6 +10,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../client";
+import { NewSearchScreen } from "../deferred-ui";
+import { preloadDeferredUi } from "../lazy";
 import { reloadLooks, setLook } from "../look";
 import { buildSections, queryPattern, splitMarked, splitMatches } from "../new/search/model";
 import { SearchCapsule } from "../new/primitives/primitives";
@@ -606,5 +608,17 @@ describe("one phone search field", () => {
         );
         expect(container.querySelector(".mn_SearchCapsule")!.className).toBe(settings);
         expect(settings).toBe("mn_SearchCapsule mn_SearchCapsule_field");
+    });
+});
+
+describe("the new Search chunk", () => {
+    it("stays out of the idle preload: it loads only when the look is on", () => {
+        jest.useFakeTimers();
+        const preload = jest.spyOn(NewSearchScreen, "preload");
+        const cancel = preloadDeferredUi();
+        jest.advanceTimersByTime(1000);
+        expect(preload).not.toHaveBeenCalled();
+        cancel();
+        jest.useRealTimers();
     });
 });
