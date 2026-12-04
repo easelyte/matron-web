@@ -820,6 +820,11 @@ export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; h
         label: "New Settings look",
         help: "Try the redesigned Settings on this device: groups in a side list, with search.",
     },
+    {
+        screen: "boxes",
+        label: "New Boxes look",
+        help: "Try the redesigned Boxes page on this device, with CPU and RAM gauges for each box.",
+    },
 ];
 
 function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {
