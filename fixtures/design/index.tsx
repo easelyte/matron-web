@@ -49,6 +49,7 @@ import {
     chatsDemoEvents,
     chatsDemoItems,
 } from "./chats-demo";
+import { demoFile, memoriesDemo, searchDemo } from "./screens-demo";
 import { MatronApp } from "../../src/journal/components";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
 import { getLook } from "../../src/journal/look";
@@ -268,8 +269,14 @@ function stubClient(client: MatronJournalClient): void {
     // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);
-    client.mediaUrl = (blobRef: string) =>
-        blobRef.startsWith("fixture-") ? Promise.resolve(FIXTURE_IMAGE) : realMediaUrl(blobRef);
+    const demoUrls = new Map<string, string>();
+    client.mediaUrl = (blobRef: string) => {
+        if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef);
+        const bytes = demoFile(blobRef);
+        if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
+        if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
+        return Promise.resolve(demoUrls.get(blobRef)!);
+    };
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
         "loadInbox",
@@ -469,6 +476,19 @@ async function mountScreen(): Promise<void> {
         connection: "online",
     };
     const pins = fixturePins(ctx.conversations, now);
+    // `memories=demo`: made-up memories for the Memories screen (screens-demo.ts).
+    if (params.get("memories") === "demo") state.memories = memoriesDemo(now);
+    // `search=demo`: Search answers every query with made-up hits (screens-demo.ts).
+    if (params.get("search") === "demo") {
+        const answer = searchDemo(now);
+        (client as unknown as Record<string, unknown>).searchEverything = async (query: string) => {
+            const q = query.trim();
+            const patch = q
+                ? { query: q, results: answer.results, chats: answer.chats ?? [], loading: false, failed: false }
+                : undefined;
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch({ globalSearch: patch });
+        };
+    }
     if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = inboxItems;

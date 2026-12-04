@@ -14,6 +14,7 @@ pnpm design:gallery        # one PNG per component state, both themes
 pnpm design:fingerprint    # token values read off real components vs the expected tokens
 pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
 pnpm design:shell          # the new app frame at each width step: .design-out/shell/
+pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
@@ -42,6 +43,17 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   uses: `view=list` (For you, nothing open), `view=chats` (the Chats list), `pins=N` (N journal
   pins on the fixture's conversations). Writes `manifest.json` with every shot's measured
   facts; exits non-zero on a failed check.
+- **Phone.** `design:phone` opens the new frame's screens (For you and an item, More, Settings
+  and a group, Ops, Search, Memories, a memory and the new-memory form, Chats and a chat, and the
+  full viewer a file chip opens) at 390x844 and 430x932, light and dark, with an iPhone's
+  safe-area insets emulated, and fails on: the page or an element past the window's right edge; an
+  interactive element whose hit area (probed with elementFromPoint, so padding and pseudo-elements
+  count) is under 44 either way; the tab bar, a header or a fixed footer in an inset band, or a
+  band in another colour than the page; text cut where the prototype shows it whole; a field
+  whose text is under 16 (iOS zooms in on focus). Text the prototype ellipsizes and small targets
+  kept on purpose are listed in the script with their reasons. The harness params it adds:
+  `memories=demo` and `search=demo` (made-up data, `fixtures/design/screens-demo.ts`).
+  `--shots <dir>` saves a PNG of every page.
 - **Gallery.** `/?gallery=1` shows one entry per component in the design repo's
   `components/components.md`, each in its states, with `data-component` and `data-state`
   attributes for the probes. `&look=new` shows the new-look primitives' own entries
