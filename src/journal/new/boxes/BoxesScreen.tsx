@@ -12,13 +12,15 @@ Please see LICENSE files in the repository root for full details.
  * them. Wide containers get the table; under 960px Sessions and Default fold into the Box cell;
  * under 560px (measured with a ResizeObserver, so only one layout is in the DOM) two-line rows
  * with a meter grid instead. Old readings (CPU and RAM past HOST_VITALS_STALE_MS, an asleep
- * box's disk) show muted with their age, never in a threshold colour.
+ * box's disk) show muted with their age, never in a threshold colour. An asleep box has a Wake
+ * button (one request: the journal boots a box a request is aimed at); "Most spare" marks the box
+ * whose account has the most weekly allowance left per remaining day.
  */
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { lookAttribute } from "../../look";
-import { BoxChip, StatusPill } from "../primitives/primitives";
+import { BoxChip, PillButton, StatusPill } from "../primitives/primitives";
 import {
     type BoxRow,
     type UsageGroup,
@@ -38,7 +40,26 @@ export interface BoxesScreenProps {
     notice?: { text: string; tone?: "quiet" | "error" };
     /** Open this box's detail first (fixtures, tests). */
     initialSelectedId?: number | null;
+    /**
+     * Wake an asleep box: one request, which the journal refuses while it boots the box. Resolves
+     * "up" (it was already awake), "booting" (the wake is under way) or "failed". Absent: no Wake
+     * button.
+     */
+    onWake?: (id: number) => Promise<WakeOutcome>;
+    /** The page's clock, so a wake that never comes is given up on without a timer of its own. */
+    now?: number;
 }
+
+export type WakeOutcome = "up" | "booting" | "failed";
+
+/** A Wake press, until the box shows up online. */
+interface Waking {
+    phase: "waking" | "failed";
+    since: number;
+}
+
+/** After this long without the box coming online, a wake reads as failed (a cold boot is minutes). */
+export const WAKE_GIVE_UP_MS = 5 * 60_000;
 
 type Vital = "cpu" | "ram" | "disk";
 
@@ -180,11 +201,56 @@ function stateLine(row: BoxRow): string {
     return [row.stateText, row.disk ? `${row.disk.free} free` : null].filter(Boolean).join(" · ");
 }
 
+/* ---------- Wake ---------- */
+
+/** "waking", "failed" or null (not being woken); a wake past WAKE_GIVE_UP_MS has failed. */
+function wakePhase(waking: Waking | undefined, now: number): Waking["phase"] | null {
+    if (!waking) return null;
+    return waking.phase === "waking" && now - waking.since >= WAKE_GIVE_UP_MS ? "failed" : waking.phase;
+}
+
+/** Wake, then "Waking…" until the box is online; "Didn't wake" and Wake again if it never does. */
+function WakeControl({
+    row,
+    phase,
+    onWake,
+    variant = "outline",
+}: {
+    row: BoxRow;
+    phase: Waking["phase"] | null;
+    onWake: (id: number) => void;
+    variant?: "filled" | "outline";
+}): React.ReactElement {
+    return (
+        <span className="mn_BxWake">
+            {phase === "waking" ? (
+                <span className="mn_BxSub" role="status">
+                    Waking…
+                </span>
+            ) : (
+                <>
+                    {phase === "failed" ? (
+                        <span className="mn_BxSub mn_BxWake_failed" role="status">
+                            Didn't wake
+                        </span>
+                    ) : null}
+                    <PillButton variant={variant} aria-label={`Wake ${row.name}`} onClick={() => onWake(row.id)}>
+                        {phase === "failed" ? "Try again" : "Wake"}
+                    </PillButton>
+                </>
+            )}
+        </span>
+    );
+}
+
 /* ---------- Rows: re-rendered only when what they show changes ---------- */
 
 interface RowProps {
     row: BoxRow;
     onOpen: (id: number) => void;
+    /** Present when the row can be woken (asleep, and the screen has onWake). */
+    onWake?: (id: number) => void;
+    wake?: Waking["phase"] | null;
 }
 
 // The mount rebuilds every row object on each clock tick; compare what the row shows instead.
@@ -199,12 +265,17 @@ function signatureOf(row: BoxRow): string {
 }
 
 function sameRow(a: RowProps, b: RowProps): boolean {
-    return a.onOpen === b.onOpen && (a.row === b.row || signatureOf(a.row) === signatureOf(b.row));
+    return (
+        a.onOpen === b.onOpen &&
+        a.onWake === b.onWake &&
+        a.wake === b.wake &&
+        (a.row === b.row || signatureOf(a.row) === signatureOf(b.row))
+    );
 }
 
 /* ---------- List: table ---------- */
 
-const TableRow = React.memo(function TableRow({ row, onOpen }: RowProps): React.ReactElement {
+const TableRow = React.memo(function TableRow({ row, onOpen, onWake, wake }: RowProps): React.ReactElement {
     const fold = foldText(row);
     return (
         <tr data-box-row={row.id}>
@@ -222,11 +293,20 @@ const TableRow = React.memo(function TableRow({ row, onOpen }: RowProps): React.
             <td>
                 <UsageGroups groups={row.usage} />
             </td>
+            <td className="mn_BxCell_actions">
+                {onWake ? <WakeControl row={row} phase={wake ?? null} onWake={onWake} /> : null}
+            </td>
         </tr>
     );
 }, sameRow);
 
-function BoxesTable({ rows, onOpen }: { rows: BoxRow[]; onOpen: (id: number) => void }): React.ReactElement {
+interface ListProps {
+    rows: BoxRow[];
+    onOpen: (id: number) => void;
+    wakeProps: (row: BoxRow) => Pick<RowProps, "onWake" | "wake">;
+}
+
+function BoxesTable({ rows, onOpen, wakeProps }: ListProps): React.ReactElement {
     return (
         <table className="mn_BxTable">
             <thead>
@@ -240,11 +320,14 @@ function BoxesTable({ rows, onOpen }: { rows: BoxRow[]; onOpen: (id: number) => 
                     </th>
                     <th scope="col">Vitals</th>
                     <th scope="col">Usage</th>
+                    <th scope="col" className="mn_BxCell_actions">
+                        <span className="mn_BxSrOnly">Actions</span>
+                    </th>
                 </tr>
             </thead>
             <tbody>
                 {rows.map((row) => (
-                    <TableRow key={row.id} row={row} onOpen={onOpen} />
+                    <TableRow key={row.id} row={row} onOpen={onOpen} {...wakeProps(row)} />
                 ))}
             </tbody>
         </table>
@@ -265,7 +348,7 @@ function Cell({ label, name, percent, stale }: MeterProps): React.ReactElement {
     );
 }
 
-const PhoneRow = React.memo(function PhoneRow({ row, onOpen }: RowProps): React.ReactElement {
+const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: RowProps): React.ReactElement {
     const short =
         row.state === "online" ? row.stateText.replace(/^Online · as of /, "").replace(/^Online$/, "") : row.stateText;
     const right = [row.live ? `${row.live} live` : null, row.disk ? `${row.disk.free} free` : null]
@@ -281,6 +364,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen }: RowProps): React.
                 {short ? <span className="mn_BxSub">· {short}</span> : null}
                 <span className="mn_BxSpacer" />
                 {right ? <span className="mn_BxSub">{right}</span> : null}
+                {onWake ? <WakeControl row={row} phase={wake ?? null} onWake={onWake} /> : null}
             </div>
             {row.reported ? (
                 <div className="mn_BxGrid">
@@ -372,7 +456,12 @@ export function Gauge({
     );
 }
 
-function BoxDetail({ row, onBack }: { row: BoxRow; onBack: () => void }): React.ReactElement {
+function BoxDetail({
+    row,
+    onBack,
+    onWake,
+    wake,
+}: { row: BoxRow; onBack: () => void } & Pick<RowProps, "onWake" | "wake">): React.ReactElement {
     const back = useRef<HTMLButtonElement>(null);
     useEffect(() => back.current?.focus(), []);
     const disk = row.disk?.usedPercent ?? null;
@@ -443,6 +532,14 @@ function BoxDetail({ row, onBack }: { row: BoxRow; onBack: () => void }): React.
                                 : "—"}
                         </dd>
                     </div>
+                    {onWake ? (
+                        <div className="mn_BxRow">
+                            <dt>Wake it to see live CPU and RAM</dt>
+                            <dd>
+                                <WakeControl row={row} phase={wake ?? null} onWake={onWake} variant="filled" />
+                            </dd>
+                        </div>
+                    ) : null}
                     {row.state === "online" ? (
                         <div className="mn_BxRow mn_BxRow_usage">
                             <dt>Account usage</dt>
@@ -477,8 +574,48 @@ function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
     return narrow;
 }
 
-export function BoxesScreen({ rows, notice, initialSelectedId = null }: BoxesScreenProps): React.ReactElement {
+export function BoxesScreen({
+    rows,
+    notice,
+    initialSelectedId = null,
+    onWake,
+    now,
+}: BoxesScreenProps): React.ReactElement {
     const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
+    const [wakes, setWakes] = useState<Record<number, Waking>>({});
+    const clock = now ?? Date.now();
+    // A box that came online is no longer being woken: forget its press.
+    useEffect(() => {
+        const online = rows.filter((row) => row.state === "online" && wakes[row.id]).map((row) => row.id);
+        if (!online.length) return;
+        setWakes((current) => {
+            const next = { ...current };
+            for (const id of online) delete next[id];
+            return next;
+        });
+    }, [rows, wakes]);
+    const mounted = useRef(true);
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+    const wake = useCallback(
+        (id: number): void => {
+            if (!onWake) return;
+            setWakes((current) => ({ ...current, [id]: { phase: "waking", since: Date.now() } }));
+            void onWake(id)
+                .catch((): WakeOutcome => "failed")
+                .then((outcome) => {
+                    if (!mounted.current || outcome !== "failed") return;
+                    setWakes((current) => ({ ...current, [id]: { phase: "failed", since: Date.now() } }));
+                });
+        },
+        [onWake],
+    );
+    const wakeProps = (row: BoxRow): Pick<RowProps, "onWake" | "wake"> =>
+        onWake && row.state === "asleep" ? { onWake: wake, wake: wakePhase(wakes[row.id], clock) } : {};
     const selected = selectedId === null ? undefined : rows.find((row) => row.id === selectedId);
     const hostRef = useRef<HTMLElement>(null);
     const narrow = useNarrow(hostRef);
@@ -524,17 +661,17 @@ export function BoxesScreen({ rows, notice, initialSelectedId = null }: BoxesScr
                     </p>
                 ) : null}
                 {selected ? (
-                    <BoxDetail key={selected.id} row={selected} onBack={back} />
+                    <BoxDetail key={selected.id} row={selected} onBack={back} {...wakeProps(selected)} />
                 ) : rows.length ? (
                     <div className="mn_BxList" ref={listRef}>
                         {narrow ? (
                             <ul className="mn_BxPhone" aria-label="Boxes">
                                 {rows.map((row) => (
-                                    <PhoneRow key={row.id} row={row} onOpen={setSelectedId} />
+                                    <PhoneRow key={row.id} row={row} onOpen={setSelectedId} {...wakeProps(row)} />
                                 ))}
                             </ul>
                         ) : (
-                            <BoxesTable rows={rows} onOpen={setSelectedId} />
+                            <BoxesTable rows={rows} onOpen={setSelectedId} wakeProps={wakeProps} />
                         )}
                     </div>
                 ) : null}

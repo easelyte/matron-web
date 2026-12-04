@@ -191,6 +191,8 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [devices, targetId, targetOnline, loadSections]);
 
+    const probeAgent = useCallback((id: number) => client.probeAgent(id), [client]);
+
     const agents = devices ?? [];
     // Boxes in the new look replaces the box cards; the rest of the page stays as it is.
     const boxesLook = useLook("boxes");
@@ -250,7 +252,14 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                                 </OpsSectionFrame>
                             }
                         >
-                            <BoxesMount devices={devices} error={devicesError} state={state} now={now} />
+                            <BoxesMount
+                                devices={devices}
+                                error={devicesError}
+                                state={state}
+                                now={now}
+                                probe={probeAgent}
+                                reload={loadDevices}
+                            />
                         </Suspense>
                     ) : (
                         <OpsSectionFrame title="Boxes" meta={devices ? `${agents.length}` : undefined} spec="ops.boxes">

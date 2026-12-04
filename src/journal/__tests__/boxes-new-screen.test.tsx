@@ -12,7 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
-import { BoxesScreen } from "../new/boxes/BoxesScreen";
+import { BoxesScreen, WAKE_GIVE_UP_MS } from "../new/boxes/BoxesScreen";
 import * as model from "../new/boxes/model";
 import { boxRow } from "../new/boxes/model";
 import { sectionStateFromReply } from "../ops/model";
@@ -90,7 +90,7 @@ it("renders one table row per box, with headers and the state lines", () => {
     act(() => root.render(<BoxesScreen rows={rows} />));
     expect(container.querySelector("[data-look='new']")).not.toBeNull();
     const headers = [...table().querySelectorAll("thead th")].map((th) => th.textContent);
-    expect(headers).toEqual(["Box", "Sessions", "Default", "Vitals", "Usage"]);
+    expect(headers).toEqual(["Box", "Sessions", "Default", "Vitals", "Usage", "Actions"]);
     const bodyRows = table().querySelectorAll("tbody tr");
     expect(bodyRows).toHaveLength(3);
     expect(bodyRows[0].textContent).toContain("box-a");
@@ -122,7 +122,7 @@ it("renders one table row per box, with headers and the state lines", () => {
     expect(asleep[2].closest(".mn_BxMeter")!.className).toContain("mn_BxLevel_stale");
     expect(bodyRows[1].textContent).toContain("Disk last reported 1h ago");
     // An asleep box has no usage: its "—" says why.
-    const dash = bodyRows[1].querySelector<HTMLElement>("td:last-child .mn_BxNa")!;
+    const dash = bodyRows[1].querySelector<HTMLElement>("td:nth-last-child(2) .mn_BxNa")!;
     expect(dash.title).toBe("Not reported");
     expect(dash.textContent).toBe("—Not reported");
     expect(dash.querySelector("[aria-hidden='true']")!.textContent).toBe("—");
@@ -187,6 +187,66 @@ it("an asleep box's detail has no account usage and says why CPU and RAM are emp
     expect(container.textContent).toContain("Asleep · last seen 1h ago");
     expect(container.textContent).not.toContain("Account usage");
     expect(container.textContent).toContain("CPU and RAM show while the box is online");
+});
+
+describe("wake", () => {
+    const button = (name: string): HTMLButtonElement | undefined =>
+        [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === name);
+
+    it("has no Wake button without onWake, and none on an online box", () => {
+        act(() => root.render(<BoxesScreen rows={rows} />));
+        expect(button("Wake")).toBeUndefined();
+        act(() => root.render(<BoxesScreen rows={rows} onWake={jest.fn()} />));
+        const wakes = [...container.querySelectorAll<HTMLButtonElement>("button")].filter(
+            (b) => b.textContent === "Wake",
+        );
+        expect(wakes).toHaveLength(1);
+        expect(wakes[0].closest("tr")!.getAttribute("data-box-row")).toBe("2");
+        expect(wakes[0].getAttribute("aria-label")).toBe("Wake box-b");
+    });
+
+    it("asks once, says Waking… until the box is online, and clears when it is", async () => {
+        const onWake = jest.fn().mockResolvedValue("booting");
+        act(() => root.render(<BoxesScreen rows={rows} onWake={onWake} now={NOW} />));
+        await act(async () => button("Wake")!.click());
+        expect(onWake).toHaveBeenCalledTimes(1);
+        expect(onWake).toHaveBeenCalledWith(2);
+        expect(button("Wake")).toBeUndefined();
+        expect(container.querySelector("[role='status']")!.textContent).toBe("Waking…");
+        // The roster now says it is online: no Wake, no Waking….
+        const up = boxRow({ ...boxB, connected: true }, boxB.status, undefined, NOW);
+        act(() => root.render(<BoxesScreen rows={[rows[0], up, rows[2]]} onWake={onWake} now={NOW} />));
+        expect(container.textContent).not.toContain("Waking…");
+        // Asleep again later: a fresh Wake, not a leftover state.
+        act(() => root.render(<BoxesScreen rows={rows} onWake={onWake} now={NOW} />));
+        expect(button("Wake")).toBeDefined();
+    });
+
+    it("says Didn't wake when the request fails, or when the box never comes", async () => {
+        const failing = jest.fn().mockResolvedValue("failed");
+        act(() => root.render(<BoxesScreen rows={rows} onWake={failing} now={Date.now()} />));
+        await act(async () => button("Wake")!.click());
+        expect(container.textContent).toContain("Didn't wake");
+        expect(button("Try again")).toBeDefined();
+
+        const booting = jest.fn().mockResolvedValue("booting");
+        act(() => root.render(<BoxesScreen rows={rows} onWake={booting} now={Date.now()} />));
+        await act(async () => button("Try again")!.click());
+        expect(container.textContent).toContain("Waking…");
+        // The page clock moves past the give-up time with the box still asleep.
+        act(() => root.render(<BoxesScreen rows={rows} onWake={booting} now={Date.now() + WAKE_GIVE_UP_MS} />));
+        expect(container.textContent).toContain("Didn't wake");
+        expect(button("Try again")).toBeDefined();
+    });
+
+    it("offers Wake in an asleep box's detail", async () => {
+        const onWake = jest.fn().mockResolvedValue("booting");
+        act(() => root.render(<BoxesScreen rows={rows} onWake={onWake} initialSelectedId={2} />));
+        expect(container.textContent).toContain("Wake it to see live CPU and RAM");
+        await act(async () => button("Wake")!.click());
+        expect(onWake).toHaveBeenCalledWith(2);
+        expect(container.textContent).toContain("Waking…");
+    });
 });
 
 describe("stale vitals", () => {
@@ -296,11 +356,11 @@ describe("on the Ops page", () => {
                 sectionStateFromReply(section, { ok: false, code: "unknown_method" }),
             ),
             closeOpsView: jest.fn(),
+            probeAgent: jest.fn().mockResolvedValue("up"),
         };
     }
 
-    async function mountOps(): Promise<void> {
-        const client = fakeClient([boxA, boxB]);
+    async function mountOps(client = fakeClient([boxA, boxB])): Promise<void> {
         await act(async () => {
             root.render(
                 <OpsPane
@@ -336,5 +396,17 @@ describe("on the Ops page", () => {
         expect(screen.getAttribute("data-look")).toBe("new");
         expect(screen.querySelectorAll("tbody tr")).toHaveLength(2);
         expect(container.querySelector('[data-spec="ops.journal"]')).not.toBeNull();
+    });
+
+    it("wakes a box with one request, and re-reads the roster when it was awake already", async () => {
+        setLook("boxes", "new");
+        const client = fakeClient([boxA, boxB]);
+        await mountOps(client);
+        const loads = client.listAgents.mock.calls.length;
+        const wake = container.querySelector<HTMLButtonElement>("[aria-label='Wake box-b']")!;
+        await act(async () => wake.click());
+        expect(client.probeAgent).toHaveBeenCalledTimes(1);
+        expect(client.probeAgent).toHaveBeenCalledWith(2);
+        expect(client.listAgents.mock.calls.length).toBe(loads + 1);
     });
 });

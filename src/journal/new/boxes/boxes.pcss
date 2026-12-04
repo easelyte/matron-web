@@ -213,6 +213,17 @@ Please see LICENSE files in the repository root for full details.
     text-transform: uppercase;
 }
 
+[data-look="new"] .mn_BxWake {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BxWake_failed {
+    color: var(--matron-status-failed);
+}
+
 /* ---------- Table ---------- */
 
 [data-look="new"] .mn_BxTable {
@@ -239,6 +250,10 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxTable tr > :last-child {
     width: 100%;
     padding-right: 0;
+}
+
+[data-look="new"] .mn_BxTable .mn_BxCell_actions {
+    text-align: right;
 }
 
 [data-look="new"] .mn_BxTable thead th {
