@@ -4931,6 +4931,12 @@ describe("box defaults", () => {
         const state = internals(client);
         state.database = fakeDatabase();
         state.connection = { send: jest.fn().mockReturnValue(true) };
+        // A chat on a box the roster does not know (asleep or offline) asks for the devices.
+        const signedIn = signedInState(client);
+        state.state = {
+            ...signedIn,
+            conversations: [{ ...signedIn.conversations[0], agent_device_id: MAPLE.device_id }],
+        };
 
         await state.handleReady({ kind: "control", op: "hello_ok" });
         expect(api.devices).toHaveBeenCalledTimes(1);
@@ -4938,6 +4944,10 @@ describe("box defaults", () => {
             { device_id: MAPLE.device_id, name: MAPLE.name },
             { device_id: ELM.device_id, name: ELM.name },
         ]);
+
+        // Once every chat's box is known, a reconnect does not fetch them again.
+        await state.handleReady({ kind: "control", op: "hello_ok" });
+        expect(api.devices).toHaveBeenCalledTimes(1);
     });
 
     it("lists the agent boxes that carry defaults, connected first then by name", async () => {

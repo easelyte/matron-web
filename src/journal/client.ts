@@ -6533,8 +6533,9 @@ export class MatronJournalClient {
         if (hello?.settings !== undefined) this.applySettingsFrame(hello.settings);
         if (hello !== undefined) this.applyHelloCoordinator(hello);
         // The device roster is not replayed on reconnect. Fetch it independently of the
-        // cached conversation history; disconnected boxes still belong to the account.
-        if (hello !== undefined)
+        // cached conversation history; disconnected boxes still belong to the account. Only when
+        // a chat names a box no roster knows, so a phone's frequent reconnects cost nothing.
+        if (hello !== undefined && this.hasUnknownBox())
             void this.api
                 ?.devices()
                 .then((response) => {
@@ -7263,6 +7264,16 @@ export class MatronJournalClient {
         this.textStreams.clear();
         this.toolStreams.clear();
         this.retiredStreamRefs.clear();
+    }
+
+    /** Does any chat name a box that neither the roster nor the account's devices know? */
+    private hasUnknownBox(): boolean {
+        const known = new Set<number>();
+        for (const agent of this.state.agents ?? []) known.add(agent.device_id);
+        for (const device of this.state.agentDevices ?? []) known.add(device.device_id);
+        return this.state.conversations.some(
+            (conversation) => conversation.agent_device_id != null && !known.has(conversation.agent_device_id),
+        );
     }
 
     private patch(update: Partial<ClientState>): void {
