@@ -773,25 +773,9 @@ Please see LICENSE files in the repository root for full details.
         display: flex;
     }
 
-    /* The field opens under the bar, as a glass capsule with Cancel. */
+    /* The field opens under the bar with Cancel (the shared capsule is the glass field under 600). */
     [data-look="new"] .mn_MemSearch:not([data-open]) {
         display: none;
-    }
-
-    [data-look="new"] .mn_MemSearch .mn_SearchCapsule_box {
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
-        border-radius: var(--matron-radius-glass);
-        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
-        box-shadow:
-            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
-            var(--matron-shadow-glass);
-        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
-    }
-
-    [data-look="new"] .mn_MemSearch .mn_SearchCapsule_input {
-        font-size: var(--matron-type-row-title);
     }
 
     [data-look="new"] .mn_MemSearch .mn_SearchCapsule_cancel {
@@ -818,15 +802,5 @@ Please see LICENSE files in the repository root for full details.
     /* The full title stays in the content; the bar says "Memory". */
     [data-look="new"] .mn_MemEditor_title {
         display: none;
-    }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-    @container mem (max-width: 700px) {
-        [data-look="new"] .mn_MemSearch .mn_SearchCapsule_box {
-            background: var(--matron-surface-raised);
-            -webkit-backdrop-filter: none;
-            backdrop-filter: none;
-        }
     }
 }

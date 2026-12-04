@@ -578,6 +578,7 @@ describe("one phone search field", () => {
             "src/journal/new/search/search.pcss",
             "src/journal/new/settings/settings.pcss",
             "src/journal/new/for-you/for-you.pcss",
+            "src/journal/new/memories/memories.pcss",
         ]) {
             for (const rule of sheet(path).matchAll(/([^{}]*\.mn_SearchCapsule_(?:box|input)[^{}]*)\{([^}]*)\}/g)) {
                 expect(`${path}: ${rule[1].trim()} { ${rule[2]} }`).not.toMatch(
