@@ -22,6 +22,7 @@ import { DESIGN, OUT, ensureDesign, openPage, readJson, serve } from "./lib.mjs"
 import { MAX_STEP, maxStep } from "./same-pixels.mjs";
 import { checkNames } from "./sheet.mjs";
 import { checkPwa } from "./pwa.mjs";
+import { darkAudit } from "./phone.mjs";
 import { PAGES, layoutProblems, networkProblems, pinProblems, shellUrl, sweepProblems } from "./shell.mjs";
 import { checkRows } from "./shoot.mjs";
 
@@ -249,6 +250,49 @@ expect(
         } finally {
             await context.close();
         }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+// 4d. The phone check's dark-theme colours: the Chats list passes as built, and a white card, a raw
+// text colour, a light-theme token pinned on the dark page and a raw SVG stroke each fail.
+{
+    const { server, base } = await serve();
+    const browser = await chromium.launch();
+    try {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+        const page = await context.newPage();
+        await page.goto(`${base}/?screen=chats&list=1&theme=dark&platform=web&look.shell=new&look.chats=new`);
+        await page.waitForSelector(".mn_ShellTabBar");
+        const clean = await darkAudit(page);
+        expect("phone: the dark Chats list passes the colour check", clean.length === 0, clean.join("; "));
+        await page.evaluate(() => {
+            const root = document.documentElement;
+            root.setAttribute("data-theme", "light");
+            const ink = getComputedStyle(root).getPropertyValue("--matron-text-primary");
+            root.setAttribute("data-theme", "dark");
+            document.querySelector('[data-look="new"]').insertAdjacentHTML(
+                "afterbegin",
+                `<div style="background:#fff;color:#111">white card</div>
+                 <div style="color:#f0a">raw text</div>
+                 <div style="color:${ink}">light ink</div>
+                 <svg width="20" height="20"><path d="M0 0L20 20" stroke="#123456"/></svg>`,
+            );
+        });
+        const wrong = await darkAudit(page);
+        const has = (s) => wrong.some((p) => p.includes(s));
+        expect("phone: a white card on the dark page fails", has('"white card" light fill'), wrong.join("; "));
+        expect("phone: a raw text colour in the new look fails", has('"raw text" text'), wrong.join("; "));
+        expect("phone: a light-theme ink on the dark page fails", has("is a light-theme value"), wrong.join("; "));
+        expect(
+            "phone: dark ink on a dark surface fails on contrast",
+            has('"light ink" text contrast'),
+            wrong.join("; "),
+        );
+        expect("phone: a raw SVG stroke fails", has("path stroke rgb(18,52,86)"), wrong.join("; "));
+        await context.close();
     } finally {
         await browser.close();
         server.close();

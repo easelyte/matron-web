@@ -461,3 +461,39 @@ Please see LICENSE files in the repository root for full details.
         color: var(--matron-text-secondary);
     }
 }
+
+/* Touch targets on a phone: a row's answer button keeps its 24 pill but takes taps across a 44
+   square around it, so the hit area reaches the touch minimum without growing the row. The tabs
+   keep their 40 (FY-2) and reach up into the header's bottom padding: the strip gains that room
+   inside itself (a scroller clips what reaches past it) and gives it back with a negative margin,
+   so nothing moves. */
+@container fy (max-width: 700px) {
+    [data-look="new"] .mn_FyTabs {
+        padding-top: calc(var(--matron-height-glass) - var(--mn-pending-tab-height-narrow));
+        margin-top: calc(var(--mn-pending-tab-height-narrow) - var(--matron-height-glass));
+    }
+
+    /* The row's button is positioned already (FY-10), so its square sits around it as is. */
+    [data-look="new"] .mn_FyTab {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_FyTab::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_FyRow .mn_PillButton::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
+    }
+}

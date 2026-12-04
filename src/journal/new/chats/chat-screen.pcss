@@ -902,10 +902,22 @@ Please see LICENSE files in the repository root for full details.
         backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
     }
 
+    /* 36 cells in the 44 capsule (SH-7), each taking taps across the capsule's full height. */
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
-        width: var(--matron-height-control);
-        min-width: var(--matron-height-control);
+        position: relative;
+        width: var(--matron-height-send);
+        min-width: var(--matron-height-send);
         height: var(--matron-height-control);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: var(--matron-height-glass);
+        translate: 0 -50%;
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton svg {
@@ -914,10 +926,43 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* The bar: a glass capsule, 16px in from the edges. */
+    /* It floats clear of the home indicator: the frame leaves the bottom inset to the composer
+       (mobile.pcss), and the capsule has no background below it to run under there. */
     [data-look="new"] .mj_Composer_wrapper {
         width: auto;
-        margin: 0 var(--matron-space-7) var(--mn-pending-cap-gap);
+        margin: 0 var(--matron-space-7) calc(var(--mn-pending-cap-gap) + env(safe-area-inset-bottom, 0px));
         padding: var(--matron-space-2) var(--matron-space-3);
+    }
+
+    /* The message field's text is 16: iOS zooms into a field under 16 when it takes focus. */
+    [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input {
+        font-size: var(--matron-type-bar);
+    }
+
+    /* A file chip is a 44 row, so each one in a list of files takes its own taps. */
+    [data-look="new"] .mj_File {
+        min-height: var(--matron-height-glass);
+    }
+
+    /* Touch targets: the title's details trigger, the steps toggle, Stop and the bar's attach and
+       voice buttons keep their size and take taps across a 44 square around them. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleDisclosure,
+    [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle,
+    [data-look="new"] .mj_ComposerControl {
+        position: relative;
+    }
+
+    [data-look="new"] .mj_StopTurn::after,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleDisclosure::after,
+    [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle::after,
+    [data-look="new"] .mj_ComposerControl::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
     }
 
     /* The body is the container and cannot query itself: its children take the narrow sizes. */

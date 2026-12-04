@@ -49,6 +49,11 @@ import {
     chatsDemoEvents,
     chatsDemoItems,
 } from "./chats-demo";
+import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
+import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
+import { parseBoxStatus } from "../../src/journal/api";
+import { parseSessionOptions } from "../../src/journal/new-session";
+import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
 import { MatronApp } from "../../src/journal/components";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
 import { getLook } from "../../src/journal/look";
@@ -268,8 +273,14 @@ function stubClient(client: MatronJournalClient): void {
     // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);
-    client.mediaUrl = (blobRef: string) =>
-        blobRef.startsWith("fixture-") ? Promise.resolve(FIXTURE_IMAGE) : realMediaUrl(blobRef);
+    const demoUrls = new Map<string, string>();
+    client.mediaUrl = (blobRef: string) => {
+        if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef);
+        const bytes = demoFile(blobRef);
+        if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
+        if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
+        return Promise.resolve(demoUrls.get(blobRef)!);
+    };
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
         "loadInbox",
@@ -288,6 +299,40 @@ function stubClient(client: MatronJournalClient): void {
     ]) {
         stub[name] = async () => undefined;
     }
+    // `ops=<mode>`: the Ops page and its Boxes from the fixtures app's made-up fleet (fixtures/ops.ts),
+    // parsed as GET /devices is; a Wake finds the box booting.
+    const opsMode = params.get("ops") as OpsFixtureMode | null;
+    if (opsMode) {
+        stub.listAgents = async () =>
+            opsDevices(opsMode).map((d) => {
+                const raw = d as Record<string, unknown>;
+                const status = parseBoxStatus(raw.status);
+                return status ? { ...raw, status } : raw;
+            });
+        stub.journalMetrics = async () =>
+            parseMetrics({
+                user: { head_seq: opsMetrics.head_seq, devices: opsMetrics.devices },
+                sockets_connected: opsMetrics.sockets_connected,
+                journal_row_count: opsMetrics.journal_row_count,
+                db_file_size_bytes: opsMetrics.db_file_size_bytes,
+            });
+        stub.opsSnapshot = async (id: number, section: OpsSection) =>
+            sectionStateFromReply(section, await opsReply(opsMode, id, section));
+        stub.usageHistory = async () => opsUsageHistory();
+        stub.probeAgent = async () => "booting";
+    } else {
+        // The boxes the page's own agents run on, all online (the New Chat sheet's box picker).
+        stub.listAgents = async () =>
+            client.getSnapshot().agents.map((agent) => ({
+                device_id: agent.device_id,
+                name: agent.name,
+                label: agent.name,
+                hostname: agent.name,
+                connected: true,
+            }));
+    }
+    // The New Chat sheet's offer: made-up folders, both agents, the model and effort pickers.
+    stub.sessionOptions = async () => parseSessionOptions(newSessionDemo(Date.now()));
 }
 
 /** The harness's `view` param: unset keeps each state's own view (For you, its item open as the
@@ -469,6 +514,19 @@ async function mountScreen(): Promise<void> {
         connection: "online",
     };
     const pins = fixturePins(ctx.conversations, now);
+    // `memories=demo`: made-up memories for the Memories screen (screens-demo.ts).
+    if (params.get("memories") === "demo") state.memories = memoriesDemo(now);
+    // `search=demo`: Search answers every query with made-up hits (screens-demo.ts).
+    if (params.get("search") === "demo") {
+        const answer = searchDemo(now);
+        (client as unknown as Record<string, unknown>).searchEverything = async (query: string) => {
+            const q = query.trim();
+            const patch = q
+                ? { query: q, results: answer.results, chats: answer.chats ?? [], loading: false, failed: false }
+                : undefined;
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch({ globalSearch: patch });
+        };
+    }
     if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = inboxItems;

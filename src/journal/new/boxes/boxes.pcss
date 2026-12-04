@@ -704,3 +704,37 @@ Please see LICENSE files in the repository root for full details.
         grid-row: 2;
     }
 }
+
+/* ---------- Phone widths: 44 tap areas ---------- */
+
+/* Under 560 every control takes a 44 tap area. Back grows to it. A box name keeps its line and its
+   ellipsis: its padding grows to 44 and a negative margin of the same size gives the room back, and it sits above the rows next to it. The
+   tabs and Wake keep their look with an invisible 44 hit area centred on them. */
+@container boxes (max-width: 559.9px) {
+    [data-look="new"] .mn_BxBack {
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_BxPhoneRow_line .mn_BxLink {
+        position: relative;
+        z-index: 1;
+        padding-block: calc((var(--matron-height-glass) - 1lh) / 2);
+        margin-block: calc((var(--matron-height-glass) - 1lh) / -2);
+    }
+
+    [data-look="new"] .mn_BxTab,
+    [data-look="new"] .mn_BxPhoneRow .mn_PillButton {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_BxTab::before,
+    [data-look="new"] .mn_BxPhoneRow .mn_PillButton::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        content: "";
+        translate: -50% -50%;
+    }
+}
