@@ -23,6 +23,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { MatronJournalClient } from "../client";
 import { CheckIcon, CloseIcon } from "../icons";
+import { useLook } from "../look";
+import { BoxesMount } from "../new/boxes/BoxesMount";
 import { normalizePercent, resetDisplay, usageLevel } from "../status";
 import type { ClientState, DeviceDTO } from "../types";
 import {
@@ -190,6 +192,8 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     }, [devices, targetId, targetOnline, loadSections]);
 
     const agents = devices ?? [];
+    // Boxes in the new look replaces the box cards; the rest of the page stays as it is.
+    const boxesLook = useLook("boxes");
     const noBridge = devices !== null && targets.length === 0;
 
     return (
@@ -237,35 +241,39 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                 <div className="mj_OpsPane_column">
                     <OpsSummary agents={agents} live={state.boxStatuses} sections={sections} target={target} />
 
-                    <OpsSectionFrame title="Boxes" meta={devices ? `${agents.length}` : undefined} spec="ops.boxes">
-                        {devicesError ? (
-                            <OpsNote tone="error">{devicesError}</OpsNote>
-                        ) : devices === null ? (
-                            <OpsNote>Loading boxes…</OpsNote>
-                        ) : agents.length === 0 ? (
-                            <OpsNote>No agent boxes on this account yet.</OpsNote>
-                        ) : (
-                            <>
-                                <div className="mj_OpsBoxes">
-                                    {agents
-                                        .filter((d) => effectiveStatus(d, state.boxStatuses))
-                                        .map((d) => (
-                                            <BoxCard
-                                                key={d.device_id}
-                                                device={d}
-                                                status={effectiveStatus(d, state.boxStatuses)}
-                                                now={now}
-                                                selected={targets.length > 1 && d.device_id === targetId}
-                                            />
-                                        ))}
-                                </div>
-                                <OtherAgents
-                                    agents={agents.filter((d) => !effectiveStatus(d, state.boxStatuses))}
-                                    now={now}
-                                />
-                            </>
-                        )}
-                    </OpsSectionFrame>
+                    {boxesLook === "new" ? (
+                        <BoxesMount devices={devices} error={devicesError} state={state} now={now} />
+                    ) : (
+                        <OpsSectionFrame title="Boxes" meta={devices ? `${agents.length}` : undefined} spec="ops.boxes">
+                            {devicesError ? (
+                                <OpsNote tone="error">{devicesError}</OpsNote>
+                            ) : devices === null ? (
+                                <OpsNote>Loading boxes…</OpsNote>
+                            ) : agents.length === 0 ? (
+                                <OpsNote>No agent boxes on this account yet.</OpsNote>
+                            ) : (
+                                <>
+                                    <div className="mj_OpsBoxes">
+                                        {agents
+                                            .filter((d) => effectiveStatus(d, state.boxStatuses))
+                                            .map((d) => (
+                                                <BoxCard
+                                                    key={d.device_id}
+                                                    device={d}
+                                                    status={effectiveStatus(d, state.boxStatuses)}
+                                                    now={now}
+                                                    selected={targets.length > 1 && d.device_id === targetId}
+                                                />
+                                            ))}
+                                    </div>
+                                    <OtherAgents
+                                        agents={agents.filter((d) => !effectiveStatus(d, state.boxStatuses))}
+                                        now={now}
+                                    />
+                                </>
+                            )}
+                        </OpsSectionFrame>
+                    )}
 
                     {!noBridge &&
                     (Object.values(sections) as { phase: string }[]).every((x) => x.phase === "unsupported") ? (
