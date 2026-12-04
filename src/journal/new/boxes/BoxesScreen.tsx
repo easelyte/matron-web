@@ -137,8 +137,13 @@ function storeWake(id: number, since: number | null): void {
 
 type Vital = "cpu" | "ram" | "disk";
 
-/** Below this container width the list is two-line rows with a meter grid instead of the table. */
-export const NARROW_WIDTH = 560;
+/**
+ * Below this container width the list is two-line rows with a meter grid instead of the table.
+ * The table's narrowest layout (folded columns, smallest gaps and bars) needs about this much, so
+ * a 700px window with the app rail beside it gets the rows rather than a table that runs off the
+ * side.
+ */
+export const NARROW_WIDTH = 680;
 
 /** "na" (no value), "stale" (an old reading: muted, no threshold colour) or the threshold level. */
 function levelClass(percent: number | null, stale = false): string {

@@ -317,10 +317,25 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
+/* A tight line gives way from the least important part up: the time and the right-hand figures
+   shrink long before the badge, and the name only once they are gone. */
 [data-look="new"] .mn_BxPhoneRow_line .mn_BxLink {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_BxPhoneRow_line > .mn_BxSub,
+[data-look="new"] .mn_BxPhoneRow_line > .mn_BxNearLimit {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_BxPhoneRow_line > .mn_BxNearLimit {
+    flex-shrink: 100;
 }
 
 [data-look="new"] .mn_BxGrid {

@@ -402,9 +402,9 @@ describe("layout by width", () => {
         expect(container.querySelector(".mn_BxPhone")).toBeNull();
     });
 
-    it("renders only the narrow rows under 560px, and only the table from 560px", () => {
+    it("renders only the narrow rows under 680px, and only the table from 680px", () => {
         act(() => root.render(<BoxesScreen rows={rows} />));
-        resize(559);
+        resize(679);
         expect(table()).toBeNull();
         expect(container.querySelectorAll(".mn_BxPhone li")).toHaveLength(3);
         expect(container.querySelector("[data-layout]")!.getAttribute("data-layout")).toBe("narrow");
@@ -413,7 +413,7 @@ describe("layout by width", () => {
             m.getAttribute("aria-label"),
         );
         expect(names).toEqual(["Claude Week", "Codex Weekly", "CPU", "RAM", "Disk"]);
-        resize(560);
+        resize(680);
         expect(table()).not.toBeNull();
         expect(container.querySelector(".mn_BxPhone")).toBeNull();
         // A hidden container (0 wide) keeps the last layout.
