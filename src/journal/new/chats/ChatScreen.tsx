@@ -11,9 +11,19 @@ Please see LICENSE files in the repository root for full details.
  * the Chats look is on; with the look off none of this is loaded.
  */
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 
-import { CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
+import { CloseIcon, CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
+import {
+    compactTokens,
+    formatSampleAge,
+    isSampleStale,
+    normalizePercent,
+    resetDisplay,
+    sampleAgeMs,
+    usageLevel,
+} from "../../status";
+import type { SessionStatus } from "../../types";
 import { boxInitial, boxSlot } from "./model";
 import { modelEffortLine } from "./screen-model";
 
@@ -124,10 +134,69 @@ export function usageWord(meter: { id?: string | null; label: string }): string 
 /** The Usage details button's gauge. */
 export function GaugeGlyph(): React.ReactElement {
     return (
-        <Icon aria-hidden="true">
+        <Icon strokeWidth="1.5" aria-hidden="true">
             <path d="M4.6 17a8.2 8.2 0 1 1 14.8 0" />
             <path d="M12 14.2l3.4-4" />
             <circle cx="12" cy="14.4" r="1.2" fill="currentColor" stroke="none" />
+        </Icon>
+    );
+}
+
+/** The header's Tasks, Files, Compact and ⋯ drawings, at the design's 1.5 stroke. */
+export function TasksGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <rect x="4.5" y="4.5" width="15" height="15" rx="4" />
+            <path d="M8.5 12.2l2.4 2.4 4.6-5" />
+        </Icon>
+    );
+}
+
+export function FilesGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <rect x="4" y="5" width="16" height="14" rx="2.5" />
+            <circle cx="9" cy="10" r="1.6" />
+            <path d="M4.5 17l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5" />
+        </Icon>
+    );
+}
+
+/** The mission chip's glyph: three stacked layers. */
+export function MissionGlyph(): React.ReactElement {
+    return (
+        <Icon className="mj_MissionChip_flag" strokeWidth="1.5" aria-hidden="true">
+            <path d="M12 4l8 4-8 4-8-4z" />
+            <path d="M4 12l8 4 8-4" />
+            <path d="M4 16l8 4 8-4" />
+        </Icon>
+    );
+}
+
+export function CompactGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <path d="M5 9h5V4M19 9h-5V4M5 15h5v5M19 15h-5v5" />
+        </Icon>
+    );
+}
+
+export function MoreGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
+            <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+            <circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none" />
+        </Icon>
+    );
+}
+
+/** The Rooms button's glyph: two people. */
+export function RoomsGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="1.5" aria-hidden="true">
+            <circle cx="9" cy="9" r="3" />
+            <path d="M3.5 18a5.5 5.5 0 0 1 11 0M16 7.5a2.7 2.7 0 0 1 0 5.2M17.5 14.2a5 5 0 0 1 3 4" />
         </Icon>
     );
 }
@@ -204,22 +273,24 @@ export function NarrowHeaderItems({
     onCompact,
     onUsage,
 }: {
-    onFiles: () => void;
+    onFiles?: () => void;
     onCompact?: () => void;
     onUsage?: () => void;
 }): React.ReactElement {
     return (
         <>
-            <button
-                className="mj_ConversationMenu_item"
-                type="button"
-                role="menuitem"
-                aria-haspopup="dialog"
-                onClick={onFiles}
-            >
-                <MediaBrowserIcon aria-hidden />
-                Media, files and links
-            </button>
+            {onFiles && (
+                <button
+                    className="mj_ConversationMenu_item"
+                    type="button"
+                    role="menuitem"
+                    aria-haspopup="dialog"
+                    onClick={onFiles}
+                >
+                    <MediaBrowserIcon aria-hidden />
+                    Media, files and links
+                </button>
+            )}
             {onCompact && (
                 <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onCompact}>
                     <CompactIcon aria-hidden />
@@ -240,5 +311,139 @@ export function NarrowHeaderItems({
             )}
             <div className="mj_OverflowSection_separator" role="separator" />
         </>
+    );
+}
+
+/**
+ * The activity pill's text: what the agent is doing and for how long, "Searching the code… · 12 s".
+ * The clock counts from `since` (when the current step started), or from when this text appeared.
+ * It ticks once a second, and only while the pill is mounted (the agent is running).
+ */
+export function ActivityText({ text, since }: { text: string; since?: number }): React.ReactElement {
+    const [shown] = useState(() => Date.now());
+    const start = since ?? shown;
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const seconds = Math.max(0, Math.floor((now - start) / 1000));
+    return (
+        <span className="mn_ActivityText">
+            {text}
+            {seconds > 0 ? ` · ${activityElapsed(seconds)}` : ""}
+        </span>
+    );
+}
+
+/** "12 s" under a minute, then "3 min". */
+export function activityElapsed(seconds: number): string {
+    return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
+}
+
+type UsageMeter = NonNullable<SessionStatus["limits"]>[number];
+
+function UsageDetailRow({
+    meter,
+    now,
+    onCompact,
+}: {
+    meter: UsageMeter;
+    now: number;
+    onCompact?: () => void;
+}): React.ReactElement {
+    const norm = normalizePercent(meter.percent);
+    const level = norm === null ? "unknown" : usageLevel(norm);
+    const stale = isSampleStale(meter.sampled_at_ms, now);
+    const reset = resetDisplay(meter.resets_at, meter.resets, now, meter.resets_at_ms);
+    const detail =
+        meter.used != null && meter.limit != null
+            ? `${compactTokens(meter.used)}/${compactTokens(meter.limit)}`
+            : reset
+              ? `resets ${reset}`
+              : "";
+    const percent = norm === null ? "unknown" : `${Math.round(norm)}%`;
+    const value = stale ? `last sampled ${formatSampleAge(sampleAgeMs(meter.sampled_at_ms, now) ?? 0)}` : percent;
+    return (
+        <div className={`mn_UsageDetail${stale ? " mn_UsageDetail_stale" : ""}`}>
+            <div className="mn_UsageDetail_head">
+                <b>{usageWord(meter) ?? meter.label}</b>
+                <span className="mn_UsageDetail_value">{detail && !stale ? `${value} \u00b7 ${detail}` : value}</span>
+                {onCompact && meter.id === "context" && (
+                    <button type="button" className="mn_UsageDetail_compact" onClick={onCompact}>
+                        <CompactIcon aria-hidden />
+                        Compact
+                    </button>
+                )}
+            </div>
+            <div
+                className="mn_UsageDetail_track"
+                role="progressbar"
+                aria-label={usageWord(meter) ?? meter.label}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={norm ?? undefined}
+            >
+                <i className={`mn_UsageDetail_fill mn_UsageDetail_fill_${level}`} style={{ width: `${norm ?? 0}%` }} />
+            </div>
+        </div>
+    );
+}
+
+/**
+ * The usage details: a popover under the gauge button on a wide pane, a bottom sheet on a phone.
+ * Context first (with Compact), then each limit with its reset, then the box's CPU and RAM.
+ */
+export function UsagePanel({
+    meters,
+    boxName,
+    now,
+    onCompact,
+    onClose,
+}: {
+    meters: UsageMeter[];
+    boxName?: string;
+    now: number;
+    onCompact?: () => void;
+    onClose?: () => void;
+}): React.ReactElement {
+    const named = meters.filter((meter) => meter.label.trim());
+    const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
+    // Context, then the session and the week, then the per-model weeks.
+    const lead = ["context", "session", "week_all"];
+    const rank = (meter: UsageMeter): number => {
+        const at = lead.indexOf(meter.id ?? "");
+        return at < 0 ? lead.length : at;
+    };
+    const limits = named
+        .filter((meter) => !isHost(meter))
+        .map((meter, index) => ({ meter, index }))
+        .sort((a, b) => rank(a.meter) - rank(b.meter) || a.index - b.index)
+        .map((entry) => entry.meter);
+    const vitals = named.filter(isHost);
+    return (
+        <div className="mn_UsagePanel" role="group" aria-label="Usage limits">
+            <div className="mn_UsagePanel_grab" aria-hidden="true" />
+            <div className="mn_UsagePanel_sheetHead">
+                <b>Session status</b>
+                {boxName && <span>{boxName}</span>}
+                <button type="button" className="mn_UsagePanel_close" aria-label="Close" onClick={onClose}>
+                    <CloseIcon aria-hidden />
+                </button>
+            </div>
+            <div className="mn_UsagePanel_body">
+                {limits.map((meter, index) => (
+                    <UsageDetailRow key={meter.id ?? index} meter={meter} now={now} onCompact={onCompact} />
+                ))}
+                {vitals.length > 0 && (
+                    <div className="mn_UsagePanel_vitals">
+                        <div className="mn_UsagePanel_vitalsTitle">Box vitals{boxName ? ` \u00b7 ${boxName}` : ""}</div>
+                        {vitals.map((meter, index) => (
+                            <UsageDetailRow key={meter.id ?? index} meter={meter} now={now} />
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
     );
 }

@@ -14,6 +14,7 @@ import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
+import { notificationsFor } from "../notifications";
 import { agentName, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
 import type { Step } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
@@ -117,6 +118,29 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("puts Find in chat directly under the header, above the summary, in the new look", async () => {
+        const find = {
+            conversationId: "c1",
+            query: "",
+            matchSeqs: [],
+            index: 0,
+            loading: false,
+            failed: false,
+            focusTick: 0,
+        };
+        const summarised = { ...CONVERSATION, summary: "\u2022 Shipping 0.14 today", summary_updated_at: T };
+        const order = (): string[] =>
+            [...body().children]
+                .map((child) => child.className)
+                .filter((name) => /mj_ChatHeader|mj_FindInChat\b|mj_PinnedSummary\b/.test(name))
+                .map((name) => name.split(" ")[0]);
+        await render({ conversations: [summarised], chatSearch: find });
+        // The current look keeps the bar under the summary.
+        expect(order()).toEqual(["mj_ChatHeader", "mj_PinnedSummary", "mj_FindInChat"]);
+        await lookOn();
+        expect(order()).toEqual(["mj_ChatHeader", "mj_FindInChat", "mj_PinnedSummary"]);
+    });
+
     it("adds nothing while the look is off", async () => {
         await render();
         expect(body().hasAttribute("data-look")).toBe(false);
@@ -192,7 +216,8 @@ describe("new chat screen", () => {
             container.querySelector('.mj_ChatHeader [role="progressbar"][aria-label="weekly, all models"]'),
         ).not.toBeNull();
 
-        // Find in chat, Usage details, Tasks, Media, Compact, then the rest, More last.
+        // Find in chat, Tasks, Media, Compact, then the rest, More last. The full usage grid is in
+        // the row, so no gauge button stands for it.
         const controls = [...container.querySelectorAll(".mj_HeaderControls button")]
             .map((button) => button.getAttribute("aria-label"))
             .filter((label) =>
@@ -207,7 +232,6 @@ describe("new chat screen", () => {
             );
         expect(controls).toEqual([
             "Search in chat",
-            "Usage details",
             "Tasks and decisions",
             "Media, files and links",
             "Compact conversation",
@@ -301,15 +325,37 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         }
     }
 
+    // A phone is a pane and a window that are both narrow.
+    const windowWidth = window.innerWidth;
+    const setPane = (width: number, window_ = windowWidth): void => {
+        paneWidth = width;
+        Object.defineProperty(window, "innerWidth", { value: window_, configurable: true, writable: true });
+    };
+
     beforeEach(() => {
-        paneWidth = 1200;
+        setPane(1200);
         Object.defineProperty(globalThis, "ResizeObserver", { value: PaneResizeObserver, configurable: true });
     });
 
     afterEach(() => {
         delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
         bodies.clear();
+        Object.defineProperty(window, "innerWidth", { value: windowWidth, configurable: true, writable: true });
     });
+
+    // The pane changes width while the chat is open.
+    const resizeTo = async (width: number): Promise<void> => {
+        setPane(width);
+        await act(async () => {
+            for (const body of bodies) {
+                body.callback(
+                    [{ target: body.target, contentRect: { width } } as unknown as ResizeObserverEntry],
+                    {} as ResizeObserver,
+                );
+            }
+            await new Promise((resolve) => setTimeout(resolve, 40));
+        });
+    };
 
     // Lets the header's measuring frame run.
     const settle = async (): Promise<void> => {
@@ -336,8 +382,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         );
     };
 
-    it("moves Files, Compact and the usage into the ⋯ menu on a narrow pane", async () => {
-        paneWidth = 390;
+    it("moves Files, Compact and the usage into the ⋯ menu on a phone", async () => {
+        setPane(390, 390);
         const client = await render({ sessionStatus: STATUS });
         await lookOn();
         await settle();
@@ -363,13 +409,107 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => item("Usage").click());
         const popover = container.querySelector('[role="dialog"][aria-label="Usage"]')!;
         expect(popover).not.toBeNull();
-        expect(popover.querySelector(".mj_UsageBars")).not.toBeNull();
+        expect(popover.querySelector(".mn_UsagePanel")).not.toBeNull();
 
         // Files opens the media browser.
         await openMenu();
         await act(async () => item("Media, files and links").click());
         expect(container.querySelector('[role="dialog"][aria-label="Usage"]')).toBeNull();
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
+    });
+
+    // A conversation in one agent room, and notification settings loaded, so the bell and the rooms exist.
+    const withRoomAndSettings = async (): Promise<MatronJournalClient> => {
+        const client = await render({
+            sessionStatus: STATUS,
+            conversations: [
+                CONVERSATION,
+                { ...CONVERSATION, id: "r1", title: "Planning room", participant_convos: ["c1", "c2"] },
+            ],
+        });
+        const notifier = notificationsFor(client) as unknown as { view: unknown; emitSettings(): void };
+        notifier.view = { mode: "all", events: {}, convos: [], device_level: "all" };
+        await act(async () => notifier.emitSettings());
+        return client;
+    };
+
+    it("has no notification bell in the new look's header, and keeps it in the current look's", async () => {
+        await withRoomAndSettings();
+        await settle();
+        expect(header().querySelector(".mj_NotifyBell")).not.toBeNull();
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mj_NotifyBell")).toBeNull();
+        expect(header().querySelector('[aria-label="Notifications"]')).toBeNull();
+    });
+
+    it("lists no rooms or notification choices at the top of the ⋯ menu in the new look", async () => {
+        setPane(500);
+        await withRoomAndSettings();
+        await settle();
+        // The current look folds Rooms and the bell into the menu on a narrow header.
+        await openMenu();
+        expect(container.querySelector('.mj_ConversationMenu [aria-label="Agent chat rooms"]')).not.toBeNull();
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
+        await lookOn();
+        await settle();
+        const items = await openMenu();
+        expect(container.querySelector(".mj_ConversationMenu .mj_RoomsMenu")).toBeNull();
+        expect(container.querySelector(".mj_ConversationMenu .mj_NotifyMenu")).toBeNull();
+        expect(items).not.toContain("Planning room");
+    });
+
+    it("shows Rooms as an icon button with its count, and never a Rooms · n pill, in the new look", async () => {
+        await withRoomAndSettings();
+        await lookOn();
+        await settle();
+        const rooms = header().querySelector(".mj_RoomsControl_trigger")!;
+        expect(rooms.textContent).toBe("1");
+        expect(rooms.textContent).not.toContain("Rooms");
+    });
+
+    it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {
+        setPane(390, 390);
+        await render({ sessionStatus: STATUS });
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mj_HeaderTitleDisclosure")).toBeNull();
+        expect(header().querySelector(".mj_HeaderTitleCluster_compact")).toBeNull();
+        expect(header().querySelector(".mj_HeaderMeta .mn_ChatMeta_part")).not.toBeNull();
+    });
+
+    it("keeps the current look's title chevron on a narrow pane", async () => {
+        setPane(390, 390);
+        await render({ sessionStatus: STATUS });
+        await settle();
+        expect(header().querySelector(".mj_HeaderTitleDisclosure")).not.toBeNull();
+    });
+
+    it("sheds the header's parts as the pane narrows: grid, Context and gauge, gauge, then the controls", async () => {
+        const gauge = (): boolean => header().querySelector('button[aria-label="Usage details"]') !== null;
+        const rows = (): number => header().querySelectorAll(".mj_HeaderControls .mj_UsageRow").length;
+        const rooms = (): boolean => header().querySelector(".mj_RoomsControl") !== null;
+        const compact = (): boolean => header().querySelector(".mj_CompactButton") !== null;
+        const files = (): boolean => header().querySelector(".mj_MediaBrowserToggle") !== null;
+        await withRoomAndSettings();
+        await lookOn();
+
+        await resizeTo(900);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([false, 2, true, true, true]);
+        await resizeTo(800);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 1, true, true, true]);
+        await resizeTo(700);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, true, true, true]);
+        await resizeTo(590);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, true, true]);
+        await resizeTo(550);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, true]);
+        await resizeTo(500);
+        expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, false]);
+        const items = await openMenu();
+        expect(items.slice(0, 2)).toEqual(["Media, files and links", "Compact conversation"]);
     });
 
     it("keeps Files, Compact and the usage in the header on a wide pane", async () => {
@@ -386,7 +526,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     });
 
     it("leaves the current look's header and menu as they were on a narrow pane", async () => {
-        paneWidth = 390;
+        setPane(390, 390);
         await render({ sessionStatus: STATUS });
         await settle();
         expect(header().querySelector(".mj_MediaBrowserToggle")).not.toBeNull();
@@ -521,5 +661,90 @@ describe("new chat screen: message bar styles", () => {
         expect(css).toMatch(
             /\.mj_StopTurn::before \{[^}]*inset: calc\(\s*\(var\(--matron-height-send\) - var\(--matron-height-glass\)\) \/ 2 - var\(--matron-border-hair\)\s*\);/,
         );
+    });
+});
+
+describe("new chat screen: the activity pill", () => {
+    const turnEvents = (messages: number): JournalEvent[] => {
+        const events: JournalEvent[] = [
+            { seq: 1, convo_id: "c1", ts: T, sender: "user:alice", type: "text", payload: { body: "Ship it." } },
+        ];
+        for (let index = 0; index < messages; index += 1) {
+            const at = events.length;
+            events.push(
+                {
+                    seq: at + 1,
+                    convo_id: "c1",
+                    ts: T + (at + 1) * 1000,
+                    sender: "agent:claude",
+                    type: "tool_output",
+                    payload: { command: `pnpm test --shard ${index + 1}`, exit_code: 0, snippet: "ok" },
+                },
+                {
+                    seq: at + 2,
+                    convo_id: "c1",
+                    ts: T + (at + 2) * 1000,
+                    sender: "agent:claude",
+                    type: "text",
+                    payload: { body: `Message ${index + 1} of the turn.`, from: "assistant", model: "claude-opus-4" },
+                },
+            );
+        }
+        return events;
+    };
+
+    it("keeps one pill, fixed over the thread, while a turn with a steps card streams three messages", async () => {
+        const client = await render({
+            events: turnEvents(1),
+            conversations: [{ ...CONVERSATION, last_seq: 3, read_up_to_seq: 3 }],
+        });
+        await lookOn();
+        for (const count of [2, 3]) {
+            const events = turnEvents(count);
+            await act(async () =>
+                patchState(client, {
+                    events,
+                    conversations: [{ ...CONVERSATION, last_seq: events.length, read_up_to_seq: events.length }],
+                }),
+            );
+        }
+
+        const pill = container.querySelector<HTMLElement>('[data-spec="chat.activity"]');
+        expect(pill).not.toBeNull();
+        // Not a message in the scrolling list: it sits in the overlay layer with Stop.
+        expect(pill!.closest("ol")).toBeNull();
+        expect(pill!.closest(".mj_ChatView_messagePanel")).toBeNull();
+        expect(pill!.parentElement!.querySelector(":scope > .mj_StopTurn")).not.toBeNull();
+        expect(container.querySelectorAll('[data-spec="chat.activity"]')).toHaveLength(1);
+        expect(container.textContent).toContain("Message 3 of the turn.");
+        expect(pill!.textContent).toMatch(/^(Working…|Thinking…|Running)/);
+        // The turn's card no longer carries a "Working…" line where the turn began.
+        const card = container.querySelector(".mj_TurnCard");
+        expect(card).not.toBeNull();
+        expect(card!.textContent).not.toMatch(/Working…/);
+    });
+
+    it("shows the pill's words and pins it 8 px above the bar, just inside its left edge", () => {
+        const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+        const rule = (selector: string): string => {
+            const at = css.indexOf(`${selector} {`);
+            expect(at).toBeGreaterThan(-1);
+            return css.slice(at, css.indexOf("}", at));
+        };
+        const pill = rule('[data-look="new"] .mj_TypingIndicator.mj_Activity');
+        expect(pill).toMatch(/position: absolute;/);
+        expect(pill).toMatch(/bottom: var\(--mn-pending-cap-gap\);/);
+        expect(pill).toMatch(/left: var\(--mn-pill-left\);/);
+        expect(rule('[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText')).toMatch(/width: auto;/);
+        expect(css).not.toMatch(/\.mj_Activity > span:nth-child\(2\),/);
+    });
+
+    it("leaves the pill out once the agent stops", async () => {
+        await render({
+            events: turnEvents(3),
+            conversations: [{ ...CONVERSATION, session_state: "idle", last_seq: 7, read_up_to_seq: 7 }],
+        });
+        await lookOn();
+        expect(container.querySelector('[data-spec="chat.activity"]')).toBeNull();
     });
 });
