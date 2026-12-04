@@ -372,18 +372,32 @@ describe("where Back and Forward sit in the installed window", () => {
             expect(container.querySelector(".mn_MemoriesHost")).not.toBeNull();
         }
 
-        it.each([1280, 900, 700])("puts them in the tracker's top bar, %ipx wide, list or memory", async (width) => {
+        it.each([1280, 900])("puts them in Memories' list header, %ipx wide, list or memory", async (width) => {
             mockWindow(width, true);
             await openMemories();
             let hosts = arrowHosts();
             expect(hosts).toHaveLength(1);
-            expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+            expect(hosts[0].matches(".mn_MemHeader")).toBe(true);
             await act(async () => root.unmount());
             root = createRoot(container);
+            window.history.replaceState(null, "", "/");
             await openMemories("short-replies");
             hosts = arrowHosts();
             expect(hosts).toHaveLength(1);
-            expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+            expect(hosts[0].matches(".mn_MemHeader")).toBe(true);
+        });
+
+        it("moves the arrows to the memory's head when the list stacks above phone size", async () => {
+            mockWindow(700, true);
+            await openMemories();
+            expect(arrowHosts()).toHaveLength(1);
+            expect(arrowHosts()[0].matches(".mn_MemHeader")).toBe(true);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            window.history.replaceState(null, "", "/");
+            await openMemories("short-replies");
+            expect(arrowHosts()).toHaveLength(1);
+            expect(arrowHosts()[0].matches(".mn_MemBar")).toBe(true);
         });
 
         it("puts them in the list's own header on a phone, not an extra bar", async () => {

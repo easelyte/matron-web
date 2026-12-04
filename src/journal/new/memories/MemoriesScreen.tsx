@@ -12,7 +12,8 @@ Please see LICENSE files in the repository root for full details.
  * place (narrow), with Edit and Delete; Delete asks first. New memory and Edit open the editor,
  * which validates and saves through the same code as the current look's editor (memory-draft.ts).
  *
- * Wide and narrow come from a container query on the screen, so nothing here measures the window.
+ * Wide and narrow come from a container query on the screen; the window is a fallback before
+ * the screen has been measured.
  * Ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
@@ -53,7 +54,8 @@ import {
 } from "../../tracker/memory-scope";
 import type { Memory } from "../../types";
 import { SearchCapsule } from "../primitives/primitives";
-import { TrackerHeadArrows } from "../shell/HistoryArrows";
+import { TrackerHeadArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
+import { SHELL_RAIL_WIDTH, useWindowAtMost } from "../shell/shell-layout";
 import {
     authorLabel,
     placeLabels,
@@ -73,6 +75,8 @@ const LIST_DEFAULT = 435;
 const LIST_MIN = Math.min(280, LIST_DEFAULT);
 /** The room the detail keeps beside the list: the list never grows past the screen's width less this. */
 export const DETAIL_MIN = 416;
+/** The Memories screen stacks at this content width (memories.pcss). */
+const STACKED_MAX = 700;
 
 function clampWidth(width: number, max = Infinity): number {
     return Math.min(Math.max(LIST_MIN, max), Math.max(LIST_MIN, Math.round(width)));
@@ -169,6 +173,9 @@ export function MemoriesScreen({
         return () => observer.disconnect();
     }, []);
     const listWidth = clampWidth(storedListWidth, maxWidth);
+    const narrowWindow = useWindowAtMost(STACKED_MAX + SHELL_RAIL_WIDTH);
+    // The list and detail stack according to the screen's container, not the frame's window.
+    const stacked = Number.isFinite(maxWidth) ? maxWidth + DETAIL_MIN <= STACKED_MAX : narrowWindow;
     const searchBox = useRef<HTMLDivElement>(null);
     const [focusSearch, setFocusSearch] = useState(false);
     useEffect(() => {
@@ -279,10 +286,12 @@ export function MemoriesScreen({
                                 <PlusIcon />
                             </button>
                         </span>
-                        {/* Back and Forward: on a phone in the installed window, in this page's own
-                            header (the open memory's bar has them instead); elsewhere the tracker's
-                            top bar carries them. */}
-                        {!hasDetail && <TrackerHeadArrows />}
+                        {/* The visible list or detail owns the installed window's only arrow pair. */}
+                        {(!stacked || !hasDetail) && (
+                            <TrackerHeadStacked.Provider value={true}>
+                                <TrackerHeadArrows />
+                            </TrackerHeadStacked.Provider>
+                        )}
                     </header>
                     <div
                         ref={searchBox}
@@ -427,29 +436,31 @@ export function MemoriesScreen({
                     {selected === undefined ? (
                         <p className="mn_MemDetail_none">Select a memory</p>
                     ) : (
-                        <MemoryPane
-                            key={selectedName}
-                            memory={selected}
-                            gone={gone}
-                            now={now}
-                            writer={writer}
-                            suggestions={suggestions}
-                            editing={editingSelected}
-                            onEdit={() => setEditing(selectedName ?? null)}
-                            onEditDone={() => setEditing(null)}
-                            onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
-                            onClose={() => guard(onClose)}
-                            onCreated={onCreated}
-                            leaving={pendingLeave !== null}
-                            onLeave={() => {
-                                const pending = pendingLeave;
-                                setPendingLeave(null);
-                                dirty.current = false;
-                                pending?.run();
-                            }}
-                            onStay={() => setPendingLeave(null)}
-                            onDirty={reportDirty}
-                        />
+                        <TrackerHeadStacked.Provider value={stacked}>
+                            <MemoryPane
+                                key={selectedName}
+                                memory={selected}
+                                gone={gone}
+                                now={now}
+                                writer={writer}
+                                suggestions={suggestions}
+                                editing={editingSelected}
+                                onEdit={() => setEditing(selectedName ?? null)}
+                                onEditDone={() => setEditing(null)}
+                                onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
+                                onClose={() => guard(onClose)}
+                                onCreated={onCreated}
+                                leaving={pendingLeave !== null}
+                                onLeave={() => {
+                                    const pending = pendingLeave;
+                                    setPendingLeave(null);
+                                    dirty.current = false;
+                                    pending?.run();
+                                }}
+                                onStay={() => setPendingLeave(null)}
+                                onDirty={reportDirty}
+                            />
+                        </TrackerHeadStacked.Provider>
                     )}
                 </section>
             </div>

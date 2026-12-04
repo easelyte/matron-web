@@ -27,34 +27,28 @@ export const INSTALLED_DISPLAY_MODES = ["standalone", "window-controls-overlay",
 const queries = INSTALLED_DISPLAY_MODES.map((mode) => `(display-mode: ${mode})`);
 
 /** The window is the installed app (no browser Back and Forward buttons of its own). */
-export function isInstalledWindow(
-    win: Window | undefined = typeof window === "undefined" ? undefined : window,
-): boolean {
-    if (!win) return false;
-    if (typeof win.matchMedia === "function" && queries.some((query) => win.matchMedia(query)?.matches)) return true;
-    return (win.navigator as (Navigator & { standalone?: boolean }) | undefined)?.standalone === true;
+export function isInstalledWindow(win: Window | undefined = globalThis.window): boolean {
+    return (
+        (win?.navigator as (Navigator & { standalone?: boolean }) | undefined)?.standalone === true ||
+        queries.some((query) => win?.matchMedia?.(query)?.matches)
+    );
 }
 
 function subscribe(onChange: () => void): () => void {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
-    const lists = queries.map((query) => window.matchMedia(query)).filter(Boolean);
-    for (const list of lists) {
-        if (typeof list.addEventListener === "function") list.addEventListener("change", onChange);
-        // Safari before 14 has only the older listener API.
-        else list.addListener?.(onChange);
-    }
-    return () => {
-        for (const list of lists) {
-            if (typeof list.removeEventListener === "function") list.removeEventListener("change", onChange);
-            else list.removeListener?.(onChange);
+    const cleanups = queries.map((query) => {
+        const list = globalThis.window?.matchMedia?.(query);
+        if (list?.addEventListener) {
+            list.addEventListener("change", onChange);
+            return () => list.removeEventListener?.("change", onChange);
         }
-    };
+        // Safari before 14 has only the older listener API.
+        list?.addListener?.(onChange);
+        return () => list?.removeListener?.(onChange);
+    });
+    return () => cleanups.forEach((cleanup) => cleanup());
 }
-
-const snapshot = (): boolean => isInstalledWindow();
-const serverSnapshot = (): boolean => false;
 
 /** isInstalledWindow, kept current as the window's display mode changes. */
 export function useInstalledWindow(): boolean {
-    return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+    return useSyncExternalStore(subscribe, isInstalledWindow, () => false);
 }

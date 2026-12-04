@@ -95,6 +95,7 @@ import {
     ShortcutSheet,
     ShellTabBar,
     RailPins,
+    NewNavRail,
     ChannelsMount,
     ChannelChatHeader,
     NewSessionSheetNew,
@@ -103,13 +104,7 @@ import {
     PinDialog,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
-import {
-    FOCUS_HIGHLIGHT_MS,
-    focusScrollTop,
-    isMacPlatform,
-    jumpToLastOwnShortcutLabel,
-    landingSeq,
-} from "./jump-to-message";
+import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { GoToNumberDialog, NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
 import { renderSnippet } from "./snippet";
@@ -118,13 +113,7 @@ export { renderSnippet };
 import { type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
-import {
-    destinationAriaKeyShortcut,
-    destinationShortcutLabel,
-    formatShortcut,
-    useShellShortcuts,
-    type ShellDestination,
-} from "./new/shell/shell-shortcuts";
+import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -159,16 +148,6 @@ import {
     MarkUnreadIcon,
     OpenAIMark,
     PinIcon,
-    SettingsIcon,
-    BoxesIcon,
-    ChannelLinesIcon,
-    ChatBubbleIcon,
-    InboxTrayIcon,
-    LensIcon,
-    LayersIcon,
-    MemoryMarkIcon,
-    CoordinatorIcon,
-    GearIcon,
     StarFilledIcon,
     StarIcon,
     StopIcon,
@@ -225,7 +204,6 @@ import {
     windowAtMost,
 } from "./new/shell/shell-layout";
 import { splitListWidth } from "./new/shell/split";
-import type { RailPin } from "./new/shell/RailPins";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
 import { useInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
@@ -434,10 +412,6 @@ function useLeftPanelResize(
     const widthRef = useRef(width);
     const stopDraggingRef = useRef<() => void>(() => undefined);
     const newShellRef = useRef(newShell);
-
-    useEffect(() => {
-        widthRef.current = width;
-    }, [width]);
 
     // The frame's look switched: its own default, rail and clamp apply.
     useEffect(() => {
@@ -1752,29 +1726,6 @@ const NO_IDS: ReadonlySet<string> = new Set();
 /** The rail's optional entries with Channels on. */
 const CHANNELS_ENTRY: ReadonlyArray<NavKey> = ["channels"];
 
-/** The rail's entries and the shell destination each one's digit key reaches. */
-/** The new frame's rail: Conversations is Chats, and Ops is Boxes (the Ops page's boxes). */
-const NEW_RAIL_LABELS: Partial<Record<NavKey, string>> = { conversations: "Chats", ops: "Boxes" };
-const NEW_RAIL_ICONS = {
-    coordinator: CoordinatorIcon,
-    projects: LayersIcon,
-    decisions: InboxTrayIcon,
-    conversations: ChatBubbleIcon,
-    search: LensIcon,
-    channels: ChannelLinesIcon,
-    memories: MemoryMarkIcon,
-    ops: BoxesIcon,
-};
-
-const RAIL_DESTINATIONS: ReadonlyArray<[NavKey | "coordinator", ShellDestination]> = [
-    ["coordinator", "coordinator"],
-    ["projects", "projects"],
-    ["decisions", "forYou"],
-    ["conversations", "chats"],
-    ["memories", "memories"],
-    ["ops", "ops"],
-];
-
 function ConversationListView({
     client,
     state,
@@ -2504,94 +2455,23 @@ function ConversationListView({
         decisions: needsYouTotal,
         channels: channelsUnreadTotal,
     };
-    // The new frame's rail pins: the pins the chat list's Pinned section shows (shownPins, so an
-    // archived pin leaves the rail as it leaves that section), in the journal's order, or this
-    // browser's own while the journal has none. A pin whose chat is gone, or that this tab has not
-    // seen yet, stays in the list only: the list shows it as unavailable with nothing to open, so
-    // the rail, whose only action is to open the chat, leaves it out.
-    const railPins = useMemo((): RailPin[] => {
-        if (shellLook !== "new") return [];
-        const byId = new Map(state.conversations.map((conversation) => [conversation.id, conversation]));
-        const pins: Array<{ id: string; label: string; emoji: string }> = journalPins
-            ? [...shownPins]
-                  .filter((pin) => !pin.missing)
-                  .sort((a, b) => a.position - b.position)
-                  .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
-            : // This browser's pins in the order they were pinned (the set keeps it), not by recency.
-              [...state.pinnedIds]
-                  .filter((id) => !state.archivedIds.has(id))
-                  .flatMap((id) => {
-                      const conversation = byId.get(id);
-                      return conversation ? [{ id, label: conversation.title, emoji: "" }] : [];
-                  });
-        return pins.flatMap((pin) => {
-            const conversation = byId.get(pin.id);
-            return conversation && inChats(conversation)
-                ? [
-                      {
-                          ...pin,
-                          unread: conversation.unread_count ?? 0,
-                          needsYou: needsYouCounts.get(pin.id) ?? 0,
-                          running: conversation.session_state === "running",
-                      },
-                  ]
-                : [];
-        });
-    }, [
-        shellLook,
-        journalPins,
-        shownPins,
-        state.conversations,
-        state.pinnedIds,
-        state.archivedIds,
-        inChats,
-        needsYouCounts,
-    ]);
-    // The ring marks the chat on screen: not while Tracker or Ops covers it. (Settings is a sheet
-    // over the chat, which stays the one open.)
-    const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
-    // The new frame's rail tooltips carry each destination's key, as the shortcut list shows it:
-    // Alt (Option) digits in a browser tab, ⌘ / Ctrl digits and ⌘, for Settings in the installed window.
-    // The installed window follows its display mode (going full screen, folding the title bar);
-    // the platform doesn't change while the page is up.
-    const installedWindow = useInstalledWindow();
-    const mac = useMemo(() => isMacPlatform(), []);
-    const { railShortcuts, settingsKey } = useMemo(() => {
-        if (shellLook !== "new") return { railShortcuts: undefined, settingsKey: "" };
-        const shellKeys = { installed: installedWindow, mac };
-        return {
-            railShortcuts: Object.fromEntries(
-                RAIL_DESTINATIONS.map(([nav, destination]) => [
-                    nav,
-                    {
-                        label: destinationShortcutLabel(destination, shellKeys),
-                        aria: destinationAriaKeyShortcut(destination, shellKeys),
-                    },
-                ]),
-            ),
-            settingsKey: installedWindow ? ` (${formatShortcut({ mod: "primary", key: "," }, mac)})` : "",
-        };
-    }, [shellLook, installedWindow, mac]);
-
-    const connectionName =
-        state.connection === "online" ? "connected" : state.connection === "connecting" ? "connecting" : "offline";
+    const Rail = shellLook === "new" ? NewNavRail : NavRail;
     return (
         <div
             className={`mj_Sidebar_outerWrapper ${mainSurfaceOpen(state) ? "mj_Sidebar_mobileHidden" : ""}`}
             style={{ "--mj-left-panel-width": `${width}px` } as React.CSSProperties}
         >
-            <NavRail
+            <Rail
                 active={navActive}
                 counts={navCounts}
-                labels={shellLook === "new" ? NEW_RAIL_LABELS : undefined}
-                icons={shellLook === "new" ? NEW_RAIL_ICONS : undefined}
                 extra={channelsOn ? CHANNELS_ENTRY : undefined}
-                shortcuts={railShortcuts}
                 pins={
-                    railPins.length > 0 ? (
+                    shellLook === "new" ? (
                         <RailPins
-                            pins={railPins}
-                            openId={railOpenId}
+                            state={state}
+                            shownPins={shownPins}
+                            inChats={inChats}
+                            needsYouCounts={needsYouCounts}
                             onOpen={(id) => {
                                 setAccountOpen(false);
                                 closeConversationMenu();
@@ -2616,51 +2496,11 @@ function ConversationListView({
                             : 0,
                     onOpen: openCoordinatorNav,
                 }}
-                footer={
-                    // Mac: theme and account live in the Settings sheet; the rail foot keeps one
-                    // Settings button carrying the connection dot. The new frame draws it as a
-                    // labelled tile, under Search, as the other destinations are.
-                    <button
-                        className={
-                            shellLook === "new"
-                                ? "mj_NavRail_entry mj_NavRail_settings"
-                                : "mj_IconButton mj_NavRail_settings"
-                        }
-                        data-nav={shellLook === "new" ? "settings" : undefined}
-                        type="button"
-                        aria-label={`Settings, ${connectionName}`}
-                        title={`Settings${settingsKey} · ${
-                            state.connection === "connecting" ? "connecting…" : connectionName
-                        }`}
-                        onClick={() => {
-                            setNewSessionOpen(false);
-                            setAccountOpen((open) => !open);
-                        }}
-                    >
-                        {shellLook === "new" ? (
-                            <>
-                                <span className="mj_NavRail_icon" aria-hidden="true">
-                                    <GearIcon />
-                                    <span
-                                        className={`mj_NavRail_status mj_NavRail_status_${state.connection}`}
-                                        aria-hidden="true"
-                                    />
-                                </span>
-                                <span className="mj_NavRail_label" aria-hidden="true">
-                                    Settings
-                                </span>
-                            </>
-                        ) : (
-                            <>
-                                <SettingsIcon />
-                                <span
-                                    className={`mj_NavRail_status mj_NavRail_status_${state.connection}`}
-                                    aria-hidden="true"
-                                />
-                            </>
-                        )}
-                    </button>
-                }
+                connection={state.connection}
+                onSettings={() => {
+                    setNewSessionOpen(false);
+                    setAccountOpen((open) => !open);
+                }}
             />
             {shellLook === "new" && (
                 <ShellTabBar

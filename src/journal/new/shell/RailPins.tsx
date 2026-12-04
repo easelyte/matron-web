@@ -16,7 +16,9 @@ Please see LICENSE files in the repository root for full details.
  * the running ring, and its avatar the chat's counts: needs you top left, unread top right.
  */
 
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import type { ClientState, Conversation, ConvoPin } from "../../types";
 
 export interface RailPin {
     id: string;
@@ -296,4 +298,57 @@ export function RailPins({
             )}
         </div>
     );
+}
+
+/** Derive the new-look rail's pins in its own chunk, rather than in the chat list. */
+export function ConversationRailPins({
+    state,
+    shownPins,
+    inChats,
+    needsYouCounts,
+    onOpen,
+}: {
+    state: ClientState;
+    shownPins: ConvoPin[];
+    inChats: (conversation: Conversation) => boolean;
+    needsYouCounts: ReadonlyMap<string, number>;
+    onOpen: (id: string) => void;
+}): React.ReactElement | null {
+    const journalPins = state.journalPins;
+    // The new frame's rail pins: the pins the chat list's Pinned section shows (shownPins, so an
+    // archived pin leaves the rail as it leaves that section), in the journal's order, or this
+    // browser's own while the journal has none. A pin whose chat is gone, or that this tab has not
+    // seen yet, stays in the list only: the list shows it as unavailable with nothing to open, so
+    // the rail, whose only action is to open the chat, leaves it out.
+    const pins = useMemo((): RailPin[] => {
+        const byId = new Map(state.conversations.map((conversation) => [conversation.id, conversation]));
+        const pins: Array<{ id: string; label: string; emoji: string }> = journalPins
+            ? [...shownPins]
+                  .filter((pin) => !pin.missing)
+                  .sort((a, b) => a.position - b.position)
+                  .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
+            : // This browser's pins in the order they were pinned (the set keeps it), not by recency.
+              [...state.pinnedIds]
+                  .filter((id) => !state.archivedIds.has(id))
+                  .flatMap((id) => {
+                      const conversation = byId.get(id);
+                      return conversation ? [{ id, label: conversation.title, emoji: "" }] : [];
+                  });
+        return pins.flatMap((pin) => {
+            const conversation = byId.get(pin.id);
+            return conversation && inChats(conversation)
+                ? [
+                      {
+                          ...pin,
+                          unread: conversation.unread_count ?? 0,
+                          needsYou: needsYouCounts.get(pin.id) ?? 0,
+                          running: conversation.session_state === "running",
+                      },
+                  ]
+                : [];
+        });
+    }, [journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds, inChats, needsYouCounts]);
+    // Settings covers the chat without closing it, but Tracker and Ops cover the destination.
+    const openId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
+    return pins.length ? <RailPins pins={pins} openId={openId} onOpen={onOpen} /> : null;
 }

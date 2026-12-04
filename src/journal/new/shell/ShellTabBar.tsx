@@ -22,15 +22,15 @@ import {
     ChatBubbleIcon,
     InboxTrayIcon,
     LensIcon,
-    KebabIcon,
     LayersIcon,
     MemoryMarkIcon,
-    PersonCheckIcon,
     BoxesIcon,
-    SettingsIcon,
-} from "../../icons";
+} from "./rail-icons";
+import { KebabIcon, PersonCheckIcon, SettingsIcon } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
 import type { ShellTab } from "./shell-layout";
+
+export { NewNavRail } from "./NewNavRail";
 
 import "./shell.pcss";
 import "./shell-phone.pcss";

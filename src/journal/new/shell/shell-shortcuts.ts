@@ -170,18 +170,6 @@ export const SHELL_SHORTCUTS: readonly ShortcutRow[] = [
     { action: "Keyboard shortcuts", app: { mod: "none", key: "?" }, tab: { mod: "none", key: "?" } },
 ];
 
-/** A destination's keys where they are shown, for the rail tooltips ("⌥3" in a tab, "⌘3" installed). */
-export function destinationShortcutLabel(destination: ShellDestination, { installed, mac }: ShellContext): string {
-    const key = String(SHELL_DESTINATIONS.indexOf(destination) + 1);
-    return formatShortcut({ mod: installed ? "primary" : "alt", key }, mac);
-}
-
-/** The same keys as aria-keyshortcuts spells them: "Alt+3" in a tab, "Meta+3" / "Control+3" installed. */
-export function destinationAriaKeyShortcut(destination: ShellDestination, { installed, mac }: ShellContext): string {
-    const key = String(SHELL_DESTINATIONS.indexOf(destination) + 1);
-    return `${installed ? (mac ? "Meta" : "Control") : "Alt"}+${key}`;
-}
-
 // ── Binding ──
 
 /** One handler per command; a command without one is left to the browser (no preventDefault). */

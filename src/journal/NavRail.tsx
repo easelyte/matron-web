@@ -26,6 +26,7 @@ import {
     ProjectsIcon,
     PulseIcon,
     SearchIcon,
+    SettingsIcon,
 } from "./icons";
 
 export type NavKey = "search" | "projects" | "decisions" | "conversations" | "channels" | "memories" | "ops";
@@ -65,6 +66,9 @@ export interface NavRailCoordinator {
     unread: number;
     /** Open items in the Coordinator's chat waiting on the user (the new frame shows them). */
     needsYou?: number;
+    /** New-look badge and accessible name, prepared by the deferred rail. */
+    needsBadge?: React.ReactNode;
+    accessibleName?: string;
     onOpen: () => void;
 }
 
@@ -100,7 +104,11 @@ export function NavRail({
     shortcuts,
     extra,
     icons,
+    connection,
+    onSettings,
 }: {
+    connection?: "online" | "connecting" | "offline";
+    onSettings?: () => void;
     /** Per-entry glyph overrides (the new frame's Coordinator avatar and Boxes). */
     icons?: Partial<Record<NavKey | "coordinator", NavIcon>>;
     /** Optional entries to show (Channels). */
@@ -117,9 +125,21 @@ export function NavRail({
     coordinator?: NavRailCoordinator;
     footer?: React.ReactNode;
 }): React.ReactElement {
+    const connectionName = connection === "online" ? "connected" : connection;
+    const settings = !footer && onSettings && (
+        <button
+            type="button"
+            className="mj_IconButton mj_NavRail_settings"
+            aria-label={`Settings, ${connectionName}`}
+            title={`Settings · ${connection === "connecting" ? "connecting…" : connectionName}`}
+            onClick={onSettings}
+        >
+            <SettingsIcon />
+            <span className={`mj_NavRail_status mj_NavRail_status_${connection}`} aria-hidden="true" />
+        </button>
+    );
     const coordinatorHint = entryHint("Coordinator", shortcuts?.coordinator);
     const CoordinatorGlyph = icons?.coordinator ?? PersonCheckIcon;
-    const coordinatorNeeds = coordinator?.needsYou ?? 0;
     const SearchGlyph = icons?.search ?? SearchIcon;
     return (
         <nav className="mj_NavRail" aria-label="Sections" data-testid="nav-rail">
@@ -129,23 +149,16 @@ export function NavRail({
                     className="mj_NavRail_entry"
                     data-nav="coordinator"
                     aria-current={coordinator.selected ? "page" : undefined}
-                    aria-label={[
-                        "Coordinator",
-                        coordinatorNeeds > 0 ? `${coordinatorNeeds} need${coordinatorNeeds === 1 ? "s" : ""} you` : "",
-                        coordinator.unread > 0 ? `${coordinator.unread} unread` : "",
-                    ]
-                        .filter(Boolean)
-                        .join(", ")}
+                    aria-label={
+                        coordinator.accessibleName ??
+                        (coordinator.unread ? `Coordinator, ${coordinator.unread} unread` : "Coordinator")
+                    }
                     {...coordinatorHint.button}
                     onClick={coordinator.onOpen}
                 >
                     <span className="mj_NavRail_icon" aria-hidden="true">
                         <CoordinatorGlyph />
-                        {coordinatorNeeds > 0 && (
-                            <span className="mj_NavRail_badge mj_NavRail_badge_needs">
-                                {badgeCount(coordinatorNeeds)}
-                            </span>
-                        )}
+                        {coordinator.needsBadge}
                         {coordinator.unread > 0 && (
                             <span className="mj_NavRail_badge">{badgeCount(coordinator.unread)}</span>
                         )}
@@ -206,7 +219,7 @@ export function NavRail({
                     Search
                 </span>
             </button>
-            {footer && <div className="mj_NavRail_footer">{footer}</div>}
+            {(footer || settings) && <div className="mj_NavRail_footer">{footer || settings}</div>}
         </nav>
     );
 }

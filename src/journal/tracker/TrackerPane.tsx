@@ -591,7 +591,8 @@ export function TrackerPane({
 
     // Pages in the new look that carry their own head and the Projects side column: the tracker's
     // title, close button and tabs give way to them under the new shell (shell.pcss).
-    const pageHead = newMissionShown || newProjectShown || newProjectsShown;
+    const pageHead =
+        newMissionShown || newProjectShown || newProjectsShown || (memoriesLook === "new" && view === "memories");
     const pane = (
         <div className="mj_TrackerPane" {...(pageHead ? { "data-head": "page" } : {})}>
             {forYouOwnsTop ? null : (

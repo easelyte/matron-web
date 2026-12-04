@@ -9,7 +9,6 @@ import React, { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import {
-    destinationShortcutLabel,
     formatShortcut,
     isInstalledWindow,
     matchShellShortcut,
@@ -19,6 +18,7 @@ import {
     type ShellShortcutHandlers,
     useShellShortcuts,
 } from "../new/shell/shell-shortcuts";
+import { destinationShortcutLabel } from "../new/shell/rail-shortcuts";
 import { ShortcutSheet } from "../new/shell/ShortcutSheet";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
