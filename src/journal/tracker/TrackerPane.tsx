@@ -24,7 +24,7 @@ import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import { MissionMount } from "../new/mission/MissionMount";
 import { ProjectMount } from "../new/project/ProjectMount";
-import { ProjectsMount } from "../new/projects/ProjectsMount";
+import { ProjectsMount } from "../deferred-ui";
 import type { ClientState, Memory } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";

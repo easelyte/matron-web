@@ -74,6 +74,14 @@ export interface ProjectsScreenProps {
     page: ProjectsPage;
     onPage: (page: ProjectsPage) => void;
     initialView?: ProjectsView;
+    view?: ProjectsView;
+    onView?: (view: ProjectsView) => void;
+    query?: string;
+    onQuery?: (query: string) => void;
+    openWeeks?: ReadonlySet<string>;
+    onOpenWeeks?: (weeks: ReadonlySet<string>) => void;
+    moreWeeksLoading?: boolean;
+    moreWeeksError?: boolean;
     onOpenProject: (num: number) => void;
     onOpenMission: (num: number) => void;
     /** "New project": opens its sheet. Without it, no button. */
@@ -191,6 +199,8 @@ function AllProjects({
     missions,
     now,
     header,
+    query: controlledQuery,
+    onQuery,
     onOpenProject,
     onOpenMission,
     onNewProject,
@@ -199,11 +209,15 @@ function AllProjects({
     missions: Mission[];
     now: number;
     header?: React.ReactNode;
+    query?: string;
+    onQuery?: (query: string) => void;
     onOpenProject: (num: number) => void;
     onOpenMission: (num: number) => void;
     onNewProject?: () => void;
 }): React.ReactElement {
-    const [query, setQuery] = useState("");
+    const [localQuery, setLocalQuery] = useState("");
+    const query = controlledQuery ?? localQuery;
+    const setQuery = controlledQuery === undefined ? setLocalQuery : onQuery;
     const [showQuiet, setShowQuiet] = useState(false);
     const [showClosed, setShowClosed] = useState(false);
     const terms = filterTerms(query);
@@ -257,7 +271,7 @@ function AllProjects({
                     label="Filter projects"
                     placeholder="Filter projects"
                     value={query}
-                    onChange={setQuery}
+                    onChange={(value) => setQuery?.(value)}
                 />
                 {filtering ? (
                     <span className="mn_PxFilter_count" role="status">
@@ -341,36 +355,35 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
         mediaUrl,
         allHeader,
     } = props;
-    const [view, setView] = useState<ProjectsView>(initialView);
+    const [localView, setLocalView] = useState<ProjectsView>(initialView);
+    const view = props.view ?? localView;
+    const setView = props.view === undefined ? setLocalView : props.onView;
     // Narrow: the sidebar until a page is chosen, then the page with Back.
     const [mainShown, setMainShown] = useState(false);
     const weekList = Array.isArray(weeks) ? weeks : [];
-    const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+    const [localOpen, setLocalOpen] = useState<ReadonlySet<string>>(() => new Set());
+    const open = props.openWeeks ?? localOpen;
+    const setOpen = props.openWeeks === undefined ? setLocalOpen : props.onOpenWeeks;
     // The week on screen starts open in the sidebar.
     const shownWeek = page.kind === "week" ? page.week : undefined;
     const isOpen = (week: string): boolean => open.has(week) || (!open.has(`-${week}`) && week === shownWeek);
     const toggle = (week: string): void => {
         const now = isOpen(week);
-        setOpen((current) => {
-            const next = new Set(current);
-            next.delete(week);
-            next.delete(`-${week}`);
-            next.add(now ? `-${week}` : week);
-            return next;
-        });
+        const next = new Set(open);
+        next.delete(week);
+        next.delete(`-${week}`);
+        next.add(now ? `-${week}` : week);
+        setOpen?.(next);
+        if (now && week !== shownWeek) onForgetWeek?.(week);
     };
-    const previousWanted = useRef(new Set<string>());
+    // Open weeks and the shown week load; a week the user collapses drops its page.
     useEffect(() => {
         const wanted = new Set([...open].filter((week) => !week.startsWith("-")));
         if (shownWeek) wanted.add(shownWeek);
-        for (const week of previousWanted.current) {
-            if (!wanted.has(week)) onForgetWeek?.(week);
-        }
-        previousWanted.current = wanted;
         for (const week of wanted) {
             if (weekPages[week] === undefined) onLoadWeek(week);
         }
-    }, [open, shownWeek, weekPages, onLoadWeek, onForgetWeek]);
+    }, [open, shownWeek, weekPages, onLoadWeek]);
 
     const needs = useMemo(() => new Map(projects.map((project) => [project.num, project.needs_you])), [projects]);
 
@@ -448,9 +461,23 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                 );
             })}
             {moreWeeks && onMoreWeeks ? (
-                <button type="button" className="mn_PxNav mn_PxNav_more" onClick={onMoreWeeks}>
-                    <span className="mn_PxNav_label">Earlier weeks ›</span>
-                </button>
+                <>
+                    {props.moreWeeksError ? <p role="status">Couldn't load earlier weeks.</p> : null}
+                    <button
+                        type="button"
+                        className="mn_PxNav mn_PxNav_more"
+                        onClick={onMoreWeeks}
+                        disabled={props.moreWeeksLoading}
+                    >
+                        <span className="mn_PxNav_label">
+                            {props.moreWeeksLoading
+                                ? "Loading…"
+                                : props.moreWeeksError
+                                  ? "Try again"
+                                  : "Earlier weeks ›"}
+                        </span>
+                    </button>
+                </>
             ) : null}
             <div className="mn_PxSide_gap" />
             {navRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
@@ -472,7 +499,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     role="tab"
                     aria-selected={view === id}
                     className={`mn_Seg_item${view === id ? " mn_Seg_item_on" : ""}`}
-                    onClick={() => setView(id)}
+                    onClick={() => setView?.(id)}
                 >
                     {id === "tiles" ? "Tiles" : "List"}
                 </button>
@@ -549,6 +576,8 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                 missions={missions}
                 now={now}
                 header={allHeader}
+                query={props.query}
+                onQuery={props.onQuery}
                 onOpenProject={onOpenProject}
                 onOpenMission={onOpenMission}
                 onNewProject={onNewProject}

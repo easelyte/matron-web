@@ -243,7 +243,7 @@ describe("ProjectsScreen", () => {
     it("keeps each week's projects when another week opens, and forgets collapsed weeks", () => {
         const timeline = timelineFixture(NOW);
         const onForgetWeek = jest.fn();
-        const props = render({ onForgetWeek });
+        render({ onForgetWeek });
         const disclosures = container.querySelectorAll<HTMLButtonElement>(".mn_PxDisc");
         act(() => disclosures[1].click());
         const weeks = container.querySelectorAll(".mn_PxWeek");
@@ -255,8 +255,6 @@ describe("ProjectsScreen", () => {
         act(() => disclosures[0].click());
         expect(onForgetWeek).not.toHaveBeenCalledWith(timeline.weeks[0].week);
         expect(container.querySelectorAll(".mn_PxCard")).toHaveLength(3);
-        render({ ...props, page: { kind: "all" } });
-        expect(onForgetWeek).toHaveBeenCalledWith(timeline.weeks[0].week);
     });
 
     it("loads story media near the viewport and clears an old blob when the story changes", async () => {
