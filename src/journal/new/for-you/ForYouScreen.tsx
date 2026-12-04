@@ -253,6 +253,7 @@ export function ForYouScreen({
         observer.observe(screen);
         return () => observer.disconnect();
     }, []);
+    // Only what is shown is narrowed; the stored choice is never overwritten by the room.
     const shownWidth = room === null ? listWidth : splitListWidth(room, listWidth);
     const searchBox = useRef<HTMLDivElement>(null);
     // The field is always mounted (CSS hides it on narrow layouts), so autoFocus would never fire on
@@ -402,10 +403,11 @@ export function ForYouScreen({
                         const step = event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0;
                         if (!step) return;
                         event.preventDefault();
-                        setListWidth(Math.min(LIST_MAX, Math.max(LIST_MIN, shownWidth + step)));
+                        // From the stored choice: only the shown width is narrowed by the room.
+                        setListWidth((width) => Math.min(LIST_MAX, Math.max(LIST_MIN, width + step)));
                     }}
                     onPointerDown={(event) => {
-                        drag.current = { startX: event.clientX, startWidth: shownWidth };
+                        drag.current = { startX: event.clientX, startWidth: listWidth };
                         event.currentTarget.setPointerCapture?.(event.pointerId);
                     }}
                     onPointerMove={(event) => {

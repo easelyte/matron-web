@@ -43,8 +43,22 @@ describe("new For you split in the new app frame", () => {
     let root: Root;
     let screenWidth = 0;
     let rect: jest.SpyInstance;
+    const observers: Array<() => void> = [];
 
     beforeEach(() => {
+        // jsdom has no ResizeObserver: a stand-in the test fires when it "resizes" the window.
+        (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+            private readonly callback: () => void;
+            public constructor(callback: () => void) {
+                this.callback = callback;
+            }
+            public observe(): void {
+                observers.push(this.callback);
+            }
+            public disconnect(): void {
+                observers.splice(observers.indexOf(this.callback), 1);
+            }
+        };
         setLook("shell", "new");
         container = document.createElement("div");
         document.body.append(container);
@@ -66,6 +80,7 @@ describe("new For you split in the new app frame", () => {
         act(() => root.unmount());
         container.remove();
         rect.mockRestore();
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
         window.localStorage.clear();
         reloadLooks({ fresh: true });
     });
@@ -104,5 +119,21 @@ describe("new For you split in the new app frame", () => {
         const { list, detail } = render(1280);
         expect(list).toBe(435);
         expect(detail).toBeGreaterThan(SPLIT_DETAIL_MIN);
+    });
+
+    it("an arrow key steps from the chosen width, not the squeezed one", () => {
+        // Chosen 435; at 850 the list shows narrower so the item keeps 416.
+        const squeezed = render(850);
+        expect(squeezed.list).toBeLessThan(435);
+        const divider = container.querySelector<HTMLElement>(".mn_FyDivider")!;
+        act(() => {
+            divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+        });
+        // Widen the window again: the list comes back to the choice less one step, not to the
+        // squeezed width less one step.
+        screenWidth = 1280 - SHELL_RAIL_WIDTH;
+        act(() => observers.forEach((fire) => fire()));
+        const style = container.querySelector<HTMLElement>(".mn_ForYou")!.style;
+        expect(Number.parseFloat(style.getPropertyValue("--mn-fy-list-width"))).toBe(435 - 16);
     });
 });
