@@ -15,7 +15,7 @@ Please see LICENSE files in the repository root for full details.
  *   under 600    the phone tab bar, no rail     list and detail stacked
  */
 
-import { type RefObject, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { getLook } from "../../look";
 import type { ClientState } from "../../types";
@@ -145,4 +145,44 @@ export function shellTabBarVisible(state: ClientState): boolean {
  */
 export function shellChatListShown(state: ClientState): boolean {
     return !state.trackerView?.open && !state.opsView?.open;
+}
+
+/** Where focus lands on the page that takes the Chats list's room: its heading, else the page. */
+function focusNewPage(): boolean {
+    const page = document.querySelector<HTMLElement>(".mj_ChatView_wrapper");
+    if (!page) return false;
+    const target = page.querySelector<HTMLElement>("h1") ?? page;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus();
+    return document.activeElement === target;
+}
+
+/**
+ * When the destination hides the Chats list (`shown` turns false) while focus is inside it, focus
+ * moves to the new page's heading (SH-12) instead of falling to the body with the hidden list. A
+ * page still loading gets a few frames to bring its heading; focus left elsewhere is left alone.
+ */
+export function useFocusPageWhenChatListHides(list: RefObject<HTMLElement | null>, shown: boolean): void {
+    const wasShown = useRef(shown);
+    useLayoutEffect(() => {
+        const hid = wasShown.current && !shown;
+        wasShown.current = shown;
+        const node = list.current;
+        if (!hid || !node || !node.contains(document.activeElement)) return;
+        let frame: number | undefined;
+        let tries = 10;
+        const attempt = (): void => {
+            frame = undefined;
+            const active = document.activeElement;
+            const stillLost = !active || active === document.body || node.contains(active);
+            if (!stillLost) return;
+            const heading = document.querySelector(".mj_ChatView_wrapper h1");
+            if ((heading || tries <= 0) && focusNewPage()) return;
+            if (tries-- > 0) frame = requestAnimationFrame(attempt);
+        };
+        attempt();
+        return () => {
+            if (frame !== undefined) cancelAnimationFrame(frame);
+        };
+    }, [list, shown]);
 }

@@ -32,6 +32,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-back-room: 46px;
     /* The room a live voice note's bar, pinned along the bottom, takes from the list above it. */
     --mn-pending-voice-bar-room: 72px;
+    /* The rail labels' tracking: slightly tight, so "Coordinator" fits inside the rail's label
+       padding even in a wide fallback face. */
+    --mn-pending-rail-label-tracking: -0.04em;
 
     container: shell / inline-size;
 }
@@ -78,10 +81,10 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail_label {
     box-sizing: border-box;
     max-width: var(--mn-pending-rail);
-    padding: 0 var(--matron-space-2);
+    padding: 0 var(--matron-space-1);
     font-size: var(--matron-type-label);
     font-weight: 400;
-    letter-spacing: 0;
+    letter-spacing: var(--mn-pending-rail-label-tracking);
 }
 
 [data-shell="new"] .mj_NavRail_entry[aria-current="page"] .mj_NavRail_label {

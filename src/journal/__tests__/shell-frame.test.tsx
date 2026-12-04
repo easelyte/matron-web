@@ -199,6 +199,76 @@ describe("the Chats list column", () => {
     });
 });
 
+describe("leaving Chats for a page that hides the list", () => {
+    const rail = (key: string): HTMLButtonElement =>
+        container.querySelector<HTMLButtonElement>(`[data-testid="nav-rail"] button[data-nav="${key}"]`)!;
+    const listWidth = (): string =>
+        container
+            .querySelector<HTMLElement>(".mj_Sidebar_outerWrapper")!
+            .style.getPropertyValue("--mj-left-panel-width");
+
+    it("moves focus from inside the list to the new page's heading", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        const search = container.querySelector<HTMLInputElement>(".mj_ConversationListPanel input")!;
+        search.focus();
+        expect(document.activeElement).toBe(search);
+        await act(async () => rail("decisions").click());
+        expect(wrapper().dataset.chatList).toBe("hidden");
+        const heading = container.querySelector<HTMLElement>(".mj_ChatView_wrapper h1")!;
+        expect(heading).not.toBeNull();
+        expect(document.activeElement).toBe(heading);
+        expect(heading.tabIndex).toBe(-1);
+    });
+
+    it("leaves focus that was outside the list where it is", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        rail("projects").focus();
+        await act(async () => rail("projects").click());
+        expect(wrapper().dataset.chatList).toBe("hidden");
+        expect(document.activeElement).toBe(rail("projects"));
+    });
+
+    it("leaves focus alone in the current frame, where the list stays", async () => {
+        await render(signedInClient([convo("c1")]));
+        const search = container.querySelector<HTMLInputElement>(".mj_ConversationListPanel input")!;
+        search.focus();
+        await act(async () => rail("decisions").click());
+        expect(document.activeElement).toBe(search);
+    });
+
+    it("keeps the dragged list width through a Projects round trip", async () => {
+        setLook("shell", "new");
+        const widthGetter = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+        try {
+            await render(signedInClient([convo("c1")]));
+            const resizer = container.querySelector<HTMLElement>('[data-id="lp-resizer"]')!;
+            await act(async () => {
+                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+                // The list starts past the rail: 372 is 300 of list (the default is 350).
+                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 372 }));
+                window.dispatchEvent(new MouseEvent("pointerup"));
+            });
+            expect(listWidth()).toBe("300px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
+            await act(async () => rail("projects").click());
+            expect(wrapper().dataset.chatList).toBe("hidden");
+            await act(async () => rail("conversations").click());
+            expect(wrapper().dataset.chatList).toBeUndefined();
+            expect(listWidth()).toBe("300px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
+            // A fresh load still reads the dragged width.
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await render(signedInClient([convo("c1")]));
+            expect(listWidth()).toBe("300px");
+        } finally {
+            widthGetter.mockRestore();
+        }
+    });
+});
+
 describe("the phone tab bar", () => {
     it("switches destinations and badges For you and Chats with their counts", async () => {
         setLook("shell", "new");
