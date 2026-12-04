@@ -51,7 +51,7 @@ function narrowWindow(narrow: boolean): void {
     Object.defineProperty(window, "matchMedia", {
         configurable: true,
         value: (query: string) => ({
-            matches: narrow && query.includes("max-width: 759px"),
+            matches: narrow && query.includes("max-width: 771px"),
             media: query,
             addEventListener: () => undefined,
             removeEventListener: () => undefined,

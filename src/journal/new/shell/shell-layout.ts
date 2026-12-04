@@ -10,8 +10,8 @@ Please see LICENSE files in the repository root for full details.
  * SH-15). The width steps themselves are container queries in shell.pcss:
  *
  *   900 and up   full rail with labels          list and detail side by side
- *   760 to 899   icons-only rail                list and detail side by side
- *   600 to 759   icons-only rail                list and detail stacked
+ *   772 to 899   icons-only rail                list and detail side by side
+ *   600 to 771   icons-only rail                list and detail stacked
  *   under 600    the phone tab bar, no rail     list and detail stacked
  */
 
@@ -21,11 +21,18 @@ import { channelsShown, isChannel } from "../../channels";
 import { getLook } from "../../look";
 import type { ClientState } from "../../types";
 
-/** The rail's width in the new frame, in CSS px (SH-1). */
-export const SHELL_RAIL_WIDTH = 64;
+/** The rail's width in the new frame, in CSS px (SH-1; the design prototype's 76, at every width). */
+export const SHELL_RAIL_WIDTH = 76;
 
-/** The widest window on which the list and the opened page stack (shell.pcss, the 759 step). */
-export const SHELL_STACKED_MAX = 759;
+/** The list column's narrowest, and the detail's narrowest beside it (SH-10). */
+export const SHELL_LIST_MIN = 280;
+export const SHELL_DETAIL_MIN = 416;
+
+/**
+ * The widest window on which the list and the opened page stack (shell.pcss, the 771 step): the
+ * narrowest where the rail, the list and the detail all fit at their minimums, less one.
+ */
+export const SHELL_STACKED_MAX = SHELL_RAIL_WIDTH + SHELL_LIST_MIN + SHELL_DETAIL_MIN - 1;
 /** The widest window on which the phone tab bar replaces the rail (shell.pcss, the 599 step). */
 export const SHELL_PHONE_MAX = 599;
 /** The current frame's phone line (mobile.pcss and friends). */
@@ -63,7 +70,7 @@ export function useWindowAtMost(maxWidth: number): boolean {
     );
 }
 
-/** Where the frame stands on the width steps: stacked under 760, a phone under 600. */
+/** Where the frame stands on the width steps: stacked under 772, a phone under 600. */
 export interface ShellSteps {
     stacked: boolean;
     phone: boolean;

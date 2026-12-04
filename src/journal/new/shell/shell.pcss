@@ -11,12 +11,17 @@ Please see LICENSE files in the repository root for full details.
    `shell` container), which useShellSteps in shell-layout.ts measures for the script's side:
 
      900 and up   full rail with labels          list and detail side by side
-     760 to 899   icons-only rail                list and detail side by side
-     600 to 759   icons-only rail                list and detail stacked
+     772 to 899   icons-only rail                list and detail side by side
+     600 to 771   icons-only rail                list and detail stacked
+
+   The stacked line is 772 rather than the spec's 760: the rail is 76 wide (as the design
+   prototype draws it), and 76 + the list's 280 + the detail's 416 make 772.
      under 600    the phone tab bar, no rail     list and detail stacked                  */
 
 [data-shell="new"] {
-    --mn-pending-rail: 64px;
+    --mn-pending-rail: 76px;
+    --mn-pending-rail-tile-w: 64px;
+    --mn-pending-rail-label-max: 68px;
     /* The rail's tiles, as the design prototype draws them: a destination tile is 56 from one
        to the next (52.65 of tile and 3 apart there), an avatar tile (the Coordinator, a pin,
        "+N") 64, the Coordinator's own 60. The glyph sits 5 down, the label 8 under it. */
@@ -69,7 +74,7 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Rail (SH-1, SH-2, SH-4, SH-12) ---------- */
 
 /* The rail is its own sunken column with a hairline at its edge, as in the design prototype; it
-   stays 64 wide (the prototype draws 76) because the SH-15 width steps count on 64. */
+   is 76 wide at every width (shell-layout.ts SHELL_RAIL_WIDTH), its 64 wide tiles centred. */
 [data-shell="new"] .mj_NavRail {
     --mn-rail-bg: var(--matron-surface-sunken);
 
@@ -82,7 +87,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] .mj_NavRail_entry {
-    width: var(--mn-pending-rail);
+    width: var(--mn-pending-rail-tile-w);
     height: var(--mn-pending-rail-tile);
     flex: none;
     justify-content: flex-start;
@@ -209,7 +214,7 @@ Please see LICENSE files in the repository root for full details.
 /* Labels: one weight in every state, only the colour changes (primary on hover and active). */
 [data-shell="new"] .mj_NavRail_label {
     box-sizing: border-box;
-    max-width: var(--mn-pending-rail);
+    max-width: var(--mn-pending-rail-label-max);
     padding: 0;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
@@ -398,7 +403,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* The Chats list column belongs to Chats alone. On every other destination, the Coordinator
    among them, at every width, the sidebar keeps only its rail (and, under 600, the tab bar host)
-   and the page takes the room. Under 760 the sidebar is already down to its rail with a page open; these
+   and the page takes the room. Under 772 the sidebar is already down to its rail with a page open; these
    rules say the same, and under 600 its display: contents still wins. */
 [data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper {
     flex: none;
@@ -410,7 +415,7 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
-/* ---------- 760 to 899: icons-only rail (SH-15) ---------- */
+/* ---------- 772 to 899: icons-only rail (SH-15) ---------- */
 
 @container shell (max-width: 899px) {
     [data-shell="new"] .mj_NavRail_label {
@@ -418,9 +423,9 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* ---------- Under 760: the list and the opened page stack (SH-15) ---------- */
+/* ---------- Under 772: the list and the opened page stack (SH-15) ---------- */
 
-@container shell (max-width: 759px) {
+@container shell (max-width: 771px) {
     [data-shell="new"] .mj_Sidebar_outerWrapper {
         flex: 1 1 auto;
         width: 100%;
@@ -472,7 +477,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* The phone layout's rules (700 and under) that a stacked frame needs at every stacked
-       width, so 700 to 759 works as a phone does. Cosmetic ones stay at 700. */
+       width, so 700 to 771 works as a phone does. Cosmetic ones stay at 700. */
 
     /* Back on the list a live voice note's bar stays, pinned along the bottom of the window. */
     [data-shell="new"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {
@@ -576,7 +581,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Under 600: the phone tab bar replaces the rail (SH-5, SH-15) ---------- */
 
-/* If the tab bar's code could not be loaded (data-tabbar="failed"), a phone keeps the 600 to 759
+/* If the tab bar's code could not be loaded (data-tabbar="failed"), a phone keeps the 600 to 771
    layout instead: the icons-only rail, and the tracker's own switch, so it still has a way around. */
 
 @container shell (max-width: 599px) {

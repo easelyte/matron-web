@@ -19,7 +19,13 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { setLook } from "../look";
-import { chatOverlayQuery, shellChatListShown, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
+import {
+    chatOverlayQuery,
+    SHELL_STACKED_MAX,
+    shellChatListShown,
+    shellTab,
+    shellTabBarVisible,
+} from "../new/shell/shell-layout";
 import type { ClientState, Conversation, Session, TrackerViewState } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
@@ -605,7 +611,7 @@ describe("the chat's covering panes", () => {
     it("cover the chat from the phone line, or from the stacked step in the new frame", () => {
         expect(chatOverlayQuery()).toBe("(max-width: 700px)");
         setLook("shell", "new");
-        expect(chatOverlayQuery()).toBe("(max-width: 759px)");
+        expect(chatOverlayQuery()).toBe("(max-width: 771px)");
     });
 });
 
@@ -630,7 +636,8 @@ describe("the frame's stylesheet", () => {
 
     it("has the four width steps on the app's own width", () => {
         const steps = [...raw.matchAll(/@container shell \(max-width: (\d+)px\)/g)].map((m) => Number(m[1]));
-        expect(steps).toEqual([899, 759, 599]);
+        expect(steps).toEqual([899, SHELL_STACKED_MAX, 599]);
+        expect(SHELL_STACKED_MAX).toBe(771);
     });
 
     const selectorsHiding = (): string[] =>
@@ -668,7 +675,7 @@ describe("the frame's stylesheet", () => {
 
     it("keeps the rail's labels inside the tile and ends them with an ellipsis", () => {
         const label = /\[data-shell="new"\] \.mj_NavRail_label \{([^}]*)\}/.exec(css)![1];
-        expect(label).toContain("max-width: var(--mn-pending-rail)");
+        expect(label).toContain("max-width: var(--mn-pending-rail-label-max)");
         expect(label).toContain("padding: 0;");
         expect(label).toContain("box-sizing: border-box");
         const base = readFileSync("src/journal/shell.pcss", "utf8");
@@ -699,7 +706,7 @@ describe("the frame's stylesheet", () => {
             // Either the stacked chat without a voice note, or the voice note's column minus its bar.
             expect(selector).toMatch(/:not\(\.mj_ChatView_wrapper_voiceNote\)$|> :not\(\.mj_VoiceNoteBar\)$/);
         }
-        const stacked = raw.slice(raw.indexOf("(max-width: 759px)"), raw.indexOf("(max-width: 599px)"));
+        const stacked = raw.slice(raw.indexOf("(max-width: 771px)"), raw.indexOf("(max-width: 599px)"));
         expect(stacked).toContain(".mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {");
     });
 });

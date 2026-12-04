@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * look switch (`?look.shell=new`) and the new For you, shoots light and dark, and checks the
  * layout facts each step promises:
  *
- *   1280  full rail (64 wide) with labels          850  icons-only rail
+ *   1280  full rail (76 wide) with labels          850  icons-only rail
  *    700  icons-only rail; an opened item hides the For you list beside it
  *    390  no rail; the phone tab bar on list pages, not on an opened item
  *
@@ -35,7 +35,7 @@ import { drive } from "./shoot.mjs";
 export const WIDTHS = [1280, 850, 700, 390];
 const HEIGHT = 800;
 const THEMES = ["light", "dark"];
-const RAIL_WIDTH = 64;
+const RAIL_WIDTH = 76;
 const PINS = 8;
 const CHAT_LIST = ".mj_ConversationListPanel";
 const OPENED_ITEM = ".mn_FyDetail .mj_TrackerDetail_scroll";
@@ -137,7 +137,7 @@ export function layoutProblems(pageName, width, f) {
     // The chat list column belongs to the Chats screen alone, at every width.
     if (page.chatList && !f.chatList) p.push(`chat list hidden on the Chats screen at ${width}`);
     if (!page.chatList && f.chatList) p.push(`chat list shown beside ${pageName} at ${width}`);
-    if (page.opened && width < 760 && f.list) p.push(`For you list still shown beside the opened item at ${width}`);
+    if (page.opened && width < 772 && f.list) p.push(`For you list still shown beside the opened item at ${width}`);
     return p;
 }
 

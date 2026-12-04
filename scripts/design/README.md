@@ -31,8 +31,8 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
 - **App frame.** `design:shell` opens the harness with the frame's own switch
   (`?look.shell=new`) and the new For you, and shoots three pages (For you with nothing open,
   the Chats list, one opened item) at 1280, 850, 700 and 390 wide, 800 tall, light and dark.
-  Each shot is checked against its width step: at 900 and up a 64-wide rail with every label;
-  under 900 the rail without labels; under 760 an opened item hides the For you list and the
+  Each shot is checked against its width step: at 900 and up a 76-wide rail with every label;
+  under 900 the rail without labels; under 772 an opened item hides the For you list and the
   rail stays; under 600 no rail, and the phone tab bar on list pages but not on an opened item.
   At every width the Chats list column shows on the Chats screen only, never beside For you or
   an opened item. No
