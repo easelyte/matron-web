@@ -115,11 +115,18 @@ export function TrackerHeadHost({ children }: { children: React.ReactNode }): Re
     return <TrackerHeadContext.Provider value={value}>{children}</TrackerHeadContext.Provider>;
 }
 
+/**
+ * True around a detail that has taken the list's place (the new For you, stacked): its head then
+ * carries the arrows at any width, as a phone's does, since the list header that held them is gone.
+ */
+export const TrackerHeadStacked = createContext(false);
+
 /** In a tracker detail page's head: Back and Forward, on a phone, in place of the top bar's. */
 export function TrackerHeadArrows(): React.ReactElement | null {
     const history = useContext(ShellHistoryContext);
     const claim = useContext(TrackerHeadContext)?.claim;
-    const here = history?.slot === "tracker" && history.phone && claim !== undefined;
+    const stacked = useContext(TrackerHeadStacked);
+    const here = history?.slot === "tracker" && (history.phone || stacked) && claim !== undefined;
     useLayoutEffect(() => {
         if (!here || !claim) return undefined;
         claim(true);

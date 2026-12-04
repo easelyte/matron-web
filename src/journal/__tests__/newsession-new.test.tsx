@@ -192,7 +192,7 @@ describe("New session sheet, new look", () => {
         return { pick, trail, q };
     };
 
-    it("lays out box, folder, session, first task and remember, under the new look", async () => {
+    it("lays out box, folder, session and first task, with no Remember or Cancel, under the new look", async () => {
         const dialog = await open(new MatronJournalClient());
         expect(dialog.closest('[data-look="new"]')).not.toBeNull();
         expect(dialog.getAttribute("aria-modal")).toBe("true");
@@ -208,7 +208,11 @@ describe("New session sheet, new look", () => {
             "Effort",
             "Browser tools",
         ]);
-        expect(dialog.querySelector(".mn_Ns_remember")?.textContent).toBe("Remember as my defaults");
+        // Not in the design: no "Remember as my defaults" and no Cancel; the × closes the sheet.
+        expect(dialog.querySelector('input[type="checkbox"]')).toBeNull();
+        expect(dialog.textContent).not.toContain("Remember");
+        expect(dialog.querySelector(".mn_Ns_foot")?.textContent).toBe("Start");
+        expect(dialog.querySelector('.mn_Ns_head button[aria-label="Close"]')).not.toBeNull();
         const folders = [...dialog.querySelectorAll('.mn_Ns_folders [role="radio"]')].map((n) => n.textContent);
         expect(folders).toEqual(["/srv/project", "/home/user/workspace", "Other folder…"]);
         // Focus lands on the picked folder, as in the current sheet.
@@ -250,7 +254,7 @@ describe("New session sheet, new look", () => {
         expect(dialog.querySelector(".mn_Ns_folders")?.closest("section")?.textContent).toContain("Folder on box-b");
     });
 
-    it("starts with the picks and effort, sends the first task and remembers the defaults", async () => {
+    it("starts with the picks and effort, sends the first task and writes no defaults", async () => {
         const client = new MatronJournalClient();
         const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "new" });
         jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
@@ -270,7 +274,6 @@ describe("New session sheet, new look", () => {
         await act(async () => byText(dialog, ".mn_Ns_segItem", "High").click());
         await act(async () => dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
         await act(async () => typeInto(dialog.querySelector("textarea")!, "Fix the flaky test."));
-        await act(async () => dialog.querySelector<HTMLInputElement>(".mn_Ns_remember input")!.click());
         await act(async () => byText(dialog, "button", "Start").click());
         expect(start).toHaveBeenCalledWith(10, "/home/user/workspace", true, {
             model: "sonnet",
@@ -281,13 +284,8 @@ describe("New session sheet, new look", () => {
         expect(onClose).toHaveBeenCalledWith(true);
         await act(async () => undefined);
         expect(send).toHaveBeenCalledWith("Fix the flaky test.", "new");
-        expect(JSON.parse(localStorage.getItem("matron.newSessionDefaults.10")!)).toEqual({
-            folder: "/home/user/workspace",
-            model: "sonnet",
-            agent: "claude",
-            effort: "high",
-        });
-        expect(localStorage.getItem("matron.newSessionBox")).toBe("10");
+        expect(localStorage.getItem("matron.newSessionDefaults.10")).toBeNull();
+        expect(localStorage.getItem("matron.newSessionBox")).toBeNull();
     });
 
     it("pre-fills the remembered effort for the box", async () => {
@@ -316,7 +314,7 @@ describe("New session sheet, new look", () => {
         });
         // Uncertain: says so, and offers Close, or the same start again.
         expect(dialog.textContent).toContain("May have started. Check your list before trying again.");
-        expect(dialog.querySelector(".mn_Ns_foot")?.textContent).toBe("CloseTry again");
+        expect(dialog.querySelector(".mn_Ns_foot")?.textContent).toBe("Try again");
     });
 
     it("refuses an empty Other folder, and shows the box's bad-folder error on the field", async () => {
@@ -388,7 +386,7 @@ describe("New session sheet, new look", () => {
     it("says so when the account has no box", async () => {
         const dialog = await open(new MatronJournalClient(), { boxes: [] });
         expect(dialog.textContent).toContain("No box connected");
-        expect(dialog.querySelector(".mn_Ns_foot")?.textContent).toBe("Cancel");
+        expect(dialog.querySelector(".mn_Ns_foot")?.textContent).toBe("");
     });
 
     it("wakes a sleeping box from its row and picks it when no box was up", async () => {
@@ -550,25 +548,47 @@ describe("New session sheet, new look", () => {
         expect(onClose).toHaveBeenCalledWith(true);
     });
 
-    it("remembers only what a Codex start chose, keeping the stored Claude model and effort", async () => {
-        localStorage.setItem(
-            "matron.newSessionDefaults.10",
-            JSON.stringify({ folder: "/home/user/workspace", agent: "claude", model: "sonnet", effort: "high" }),
-        );
-        const client = new MatronJournalClient();
-        jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "new" });
-        jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
-        const dialog = await open(client);
-        await act(async () => byText(dialog, '.mn_Ns_folders [role="radio"]', "/srv/project").click());
-        await act(async () => byText(dialog, ".mn_Ns_segItem", "Codex").click());
-        await act(async () => dialog.querySelector<HTMLInputElement>(".mn_Ns_remember input")!.click());
-        await act(async () => byText(dialog, "button", "Start").click());
-        expect(JSON.parse(localStorage.getItem("matron.newSessionDefaults.10")!)).toEqual({
-            folder: "/srv/project",
-            agent: "codex",
+    it("pre-fills the stored defaults and leaves them as they were after a start", async () => {
+        const stored = JSON.stringify({
+            folder: "/home/user/workspace",
+            agent: "claude",
             model: "sonnet",
             effort: "high",
         });
+        localStorage.setItem("matron.newSessionDefaults.10", stored);
+        const client = new MatronJournalClient();
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "new" });
+        jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        const dialog = await open(client);
+        // The stored folder is the picked one, tagged default.
+        const storedFolder = byText(dialog, '.mn_Ns_folders [role="radio"]', "/home/user/workspacedefault");
+        expect(storedFolder.getAttribute("aria-checked")).toBe("true");
+        expect(dialog.querySelector<HTMLSelectElement>("select")!.value).toBe("sonnet");
+        expect(byText(dialog, ".mn_Ns_segItem", "High").getAttribute("aria-checked")).toBe("true");
+        await act(async () => byText(dialog, '.mn_Ns_folders [role="radio"]', "/srv/project").click());
+        await act(async () => byText(dialog, ".mn_Ns_segItem", "Codex").click());
+        await act(async () => byText(dialog, "button", "Start").click());
+        expect(start).toHaveBeenCalledWith(10, "/srv/project", false, expect.objectContaining({ agent: "codex" }));
+        expect(localStorage.getItem("matron.newSessionDefaults.10")).toBe(stored);
+    });
+
+    it("closes by its ×, returning focus to the opener", async () => {
+        const opener = document.createElement("button");
+        document.body.append(opener);
+        opener.focus();
+        const onClose = jest.fn();
+        const client = new MatronJournalClient();
+        const dialog = await open(client, { onClose });
+        expect(document.activeElement).not.toBe(opener);
+        await act(async () =>
+            dialog.querySelector<HTMLButtonElement>('.mn_Ns_head button[aria-label="Close"]')!.click(),
+        );
+        expect(onClose).toHaveBeenCalledWith(false);
+        await act(async () => rendered?.root.unmount());
+        rendered!.container.remove();
+        rendered = undefined;
+        expect(document.activeElement).toBe(opener);
+        opener.remove();
     });
 
     it("names the box's default effort and resets the effort when the model changes", async () => {

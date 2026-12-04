@@ -567,9 +567,9 @@ describe("one phone search field", () => {
             );
             expect(rules).toMatch(/border-radius: var\(--matron-radius-glass\)/);
         }
-        // From 600 up, the compact control height.
+        // From 600 up, the compact control height, unless a screen asks for its own (For you: 40).
         expect(css).toMatch(
-            /\n\[data-look="new"\] \.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*height: var\(--matron-height-control\)/,
+            /\n\[data-look="new"\] \.mn_SearchCapsule_field \.mn_SearchCapsule_box \{[^}]*height: var\(--mn-search-field-height, var\(--matron-height-control\)\)/,
         );
     });
 

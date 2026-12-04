@@ -322,6 +322,22 @@ describe("Channels navigation", () => {
         ).toBe("Channels, 3 unread");
     });
 
+    it("shows no message bar under an open channel", async () => {
+        enableChannels();
+        const client = signedInClient({ channelsView: OPEN, selectedConversationId: CHANNEL });
+        await act(async () => root.render(<MatronApp client={client} />));
+        expect(container.querySelector(".mn_ChannelChat")).not.toBeNull();
+        expect(container.querySelector(".mj_Composer")).toBeNull();
+        expect(container.querySelector(".mj_ReadOnlyHint")).toBeNull();
+    });
+
+    it("keeps the message bar under an ordinary chat", async () => {
+        enableChannels();
+        await act(async () => root.render(<MatronApp client={signedInClient({ selectedConversationId: CHAT })} />));
+        expect(container.querySelector(".mj_ChatView")).not.toBeNull();
+        expect(container.querySelector(".mj_Composer")).not.toBeNull();
+    });
+
     it("keeps pinned and archived channels out of Chats", async () => {
         enableChannels();
         const now = Date.now();

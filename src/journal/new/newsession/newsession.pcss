@@ -119,6 +119,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Ns_body {
     flex: 1;
     min-height: 0;
+    padding-bottom: var(--matron-space-6);
     overflow: auto;
 }
 
@@ -447,21 +448,6 @@ Please see LICENSE files in the repository root for full details.
     );
 }
 
-[data-look="new"] .mn_Ns_remember {
-    display: flex;
-    align-items: center;
-    gap: var(--matron-space-3);
-    padding: var(--matron-space-5) var(--matron-space-6) var(--matron-space-2);
-    color: var(--matron-text-primary);
-    font-size: var(--matron-type-meta);
-    cursor: pointer;
-}
-
-[data-look="new"] .mn_Ns_remember input {
-    margin: 0;
-    accent-color: var(--matron-accent-fill);
-}
-
 /* ---------- Notes and errors ---------- */
 
 [data-look="new"] .mn_Ns_note {
@@ -538,7 +524,7 @@ Please see LICENSE files in the repository root for full details.
         min-height: var(--matron-height-glass);
     }
 
-    /* 44 tap areas: Cancel, Start, the pickers and the remember row grow to it; the close
+    /* 44 tap areas: Start and the pickers grow to it; the close
        button, the segments and the switch keep their look with an invisible 44 hit area. */
     [data-look="new"] .mn_Ns_foot .mn_PillButton,
     [data-look="new"] .mn_Ns_select,
@@ -555,11 +541,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_Ns_select,
     [data-look="new"] .mn_Ns_input {
         font-size: var(--matron-type-bar);
-    }
-
-    [data-look="new"] .mn_Ns_remember {
-        min-height: var(--matron-height-glass);
-        box-sizing: border-box;
     }
 
     [data-look="new"] .mn_Ns_segItem {

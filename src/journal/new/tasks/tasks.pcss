@@ -266,3 +266,149 @@ Please see LICENSE files in the repository root for full details.
 [data-tasks="new"] .mj_TrackerInlineNote .mj_TrackerInlineNote_body {
     color: var(--matron-text-primary);
 }
+
+/* ---------- The chat's task sidebar (SH-17, ../../tracker/ChatTasksPane.tsx) ---------- */
+
+/* Its place comes from TaskSidebarPlacement.tsx, the side panel rule it shares with the file
+   preview: beside the chat where the chat keeps 416, else over the chat's right edge, and covering
+   the chat at the frame's stacked step (`cover`, which the frame's own stylesheets draw). */
+[data-look="new"].mj_ChatTasks {
+    --mn-pending-layer-panel: 40;
+
+    min-width: 0;
+    border-left: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="beside"] {
+    flex: none;
+}
+
+/* The row is the sidebar's frame while it lies over the chat. */
+.mj_App:has(> [data-look="new"].mj_ChatTasks[data-mode="over"]) {
+    position: relative;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="over"] {
+    position: absolute;
+    z-index: var(--mn-pending-layer-panel);
+    inset: 0 0 0 auto;
+    box-shadow: var(--matron-shadow-float);
+}
+
+/* SH-16 option C: a file preview opens on top of the sidebar, in the same slot. The sidebar stays
+   mounted underneath, so it comes back as it was (the same item open, the same scroll). */
+.mj_App:has(> [data-look="new"].mn_FilePreview) > [data-look="new"].mj_ChatTasks {
+    display: none;
+}
+
+[data-look="new"].mj_ChatTasks .mj_ChatTasks_header {
+    min-height: var(--matron-height-glass);
+    padding: var(--matron-space-4) var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"].mj_ChatTasks .mj_ChatTasks_title {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"].mj_ChatTasks .mj_TrackerSection_header {
+    padding: var(--matron-space-4) var(--matron-space-6);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* An item opened inside the sidebar, in place of the list. */
+[data-look="new"].mj_ChatTasks .mn_TaskDetail {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+}
+
+[data-look="new"].mj_ChatTasks .mn_TaskDetail > .mn_ItemSkin {
+    flex: 1 1 0;
+    height: auto;
+}
+
+/* "‹ Tasks": the way back to the list, at every width (For you hides its bare chevron where its
+   list is beside the item). */
+[data-look="new"].mj_ChatTasks .mj_TrackerBack.mj_TrackerBack_labelled {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-1);
+    width: auto;
+    height: var(--matron-height-control);
+    padding: 0 var(--matron-space-4) 0 var(--matron-space-1);
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"].mj_ChatTasks .mj_TrackerBack_labelled:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mj_ChatTasks .mn_TaskDetail_status {
+    padding: var(--matron-space-4) var(--matron-space-6);
+}
+
+[data-look="new"].mj_ChatTasks .mj_TrackerDetail_close {
+    flex: none;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="cover"] {
+    border-left: 0;
+}
+
+/* ---------- The phone's tasks sheet (SH-17) ---------- */
+
+/* At the phone step the sidebar is a full-height sheet: it goes all the way up, leaving only the
+   status bar's inset (none in a browser tab), with one grabber, for the list and for an opened
+   item alike. */
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] {
+    --mn-pending-grabber-width: 36px;
+    --mn-pending-grabber-height: 5px;
+
+    position: fixed;
+    z-index: var(--mn-pending-layer-panel);
+    inset: env(safe-area-inset-top, 0) 0 0 0;
+    width: auto;
+    height: auto;
+    padding: 0 env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+    border-left: 0;
+    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+    box-shadow: var(--matron-shadow-float);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"]::before {
+    content: "";
+    flex: none;
+    width: var(--mn-pending-grabber-width);
+    height: var(--mn-pending-grabber-height);
+    margin: var(--matron-space-4) auto 0;
+    border-radius: var(--mn-pending-grabber-height);
+    background: var(--matron-line-default);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_header {
+    border-bottom: 0;
+}
+
+/* Touch-sized ways back on a phone. */
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerBack.mj_TrackerBack_labelled {
+    height: var(--matron-height-glass);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerToggleTab {
+    min-height: var(--matron-height-glass);
+}

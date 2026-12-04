@@ -2343,7 +2343,7 @@ function ConversationListView({
                 unread={effectiveUnread(conversation, state.unreadOverrideIds)}
                 overrideUnread={overrideUnread}
                 pinned={isPinned(conversation.id)}
-                favorite={state.favoriteIds.has(conversation.id)}
+                favorite={!chatsOn && state.favoriteIds.has(conversation.id)}
                 menuOpen={conversationMenu?.conversationId === conversation.id}
                 needsYou={needsYou}
                 isNew={isNew}
@@ -2399,6 +2399,12 @@ function ConversationListView({
             </div>
         ) : null;
 
+    // The last chat on screen that is not the Coordinator: where the rail's Chats returns to.
+    const lastChatIdRef = useRef<string | undefined>(undefined);
+    if (state.selectedConversationId && state.selectedConversationId !== state.coordinatorConvoId) {
+        const open = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
+        if (open && inChats(open)) lastChatIdRef.current = open.id;
+    }
     // `fromTabBar`: the phone tab bar, as opposed to the rail.
     const selectNav = (key: NavKey, fromTabBar = false): void => {
         setAccountOpen(false);
@@ -2421,6 +2427,19 @@ function ConversationListView({
                 (fromTabBar || windowAtMost(SHELL_STACKED_MAX, false))
             )
                 client.clearSelection();
+            // The Coordinator is its own destination, full width with no list: leaving it for Chats
+            // reopens the last chat (the list alone when there is none) at every width, as the
+            // open Coordinator would otherwise stay on screen.
+            else if (
+                shellLook === "new" &&
+                state.coordinatorConvoId &&
+                state.selectedConversationId === state.coordinatorConvoId
+            ) {
+                const last = lastChatIdRef.current;
+                if (last && state.conversations.some((conversation) => conversation.id === last))
+                    void client.selectConversation(last);
+                else client.clearSelection();
+            }
         } else if (key === "ops") {
             if (!state.opsView?.open) client.openOpsView();
         } else if (key === "channels") {
@@ -3067,7 +3086,8 @@ function ConversationListView({
                             Pin
                         </button>
                     )}
-                    {state.favoriteIds.has(menuConversation.id) ? (
+                    {/* The new look has no Favorites. */}
+                    {chatsOn ? null : state.favoriteIds.has(menuConversation.id) ? (
                         <button
                             className="mj_ConversationMenu_item"
                             type="button"
@@ -3871,6 +3891,8 @@ function HeaderOverflowMenu({
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
     const isPinned = state.pinnedIds.has(id);
     const isFavorite = state.favoriteIds.has(id);
+    // The new look has no Favorites.
+    const chatsOn = useChatsLookOn();
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
     // "Enable browser tools" restarts the session with the extra. Shown only while it is off or a
@@ -4045,19 +4067,21 @@ function HeaderOverflowMenu({
                             {isPinned ? "Unpin" : "Pin"}
                         </button>
                     )}
-                    <button
-                        className="mj_ConversationMenu_item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() =>
-                            act(() =>
-                                isFavorite ? client.unfavoriteConversation(id) : client.favoriteConversation(id),
-                            )
-                        }
-                    >
-                        {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
-                        {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
-                    </button>
+                    {chatsOn ? null : (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() =>
+                                act(() =>
+                                    isFavorite ? client.unfavoriteConversation(id) : client.favoriteConversation(id),
+                                )
+                            }
+                        >
+                            {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
+                            {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+                        </button>
+                    )}
                     {!isArchived && (
                         <button
                             className="mj_ConversationMenu_item"
@@ -9731,8 +9755,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         closeFileViewerPanel();
         const pane = chatSidePane(client.getSnapshot());
         if (pane?.kind === "subchat") client.closeSubChat();
-        else if (pane?.kind === "tasks") client.toggleChatTasks(false);
-    }, [client, closeMarkdownPreviewPanel, closeFileViewerPanel]);
+        // The new tasks look keeps the task sidebar open under the preview (SH-16 option C).
+        else if (pane?.kind === "tasks" && !tasksLook) client.toggleChatTasks(false);
+    }, [client, closeMarkdownPreviewPanel, closeFileViewerPanel, tasksLook]);
     // Every tracker link in markdown shows what its number points at (tracker-link-title.tsx).
     const trackerLinkInfo = useCallback<TrackerLinkInfo>((user, num) => client.trackerLinkInfo(user, num), [client]);
     const closeMarkdownPreview = markdownPreview.close;
@@ -9871,6 +9896,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // the chat's Tasks & decisions. Only the subagent pane measures the chat area; the Tasks pane
     // decides from its own media query whether it covers the chat.
     const sidePane = chatSidePane(state);
+    // The task sidebar under the file preview, in the new tasks look.
+    const tasksBeneath = tasksLook && sidePane?.kind === "tasks" && !!state.chatTasks;
     const chatAreaRef = useRef<HTMLDivElement>(null);
     const chatArea = useChatArea(appContent, chatAreaRef, sidePane?.kind === "subchat");
 
@@ -9970,7 +9997,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <FindInChatBar client={client} search={state.chatSearch} />
                 )}
                 <Timeline client={client} state={state} isReadOnly={childMode} />
-                {childMode ? (
+                {/* Channels are read-only in the new look: no message bar under them. */}
+                {channelChat ? null : childMode ? (
                     <ReadOnlyHint />
                 ) : (
                     <Composer
@@ -10068,7 +10096,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 host={chatAreaRef}
                                 split={Boolean(state.trackerView?.open)}
                                 intercept={filePreviewIntercept}
-                                othersOpen={Boolean(markdownPreview.target || fileViewer.target || sidePane)}
+                                othersOpen={Boolean(
+                                    markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
+                                )}
+                                tasks={tasksBeneath}
                                 closeOthers={closePreviewNeighbours}
                                 viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
                             />

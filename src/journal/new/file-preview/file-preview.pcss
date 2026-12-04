@@ -209,3 +209,38 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-chip);
     box-shadow: 0 0 0 var(--matron-border-hair) var(--matron-line-default);
 }
+
+/* SH-16 option C: with the task sidebar open underneath, a "‹ Tasks" bar above the header goes
+   back to it. */
+[data-look="new"] .mn_FilePreview_tasks {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: var(--matron-space-2) var(--matron-space-4);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_FilePreview_tasksBack {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-1);
+    height: var(--matron-height-control);
+    padding: 0 var(--matron-space-4) 0 var(--matron-space-2);
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FilePreview_tasksBack:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_FilePreview_tasksBack svg {
+    width: var(--matron-type-bar);
+    height: var(--matron-type-bar);
+}

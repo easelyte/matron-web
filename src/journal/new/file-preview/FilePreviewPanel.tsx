@@ -51,6 +51,8 @@ export interface FilePreviewPanelProps {
     host: HTMLElement | null;
     /** Whether the host is a list and its detail (the list can give way to 280), not a detail alone. */
     split: boolean;
+    /** The task sidebar is under the panel: a "‹ Tasks" bar above the header closes the panel. */
+    onTasks?: () => void;
 }
 
 /** Splits delimited text into rows of cells: quoted cells may hold the delimiter, quotes and line breaks. */
@@ -164,6 +166,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         row,
         host,
         split,
+        onTasks,
     }: FilePreviewPanelProps): React.ReactElement {
         const { source } = request;
         const key = sourceKey(source);
@@ -333,6 +336,23 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                     }}
                     onDoubleClick={() => resize(PREVIEW_DEFAULT)}
                 />
+                {onTasks ? (
+                    // SH-16 option C: the task sidebar is open underneath; this goes back to it.
+                    <div className="mn_FilePreview_tasks">
+                        <button
+                            type="button"
+                            className="mn_FilePreview_tasksBack"
+                            aria-label="Back to Tasks and decisions"
+                            title="Close the preview and show the tasks"
+                            onClick={onTasks}
+                        >
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                            </svg>
+                            Tasks
+                        </button>
+                    </div>
+                ) : null}
                 <header className="mn_FilePreview_header">
                     <span className="mn_FilePreview_badge" aria-hidden>
                         {fileBadge(name)}

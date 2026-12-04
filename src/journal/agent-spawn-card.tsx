@@ -112,6 +112,8 @@ export function AgentSpawnCard({
     onAnswer = noopAgentSpawnAnswer,
     onOpen = noopAgentSpawnOpen,
     onStopSession,
+    taskHead,
+    denyLabel,
 }: {
     event: JournalEvent;
     outcome: EventPayload | null;
@@ -134,6 +136,10 @@ export function AgentSpawnCard({
     onOpen?: (roomId: string) => void;
     /** Stops the session a Coordinator-approved spawn started. Omitted: no Stop session button. */
     onStopSession?: (convoId: string) => void;
+    /** Drawn over the task (the new item detail's "Task" label and Copy). */
+    taskHead?: React.ReactNode;
+    /** The no button's word; "Deny" unless given (the new item detail says "Decline"). */
+    denyLabel?: string;
 }): React.ReactElement {
     const payload = event.payload;
     const task = asString(payload.task);
@@ -289,6 +295,7 @@ export function AgentSpawnCard({
                     </div>
                 )}
             </div>
+            {taskHead}
             <pre className="mj_SpawnTask">{task}</pre>
             {coordinatorDecision && (
                 <CoordinatorConsentBadge
@@ -302,7 +309,7 @@ export function AgentSpawnCard({
             {!isReadOnly && !answersElsewhere && !pseudoResolved && (
                 <div className="mj_PromptOptions">
                     <button type="button" disabled={pending} onClick={() => handleAnswer("deny")}>
-                        Deny
+                        {denyLabel ?? "Deny"}
                     </button>
                     <button
                         type="button"

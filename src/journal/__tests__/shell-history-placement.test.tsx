@@ -121,7 +121,7 @@ const entry = (key: string): HTMLButtonElement =>
 function arrowHosts(): Element[] {
     return [...container.querySelectorAll(".mn_ShellHistory")].map((arrows) =>
         arrows.closest(
-            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_MemHeader, .mn_MemBar, .mn_Search_header, .mn_ShellNotFound',
+            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_FyHeader, .mn_MemHeader, .mn_MemBar, .mn_Search_header, .mn_ShellNotFound',
         )!,
     );
 }
@@ -308,6 +308,37 @@ describe("where Back and Forward sit in the installed window", () => {
         const hosts = arrowHosts();
         expect(hosts).toHaveLength(1);
         expect(hosts[0].matches(".mj_TrackerDetail_head")).toBe(true);
+    });
+
+    describe("on the new For you look", () => {
+        beforeEach(() => setLook("for-you", "new"));
+        afterEach(() => setLook("for-you", "current"));
+
+        async function openForYou(): Promise<void> {
+            const client = signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "inbox" },
+                inboxItems: [],
+            } as Partial<ClientState>);
+            await render(client);
+            // The new For you loads in its own chunk.
+            for (let i = 0; i < 10 && !container.querySelector(".mn_ForYouHost"); i++) await flush();
+            expect(container.querySelector(".mn_ForYouHost")).not.toBeNull();
+        }
+
+        it.each([1280, 900])(
+            "drops the tracker bar and puts them in For you's own header, %ipx wide",
+            async (width) => {
+                mockWindow(width, true);
+                await openForYou();
+                // The rail is the way to Projects and Memories, so the tracker's own switch goes with its bar.
+                expect(container.querySelector(".mj_TrackerPane_top")).toBeNull();
+                expect(entry("projects")).not.toBeNull();
+                expect(container.querySelector('[data-testid="nav-rail"] button[data-nav="memories"]')).not.toBeNull();
+                const hosts = arrowHosts();
+                expect(hosts).toHaveLength(1);
+                expect(hosts[0].matches(".mn_FyHeader")).toBe(true);
+            },
+        );
     });
 
     describe("on the new Memories look", () => {

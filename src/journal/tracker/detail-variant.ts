@@ -25,6 +25,13 @@ export function useDetailVariant(): DetailVariant {
     return useContext(DetailVariantContext);
 }
 
+/**
+ * True inside the new tasks look's detail (ItemSkin.tsx), which drops three parts For you's detail
+ * keeps: the kind word next to the number (its glyph says it), the arrows between items, and the
+ * origin row in the field table.
+ */
+export const TasksDetailContext = createContext(false);
+
 /** The new look's attribute for a row or card's root where the variant is `new`, else nothing. */
 export function useVariantLook(): { "data-look"?: "new" } {
     return useContext(DetailVariantContext) === "new" ? { "data-look": "new" } : {};
@@ -35,3 +42,27 @@ export function avatarInitial(name: string | null | undefined): string {
     const match = /[\p{L}\p{N}]/u.exec(name ?? "");
     return match ? match[0].toUpperCase() : "·";
 }
+
+/**
+ * The new look's age words (FD-1, FD-5), the same steps as a For you row's age (FY-7): "14 min",
+ * "3 h", "2 d", or "just now" under a minute. `ago` says whether " ago" follows (the header drops
+ * it on a phone).
+ */
+export function detailAge(ms: number | null | undefined, now: number = Date.now()): { age: string; ago: boolean } {
+    if (ms == null || !Number.isFinite(ms) || ms <= 0) return { age: "", ago: false };
+    const minutes = Math.floor(Math.max(0, now - ms) / 60_000);
+    if (minutes < 1) return { age: "just now", ago: false };
+    if (minutes < 60) return { age: `${minutes} min`, ago: true };
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return { age: `${hours} h`, ago: true };
+    return { age: `${Math.floor(hours / 24)} d`, ago: true };
+}
+
+/** "14 min ago" as one string, for an author line. */
+export function detailAgeText(ms: number | null | undefined, now?: number): string {
+    const { age, ago } = detailAge(ms, now);
+    return ago ? `${age} ago` : age;
+}
+
+/** The status a new-look pill is tinted with (FD-2). */
+export type DetailStatus = "needs-you" | "working" | "done" | "open";
