@@ -586,8 +586,11 @@ export function TrackerPane({
         );
     })();
 
+    // Pages in the new look that carry their own head and the Projects side column: the tracker's
+    // title, close button and tabs give way to them under the new shell (shell.pcss).
+    const pageHead = newMissionShown || newProjectShown || newProjectsShown;
     const pane = (
-        <div className="mj_TrackerPane">
+        <div className="mj_TrackerPane" {...(pageHead ? { "data-head": "page" } : {})}>
             {forYouOwnsTop ? null : (
                 <div className="mj_TrackerPane_top">
                     <button
@@ -671,10 +674,7 @@ export function TrackerPane({
                     {body}
                 </div>
             ) : (
-                <div
-                    className="mj_TrackerPane_body"
-                    {...(newMissionShown || newProjectShown || newProjectsShown ? { "data-look": "new" } : {})}
-                >
+                <div className="mj_TrackerPane_body" {...(pageHead ? { "data-look": "new" } : {})}>
                     {body}
                 </div>
             )}

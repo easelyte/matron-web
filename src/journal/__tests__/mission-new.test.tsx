@@ -519,10 +519,13 @@ describe("TrackerPane with look.mission", () => {
         setLook("mission", "new");
         renderPane();
         expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
+        // The page has its own head, so the tracker's title and tabs give way to it.
+        expect(container.querySelector(".mj_TrackerPane")!.getAttribute("data-head")).toBe("page");
         expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("Fix hidden-tab battery drain");
         expect(container.querySelector(".mn_ProjectChip")!.textContent).toBe("Reliability");
         act(() => setLook("mission", "current"));
         expect(container.querySelector(".mn_Page")).toBeNull();
         expect(container.querySelector(".mj_TrackerPane_body")!.hasAttribute("data-look")).toBe(false);
+        expect(container.querySelector(".mj_TrackerPane")!.hasAttribute("data-head")).toBe(false);
     });
 });
