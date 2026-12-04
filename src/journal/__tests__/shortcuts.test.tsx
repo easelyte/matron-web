@@ -265,6 +265,16 @@ describe("app shortcuts", () => {
         expect(client.getSnapshot().trackerView?.open).toBeFalsy();
     });
 
+    it("⌘4 leaves Ops for the conversations, as the rail does", async () => {
+        const client = signedInClient();
+        await render(client);
+        await act(async () => client.openOpsView());
+        expect(client.getSnapshot().opsView?.open).toBe(true);
+        await press("4");
+        expect(client.getSnapshot().opsView?.open).toBeFalsy();
+        expect(client.getSnapshot().trackerView?.open).toBeFalsy();
+    });
+
     it("⌘1 opens the Coordinator's conversation when the journal names one", async () => {
         const client = signedInClient();
         const select = jest.spyOn(client, "selectConversation").mockResolvedValue();

@@ -126,8 +126,11 @@ export function showSection(client: MatronJournalClient, section: Section): Prom
             }
         });
     }
-    if (section === "conversations") client.closeTrackerView();
-    else
+    if (section === "conversations") {
+        // As the rail's Conversations tile does: Ops would otherwise stay on screen.
+        client.closeTrackerView();
+        client.closeOpsView();
+    } else
         client.openTrackerView({
             view: TRACKER_VIEW[section],
             projectId: null,
