@@ -1230,24 +1230,28 @@ export function SettingsSheet({
                             ))}
                         </div>
                     )}
-                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                        <span className="mj_SettingsSheet_switchText">
-                            <span id="mj-settings-plain-tool-cards">Plain tool cards</span>
-                            <span id="mj-settings-plain-tool-cards-help" className="mj_SettingsSheet_help">
-                                Describe simple commands in words, like “Ran the tests”. Anything else shows as typed.
+                    {/* The new look has no Plain tool cards switch (the stored setting still applies). */}
+                    {!fresh && (
+                        <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                            <span className="mj_SettingsSheet_switchText">
+                                <span id="mj-settings-plain-tool-cards">Plain tool cards</span>
+                                <span id="mj-settings-plain-tool-cards-help" className="mj_SettingsSheet_help">
+                                    Describe simple commands in words, like “Ran the tests”. Anything else shows as
+                                    typed.
+                                </span>
                             </span>
-                        </span>
-                        <button
-                            type="button"
-                            role="switch"
-                            className="mj_SettingsSheet_switch"
-                            data-setting="plain-tool-cards"
-                            aria-checked={plainTools}
-                            aria-labelledby="mj-settings-plain-tool-cards"
-                            aria-describedby="mj-settings-plain-tool-cards-help"
-                            onClick={() => setPlainToolCards(!plainTools)}
-                        />
-                    </div>
+                            <button
+                                type="button"
+                                role="switch"
+                                className="mj_SettingsSheet_switch"
+                                data-setting="plain-tool-cards"
+                                aria-checked={plainTools}
+                                aria-labelledby="mj-settings-plain-tool-cards"
+                                aria-describedby="mj-settings-plain-tool-cards-help"
+                                onClick={() => setPlainToolCards(!plainTools)}
+                            />
+                        </div>
+                    )}
                     <LookSwitches />
                     {shellLook === "new" && (
                         <div className="mj_SettingsSheet_row">

@@ -548,7 +548,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Security, Devices, Notifications and Coordinator rows ----------
    The sections swap a few class names in the new look (useNewSettings): their buttons become
-   row buttons, and a few blocks get a hook (mn_SetActions, mn_SetDevices, mn_SetFooter,
+   row buttons, and a few blocks get a hook (mn_SetActions, mn_SetDevices,
    mn_SetSegments, mn_SetNote). Everything they do and say stays the same. */
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton {
@@ -564,7 +564,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton:focus-visible,
-[data-look="new"] .mn_Settings .mn_SetPlain:focus-visible,
 [data-look="new"] .mn_Settings .mj_SettingsSheet_select:focus-visible {
     outline: var(--matron-space-1) solid var(--matron-accent-fill);
     outline-offset: var(--matron-border-hair);
@@ -659,28 +658,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_actions {
     margin-inline-start: auto;
     gap: var(--matron-space-2);
-}
-
-/* Refresh, plain at the start; Link a Device and Add Agent as row buttons at the end. */
-[data-look="new"] .mn_Settings .mn_SetFooter {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--matron-space-2);
-}
-
-[data-look="new"] .mn_Settings .mn_SetPlain {
-    height: var(--matron-height-button);
-    margin-inline-end: auto;
-    padding: 0 var(--matron-space-2);
-    border: 0;
-    border-radius: var(--mn-pending-radius-button);
-    background: transparent;
-    color: var(--matron-accent-fill);
-    cursor: pointer;
-    font: inherit;
-    font-weight: var(--mn-pending-weight-medium);
 }
 
 /* ---------- Notifications ---------- */

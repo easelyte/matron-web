@@ -197,10 +197,10 @@ describe("Settings rows in each look", () => {
                     "mj_SettingsSheet_rowButton",
                 ),
             ).toBe(fresh);
-            const refresh = find('[data-action="devices-refresh"]')!;
-            expect(refresh.parentElement!.classList.contains("mn_SetFooter")).toBe(fresh);
-            expect(refresh.parentElement!.classList.contains("mj_DevicesList_footer")).toBe(!fresh);
-            expect(refresh.classList.contains("mn_SetPlain")).toBe(fresh);
+            // Refresh is gone from the new look (the list loads on open); the current look keeps it.
+            const refresh = find('[data-action="devices-refresh"]');
+            expect(!!refresh).toBe(!fresh);
+            if (refresh) expect(refresh.parentElement!.classList.contains("mj_DevicesList_footer")).toBe(true);
         });
 
         it(`Notifications ${fresh ? "shows the mode as segments" : "keeps the mode rows"}, with the same radios`, async () => {
@@ -405,6 +405,30 @@ describe("Settings rows in each look", () => {
                 [...sheet().querySelectorAll<HTMLElement>("[data-theme]")].map((option) => option.dataset.theme),
             ).toEqual(order);
             expect(!!find(".mn_SetAppearanceRow")).toBe(look === "new");
+        });
+
+        it.each<[Look, boolean]>([
+            ["new", false],
+            ["current", true],
+        ])("shows Plain tool cards in Appearance in the %s look: %s", async (look, shown) => {
+            localStorage.setItem("matron_journal_plain_tool_cards", "1");
+            await open(look, "appearance");
+
+            expect(!!find('[data-setting="plain-tool-cards"]')).toBe(shown);
+            expect(sheet().textContent!.includes("Plain tool cards")).toBe(shown);
+            // The stored setting itself is left alone.
+            expect(localStorage.getItem("matron_journal_plain_tool_cards")).toBe("1");
+        });
+
+        it.each<[Look, boolean]>([
+            ["new", false],
+            ["current", true],
+        ])("shows Refresh in Devices in the %s look: %s, and loads the list on open", async (look, shown) => {
+            const client = await open(look, "devices");
+
+            expect(!!find('[data-action="devices-refresh"]')).toBe(shown);
+            expect((client as unknown as { listDevices: jest.Mock }).listDevices).toHaveBeenCalled();
+            expect(find('[data-device="2"]')).not.toBeNull();
         });
     });
 });
