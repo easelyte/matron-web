@@ -12,7 +12,8 @@ Please see LICENSE files in the repository root for full details.
  * them. Wide containers get the table; under 960px Sessions and Default fold into the Box cell;
  * under 560px (measured with a ResizeObserver, so only one layout is in the DOM) two-line rows
  * with a meter grid instead. Old readings (CPU and RAM past HOST_VITALS_STALE_MS, an asleep
- * box's disk) show muted with their age, never in a threshold colour. An asleep box has a Wake
+ * box's disk, a provider's account meters past USAGE_STALE_MS by that provider's own read time)
+ * show muted with their age, never in a threshold colour. An asleep box has a Wake
  * button (one request: the journal boots a box a request is aimed at); "Most spare" marks the box
  * whose account has the most weekly allowance left per remaining day.
  */
@@ -224,6 +225,11 @@ function VitalsMeters({ row }: { row: BoxRow }): React.ReactElement {
     );
 }
 
+/** "Codex read 3h ago": why an account's usage bars are muted (each provider by its own read time). */
+function usageNotes(groups: UsageGroup[]): string[] {
+    return groups.flatMap((group) => (group.stale ? [`${group.label} ${group.stale}`] : []));
+}
+
 function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
     if (!groups.length) return <NotReported />;
     return (
@@ -233,8 +239,15 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                     <div className="mn_BxAccount_label">{group.label}</div>
                     <div className="mn_BxMeters">
                         {group.meters.map((meter) => (
-                            <MeterRow key={meter.key} label={meter.label} name={meter.name} percent={meter.percent} />
+                            <MeterRow
+                                key={meter.key}
+                                label={meter.label}
+                                name={meter.name}
+                                percent={meter.percent}
+                                stale={group.stale}
+                            />
                         ))}
+                        {group.stale ? <span className="mn_BxMeters_note">{group.stale}</span> : null}
                     </div>
                 </div>
             ))}
@@ -438,7 +451,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
         .filter(Boolean)
         .join(" · ");
     const up = row.state === "online";
-    const notes = staleNotes(row);
+    const notes = [...usageNotes(row.usage), ...staleNotes(row)];
     return (
         <li className="mn_BxPhoneRow" data-box-row={row.id}>
             <div className="mn_BxPhoneRow_line">
@@ -462,6 +475,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
                                         label={meter.label}
                                         name={meter.name}
                                         percent={meter.percent}
+                                        stale={group.stale}
                                     />
                                 ) : (
                                     <span key={i} />
