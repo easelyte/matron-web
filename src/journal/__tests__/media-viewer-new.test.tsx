@@ -1,0 +1,112 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { ChatsLookContext, loadChatsSkin } from "../chats-look";
+import type { MatronJournalClient } from "../client";
+import { type MediaItem, MediaViewer } from "../media-viewer";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const client = {
+    mediaUrl: jest.fn().mockResolvedValue("blob:https://journal.example/abc"),
+} as unknown as MatronJournalClient;
+
+const gallery: MediaItem[] = [
+    {
+        mediaId: "a",
+        kind: "raster",
+        fileKind: "image",
+        isImageEvent: true,
+        filename: "build.png",
+        contentType: "image/png",
+        dims: { width: 1280, height: 800 },
+        size: 86_016,
+    },
+    { mediaId: "b", kind: "raster", fileKind: "image", isImageEvent: true, filename: "after.png" },
+];
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+});
+
+async function open(skinned: boolean, onClose: () => void = () => {}): Promise<void> {
+    const skin = skinned ? await loadChatsSkin() : undefined;
+    await act(async () =>
+        root.render(
+            <ChatsLookContext.Provider value={skin}>
+                <MediaViewer client={client} items={gallery} initialMediaId="a" opener={null} onClose={onClose} />
+            </ChatsLookContext.Provider>,
+        ),
+    );
+    await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+    });
+}
+
+const scrim = (): HTMLElement => container.querySelector<HTMLElement>(".mj_MediaViewer_scrim")!;
+
+describe("media viewer in the new Chats look", () => {
+    it("keeps the current viewer while the look is off", async () => {
+        await open(false);
+        expect(scrim().hasAttribute("data-look")).toBe(false);
+        expect(container.querySelector(".mj_MediaViewer_count")!.textContent).toBe("1 / 2");
+        expect(container.querySelector(".mj_MediaViewer_nav_next")).not.toBeNull();
+        expect(container.querySelector(".mn_MediaViewer_stepper")).toBeNull();
+    });
+
+    it("fills the pane with one toolbar: kind tile, name over type · size · dimensions, stepper, Download, Close", async () => {
+        const onClose = jest.fn();
+        await open(true, onClose);
+        expect(scrim().getAttribute("data-look")).toBe("new");
+        expect(scrim().classList.contains("mn_MediaViewer")).toBe(true);
+
+        const header = container.querySelector(".mj_MediaViewer_header")!;
+        expect(header.querySelector(".mn_MediaViewer_tile svg")).not.toBeNull();
+        expect(header.querySelector(".mj_MediaViewer_name")!.textContent).toBe("build.png");
+        expect(header.querySelector(".mj_MediaViewer_meta")!.textContent).toBe("PNG · 1280 × 800 · 84 KiB");
+        expect(header.querySelector(".mj_MediaViewer_count")!.textContent).toBe("File 1 of 2");
+        // The stepper lives in the toolbar; there are no arrows over the file.
+        expect(container.querySelector(".mj_MediaViewer_nav")).toBeNull();
+        expect(header.querySelector(".mj_MediaViewer_download")).not.toBeNull();
+        expect(header.lastElementChild!.classList.contains("mj_MediaViewer_close")).toBe(true);
+
+        await act(async () => header.querySelector<HTMLButtonElement>('[aria-label="Next file"]')!.click());
+        expect(header.querySelector(".mj_MediaViewer_count")!.textContent).toBe("File 2 of 2");
+
+        // It is a page, not a modal over a scrim: a click on the ground does not close it.
+        await act(async () => scrim().click());
+        expect(onClose).not.toHaveBeenCalled();
+        await act(async () => header.querySelector<HTMLButtonElement>(".mj_MediaViewer_close")!.click());
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("styles only under the new look, on the sunken ground", () => {
+        const css = readFileSync(join(__dirname, "../new/chats/media-viewer.pcss"), "utf8").replace(
+            /\/\*[\s\S]*?\*\//g,
+            "",
+        );
+        for (const selector of css.match(/^[^\s@/*}][^{]*\{/gm) ?? []) expect(selector).toMatch(/^\[data-look="new"\]/);
+        expect(css).toMatch(/\.mn_MediaViewer \{[^}]*background: var\(--matron-surface-sunken\)/);
+        expect(css).toMatch(/\.mj_MediaViewer_close \{[^}]*border-radius: 50%/);
+    });
+});
