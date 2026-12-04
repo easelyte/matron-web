@@ -20,9 +20,10 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, SearchIcon } from "../../icons";
+import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, ProjectsIcon, SearchIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { DetailVariantContext } from "../../tracker/detail-variant";
+import { ShellHistoryArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
 import { SPLIT_LIST_MIN, splitListWidth } from "../shell/split";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import {
@@ -70,6 +71,8 @@ export interface ForYouScreenProps {
 const LIST_MIN = SPLIT_LIST_MIN;
 const LIST_MAX = 640;
 const LIST_DEFAULT = 435;
+/** At this screen width and under, the list and the item stack (for-you.pcss, `@container fy`). */
+const STACKED_MAX = 700;
 
 /** The row menu's items (FY-15): the secondary option, Mark done, Open in detail, Copy link, Dismiss. */
 export function rowMenuItems(
@@ -166,7 +169,12 @@ const Row = React.memo(function Row({
                             {row.comments}
                         </span>
                     )}
-                    {row.mission && <span className="mn_FyRow_mission">{row.mission}</span>}
+                    {row.mission && (
+                        <span className="mn_FyRow_mission">
+                            <ProjectsIcon aria-hidden="true" />
+                            <span className="mn_FyRow_missionName">{row.mission}</span>
+                        </span>
+                    )}
                 </span>
                 {row.button && (
                     <span className="mn_FyRow_buttonRoom" aria-hidden="true">
@@ -240,6 +248,8 @@ export function ForYouScreen({
     const screenRef = useRef<HTMLDivElement>(null);
     const dividerRef = useRef<HTMLDivElement>(null);
     const [room, setRoom] = useState<number | null>(null);
+    // The stacked layout (for-you.pcss's narrow container rule): the item takes the list's place.
+    const [stacked, setStacked] = useState(false);
     useLayoutEffect(() => {
         const screen = screenRef.current;
         if (!screen) return undefined;
@@ -247,6 +257,7 @@ export function ForYouScreen({
             const width = screen.getBoundingClientRect().width;
             const divider = dividerRef.current?.getBoundingClientRect().width ?? 0;
             setRoom(width > 0 ? width - divider : null);
+            setStacked(width > 0 && width <= STACKED_MAX);
         };
         measure();
         if (typeof ResizeObserver !== "function") return undefined;
@@ -317,6 +328,7 @@ export function ForYouScreen({
                         >
                             <SearchIcon />
                         </button>
+                        <ShellHistoryArrows at="tracker" />
                     </header>
                     <div
                         ref={searchBox}
@@ -427,7 +439,9 @@ export function ForYouScreen({
                 />
                 <section className="mn_FyDetail" aria-label="Item">
                     {detail ? (
-                        <DetailVariantContext.Provider value="new">{detail}</DetailVariantContext.Provider>
+                        <DetailVariantContext.Provider value="new">
+                            <TrackerHeadStacked.Provider value={stacked}>{detail}</TrackerHeadStacked.Provider>
+                        </DetailVariantContext.Provider>
                     ) : (
                         <p className="mn_FyDetail_none">Select an item</p>
                     )}

@@ -56,6 +56,11 @@ export function TrackerPane({
     const briefingOpen = state.trackerView?.briefingOpen === true;
     // For you in the new look replaces the inbox list (and shows the opened item beside it).
     const forYouLook = useLook("for-you");
+    // In the new frame the rail (or the phone's tab bar) is the way between Projects, For you and
+    // Memories, so the new For you has no tracker bar above it: its own header carries its title
+    // and, in the installed window, Back and Forward (SH-8).
+    const forYouOwnsTop =
+        useLook("shell") === "new" && forYouLook === "new" && view === "inbox" && selectedProjectId == null;
     // The open memory as last seen in the list, for an editor whose memory is deleted elsewhere.
     const lastMemory = useRef<Memory | null>(null);
     // Memories in the new look replaces the whole Memories view: the list, the open memory and its editor.
@@ -569,50 +574,52 @@ export function TrackerPane({
 
     const pane = (
         <div className="mj_TrackerPane">
-            <div className="mj_TrackerPane_top">
-                <button
-                    type="button"
-                    className="mj_IconButton mj_TrackerPane_close"
-                    aria-label="Close tracker"
-                    onClick={() => client.closeTrackerView()}
-                >
-                    <CloseIcon />
-                </button>
-                <h1 className="mj_TrackerPane_title">{view === "search" ? "Search" : "Tracker"}</h1>
-                {view === "search" ? null : (
-                    <div className="mj_Seg mj_TrackerViewSwitch" role="tablist" aria-label="Tracker view">
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={view === "missions"}
-                            className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "missions" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
-                            onClick={() => switchView("missions")}
-                        >
-                            {state.projectsUnsupported ? "Missions" : "Projects"}
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={view === "inbox"}
-                            className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "inbox" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
-                            onClick={() => switchView("inbox")}
-                        >
-                            For you
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={view === "memories"}
-                            className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "memories" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
-                            onClick={() => switchView("memories")}
-                        >
-                            Memories
-                        </button>
-                    </div>
-                )}
-                {state.trackerLoading ? <span className="mj_TrackerPane_spinner" aria-label="Loading" /> : null}
-                <ShellHistoryArrows at="tracker" />
-            </div>
+            {forYouOwnsTop ? null : (
+                <div className="mj_TrackerPane_top">
+                    <button
+                        type="button"
+                        className="mj_IconButton mj_TrackerPane_close"
+                        aria-label="Close tracker"
+                        onClick={() => client.closeTrackerView()}
+                    >
+                        <CloseIcon />
+                    </button>
+                    <h1 className="mj_TrackerPane_title">{view === "search" ? "Search" : "Tracker"}</h1>
+                    {view === "search" ? null : (
+                        <div className="mj_Seg mj_TrackerViewSwitch" role="tablist" aria-label="Tracker view">
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={view === "missions"}
+                                className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "missions" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
+                                onClick={() => switchView("missions")}
+                            >
+                                {state.projectsUnsupported ? "Missions" : "Projects"}
+                            </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={view === "inbox"}
+                                className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "inbox" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
+                                onClick={() => switchView("inbox")}
+                            >
+                                For you
+                            </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={view === "memories"}
+                                className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "memories" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
+                                onClick={() => switchView("memories")}
+                            >
+                                Memories
+                            </button>
+                        </div>
+                    )}
+                    {state.trackerLoading ? <span className="mj_TrackerPane_spinner" aria-label="Loading" /> : null}
+                    <ShellHistoryArrows at="tracker" />
+                </div>
+            )}
 
             {state.trackerError ? (
                 <div className="mj_TrackerErrorBanner" role="alert">

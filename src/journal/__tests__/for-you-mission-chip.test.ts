@@ -43,10 +43,12 @@ describe("the For you mission chip (FY-9)", () => {
 
     it("sits 10 after the meta (space-5), shrinking with an ellipsis while the meta keeps its width", () => {
         const chip = declsFor(CHIP);
-        expect(chip["margin-left"]).toBe("calc(var(--matron-space-5) - var(--matron-space-4))");
-        expect(declsFor('[data-look="new"] .mn_FyRow_meta').gap).toBe("var(--matron-space-4)");
+        // The meta's parts are 10 apart, the mission chip included, so it needs no margin of its own.
+        expect(chip["margin-left"]).toBeUndefined();
+        expect(declsFor('[data-look="new"] .mn_FyRow_meta').gap).toBe("var(--matron-space-5)");
         expect(chip["min-width"]).toBe("0");
-        expect(chip["text-overflow"]).toBe("ellipsis");
+        expect(chip.overflow).toBe("hidden");
+        expect(declsFor('[data-look="new"] .mn_FyRow_missionName')["text-overflow"]).toBe("ellipsis");
         expect(chip.flex).toBe("0 1 auto");
         expect(declsFor('[data-look="new"] .mn_FyRow_meta > :not(.mn_FyRow_mission)').flex).toBe("none");
     });

@@ -228,6 +228,7 @@ export const DESIGNED_ELLIPSIS = [
     ".mn_FyRow_title",
     ".mn_FyRow_summary",
     ".mn_FyRow_mission",
+    ".mn_FyRow_missionName",
     ".mn_MemRow_title",
     ".mn_MemRow_name",
     ".mn_Search_meta",

@@ -191,16 +191,21 @@ function rules(file: string): Rule[] {
 }
 
 describe("new-look style rules", () => {
-    it("gives the muted status pill its own colours, winning over the needs-you pill rule", () => {
+    it("tints each status pill in its own colour, winning over the needs-you pill rule (FD-2)", () => {
         const all = rules(`${NEW_DIR}/for-you/item-detail.pcss`);
         const base = all.flatMap((r) => r.selectors).find((s) => /\.mj_TrackerStatusPill$/.test(s))!;
-        const muted = all.filter((r) => r.selectors.some((s) => s.endsWith(".mj_TrackerStatusPill_muted")));
-        expect(muted.length).toBeGreaterThan(0);
-        const props = new Set(muted.flatMap((r) => r.nodes.map((n) => (n.type === "decl" ? n.prop : ""))));
-        expect(props).toContain("color");
-        expect(props).toContain("background");
-        const best = Math.max(...muted.flatMap((r) => r.selectors).map(specificity));
-        expect(best).toBeGreaterThan(specificity(base));
+        for (const [status, token] of [
+            ["working", "--matron-status-working"],
+            ["open", "--matron-status-working"],
+            ["done", "--matron-status-done"],
+        ]) {
+            const own = all.filter((r) => r.selectors.some((s) => s.endsWith(`[data-status="${status}"]`)));
+            expect(own.length).toBeGreaterThan(0);
+            const tint = own.flatMap((r) => r.nodes).find((n) => n.type === "decl" && n.prop === "--mn-fy-pill");
+            expect(tint && tint.type === "decl" ? tint.value : "").toBe(`var(${token})`);
+            const best = Math.max(...own.flatMap((r) => r.selectors).map(specificity));
+            expect(best).toBeGreaterThan(specificity(base));
+        }
     });
 
     it("names only classes that the app renders", () => {

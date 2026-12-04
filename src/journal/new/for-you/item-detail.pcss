@@ -12,15 +12,44 @@ Please see LICENSE files in the repository root for full details.
    spec yet; this follows the For you detail frames. */
 
 [data-look="new"] .mn_FyDetail {
-    --mn-pending-bubble-pad-y: 7px;
+    /* The values the detail draft lists without a token yet (OD-5). */
+    --mn-pending-bubble-pad-y: 5px;
     /* The size of text kept for screen readers only (not a design value). */
     --mn-pending-sr-only: 1px;
     --mn-pending-bubble-pad-x: 10px;
     --mn-pending-bubble-radius: 14px;
-    --mn-pending-composer-width: 760px;
-    --mn-pending-field-label: 68px;
+    --mn-pending-bubble-max: 96%;
+    --mn-pending-message-gap: 13px;
+    --mn-pending-composer-width: 960px;
+    --mn-pending-composer-radius: 28px;
+    --mn-pending-composer-fade: 72px;
     --mn-pending-avatar: 22px;
-    --mn-pending-file-card: 172px;
+    --mn-pending-avatar-gap: 7px;
+    --mn-pending-file-card: 176px;
+    --mn-pending-file-preview: 104px;
+    --mn-pending-head-glyph: 14px;
+    --mn-pending-head-glyph-status: 11px;
+    --mn-pending-page-line: 26px;
+    --mn-pending-page-tracking: -0.2px;
+    --mn-pending-fact-tracking: 0.05em;
+    --mn-pending-pill-tint: 11%;
+    --mn-pending-alert-edge: 35%;
+    --mn-pending-send-glyph: 18px;
+    --mn-pending-phone-answer: 30px;
+    /* FD-5: bubbles and the answer row start at the author's name, after the avatar. */
+    --mn-fy-indent: calc(var(--mn-pending-avatar) + var(--mn-pending-avatar-gap));
+    /* The pane's side margin: 20, as the frames. */
+    --mn-fy-side: calc(var(--matron-space-7) + var(--matron-space-2));
+}
+
+:root[data-theme="dark"] [data-look="new"] .mn_FyDetail {
+    --mn-pending-pill-tint: 18%;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"] .mn_FyDetail {
+        --mn-pending-pill-tint: 18%;
+    }
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail {
@@ -33,10 +62,21 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Header line: kind and number, status, age, menu ---------- */
 
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail_head {
-    gap: var(--matron-space-4);
-    min-height: var(--matron-height-glass);
-    padding: var(--matron-space-6) var(--matron-space-7) 0;
+    gap: var(--matron-space-3);
+    min-height: 0;
+    padding: calc(var(--matron-space-6) + var(--matron-space-1)) var(--mn-fy-side) 0;
     border-bottom: 0;
+}
+
+/* FD-1: the age after the pill, then the More button at the right edge. */
+[data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerMenu {
+    margin-left: auto;
 }
 
 /* The back chevron is for the narrow layout only, where the item replaces the list. */
@@ -70,32 +110,68 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-semibold);
 }
 
+/* FD-1: the kind glyph at 14, in its kind's colour (an approval in the accent). */
 [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_glyph {
+    display: inline-flex;
     color: var(--matron-kind-question);
+    font-size: var(--mn-pending-head-glyph);
+    line-height: 1;
 }
 
+[data-look="new"] .mn_FyDetail .mj_TrackerItemHead_glyph svg {
+    width: var(--mn-pending-head-glyph);
+    height: var(--mn-pending-head-glyph);
+    color: inherit;
+}
+
+[data-look="new"] .mn_FyDetail [data-kind="task"] .mj_TrackerItemHead_glyph {
+    color: var(--matron-kind-task);
+}
+
+[data-look="new"] .mn_FyDetail [data-kind="decision"] .mj_TrackerItemHead_glyph {
+    color: var(--matron-kind-decision);
+}
+
+[data-look="new"] .mn_FyDetail [data-kind="notice"] .mj_TrackerItemHead_glyph {
+    color: var(--matron-kind-notice);
+}
+
+[data-look="new"] .mn_FyDetail [data-kind="approval"] .mj_TrackerItemHead_glyph {
+    color: var(--matron-accent-fill);
+}
+
+/* FD-2: 24 high, radius 12, the state's glyph then its words, tinted in the state's colour (11%
+   of it in light, 18% in dark). */
 [data-look="new"] .mn_FyDetail .mj_TrackerStatusPill {
+    --mn-fy-pill: var(--matron-status-needs-you);
     display: inline-flex;
     align-items: center;
+    gap: calc(var(--matron-space-2) + var(--matron-space-1) / 4);
+    box-sizing: border-box;
     height: var(--matron-height-pill);
     padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
     border: 0;
-    border-radius: var(--matron-radius-chip);
-    background: color-mix(
-        in srgb,
-        var(--matron-status-needs-you) var(--mn-pending-status-tint),
-        var(--matron-surface-card)
-    );
-    color: var(--matron-status-needs-you);
+    border-radius: var(--matron-radius-card);
+    background: color-mix(in srgb, var(--mn-fy-pill) var(--mn-pending-pill-tint), transparent);
+    color: var(--mn-fy-pill);
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-pending-weight-semibold);
+    line-height: 1;
 }
 
-/* A pill that does not need the user (closed, or waiting on someone else) reads as a plain status,
-   as the row's status does (FY-9), not in the needs-you colour above. */
-[data-look="new"] .mn_FyDetail .mj_TrackerStatusPill.mj_TrackerStatusPill_muted {
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-secondary);
+[data-look="new"] .mn_FyDetail .mj_TrackerStatusPill .mn_StatusGlyph {
+    width: var(--mn-pending-head-glyph-status);
+    height: var(--mn-pending-head-glyph-status);
+    color: inherit;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerStatusPill[data-status="working"],
+[data-look="new"] .mn_FyDetail .mj_TrackerStatusPill[data-status="open"] {
+    --mn-fy-pill: var(--matron-status-working);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerStatusPill[data-status="done"] {
+    --mn-fy-pill: var(--matron-status-done);
 }
 
 /* ---------- Scroll column: title first, then context, body, thread, answers ---------- */
@@ -106,15 +182,17 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
     max-width: none;
     margin: 0;
-    padding: var(--matron-space-4) var(--matron-space-7) calc(var(--matron-height-tab) * 2);
+    padding: 0 var(--mn-fy-side) calc(var(--matron-height-tab) * 2);
 }
 
+/* FD-3: 20 on Mac and web (19 on a phone, below), 8 above and 10 below. */
 [data-look="new"] .mn_FyDetail .mj_TrackerItemTitle {
     order: 1;
-    margin: 0;
-    font-size: var(--matron-type-item-title);
+    margin: 0 0 calc(var(--matron-space-5) - var(--matron-space-4));
+    font-size: var(--matron-type-page);
     font-weight: var(--mn-pending-weight-semibold);
-    line-height: var(--matron-line-item-title);
+    line-height: var(--mn-pending-page-line);
+    letter-spacing: var(--mn-pending-page-tracking);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerContext {
@@ -136,26 +214,26 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
 }
 
-/* The field table under the title: small capital labels, values beside them. */
+/* FD-4, the facts under the title: small capital labels in a column as wide as the widest, 10
+   before the values, so every value starts on one edge. */
 [data-look="new"] .mn_FyDetail .mj_TrackerFields {
     display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
     order: 2;
-    gap: var(--matron-space-2);
-    margin: 0;
+    gap: var(--matron-space-2) var(--matron-space-5);
+    align-items: baseline;
+    margin: 0 0 calc(var(--matron-space-6) - var(--matron-space-4));
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerFields_row {
-    display: grid;
-    grid-template-columns: var(--mn-pending-field-label) minmax(0, 1fr);
-    align-items: baseline;
-    gap: var(--matron-space-4);
+    display: contents;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerFields dt {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-medium);
-    letter-spacing: var(--matron-border-hair);
+    letter-spacing: var(--mn-pending-fact-tracking);
     text-transform: uppercase;
 }
 
@@ -164,6 +242,11 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerFields_link {
+    font-weight: var(--mn-pending-weight-medium);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerFields_link {
@@ -184,7 +267,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerFields_box {
     display: inline-flex;
     align-items: center;
-    gap: var(--matron-space-2);
+    gap: calc(var(--matron-space-2) + var(--matron-space-1) / 2);
+    color: var(--matron-text-tertiary);
     text-decoration: underline;
     text-decoration-color: var(--matron-text-tertiary);
 }
@@ -215,14 +299,33 @@ Please see LICENSE files in the repository root for full details.
 /* The opening message and its files read as the first message of the thread. */
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead,
 [data-look="new"] .mn_FyDetail .mj_TrackerItemBody,
-[data-look="new"] .mn_FyDetail .mj_TrackerDetail_scroll > .mj_TrackerAttachments {
+[data-look="new"] .mn_FyDetail .mj_TrackerChoiceMark {
     order: 5;
+}
+
+/* The opening message's files follow its choice marker (FD-7), then the thread. */
+[data-look="new"] .mn_FyDetail .mj_TrackerDetail_scroll > .mj_TrackerAttachments {
+    order: 6;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead {
     display: flex;
     align-items: center;
-    margin-top: var(--matron-space-6);
+}
+
+/* FD-7: a quiet marker on the message that posed the choice. */
+[data-look="new"] .mn_FyDetail .mj_TrackerChoiceMark {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    margin: calc(var(--matron-space-3) - var(--matron-space-4)) 0 0 var(--mn-fy-indent);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerChoiceMark svg {
+    width: var(--mn-pending-head-glyph-status);
+    height: var(--mn-pending-head-glyph-status);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody {
@@ -234,25 +337,36 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     align-items: center;
     justify-content: center;
+    box-sizing: border-box;
     width: var(--mn-pending-avatar);
     height: var(--mn-pending-avatar);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
+    margin-right: calc(var(--mn-pending-avatar-gap) - var(--matron-space-2));
+    border: 0;
     border-radius: 50%;
     background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-semibold);
 }
 
+/* FD-5: messages 13 apart. */
 [data-look="new"] .mn_FyDetail .mj_TrackerThread {
     order: 6;
-    gap: var(--matron-space-6);
-    margin-top: var(--matron-space-4);
+    gap: var(--mn-pending-message-gap);
+    margin-top: calc(var(--mn-pending-message-gap) - var(--matron-space-4));
 }
 
+/* FD-7: one row after the newest message, at the bubbles' edge, 10 above and below. */
 [data-look="new"] .mn_FyDetail .mj_TrackerItemActions,
 [data-look="new"] .mn_FyDetail .mj_TrackerActions_keyNote {
     order: 7;
+    margin-left: var(--mn-fy-indent);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerItemActions {
+    margin-top: calc(var(--matron-space-5) - var(--matron-space-4));
+    margin-bottom: calc(var(--matron-space-5) - var(--matron-space-4));
 }
 
 /* An item's own set that a newer question superseded stays under the body it was posed with; only
@@ -270,13 +384,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerItemBody,
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse {
     align-self: flex-start;
-    max-width: 85%;
-    margin: var(--matron-space-4) 0 0;
+    max-width: var(--mn-pending-bubble-max);
+    margin: var(--matron-space-2) 0 0;
     padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border: 0;
     border-radius: var(--mn-pending-bubble-radius);
-    background: var(--matron-surface-card);
-    box-shadow: none;
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     line-height: var(--matron-line-body-ratio);
@@ -303,7 +417,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_user .mj_TrackerProse {
     align-self: flex-end;
-    max-width: 85%;
+    max-width: var(--mn-pending-bubble-max);
     padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
     border-radius: var(--mn-pending-bubble-radius);
     background: var(--matron-surface-own-bubble);
@@ -312,7 +426,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_head {
     align-items: center;
-    gap: var(--matron-space-3);
+    gap: var(--matron-space-2);
+}
+
+/* FD-5: the author line reads "name · age". */
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_head > :not(.mj_TrackerAvatar) + .mj_TrackerComment_time::before {
+    margin-right: var(--matron-space-2);
+    content: "·";
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_user .mj_TrackerComment_head {
@@ -326,7 +446,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerAttachments,
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerItemActions,
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerActions_replaced {
-    margin-left: calc(var(--mn-pending-avatar) + var(--matron-space-3));
+    margin-left: var(--mn-fy-indent);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_author,
@@ -334,7 +454,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_time {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-medium);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerStatusRow {
@@ -367,6 +486,52 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_size {
     color: var(--matron-text-tertiary);
     font-weight: var(--mn-pending-weight-medium);
+}
+
+/* FD-6: files are cards 176 wide; an image shows a 104 high preview over its name and size. */
+[data-look="new"] .mn_FyDetail .mj_TrackerAttachments {
+    gap: var(--matron-space-5);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_card {
+    width: var(--mn-pending-file-card);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_card .mj_TrackerAttachmentChip_badge {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-pill-tint), transparent);
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerThumbTile {
+    box-sizing: border-box;
+    gap: 0;
+    width: var(--mn-pending-file-card);
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerThumb {
+    width: 100%;
+    height: var(--mn-pending-file-preview);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: 0;
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerImageName_stacked {
+    padding: var(--matron-space-3) var(--matron-space-5) var(--matron-space-4);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerImageName_size {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: normal;
 }
 
 /* ---------- Answers: the recommended option filled, the others outlined ---------- */
@@ -409,7 +574,143 @@ Please see LICENSE files in the repository root for full details.
     font-style: italic;
 }
 
+/* ---------- Approval card (FD-8): the ask itself, with Approve and Decline in its footer ---------- */
+
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent {
+    order: 5;
+    margin-top: calc(var(--matron-space-6) - var(--matron-space-4));
+}
+
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn {
+    gap: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow:
+        inset 0 0 0 var(--matron-border-hair) var(--matron-line-default),
+        var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+}
+
+/* A pending ask carries the needs-you edge. */
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn:has(.mj_PromptOptions) {
+    box-shadow:
+        inset 0 0 0 var(--matron-border-hair)
+            color-mix(in srgb, var(--matron-status-needs-you) var(--mn-pending-alert-edge), transparent),
+        var(--matron-shadow-glass);
+}
+
+/* The item's title and kind already say what is asked and by whom. */
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn > .mj_PromptHeader,
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn > .mj_PromptBody,
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetails > .mj_SpawnDetail_from {
+    display: none;
+}
+
+/* The Chats look styles the same card at equal weight and may load later; the consent wrapper in
+   these selectors keeps For you's skin ahead of it. */
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetails {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--matron-space-2) var(--matron-space-6);
+    padding: var(--matron-space-4) var(--matron-space-5) 0;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetail {
+    display: contents;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetail_label {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-fact-tracking);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetail_value {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetail_folder .mj_SpawnDetail_value {
+    font-family: var(--mj-font-family-mono, monospace);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnTaskHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--matron-space-3) var(--matron-space-5) 0;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnTaskHead_copy {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    padding: var(--matron-space-1) var(--matron-space-3);
+    border: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnTask {
+    max-height: none;
+    margin: var(--matron-space-3) var(--matron-space-5) var(--matron-space-4);
+    padding: var(--matron-space-3) calc(var(--matron-space-4) + var(--matron-border-hair));
+    border-radius: var(--matron-space-3);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+}
+
+/* The footer: Approve (filled) then Decline (outline), at the bubbles' indent. */
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions,
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptResolved {
+    gap: var(--matron-space-3);
+    padding: calc(var(--matron-space-3) + var(--matron-border-hair)) var(--matron-space-5)
+        calc(var(--matron-space-3) + var(--matron-border-hair)) var(--mn-fy-indent);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions button {
+    min-height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions button.mj_PromptOption_affirmative {
+    order: -1;
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
 /* ---------- Composer: a floating glass capsule ---------- */
+
+/* FD-11: a 72 fade above the capsule lets the thread scroll under it. */
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer::before {
+    position: absolute;
+    right: calc(-1 * var(--matron-space-4));
+    bottom: 100%;
+    left: calc(-1 * var(--matron-space-4));
+    height: var(--mn-pending-composer-fade);
+    background: linear-gradient(transparent, var(--matron-surface-page));
+    content: "";
+    pointer-events: none;
+}
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer {
     position: absolute;
@@ -426,11 +727,12 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_row {
     align-items: center;
-    gap: var(--matron-space-4);
-    min-height: var(--matron-height-glass);
-    padding: var(--matron-space-2) var(--matron-space-2) var(--matron-space-2) var(--matron-space-6);
+    gap: var(--matron-space-3);
+    box-sizing: border-box;
+    min-height: calc(var(--matron-height-glass) + 2 * var(--matron-space-4));
+    padding: var(--matron-space-4) var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
-    border-radius: var(--matron-radius-glass);
+    border-radius: var(--mn-pending-composer-radius);
     background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
     box-shadow:
         inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
@@ -473,8 +775,15 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-bar);
 }
 
+/* FD-11: the round Send stays in the accent; an empty reply sends nothing, as the frames show. */
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_send:disabled {
-    opacity: var(--mn-pending-disabled-opacity);
+    opacity: 1;
+    cursor: default;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_send svg {
+    width: var(--mn-pending-send-glyph);
+    height: var(--mn-pending-send-glyph);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach,
@@ -503,6 +812,111 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_FyDetail .mj_TrackerComment_copy::after,
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach::after,
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
+    }
+}
+
+/* ---------- Phone (under 600): the iPhone item page ---------- */
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_FyDetail {
+        --mn-fy-side: var(--matron-space-7);
+    }
+
+    /* FD-1 on a phone: a glass back circle, the glyph, "#N", the pill and the age as "N min"
+       centred between it and the More circle, all at 15. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerDetail_head {
+        padding: var(--matron-space-2) var(--mn-fy-side) var(--matron-space-3);
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kind {
+        margin-left: auto;
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerStatusPill,
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerStatusPill {
+        font-weight: var(--mn-pending-weight-medium);
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_ago {
+        display: none;
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerBack,
+    [data-look="new"] .mn_FyDetail .mj_TrackerMenu_button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        padding: 0;
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            var(--matron-shadow-glass);
+        color: var(--matron-text-primary);
+        font-size: var(--matron-type-bar);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    /* FD-3 on a phone: 19 with a 24 line. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemTitle {
+        margin-top: calc(var(--matron-space-6) - var(--matron-space-4));
+        font-size: var(--matron-type-item-title);
+        line-height: var(--matron-line-item-title);
+    }
+
+    /* Messages read at 15 on a phone. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemBody,
+    [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse,
+    [data-look="new"] .mn_FyDetail .mj_TrackerComment_user .mj_TrackerProse,
+    [data-look="new"] .mn_FyDetail .mj_TrackerThread .mj_TrackerProse {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerAction {
+        height: var(--mn-pending-phone-answer);
+        font-size: var(--matron-type-body);
+    }
+
+    /* The reply field sits 16 from the screen's sides (its 16 text is set above). */
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer {
+        right: var(--matron-space-7);
+        left: var(--matron-space-7);
+    }
+
+    /* 8 between the controls, so their 44 hit areas meet without overlapping. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_row {
+        gap: var(--matron-space-4);
+    }
+
+    /* The rest of the 44 hit areas (the answers, attach and voice are above): Send, the task's
+       Copy and the approval card's buttons. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_send,
+    [data-look="new"] .mn_FyDetail .mj_SpawnTaskHead_copy,
+    [data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions button {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_send::after,
+    [data-look="new"] .mn_FyDetail .mj_SpawnTaskHead_copy::after,
+    [data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions button::after {
         content: "";
         position: absolute;
         top: 50%;

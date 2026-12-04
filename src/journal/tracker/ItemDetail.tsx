@@ -26,7 +26,16 @@ import { copyText } from "../clipboard";
 import { isSendKey } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
-import { ChevronLeftIcon, ClipboardIcon, CloseIcon, KebabIcon, PlusCircleIcon, SendIcon } from "../icons";
+import {
+    ChevronDownIcon,
+    ChevronLeftIcon,
+    ClipboardIcon,
+    CloseIcon,
+    Icon,
+    KebabIcon,
+    PlusCircleIcon,
+    SendIcon,
+} from "../icons";
 import { parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
 import { MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "../media-viewer";
@@ -69,7 +78,7 @@ import {
 } from "./format";
 import { CommentBubbleGlyph, MissionGlyph, TrackerGlyph } from "./glyphs";
 import { useHandoverCaption } from "./handover";
-import { avatarInitial, useDetailVariant } from "./detail-variant";
+import { avatarInitial, detailAge, detailAgeText, type DetailStatus, useDetailVariant } from "./detail-variant";
 import {
     type CommentAuthor,
     commentAuthor,
@@ -82,6 +91,7 @@ import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
 import { hidingReplacedComments } from "./replaced-comments";
 import { useWorkingLabel, WorkingIndicator } from "./working";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
+import { StatusGlyph } from "../new/primitives/primitives";
 
 /** Answers one of a comment's buttons; resolves once the tap is sent (or has failed). */
 type TapAction = (comment: TrackerComment, label: string) => Promise<void>;
@@ -373,6 +383,7 @@ function SpawnConsentCard({
     onStopSession: (convoId: string) => void;
 }): React.ReactElement {
     const { request, outcome, coordinatorDecision } = rows;
+    const variant = useDetailVariant();
     if (request) {
         const answerable = isAnswerableAgentSpawn(request.payload);
         return (
@@ -389,6 +400,12 @@ function SpawnConsentCard({
                     onAnswer={answerable && answersHere ? onAnswer : undefined}
                     onOpen={onOpenRoom}
                     onStopSession={onStopSession}
+                    {...(variant === "new"
+                        ? {
+                              denyLabel: "Decline",
+                              taskHead: <SpawnTaskHead task={String(request.payload.task ?? "")} />,
+                          }
+                        : {})}
                 />
             </div>
         );
@@ -418,6 +435,47 @@ function SpawnConsentCard({
                     </div>
                 ) : null}
             </div>
+        </div>
+    );
+}
+
+/** The new look's attach and send glyphs (FD-11): a paperclip and an up arrow. */
+function PaperclipGlyph(): React.ReactElement {
+    return (
+        <Icon>
+            <path d="M19.5 11.5l-7.6 7.6a4.5 4.5 0 0 1-6.4-6.4l7.6-7.6a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.1-2.1l7-7" />
+        </Icon>
+    );
+}
+
+function SendUpGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="2.2">
+            <path d="M12 19V6M6.5 11.5L12 6l5.5 5.5" />
+        </Icon>
+    );
+}
+
+/** The new look's label over an approval's task, with a Copy for the task's text. */
+function SpawnTaskHead({ task }: { task: string }): React.ReactElement {
+    const [copied, setCopied] = useState<boolean | null>(null);
+    useEffect(() => {
+        if (copied === null) return undefined;
+        const timer = setTimeout(() => setCopied(null), 1_500);
+        return () => clearTimeout(timer);
+    }, [copied]);
+    return (
+        <div className="mj_SpawnTaskHead">
+            <span className="mj_SpawnDetail_label">Task</span>
+            <button
+                type="button"
+                className="mj_SpawnTaskHead_copy"
+                aria-label="Copy the task"
+                onClick={() => void copyText(task).then(setCopied)}
+            >
+                <ClipboardIcon aria-hidden="true" />
+                {copied === null ? "Copy" : copied ? "Copied" : "Copy failed"}
+            </button>
         </div>
     );
 }
@@ -513,7 +571,9 @@ function CommentCard({
                         {author.conversation}
                     </button>
                 ) : null}
-                <span className="mj_TrackerComment_time">{formatRelativeTime(comment.created_at)}</span>
+                <span className="mj_TrackerComment_time">
+                    {variant === "new" ? detailAgeText(comment.created_at) : formatRelativeTime(comment.created_at)}
+                </span>
                 {body ? (
                     <button
                         type="button"
@@ -1416,6 +1476,31 @@ export function ItemDetail({
         // Room for the reply that was just added above the indicator.
         if (node && node.scrollHeight - node.scrollTop - node.clientHeight < 320) node.scrollTop = node.scrollHeight;
     }, [item.id, showsWorking]);
+    // The new look's header and facts (FD-1, FD-2, FD-4) and the first message's choice marker (FD-7).
+    const headKind =
+        item.kind === "question" && (item.consent || item.labels.includes(CONSENT_LABEL)) ? "approval" : item.kind;
+    const pillStatus: DetailStatus = urgent
+        ? "needs-you"
+        : item.state === "closed"
+          ? "done"
+          : item.awaiting === "agent"
+            ? "working"
+            : "open";
+    const headAge = detailAge(item.created_at);
+    // A consent item's link names the ask it stands for; the new look shows the ask, not its address.
+    const shownLinks =
+        variant === "new" ? item.links.filter((link) => !String(link.url).startsWith("matron://consent/")) : item.links;
+    // The consent marker is what makes the item an approval (the kind word says so already).
+    const factLabels = item.labels.filter((label) => label !== ROUTE_ELSEWHERE_LABEL && label !== CONSENT_LABEL);
+    // Only when the item's own set is the newest and the thread runs on past the message that posed it.
+    const choiceMark: "below" | { chose: string } | null =
+        variant !== "new" || newestSet !== item.id || thread.length === 0 || spawnCardDrawn
+            ? null
+            : chosenAction
+              ? { chose: chosenAction }
+              : liveSet === item.id && item.state === "open"
+                ? "below"
+                : null;
     const viewerOpen = viewerMediaId !== undefined && mediaCorpus.some((entry) => entry.mediaId === viewerMediaId);
 
     const detail = (
@@ -1424,7 +1509,7 @@ export function ItemDetail({
                 <button type="button" className="mj_TrackerBack" aria-label="Back to For you" onClick={onBack}>
                     <ChevronLeftIcon />
                 </button>
-                <span className="mj_TrackerItemHead_kind">
+                <span className="mj_TrackerItemHead_kind" data-kind={variant === "new" ? headKind : undefined}>
                     <span className="mj_TrackerItemHead_glyph" aria-hidden="true">
                         <TrackerGlyph kind={item.kind} />
                     </span>
@@ -1432,20 +1517,24 @@ export function ItemDetail({
                     {/* Its own span so the new look can drop the kind word on a phone (FD-1). */}
                     <span className="mj_TrackerItemHead_kindWord">
                         {" · "}
-                        {variant === "new" &&
-                        item.kind === "question" &&
-                        (item.consent || item.labels.includes(CONSENT_LABEL))
-                            ? "Approval"
-                            : kindLabel(item.kind)}
+                        {headKind === "approval" ? "Approval" : kindLabel(item.kind)}
                     </span>
                 </span>
                 <span
                     className={`mj_TrackerStatusPill ${
                         urgent ? "mj_TrackerStatusPill_needsyou" : "mj_TrackerStatusPill_muted"
                     }`}
+                    data-status={variant === "new" ? pillStatus : undefined}
                 >
+                    {variant === "new" ? <StatusGlyph status={pillStatus === "open" ? "working" : pillStatus} /> : null}
                     {itemStatusText(item)}
                 </span>
+                {variant === "new" && headAge.age ? (
+                    <span className="mj_TrackerItemHead_age">
+                        {headAge.age}
+                        {headAge.ago ? <span className="mj_TrackerItemHead_ago"> ago</span> : null}
+                    </span>
+                ) : null}
                 {showMenu ? (
                     <div className="mj_TrackerMenu">
                         <button
@@ -1502,7 +1591,7 @@ export function ItemDetail({
             </div>
 
             <div className="mj_TrackerDetail_scroll" ref={scrollRef}>
-                {variant === "new" && (missionNum || showOrigin || filedBy) ? (
+                {variant === "new" && (missionNum || showOrigin || filedBy || factLabels.length > 0) ? (
                     <dl className="mj_TrackerFields">
                         {missionNum ? (
                             <div className="mj_TrackerFields_row">
@@ -1547,6 +1636,12 @@ export function ItemDetail({
                             <div className="mj_TrackerFields_row">
                                 <dt>Filed by</dt>
                                 <dd>{filedBy}</dd>
+                            </div>
+                        ) : null}
+                        {factLabels.length > 0 ? (
+                            <div className="mj_TrackerFields_row">
+                                <dt>Labels</dt>
+                                <dd>{factLabels.join(", ")}</dd>
                             </div>
                         ) : null}
                     </dl>
@@ -1599,7 +1694,7 @@ export function ItemDetail({
                         <span className="mj_TrackerLabel mj_TrackerLabel_routeElsewhere">↪ Handle elsewhere</span>
                     </div>
                 ) : null}
-                {item.labels.some((label) => label !== ROUTE_ELSEWHERE_LABEL) ? (
+                {variant === "current" && item.labels.some((label) => label !== ROUTE_ELSEWHERE_LABEL) ? (
                     <div className="mj_TrackerLabels">
                         {item.labels
                             .filter((label) => label !== ROUTE_ELSEWHERE_LABEL)
@@ -1611,9 +1706,9 @@ export function ItemDetail({
                     </div>
                 ) : null}
 
-                {item.links.length > 0 ? (
+                {shownLinks.length > 0 ? (
                     <div className="mj_TrackerLinks">
-                        {item.links.map((link) => (
+                        {shownLinks.map((link) => (
                             <LinkChip key={link.url} link={link} onTrackerLink={onTrackerLink} />
                         ))}
                     </div>
@@ -1645,7 +1740,7 @@ export function ItemDetail({
                         <span className="mj_TrackerComment_author">
                             {item.created_by === "user" ? "You" : (originParts.box ?? "Agent")}
                         </span>
-                        <span className="mj_TrackerComment_time">{formatRelativeTime(item.created_at)}</span>
+                        <span className="mj_TrackerComment_time">{detailAgeText(item.created_at)}</span>
                     </div>
                 ) : null}
                 {spawnCardDrawn ? null : (
@@ -1658,6 +1753,18 @@ export function ItemDetail({
                         proseClassName="mj_TrackerProse mj_TrackerItemBody"
                     />
                 )}
+                {choiceMark ? (
+                    <p className="mj_TrackerChoiceMark">
+                        {choiceMark === "below" ? (
+                            <>
+                                <ChevronDownIcon aria-hidden="true" />
+                                Choice below
+                            </>
+                        ) : (
+                            `You chose: ${choiceMark.chose}`
+                        )}
+                    </p>
+                ) : null}
 
                 {itemReplaced ? (
                     <ReplacedActions className="mj_TrackerActions_superseded" />
@@ -1781,7 +1888,7 @@ export function ItemDetail({
                             disabled={busy}
                             onClick={() => fileInput.current?.click()}
                         >
-                            <PlusCircleIcon />
+                            {variant === "new" ? <PaperclipGlyph /> : <PlusCircleIcon />}
                         </button>
                         <input
                             ref={fileInput}
@@ -1798,7 +1905,13 @@ export function ItemDetail({
                             ref={replyBoxRef}
                             className="mj_TrackerComposer_input"
                             rows={1}
-                            placeholder={variant === "new" ? `Reply to ${replyTarget}…` : "Reply…"}
+                            placeholder={
+                                variant !== "new"
+                                    ? "Reply…"
+                                    : headKind === "approval" && item.state === "open"
+                                      ? "Ask a question first…"
+                                      : `Reply to ${replyTarget}…`
+                            }
                             value={reply}
                             disabled={busy}
                             onChange={(event) => editReply(event.target.value)}
@@ -1837,7 +1950,7 @@ export function ItemDetail({
                             }
                             onClick={() => void send()}
                         >
-                            <SendIcon />
+                            {variant === "new" ? <SendUpGlyph /> : <SendIcon />}
                         </button>
                     </div>
                 )}
