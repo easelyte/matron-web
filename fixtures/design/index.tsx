@@ -16,6 +16,9 @@ Please see LICENSE files in the repository root for full details.
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
+ *   &view=list                                             For you with no item open, at any width
+ *   &view=chats                                            the Chats list: no tracker view, no chat open
+ *   &pins=N                                                N journal pins on the fixture's conversations
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
@@ -261,6 +264,28 @@ function stubClient(client: MatronJournalClient): void {
     }
 }
 
+/** The harness's `view` param: unset keeps each state's own view (For you, its item open as the
+ *  state has it); `list` shows For you with nothing open; `chats` shows the Chats list. */
+const view = params.get("view");
+
+/** `pins=N`: N journal pins on the first N fixture conversations, in that order. */
+function fixturePins(conversations: Conversation[], now: number): ClientState["journalPins"] {
+    const count = Number.parseInt(params.get("pins") ?? "", 10);
+    if (!Number.isFinite(count) || count <= 0) return null;
+    if (count > conversations.length) {
+        throw new Error(`design harness: pins=${count}, but the fixture has ${conversations.length} conversations`);
+    }
+    return conversations.slice(0, count).map((c, position) => ({
+        convo_id: c.id,
+        label: c.title,
+        emoji: "",
+        position,
+        device_id: null,
+        created_at: now,
+        updated_at: now,
+    }));
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
     const stateName = params.get("state") ?? "list";
@@ -286,7 +311,10 @@ async function mountScreen(): Promise<void> {
     // The current look shows the list or one item, never both: only its detail states open one.
     // The new look shows the selected item beside the list on Mac and web, as the frames do.
     const newLook = params.get("look.for-you") === "new";
-    const selected = st.selected_id != null && (stateName.startsWith("detail") || (newLook && platform !== "iphone"));
+    const selected =
+        view === null &&
+        st.selected_id != null &&
+        (stateName.startsWith("detail") || (newLook && platform !== "iphone"));
     const selectedItem = selected ? byNum.get(st.selected_id as number) : undefined;
     const state: ClientState = {
         ...client.getSnapshot(),
@@ -298,6 +326,8 @@ async function mountScreen(): Promise<void> {
         pendingMessages: [],
         connection: "online",
     };
+    const pins = fixturePins(ctx.conversations, now);
+    if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = inboxItems;
     tracker.inboxDone = { items: st.item_ids.length === 0 ? [] : done, nextCursor: null, loading: false };
@@ -313,9 +343,12 @@ async function mountScreen(): Promise<void> {
         open_items: 0,
         needs_you: 0,
     }));
-    tracker.trackerView = selectedItem
-        ? { open: true, view: "inbox", selectedItemId: selectedItem.num }
-        : { open: true, view: "inbox" };
+    tracker.trackerView =
+        view === "chats"
+            ? { open: false, view: "inbox" }
+            : selectedItem
+              ? { open: true, view: "inbox", selectedItemId: selectedItem.num }
+              : { open: true, view: "inbox" };
     if (selectedItem) {
         // The whole thread as the design fixture has it: the opening message with its files, then
         // every reply (the user's included), each at its own age. Items without a thread fall back
@@ -550,7 +583,10 @@ function waitFor(selector: string, timeoutMs = 15_000): Promise<void> {
     });
 }
 
-(params.has("gallery") ? mountGallery() : mountScreen().then(() => waitFor(".mj_TrackerPane_body")))
+(params.has("gallery")
+    ? mountGallery()
+    : mountScreen().then(() => waitFor(view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body"))
+)
     .then(
         () =>
             new Promise<void>((resolve) =>
