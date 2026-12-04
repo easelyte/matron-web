@@ -655,14 +655,17 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     return (
         <div className="mn_PageHost mn_ProjectHost">
             <div className="mn_Page">
-                <div className="mn_PageTop">
+                <header className="mn_PageHead">
                     <button type="button" className="mn_Back" onClick={onBack}>
                         <ChevronLeftIcon aria-hidden="true" />
-                        Projects
+                        <span className="mn_Back_label">Projects</span>
                     </button>
-                    <span className="mn_Spacer" />
                     {open && onAddMission ? (
-                        <PillButton variant="outline" className="mn_PillButton_quiet" onClick={() => setSheet("add")}>
+                        <PillButton
+                            variant="outline"
+                            className="mn_PillButton_quiet mn_PjAdd"
+                            onClick={() => setSheet("add")}
+                        >
                             + Mission
                         </PillButton>
                     ) : null}
@@ -681,13 +684,10 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         </button>
                     ) : null}
                     <TrackerHeadArrows />
-                </div>
-                <header className="mn_PageHead">
-                    <div className="mn_PageTitleRow">
-                        <h1 className="mn_PageTitle">{project.title}</h1>
-                        <NeedsYouPill count={needsYou.length} />
-                        {open ? null : <span className="mn_StateTag">Closed</span>}
-                    </div>
+                    <span className="mn_Break mn_Break_top" aria-hidden="true" />
+                    <h1 className="mn_PageTitle">{project.title}</h1>
+                    <NeedsYouPill count={needsYou.length} />
+                    {open ? null : <span className="mn_StateTag">Closed</span>}
                     <p className="mn_PjPulse">
                         {missionParts(project.missions).map((part) => (
                             <span key={part.text} className="mn_PjPulse_part">
@@ -701,6 +701,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                             </span>
                         ))}
                     </p>
+                    <span className="mn_Break mn_Break_mid" aria-hidden="true" />
                     <p className="mn_PjPulse mn_PjPulse_meta">{sessionsLine(detail, relative)}</p>
                     {asked === "asking" ? (
                         <p className="mn_PjNote" role="status">
