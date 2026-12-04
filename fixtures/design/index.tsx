@@ -480,6 +480,16 @@ function mountChats(): void {
         stub[name] = async () => undefined;
     }
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
+    // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
+    // row opens its item inside, read from the same items.
+    const taskItems = chatsDemoItems();
+    if (params.get("tasks") === "1") {
+        stub.loadChatTasks = async () => undefined;
+        stub.readItem = async (num: number) => {
+            const item = taskItems.find((entry) => entry.num === num);
+            return item ? { item, comments: [] } : null;
+        };
+    }
     const state: ClientState = {
         ...client.getSnapshot(),
         phase: "signed-in",
@@ -495,6 +505,7 @@ function mountChats(): void {
         ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED ? chatsDemoHeaderData() : {}),
         ...(params.has("coordinator") ? { coordinatorConvoId: selected } : {}),
         ...chatsPartsState(params.get("parts"), selected),
+        ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
     };
     (client as unknown as { state: ClientState }).state = state;

@@ -17,7 +17,8 @@ import { fileChipAttrs, type FileLinkIntercept } from "../new/file-preview/open"
 import { previewParts } from "../new/file-preview/parts";
 import { OVERLAY_BELOW, PREVIEW_DEFAULT, PREVIEW_MIN } from "../new/file-preview/place";
 import { SPLIT_DETAIL_MIN } from "../new/shell/split";
-import { placeTaskSidebar } from "../new/tasks/TaskSidebarPlacement";
+import { SHELL_PHONE_MAX, SHELL_STACKED_MAX } from "../new/shell/shell-layout";
+import { coverMode, placeTaskSidebar } from "../new/tasks/TaskSidebarPlacement";
 import { ChatTasksPane } from "../tracker/ChatTasksPane";
 import type { ChatTasksState, Conversation } from "../types";
 import { trackerItem } from "./tracker-fixtures";
@@ -239,5 +240,62 @@ describe("a file preview over the sidebar (option C)", () => {
         expect(panel!.querySelector(".mn_FilePreview_tasks")).toBeNull();
         await rerender(true);
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+});
+
+describe("the tasks sheet at the phone step", () => {
+    /** A window `width` wide, as matchMedia answers max-width queries. */
+    function windowWidth(width: number): void {
+        Object.defineProperty(window, "matchMedia", {
+            configurable: true,
+            value: (query: string) => {
+                const max = /max-width:\s*(\d+)px/.exec(query);
+                return {
+                    matches: max ? width <= Number(max[1]) : false,
+                    media: query,
+                    addEventListener: () => undefined,
+                    removeEventListener: () => undefined,
+                };
+            },
+        });
+    }
+
+    afterEach(() => {
+        delete (window as { matchMedia?: unknown }).matchMedia;
+    });
+
+    it("is a sheet at the new frame's phone step, and covers the chat between it and the stacked step", () => {
+        setLook("shell", "new");
+        windowWidth(SHELL_PHONE_MAX);
+        expect(coverMode()).toBe("sheet");
+        windowWidth(SHELL_PHONE_MAX + 1);
+        expect(coverMode()).toBe("cover");
+        windowWidth(SHELL_STACKED_MAX);
+        expect(coverMode()).toBe("cover");
+    });
+
+    it("is a sheet wherever the current frame's panes cover the chat (its phone layout)", () => {
+        windowWidth(SHELL_PHONE_MAX + 1);
+        expect(coverMode()).toBe("sheet");
+    });
+
+    it("marks the sidebar as the sheet, and an opened task starts at its top", async () => {
+        setLook("tasks", "new");
+        setLook("shell", "new");
+        windowWidth(SHELL_PHONE_MAX);
+        const client = paneClient();
+        const element = await mount(
+            <div className="mj_App">
+                <div className="mj_ChatView_wrapper" />
+                <ChatTasksPane client={client} pane={pane()} convoId="c1" conversations={CONVERSATIONS} />
+            </div>,
+        );
+        const aside = element.querySelector<HTMLElement>(".mj_ChatTasks")!;
+        expect(aside.dataset.mode).toBe("sheet");
+        aside.querySelector<HTMLElement>(".mj_ChatTasks_body")!.scrollTop = 200;
+        await act(async () => row(element).click());
+        await act(async () => undefined);
+        expect(aside.dataset.mode).toBe("sheet");
+        expect(aside.querySelector<HTMLElement>(".mj_TrackerDetail_scroll")!.scrollTop).toBe(0);
     });
 });

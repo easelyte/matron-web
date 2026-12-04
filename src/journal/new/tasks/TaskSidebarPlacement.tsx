@@ -12,7 +12,10 @@ Please see LICENSE files in the repository root for full details.
  * - beside the chat only where the chat keeps its 416 minimum (about 1100 wide and up);
  * - narrower, it lies over the chat's right edge, with a shadow;
  * - at the frame's stacked step (chatOverlayQuery) it covers the chat, as the stylesheets already
- *   have it.
+ *   have it;
+ * - at the phone step (the new frame's SHELL_PHONE_MAX, or the current frame's phone layout, which
+ *   is where that frame's panes cover the chat) it is a full-height sheet: up to the status bar's
+ *   inset only, with one grabber (SH-17, tasks.pcss).
  *
  * Drawn inside the sidebar, it measures the row the sidebar sits in and the chat beside it, and
  * marks the sidebar with `data-mode` and its width: measured, never polled, at most once a frame.
@@ -21,9 +24,16 @@ Please see LICENSE files in the repository root for full details.
 import React, { useLayoutEffect, useRef } from "react";
 
 import { hostMinimum, placePreview, PREVIEW_DEFAULT, previewRoom } from "../file-preview/place";
-import { chatOverlayQuery } from "../shell/shell-layout";
+import { getLook } from "../../look";
+import { chatOverlayQuery, SHELL_PHONE_MAX, windowAtMost } from "../shell/shell-layout";
 
-export type SidebarMode = "beside" | "over" | "cover";
+export type SidebarMode = "beside" | "over" | "cover" | "sheet";
+
+/** Where the sidebar covers the chat: a full-height sheet at the phone step, else a cover. */
+export function coverMode(): SidebarMode {
+    if (getLook("shell") !== "new") return "sheet";
+    return windowAtMost(SHELL_PHONE_MAX, false) ? "sheet" : "cover";
+}
 
 /** The sidebar's place for a window and the room beside the chat: the file preview's rule. */
 export function placeTaskSidebar(
@@ -44,7 +54,7 @@ export function TaskSidebarPlacement(): React.ReactElement {
         if (!pane || !row || !host) return undefined;
         const measure = (): void => {
             if (window.matchMedia?.(chatOverlayQuery()).matches) {
-                pane.dataset.mode = "cover";
+                pane.dataset.mode = coverMode();
                 pane.style.removeProperty("width");
                 return;
             }
