@@ -26,9 +26,10 @@ export function useDetailVariant(): DetailVariant {
 }
 
 /**
- * True inside the new tasks look's detail (ItemSkin.tsx), which drops three parts For you's detail
- * keeps: the kind word next to the number (its glyph says it), the arrows between items, and the
- * origin row in the field table.
+ * True inside the new tasks look's detail (ItemSkin.tsx), which drops two parts For you's detail
+ * keeps: the kind word next to the number (its glyph says it) and the origin row in the field
+ * table. It keeps the installed window's Back and Forward in its head on a phone, as For you's
+ * does, since the tracker's top bar gives way to the detail's head there.
  */
 export const TasksDetailContext = createContext(false);
 

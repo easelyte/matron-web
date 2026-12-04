@@ -1128,7 +1128,7 @@ export function ItemDetail({
     // Always drawn for an item filed from a conversation, unless the detail is shown inside that
     // conversation; a granted or shared item has no origin ("") and so no row.
     const showOrigin = item.origin_convo_id !== "" && item.origin_convo_id !== selectedConvoId;
-    // The new tasks look's detail has no kind word, no arrows between items and no origin row.
+    // The new tasks look's detail has no kind word and no origin row.
     const tasksDetail = useContext(TasksDetailContext);
     const fieldOrigin = showOrigin && !tasksDetail;
     const filedBy = contributorWords(item.contributor);
@@ -1611,7 +1611,7 @@ export function ItemDetail({
                         ) : null}
                     </div>
                 ) : null}
-                {tasksDetail ? null : <TrackerHeadArrows />}
+                <TrackerHeadArrows />
                 {onClose ? (
                     <button
                         type="button"
