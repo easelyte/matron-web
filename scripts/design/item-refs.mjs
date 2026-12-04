@@ -56,7 +56,38 @@ try {
                             return { x, y, width, height, right: x + width, bottom: y + height };
                         };
                         const chips = Array.from(p.querySelectorAll(".mn_ItemRef"));
+                        // Measure actual rendered characters, treating each atomic chip as one box.
+                        const characters = chips.map((chip) => ({ ...box(chip), text: chip.textContent }));
+                        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+                        const range = document.createRange();
+                        while (walker.nextNode()) {
+                            const node = walker.currentNode;
+                            if (node.parentElement.closest(".mn_ItemRef")) continue;
+                            for (let i = 0; i < node.length; i++) {
+                                const text = node.data[i];
+                                if (/\s/.test(text)) continue;
+                                range.setStart(node, i);
+                                range.setEnd(node, i + 1);
+                                for (const rect of range.getClientRects()) {
+                                    characters.push({
+                                        x: rect.x,
+                                        y: rect.y,
+                                        right: rect.right,
+                                        bottom: rect.bottom,
+                                        text,
+                                    });
+                                }
+                            }
+                        }
+                        const orphanPunctuation = characters.filter(
+                            (c) =>
+                                /^[,.;:!?)\]”’"']/u.test(c.text) &&
+                                !characters.some(
+                                    (other) => other.x < c.x - 0.5 && other.y < c.bottom && other.bottom > c.y,
+                                ),
+                        );
                         return {
+                            orphanPunctuation,
                             paragraph: box(p),
                             chips: chips.map((c) => {
                                 const s = getComputedStyle(c);
@@ -91,6 +122,7 @@ try {
                     });
                     const { chips, paragraph: p } = result;
                     assert.equal(chips.length, 4);
+                    assert.deepEqual(result.orphanPunctuation, [], "no line starts with closing punctuation");
                     assert.ok(
                         chips.some((c) => c.truncated),
                         "long title truncates",

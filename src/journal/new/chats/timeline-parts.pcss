@@ -343,6 +343,10 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-semibold);
 }
 
+[data-look="new"] .mn_ItemRef_run:has(> .mj_TrackerLink > .mn_ItemRef) {
+    white-space: nowrap;
+}
+
 /* Atomic inline references: the title can shrink, but the number stays with it. */
 [data-look="new"] .mn_ItemRef {
     --mn-item-ref-weight: 500;
