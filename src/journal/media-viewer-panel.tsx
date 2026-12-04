@@ -27,6 +27,7 @@ import {
     ZoomOutIcon,
 } from "./icons";
 import { lookAttribute } from "./look";
+import { fileBadge } from "./new/file-preview/place";
 import type { LoadedPdf } from "./pdf-render";
 import {
     errorText,
@@ -810,6 +811,10 @@ export function MediaViewer({
     // file's name and type, the file-to-file stepper, Download and a round Close.
     if (chatsSkin) {
         const KindIcon = KIND_ICONS[item.kind];
+        // "PNG · 1280 × 800 · 84 KiB", as the file viewer's toolbar reads.
+        const kindWord = item.filename ? fileBadge(item.filename) : mediaTypeLabel(item);
+        const dims = item.dims ? `${item.dims.width} × ${item.dims.height}` : undefined;
+        const meta = [kindWord, dims, size].filter(Boolean).join(" · ");
         return (
             <div
                 className="mj_MediaViewer_scrim mn_MediaViewer"
