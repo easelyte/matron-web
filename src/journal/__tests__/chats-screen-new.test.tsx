@@ -43,10 +43,17 @@ const CONVERSATION: Conversation = {
 const T = 1_782_000_000_000;
 const EVENTS: JournalEvent[] = [
     { seq: 1, convo_id: "c1", ts: T, sender: "user:alice", type: "text", payload: { body: "Where are we?" } },
-    { seq: 2, convo_id: "c1", ts: T + 1000, sender: "agent:claude", type: "text", payload: { body: "Nearly done." } },
+    {
+        seq: 2,
+        convo_id: "c1",
+        ts: T + 1000,
+        sender: "agent:claude",
+        type: "text",
+        payload: { body: "Nearly done.", model: "claude-opus-4" },
+    },
 ];
 
-function signedInClient(): MatronJournalClient {
+function signedInClient(overrides: Partial<ClientState> = {}): MatronJournalClient {
     const client = new MatronJournalClient();
     (client as unknown as { state: ClientState }).state = {
         ...client.getSnapshot(),
@@ -63,8 +70,14 @@ function signedInClient(): MatronJournalClient {
         pinnedIds: pinnedStore.read(SESSION).ids,
         favoriteIds: favoriteStore.read(SESSION).ids,
         unreadOverrideIds: unreadStore.read(SESSION).ids,
+        ...overrides,
     };
     return client;
+}
+
+/** Replaces part of the client's state and tells the screen, as a server frame would. */
+function patchState(client: MatronJournalClient, update: Partial<ClientState>): void {
+    (client as unknown as { patch(update: Partial<ClientState>): void }).patch(update);
 }
 
 let container: HTMLDivElement;
@@ -84,10 +97,17 @@ afterEach(async () => {
     reloadLooks({ fresh: true });
 });
 
-async function render(): Promise<MatronJournalClient> {
-    const client = signedInClient();
+async function render(overrides: Partial<ClientState> = {}): Promise<MatronJournalClient> {
+    const client = signedInClient(overrides);
     await act(async () => root.render(<MatronApp client={client} />));
     return client;
+}
+
+async function lookOn(): Promise<void> {
+    await act(async () => {
+        setLook("chats", "new");
+        await loadChatsSkin();
+    });
 }
 
 const body = (): HTMLElement => container.querySelector<HTMLElement>(".mj_ChatView_body")!;
@@ -191,5 +211,171 @@ describe("chat screen rules", () => {
         expect(onOpenFile()).toBe(first);
         remove();
         expect(onOpenFile()).toBeUndefined();
+    });
+});
+
+describe("new chat screen: narrow pane, working line and sender names", () => {
+    // The chat body reports this width to the header's ResizeObserver; other observers stay quiet.
+    let paneWidth = 1200;
+    const bodies = new Set<{ target: Element; callback: ResizeObserverCallback }>();
+
+    class PaneResizeObserver {
+        private readonly callback: ResizeObserverCallback;
+        public constructor(callback: ResizeObserverCallback) {
+            this.callback = callback;
+        }
+        public observe(target: Element): void {
+            if (!target.classList.contains("mj_ChatView_body")) return;
+            bodies.add({ target, callback: this.callback });
+            this.report(target);
+        }
+        public unobserve(): void {}
+        public disconnect(): void {
+            for (const body of bodies) if (body.callback === this.callback) bodies.delete(body);
+        }
+        private report(target: Element): void {
+            this.callback(
+                [{ target, contentRect: { width: paneWidth } } as unknown as ResizeObserverEntry],
+                this as unknown as ResizeObserver,
+            );
+        }
+    }
+
+    beforeEach(() => {
+        paneWidth = 1200;
+        Object.defineProperty(globalThis, "ResizeObserver", { value: PaneResizeObserver, configurable: true });
+    });
+
+    afterEach(() => {
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+        bodies.clear();
+    });
+
+    // Lets the header's measuring frame run.
+    const settle = async (): Promise<void> => {
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 40));
+        });
+    };
+
+    const STATUS = {
+        model: "claude-opus-4",
+        effort: "high",
+        workdir: "/srv/app",
+        context: { tokens: 50_000, window: 200_000, pct: 25 },
+        limits: [{ id: "session", label: "5h", percent: 40 }],
+    };
+
+    const header = (): HTMLElement => container.querySelector<HTMLElement>(".mj_ChatHeader")!;
+    const openMenu = async (): Promise<string[]> => {
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
+        return [...container.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
+            (item) => item.textContent ?? "",
+        );
+    };
+
+    it("moves Files, Compact and the usage into the ⋯ menu on a narrow pane", async () => {
+        paneWidth = 390;
+        const client = await render({ sessionStatus: STATUS });
+        await lookOn();
+        await settle();
+
+        expect(header().querySelector(".mj_MediaBrowserToggle")).toBeNull();
+        expect(header().querySelector(".mj_CompactButton")).toBeNull();
+        expect(header().querySelector(".mj_UsageCluster")).toBeNull();
+
+        const items = await openMenu();
+        expect(items.slice(0, 3)).toEqual(["Media, files and links", "Compact conversation", "Usage"]);
+
+        // Compact sends the same command as the button.
+        const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
+        const item = (name: string): HTMLButtonElement =>
+            [...container.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]')].find(
+                (button) => button.textContent === name,
+            )!;
+        await act(async () => item("Compact conversation").click());
+        expect(send).toHaveBeenCalledWith("/snap-compact");
+
+        // Usage opens the usage popover with every meter.
+        await openMenu();
+        await act(async () => item("Usage").click());
+        const popover = container.querySelector('[role="dialog"][aria-label="Usage"]')!;
+        expect(popover).not.toBeNull();
+        expect(popover.querySelector(".mj_UsageBars")).not.toBeNull();
+
+        // Files opens the media browser.
+        await openMenu();
+        await act(async () => item("Media, files and links").click());
+        expect(container.querySelector('[role="dialog"][aria-label="Usage"]')).toBeNull();
+        expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
+    });
+
+    it("keeps Files, Compact and the usage in the header on a wide pane", async () => {
+        await render({ sessionStatus: STATUS });
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mj_MediaBrowserToggle")).not.toBeNull();
+        expect(header().querySelector(".mj_CompactButton")).not.toBeNull();
+        expect(header().querySelector(".mj_UsageCluster")).not.toBeNull();
+        const items = await openMenu();
+        expect(items).not.toContain("Media, files and links");
+        expect(items).not.toContain("Compact conversation");
+        expect(items).not.toContain("Usage");
+    });
+
+    it("leaves the current look's header and menu as they were on a narrow pane", async () => {
+        paneWidth = 390;
+        await render({ sessionStatus: STATUS });
+        await settle();
+        expect(header().querySelector(".mj_MediaBrowserToggle")).not.toBeNull();
+        expect(header().querySelector(".mj_UsageCluster")).not.toBeNull();
+        const items = await openMenu();
+        expect(items).not.toContain("Media, files and links");
+        expect(items).not.toContain("Compact conversation");
+        expect(items).not.toContain("Usage");
+        expect(container.querySelector(".mj_ConversationMenu")!.className).toBe(
+            "mj_HeaderMenu mj_ConversationMenu mj_ConversationMenu_withSections",
+        );
+    });
+
+    it("marks the bar as running only while the chat's agent works, and only in the new look", async () => {
+        const client = await render();
+        const bar = (): HTMLElement => container.querySelector<HTMLElement>(".mj_Composer_wrapper")!;
+        expect(bar().hasAttribute("data-running")).toBe(false);
+
+        await lookOn();
+        expect(bar().hasAttribute("data-running")).toBe(true);
+
+        await act(async () => patchState(client, { conversations: [{ ...CONVERSATION, session_state: "idle" }] }));
+        expect(bar().hasAttribute("data-running")).toBe(false);
+    });
+
+    it("names only the agent's own message by its model; other senders keep their names", async () => {
+        await render({
+            conversations: [{ ...CONVERSATION, last_seq: 6, read_up_to_seq: 6 }],
+            events: [
+                ...EVENTS,
+                ...[
+                    { sender: "user:alice", body: "And the notes?" },
+                    { sender: "journal", body: "Card from the journal." },
+                    { sender: "user:alice", body: "Thanks." },
+                    { sender: "agent:claude", body: "Written before a model switch." },
+                ].map(({ sender, body }, index): JournalEvent => ({
+                    seq: 3 + index,
+                    convo_id: "c1",
+                    ts: T + (2 + index) * 600_000,
+                    sender,
+                    type: "text",
+                    payload: { body },
+                })),
+            ],
+        });
+        await lookOn();
+        const names = [...container.querySelectorAll(".mj_SenderName_displayName")].map((name) => name.textContent);
+        expect(names).toEqual(["Opus", "journal", "claude"]);
+        const initials = [...container.querySelectorAll(".mn_SenderInitial")].map((initial) => initial.textContent);
+        expect(initials).toEqual(["O", "J", "C"]);
     });
 });

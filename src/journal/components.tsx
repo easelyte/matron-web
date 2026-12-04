@@ -141,6 +141,7 @@ import {
     MarkUnreadIcon,
     OpenAIMark,
     PinIcon,
+    PulseIcon,
     SettingsIcon,
     StarFilledIcon,
     StarIcon,
@@ -3222,15 +3223,25 @@ const USAGE_COLLAPSE_PX = 720;
 const USAGE_COLLAPSE_WIDE_PX = 960;
 const USAGE_WIDE_METER_COUNT = 4; // >4 meters ⇒ 3rd column ⇒ use the wide threshold
 const TITLE_COLLAPSE_PX = 560;
+// The new Chats look's phone layout (chat-screen.pcss, `@container mj-chat (max-width: 700px)`):
+// at or below this pane width its header moves Files, Compact and the usage into the ⋯ menu.
+const CHAT_PANE_NARROW_PX = 700;
 
 export interface HeaderCollapse {
     usageCollapsed: boolean;
     titleCollapsed: boolean;
     /** Rooms · n and the bell live in the ⋯ menu and Compact keeps only its icon. */
     controlsFolded: boolean;
+    /** The pane is phone-narrow (only the new Chats look acts on it). */
+    narrow?: boolean;
 }
 
-const EXPANDED_HEADER: HeaderCollapse = { usageCollapsed: false, titleCollapsed: false, controlsFolded: false };
+const EXPANDED_HEADER: HeaderCollapse = {
+    usageCollapsed: false,
+    titleCollapsed: false,
+    controlsFolded: false,
+    narrow: false,
+};
 
 export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): HeaderCollapse {
     const usageCollapsePx = meterCount > USAGE_WIDE_METER_COUNT ? USAGE_COLLAPSE_WIDE_PX : USAGE_COLLAPSE_PX;
@@ -3241,7 +3252,7 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
     useEffect(() => {
         if (bodyEl == null || typeof ResizeObserver === "undefined") {
             const current = collapseRef.current;
-            if (current.usageCollapsed || current.titleCollapsed || current.controlsFolded) {
+            if (current.usageCollapsed || current.titleCollapsed || current.controlsFolded || current.narrow) {
                 collapseRef.current = EXPANDED_HEADER;
                 setCollapse(EXPANDED_HEADER);
             }
@@ -3263,12 +3274,14 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
                 // Folded below the width the current usage form needs: the collapsed two-bar
                 // disclosure is far narrower than either grid.
                 const controlsFolded = latestWidth < (usageCollapsed ? CONTROLS_FOLD_USAGE_COLLAPSED_PX : foldPx);
+                const narrow = latestWidth <= CHAT_PANE_NARROW_PX;
                 if (
                     collapseRef.current.usageCollapsed !== usageCollapsed ||
                     collapseRef.current.titleCollapsed !== titleCollapsed ||
-                    collapseRef.current.controlsFolded !== controlsFolded
+                    collapseRef.current.controlsFolded !== controlsFolded ||
+                    collapseRef.current.narrow !== narrow
                 ) {
-                    const next = { usageCollapsed, titleCollapsed, controlsFolded };
+                    const next = { usageCollapsed, titleCollapsed, controlsFolded, narrow };
                     collapseRef.current = next;
                     setCollapse(next);
                 }
@@ -3740,6 +3753,11 @@ export function HeaderShell({
 // The items a header menu's arrow keys walk: actions, and the level choices' radio items.
 const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
 
+interface OverflowMenuControls {
+    dismiss: () => void;
+    openUsage: () => void;
+}
+
 // Header "⋯" overflow: the selected conversation's actions (same set as the sidebar
 // row menu), opened by click only (never hover — these mutate state).
 function HeaderOverflowMenu({
@@ -3747,13 +3765,18 @@ function HeaderOverflowMenu({
     conversation,
     state,
     extras,
+    usage,
 }: {
     client: MatronJournalClient;
     conversation: Conversation;
     state: ClientState;
     /** Sections shown above the actions (the folded Rooms and bell); `pick` closes the menu,
-     *  runs the choice and gives focus back to the ⋯ button. */
-    extras?: (pick: (run: () => void) => void) => React.ReactNode;
+     *  runs the choice and gives focus back to the ⋯ button. `menu.dismiss` closes it and leaves
+     *  focus to what the choice opens; `menu.openUsage` opens the usage popover. */
+    extras?: (pick: (run: () => void) => void, menu: OverflowMenuControls) => React.ReactNode;
+    /** The usage meters the usage popover under the ⋯ button shows (`menu.openUsage`), when the
+     *  header has no room to show them itself. */
+    usage?: NonNullable<SessionStatus["limits"]>;
 }): React.ReactElement {
     const [open, setOpen] = useState(false);
     const openerRef = useRef<HTMLButtonElement>(null);
@@ -3761,9 +3784,17 @@ function HeaderOverflowMenu({
     const restoreFrameRef = useRef<number | undefined>(undefined);
     const close = useCallback(() => setOpen(false), []);
     useDismissablePopover(open, close, { openerRef, panelRef });
+    const [usageOpen, setUsageOpen] = useState(false);
+    const usagePanelRef = useRef<HTMLDivElement>(null);
+    const closeUsage = useCallback(() => setUsageOpen(false), []);
+    useDismissablePopover(usageOpen && Boolean(usage), closeUsage, { openerRef, panelRef: usagePanelRef });
+    useLayoutEffect(() => {
+        if (usageOpen) usagePanelRef.current?.focus();
+    }, [usageOpen]);
     const toggle = usePressToggle(open, (next) => {
         setOpen(next);
-        if (!next) openerRef.current?.focus();
+        if (next) setUsageOpen(false);
+        else openerRef.current?.focus();
     });
     useLayoutEffect(() => {
         if (open) panelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
@@ -3822,7 +3853,10 @@ function HeaderOverflowMenu({
             className="mj_HeaderOverflow"
             onBlur={(event) => {
                 // Tab / Shift+Tab out of the menu closes it (focus left the whole control).
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close();
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    close();
+                    if (usage) closeUsage();
+                }
             }}
         >
             <button
@@ -3864,7 +3898,13 @@ function HeaderOverflowMenu({
                         }
                     }}
                 >
-                    {extras?.(act)}
+                    {extras?.(act, {
+                        dismiss: close,
+                        openUsage: () => {
+                            close();
+                            setUsageOpen(true);
+                        },
+                    })}
                     {showBrowserRow && (
                         <button
                             className="mj_ConversationMenu_item"
@@ -3988,6 +4028,17 @@ function HeaderOverflowMenu({
                         {isArchived ? <UnarchiveIcon aria-hidden /> : <ArchiveIcon aria-hidden />}
                         {isArchived ? "Unarchive" : "Archive"}
                     </button>
+                </div>
+            )}
+            {usage && usageOpen && (
+                <div
+                    ref={usagePanelRef}
+                    className="mj_HeaderMenu mj_UsagePopover"
+                    role="dialog"
+                    aria-label="Usage"
+                    tabIndex={-1}
+                >
+                    <UsageCluster limits={usage} />
                 </div>
             )}
             {pinDialog && (
@@ -4330,7 +4381,7 @@ function ChatHeader({
     client: MatronJournalClient;
     state: ClientState;
     /** `controlsFolded`: too narrow for every control beside the title (useAdaptiveHeader). */
-    collapse?: { usageCollapsed: boolean; titleCollapsed: boolean; controlsFolded?: boolean };
+    collapse?: { usageCollapsed: boolean; titleCollapsed: boolean; controlsFolded?: boolean; narrow?: boolean };
 }): React.ReactElement {
     const conversation = client.selectedConversation();
     const controlsFolded = collapse.controlsFolded === true;
@@ -4373,6 +4424,62 @@ function ChatHeader({
             iconOnly={controlsFolded || Boolean(skin)}
         />
     );
+    // The new look on a phone-narrow pane: Files, Compact and the usage leave the header for the
+    // ⋯ menu, with the same names and actions.
+    const narrow = Boolean(skin) && collapse.narrow === true;
+    const [filesFor, setFilesFor] = useState<string>();
+    const closeFiles = useCallback(() => setFilesFor(undefined), []);
+    const narrowItems =
+        narrow && conversation
+            ? (pick: (run: () => void) => void, menu: OverflowMenuControls): React.ReactNode => (
+                  <>
+                      <button
+                          className="mj_ConversationMenu_item"
+                          type="button"
+                          role="menuitem"
+                          aria-haspopup="dialog"
+                          onClick={() => {
+                              menu.dismiss();
+                              setFilesFor(conversation.id);
+                          }}
+                      >
+                          <MediaBrowserIcon aria-hidden />
+                          Media, files and links
+                      </button>
+                      {compactButton && (
+                          <button
+                              className="mj_ConversationMenu_item"
+                              type="button"
+                              role="menuitem"
+                              onClick={() =>
+                                  pick(
+                                      () =>
+                                          void client.sendMessage("/snap-compact").catch((error) => {
+                                              console.warn("Snap-compact command failed to send:", error);
+                                          }),
+                                  )
+                              }
+                          >
+                              <CompactIcon aria-hidden />
+                              Compact conversation
+                          </button>
+                      )}
+                      {meters.length > 0 && (
+                          <button
+                              className="mj_ConversationMenu_item"
+                              type="button"
+                              role="menuitem"
+                              aria-haspopup="dialog"
+                              onClick={menu.openUsage}
+                          >
+                              <PulseIcon aria-hidden />
+                              Usage
+                          </button>
+                      )}
+                      <div className="mj_OverflowSection_separator" role="separator" />
+                  </>
+              )
+            : undefined;
     return (
         <HeaderShell
             mode="parent"
@@ -4434,7 +4541,7 @@ function ChatHeader({
                     <HeaderControlsInOrder
                         newLook={Boolean(skin)}
                         search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
-                        compact={!collapse.titleCollapsed && compactButton}
+                        compact={!narrow && !collapse.titleCollapsed && compactButton}
                         rooms={
                             !controlsFolded && (
                                 <RoomsControl
@@ -4446,11 +4553,22 @@ function ChatHeader({
                             )
                         }
                         media={
-                            <MediaBrowserButton
-                                key={`media:${conversation.id}`}
-                                client={client}
-                                convoId={conversation.id}
-                            />
+                            narrow ? (
+                                filesFor === conversation.id && (
+                                    <MediaBrowserPortal
+                                        key={`media:${conversation.id}`}
+                                        client={client}
+                                        convoId={conversation.id}
+                                        onClose={closeFiles}
+                                    />
+                                )
+                            ) : (
+                                <MediaBrowserButton
+                                    key={`media:${conversation.id}`}
+                                    client={client}
+                                    convoId={conversation.id}
+                                />
+                            )
                         }
                         tasks={<ChatTasksButton client={client} state={state} convoId={conversation.id} />}
                         bell={
@@ -4468,24 +4586,39 @@ function ChatHeader({
                                 conversation={conversation}
                                 state={state}
                                 extras={
-                                    controlsFolded
-                                        ? (pick) => (
-                                              <OverflowRoomsAndNotify
-                                                  client={client}
-                                                  state={state}
-                                                  conversation={conversation}
-                                                  onPick={pick}
-                                              />
+                                    narrowItems
+                                        ? (pick, menu) => (
+                                              <>
+                                                  {narrowItems(pick, menu)}
+                                                  {controlsFolded && (
+                                                      <OverflowRoomsAndNotify
+                                                          client={client}
+                                                          state={state}
+                                                          conversation={conversation}
+                                                          onPick={pick}
+                                                      />
+                                                  )}
+                                              </>
                                           )
-                                        : undefined
+                                        : controlsFolded
+                                          ? (pick) => (
+                                                <OverflowRoomsAndNotify
+                                                    client={client}
+                                                    state={state}
+                                                    conversation={conversation}
+                                                    onPick={pick}
+                                                />
+                                            )
+                                          : undefined
                                 }
+                                usage={narrow ? meters : undefined}
                             />
                         }
                     />
                 )
             }
             hideControlsWhenCompact
-            limits={meters}
+            limits={narrow ? undefined : meters}
             collapse={collapse}
         />
     );
@@ -4541,6 +4674,34 @@ function HeaderControlsInOrder({
 function MediaBrowserButton({ client, convoId }: { client: MatronJournalClient; convoId: string }): React.ReactElement {
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
+    return (
+        <>
+            <button
+                type="button"
+                className="mj_IconButton mj_MediaBrowserToggle"
+                aria-label="Media, files and links"
+                aria-haspopup="dialog"
+                title="Media, files & links"
+                onClick={() => setOpen(true)}
+            >
+                <MediaBrowserIcon aria-hidden />
+            </button>
+            {open && <MediaBrowserPortal client={client} convoId={convoId} onClose={close} />}
+        </>
+    );
+}
+
+// The Media / Files / Links sheet, on the document body: opened by the header's Files button or,
+// when the new look's header has no room for it, by the ⋯ menu.
+function MediaBrowserPortal({
+    client,
+    convoId,
+    onClose,
+}: {
+    client: MatronJournalClient;
+    convoId: string;
+    onClose: () => void;
+}): React.ReactElement {
     // A Files row: the chat's own file chip, so a file opens the same way it does in the chat.
     const renderFile = useCallback(
         (item: MediaItem): React.ReactNode =>
@@ -4558,24 +4719,9 @@ function MediaBrowserButton({ client, convoId }: { client: MatronJournalClient; 
             ),
         [client],
     );
-    return (
-        <>
-            <button
-                type="button"
-                className="mj_IconButton mj_MediaBrowserToggle"
-                aria-label="Media, files and links"
-                aria-haspopup="dialog"
-                title="Media, files & links"
-                onClick={() => setOpen(true)}
-            >
-                <MediaBrowserIcon aria-hidden />
-            </button>
-            {open &&
-                createPortal(
-                    <MediaBrowserSheet client={client} convoId={convoId} renderFile={renderFile} onClose={close} />,
-                    document.body,
-                )}
-        </>
+    return createPortal(
+        <MediaBrowserSheet client={client} convoId={convoId} renderFile={renderFile} onClose={onClose} />,
+        document.body,
     );
 }
 
@@ -6937,12 +7083,12 @@ function SenderHeader({
     // A sender with no kind (the journal's own cards) keeps the plain header, with its time.
     const label = roomLabel?.side === "other" ? null : roomLabel;
     const sideText = label?.side === "ours" ? "Our side" : label?.side === "theirs" ? "Their side" : undefined;
-    // The new Chats look names the agent by its model ("Opus") beside an initial circle.
+    // The new Chats look names the chat's own agent by the model that wrote the message ("Opus"),
+    // beside an initial circle. Only the message's own model counts: the session's current model
+    // would relabel older messages after a /model switch. Everyone else keeps their own name.
     const skin = useContext(ChatsLookContext);
-    const model = useSyncExternalStore(client.subscribe, () =>
-        skin ? client.getSnapshot().sessionStatus?.model : undefined,
-    );
-    const name = label ? label.name : skin ? skin.agentName(model, event.sender) : displaySender(event.sender);
+    const model = skin && !label ? ownAgentModel(event) : undefined;
+    const name = label ? label.name : skin && model ? skin.agentName(model, event.sender) : displaySender(event.sender);
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
             {label?.side !== "system" && (skin ? <skin.SenderInitial name={name} /> : <MsgAvatar />)}
@@ -6962,6 +7108,13 @@ function SenderHeader({
             )}
         </span>
     );
+}
+
+/** The model an agent's own message says it was written by, when the event carries one. */
+function ownAgentModel(event: JournalEvent): string | undefined {
+    if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) return undefined;
+    const model = event.payload?.model;
+    return typeof model === "string" && model.trim() ? model : undefined;
 }
 
 function MsgAvatar(): React.ReactElement {
@@ -7311,6 +7464,18 @@ function Timeline({
     isReadOnly?: boolean;
 }): React.ReactElement {
     const chatsSkin = useContext(ChatsLookContext);
+    // The new look names a streaming reply as its agent's last message was named, so the name
+    // does not change when the reply lands; "agent" before the agent has written anything.
+    const streamName = useMemo(() => {
+        if (!chatsSkin) return "agent";
+        for (let index = state.events.length - 1; index >= 0; index -= 1) {
+            const event = state.events[index];
+            if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) continue;
+            const model = ownAgentModel(event);
+            return model ? chatsSkin.agentName(model, event.sender) : displaySender(event.sender);
+        }
+        return "agent";
+    }, [chatsSkin, state.events]);
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -8128,8 +8293,8 @@ function Timeline({
                             data-self="false"
                         >
                             <span className="mj_SenderName">
-                                {chatsSkin ? <chatsSkin.SenderInitial name="agent" /> : <MsgAvatar />}
-                                <span className="mj_SenderName_displayName">agent</span>
+                                {chatsSkin ? <chatsSkin.SenderInitial name={streamName} /> : <MsgAvatar />}
+                                <span className="mj_SenderName_displayName">{streamName}</span>
                             </span>
                             <div className="mj_EventTile_line">
                                 <div className="mj_TextBody mj_EventTile_content">
@@ -8681,7 +8846,11 @@ function Composer({
     };
     return (
         <div className="mj_Composer" role="region" aria-label="Message composer" ref={voice.containerRef}>
-            <div className="mj_Composer_wrapper">
+            <div
+                className="mj_Composer_wrapper"
+                // The new look's working line along the bar runs while the chat's agent works.
+                data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
+            >
                 {state.connectionError && state.connectionErrorSeq !== dismissedSeq && (
                     <div className="mj_ConnectionError">
                         <span role="status">{state.connectionError}</span>
