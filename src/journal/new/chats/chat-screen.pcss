@@ -421,6 +421,37 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
+[data-look="new"] .mj_ChatHeader .mn_UsageGridTrigger {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_UsageGauge_disclosure > .mn_UsagePopover,
+[data-look="new"] .mj_ChatHeader .mn_UsageGridDisclosure > .mn_UsagePopover {
+    /* The anchor is centered in the 60px header content. Start after its bottom border. */
+    --mn-pending-usage-below-header: 31px;
+    top: calc(50% + var(--mn-pending-usage-below-header));
+}
+
+/* Keep the hover disclosure connected across the space below the trigger. */
+[data-look="new"] .mj_ChatHeader .mn_UsageGridDisclosure:has(.mn_UsagePopover)::after,
+[data-look="new"] .mj_ChatHeader .mn_UsageGauge_disclosure:has(.mn_UsagePopover)::after {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: 100%;
+    height: var(--matron-height-control);
+    content: "";
+}
+
+[data-look="new"] .mj_HeaderOverflow .mn_OverflowRoomsMenu {
+    --mn-pending-rooms-menu-width: 340px;
+    width: min(var(--mn-pending-rooms-menu-width), calc(100vw - 2 * var(--matron-space-7)));
+    gap: var(--matron-space-1);
+}
+
 /* Usage details (the gauge's popover; a bottom sheet on a phone): Context with Compact, each limit
    with its reset, then the box's CPU and RAM. Rows are a bold name and a quiet value over an 8px
    bar, 10px apart. */

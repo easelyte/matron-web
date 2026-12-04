@@ -174,7 +174,14 @@ import {
     roomSenderLabel,
 } from "./room-sender";
 import { notificationsFor, unreadTotal as countUnread } from "./notifications";
-import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl } from "./ChatHeaderRooms";
+import {
+    ConvoNotifyBell,
+    OverflowRoomsAndNotify,
+    RoomsControl,
+    RoomsMenuItems,
+    useConversationRooms,
+    onMenuKeyDown,
+} from "./ChatHeaderRooms";
 import { useDismissablePopover } from "./use-dismissable-popover";
 import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
@@ -3606,6 +3613,7 @@ export function HeaderShell({
     limits,
     rightControls,
     persistentControls,
+    usagePanel,
     hideControlsWhenCompact = false,
     collapse,
     avatar,
@@ -3631,6 +3639,7 @@ export function HeaderShell({
     // Rendered even at the compact breakpoint (unlike rightControls) — for affordances
     // that must stay reachable on narrow/mobile where the sidebar menu is also hidden.
     persistentControls?: React.ReactNode;
+    usagePanel?: React.ReactNode;
     hideControlsWhenCompact?: boolean;
     collapse: { usageCollapsed: boolean; titleCollapsed: boolean };
     /** The new Chats look's avatar before the title; absent in the current look. */
@@ -3747,6 +3756,17 @@ export function HeaderShell({
                     >
                         <UsageCluster limits={limits ?? []} now={now} />
                     </HeaderDisclosure>
+                ) : limits?.length && usagePanel ? (
+                    <HeaderDisclosure
+                        className="mj_HeaderUsageDisclosure mn_UsageGridDisclosure"
+                        triggerClassName="mj_HeaderCluster mj_UsageCluster mn_UsageGridTrigger"
+                        panelClassName="mj_HeaderMenu mj_UsagePopover mn_UsagePopover"
+                        label="Usage limits details"
+                        headerRef={headerRef}
+                        trigger={<UsageCluster limits={limits} now={now} />}
+                    >
+                        {usagePanel}
+                    </HeaderDisclosure>
                 ) : limits?.length ? (
                     <div className="mj_HeaderCluster mj_UsageCluster">
                         <UsageCluster limits={limits} now={now} />
@@ -3770,6 +3790,7 @@ const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
 interface OverflowMenuControls {
     dismiss: () => void;
     openUsage: () => void;
+    openRooms: () => void;
 }
 
 // Header "⋯" overflow: the selected conversation's actions (same set as the sidebar
@@ -3801,6 +3822,14 @@ function HeaderOverflowMenu({
     const restoreFrameRef = useRef<number | undefined>(undefined);
     const close = useCallback(() => setOpen(false), []);
     useDismissablePopover(open, close, { openerRef, panelRef });
+    const rooms = useConversationRooms(state, conversation.id);
+    const [roomsOpen, setRoomsOpen] = useState(false);
+    const roomsPanelRef = useRef<HTMLDivElement>(null);
+    const closeRooms = useCallback(() => setRoomsOpen(false), []);
+    useDismissablePopover(roomsOpen, closeRooms, { openerRef, panelRef: roomsPanelRef });
+    useLayoutEffect(() => {
+        if (roomsOpen) roomsPanelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
+    }, [roomsOpen]);
     const [usageOpen, setUsageOpen] = useState(false);
     const usagePanelRef = useRef<HTMLDivElement>(null);
     const closeUsage = useCallback(() => setUsageOpen(false), []);
@@ -3810,8 +3839,10 @@ function HeaderOverflowMenu({
     }, [usageOpen]);
     const toggle = usePressToggle(open, (next) => {
         setOpen(next);
-        if (next) setUsageOpen(false);
-        else openerRef.current?.focus();
+        if (next) {
+            setUsageOpen(false);
+            closeRooms();
+        } else openerRef.current?.focus();
     });
     useLayoutEffect(() => {
         if (open) panelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
@@ -3875,6 +3906,7 @@ function HeaderOverflowMenu({
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                     close();
                     if (usage) closeUsage();
+                    closeRooms();
                 }
             }}
         >
@@ -3919,6 +3951,10 @@ function HeaderOverflowMenu({
                 >
                     {extras?.(act, {
                         dismiss: close,
+                        openRooms: () => {
+                            close();
+                            setRoomsOpen(true);
+                        },
                         openUsage: () => {
                             close();
                             setUsageOpen(true);
@@ -4049,6 +4085,25 @@ function HeaderOverflowMenu({
                         {isArchived ? <UnarchiveIcon aria-hidden /> : <ArchiveIcon aria-hidden />}
                         {isArchived ? "Unarchive" : "Archive"}
                     </button>
+                </div>
+            )}
+            {roomsOpen && rooms.length > 0 && (
+                <div
+                    ref={roomsPanelRef}
+                    className="mj_HeaderMenu mj_RoomsMenu mn_OverflowRoomsMenu"
+                    role="menu"
+                    aria-label="Agent chat rooms"
+                    onKeyDown={(event) => onMenuKeyDown(event, closeRooms, openerRef)}
+                >
+                    <RoomsMenuItems
+                        client={client}
+                        state={state}
+                        rooms={rooms}
+                        onPick={(run) => {
+                            closeRooms();
+                            run();
+                        }}
+                    />
                 </div>
             )}
             {usage && usageOpen && (
@@ -4526,14 +4581,16 @@ function ChatHeader({
     // has moved everything.
     const step = skin ? (narrow ? 6 : (collapse.step ?? 0)) : 0;
     const foldRooms = step >= 3;
+    const rooms = useConversationRooms(state, conversation?.id ?? "");
     const foldCompact = step >= 4;
     const foldFiles = step >= 5;
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
     const narrowItems =
-        skin && conversation && (foldFiles || foldCompact)
+        skin && conversation && ((foldRooms && rooms.length > 0) || foldFiles || foldCompact)
             ? (pick: (run: () => void) => void, menu: OverflowMenuControls): React.ReactNode => (
                   <skin.NarrowHeaderItems
+                      onRooms={foldRooms && rooms.length > 0 ? menu.openRooms : undefined}
                       onFiles={
                           foldFiles
                               ? () => {
@@ -4740,6 +4797,11 @@ function ChatHeader({
                 )
             }
             hideControlsWhenCompact
+            usagePanel={
+                skin && step === 0 ? (
+                    <skin.UsagePanel meters={meters} boxName={boxName} now={usageNow} onCompact={usageCompact} />
+                ) : undefined
+            }
             limits={skin ? rowMeters : meters}
             collapse={skin ? { usageCollapsed: false, titleCollapsed: false } : collapse}
         />

@@ -481,6 +481,16 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(container.querySelector(".mj_ConversationMenu .mj_RoomsMenu")).toBeNull();
         expect(container.querySelector(".mj_ConversationMenu .mj_NotifyMenu")).toBeNull();
         expect(items).not.toContain("Planning room");
+        expect(items.filter((item) => item === "Rooms…")).toHaveLength(1);
+        await act(async () => {
+            Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+                .find((item) => item.textContent?.trim() === "Rooms…")!
+                .click();
+        });
+        expect(container.querySelector(".mj_ConversationMenu")).toBeNull();
+        expect(container.querySelector('.mj_RoomsMenu[aria-label="Agent chat rooms"]')?.textContent).toContain(
+            "Planning room",
+        );
     });
 
     it("shows Rooms as an icon button with its count, and never a Rooms · n pill, in the new look", async () => {
@@ -526,12 +536,45 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, true, true, true]);
         await resizeTo(590);
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, true, true]);
+        expect(await openMenu()).toContain("Rooms…");
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
         await resizeTo(550);
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, true]);
         await resizeTo(500);
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, false]);
         const items = await openMenu();
         expect(items.slice(0, 2)).toEqual(["Media, files and links", "Compact conversation"]);
+    });
+
+    it("uses the design's usage names for real status ids and retains both values and resets", async () => {
+        setPane(500);
+        await render({
+            sessionStatus: {
+                ...STATUS,
+                limits: [
+                    { id: "session", label: "5-hour session", percent: 40 },
+                    { id: "week_all", label: "Weekly all models", percent: 63 },
+                    {
+                        id: "week_fable_variant",
+                        label: "Fable weekly",
+                        percent: 18,
+                        used: 18,
+                        limit: 100,
+                        resets: "4d",
+                    },
+                ],
+            },
+        });
+        await lookOn();
+        await settle();
+        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        const panel = header().querySelector(".mn_UsagePanel")!;
+        const labels = Array.from(panel.querySelectorAll(".mn_UsageDetail_head > b"), (label) => label.textContent);
+        expect(labels).toEqual(["Context", "Session", "Week", "Fable"]);
+        expect(panel.textContent).toContain("25% · 50k/200k");
+        expect(panel.textContent).toContain("18% · 18/100 · resets 4d");
     });
 
     it("keeps Files, Compact and the usage in the header on a wide pane", async () => {

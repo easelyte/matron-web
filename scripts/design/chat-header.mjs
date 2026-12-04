@@ -57,6 +57,8 @@ const EXPECTED = {
         folderBase: 43.75,
         folderGap: 8,
         groups: 3,
+        gridHeight: 35.59,
+        gaugeVisible: false,
         barW: 44,
         barH: 5,
         barR: 3,
@@ -94,6 +96,8 @@ const EXPECTED = {
         folderBase: 43.75,
         folderGap: 8,
         groups: 1,
+        gridHeight: 16.8,
+        gaugeVisible: true,
         barW: 44,
         barH: 5,
         barR: 3,
@@ -130,6 +134,8 @@ const EXPECTED = {
         folderBase: 43.75,
         folderGap: 8,
         groups: 0,
+        gridHeight: 0,
+        gaugeVisible: true,
         btnN: 4,
         btnW: 32,
         btnH: 32,
@@ -156,6 +162,8 @@ const EXPECTED = {
         folderBase: 43.75,
         folderGap: 8,
         groups: 0,
+        gridHeight: 0,
+        gaugeVisible: true,
         btnN: 4,
         btnW: 32,
         btnH: 32,
@@ -182,6 +190,8 @@ const EXPECTED = {
         folderBase: 43.75,
         folderGap: 8,
         groups: 0,
+        gridHeight: 0,
+        gaugeVisible: true,
         btnN: 7,
         btnW: 32,
         btnH: 32,
@@ -203,6 +213,8 @@ const EXPECTED = {
         modelGap: 6,
         metaFs: 11,
         groups: 0,
+        gridHeight: 0,
+        gaugeVisible: false,
         btnN: 3,
         btnW: 36,
         btnH: 36,
@@ -299,6 +311,8 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
                 right: right - hr.left,
             };
         });
+        o.gridHeight = box(q(h, ".mj_UsageBars")[0])?.h ?? 0;
+        o.gaugeVisible = q(h, ".mn_UsageGauge_trigger").length > 0;
         o.buttons = q(h, cfg.buttons).map((b) => {
             const s = b.querySelector("svg");
             return {
@@ -336,6 +350,8 @@ function summarize(m) {
         o.folderGap = r(m.folder.x - m.model.r);
     }
     o.groups = m.groups.length;
+    o.gridHeight = r(m.gridHeight);
+    o.gaugeVisible = m.gaugeVisible;
     if (m.groups.length) {
         const g = m.groups;
         o.barW = r(g[0].bar.w);
@@ -382,7 +398,7 @@ const APP = {
     usageLabel: ".mj_UsageLabel",
     usageTrack: ".mj_UsageTrack",
     usagePct: ".mj_UsagePercent",
-    buttons: ".mj_HeaderControls button, .mj_BackButton",
+    buttons: ".mj_HeaderControls button:not(.mn_UsageGridTrigger), .mj_BackButton",
 };
 
 const { server, base } = await serve();
@@ -417,8 +433,46 @@ for (const theme of ["light", "dark"])
                     `${name}: ${key} is ${JSON.stringify(actual[key])}, the prototype has ${JSON.stringify(want)}`,
                 );
         }
+        if (width !== 390) {
+            const trigger = page.locator(actual.gaugeVisible ? ".mn_UsageGauge_trigger" : ".mn_UsageGridTrigger");
+            await trigger.click();
+            const popup = await page.locator(".mn_UsagePopover").evaluate((el) => ({
+                below: el.getBoundingClientRect().top >= el.closest(".mj_ChatHeader").getBoundingClientRect().bottom,
+                labels: [...el.querySelectorAll(".mn_UsageDetail_head > b")].map((label) => label.textContent),
+            }));
+            for (const [key, want] of Object.entries({ below: true, labels: ["Context", "Week", "Fable"] })) {
+                checked++;
+                if (!close(popup[key], want))
+                    failures.push(
+                        `${name}: usage popup ${key} is ${JSON.stringify(popup[key])}, expected ${JSON.stringify(want)}`,
+                    );
+            }
+        }
         await context.close();
     }
+
+// Include box vitals and the context token pair in the real-shaped fixture.
+for (const theme of ["light", "dark"]) {
+    const { page, context } = await openPage(browser, {
+        viewport: { width: 1280, height: 860 },
+        now: NOW,
+        theme,
+        url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&title=short&theme=${theme}`,
+    });
+    await page.locator(".mn_UsageGauge_trigger").click();
+    const actual = await page.locator(".mn_UsagePopover").evaluate((el) => ({
+        labels: [...el.querySelectorAll(".mn_UsageDetail_head > b")].map((label) => label.textContent),
+        below: el.getBoundingClientRect().top >= el.closest(".mj_ChatHeader").getBoundingClientRect().bottom,
+    }));
+    for (const [key, want] of Object.entries({ labels: ["Context", "Week", "Fable", "CPU", "RAM"], below: true })) {
+        checked++;
+        if (!close(actual[key], want))
+            failures.push(
+                `1280 ${theme} (full usage): ${key} is ${JSON.stringify(actual[key])}, expected ${JSON.stringify(want)}`,
+            );
+    }
+    await context.close();
+}
 
 // The header settles: its height does not change from frame to frame after a scroll.
 for (const theme of ["light", "dark"])

@@ -46,7 +46,7 @@ import type { ClientState, Conversation } from "./types";
 import { useDismissablePopover } from "./use-dismissable-popover";
 
 /** Arrow keys walk the menu's items, Home and End jump to the ends; Escape closes it and gives focus back to the opener. */
-function onMenuKeyDown(
+export function onMenuKeyDown(
     event: React.KeyboardEvent<HTMLElement>,
     close: () => void,
     openerRef: React.RefObject<HTMLButtonElement | null>,
