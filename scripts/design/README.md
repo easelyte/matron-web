@@ -14,7 +14,7 @@ pnpm design:gallery        # one PNG per component state, both themes
 pnpm design:fingerprint    # token values read off real components vs the expected tokens
 pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
 pnpm design:shell          # the new app frame at each width step: .design-out/shell/
-pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets
+pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
@@ -51,9 +51,13 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   interactive element whose hit area (probed with elementFromPoint, so padding and pseudo-elements
   count) is under 44 either way; the tab bar, a header or a fixed footer in an inset band, or a
   band in another colour than the page; text cut where the prototype shows it whole; a field
-  whose text is under 16 (iOS zooms in on focus). Text the prototype ellipsizes and small targets
-  kept on purpose are listed in the script with their reasons. The harness params it adds:
-  `memories=demo`, `search=demo` and `ops=<mode>` (made-up data,
+  whose text is under 16 (iOS zooms in on focus). On dark pages it also fails on a colour that
+  does not follow the theme: every theme colour the page declares is resolved dark and light, and
+  an element fails whose fill, text, border or SVG paint is a light-only value, whose fill is pale
+  and neutral without being a new-look token, whose text or SVG paint in the new look is no dark
+  token, or whose text is under 3:1 against what is behind it. Text the prototype ellipsizes,
+  small targets and colours kept on purpose are listed in the script with their reasons. The
+  harness params it adds: `memories=demo`, `search=demo` and `ops=<mode>` (made-up data,
   `fixtures/design/screens-demo.ts` and `fixtures/ops.ts`).
   `--shots <dir>` saves a PNG of every page.
 - **Gallery.** `/?gallery=1` shows one entry per component in the design repo's

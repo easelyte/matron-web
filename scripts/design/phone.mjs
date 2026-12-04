@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
  *   inset      the tab bar, page headers, sheets and fixed footers clear the safe-area insets
  *   clip       a title, label or badge cut or ellipsized
  *   zoom       a field whose text is under 16 (iOS zooms in on focus)
+ *   dark       on dark pages, a colour that does not follow the theme (see darkAudit)
  *
  *   node scripts/design/phone.mjs [--shots dir] [--only name,name]   (after `pnpm build:design`)
  *
@@ -257,6 +258,9 @@ export const KNOWN_TAP = [
     [".mj_HeaderTitleDisclosure, .mj_TurnCard_toggle, .mj_CodeBlock_copy", "padded to 44; neighbours take the rest"],
 ];
 
+/** Dark-check exceptions, each with its reason: [selector, why]. */
+export const DARK_KNOWN = [[".mn_BxGauge_track", "a mix of the text and card tokens, so it follows the theme"]];
+
 /** Reads every problem off the page. */
 export async function audit(page, insets) {
     return page.evaluate(
@@ -488,6 +492,169 @@ export async function audit(page, insets) {
     );
 }
 
+/** Dark-theme colours that do not follow the theme (dark pages only). Every theme colour the page
+ * declares (--matron-* on the root, --mn-* in the new look, and --mj-*, the old look's themed
+ * palette, which old parts inside a new screen still draw with) is resolved twice, with the page dark
+ * and with it switched to light for a moment; then each visible element's computed fill, text,
+ * border and SVG paint is checked:
+ *   light value   it equals a colour the light theme has and the dark one does not;
+ *   light fill    a mostly opaque, near-neutral fill in the light range that is not a new-look
+ *                 token at that alpha, or an opaque one thinned (a white or pale card on the
+ *                 dark page; a selected chip filled with the text token passes, and so do
+ *                 saturated status colours);
+ *   no token      in the new look, opaque text or SVG paint whose colour is no dark token (a raw
+ *                 value, or one that ignores the theme); a token at another alpha counts as the token;
+ *   low contrast  text under 3:1 against the fill behind it (dark ink left on a dark surface).
+ * Old-look parts of a page (no [data-look="new"] above them) get only the first two. */
+export async function darkAudit(page) {
+    return page.evaluate((KNOWN) => {
+        const out = [];
+        const root = document.documentElement;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const names = new Set();
+        for (const sheet of document.styleSheets) {
+            let rules;
+            try {
+                rules = sheet.cssRules;
+            } catch {
+                continue;
+            }
+            const walk = (list) => {
+                for (const rule of list) {
+                    if (rule.cssRules) walk(rule.cssRules);
+                    if (rule.style) for (const p of rule.style) if (/^--(matron|mn|mj)-/.test(p)) names.add(p);
+                }
+            };
+            walk(rules);
+        }
+        const host = document.querySelector('[data-look="new"]') || document.body;
+        const probe = document.createElement("span");
+        probe.style.display = "none";
+        host.appendChild(probe);
+        const parse = (v) => {
+            let m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(v);
+            if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+            m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/.exec(v);
+            if (m) return [m[1] * 255, m[2] * 255, m[3] * 255, m[4] === undefined ? 1 : +m[4]];
+            return null;
+        };
+        const key = (c) =>
+            c
+                .slice(0, 3)
+                .map((n) => Math.round(n))
+                .join(",");
+        // With its alpha, for fills: the fill is the token itself.
+        const exact = (c) => `${key(c)}/${Math.round(c[3] * 100)}`;
+        /** Every theme colour by rgb, and the new palette's fills (not the old --mj-* ones, where
+         * white is a text colour) with their alpha too. */
+        const resolve = () => {
+            const set = new Set();
+            for (const n of names) {
+                probe.style.color = "rgb(1, 2, 3)";
+                probe.style.color = `var(${n}, rgb(1, 2, 3))`;
+                const c = parse(getComputedStyle(probe).color);
+                if (!c || key(c) === "1,2,3" || c[3] === 0) continue;
+                set.add(key(c));
+                if (!n.startsWith("--mj-")) set.add(exact(c));
+                if (!n.startsWith("--mj-") && c[3] >= 0.99) set.add(`o:${key(c)}`);
+            }
+            return set;
+        };
+        const theme = root.getAttribute("data-theme");
+        const dark = resolve();
+        root.setAttribute("data-theme", "light");
+        const light = resolve();
+        if (theme === null) root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", theme);
+        probe.remove();
+        const lightOnly = new Set([...light].filter((k) => !dark.has(k)));
+
+        const lum = ([r, g, b]) => {
+            const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+        };
+        const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+        /** The opaque fill behind an element: its own, its ancestors' laid over each other. */
+        const behind = (el) => {
+            const layers = [];
+            for (let a = el; a; a = a.parentElement) {
+                const c = parse(getComputedStyle(a).backgroundColor);
+                if (c && c[3] > 0) {
+                    layers.push(c);
+                    if (c[3] >= 0.99) break;
+                }
+            }
+            let base = parse(getComputedStyle(document.body).backgroundColor) || [0, 0, 0, 1];
+            if (base[3] < 0.99) base = [0, 0, 0, 1];
+            for (const c of layers.reverse()) base = [0, 1, 2].map((i) => c[i] * c[3] + base[i] * (1 - c[3])).concat(1);
+            return base;
+        };
+        const known = (el) => KNOWN.find(([sel]) => el.matches(sel) || el.closest(sel));
+        const describe = (el) => {
+            const raw = el.getAttribute("class");
+            const cls = raw ? raw.split(/\s+/).filter(Boolean)[0] : "";
+            const name = el.getAttribute("aria-label") || (el.textContent || "").trim().replace(/\s+/g, " ");
+            return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""}${name ? ` "${name.slice(0, 30)}"` : ""}`;
+        };
+        for (const el of document.body.querySelectorAll("*")) {
+            const b = el.getBoundingClientRect();
+            if (b.width === 0 || b.height === 0 || b.bottom <= 0 || b.top >= vh || b.right <= 0 || b.left >= vw)
+                continue;
+            const cs = getComputedStyle(el);
+            if (cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+            if (el.closest("[aria-hidden='true'] img, img, video, canvas, iframe")) continue;
+            if (known(el)) continue;
+            const isNew = el.closest("[data-look]")?.getAttribute("data-look") === "new";
+            const checks = [];
+            const bg = parse(cs.backgroundColor);
+            if (bg && bg[3] > 0) checks.push(["fill", bg]);
+            const svg = el instanceof SVGElement && !(el instanceof SVGSVGElement);
+            const text = !svg && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && cs.color;
+            if (text) checks.push(["text", parse(cs.color)]);
+            for (const side of ["Top", "Right", "Bottom", "Left"]) {
+                if (parseFloat(cs[`border${side}Width`]) > 0 && cs[`border${side}Style`] !== "none") {
+                    const c = parse(cs[`border${side}Color`]);
+                    if (c && c[3] > 0) checks.push(["border", c]);
+                    break;
+                }
+            }
+            if (svg)
+                for (const p of ["fill", "stroke"]) {
+                    const c = parse(cs[p]);
+                    if (c && c[3] > 0) checks.push([p, c]);
+                }
+            for (const [what, c] of checks) {
+                if (!c) continue;
+                const k = key(c);
+                const hex = `rgb(${k}${c[3] < 1 ? ` / ${Math.round(c[3] * 100) / 100}` : ""})`;
+                if (lightOnly.has(k)) out.push(`${describe(el)} ${what} ${hex} is a light-theme value`);
+                else if (
+                    what === "fill" &&
+                    c[3] >= 0.5 &&
+                    lum(c) >= 0.4 &&
+                    Math.max(...c.slice(0, 3)) - Math.min(...c.slice(0, 3)) < 64 &&
+                    !dark.has(exact(c)) &&
+                    !(c[3] < 0.99 && dark.has(`o:${k}`))
+                )
+                    out.push(`${describe(el)} light fill ${hex} on the dark theme`);
+                else if (isNew && what !== "fill" && what !== "border" && c[3] >= 0.99 && !dark.has(k))
+                    out.push(`${describe(el)} ${what} ${hex} is no dark token`);
+            }
+            if (text) {
+                const c = parse(cs.color);
+                if (c && c[3] >= 0.5) {
+                    const back = behind(el);
+                    const ink = [0, 1, 2].map((i) => c[i] * c[3] + back[i] * (1 - c[3]));
+                    const cr = ratio(ink, back);
+                    if (cr < 3) out.push(`${describe(el)} text contrast ${Math.round(cr * 10) / 10}:1`);
+                }
+            }
+        }
+        return [...new Set(out)];
+    }, DARK_KNOWN);
+}
+
 async function openPhone(browser, base, page, { size, theme, now }) {
     const context = await browser.newContext({
         viewport: size,
@@ -554,6 +721,7 @@ async function main() {
                     const { context, tab, errors } = await openPhone(browser, base, page, { size, theme, now });
                     try {
                         const found = await audit(tab, INSETS);
+                        found.dark = theme === "dark" ? await darkAudit(tab) : [];
                         // Shown: on screen and not under a sheet (what a tap at its middle reaches).
                         const bar = await tab.evaluate(() => {
                             const el = document.querySelector('[data-testid="shell-tab-bar"] .mn_ShellTabBar');
