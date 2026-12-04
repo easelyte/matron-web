@@ -19,6 +19,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail-tile: 52px;
     --mn-pending-rail-shape-w: 40px;
     --mn-pending-rail-shape-h: 32px;
+    --mn-pending-pin-avatar: 32px;
+    --mn-pending-pin-popover: 220px;
+    --mn-pending-pin-popover-max: 100vh;
     --mn-pending-tab-bar: 62px;
     --mn-pending-tab-bar-side: 20px;
     --mn-pending-tab-bar-bottom: 18px;
@@ -107,6 +110,96 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge,
 [data-shell="new"] .mn_ShellBadge_unread {
     background: var(--matron-accent-fill);
+}
+
+/* The rail fits the window: pins fold first (RailPins), and it scrolls only as a last resort. */
+[data-shell="new"] .mj_NavRail {
+    overflow-y: auto;
+}
+
+/* ---------- Pinned chats (SH-2, SH-3) ---------- */
+
+[data-shell="new"] .mn_RailPins {
+    --mn-pin-tile: var(--mn-pending-rail-tile);
+
+    display: flex;
+    flex: none;
+    flex-direction: column;
+}
+
+[data-shell="new"] .mn_RailPin_avatar {
+    position: relative;
+    display: flex;
+    width: var(--mn-pending-pin-avatar);
+    height: var(--mn-pending-pin-avatar);
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--matron-surface-selected);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: 600;
+}
+
+/* An open chat that is also pinned: a ring on its avatar, while the Chats tile stays current. */
+[data-shell="new"] .mn_RailPin[data-open="true"] .mn_RailPin_avatar {
+    box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-accent-fill);
+}
+
+[data-shell="new"] .mn_RailPin:hover .mn_RailPin_avatar {
+    background: var(--matron-surface-sunken);
+}
+
+[data-shell="new"] .mn_RailPin_avatar .mn_ShellBadge {
+    top: calc(var(--matron-height-badge) / -4);
+    right: calc(var(--matron-height-badge) / -4);
+}
+
+[data-shell="new"] .mn_RailPins_moreHost {
+    display: flex;
+}
+
+[data-shell="new"] .mn_RailPins_popover {
+    position: fixed;
+    z-index: 70;
+    margin-left: var(--matron-space-2);
+    display: flex;
+    width: var(--mn-pending-pin-popover);
+    /* RailPins moves it up to stay in the window; past the window's height it scrolls. */
+    max-height: calc(var(--mn-pending-pin-popover-max) - 2 * var(--matron-space-4));
+    box-sizing: border-box;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-raised);
+    box-shadow: var(--matron-shadow-popover);
+}
+
+[data-shell="new"] .mn_RailPins_row {
+    display: flex;
+    min-height: var(--matron-height-control);
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-1) var(--matron-space-4);
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: transparent;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-shell="new"] .mn_RailPins_row:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-shell="new"] .mn_RailPins_rowLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* The phone tab bar and its More sheet exist only under 600 wide. */
