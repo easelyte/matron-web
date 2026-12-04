@@ -9,7 +9,8 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
-import { reloadLooks } from "../look";
+import { reloadLooks, setLook } from "../look";
+import { makeFilePreviewHost } from "../new/file-preview/host";
 import { makeFilePreviewPanel, parseTable } from "../new/file-preview/FilePreviewPanel";
 import { previewParts } from "../new/file-preview/parts";
 import { fileChipAttrs, type FilePreviewRequest, type FileLinkIntercept } from "../new/file-preview/open";
@@ -170,6 +171,43 @@ describe("a file chip with the new file preview", () => {
             "download",
         ]);
         expect(chip.getAttribute("aria-label")).toBe("Download logs.zip");
+    });
+
+    it("with the look on, a download-only chip is named for what a tap does", async () => {
+        setLook("files", "new");
+        const view = await mount(
+            <AttachmentChip client={{ mediaUrl: jest.fn() } as unknown as MatronJournalClient} attachment={zip} />,
+        );
+        const chip = view.querySelector<HTMLButtonElement>("button.mj_TrackerAttachmentChip_download")!;
+        expect(chip.getAttribute("aria-label")).toBe("Preview logs.zip");
+        expect(chip.getAttribute("data-file-action")).toBe("download");
+    });
+
+    it("when the preview's code cannot be fetched, a tap does the chip's own action", async () => {
+        const FailingHost = makeFilePreviewHost(() => Promise.reject(new Error("offline")));
+        const own = jest.fn();
+        const view = await mount(
+            <>
+                <button type="button" {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048)} onClick={own}>
+                    logs.zip
+                </button>
+                <FailingHost
+                    client={{ mediaUrl: jest.fn() } as unknown as MatronJournalClient}
+                    row={{ current: null }}
+                    host={{ current: null }}
+                    split={false}
+                    intercept={{ current: undefined }}
+                    othersOpen={false}
+                    closeOthers={() => undefined}
+                    viewKey="a"
+                />
+            </>,
+        );
+        // Let the failed load settle.
+        await act(async () => undefined);
+        await act(async () => view.querySelector("button")!.click());
+        expect(own).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
     });
 
     it("with the look off, the chip does what it does today", async () => {

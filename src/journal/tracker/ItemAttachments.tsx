@@ -30,6 +30,7 @@ import {
     type TrackerItem,
     type TrackerLinkHandler,
 } from "../types";
+import { useLook } from "../look";
 import { fileChipAttrs } from "../new/file-preview/open";
 import { fileBadge } from "../new/file-preview/place";
 import { useDetailVariant } from "./detail-variant";
@@ -113,6 +114,7 @@ export function AttachmentChip({
     const markdownPreview = useMarkdownPreview();
     const viewer = useMediaViewer();
     const card = useDetailVariant() === "new";
+    const previewing = useLook("files") === "new";
     const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
     const attrs = (download?: boolean): Record<string, string | undefined> =>
         fileChipAttrs(attachment.blob_ref, attachment.name, attachment.mime, attachment.size, download);
@@ -178,8 +180,9 @@ export function AttachmentChip({
             <button
                 type="button"
                 className="mj_TrackerAttachmentChip mj_TrackerAttachmentChip_download"
-                aria-label={`Download ${attachment.name || "attachment"}`}
-                title={`Download ${attachment.name || "attachment"}`}
+                // With the new file preview on, a tap previews first (its panel has Download).
+                aria-label={`${previewing ? "Preview" : "Download"} ${attachment.name || "attachment"}`}
+                title={previewing ? undefined : `Download ${attachment.name || "attachment"}`}
                 disabled={state === "loading"}
                 {...attrs(true)}
                 onClick={() => void download()}
