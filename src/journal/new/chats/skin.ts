@@ -15,6 +15,7 @@ import "./boxes.pcss";
 import "./chat-list.pcss";
 import "./chat-screen.pcss";
 import "./timeline-parts.pcss";
+import "./media-parts.pcss";
 
 export * from "./model";
 export * from "./screen-model";

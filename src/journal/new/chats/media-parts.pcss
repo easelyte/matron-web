@@ -1,0 +1,282 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Attachment tombstones, audio, event source and the read-only subagent transcript. */
+[data-look="new"] {
+    --mn-pending-audio-width: 360px;
+    --mn-pending-source-width: 720px;
+    --mn-pending-source-height: 88vh;
+}
+
+[data-look="new"] .mj_MediaExpired,
+[data-look="new"] .mj_File_expired,
+[data-look="new"] button.mj_File[aria-label^="Play "],
+[data-look="new"] .mj_Audio {
+    box-sizing: border-box;
+    max-width: 100%;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-4) var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mj_MediaExpired,
+[data-look="new"] .mj_File_expired {
+    color: var(--matron-text-secondary);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_File_expired .mj_Expired,
+[data-look="new"] .mj_HeaderSubagentBadge,
+[data-look="new"] .mj_EventSource_typeChip {
+    padding: var(--matron-space-1) var(--matron-space-4);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-selected);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_MediaExpired .mj_FileIcon,
+[data-look="new"] .mj_File_expired .mj_FileIcon,
+[data-look="new"] button.mj_File[aria-label^="Play "] .mj_FileIcon,
+[data-look="new"] .mj_Audio .mj_FileIcon {
+    color: var(--matron-text-secondary);
+    font-size: var(--mn-pending-glyph);
+}
+
+[data-look="new"] button.mj_File[aria-label^="Play "]:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] button.mj_File[aria-label^="Play "] .mj_FileSize,
+[data-look="new"] .mj_Audio .mj_FileSize,
+[data-look="new"] .mj_Audio .mj_MediaLoading {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_Audio {
+    width: min(var(--mn-pending-audio-width), 100%);
+}
+
+[data-look="new"] .mj_Audio_head {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_Audio_player {
+    width: 100%;
+    height: var(--matron-height-send);
+    border-radius: var(--matron-radius-glass);
+    accent-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mj_Audio_retry,
+[data-look="new"] .mj_SubChatPane_switch {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    padding: var(--matron-space-2) var(--matron-space-4);
+}
+
+/* The existing dialog keeps its focus trap and actions, but wears the shared Sheet chrome. */
+[data-look="new"].mj_EventSource_scrim {
+    --mn-pending-sheet-width: var(--mn-pending-source-width);
+}
+
+[data-look="new"] .mj_EventSource.mn_Sheet {
+    max-height: var(--mn-pending-source-height);
+}
+
+[data-look="new"] .mj_EventSource_header {
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_EventSource_header h2 {
+    flex: 0 1 auto;
+    font-size: var(--matron-type-bar);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mj_EventSource_headerIcon,
+[data-look="new"] .mj_EventSource_metaLabel,
+[data-look="new"] .mj_EventSource_note {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_EventSource_body {
+    gap: var(--matron-space-6);
+    padding: var(--matron-space-7);
+}
+
+[data-look="new"] .mj_EventSource_meta {
+    gap: var(--matron-space-4) var(--matron-space-7);
+}
+
+[data-look="new"] .mj_EventSource_metaValue,
+[data-look="new"] .mj_EventSource_json {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_EventSource_json {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-sunken);
+    padding: var(--matron-space-6);
+}
+
+[data-look="new"] .mj_EventSource_footer {
+    background: var(--matron-surface-raised);
+    flex-wrap: wrap;
+}
+
+[data-look="new"] .mj_EventSource_secondary,
+[data-look="new"] .mj_EventSource_copy {
+    height: var(--matron-height-control);
+    border-radius: var(--mn-pending-radius-button);
+    padding: 0 var(--matron-space-6);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_EventSource_secondary {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    color: var(--matron-text-primary);
+    background: var(--matron-surface-raised);
+}
+
+[data-look="new"] .mj_EventSource_copy {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    gap: var(--matron-space-3);
+}
+
+/* The side pane is a separate look root; the full child chat uses the same header vocabulary. */
+[data-look="new"].mj_SubChatPane {
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_SubChatPane_header {
+    padding: var(--matron-space-6);
+    gap: var(--matron-space-4);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_SubChatPane_title {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-bar);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-item-title);
+}
+
+[data-look="new"] .mj_SubChatPane_state,
+[data-look="new"] .mj_SubChatPane_empty,
+[data-look="new"] .mj_SubChatHeader .mj_HeaderTitleGlyph,
+[data-look="new"] .mj_SubChatHeader .mj_HeaderParentName {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_SubChatPane_body {
+    padding: var(--matron-space-6);
+}
+
+[data-look="new"] .mj_SubChatPane_list {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_SubChatPane_row {
+    align-self: flex-start;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: var(--matron-space-3) var(--matron-space-5);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_SubChatPane_row[data-self="true"] {
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-own-bubble);
+    box-shadow: none;
+    padding: var(--matron-space-3) var(--matron-space-5);
+}
+
+[data-look="new"] .mj_ReadOnlyHint {
+    min-height: var(--matron-height-glass);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    padding: var(--matron-space-4) var(--matron-space-6);
+    background: var(--matron-surface-page);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_SubChatHeader .mj_HeaderTitleCluster .mj_ChatHeader_heading {
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_SubagentBack {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-glass);
+    background: var(--matron-surface-selected);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_SubChatHeader {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+[data-look="new"] .mj_SubChatHeader .mj_BackButton,
+[data-look="new"] .mj_SubChatPane_close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    padding: 0;
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: transparent;
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_SubChatHeader .mj_BackButton:hover,
+[data-look="new"] .mj_SubChatPane_close:hover {
+    background: var(--matron-surface-selected);
+    color: var(--matron-text-primary);
+}
+
+@container mj-chat (max-width: 700px) {
+    [data-look="new"] .mj_SubChatHeader .mj_BackButton {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: var(--matron-radius-glass);
+        background: var(--matron-surface-card);
+    }
+}
+
+[data-look="new"] .mj_SubChatHeader .mj_HeaderState {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_SubChatHeader .mj_HeaderState_running {
+    color: var(--matron-status-working);
+}

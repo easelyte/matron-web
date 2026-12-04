@@ -9155,6 +9155,7 @@ function EventSourceSheet({
     opener: HTMLElement | null;
     onClose: () => void;
 }): React.ReactElement {
+    const chatsSkin = useContext(ChatsLookContext);
     const sheetRef = useRef<HTMLDivElement>(null);
     const doneRef = useRef<HTMLButtonElement>(null);
 
@@ -9200,21 +9201,26 @@ function EventSourceSheet({
     const byteSize = typeof Blob === "function" ? new Blob([json]).size : json.length;
     return (
         <div
-            className="mj_EventSource_scrim"
+            className={`mj_EventSource_scrim${chatsSkin ? " mn_Sheet_scrim" : ""}`}
+            {...(chatsSkin ? lookAttribute("new") : {})}
             role="dialog"
             aria-modal="true"
             aria-label="Event source"
             onClick={onClose}
         >
-            <div ref={sheetRef} className="mj_EventSource" onClick={(clickEvent) => clickEvent.stopPropagation()}>
-                <header className="mj_EventSource_header">
+            <div
+                ref={sheetRef}
+                className={`mj_EventSource${chatsSkin ? " mn_Sheet" : ""}`}
+                onClick={(clickEvent) => clickEvent.stopPropagation()}
+            >
+                <header className={`mj_EventSource_header${chatsSkin ? " mn_Sheet_header" : ""}`}>
                     <CodeBracketsIcon className="mj_EventSource_headerIcon" aria-hidden />
-                    <h2>Event source</h2>
+                    <h2 className={chatsSkin ? "mn_Sheet_title" : undefined}>Event source</h2>
                     <span className="mj_EventSource_typeChip">{event.type}</span>
                     <span className="mj_EventSource_headerSpacer" />
                     <button
                         type="button"
-                        className="mj_EventSource_close"
+                        className={`mj_EventSource_close${chatsSkin ? " mn_Sheet_close" : ""}`}
                         aria-label="Close"
                         title="Close"
                         onClick={onClose}
@@ -9222,7 +9228,7 @@ function EventSourceSheet({
                         <CloseIcon aria-hidden />
                     </button>
                 </header>
-                <div className="mj_EventSource_body">
+                <div className={`mj_EventSource_body${chatsSkin ? " mn_Sheet_body" : ""}`}>
                     {/* §10.8: lift the scalar fields the operator scans for OUT of the blob into a
                         labelled meta grid, so reading JSON to find a timestamp isn't the task. */}
                     <div className="mj_EventSource_meta">
@@ -9250,7 +9256,7 @@ function EventSourceSheet({
                     </div>
                     <pre className="mj_EventSource_json">{json}</pre>
                 </div>
-                <div className="mj_EventSource_footer">
+                <div className={`mj_EventSource_footer${chatsSkin ? " mn_Sheet_footer" : ""}`}>
                     <span className="mj_EventSource_note">Read-only · {byteSize} bytes</span>
                     <button type="button" className="mj_Btn mj_EventSource_secondary" onClick={onClose}>
                         Close
