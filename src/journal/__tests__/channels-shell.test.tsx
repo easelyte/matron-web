@@ -14,6 +14,7 @@ import { archiveStore, MatronJournalClient } from "../client";
 import { MatronApp } from "../components";
 import type { JournalDatabase } from "../database";
 import { LOOK_SCREENS, reloadLooks, setLook } from "../look";
+import { mainSurfaceOpen } from "../mobile-shell";
 import { NavRail } from "../NavRail";
 import { channelsFixture } from "../new/channels/fixtures";
 import { applyRoute, parseRoute, routeFromState } from "../new/shell/routes";
@@ -90,6 +91,7 @@ afterEach(async () => {
 
 describe("Channels routes", () => {
     it("addresses the Channels list, including when the retained selection is a chat", () => {
+        enableChannels();
         for (const selectedConversationId of [undefined, CHAT]) {
             const state = signedInClient({ channelsView: OPEN, selectedConversationId }).getSnapshot();
             expect(routeFromState(state, "alice")).toMatchObject({
@@ -102,6 +104,7 @@ describe("Channels routes", () => {
     });
 
     it("addresses an open channel with its own path and chat pane", () => {
+        enableChannels();
         const state = signedInClient({ channelsView: OPEN, selectedConversationId: CHANNEL }).getSnapshot();
         expect(routeFromState(state, "alice")).toMatchObject({
             path: "/app/channels/box-a-alerts",
@@ -110,6 +113,28 @@ describe("Channels routes", () => {
             pane: "chat:box-a-alerts",
             route: { kind: "channel", conversationId: CHANNEL },
         });
+    });
+
+    it("falls back to Chats when a look is turned off while Channels is open", () => {
+        enableChannels();
+        const state = signedInClient({ channelsView: OPEN, selectedConversationId: CHANNEL }).getSnapshot();
+        expect(routeFromState(state, "alice").screen).toBe("channels");
+        setLook("channels", "current");
+        expect(routeFromState(state, "alice")).toMatchObject({ path: "/app/chats/box-a-alerts", screen: "chats" });
+        expect(shellChatListShown(state)).toBe(true);
+        expect(shellTab(state)).toBe("chats");
+        expect(channelOnScreen(state)).toBe(false);
+        expect(mainSurfaceOpen({ ...state, selectedConversationId: undefined })).toBe(false);
+    });
+
+    it("closes Channels on the Chats address, and clears the channel on the Channels one", async () => {
+        enableChannels();
+        const client = signedInClient({ channelsView: OPEN, selectedConversationId: CHANNEL });
+        expect(await applyRoute({ kind: "screen", screen: "channels" }, client)).toEqual({ ok: true });
+        expect(client.getSnapshot().selectedConversationId).toBeUndefined();
+        expect(client.getSnapshot().channelsView).toEqual(OPEN);
+        expect(await applyRoute({ kind: "screen", screen: "chats" }, client)).toEqual({ ok: true });
+        expect(client.getSnapshot().channelsView).toBeUndefined();
     });
 
     it("parses both Channels addresses", () => {
@@ -164,6 +189,7 @@ describe("Channels routes", () => {
 
 describe("Channels shell layout", () => {
     it("hides Chats and selects More while Channels is open", () => {
+        enableChannels();
         const base = signedInClient().getSnapshot();
         expect(shellChatListShown(base)).toBe(true);
         const state = { ...base, channelsView: OPEN };
@@ -172,6 +198,7 @@ describe("Channels shell layout", () => {
     });
 
     it("shows the tab bar on the list, not on an open channel", () => {
+        enableChannels();
         const base = signedInClient({ channelsView: OPEN }).getSnapshot();
         for (const selectedConversationId of [undefined, CHAT]) {
             const state = { ...base, selectedConversationId };
@@ -243,7 +270,7 @@ describe("Channels navigation", () => {
         expect(container.querySelector('[data-nav="channels"]')?.getAttribute("aria-label")).toBe("Channels, 3 unread");
     });
 
-    it("offers Channels in More without adding its unread posts to the More badge", async () => {
+    it("offers Channels in More, whose badge shows channel posts when nothing needs you", async () => {
         const props = {
             tab: "chats" as const,
             visible: true,
@@ -256,7 +283,7 @@ describe("Channels navigation", () => {
         };
         await act(async () => root.render(<ShellTabBar {...props} channels />));
         const more = container.querySelector<HTMLButtonElement>('[data-tab="more"]')!;
-        expect(more.getAttribute("aria-label")).toBe("More, 2 need you");
+        expect(more.getAttribute("aria-label")).toBe("More, 2 need you, 3 unread");
         expect(more.querySelector(".mn_ShellBadge")?.textContent).toBe("2");
         await act(async () => more.click());
         const row = container.querySelector<HTMLButtonElement>('.mn_ShellMore [data-nav="channels"]');
@@ -264,6 +291,14 @@ describe("Channels navigation", () => {
         expect(row?.querySelector(".mn_ShellBadge")?.textContent).toBe("3");
         await act(async () => row!.click());
         expect(props.onSelect).toHaveBeenCalledWith("channels");
+        // An alert with nothing needing you still badges More.
+        await act(async () => root.render(<ShellTabBar {...props} counts={{ channels: 3 }} channels />));
+        const quiet = container.querySelector<HTMLButtonElement>('[data-tab="more"]')!;
+        expect(quiet.getAttribute("aria-label")).toBe("More, 3 unread");
+        expect(quiet.querySelector(".mn_ShellBadge_unread")?.textContent).toBe("3");
+        // Without Channels, More counts as before.
+        await act(async () => root.render(<ShellTabBar {...props} counts={{ channels: 3 }} />));
+        expect(container.querySelector('[data-tab="more"]')?.getAttribute("aria-label")).toBe("More");
     });
 
     it("registers Channels in the look keys and Settings switches", () => {
@@ -285,5 +320,31 @@ describe("Channels navigation", () => {
         expect(
             container.querySelector('[data-testid="nav-rail"] [data-nav="channels"]')?.getAttribute("aria-label"),
         ).toBe("Channels, 3 unread");
+    });
+
+    it("keeps pinned and archived channels out of Chats", async () => {
+        enableChannels();
+        const now = Date.now();
+        const pin = (convo_id: string, position: number) => ({
+            convo_id,
+            label: convo_id === CHANNEL ? "Alerts" : "Documentation",
+            emoji: "",
+            position,
+            device_id: null,
+            created_at: now,
+            updated_at: now,
+        });
+        const client = signedInClient({
+            journalPins: [pin(CHANNEL, 0), pin(CHAT, 1)],
+            archivedIds: new Set(["box-a-digests"]),
+        });
+        await act(async () => root.render(<MatronApp client={client} />));
+        const list = container.querySelector(".mj_ConversationListPanel")!;
+        expect(list.textContent).not.toContain("Alerts");
+        const rail = container.querySelector('[data-testid="rail-pins"]');
+        if (rail) expect(rail.textContent).not.toContain("Alerts");
+        const archivedTab = [...list.querySelectorAll("button")].find((button) => button.textContent === "Archived");
+        await act(async () => archivedTab?.click());
+        expect(list.textContent).not.toContain("Digests");
     });
 });

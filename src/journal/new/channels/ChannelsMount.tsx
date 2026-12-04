@@ -39,22 +39,19 @@ export function ChannelsMount({
     now: fixedNow,
 }: {
     client: MatronJournalClient;
-    state: Pick<ClientState, "conversations" | "agents" | "selectedConversationId" | "archivedIds">;
+    state: Pick<ClientState, "conversations" | "agents" | "selectedConversationId" | "coordinatorConvoId">;
     /** The selected channel's chat view; ignored when the selection is not a channel. */
     detail: React.ReactNode;
     now?: number;
 }): React.ReactElement {
     const now = useMinuteClock(fixedNow);
+    // Every channel, archived or not: archiving is a Chats action, and Channels has no Archived tab.
     const rows = useMemo(
-        () =>
-            channelRows(
-                state.conversations.filter((conversation) => !state.archivedIds.has(conversation.id)),
-                state.agents,
-            ),
-        [state.conversations, state.agents, state.archivedIds],
+        () => channelRows(state.conversations, state.agents, state.coordinatorConvoId),
+        [state.conversations, state.agents, state.coordinatorConvoId],
     );
     const selected = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
-    const selectedId = selected && isChannel(selected) ? selected.id : null;
+    const selectedId = selected && isChannel(selected, state.coordinatorConvoId) ? selected.id : null;
     return (
         <ChannelsScreen
             rows={rows}
@@ -72,12 +69,15 @@ export function ChannelChatHeader({
     state,
 }: {
     client: MatronJournalClient;
-    state: Pick<ClientState, "conversations" | "agents" | "selectedConversationId">;
+    state: Pick<ClientState, "conversations" | "agents" | "selectedConversationId" | "coordinatorConvoId">;
 }): React.ReactElement | null {
     const id = state.selectedConversationId;
     const row = useMemo(
-        () => channelRows(state.conversations, state.agents).find((candidate) => candidate.id === id),
-        [state.conversations, state.agents, id],
+        () =>
+            channelRows(state.conversations, state.agents, state.coordinatorConvoId).find(
+                (candidate) => candidate.id === id,
+            ),
+        [state.conversations, state.agents, state.coordinatorConvoId, id],
     );
     if (!row) return null;
     return (

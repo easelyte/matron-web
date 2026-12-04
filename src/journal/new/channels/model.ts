@@ -30,10 +30,14 @@ export interface ChannelRow {
     unread: number;
 }
 
-export function channelRows(conversations: Conversation[], agents: AgentRosterEntry[]): ChannelRow[] {
+export function channelRows(
+    conversations: Conversation[],
+    agents: AgentRosterEntry[],
+    coordinatorId?: string | null,
+): ChannelRow[] {
     const names = new Map(agents.map((agent) => [agent.device_id, agent.name]));
     return conversations
-        .filter(isChannel)
+        .filter((c) => isChannel(c, coordinatorId))
         .map((c) => ({
             id: c.id,
             title: c.title,
@@ -46,8 +50,8 @@ export function channelRows(conversations: Conversation[], agents: AgentRosterEn
         .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-export function channelsUnread(conversations: Conversation[]): number {
-    return conversations.filter(isChannel).reduce((sum, c) => sum + c.unread_count, 0);
+export function channelsUnread(conversations: Conversation[], coordinatorId?: string | null): number {
+    return conversations.filter((c) => isChannel(c, coordinatorId)).reduce((sum, c) => sum + c.unread_count, 0);
 }
 
 export function channelTime(at: number, now: number, locale = "en-GB"): string {

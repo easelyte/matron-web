@@ -1633,6 +1633,9 @@ const ConversationRow = React.memo(function ConversationRow({
     );
 });
 
+/** No conversation ids (Channels' unread count ignores the archive). */
+const NO_IDS: ReadonlySet<string> = new Set();
+
 /** The rail's optional entries with Channels on. */
 const CHANNELS_ENTRY: ReadonlyArray<NavKey> = ["channels"];
 
@@ -1902,22 +1905,27 @@ function ConversationListView({
     const needsYouCounts = useMemo(() => needsYouByConversation(state.inboxItems), [state.inboxItems]);
     const childRowsOf = (parentId: string): Conversation[] => childIndex.get(parentId) ?? [];
     const isTopLevelRow = (conversation: Conversation): boolean => rendersAsTopLevelRow(conversation, sidebarIndex);
+    // With Channels on, channels live there alone: every part of Chats (rows, pins, tabs, counts,
+    // Archived, the rail's pins) asks this one question.
+    const coordinatorId = state.coordinatorConvoId;
+    const inChats = useCallback(
+        (conversation: Conversation | undefined): boolean =>
+            !channelsOn || !conversation || !isChannel(conversation, coordinatorId),
+        [channelsOn, coordinatorId],
+    );
     const conversations = useMemo(() => {
         const normalized = query.trim().toLocaleLowerCase();
-        return (
-            state.conversations
-                .filter((conversation) => isTopLevelRow(conversation))
-                // Channels list their own conversations; Chats leaves them out.
-                .filter((conversation) => !channelsOn || !isChannel(conversation))
-                .filter(
-                    (conversation) =>
-                        !normalized ||
-                        `${conversation.title} ${conversation.id} ${conversation.snippet}`
-                            .toLocaleLowerCase()
-                            .includes(normalized),
-                )
-        );
-    }, [query, state.archivedIds, state.conversations, channelsOn]);
+        return state.conversations
+            .filter((conversation) => isTopLevelRow(conversation))
+            .filter(inChats)
+            .filter(
+                (conversation) =>
+                    !normalized ||
+                    `${conversation.title} ${conversation.id} ${conversation.snippet}`
+                        .toLocaleLowerCase()
+                        .includes(normalized),
+            );
+    }, [query, state.archivedIds, state.conversations, inChats]);
     // Journal pins (when this journal has them) replace the browser-local pinned set outright.
     const journalPins = state.journalPins;
     const journalPinnedIds = new Set(journalPins?.map((pin) => pin.convo_id) ?? []);
@@ -1935,7 +1943,7 @@ function ConversationListView({
     const archived = useMemo(() => {
         const normalized = query.trim().toLocaleLowerCase();
         return state.conversations
-            .filter((conversation) => state.archivedIds.has(conversation.id))
+            .filter((conversation) => state.archivedIds.has(conversation.id) && inChats(conversation))
             .filter(
                 (conversation) =>
                     !normalized ||
@@ -1943,9 +1951,11 @@ function ConversationListView({
                         .toLocaleLowerCase()
                         .includes(normalized),
             );
-    }, [query, state.archivedIds, state.conversations]);
+    }, [query, state.archivedIds, state.conversations, inChats]);
     function archivedTotalCount(): number {
-        return state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
+        return state.conversations.filter(
+            (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
+        ).length;
     }
     // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
     const filterBoxes = chatsOn
@@ -1985,7 +1995,7 @@ function ConversationListView({
               let rooms = 0;
               let archivedInBox = 0;
               for (const conversation of state.conversations) {
-                  if (!inBox(conversation)) continue;
+                  if (!inBox(conversation) || !inChats(conversation)) continue;
                   if (state.archivedIds.has(conversation.id)) {
                       archivedInBox++;
                       continue;
@@ -1998,13 +2008,15 @@ function ConversationListView({
           })()
         : undefined;
     const hasAnyActive = state.conversations.some(
-        (conversation) => !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation),
+        (conversation) =>
+            !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation) && inChats(conversation),
     );
     const hasAnyFavorite = state.conversations.some(
         (conversation) =>
             state.favoriteIds.has(conversation.id) &&
             !state.archivedIds.has(conversation.id) &&
-            isTopLevelRow(conversation),
+            isTopLevelRow(conversation) &&
+            inChats(conversation),
     );
     // Count every archived conversation (parents AND archived children of active parents) so
     // the tab badge matches the flat Archived list they render into.
@@ -2100,16 +2112,17 @@ function ConversationListView({
           : channelsOn && state.channelsView?.open
             ? "channels"
             : "conversations";
-    // With Channels on, its rows count on its own entry rather than on Chats.
+    // With Channels on, its rows count on its own entry rather than on Chats. Channels lists every
+    // channel, archived or not (archiving is a Chats action), so its count does too.
     const unreadTotal = countUnread(
-        channelsOn ? state.conversations.filter((conversation) => !isChannel(conversation)) : state.conversations,
+        channelsOn ? state.conversations.filter(inChats) : state.conversations,
         state.archivedIds,
         state.unreadOverrideIds,
     );
     const channelsUnreadTotal = channelsOn
         ? countUnread(
-              state.conversations.filter((conversation) => isChannel(conversation)),
-              state.archivedIds,
+              state.conversations.filter((conversation) => !inChats(conversation)),
+              NO_IDS,
               state.unreadOverrideIds,
           )
         : 0;
@@ -2158,6 +2171,7 @@ function ConversationListView({
                   }))
                   // New look: pins follow the box filter too (a missing pin only shows unfiltered).
                   .filter(({ conversation }) => !chatsOn || activeBox === null || inBox(conversation))
+                  .filter(({ conversation }) => inChats(conversation))
                   .filter(({ pin, conversation }) => {
                       const normalized = query.trim().toLocaleLowerCase();
                       if (!normalized) return true;
@@ -2321,7 +2335,7 @@ function ConversationListView({
             const selected = state.conversations.find(
                 (conversation) => conversation.id === state.selectedConversationId,
             );
-            if (channelsOn && selected && isChannel(selected)) client.clearSelection();
+            if (selected && !inChats(selected)) client.clearSelection();
             // In the new frame, where the list and the open chat stack, Chats lands on the list:
             // a chat left open (the Coordinator's, say) would otherwise keep the list covered.
             // Side by side (760 and up) the rail leaves the open chat where it is.
@@ -2387,9 +2401,9 @@ function ConversationListView({
                   });
         return pins.flatMap((pin) => {
             const conversation = byId.get(pin.id);
-            return conversation ? [{ ...pin, unread: conversation.unread_count ?? 0 }] : [];
+            return conversation && inChats(conversation) ? [{ ...pin, unread: conversation.unread_count ?? 0 }] : [];
         });
-    }, [shellLook, journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds]);
+    }, [shellLook, journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds, inChats]);
     // The ring marks the chat on screen: not while Tracker or Ops covers it. (Settings is a sheet
     // over the chat, which stays the one open.)
     const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
@@ -2445,7 +2459,7 @@ function ConversationListView({
                 coordinator={{
                     selected:
                         !state.trackerView?.open &&
-                        !state.channelsView?.open &&
+                        !(channelsOn && state.channelsView?.open) &&
                         !!state.coordinatorConvoId &&
                         state.selectedConversationId === state.coordinatorConvoId,
                     unread: coordinatorConversation?.unread_count ?? 0,

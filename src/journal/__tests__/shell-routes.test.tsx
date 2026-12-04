@@ -107,6 +107,14 @@ class FakeClient {
     public closeOpsView(): void {
         if (this.state.opsView) this.patch({ opsView: undefined });
     }
+    public openChannelsView(): void {
+        this.closeTrackerView();
+        this.closeOpsView();
+        this.patch({ channelsView: { open: true } });
+    }
+    public closeChannelsView(): void {
+        if (this.state.channelsView) this.patch({ channelsView: undefined });
+    }
     public openTrackerItem(num: number): void {
         this.openTrackerView({ view: "inbox", itemId: num, missionId: null, projectId: null });
     }

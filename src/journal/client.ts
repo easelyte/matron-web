@@ -2950,7 +2950,7 @@ export class MatronJournalClient {
     private opensUnderChannels(conversationId: string): boolean {
         if (!channelsDestination()) return false;
         const conversation = this.state.conversations.find((candidate) => candidate.id === conversationId);
-        return conversation ? isChannel(conversation) : false;
+        return conversation ? isChannel(conversation, this.state.coordinatorConvoId) : false;
     }
 
     /** Journal health for the Ops page; null when the server has no /metrics or it failed. */

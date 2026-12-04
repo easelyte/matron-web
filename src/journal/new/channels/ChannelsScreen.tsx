@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 
 import { BellIcon, ChevronLeftIcon } from "../../icons";
 import { channelTime, type ChannelRow } from "./model";
@@ -45,6 +45,7 @@ export function ChannelsList({
                     <ChannelIcon />
                     <span className="mn_ChBody">
                         <span className="mn_ChTitle">{row.title}</span>
+                        {row.unread > 0 ? <span className="mj_SrOnly">, {row.unread} unread,</span> : null}
                         <span className="mn_ChMeta">
                             <span>Channel{row.source ? ` · ${row.source}` : ""}</span>
                             {row.tone === "fail" || row.tone === "warn" ? (
@@ -60,7 +61,7 @@ export function ChannelsList({
                     <span className="mn_ChTrailing">
                         <span>{channelTime(row.at, now)}</span>
                         {row.unread > 0 ? (
-                            <span className="mn_ChUnread" aria-label={`${row.unread} unread`}>
+                            <span className="mn_ChUnread" aria-hidden="true">
                                 {row.unread}
                             </span>
                         ) : null}
@@ -116,6 +117,47 @@ export function ChannelHeader({
     );
 }
 
+/**
+ * Where list and channel stack, opening a channel hides the row that had focus: focus moves to the
+ * channel's heading (its header is a lazy chunk, so it gets a few frames to arrive). Back to the
+ * list puts focus on the row of the channel just left. Side by side, focus stays where it is.
+ */
+function useStackedFocus(root: React.RefObject<HTMLDivElement | null>, selectedId: string | null): void {
+    const previous = useRef(selectedId);
+    useEffect(() => {
+        const host = root.current;
+        const left = previous.current;
+        previous.current = selectedId;
+        if (!host || left === selectedId) return undefined;
+        if (!selectedId) {
+            // Back: the control that had focus has gone with the channel (focus fell to the body).
+            const active = document.activeElement;
+            const lost = !active || active === document.body || !!active.closest(".mn_ChDetail");
+            const row = [...host.querySelectorAll<HTMLElement>("[data-channel]")].find(
+                (candidate) => candidate.dataset.channel === left,
+            );
+            if (left && row && lost) row.focus();
+            return undefined;
+        }
+        // Side by side the list stays on screen, and with it the focused row.
+        const list = host.querySelector<HTMLElement>(".mn_ChList");
+        if (list && list.getClientRects().length > 0) return undefined;
+        let frames = 0;
+        let frame = 0;
+        const tryFocus = (): void => {
+            const heading = host.querySelector<HTMLElement>(".mn_ChDetail h1");
+            if (heading) {
+                if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+                heading.focus();
+                return;
+            }
+            if (++frames < 30) frame = requestAnimationFrame(tryFocus);
+        };
+        tryFocus();
+        return () => cancelAnimationFrame(frame);
+    }, [root, selectedId]);
+}
+
 export function ChannelsScreen({
     rows,
     selectedId,
@@ -130,8 +172,10 @@ export function ChannelsScreen({
     /** The open channel's chat view, or null. */
     detail: React.ReactNode;
 }): React.ReactElement {
+    const root = useRef<HTMLDivElement>(null);
+    useStackedFocus(root, selectedId);
     return (
-        <div className="mn_ChHost" data-look="new" data-open={selectedId ? "detail" : "list"}>
+        <div ref={root} className="mn_ChHost" data-look="new" data-open={selectedId ? "detail" : "list"}>
             <div className="mn_Ch">
                 <ChannelsList rows={rows} selectedId={selectedId} now={now} onOpen={onOpen} />
                 <div className="mn_ChDetail">{detail ?? <p className="mn_ChEmpty">Pick a channel</p>}</div>

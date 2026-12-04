@@ -28,6 +28,13 @@ describe("channels model", () => {
         expect(isChannel({ id: "room_0123456789abcdef01234567" })).toBe(false);
         expect(isChannel({ id: "people_0123456789abcdef01234567" })).toBe(false);
         expect(isChannel({ id: "inbound_0123456789abcdef01234567" })).toBe(false);
+        // A subagent's id, a room (joined or by title) and the Coordinator are never channels.
+        expect(isChannel({ id: "00000000-0000-4000-8000-000000000001:sub:a1" })).toBe(false);
+        expect(isChannel({ id: "00000000-0000-4000-8000-000000000001:codex:a1" })).toBe(false);
+        expect(isChannel({ id: "box-a-room", participant_convos: ["box-b-room"] })).toBe(false);
+        expect(isChannel({ id: "box-a-room", title: "alice \u2194 bob" })).toBe(false);
+        expect(isChannel({ id: "box-a-coordinator" }, "box-a-coordinator")).toBe(false);
+        expect(isChannel({ id: "box-a-alerts" }, "box-a-coordinator")).toBe(true);
         expect(isChannel({ id: "box-a-alerts", agent_kind: null, parent_convo_id: null })).toBe(true);
     });
 
@@ -132,7 +139,9 @@ describe("channels screen", () => {
         expect(alert.textContent).toContain("Channel · box-a");
         expect(alert.textContent).toContain(rows[0].snippet);
         expect(alert.textContent).toContain("14m");
-        expect(alert.querySelector('[aria-label="2 unread"]')?.textContent).toBe("2");
+        // The unread count is in the row's name (screen-reader text); the badge itself is hidden.
+        expect(alert.querySelector(".mj_SrOnly")?.textContent).toBe(", 2 unread,");
+        expect(alert.querySelector(".mn_ChUnread")?.getAttribute("aria-hidden")).toBe("true");
         expect(alert.querySelector('[data-tone="fail"]')?.textContent).toBe("Failing");
         const digest = button('[data-channel="box-a-digests"]');
         expect(digest.hasAttribute("aria-current")).toBe(false);
@@ -185,5 +194,19 @@ describe("channels screen", () => {
         expect(container.querySelector(".mn_ChHost")?.getAttribute("data-open")).toBe("detail");
         expect(container.textContent).toContain("Channel chat");
         expect(container.textContent).not.toContain("Pick a channel");
+    });
+
+    it("moves focus to the channel's heading when it covers the list, and back to its row", () => {
+        // jsdom lays nothing out, so the list reads as hidden: the stacked layout.
+        const screen = (selectedId: string | null) => (
+            <ChannelsScreen rows={rows} selectedId={selectedId} now={NOW} onOpen={jest.fn()} detail={<h1>Alerts</h1>} />
+        );
+        act(() => root.render(screen(null)));
+        button('[data-channel="box-a-alerts"]').focus();
+        act(() => root.render(screen(rows[0].id)));
+        expect(document.activeElement).toBe(container.querySelector(".mn_ChDetail h1"));
+        act(() => (document.activeElement as HTMLElement).blur());
+        act(() => root.render(screen(null)));
+        expect(document.activeElement).toBe(container.querySelector('[data-channel="box-a-alerts"]'));
     });
 });

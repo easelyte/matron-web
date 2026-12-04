@@ -45,7 +45,7 @@ Please see LICENSE files in the repository root for full details.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "../../client";
-import { channelsDestination, isChannel } from "../../channels";
+import { channelsDestination, channelsShown, isChannel } from "../../channels";
 import { parseTrackerLinkPath } from "../../link-path";
 import type { ClientState } from "../../types";
 
@@ -195,9 +195,9 @@ export function routeFromState(state: RouteState, username: string, tab?: string
         return screenLocation(screen, tab);
     }
     const id = state.selectedConversationId;
-    if (state.channelsView?.open) {
+    if (channelsShown(state)) {
         const channel = id ? state.conversations.find((conversation) => conversation.id === id) : undefined;
-        if (!channel || !isChannel(channel)) return screenLocation("channels", tab);
+        if (!channel || !isChannel(channel, state.coordinatorConvoId)) return screenLocation("channels", tab);
         return {
             path: withTab(`/app/channels/${encodeURIComponent(channel.id)}`, tab),
             title: windowTitle(channel.title?.trim() || SCREEN_TITLES.channels),
@@ -285,6 +285,7 @@ export type ShellClient = Pick<
     | "closeOpsView"
     | "openOpsView"
     | "openChannelsView"
+    | "closeChannelsView"
     | "openTrackerItem"
     | "openTrackerMission"
     | "openTrackerProject"
@@ -327,8 +328,9 @@ export async function applyRoute(
             return { ok: true };
         }
         case "channel": {
-            const channel = client.getSnapshot().conversations.find((row) => row.id === route.conversationId);
-            if (!channel || !isChannel(channel)) return { ok: false, reason: "none" };
+            const snapshot = client.getSnapshot();
+            const channel = snapshot.conversations.find((row) => row.id === route.conversationId);
+            if (!channel || !isChannel(channel, snapshot.coordinatorConvoId)) return { ok: false, reason: "none" };
             // Under Channels in the new look (the client decides); as a chat otherwise.
             await client.selectConversation(route.conversationId, { suppressNotFound: true });
             return { ok: true };
@@ -357,6 +359,7 @@ export async function applyRoute(
                 case "chats":
                     client.closeTrackerView();
                     client.closeOpsView();
+                    client.closeChannelsView();
                     if (client.getSnapshot().selectedConversationId) client.clearSelection();
                     return { ok: true };
                 case "for-you":
@@ -377,6 +380,8 @@ export async function applyRoute(
                 case "channels":
                     if (!channelsDestination()) return { ok: false, reason: "none" };
                     client.openChannelsView();
+                    // The list's own address names no channel: Back from one lands with none open.
+                    if (client.getSnapshot().selectedConversationId) client.clearSelection();
                     return { ok: true };
             }
     }

@@ -101,6 +101,14 @@ export function ShellTabBar({
     const [moreOpen, setMoreOpen] = useState(false);
     const moreButton = useRef<HTMLButtonElement>(null);
     const moreCount = MORE_ROWS.reduce((sum, row) => sum + (counts[row.key] ?? 0), 0);
+    // Channels' unread posts badge More too, or an alert would show nowhere on a phone. What needs
+    // you wins the badge; unread channel posts show when nothing does. The name says both.
+    const moreUnread = channels ? (counts.channels ?? 0) : 0;
+    const moreLabel = [
+        "More",
+        ...(moreCount > 0 ? [`${moreCount} need you`] : []),
+        ...(moreUnread > 0 ? [`${moreUnread} unread`] : []),
+    ].join(", ");
 
     // A hidden bar (a wider window, or a page without it) takes its sheet with it.
     useEffect(() => {
@@ -177,14 +185,18 @@ export function ShellTabBar({
                     className="mn_ShellTab"
                     data-tab="more"
                     aria-current={tab === "more" ? "page" : undefined}
-                    aria-label={named("More", moreCount, "need you")}
+                    aria-label={moreLabel}
                     aria-haspopup="dialog"
                     aria-expanded={sheetOpen}
                     onClick={() => setMoreOpen((open) => !open)}
                 >
                     <span className="mn_ShellTab_icon" aria-hidden="true">
                         <KebabIcon />
-                        <Badge count={moreCount} tone="needs-you" />
+                        {moreCount > 0 ? (
+                            <Badge count={moreCount} tone="needs-you" />
+                        ) : (
+                            <Badge count={moreUnread} tone="unread" />
+                        )}
                     </span>
                     <span className="mn_ShellTab_label" aria-hidden="true">
                         More
