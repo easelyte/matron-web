@@ -1,0 +1,246 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { JournalApiError } from "../api";
+import { BoxesScreen } from "../new/boxes/BoxesScreen";
+import { BoxesMount } from "../new/boxes/BoxesMount";
+import { barsLabel, historyRows, parseUsageHistory, shortDate, type UsageHistory } from "../new/boxes/history";
+import type { ClientState } from "../types";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const WEEK = 7 * 86_400_000;
+// Noon UTC, so local month/day labels do not depend on the test machine's zone.
+const RESET = Date.UTC(2026, 11, 7, 12);
+const NOW = RESET - 2 * 86_400_000;
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+/** Finished weeks counted back from the week in progress (1 = the week before it). */
+const windows = (unused: Record<number, number>) =>
+    Object.entries(unused).map(([back, u]) => ({
+        resets_at: iso(RESET - Number(back) * WEEK),
+        percent: 100 - u,
+        unused: u,
+        peak: 100 - u,
+        first_at: 0,
+        last_at: 0,
+    }));
+
+const wire = {
+    now: NOW,
+    weeks: 12,
+    accounts: [
+        {
+            key: "claude:login:alice@example.com",
+            agent: "claude",
+            email: "alice@example.com",
+            boxes: ["box-a", "box-b"],
+            meters: [
+                {
+                    id: "week_fable",
+                    label: "Week (Fable)",
+                    primary: false,
+                    windows: windows({ 1: 90 }),
+                    average_unused: 90,
+                },
+                {
+                    id: "week_all",
+                    label: "Week (all models)",
+                    primary: true,
+                    current: { resets_at: iso(RESET), percent: 61, unused: 39, as_of: NOW },
+                    // Week 2 has no reading.
+                    windows: windows({ 1: 22, 3: 10, 12: 40 }),
+                    average_unused: 24,
+                },
+            ],
+        },
+        {
+            key: "codex:device:3:1",
+            agent: "codex",
+            boxes: ["box-c"],
+            meters: [
+                {
+                    id: "codex:codex:secondary",
+                    label: "Codex · Weekly",
+                    primary: true,
+                    windows: windows({ 1: 70, 2: 60 }),
+                    average_unused: 65,
+                },
+                // Nothing to show: dropped.
+                { id: "codex:other", label: "Codex · Other", primary: false, windows: [] },
+            ],
+        },
+        { key: "bad", agent: "other", boxes: [], meters: [] },
+    ],
+};
+
+describe("parseUsageHistory", () => {
+    it("reads accounts and meters, newest week first, and drops what it cannot read", () => {
+        const history = parseUsageHistory(wire)!;
+        expect(history.accounts.map((a) => a.key)).toEqual(["claude:login:alice@example.com", "codex:device:3:1"]);
+        const week = history.accounts[0].meters[1];
+        expect(week).toMatchObject({ id: "week_all", primary: true, averageUnused: 24 });
+        expect(week.current).toEqual({ resetsAt: RESET, unused: 39 });
+        expect(week.windows.map((w) => w.unused)).toEqual([22, 10, 40]);
+        expect(history.accounts[1].email).toBeNull();
+    });
+
+    it("is null for something that is not a history", () => {
+        expect(parseUsageHistory(null)).toBeNull();
+        expect(parseUsageHistory({ accounts: "x" })).toBeNull();
+        expect(parseUsageHistory({ accounts: [] })).toEqual({ weeks: 12, accounts: [] });
+    });
+});
+
+describe("historyRows", () => {
+    const rows = historyRows(parseUsageHistory(wire)!, NOW);
+
+    it("gives one row per account and meter, headline first, named by login or box", () => {
+        expect(rows.map((r) => r.title)).toEqual([
+            "Claude · alice@example.com",
+            "Claude · alice@example.com · Fable",
+            "Codex · box-c",
+        ]);
+        expect(rows[0].sub).toBe("2 boxes on one login: box-a, box-b");
+        expect(rows[2].sub).toBe("box-c");
+        expect(rows.map((r) => r.average)).toEqual([24, 90, 65]);
+        expect(rows.map((r) => r.level)).toEqual(["low", "high", "high"]);
+    });
+
+    it("places weeks by their reset: twelve finished weeks oldest first, gaps kept, then this week", () => {
+        const bars = rows[0].bars;
+        expect(bars).toHaveLength(13);
+        expect(bars.map((b) => b.unused)).toEqual([
+            40,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            10,
+            null,
+            22,
+            39,
+        ]);
+        expect(bars[12]).toMatchObject({ current: true, title: "This week so far: 39% unused" });
+        const lastStart = shortDate(RESET - 2 * WEEK);
+        expect(bars[11].title).toBe(`Week of ${lastStart}: 22% unused`);
+        expect(bars[10].title).toMatch(/: no reading$/);
+        expect(bars.map((b) => b.axis !== null)).toEqual([
+            true,
+            false,
+            false,
+            true,
+            false,
+            false,
+            true,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+        ]);
+        expect(barsLabel(rows[0])).toContain(`${lastStart} 22%. This week so far: 39% unused.`);
+    });
+
+    it("anchors on the last finished week when there is no week in progress", () => {
+        const bars = rows[2].bars;
+        expect(bars.slice(-3).map((b) => b.unused)).toEqual([60, 70, null]);
+        expect(bars[12].title).toBe("This week: no reading yet");
+    });
+});
+
+describe("the Usage history tab", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.append(container);
+        root = createRoot(container);
+    });
+    afterEach(() => {
+        act(() => root.unmount());
+        document.body.innerHTML = "";
+    });
+    const tab = (name: string): HTMLButtonElement =>
+        [...container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find((b) => b.textContent === name)!;
+    const flush = () =>
+        act(async () => {
+            await new Promise((r) => setTimeout(r, 0));
+        });
+
+    it("has no tabs without a loader", () => {
+        act(() => root.render(<BoxesScreen rows={[]} />));
+        expect(container.querySelector("[role='tablist']")).toBeNull();
+    });
+
+    it("reads the history once each time the tab is opened, and draws its rows", async () => {
+        const load = jest.fn().mockResolvedValue(parseUsageHistory(wire) as UsageHistory);
+        act(() => root.render(<BoxesScreen rows={[]} loadHistory={load} />));
+        expect(tab("Now").getAttribute("aria-selected")).toBe("true");
+        expect(load).not.toHaveBeenCalled();
+        act(() => tab("Usage history").click());
+        expect(container.textContent).toContain("Loading usage history…");
+        await flush();
+        expect(load).toHaveBeenCalledTimes(1);
+        const items = container.querySelectorAll(".mn_BxHist_row");
+        expect(items).toHaveLength(3);
+        expect(items[0].textContent).toContain("Claude · alice@example.com");
+        expect(items[0].textContent).toContain("24%average unused");
+        expect(items[1].className).toContain("mn_BxHist_high");
+        expect(items[0].querySelectorAll(".mn_BxHist_bar")).toHaveLength(13);
+        expect(items[0].querySelector(".mn_BxHist_bar_now i")!.getAttribute("style")).toContain("height: 39%");
+        expect(items[0].querySelector("[role='img']")!.getAttribute("aria-label")).toMatch(/^Unused per week/);
+        act(() => tab("Now").click());
+        act(() => tab("Usage history").click());
+        await flush();
+        expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("says when the journal has no history, and offers a retry on a failure", async () => {
+        const unsupported = jest.fn().mockResolvedValue("unsupported");
+        act(() => root.render(<BoxesScreen rows={[]} loadHistory={unsupported} initialTab="history" />));
+        await flush();
+        expect(container.querySelector("[role='alert']")!.textContent).toBe(
+            "This journal does not keep usage history.",
+        );
+        expect(container.querySelector("[role='alert'] button")).toBeNull();
+
+        const failing = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValue({ weeks: 12, accounts: [] });
+        act(() => root.render(<BoxesScreen key="b" rows={[]} loadHistory={failing} initialTab="history" />));
+        await flush();
+        expect(container.querySelector("[role='alert']")!.textContent).toContain(
+            "Couldn't load the usage history: offline",
+        );
+        await act(async () => container.querySelector<HTMLButtonElement>("[role='alert'] button")!.click());
+        await flush();
+        expect(failing).toHaveBeenCalledTimes(2);
+        expect(container.textContent).toContain("No weekly usage recorded yet");
+    });
+
+    it("maps the journal's 404 to unsupported in the mount", async () => {
+        const usageHistory = jest.fn().mockRejectedValue(new JournalApiError("not found", 404));
+        const state = { boxStatuses: {} } as unknown as Pick<ClientState, "boxStatuses" | "boxDefaults">;
+        act(() =>
+            root.render(<BoxesMount devices={[]} error={null} state={state} now={NOW} usageHistory={usageHistory} />),
+        );
+        act(() => tab("Usage history").click());
+        await flush();
+        expect(usageHistory).toHaveBeenCalledTimes(1);
+        expect(container.textContent).toContain("This journal does not keep usage history.");
+    });
+});

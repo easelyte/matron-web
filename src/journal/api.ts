@@ -1070,6 +1070,15 @@ export class JournalApi {
         return this.json<unknown>("/coordinator", { method: "PUT", body: { convo_id: convoId } });
     }
 
+    /**
+     * GET /usage/history?weeks=N — each account's weekly meters: the allowance left unused when
+     * each recent week reset, and the week in progress. Unvalidated (boxes/history.ts parses it);
+     * 404 on a journal without it.
+     */
+    public usageHistory(weeks: number): Promise<unknown> {
+        return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}`);
+    }
+
     // ── Coordinator routines (journal /routines; 404 on the collection = a journal without them) ──
 
     /** GET /routines — `{routines}` by name. Unvalidated (routines.ts parses it). */

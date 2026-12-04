@@ -32,6 +32,8 @@ import {
     VITAL_LABEL,
     vitalStale,
 } from "./model";
+import { historyRows, type UsageHistory as UsageHistoryData } from "./history";
+import { type HistoryState, UsageHistory } from "./UsageHistory";
 import "./boxes.pcss";
 
 export interface BoxesScreenProps {
@@ -48,6 +50,13 @@ export interface BoxesScreenProps {
     onWake?: (id: number) => Promise<WakeOutcome>;
     /** The page's clock, so a wake that never comes is given up on without a timer of its own. */
     now?: number;
+    /**
+     * Read the usage history (GET /usage/history), each time the Usage history tab is opened;
+     * "unsupported" for a journal without it. Absent: no tabs.
+     */
+    loadHistory?: () => Promise<UsageHistoryData | "unsupported">;
+    /** Open on this tab (fixtures, tests). */
+    initialTab?: "now" | "history";
 }
 
 export type WakeOutcome = "up" | "booting" | "failed";
@@ -580,6 +589,8 @@ export function BoxesScreen({
     initialSelectedId = null,
     onWake,
     now,
+    loadHistory,
+    initialTab = "now",
 }: BoxesScreenProps): React.ReactElement {
     const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
     const [wakes, setWakes] = useState<Record<number, Waking>>({});
@@ -614,6 +625,39 @@ export function BoxesScreen({
         },
         [onWake],
     );
+    const [tab, setTab] = useState<"now" | "history">(loadHistory ? initialTab : "now");
+    const [history, setHistory] = useState<HistoryState>({ phase: "loading" });
+    const historyRequest = useRef(0);
+    const readHistory = useCallback((): void => {
+        if (!loadHistory) return;
+        const request = ++historyRequest.current;
+        setHistory((current) => ({ phase: "loading", rows: current.rows }));
+        loadHistory().then(
+            (data) => {
+                if (!mounted.current || request !== historyRequest.current) return;
+                setHistory(
+                    data === "unsupported"
+                        ? { phase: "error", retry: false, message: "This journal does not keep usage history." }
+                        : { phase: "ok", rows: historyRows(data, Date.now()) },
+                );
+            },
+            (error: unknown) => {
+                if (!mounted.current || request !== historyRequest.current) return;
+                const reason = error instanceof Error && error.message ? `: ${error.message}` : ".";
+                setHistory((current) => ({
+                    phase: "error",
+                    retry: true,
+                    message: `Couldn't load the usage history${reason}`,
+                    rows: current.rows,
+                }));
+            },
+        );
+    }, [loadHistory]);
+    // One read each time the tab is opened (a user action): no polling.
+    useEffect(() => {
+        if (tab === "history") readHistory();
+    }, [tab, readHistory]);
+
     const wakeProps = (row: BoxRow): Pick<RowProps, "onWake" | "wake"> =>
         onWake && row.state === "asleep" ? { onWake: wake, wake: wakePhase(wakes[row.id], clock) } : {};
     const selected = selectedId === null ? undefined : rows.find((row) => row.id === selectedId);
@@ -660,7 +704,33 @@ export function BoxesScreen({
                         {notice.text}
                     </p>
                 ) : null}
-                {selected ? (
+                {loadHistory && !selected ? (
+                    <div className="mn_BxTabs" role="tablist" aria-label="Boxes view">
+                        {(
+                            [
+                                ["now", "Now"],
+                                ["history", "Usage history"],
+                            ] as const
+                        ).map(([value, label]) => (
+                            <button
+                                key={value}
+                                type="button"
+                                role="tab"
+                                id={`mn-boxes-tab-${value}`}
+                                aria-selected={tab === value}
+                                className={`mn_BxTab${tab === value ? " mn_BxTab_on" : ""}`}
+                                onClick={() => setTab(value)}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+                {tab === "history" && !selected ? (
+                    <div role="tabpanel" aria-labelledby="mn-boxes-tab-history">
+                        <UsageHistory state={history} onRetry={readHistory} />
+                    </div>
+                ) : selected ? (
                     <BoxDetail key={selected.id} row={selected} onBack={back} {...wakeProps(selected)} />
                 ) : rows.length ? (
                     <div className="mn_BxList" ref={listRef}>

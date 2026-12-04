@@ -2930,6 +2930,12 @@ export class MatronJournalClient {
         }
     }
 
+    /** GET /usage/history, unparsed (the Boxes screen parses it). Throws when signed out. */
+    public async usageHistory(weeks = 12): Promise<unknown> {
+        if (!this.api) throw new Error("Not signed in.");
+        return this.api.usageHistory(weeks);
+    }
+
     /** One Ops snapshot section from a box (`x_ops_snapshot`, else the built-in `ops_snapshot`), mapped onto the page's section state. Read-only. */
     public async opsSnapshot<S extends OpsSection>(agentDeviceId: number, section: S): Promise<OpsSectionState<S>> {
         const reply = await opsSnapshotReply((method) => this.agentRpc(agentDeviceId, method, { section }));

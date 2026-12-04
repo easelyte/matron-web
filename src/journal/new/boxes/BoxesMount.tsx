@@ -10,13 +10,16 @@ Please see LICENSE files in the repository root for full details.
  * refreshed by OpsPane), merged with the live `box_status` frames and the per-box defaults the
  * client keeps. Shown in place of the box cards when `look.boxes` is `new`. No timers here: `now`
  * is the page's clock. Requests only on a user action: Wake asks the box once (the journal boots a
- * box a request is aimed at); a box that turns out to be awake already reloads the roster.
+ * box a request is aimed at); a box that turns out to be awake already reloads the roster. The
+ * Usage history tab reads GET /usage/history each time it is opened.
  */
 
 import React, { useCallback, useMemo } from "react";
 
+import { JournalApiError } from "../../api";
 import { effectiveStatus } from "../../ops/model";
 import type { BoxDefaults, ClientState, DeviceDTO } from "../../types";
+import { parseUsageHistory, type UsageHistory } from "./history";
 import { boxRows } from "./model";
 import { BoxesScreen, type WakeOutcome } from "./BoxesScreen";
 
@@ -27,6 +30,7 @@ export function BoxesMount({
     now,
     probe,
     reload,
+    usageHistory,
 }: {
     /** null while the first load is in flight. */
     devices: DeviceDTO[] | null;
@@ -37,6 +41,8 @@ export function BoxesMount({
     probe?: (deviceId: number) => Promise<WakeOutcome>;
     /** Re-read the roster (GET /devices). */
     reload?: () => Promise<void> | void;
+    /** GET /usage/history, unparsed (MatronJournalClient.usageHistory); absent = no history tab. */
+    usageHistory?: () => Promise<unknown>;
 }): React.ReactElement {
     const live = state.boxStatuses;
     // Settings → Boxes holds the freshest defaults (unsaved picks included) once loaded; otherwise
@@ -70,5 +76,24 @@ export function BoxesMount({
         [probe, reload],
     );
 
-    return <BoxesScreen rows={rows} notice={notice} now={now} onWake={probe ? wake : undefined} />;
+    const loadHistory = useCallback(async (): Promise<UsageHistory | "unsupported"> => {
+        try {
+            const history = parseUsageHistory(await usageHistory!());
+            if (!history) throw new Error("the journal sent an unreadable answer");
+            return history;
+        } catch (error) {
+            if (error instanceof JournalApiError && error.status === 404) return "unsupported";
+            throw error;
+        }
+    }, [usageHistory]);
+
+    return (
+        <BoxesScreen
+            rows={rows}
+            notice={notice}
+            now={now}
+            onWake={probe ? wake : undefined}
+            loadHistory={usageHistory ? loadHistory : undefined}
+        />
+    );
 }
