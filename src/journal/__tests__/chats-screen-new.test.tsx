@@ -416,6 +416,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
         const items = await openMenu();
         expect(items.slice(0, 3)).toEqual(["Media, files and links", "Compact conversation", "Usage"]);
+        expect(container.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
+        expect(container.querySelector(".mj_ConversationMenu > [role=separator]")).not.toBeNull();
 
         // Compact sends the same command as the button.
         const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
@@ -500,6 +502,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const rooms = header().querySelector(".mj_RoomsControl_trigger")!;
         expect(rooms.textContent).toBe("1");
         expect(rooms.textContent).not.toContain("Rooms");
+        expect(rooms.getAttribute("aria-haspopup")).toBeNull();
+        await act(async () => (rooms as HTMLButtonElement).click());
+        expect(container.querySelector(".mj_RoomsMenu")).toBeNull();
+        expect(container.querySelector('[data-tab="rooms"]')?.getAttribute("aria-pressed")).toBe("true");
+        expect(container.querySelector(".mn_ChatRow")?.textContent).toContain("Planning room");
     });
 
     it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {
@@ -695,6 +702,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(items).not.toContain("Media, files and links");
         expect(items).not.toContain("Compact conversation");
         expect(items).not.toContain("Usage");
+        expect(container.querySelector(".mj_ConversationMenu")?.hasAttribute("data-look")).toBe(false);
         expect(container.querySelector(".mj_ConversationMenu")!.className).toBe(
             "mj_HeaderMenu mj_ConversationMenu mj_ConversationMenu_withSections",
         );
@@ -785,6 +793,25 @@ describe("new chat screen: the message bar", () => {
         root = createRoot(container);
         await render({ coordinatorConvoId: "c1" });
         expect(body().hasAttribute("data-coordinator")).toBe(true);
+    });
+});
+
+describe("new chat screen: header styles", () => {
+    const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+
+    it("draws the header initial on the surface with a hairline ring", () => {
+        expect(css).toMatch(
+            /\.mn_ChatAvatar \{[^}]*background: var\(--matron-surface-card\);[^}]*box-shadow: inset 0 0 0 var\(--matron-border-hair\) var\(--matron-line-default\);/,
+        );
+    });
+
+    it("uses the shared header count badge and hides the question glyph only in the new look", () => {
+        expect(css).toMatch(
+            /\.mn_RoomsBadge,\s*\[data-look="new"\] \.mj_ChatHeader \.mj_ChatTasksToggle \.mj_TrackerNeedsYouBadge \{/,
+        );
+        expect(css).toMatch(
+            /\[data-look="new"\] \.mj_ChatHeader \.mj_ChatTasksToggle \.mj_TrackerNeedsYouBadge svg \{\s*display: none;/,
+        );
     });
 });
 

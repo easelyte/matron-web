@@ -1781,8 +1781,8 @@ textarea {
     background: var(--mj-color-border-subtle);
 }
 
-/* Archive/Unarchive is the destructive group — a hairline above it, not a gap. */
-.mj_ConversationMenu_item:last-child:not(:only-child) {
+/* The current look draws the Archive/Unarchive group break on its last row. */
+.mj_ConversationMenu_item:last-child:not(:only-child):where(:not(.mj_HeaderMenu[data-look="new"] *)) {
     margin-top: 4px;
     border-top: 1px solid var(--mj-color-border-subtle);
     padding-top: 8px;

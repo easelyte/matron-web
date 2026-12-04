@@ -527,7 +527,11 @@ function mountChats(): void {
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
-        inboxItems: chatsDemoItems(),
+        // taskBadge=1 adds a needs-you item to the selected chat without opening the Tasks pane.
+        inboxItems:
+            params.get("taskBadge") === "1"
+                ? [...taskItems, { ...taskItems[0], id: "it_demo_badge", num: 45, origin_convo_id: selected }]
+                : taskItems,
         ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED
             ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference")
             : {}),

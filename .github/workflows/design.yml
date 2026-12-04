@@ -60,9 +60,12 @@ jobs:
             # Measurements of the new look against frames/metrics.json, via the design repo's own
             # compare tool. Reported, not yet a gate: some gaps wait on server data.
             - run: pnpm design:fidelity
+            # For you row typography and spacing against the prototype at 1440, 1000 and 390.
+            - run: pnpm design:for-you --strict
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
+            - run: pnpm design:menus --strict
             # The message bar in each chat view (a chat, the Coordinator, an agent room, a For you item,
             # an item in a chat's Tasks sidebar) at 1440, 1280, 1000, 772, 700 and 390: its column less
             # the prototype's gutters (design/composer-width-reference.json), within 1px.

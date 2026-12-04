@@ -11,8 +11,6 @@ Please see LICENSE files in the repository root for full details.
    token for yet are declared once in the next block. */
 
 [data-look="new"].mj_ChatView_body {
-    --mn-pending-box-tint: 16%;
-
     --mn-pending-cap-gap: 8px;
     --mn-pending-fade-h: 72px;
     --mn-pending-card-width: 960px;
@@ -165,11 +163,8 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     place-items: center;
     border-radius: 50%;
-    background: color-mix(
-        in srgb,
-        var(--mn-box, var(--matron-text-secondary)) var(--mn-pending-box-tint),
-        var(--matron-surface-card)
-    );
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--mn-box, var(--matron-text-secondary));
     font-size: var(--matron-type-title);
     font-weight: var(--mn-pending-weight-semibold);
@@ -177,6 +172,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatView_body .mn_ChatAvatar_room {
     background: var(--matron-surface-sunken);
+    box-shadow: none;
     color: var(--matron-text-secondary);
     font-size: var(--matron-height-tab-icon);
 }
@@ -709,11 +705,14 @@ Please see LICENSE files in the repository root for full details.
     place-items: center;
 }
 
-[data-look="new"] .mj_ChatHeader .mn_RoomsBadge {
+[data-look="new"] .mj_ChatHeader .mn_RoomsBadge,
+[data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
     position: absolute;
     top: var(--mn-pending-head-badge-y);
     left: var(--mn-pending-head-badge-x);
     display: grid;
+    right: auto;
+    padding: 0;
     min-width: var(--matron-height-badge);
     height: var(--matron-height-badge);
     place-items: center;
@@ -725,6 +724,17 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-semibold);
     line-height: var(--matron-height-badge);
     pointer-events: none;
+}
+
+/* The Tasks counter is a number only, anchored to the glyph rather than the button. */
+[data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge svg {
+    display: none;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
+        top: calc(-1 * var(--matron-border-hair));
+    }
 }
 
 /* One pane (under 700px): Back comes in, in the row before the avatar. */

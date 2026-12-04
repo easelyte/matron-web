@@ -219,7 +219,7 @@ function ModelPick({
                     at={at}
                     align="end"
                     anchor={button}
-                    className="mn_Ns_menu"
+                    className="mn_Ns_menu mn_Menu_opaque"
                     label="Model"
                     onClose={close}
                     items={choices.map((choice) => ({

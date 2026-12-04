@@ -18,7 +18,17 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronLeftIcon, CloseIcon, FileIcon, KebabIcon, ProjectsIcon } from "../../icons";
+import {
+    BranchIcon,
+    ChevronLeftIcon,
+    CloseIcon,
+    ConversationsIcon,
+    FileEditIcon,
+    FileIcon,
+    KebabIcon,
+    PlusCircleIcon,
+    ProjectsIcon,
+} from "../../icons";
 import type { Mission, Project, ProjectDetail, ProjectFileRow } from "../../types";
 import { formatRelativeTime, oneLine, plural } from "../../tracker/format";
 import {
@@ -466,7 +476,9 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
 
     const menuItems: MenuItem[] = open
         ? [
-              ...(onAddMission ? [{ label: "Add a mission", onSelect: () => setSheet("add") }] : []),
+              ...(onAddMission
+                  ? [{ label: "Add a mission", icon: <PlusCircleIcon />, onSelect: () => setSheet("add") }]
+                  : []),
               ...(onAskCoordinator
                   ? [
                         {
@@ -476,12 +488,15 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                                     : asked === "yes"
                                       ? "Asked the Coordinator"
                                       : "Ask the Coordinator about this",
+                            icon: <ConversationsIcon />,
                             onSelect: () => void ask(),
                         },
                     ]
                   : []),
-              ...(onRename ? [{ label: "Rename…", onSelect: () => setSheet("rename") }] : []),
-              ...(onMerge && merges.length > 0 ? [{ label: "Merge into…", onSelect: () => setSheet("merge") }] : []),
+              ...(onRename ? [{ label: "Rename…", icon: <FileEditIcon />, onSelect: () => setSheet("rename") }] : []),
+              ...(onMerge && merges.length > 0
+                  ? [{ label: "Merge into…", icon: <BranchIcon />, onSelect: () => setSheet("merge") }]
+                  : []),
               ...(onCloseProject
                   ? [
                         {
@@ -745,6 +760,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
             </div>
             {menuAt ? (
                 <PopoverMenu
+                    className="mn_Menu_wide"
                     at={menuAt}
                     label={`Project ${project.title}`}
                     items={menuItems}
