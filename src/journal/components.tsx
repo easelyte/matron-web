@@ -3673,6 +3673,7 @@ export function HeaderShell({
 
     return (
         <header ref={headerRef} className={`mj_ChatHeader${mode === "child" ? " mj_SubChatHeader" : ""}`} tabIndex={-1}>
+            {mode === "parent" && <ShellHistoryArrows at="coordinator" />}
             <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
                 <ChevronLeftIcon />
             </button>
@@ -9756,6 +9757,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             opsOpen: Boolean(state.opsView?.open),
             chatOpen: Boolean(state.selectedConversationId),
             notFound: addressNotFound,
+            coordinator: shellTab(state) === "coordinator",
             chatCover:
                 sidePane?.kind === "subchat" && paneCoversChat(chatArea)
                     ? "subchat"

@@ -160,10 +160,11 @@ describe("the Chats list column", () => {
     const projects = { trackerView: { open: true, view: "missions" } as TrackerViewState };
     const ops = { opsView: { open: true } as ClientState["opsView"] };
     const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+    const pinned = { coordinatorConvoId: "coord", selectedConversationId: "c1", pinnedIds: new Set(["c1"]) };
 
-    it("is marked hidden on For you, Projects and Ops, keeping the rail and the tab bar host", async () => {
+    it("is marked hidden on the Coordinator, For you, Projects and Ops, keeping the rail and the tab bar host", async () => {
         setLook("shell", "new");
-        for (const over of [forYouItem, projects, ops]) {
+        for (const over of [forYouItem, projects, ops, coordinator]) {
             await act(async () => root.unmount());
             root = createRoot(container);
             await render(signedInClient([convo("c1")], over));
@@ -173,9 +174,9 @@ describe("the Chats list column", () => {
         }
     });
 
-    it("shows on Chats, an open chat and the Coordinator", async () => {
+    it("shows on Chats, an open chat and a pinned chat", async () => {
         setLook("shell", "new");
-        for (const over of [{}, { selectedConversationId: "c1" }, coordinator]) {
+        for (const over of [{}, { selectedConversationId: "c1" }, pinned]) {
             await act(async () => root.unmount());
             root = createRoot(container);
             await render(signedInClient([convo("c1"), convo("coord")], over));
@@ -192,7 +193,7 @@ describe("the Chats list column", () => {
     it("follows the destination", () => {
         const base = signedInClient([convo("c1"), convo("coord")]).getSnapshot();
         expect(shellChatListShown({ ...base })).toBe(true);
-        expect(shellChatListShown({ ...base, ...coordinator })).toBe(true);
+        expect(shellChatListShown({ ...base, ...coordinator })).toBe(false);
         expect(shellChatListShown({ ...base, ...forYouItem })).toBe(false);
         expect(shellChatListShown({ ...base, ...projects })).toBe(false);
         expect(shellChatListShown({ ...base, ...ops })).toBe(false);
@@ -216,6 +217,25 @@ describe("leaving Chats for a page that hides the list", () => {
         await act(async () => rail("decisions").click());
         expect(wrapper().dataset.chatList).toBe("hidden");
         const heading = container.querySelector<HTMLElement>(".mj_ChatView_wrapper h1")!;
+        expect(heading).not.toBeNull();
+        expect(document.activeElement).toBe(heading);
+        expect(heading.tabIndex).toBe(-1);
+    });
+
+    it("moves focus from inside the list to the Coordinator, which takes the list's room", async () => {
+        setLook("shell", "new");
+        const client = signedInClient([convo("c1"), convo("coord")], { coordinatorConvoId: "coord" });
+        await render(client);
+        const search = container.querySelector<HTMLInputElement>(".mj_ConversationListPanel input")!;
+        search.focus();
+        // What the rail's Coordinator entry does once the journal names it.
+        await act(async () =>
+            (client as unknown as { patch(over: Partial<ClientState>): void }).patch({
+                selectedConversationId: "coord",
+            }),
+        );
+        expect(wrapper().dataset.chatList).toBe("hidden");
+        const heading = container.querySelector<HTMLElement>('.mj_ChatHeader [role="heading"][aria-level="1"]')!;
         expect(heading).not.toBeNull();
         expect(document.activeElement).toBe(heading);
         expect(heading.tabIndex).toBe(-1);

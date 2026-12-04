@@ -230,9 +230,9 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- The Chats list column (SH-15, destinations) ---------- */
 
-/* The Chats list column belongs to Chats and the Coordinator. On every other destination, at
-   every width, the sidebar keeps only its rail (and, under 600, the tab bar host) and the page
-   takes the room. Under 760 the sidebar is already down to its rail with a page open; these
+/* The Chats list column belongs to Chats alone. On every other destination, the Coordinator
+   among them, at every width, the sidebar keeps only its rail (and, under 600, the tab bar host)
+   and the page takes the room. Under 760 the sidebar is already down to its rail with a page open; these
    rules say the same, and under 600 its display: contents still wins. */
 [data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper {
     flex: none;
@@ -649,6 +649,20 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_ShellHistory {
     display: inline-flex;
     gap: var(--matron-space-1);
+}
+
+/* At the left end of the Coordinator's header, before its avatar and title. The header's grid
+   columns differ by look and width, so with the arrows in it the header lays out as a row: the
+   title takes the room, the rest keeps its size. */
+[data-shell="new"] .mj_ChatHeader:has(> .mn_ShellHistory) {
+    display: flex;
+}
+
+[data-shell="new"]
+    .mj_ChatHeader:has(> .mn_ShellHistory)
+    > :not(.mn_ShellHistory):not(.mj_BackButton):not(.mn_ChatAvatar):not(.mj_HeaderControls) {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 /* In the tracker's and Ops' top bar they sit at its end; the view switch or Updated, where

@@ -140,11 +140,11 @@ export function shellTabBarVisible(state: ClientState): boolean {
 
 /**
  * Whether the Chats list column shows beside the page (SH-15, the destination table): only on
- * Chats and the Coordinator, which is a chat. Every other destination brings its own list, so the
- * page takes the room the Chats list would; the rail stays.
+ * Chats, a pinned chat among them. The Coordinator takes the full width, as every other
+ * destination does, which brings its own list or none; the rail stays.
  */
 export function shellChatListShown(state: ClientState): boolean {
-    return !state.trackerView?.open && !state.opsView?.open && !channelsShown(state);
+    return !state.trackerView?.open && !state.opsView?.open && !channelsShown(state) && !coordinatorOnScreen(state);
 }
 
 /** Whether Channels has a channel open beside its list: the selected conversation is one. */
@@ -156,11 +156,14 @@ export function channelOnScreen(
     return selected ? isChannel(selected, state.coordinatorConvoId) : false;
 }
 
+/** A page's heading: an h1, or the chat header's title (the Coordinator's) marked as one. */
+const PAGE_HEADING = 'h1, [role="heading"][aria-level="1"]';
+
 /** Where focus lands on the page that takes the Chats list's room: its heading, else the page. */
 function focusNewPage(): boolean {
     const page = document.querySelector<HTMLElement>(".mj_ChatView_wrapper");
     if (!page) return false;
-    const target = page.querySelector<HTMLElement>("h1") ?? page;
+    const target = page.querySelector<HTMLElement>(PAGE_HEADING) ?? page;
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus();
     return document.activeElement === target;
@@ -185,7 +188,7 @@ export function useFocusPageWhenChatListHides(list: RefObject<HTMLElement | null
             const active = document.activeElement;
             const stillLost = !active || active === document.body || node.contains(active);
             if (!stillLost) return;
-            const heading = document.querySelector(".mj_ChatView_wrapper h1");
+            const heading = document.querySelector(".mj_ChatView_wrapper")?.querySelector(PAGE_HEADING);
             if ((heading || tries <= 0) && focusNewPage()) return;
             if (tries-- > 0) frame = requestAnimationFrame(attempt);
         };

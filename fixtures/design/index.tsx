@@ -26,6 +26,7 @@ Please see LICENSE files in the repository root for full details.
  *   &view=list                                             For you with no item open, at any width
  *   &view=chats                                            the Chats list: no tracker view, no chat open
  *   &pins=N                                                N journal pins on the fixture's conversations
+ *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
@@ -443,6 +444,7 @@ function mountChats(): void {
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
         inboxItems: chatsDemoItems(),
+        ...(params.has("coordinator") ? { coordinatorConvoId: selected } : {}),
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
     };
