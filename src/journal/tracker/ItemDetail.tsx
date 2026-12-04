@@ -23,6 +23,7 @@ import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from 
 import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, bodyTooLongMessage } from "../api";
 import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } from "../client";
 import { copyText } from "../clipboard";
+import { isSendKey } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
 import { ChevronLeftIcon, ClipboardIcon, CloseIcon, KebabIcon, PlusCircleIcon, SendIcon } from "../icons";
@@ -1779,7 +1780,14 @@ export function ItemDetail({
                                 }
                             }}
                             onKeyDown={(event) => {
-                                if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                                // The new look sends like the chat composer (Enter sends, Shift+Enter
+                                // is a new line, nothing while an IME composes); the current look
+                                // keeps Enter for new lines and sends on Cmd/Ctrl+Enter.
+                                const sends =
+                                    variant === "new"
+                                        ? isSendKey(event)
+                                        : (event.metaKey || event.ctrlKey) && event.key === "Enter";
+                                if (sends) {
                                     event.preventDefault();
                                     void send(true);
                                 }

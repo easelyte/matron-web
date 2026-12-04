@@ -300,3 +300,73 @@ describe("For you look switch in the tracker pane", () => {
         expect(container.querySelector("textarea")!.getAttribute("placeholder")).toBe("Reply…");
     });
 });
+
+describe("For you row order in the new look", () => {
+    const base = {
+        kind: "question",
+        state: "open",
+        resolution: null,
+        awaiting: "user",
+        rank: 0,
+        body: "",
+        labels: [],
+        links: [],
+        supersedes: null,
+        origin_convo_id: "c1",
+        created_by: "agent",
+        closed_at: null,
+        mission_id: null,
+        mission_num: null,
+        comment_count: 0,
+        last_comment_at: null,
+        attachments: [],
+        has_image: false,
+        actions: [],
+    };
+    const at = (minutes: number): number => Date.UTC(2026, 0, 1) + minutes * 60_000;
+    const make = (num: number, fields: Record<string, unknown>): TrackerItem =>
+        ({
+            ...base,
+            id: `it_${num}`,
+            num,
+            title: `Item ${num}`,
+            created_at: at(num),
+            ...fields,
+        }) as unknown as TrackerItem;
+
+    // Oldest first, as the inbox arrives: the list must show the most recently updated first,
+    // which is not the newest filed (#3 was filed last but #1 was updated since).
+    const inbox = [
+        make(1, { updated_at: at(50) }),
+        make(2, { updated_at: at(10) }),
+        make(3, { updated_at: at(30) }),
+        make(4, { awaiting: "agent", updated_at: at(40) }),
+        make(5, { kind: "task", awaiting: "agent", labels: ["spare-allowance"], rank: 2, updated_at: at(60) }),
+        make(6, { kind: "task", awaiting: "agent", labels: ["spare-allowance"], rank: 1, updated_at: at(5) }),
+    ];
+
+    const shownNums = (): number[] =>
+        [...container.querySelectorAll(".mn_FyRow")].map((row) => Number(row.getAttribute("data-num")));
+    const openTab = (tab: string): void =>
+        act(() => container.querySelector<HTMLButtonElement>(`.mn_FyTab[data-tab="${tab}"]`)!.click());
+
+    it("lists each tab as the current look does: last updated first, the backlog in rank order", () => {
+        setLook("for-you", "new");
+        const client = new MatronJournalClient();
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            phase: "signed-in",
+            inboxItems: inbox,
+            missions: [],
+        };
+        jest.spyOn(client, "loadInbox").mockResolvedValue(undefined as never);
+        jest.spyOn(client, "loadMissions").mockResolvedValue(undefined as never);
+        act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
+
+        expect(shownNums()).toEqual([1, 3, 2]);
+        openTab("all-open");
+        expect(shownNums()).toEqual([1, 4, 3, 2]);
+        openTab("spare");
+        expect(shownNums()).toEqual([6, 5]);
+    });
+});
