@@ -1734,6 +1734,10 @@ function ConversationListView({
         : currentTab;
     const [accountOpen, setAccountOpen] = useState(false);
     const newSessionLook = useLook("newsession");
+    // A contact invite sheet opens over Settings or over the chats, and takes that screen's look.
+    const settingsLook = useLook("settings");
+    const chatsLook = useLook("chats");
+    const inviteSheetLook = accountOpen ? settingsLook : chatsLook;
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
     // Channels is its own destination only in the new frame with its own look on.
@@ -2889,11 +2893,16 @@ function ConversationListView({
                     key={state.contactInviteLink}
                     client={client}
                     link={state.contactInviteLink}
+                    look={inviteSheetLook}
                     onClose={() => client.closeContactInvite()}
                 />
             )}
             {state.mintedInviteLink !== undefined && (
-                <MintedInviteSheet link={state.mintedInviteLink} onClose={() => client.dismissMintedInvite()} />
+                <MintedInviteSheet
+                    link={state.mintedInviteLink}
+                    look={inviteSheetLook}
+                    onClose={() => client.dismissMintedInvite()}
+                />
             )}
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />

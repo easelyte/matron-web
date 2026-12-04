@@ -17,6 +17,7 @@ import "./chat-screen.pcss";
 import "./timeline-parts.pcss";
 import "./media-parts.pcss";
 import "./composer-parts.pcss";
+import "../people/people-card.pcss";
 
 export * from "./model";
 export * from "./screen-model";
