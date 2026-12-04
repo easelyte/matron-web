@@ -109,8 +109,7 @@ export const SIDE_PANE_MIN_WIDTH = 380;
 
 /** A dragged pane width, kept between its minimum and what leaves the chat its minimum. */
 export function clampSidePaneWidth(width: number, areaWidth: number): number {
-    const max = Math.max(SIDE_PANE_MIN_WIDTH, areaWidth - CHAT_COLUMN_MIN_WIDTH);
-    return Math.round(Math.min(max, Math.max(SIDE_PANE_MIN_WIDTH, width)));
+    return Math.round(Math.max(SIDE_PANE_MIN_WIDTH, Math.min(width, areaWidth - CHAT_COLUMN_MIN_WIDTH)));
 }
 
 export type ChatSidePane = { kind: "subchat"; parentId: string; childId: string } | { kind: "tasks"; convoId: string };

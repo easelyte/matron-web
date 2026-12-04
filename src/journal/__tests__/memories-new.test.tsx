@@ -707,6 +707,22 @@ describe("list rendering and the divider", () => {
         }
     });
 
+    it("clamps a saved list width without forgetting it", () => {
+        localStorage.setItem(LIST_WIDTH_KEY, "620");
+        let room = 900;
+        const width = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room);
+        try {
+            render();
+            expect($(".mn_MemDivider").getAttribute("aria-valuenow")).toBe("484");
+            expect(localStorage.getItem(LIST_WIDTH_KEY)).toBe("620");
+            room = 1200;
+            act(() => window.dispatchEvent(new Event("resize")));
+            expect($(".mn_MemDivider").getAttribute("aria-valuenow")).toBe("620");
+        } finally {
+            width.mockRestore();
+        }
+    });
+
     it("keeps the detail's minimum width: the list grows no wider than the screen less it", () => {
         Object.defineProperty(HTMLElement.prototype, "clientWidth", {
             configurable: true,

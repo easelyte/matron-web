@@ -462,6 +462,26 @@ describe("the file preview panel", () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    it("remembers the grip width across mounts, clamps it, and resets it", async () => {
+        const key = "matron-list-width.file-preview";
+        const request = markdown("md1", "notes.md");
+        let aside = await panel(request);
+        const grip = () => aside.querySelector(".mn_FilePreview_grip")!;
+        await act(async () => grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+        expect(localStorage.getItem(key)).toBe("390");
+        await act(async () => root!.unmount());
+        aside = await panel(request);
+        expect(grip().getAttribute("aria-valuenow")).toBe("390");
+        await act(async () => root!.unmount());
+        localStorage.setItem(key, "700");
+        aside = await panel(request);
+        expect(grip().getAttribute("aria-valuenow")).toBe("520");
+        expect(localStorage.getItem(key)).toBe("700");
+        await act(async () => grip().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+        expect(grip().getAttribute("aria-valuenow")).toBe("380");
+        expect(localStorage.getItem(key)).toBeNull();
+    });
+
     it("resizes from its grip with the arrow keys, between 320 and 520", async () => {
         const aside = await panel(markdown("md1", "notes.md"));
         const grip = aside.querySelector<HTMLElement>(".mn_FilePreview_grip")!;
@@ -505,6 +525,26 @@ describe("the file preview panel follows the page", () => {
     }
 
     const notes = { kind: "blob" as const, blobRef: "md1", name: "notes.md", mime: "text/markdown", size: 4096 };
+
+    it("restores the displayed preferred width when the page has room again", async () => {
+        const key = "matron-list-width.file-preview";
+        localStorage.setItem(key, "520");
+        let room = 840;
+        jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            const right = this.querySelector("[data-file-ref]") ? room : 0;
+            return { left: 0, right, width: right } as DOMRect;
+        });
+        const aside = await open(notes);
+        expect(aside.style.width).toBe("424px");
+        expect(localStorage.getItem(key)).toBe("520");
+        room = 1200;
+        await act(async () => {
+            window.dispatchEvent(new Event("resize"));
+            await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        });
+        expect(aside.style.width).toBe("520px");
+        expect(localStorage.getItem(key)).toBe("520");
+    });
 
     it("closes when the window narrows under 760", async () => {
         const onClose = jest.fn();

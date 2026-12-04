@@ -121,6 +121,51 @@ describe("new For you split in the new app frame", () => {
         expect(detail).toBeGreaterThan(SPLIT_DETAIL_MIN);
     });
 
+    it("remembers a resize, clamps without changing storage, and resets", () => {
+        const key = "matron-list-width.for-you";
+        render(1280);
+        const divider = () => container.querySelector(".mn_FyDivider")!;
+        act(() => divider().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+        expect(localStorage.getItem(key)).toBe("451");
+        act(() => root.unmount());
+        root = createRoot(container);
+        expect(render(850).list).toBe(850 - SHELL_RAIL_WIDTH - DIVIDER - SPLIT_DETAIL_MIN);
+        expect(localStorage.getItem(key)).toBe("451");
+        screenWidth = 1280 - SHELL_RAIL_WIDTH;
+        act(() => observers.forEach((fire) => fire()));
+        expect(divider().getAttribute("aria-valuenow")).toBe("451");
+        act(() => divider().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+        expect(divider().getAttribute("aria-valuenow")).toBe("435");
+        expect(localStorage.getItem(key)).toBeNull();
+    });
+
+    it("isolates the preference by signed-in server and user", () => {
+        const session = (serverUrl: string, userId: number) =>
+            localStorage.setItem(
+                "matron_journal_session_v1",
+                JSON.stringify({ serverUrl, userId, token: "t", deviceId: 1, username: "u" }),
+            );
+        const reload = () => {
+            act(() => root.unmount());
+            root = createRoot(container);
+            return render(1280).list;
+        };
+        session("https://one.example", 1);
+        render(1280);
+        act(() =>
+            container
+                .querySelector(".mn_FyDivider")!
+                .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+        );
+        expect(localStorage.getItem("matron-list-width.for-you:https%3A%2F%2Fone.example:1")).toBe("451");
+        session("https://one.example", 2);
+        expect(reload()).toBe(435);
+        session("https://two.example", 1);
+        expect(reload()).toBe(435);
+        session("https://one.example", 1);
+        expect(reload()).toBe(451);
+    });
+
     it("an arrow key steps from the chosen width, not the squeezed one", () => {
         // Chosen 435; at 850 the list shows narrower so the item keeps 416.
         const squeezed = render(850);

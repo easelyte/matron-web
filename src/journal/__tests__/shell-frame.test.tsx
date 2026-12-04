@@ -291,10 +291,10 @@ describe("leaving Chats for a page that hides the list", () => {
             await render(signedInClient([convo("c1")]));
             const resizer = container.querySelector<HTMLElement>('[data-id="lp-resizer"]')!;
             await act(async () => {
-                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 511 }));
                 // The list starts past the new frame's 76 rail: 376 is 300 of list (the default is 435).
-                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 376 }));
-                window.dispatchEvent(new MouseEvent("pointerup"));
+                resizer.dispatchEvent(new MouseEvent("pointermove", { clientX: 376, bubbles: true }));
+                resizer.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
             });
             expect(listWidth()).toBe("300px");
             expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
@@ -309,6 +309,20 @@ describe("leaving Chats for a page that hides the list", () => {
             root = createRoot(container);
             await render(signedInClient([convo("c1")]));
             expect(listWidth()).toBe("300px");
+            widthGetter.mockReturnValue(785);
+            await act(async () => window.dispatchEvent(new Event("resize")));
+            expect(listWidth()).toBe("293px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
+            widthGetter.mockReturnValue(1200);
+            await act(async () => window.dispatchEvent(new Event("resize")));
+            expect(listWidth()).toBe("300px");
+            await act(async () =>
+                container
+                    .querySelector('[data-id="lp-resizer"]')!
+                    .dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+            );
+            expect(listWidth()).toBe("435px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBeNull();
         } finally {
             widthGetter.mockRestore();
         }
