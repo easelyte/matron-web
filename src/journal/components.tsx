@@ -9946,6 +9946,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 ref={setBodyEl}
                 className="mj_ChatView_body"
                 data-layout="bubble"
+                {...(chatsSkin && state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId
+                    ? { "data-coordinator": "" }
+                    : {})}
                 {...(chatsSkin ? lookAttribute("new") : {})}
             >
                 {channelChat ? (

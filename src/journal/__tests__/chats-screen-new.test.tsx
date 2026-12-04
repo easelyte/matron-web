@@ -476,6 +476,16 @@ describe("new chat screen: the message bar", () => {
         // Ten 16px lines plus 14px above and below; the current look stops at 144px.
         expect(field.style.height).toBe("188px");
     });
+
+    it("marks the Coordinator's chat, so its bar spans the column; an ordinary chat is not marked", async () => {
+        await render();
+        await lookOn();
+        expect(body().hasAttribute("data-coordinator")).toBe(false);
+        await act(async () => root.unmount());
+        root = createRoot(container);
+        await render({ coordinatorConvoId: "c1" });
+        expect(body().hasAttribute("data-coordinator")).toBe(true);
+    });
 });
 
 describe("new chat screen: message bar styles", () => {
@@ -493,6 +503,12 @@ describe("new chat screen: message bar styles", () => {
             /padding: calc\(\(var\(--matron-height-glass\) - var\(--mn-pending-field-line\)\) \/ 2\) var\(--matron-space-6\);/,
         );
         expect(css).toMatch(/line-height: var\(--mn-pending-field-line\);/);
+    });
+
+    it("lifts the card-width cap from the Coordinator's bar and keeps the gutters", () => {
+        expect(css).toMatch(
+            /\[data-coordinator\] \{\s*--mn-bar-width: calc\(100% - 2 \* var\(--mn-pending-cap-gap\)\);/,
+        );
     });
 
     it("turns the running ring round Stop, keeps an empty Send at full colour, and draws no line on the bar", () => {
