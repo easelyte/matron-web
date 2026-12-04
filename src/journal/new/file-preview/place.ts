@@ -1,0 +1,165 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Where the file preview panel goes, and the words in its header. Loaded with the panel only. */
+
+import { fileKindFromMime } from "../../types";
+import { SHELL_STACKED_MAX, windowAtMost } from "../shell/shell-layout";
+import { SPLIT_DETAIL_MIN, splitMinimum } from "../shell/split";
+
+export const PREVIEW_MIN = 320;
+export const PREVIEW_MAX = 520;
+export const PREVIEW_DEFAULT = 380;
+/** Under this window width the panel always lies over the detail. */
+export const OVERLAY_BELOW = 900;
+export type PreviewPlacement = { mode: "squeeze" | "over"; width: number };
+
+/**
+ * Where the panel goes. `room` is the width the detail's host and the panel share; `hostMin` the
+ * least the host needs (the list at its minimum, the divider and the detail at 416, or the detail
+ * alone); `preferred` the width the user last chose.
+ */
+export function placePreview({
+    windowWidth,
+    room,
+    hostMin,
+    preferred,
+}: {
+    windowWidth: number;
+    room: number;
+    hostMin: number;
+    preferred: number;
+}): PreviewPlacement {
+    const wanted = clampWidth(preferred);
+    const spare = room - hostMin;
+    if (windowWidth < OVERLAY_BELOW || spare < PREVIEW_MIN) {
+        return { mode: "over", width: Math.max(0, Math.min(wanted, room)) };
+    }
+    return { mode: "squeeze", width: Math.min(wanted, spare) };
+}
+
+/**
+ * The least width the pane beside the panel needs: a list at 280, its divider and the detail at
+ * 416 where the pane is a list and its detail, else the detail alone.
+ */
+export function hostMinimum(host: HTMLElement, split: boolean): number {
+    const divider = host.querySelector(".mn_FyDivider");
+    if (divider) return splitMinimum(divider.getBoundingClientRect().width);
+    return split ? splitMinimum(0) : SPLIT_DETAIL_MIN;
+}
+
+export function clampWidth(width: number): number {
+    return Math.min(PREVIEW_MAX, Math.max(PREVIEW_MIN, Math.round(width)));
+}
+
+const MARKDOWN = new Set(["md", "markdown", "mdx"]);
+const TABLES = new Set(["csv", "tsv"]);
+
+/** The kind word in the header's "kind · size" line. */
+export function fileKindLabel(name: string, mime: string): string {
+    const extension = extensionOf(name);
+    const type = mime.trim().toLowerCase();
+    if (MARKDOWN.has(extension) || type === "text/markdown") return "Markdown";
+    if (TABLES.has(extension) || type === "text/csv") return "Table";
+    if (type === "text/html" || extension === "html" || extension === "htm") return "HTML page";
+    if (extension === "log") return "Log";
+    switch (fileKindFromMime(type)) {
+        case "image":
+            return "Image";
+        case "pdf":
+            return "PDF";
+        case "audio":
+            return "Audio";
+        case "video":
+            return "Video";
+        case "archive":
+            return "Archive";
+        case "text":
+            return "Text";
+        default:
+            return isTextName(name) ? "Code" : "File";
+    }
+}
+
+const TEXT_EXTENSIONS = new Set([
+    "md",
+    "markdown",
+    "mdx",
+    "txt",
+    "log",
+    "csv",
+    "tsv",
+    "json",
+    "jsonl",
+    "yaml",
+    "yml",
+    "toml",
+    "ini",
+    "xml",
+    "html",
+    "htm",
+    "css",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "jsx",
+    "py",
+    "rb",
+    "go",
+    "rs",
+    "java",
+    "kt",
+    "swift",
+    "c",
+    "h",
+    "cpp",
+    "hpp",
+    "cs",
+    "php",
+    "sh",
+    "bash",
+    "zsh",
+    "sql",
+    "diff",
+    "patch",
+]);
+
+/** Whether a file by this name reads as text (an attachment has no server-side text sniff). */
+export function isTextName(name: string, mime = ""): boolean {
+    const type = mime.trim().toLowerCase();
+    if (type.startsWith("text/")) return true;
+    if (/^application\/(json|xml|yaml|x-yaml|javascript|x-sh|sql)\b/.test(type)) return true;
+    return TEXT_EXTENSIONS.has(extensionOf(name));
+}
+
+/** The lower-case extension without its dot, or "" (as the Files viewer reads it). */
+export function extensionOf(name: string): string {
+    const dot = name.lastIndexOf(".");
+    return dot <= 0 || dot === name.length - 1 ? "" : name.slice(dot + 1).toLowerCase();
+}
+
+/** The type badge: the extension in capitals (PNG, CSV, PDF …), or FILE. */
+export function fileBadge(name: string): string {
+    const extension = extensionOf(name);
+    return extension && extension.length <= 5 ? extension.toUpperCase() : "FILE";
+}
+
+/** A phone: a coarse pointer on a small screen, in either orientation. */
+export function isPhone(): boolean {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(pointer: coarse) and (max-width: 932px) and (max-height: 932px)")?.matches ?? false;
+}
+
+/**
+ * True where a tap goes straight to the full viewer: the new frame's stacked step and below
+ * (under 760 wide, whichever frame is on), and on a phone.
+ */
+export function opensDirectly(): boolean {
+    return windowAtMost(SHELL_STACKED_MAX, false) || isPhone();
+}

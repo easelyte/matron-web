@@ -226,6 +226,8 @@ import {
     useMarkdownPreviewPanel,
 } from "./markdown-preview";
 import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
+import { FilePreviewHost } from "./new/file-preview/host";
+import { fileChipAttrs, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 import { browserRestartCommand, browserToolsState } from "./browser-tools";
 import { MediaBrowserSheet } from "./media-browser";
@@ -5703,6 +5705,9 @@ function AuthenticatedMedia({
     const markdownPreview = useMarkdownPreview();
     // The new Chats look's hook for a file preview surface: when one is registered, a file chip opens it.
     const openFile = useContext(ChatsLookContext)?.onOpenFile();
+    // Marks the file chip for the new file preview (look.files); nothing reads it with the look off.
+    const fileAttrs = fileChipAttrs(mediaId, filename, contentType, size);
+    const downloadAttrs = fileChipAttrs(mediaId, filename, contentType, size, true);
 
     const load = useCallback(async (): Promise<void> => {
         setLoading(true);
@@ -5801,6 +5806,7 @@ function AuthenticatedMedia({
             <>
                 <button
                     className="mj_File mj_File_preview"
+                    {...fileAttrs}
                     onClick={() =>
                         markdownPreview.openMarkdownPreview({
                             blobRef: mediaId,
@@ -5825,6 +5831,7 @@ function AuthenticatedMedia({
             <>
                 <button
                     className="mj_File mj_File_preview"
+                    {...fileAttrs}
                     onClick={(event) => viewer.openViewer(mediaId, event.currentTarget)}
                     aria-label={`Preview ${fileLabel}`}
                 >
@@ -5838,12 +5845,12 @@ function AuthenticatedMedia({
     return (
         <>
             {url ? (
-                <a className="mj_File" href={url} download={filename || "attachment"}>
+                <a className="mj_File" href={url} download={filename || "attachment"} {...downloadAttrs}>
                     <KindIcon className="mj_FileIcon" />
                     <span className="mj_FileName">{fileLabel}</span>
                 </a>
             ) : (
-                <button className="mj_File" onClick={() => void load()} disabled={loading}>
+                <button className="mj_File" onClick={() => void load()} disabled={loading} {...downloadAttrs}>
                     <KindIcon className="mj_FileIcon" />
                     <span className="mj_FileName">{loading ? "Preparing download…" : fileLabel}</span>
                 </button>
@@ -9473,11 +9480,20 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     // Markdown attachment preview: a side panel to the right of the conversation or item.
     const markdownPreview = useMarkdownPreviewPanel();
-    const fileViewer = useFileViewerPanel(markdownPreview.close);
+    // The new file preview (look.files) asks first when a file link opens.
+    const filePreviewIntercept = useRef<FileLinkIntercept | undefined>(undefined);
+    const fileViewer = useFileViewerPanel(markdownPreview.close, filePreviewIntercept);
     const closeFileViewer = fileViewer.close;
     useEffect(() => {
         if (markdownPreview.target) closeFileViewer();
     }, [markdownPreview.target, closeFileViewer]);
+    const filesLook = useLook("files");
+    const closeMarkdownPreviewPanel = markdownPreview.close;
+    const closeFileViewerPanel = fileViewer.close;
+    const closePreviewNeighbours = useCallback(() => {
+        closeMarkdownPreviewPanel();
+        closeFileViewerPanel();
+    }, [closeMarkdownPreviewPanel, closeFileViewerPanel]);
     // Every tracker link in markdown shows what its number points at (tracker-link-title.tsx).
     const trackerLinkInfo = useCallback<TrackerLinkInfo>((user, num) => client.trackerLinkInfo(user, num), [client]);
     const closeMarkdownPreview = markdownPreview.close;
@@ -9806,6 +9822,18 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         ) : null}
                         {fileViewer.target ? (
                             <FileViewerPanel client={client} target={fileViewer.target} onClose={fileViewer.close} />
+                        ) : null}
+                        {filesLook === "new" ? (
+                            <FilePreviewHost
+                                client={client}
+                                row={appContent}
+                                host={chatAreaRef}
+                                split={Boolean(state.trackerView?.open)}
+                                intercept={filePreviewIntercept}
+                                othersOpen={Boolean(markdownPreview.target || fileViewer.target)}
+                                closeOthers={closePreviewNeighbours}
+                                viewKey={previewView.join("\n")}
+                            />
                         ) : null}
                         {markdownPreview.target ? (
                             <MarkdownPreviewPanel

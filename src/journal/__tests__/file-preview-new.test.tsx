@@ -1,0 +1,293 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import type { MatronJournalClient } from "../client";
+import { reloadLooks } from "../look";
+import { makeFilePreviewPanel, parseTable } from "../new/file-preview/FilePreviewPanel";
+import { previewParts } from "../new/file-preview/parts";
+import { fileChipAttrs, type FilePreviewRequest, type FileLinkIntercept } from "../new/file-preview/open";
+import { fileBadge, fileKindLabel, placePreview } from "../new/file-preview/place";
+import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
+import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
+import { AttachmentChip } from "../tracker/ItemAttachments";
+import type { TrackerAttachment } from "../types";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const zip: TrackerAttachment = { blob_ref: "zz1", mime: "application/zip", name: "logs.zip", size: 2048 };
+
+let root: Root | undefined;
+let container: HTMLDivElement | undefined;
+
+async function mount(element: React.ReactElement): Promise<HTMLDivElement> {
+    container = document.createElement("div");
+    document.body.append(container);
+    await act(async () => {
+        root = createRoot(container!);
+        root.render(element);
+    });
+    return container;
+}
+
+function narrowWindow(narrow: boolean): void {
+    Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string) => ({
+            matches: narrow && query.includes("max-width: 759px"),
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }),
+    });
+}
+
+afterEach(async () => {
+    await act(async () => root?.unmount());
+    container?.remove();
+    document.body.innerHTML = "";
+    jest.restoreAllMocks();
+    delete (window as { matchMedia?: unknown }).matchMedia;
+    delete (globalThis as { fetch?: unknown }).fetch;
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+});
+
+describe("where the file preview goes", () => {
+    const split = splitMinimum(5);
+
+    it("lies over the item where squeezing would take it under 416 beside a 280 list", () => {
+        // A 1280 window less a 422 sidebar leaves 858: the item would get under 416.
+        expect(placePreview({ windowWidth: 1280, room: 858, hostMin: split, preferred: 380 })).toEqual({
+            mode: "over",
+            width: 380,
+        });
+    });
+
+    it("squeezes where the list at 280, the item at 416 and the panel at 320 all fit", () => {
+        expect(placePreview({ windowWidth: 1100, room: 1036, hostMin: split, preferred: 380 })).toEqual({
+            mode: "squeeze",
+            width: 1036 - split,
+        });
+        expect(placePreview({ windowWidth: 1600, room: 1536, hostMin: split, preferred: 380 })).toEqual({
+            mode: "squeeze",
+            width: 380,
+        });
+    });
+
+    it("always lies over the item from 760 to 899 wide", () => {
+        expect(placePreview({ windowWidth: 850, room: 2000, hostMin: SPLIT_DETAIL_MIN, preferred: 380 }).mode).toBe(
+            "over",
+        );
+    });
+
+    it("keeps the width between 320 and 520", () => {
+        expect(placePreview({ windowWidth: 1600, room: 1536, hostMin: split, preferred: 900 }).width).toBe(520);
+        expect(placePreview({ windowWidth: 1000, room: 900, hostMin: split, preferred: 100 }).width).toBe(320);
+    });
+});
+
+describe("file preview header words", () => {
+    it("names the kind and the type badge", () => {
+        expect(fileKindLabel("notes.md", "")).toBe("Markdown");
+        expect(fileKindLabel("benchmark.csv", "text/csv")).toBe("Table");
+        expect(fileKindLabel("chart.png", "image/png")).toBe("Image");
+        expect(fileKindLabel("deploy.ts", "")).toBe("Code");
+        expect(fileKindLabel("blob", "application/octet-stream")).toBe("File");
+        expect(fileBadge("chart.png")).toBe("PNG");
+        expect(fileBadge("README")).toBe("FILE");
+    });
+
+    it("reads a table's first rows, quotes and all", () => {
+        expect(parseTable('a,b\n1,"x, y"\n2,"say ""hi"""\n3,z\n', ",", 3)).toEqual([
+            ["a", "b"],
+            ["1", "x, y"],
+            ["2", 'say "hi"'],
+        ]);
+    });
+});
+
+describe("a file chip with the new file preview", () => {
+    const FILE_ATTRS = ["data-file-ref", "data-file-name", "data-file-type", "data-file-size", "data-file-action"];
+
+    async function scene(
+        onOwnAction: () => void,
+    ): Promise<{ chip: HTMLButtonElement; intercept: { current?: FileLinkIntercept } }> {
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(
+            async () => ({ ok: true, text: async () => "x" }) as Response,
+        );
+        const client = {
+            mediaUrl: jest.fn(async (id: string) => `blob:test/${id}`),
+            filesApi: () => undefined,
+        } as unknown as MatronJournalClient;
+        const intercept: { current?: FileLinkIntercept } = {};
+        const row = { current: document.createElement("div") };
+        const host = { current: document.createElement("div") };
+        function Scene(): React.ReactElement {
+            return (
+                <>
+                    <button
+                        type="button"
+                        {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048, true)}
+                        onClick={onOwnAction}
+                    >
+                        logs.zip
+                    </button>
+                    <FilePreviewRoot
+                        client={client}
+                        parts={previewParts}
+                        row={row}
+                        host={host}
+                        split={false}
+                        intercept={intercept as { current: FileLinkIntercept | undefined }}
+                        othersOpen={false}
+                        closeOthers={() => undefined}
+                        viewKey="a"
+                    />
+                </>
+            );
+        }
+        const view = await mount(<Scene />);
+        return { chip: view.querySelector("button")!, intercept };
+    }
+
+    it("marks a chip with its file and nothing more", async () => {
+        const view = await mount(
+            <AttachmentChip client={{ mediaUrl: jest.fn() } as unknown as MatronJournalClient} attachment={zip} />,
+        );
+        const chip = view.querySelector<HTMLButtonElement>("button.mj_TrackerAttachmentChip_download")!;
+        expect(FILE_ATTRS.map((name) => chip.getAttribute(name))).toEqual([
+            "zz1",
+            "logs.zip",
+            "application/zip",
+            "2048",
+            "download",
+        ]);
+        expect(chip.getAttribute("aria-label")).toBe("Download logs.zip");
+    });
+
+    it("with the look off, the chip does what it does today", async () => {
+        const own = jest.fn();
+        const view = await mount(
+            <button type="button" {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048)} onClick={own}>
+                logs.zip
+            </button>,
+        );
+        await act(async () => view.querySelector("button")!.click());
+        expect(own).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+
+    it("with the look on, a tap opens the preview, and Download saves the file", async () => {
+        const own = jest.fn();
+        const clicked = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+        const { chip } = await scene(own);
+        await act(async () => chip.click());
+        expect(own).not.toHaveBeenCalled();
+        const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
+        const open = aside.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!;
+        expect(open.textContent).toBe("Download");
+        await act(async () => open.click());
+        expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
+    it("under 760 wide, a tap does the chip's own action with no preview step", async () => {
+        narrowWindow(true);
+        const own = jest.fn();
+        const { chip } = await scene(own);
+        await act(async () => chip.click());
+        expect(own).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+
+    it("previews a file link, and Open goes on to today's file viewer", async () => {
+        const { intercept } = await scene(jest.fn());
+        const showViewer = jest.fn();
+        const opener = document.createElement("a");
+        let taken = false;
+        await act(async () => {
+            taken = intercept.current!({ path: "/w/README.md", opener }, showViewer);
+        });
+        expect(taken).toBe(true);
+        const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("README.md");
+        await act(async () => aside.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!.click());
+        expect(showViewer).toHaveBeenCalledWith(expect.objectContaining({ path: "/w/README.md" }));
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+});
+
+describe("the file preview panel", () => {
+    const FilePreviewPanel = makeFilePreviewPanel(previewParts);
+    const markdown = (blobRef: string, name: string): FilePreviewRequest => ({
+        source: { kind: "blob", blobRef, name, mime: "text/markdown", size: 4096 },
+        open: jest.fn(),
+    });
+
+    async function panel(request: FilePreviewRequest, onClose = jest.fn()): Promise<HTMLElement> {
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(
+            async () => ({ ok: true, text: async () => "# Notes\n\nHello" }) as Response,
+        );
+        const client = { mediaUrl: async (id: string) => `blob:test/${id}`, filesApi: () => undefined };
+        const opener = document.createElement("button");
+        document.body.append(opener);
+        const row = document.createElement("div");
+        const host = document.createElement("div");
+        row.append(host);
+        document.body.append(row);
+        const props = {
+            client: client as unknown as MatronJournalClient,
+            opener,
+            onClose,
+            row,
+            host,
+            split: true,
+        };
+        await mount(<FilePreviewPanel {...props} request={request} />);
+        // Let the text load.
+        await act(async () => undefined);
+        return document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+    }
+
+    it("is a complementary region with the badge, name, kind and size, Open and close", async () => {
+        const request = markdown("md1", "notes.md");
+        const aside = await panel(request);
+        expect(aside.getAttribute("aria-label")).toBe("File preview");
+        expect(aside.getAttribute("data-look")).toBe("new");
+        expect(aside.querySelector(".mn_FilePreview_badge")!.textContent).toBe("MD");
+        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("notes.md");
+        expect(aside.querySelector(".mn_FilePreview_kind")!.textContent).toBe("Markdown · 4 KiB");
+        expect(aside.querySelector(".mn_FilePreview_body h1")?.textContent).toBe("Notes");
+        expect(document.activeElement).toBe(aside.querySelector(".mn_FilePreview_close"));
+        await act(async () => aside.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!.click());
+        expect(request.open).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes on Esc, but not while typing in a field", async () => {
+        const onClose = jest.fn();
+        await panel(markdown("md1", "notes.md"), onClose);
+        const field = document.createElement("textarea");
+        document.body.append(field);
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        expect(onClose).not.toHaveBeenCalled();
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("resizes from its grip with the arrow keys, between 320 and 520", async () => {
+        const aside = await panel(markdown("md1", "notes.md"));
+        const grip = aside.querySelector<HTMLElement>(".mn_FilePreview_grip")!;
+        expect(grip.getAttribute("aria-valuenow")).toBe("380");
+        await act(async () => grip.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+        expect(grip.getAttribute("aria-valuenow")).toBe("520");
+        await act(async () => grip.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
+        expect(grip.getAttribute("aria-valuenow")).toBe("320");
+    });
+});

@@ -1,0 +1,197 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The file preview panel in the new look (FilePreviewPanel.tsx). Loaded with the panel, so none of
+   it exists until a preview opens with `look.files` on; every rule is scoped to the panel or to
+   the row while it is open. Values the design has no token for yet are in the first block. */
+
+[data-look="new"].mn_FilePreview {
+    --mn-pending-weight-medium: 500;
+    --mn-pending-weight-semibold: 600;
+    --mn-pending-badge-type: 10px;
+    --mn-pending-radius-button: 8px;
+    --mn-pending-layer-panel: 40;
+    --mn-pending-grip: 8px;
+}
+
+/* The row is the panel's frame when it lies over the detail. Beside a list, the list gives way
+   on its own as the detail narrows (ForYouScreen, ../shell/split.ts). */
+.mj_App[data-file-preview="over"] {
+    position: relative;
+}
+
+[data-look="new"].mn_FilePreview {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    border-left: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-family: var(--mj-font-family-ui);
+}
+
+[data-look="new"].mn_FilePreview[data-mode="over"] {
+    position: absolute;
+    z-index: var(--mn-pending-layer-panel);
+    inset: 0 0 0 auto;
+    box-shadow: var(--matron-shadow-float);
+}
+
+/* SH-10: the panel's border is the line; the grip is an invisible hit area across it. */
+[data-look="new"] .mn_FilePreview_grip {
+    position: absolute;
+    z-index: 1;
+    inset: 0 auto 0 calc(var(--mn-pending-grip) / -2);
+    width: var(--mn-pending-grip);
+    cursor: col-resize;
+    touch-action: none;
+}
+
+[data-look="new"] .mn_FilePreview_grip:hover::after,
+[data-look="new"] .mn_FilePreview_grip:active::after,
+[data-look="new"] .mn_FilePreview_grip:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 calc(var(--mn-pending-grip) / 2 - var(--matron-border-hair));
+    width: calc(var(--matron-border-hair) * 2);
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_FilePreview_grip:focus-visible {
+    outline: none;
+}
+
+[data-look="new"] .mn_FilePreview_header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_FilePreview_badge {
+    flex: none;
+    padding: var(--matron-space-1) var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--mn-pending-badge-type);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_FilePreview_title {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_FilePreview_name {
+    overflow: hidden;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FilePreview_kind {
+    overflow: hidden;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FilePreview_open {
+    flex: none;
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-semibold);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FilePreview_close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_FilePreview_close:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_FilePreview_close svg {
+    width: var(--matron-type-row-title);
+    height: var(--matron-type-row-title);
+}
+
+[data-look="new"] .mn_FilePreview_open:focus-visible,
+[data-look="new"] .mn_FilePreview_close:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_FilePreview_body {
+    flex: 1 1 0;
+    padding: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_FilePreview_body img,
+[data-look="new"] .mn_FilePreview_body canvas,
+[data-look="new"] .mn_FilePreview_body video {
+    max-width: 100%;
+    height: auto;
+}
+
+/* A table's first rows, as a small grid of cells. */
+[data-look="new"] .mn_FilePreview_table {
+    overflow: auto;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+}
+
+[data-look="new"] .mn_FilePreview_table table {
+    border-collapse: collapse;
+    font-size: var(--matron-type-meta);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_FilePreview_table th,
+[data-look="new"] .mn_FilePreview_table td {
+    padding: var(--matron-space-2) var(--matron-space-4);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    text-align: start;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FilePreview_table th {
+    background: var(--matron-surface-sunken);
+    font-weight: var(--mn-pending-weight-semibold);
+}

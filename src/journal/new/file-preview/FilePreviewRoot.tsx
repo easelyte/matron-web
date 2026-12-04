@@ -1,0 +1,163 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The new-look file preview's runtime, mounted while `look.files` is on (host.tsx). It takes a tap
+ * on any file chip (an element carrying open.ts's data attributes) and on a link to a file on a
+ * box, and shows the file in the panel; Open hands the tap back to the chip, which then does what
+ * it does with the look off. Under 760 wide and on a phone it takes nothing.
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
+
+import type { MatronJournalClient } from "../../client";
+import { makeFilePreviewPanel } from "./FilePreviewPanel";
+import type { FileLinkIntercept, FilePreviewRequest } from "./open";
+import type { PreviewParts } from "./parts";
+import { opensDirectly } from "./place";
+
+export interface FilePreviewRootProps {
+    client: MatronJournalClient;
+    parts: PreviewParts;
+    /** The row the panel sits in, and the pane beside it. */
+    row: RefObject<HTMLElement | null>;
+    host: RefObject<HTMLElement | null>;
+    /** Whether the pane is a list and its detail rather than a detail alone. */
+    split: boolean;
+    /** Where the app's file-link handler asks first. */
+    intercept: MutableRefObject<FileLinkIntercept | undefined>;
+    /** Another panel in the same slot is open (the markdown preview or the file viewer). */
+    othersOpen: boolean;
+    closeOthers: () => void;
+    /** Names the view on screen; the preview closes when it changes. */
+    viewKey: string;
+}
+
+type Open = { request: FilePreviewRequest; opener: HTMLElement };
+
+/** Saves an attachment now, through a link of its own. */
+async function save(client: MatronJournalClient, ref: string, name: string): Promise<void> {
+    const link = document.createElement("a");
+    link.href = await client.mediaUrl(ref);
+    link.download = name;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+}
+
+export function FilePreviewRoot({
+    client,
+    parts,
+    row,
+    host,
+    split,
+    intercept,
+    othersOpen,
+    closeOthers,
+    viewKey,
+}: FilePreviewRootProps): React.ReactElement | null {
+    const Panel = useMemo(() => makeFilePreviewPanel(parts), [parts]);
+    const [open, setOpen] = useState<Open>();
+    const close = useCallback(() => setOpen(undefined), []);
+    const closeOthersRef = useRef(closeOthers);
+    closeOthersRef.current = closeOthers;
+    const show = useCallback((request: FilePreviewRequest, opener: HTMLElement) => {
+        closeOthersRef.current();
+        setOpen({ request, opener });
+    }, []);
+
+    // File chips: a capture listener ahead of the chip's own handler. Open replays the tap on the
+    // chip with the listener stood aside, so the chip does exactly what it does with the look off.
+    useEffect(() => {
+        let replaying = false;
+        const onClick = (event: MouseEvent): void => {
+            if (replaying || event.defaultPrevented || event.button !== 0) return;
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-file-ref]") : null;
+            if (!chip || opensDirectly()) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const { fileRef = "", fileName, fileType = "", fileSize, fileAction } = chip.dataset;
+            const name = fileName || "attachment";
+            const download = fileAction === "download";
+            show(
+                {
+                    source: { kind: "blob", blobRef: fileRef, name, mime: fileType, size: Number(fileSize) || 0 },
+                    openLabel: download ? "Download" : undefined,
+                    open: () => {
+                        if (download) {
+                            void save(client, fileRef, name).catch(() => undefined);
+                            return;
+                        }
+                        const target = chip.isConnected
+                            ? chip
+                            : document.querySelector<HTMLElement>(`[data-file-ref="${CSS.escape(fileRef)}"]`);
+                        if (!target) return;
+                        replaying = true;
+                        try {
+                            target.click();
+                        } finally {
+                            replaying = false;
+                        }
+                    },
+                },
+                chip,
+            );
+        };
+        document.addEventListener("click", onClick, true);
+        return () => document.removeEventListener("click", onClick, true);
+    }, [client, show]);
+
+    // Links to a file on a box: Open goes on to today's file viewer.
+    useEffect(() => {
+        const take: FileLinkIntercept = (target, showViewer) => {
+            if (opensDirectly()) return false;
+            show(
+                {
+                    source: { kind: "path", path: target.path },
+                    open: (opener) => {
+                        setOpen(undefined);
+                        showViewer({ ...target, opener });
+                    },
+                },
+                target.opener,
+            );
+            return true;
+        };
+        intercept.current = take;
+        return () => {
+            if (intercept.current === take) intercept.current = undefined;
+        };
+    }, [intercept, show]);
+
+    // One panel in the slot: another opening closes this one.
+    useEffect(() => {
+        if (othersOpen) close();
+    }, [othersOpen, close]);
+
+    // It belongs to the view it was opened from.
+    const shownKey = useRef(viewKey);
+    useEffect(() => {
+        if (viewKey === shownKey.current) return;
+        shownKey.current = viewKey;
+        close();
+    }, [viewKey, close]);
+
+    if (!open) return null;
+    return (
+        <Panel
+            client={client}
+            request={open.request}
+            opener={open.opener}
+            onClose={close}
+            row={row.current}
+            host={host.current}
+            split={split}
+        />
+    );
+}

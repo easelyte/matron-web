@@ -1023,6 +1023,27 @@ if (subScenario) {
 
 // ?screen=login mounts the signed-out sign-in screen instead (unify step 2); ?fixed adds a
 // config.json-style fixed server so the hidden-server-field variant can be shot too.
+const FIXTURE_FILES = [
+    {
+        blob_ref: "fixture-file-notes",
+        mime: "text/markdown",
+        name: "divider-notes.md",
+        text: "# Divider notes\n\nThe divider keeps **8 px** of hit area on each side.\n\n- Drag to resize\n- Double-click to reset\n- Arrow keys when focused\n",
+    },
+    {
+        blob_ref: "fixture-file-table",
+        mime: "text/csv",
+        name: "benchmark.csv",
+        text: "run,width,list,detail,ms\n1,1280,435,465,12\n2,1100,280,420,11\n3,1000,280,320,13\n4,900,280,240,12\n",
+    },
+    {
+        blob_ref: "fixture-file-log",
+        mime: "text/plain",
+        name: "build-output.log",
+        text: "[09:14:01] build started\n[09:14:03] 412 modules\n[09:14:07] ERROR one chunk over budget\n[09:14:08] build finished\n",
+    },
+];
+
 const fixtureParams = new URLSearchParams(window.location.search);
 const signedOutState: ClientState = {
     ...client.getSnapshot(),
@@ -1908,7 +1929,14 @@ if (trackerMode === "inbox" || trackerMode === "item") {
                                       size: 2_300_000,
                                   },
                               ]
-                            : [],
+                            : fixtureParams.get("files") === "1"
+                              ? FIXTURE_FILES.map(({ blob_ref, mime, name, text }) => ({
+                                    blob_ref,
+                                    mime,
+                                    name,
+                                    size: text.length,
+                                }))
+                              : [],
                     meta: null,
                     created_at: now - 20 * 60_000,
                     device_name: "build-box",
@@ -3343,6 +3371,16 @@ if (fixtureParams.get("boxes") === "1") {
             ),
         }),
 };
+
+// ?files=1: a markdown note, a table and a log on item 1755, for the file preview
+// (`&look.files=new`). Their bytes come from here, not the network.
+if (fixtureParams.get("files") === "1") {
+    const fixtureMediaUrl = client.mediaUrl.bind(client);
+    client.mediaUrl = async (mediaId: string): Promise<string> => {
+        const file = FIXTURE_FILES.find((entry) => entry.blob_ref === mediaId);
+        return file ? URL.createObjectURL(new Blob([file.text], { type: file.mime })) : fixtureMediaUrl(mediaId);
+    };
+}
 
 const container = document.getElementById("matron");
 if (!container) throw new Error("fixture container missing");
