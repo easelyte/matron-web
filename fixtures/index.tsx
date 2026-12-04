@@ -1021,8 +1021,7 @@ if (subScenario) {
         false;
 }
 
-// ?screen=login mounts the signed-out sign-in screen instead (unify step 2); ?fixed adds a
-// config.json-style fixed server so the hidden-server-field variant can be shot too.
+// ?files=1: the files on item 1755 for the file preview (see the mediaUrl override below).
 const FIXTURE_FILES = [
     {
         blob_ref: "fixture-file-notes",
@@ -1044,6 +1043,8 @@ const FIXTURE_FILES = [
     },
 ];
 
+// ?screen=login mounts the signed-out sign-in screen instead (unify step 2); ?fixed adds a
+// config.json-style fixed server so the hidden-server-field variant can be shot too.
 const fixtureParams = new URLSearchParams(window.location.search);
 const signedOutState: ClientState = {
     ...client.getSnapshot(),
