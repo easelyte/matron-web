@@ -18,6 +18,8 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { setLook } from "../look";
+import { ShellHistory } from "../new/shell/routes";
+import { notificationsFor } from "../notifications";
 import type { ClientState, Conversation, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -77,6 +79,7 @@ async function settle(): Promise<void> {
 
 beforeEach(() => {
     window.history.replaceState(null, "", "/");
+    document.title = "Matron";
     sessionStorage.clear();
     localStorage.clear();
     archiveStore.read(SESSION);
@@ -135,7 +138,9 @@ describe("the new frame's addresses", () => {
         await settle();
         expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "memories" });
         window.history.replaceState({ ...window.history.state, shellIndex: 1 }, "", "/app/for-you");
-        window.dispatchEvent(new PopStateEvent("popstate", { state: { ...chats, shellIndex: 1 } }));
+        await act(async () => {
+            window.dispatchEvent(new PopStateEvent("popstate", { state: { ...chats, shellIndex: 1 } }));
+        });
         await settle();
         expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "inbox" });
     });
@@ -191,7 +196,9 @@ describe("the new frame's addresses", () => {
         await render(client);
         await settle();
         window.history.pushState({ shellIndex: 1 }, "", "/u/bob/5");
-        window.dispatchEvent(new PopStateEvent("popstate", { state: { shellIndex: 1 } }));
+        await act(async () => {
+            window.dispatchEvent(new PopStateEvent("popstate", { state: { shellIndex: 1 } }));
+        });
         await settle();
         const page = container.querySelector(".mn_ShellNotFound")!;
         expect(page.textContent).toContain("Nothing to show at this address");
@@ -200,5 +207,61 @@ describe("the new frame's addresses", () => {
         expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "inbox" });
         expect(container.querySelector(".mn_ShellNotFound")).toBeNull();
         expect(window.location.pathname).toBe("/app/for-you");
+    });
+
+    async function notFoundOver(path: string, client: MatronJournalClient): Promise<void> {
+        await render(client);
+        await settle();
+        window.history.pushState({ shellIndex: 1 }, "", path);
+        await act(async () => {
+            window.dispatchEvent(new PopStateEvent("popstate", { state: { shellIndex: 1 } }));
+        });
+        await settle();
+        expect(container.querySelector(".mn_ShellNotFound")).not.toBeNull();
+    }
+
+    it("leaves the not-found page for For you when For you is the screen behind it", async () => {
+        setLook("shell", "new");
+        window.history.replaceState(null, "", "/app/for-you");
+        const client = signedInClient([convo("c1")]);
+        await notFoundOver("/u/bob/5", client);
+        await act(async () => container.querySelector<HTMLButtonElement>(".mn_ShellNotFound button")!.click());
+        await settle();
+        expect(container.querySelector(".mn_ShellNotFound")).toBeNull();
+        expect(window.location.pathname).toBe("/app/for-you");
+    });
+
+    it("leaves the not-found page for Chats when Chats is the screen behind it", async () => {
+        setLook("shell", "new");
+        window.history.replaceState(null, "", "/app/chats");
+        const client = signedInClient([convo("c1")]);
+        await notFoundOver("/app/chats/gone", client);
+        await act(async () => entry("conversations").click());
+        await settle();
+        expect(container.querySelector(".mn_ShellNotFound")).toBeNull();
+        expect(window.location.pathname).toBe("/app/chats");
+        expect(document.title).toBe("Chats — Matron");
+    });
+
+    it("puts the plain title back when the switch goes off", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        await settle();
+        expect(document.title).toBe("Chats — Matron");
+        await act(async () => setLook("shell", "current"));
+        await settle();
+        expect(document.title).toBe("Matron");
+    });
+
+    it("keeps the screen's name out of the title notifications put back", async () => {
+        window.history.replaceState(null, "", "/app/ops");
+        const client = signedInClient([convo("c1")]);
+        const stopShell = new ShellHistory(client).start();
+        await settle();
+        expect(document.title).toBe("Ops — Matron");
+        const stopNotifications = notificationsFor(client).start();
+        stopShell();
+        stopNotifications();
+        expect(document.title).toBe("Matron");
     });
 });

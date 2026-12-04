@@ -11,6 +11,8 @@ import { createRoot } from "react-dom/client";
 import {
     appBase,
     applyRoute,
+    CHAT_SYNC_GRACE_MS,
+    CHAT_WAIT_MS,
     isInstalledWindow,
     parseRoute,
     pushOrReplace,
@@ -56,6 +58,7 @@ class FakeClient {
         num === 12 ? { status: "found", hit: { kind: "item", id: "i-12", num: 12 } } : { status: "none" },
     );
     public openPathLink = jest.fn(async (): Promise<void> => undefined);
+    public hasPendingPathLink = jest.fn((): boolean => true);
     public selectConversation = jest.fn(async (id: string): Promise<void> => {
         this.patch({ selectedConversationId: id, trackerView: undefined, opsView: undefined });
     });
@@ -231,6 +234,9 @@ describe("addresses", () => {
     });
 
     it("finds the app's base", () => {
+        // Not "//example.com/", a scheme-relative URL naming another host: a path below this one.
+        expect(appBase("//example.com/app/x")).toBe("/example.com/");
+        expect(appBase("//example.com//u/alice/3")).toBe("/example.com/");
         expect(appBase("/app/for-you")).toBe("/");
         expect(appBase("/journal/app/")).toBe("/journal/");
         expect(appBase("/journal/u/alice/3")).toBe("/journal/");
@@ -471,6 +477,182 @@ describe("ShellHistory", () => {
         back.mockRestore();
         forward.mockRestore();
         stop();
+    });
+});
+
+describe("ShellHistory, an address not shown yet", () => {
+    it("opens a /u/ address the client already let go of, and keeps following the client", async () => {
+        goTo("/u/alice/12");
+        const client = new FakeClient();
+        client.hasPendingPathLink.mockReturnValue(false);
+        const stop = new ShellHistory(client.shell).start();
+        await settle();
+        expect(client.openPathLink).not.toHaveBeenCalled();
+        expect(client.state.trackerView?.selectedItemId).toBe(12);
+        expect(window.history.state).toEqual({ shellIndex: 0, numberKind: "item" });
+        client.openOpsView();
+        expect(window.location.pathname).toBe("/app/ops");
+        stop();
+    });
+
+    it("shows another user's /u/ address as not found when the client already let go of it", async () => {
+        goTo("/u/bob/5");
+        const client = new FakeClient();
+        client.hasPendingPathLink.mockReturnValue(false);
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        expect(history.getSnapshot().unresolved).toMatchObject({ reason: "others" });
+        stop();
+    });
+
+    it("pushes a move made while the loaded address is still being looked up, and drops the address", async () => {
+        goTo("/u/alice/12");
+        const client = new FakeClient();
+        client.hasPendingPathLink.mockReturnValue(false);
+        let answer: (outcome: NumberLookupOutcome) => void = () => undefined;
+        client.lookupNumber.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+        const stop = new ShellHistory(client.shell).start();
+        await settle();
+        const length = window.history.length;
+
+        client.openOpsView();
+        await flush();
+        expect(window.location.pathname).toBe("/app/ops");
+        expect(window.history.length).toBe(length + 1);
+
+        answer({ status: "found", hit: { kind: "item", id: "i-12", num: 12 } });
+        await settle();
+        expect(client.state.opsView?.open).toBe(true);
+        expect(client.state.trackerView).toBeUndefined();
+        expect(window.location.pathname).toBe("/app/ops");
+        stop();
+    });
+
+    it("pushes a move made while Back's chat is still loading", async () => {
+        goTo("/app/for-you");
+        const client = new FakeClient();
+        const stop = new ShellHistory(client.shell).start();
+        await settle();
+        client.openOpsView();
+        client.selectConversation.mockImplementation(async (id: string) => {
+            client.patch({ selectedConversationId: id, trackerView: undefined, opsView: undefined });
+            await new Promise((resolve) => setTimeout(resolve, 30));
+        });
+        const push = jest.spyOn(window.history, "pushState");
+
+        popTo("/app/chats/c-1", { shellIndex: 0 });
+        await flush();
+        expect(document.title).toBe("Release notes — Matron");
+        client.openTrackerView({ view: "missions" });
+        expect(push).toHaveBeenCalledTimes(1);
+        expect(window.location.pathname).toBe("/app/projects");
+        expect(window.history.state).toEqual({ shellIndex: 1 });
+
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        await settle();
+        expect(push).toHaveBeenCalledTimes(1);
+        expect(window.location.pathname).toBe("/app/projects");
+        push.mockRestore();
+        stop();
+    });
+
+    it("waits for a chat the stored list does not have yet", async () => {
+        goTo("/app/chats/c-9");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        expect(history.getSnapshot().unresolved).toBeNull();
+        expect(client.selectConversation).not.toHaveBeenCalled();
+        expect(window.location.pathname).toBe("/app/chats/c-9");
+
+        client.patch({ conversations: [...client.state.conversations, convo("c-9", "Late")] });
+        await settle();
+        expect(client.state.selectedConversationId).toBe("c-9");
+        expect(history.getSnapshot().unresolved).toBeNull();
+        expect(window.location.pathname).toBe("/app/chats/c-9");
+        expect(document.title).toBe("Late — Matron");
+        stop();
+    });
+
+    it("gives up on a missing chat once the connection has been up a while, or at the cap", async () => {
+        jest.useFakeTimers();
+        try {
+            goTo("/app/chats/gone");
+            const client = new FakeClient();
+            const history = new ShellHistory(client.shell);
+            const stop = history.start();
+            await jest.advanceTimersByTimeAsync(0);
+            client.patch({ connection: "online" } as Partial<FakeState>);
+            await jest.advanceTimersByTimeAsync(CHAT_SYNC_GRACE_MS - 500);
+            expect(history.getSnapshot().unresolved).toBeNull();
+            await jest.advanceTimersByTimeAsync(1_000);
+            expect(history.getSnapshot().unresolved).toMatchObject({ reason: "none" });
+            stop();
+
+            goTo("/app/chats/gone");
+            const offline = new FakeClient();
+            const later = new ShellHistory(offline.shell);
+            const stopLater = later.start();
+            await jest.advanceTimersByTimeAsync(CHAT_WAIT_MS - 500);
+            expect(later.getSnapshot().unresolved).toBeNull();
+            await jest.advanceTimersByTimeAsync(1_000);
+            expect(later.getSnapshot().unresolved).toMatchObject({ reason: "none" });
+            stopLater();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("leaves the not-found page for the very screen behind it", async () => {
+        goTo("/app/chats");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        client.openTrackerView({ view: "inbox" });
+        popTo("/u/bob/5", { shellIndex: 0 });
+        await settle();
+        expect(history.getSnapshot().unresolved).toMatchObject({ reason: "others" });
+
+        client.patch({ conversations: [...client.state.conversations] });
+        expect(history.getSnapshot().unresolved).not.toBeNull();
+        client.openTrackerView({ view: "inbox" });
+        expect(history.getSnapshot().unresolved).toBeNull();
+        expect(window.location.pathname).toBe("/app/for-you");
+        expect(document.title).toBe("For you — Matron");
+        stop();
+    });
+
+    it("writes no scheme-relative address when loaded at one", async () => {
+        goTo(`${window.location.origin}//example.com/app/ops`);
+        const client = new FakeClient();
+        const stop = new ShellHistory(client.shell).start();
+        await settle();
+        expect(client.state.opsView?.open).toBe(true);
+        expect(window.location.pathname).toBe("/example.com/app/ops");
+        client.openTrackerView({ view: "inbox" });
+        expect(window.location.pathname).toBe("/example.com/app/for-you");
+        stop();
+    });
+
+    it("puts the plain title back when it stops or the user signs out", async () => {
+        document.title = "(2) Matron";
+        goTo("/app/ops");
+        const client = new FakeClient();
+        const session = client.state.session;
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        expect(document.title).toBe("(2) Ops — Matron");
+        client.patch({ session: undefined });
+        expect(document.title).toBe("(2) Matron");
+        client.patch({ session });
+        await settle();
+        expect(document.title).toBe("(2) Ops — Matron");
+        stop();
+        expect(document.title).toBe("(2) Matron");
     });
 });
 

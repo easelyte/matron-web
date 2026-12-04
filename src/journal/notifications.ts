@@ -831,7 +831,10 @@ export class DesktopNotifier {
             }
         }
         this.open.clear();
-        if (this.env.document && this.baseTitle !== undefined) this.env.document.title = this.baseTitle;
+        // Only the count comes off: the title may name a screen the new app frame wrote after this
+        // notifier started, which that frame puts back itself when it stops.
+        const doc = this.env.document;
+        if (doc && this.baseTitle !== undefined) doc.title = doc.title.replace(TITLE_COUNT, "") || this.baseTitle;
         this.lastBadge = -1;
         if (this.expiryTimer !== undefined) clearTimeout(this.expiryTimer);
         this.expiryTimer = undefined;

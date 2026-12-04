@@ -24,7 +24,9 @@ Please see LICENSE files in the repository root for full details.
  *   /app/ops                      Ops
  *   /u/<user>/<number>            an item, mission or project
  *
- * Any of them may carry `?tab=<tab>`: the tab selected inside the screen (For you's Done, say).
+ * An address may carry `?tab=<tab>` for the tab selected inside a screen, read back as the
+ * snapshot's `addressTab`. It is written only for a screen that reports its tab through
+ * useShellHistory's `tab`, and none does yet, so the app writes none today.
  *
  * A numbered address does not say which screen it was opened from. The client opens every item
  * on For you (openTrackerItem switches to the "inbox" view, even from a project page, where it
@@ -273,6 +275,7 @@ export type ShellClient = Pick<
     | "lookupNumber"
     | "openNumberHit"
     | "openPathLink"
+    | "hasPendingPathLink"
 >;
 
 /**
@@ -287,12 +290,16 @@ const CLEAR_SELECTION = { itemId: null, missionId: null, projectId: null, memory
 
 /**
  * Shows `route` through the client's own setters. A route that cannot be shown changes nothing
- * and says why; the existing not-found handling (the controlError banner set by the client's
- * openPathLink, "Nothing numbered #N is visible to you." or the other-user message from
- * link-path.ts) runs only for the address the page was loaded at, so the shell shows its own
- * not-found page for any other (useShellHistory's `unresolved`).
+ * and says why; the client's own not-found banner (set by its openPathLink, "Nothing numbered
+ * #N is visible to you." or the other-user message from link-path.ts) covers only the `/u/`
+ * address the page was loaded at, so the shell shows its own not-found page for any address
+ * (useShellHistory's `unresolved`). `current` false after a lookup drops the route unopened.
  */
-export async function applyRoute(route: Route, client: ShellClient): Promise<ApplyResult> {
+export async function applyRoute(
+    route: Route,
+    client: ShellClient,
+    current: () => boolean = () => true,
+): Promise<ApplyResult> {
     switch (route.kind) {
         case "chat": {
             const known = client.getSnapshot().conversations.some((row) => row.id === route.conversationId);
@@ -310,6 +317,8 @@ export async function applyRoute(route: Route, client: ShellClient): Promise<App
             else if (route.numberKind === "project") client.openTrackerProject(route.num);
             else {
                 const outcome = await client.lookupNumber(route.num);
+                // The user went elsewhere during the lookup: the answer must not take them back.
+                if (!current()) return { ok: false, reason: "failed" };
                 if (outcome.status !== "found") return { ok: false, reason: outcome.status };
                 if (!client.openNumberHit(outcome.hit, route.num)) return { ok: false, reason: "none" };
             }
@@ -355,9 +364,22 @@ export function isInstalledWindow(win: Window = window): boolean {
  */
 export function appBase(pathname: string): string {
     const match = /^(.*?\/)(?:app(?:\/|$)|u\/[^/]+\/[0-9]+\/?$)/.exec(pathname);
-    if (match) return match[1];
+    if (match) return collapseSlashes(match[1]);
     const configured = process.env.PUBLIC_PATH;
-    return configured?.startsWith("/") ? configured.replace(/\/*$/, "/") : "/";
+    return configured?.startsWith("/") ? collapseSlashes(configured.replace(/\/*$/, "/")) : "/";
+}
+
+/**
+ * Runs of slashes as one. A path starting `//` is a scheme-relative URL ("//example.com/app/x" is
+ * another host), which pushState refuses, so no written address may start with one.
+ */
+function collapseSlashes(path: string): string {
+    return path.replace(/\/{2,}/g, "/");
+}
+
+/** `base` (ending in "/") joined with an app path ("/app/for-you"). */
+export function joinPath(base: string, path: string): string {
+    return collapseSlashes(`${base}/${path}`);
 }
 
 export interface ShellHistorySnapshot {
@@ -374,26 +396,87 @@ interface EntryState {
     numberKind?: NumberKind;
 }
 
+/** What a user's move changes: a new value in any of these is a step, even to the same address. */
+interface NavMark {
+    trackerView: ClientState["trackerView"];
+    opsView: ClientState["opsView"];
+    selectedConversationId: ClientState["selectedConversationId"];
+}
+
+/** An address being shown: loaded, or reached by Back or Forward, and not yet on screen. */
+interface PendingRoute {
+    seq: number;
+    route: Route;
+    /** The path the route shows once open, as routeFromState writes it (no query). */
+    target: string;
+    /** What was on screen when it started; a move away from it is the user's own. */
+    mark: NavMark;
+}
+
 const MAX_KEY = "matron.shell.historyMax";
-/** How long a loaded `/u/` address may take to open (the client's lookup times out at 15 s). */
-const PATH_LINK_SETTLE_MS = 16_000;
+const TITLE_COUNT = /^\(\d+\) /;
+/**
+ * A chat address the conversation list does not have yet. Right after a reload the list is the
+ * device's stored copy, so the chat may arrive with the journal's catch-up: wait for it until the
+ * connection has been up this long, and never longer than CHAT_WAIT_MS.
+ */
+export const CHAT_SYNC_GRACE_MS = 2_000;
+export const CHAT_WAIT_MS = 10_000;
 
 function entryState(value: unknown): EntryState | null {
     const index = (value as { shellIndex?: unknown } | null)?.shellIndex;
     return typeof index === "number" && Number.isSafeInteger(index) && index >= 0 ? (value as EntryState) : null;
 }
 
+function pathOnly(path: string): string {
+    const queryAt = path.indexOf("?");
+    return queryAt < 0 ? path : path.slice(0, queryAt);
+}
+
+/** The path routeFromState writes once `route` is open (no query). */
+function routeTarget(route: Route, username: string): string {
+    switch (route.kind) {
+        case "screen":
+            return `/app/${route.screen}`;
+        case "chat":
+            return `/app/chats/${encodeURIComponent(route.conversationId)}`;
+        case "memory":
+            return `/app/memories/${encodeURIComponent(route.name)}`;
+        case "number":
+            return `/u/${encodeURIComponent(username)}/${route.num}`;
+    }
+}
+
+function navMark(state: ClientState): NavMark {
+    return {
+        trackerView: state.trackerView,
+        opsView: state.opsView,
+        selectedConversationId: state.selectedConversationId,
+    };
+}
+
+function sameMark(a: NavMark, b: NavMark): boolean {
+    return (
+        a.trackerView === b.trackerView &&
+        a.opsView === b.opsView &&
+        a.selectedConversationId === b.selectedConversationId
+    );
+}
+
 /**
  * Keeps the address bar, the window title and the browser history in step with the client. Not
  * React-bound, so tests can drive it; useShellHistory wraps it.
  *
- * - Load: the address the page was loaded at is applied once the user is signed in (it is left
- *   alone while signed out, so it survives sign-in). A `/u/` address on the first sign-in is
- *   the client's own openPathLink (which the client calls itself after sign-in; whichever runs
- *   first opens it, the other finds nothing left to open), so it opens once and keeps its
- *   not-found banner.
+ * - Load: once the user is signed in, the address the page was loaded at is shown (it is left
+ *   alone while signed out, so it survives sign-in). A `/u/` address the client has not opened
+ *   yet is opened through its openPathLink, so it opens once and keeps the client's banner.
  * - State change: writes push or replace (pushOrReplace), with `{shellIndex}` in history.state.
- * - Back or Forward (popstate): applies the address without writing a new entry.
+ * - Back or Forward (popstate): shows the address without writing a new entry.
+ *
+ * An address being shown (load, Back, Forward) is pending until the client shows it. Nothing
+ * waits on it: a move of the user's own meanwhile pushes past it and drops it, and once the
+ * client shows it the shell follows the client again. Only when it cannot be shown does the
+ * not-found page appear, until the user goes anywhere, the screen behind it included.
  */
 export class ShellHistory {
     private readonly win: Window;
@@ -405,11 +488,19 @@ export class ShellHistory {
     private phase: "signed-out" | "booting" | "live" = "signed-out";
     private gen = 0;
     private applySeq = 0;
-    private applying = 0;
-    private firstSession = true;
+    private pending: PendingRoute | null = null;
+    private checkQueued = false;
+    /** What was on screen when the not-found page appeared. */
+    private failedMark: NavMark | null = null;
+    /** A navigation control was pressed while the not-found page showed. */
+    private dismissing = false;
+    /** When this session's connection was first up; -Infinity when it already was at boot. */
+    private onlineAt: number | undefined;
     /** What the current entry shows, as routeFromState put it; null writes the next one by replace. */
     private shown: ShellLocation | null = null;
     private tab: string | undefined;
+    /** The window title before the shell wrote its own, put back when it stops or signs out. */
+    private plainTitle = "";
     private stopClient?: () => void;
 
     public constructor(
@@ -444,15 +535,23 @@ export class ShellHistory {
         const gen = ++this.gen;
         this.phase = "signed-out";
         this.shown = null;
+        this.pending = null;
+        this.plainTitle = this.win.document.title.replace(TITLE_COUNT, "");
         this.stopClient = this.client.subscribe(() => this.onClientChange());
         this.win.addEventListener("popstate", this.onPopState);
+        this.win.document.addEventListener("click", this.onClick, true);
         this.onClientChange();
         return () => {
             if (this.gen !== gen) return;
             this.gen += 1;
+            this.applySeq += 1;
+            this.pending = null;
             this.stopClient?.();
             this.stopClient = undefined;
             this.win.removeEventListener("popstate", this.onPopState);
+            this.win.document.removeEventListener("click", this.onClick, true);
+            this.setTitle(this.plainTitle);
+            this.setSnapshot(null, undefined);
         };
     }
 
@@ -460,7 +559,7 @@ export class ShellHistory {
     public setTab(tab: string | undefined): void {
         if (tab === this.tab) return;
         this.tab = tab;
-        if (this.phase === "live" && this.applying === 0) this.sync();
+        if (this.phase === "live") this.sync();
     }
 
     private username(): string {
@@ -468,23 +567,29 @@ export class ShellHistory {
     }
 
     private onClientChange(): void {
-        const user = this.username();
+        const state = this.client.getSnapshot();
+        const user = state.session?.username ?? "";
         if (!user) {
             // Signed out: the address stays as it is, to be opened after the next sign-in.
             if (this.phase !== "signed-out") {
                 this.phase = "signed-out";
                 this.shown = null;
-                this.firstSession = false;
+                this.pending = null;
+                this.applySeq += 1;
+                this.onlineAt = undefined;
+                this.setTitle(this.plainTitle);
                 this.setSnapshot(null, undefined);
             }
             return;
         }
         if (this.phase === "signed-out") {
             this.phase = "booting";
+            this.onlineAt = undefined;
             void this.boot(this.gen, user);
             return;
         }
-        if (this.phase === "live" && this.applying === 0) this.sync();
+        if (state.connection === "online" && this.onlineAt === undefined) this.onlineAt = Date.now();
+        if (this.phase === "live") this.sync();
     }
 
     private async boot(gen: number, user: string): Promise<void> {
@@ -492,58 +597,76 @@ export class ShellHistory {
         // session, and the address must land after it, not under it.
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (this.gen !== gen || this.username() !== user) return;
+        // Already connected: the session was running before the shell started, so its list is current.
+        if (this.client.getSnapshot().connection === "online") this.onlineAt ??= -Infinity;
+        this.phase = "live";
         const route = parseRoute(this.currentPath(), user);
         if (!route) {
-            this.phase = "live";
             this.sync();
             return;
         }
-        const seq = ++this.applySeq;
-        this.applying += 1;
-        let result: ApplyResult;
-        try {
-            result =
-                route.kind === "number" && this.firstSession
-                    ? await this.openLoadedLink(route, gen)
-                    : await applyRoute(route, this.client);
-        } finally {
-            this.applying -= 1;
-        }
-        if (this.gen !== gen || this.username() !== user) return;
-        this.phase = "live";
-        if (seq === this.applySeq) this.settle(route, result);
+        this.show(route, true);
     }
 
-    /** The first sign-in's `/u/` address, opened by the client's openPathLink (see the class note). */
-    private async openLoadedLink(route: Route & { kind: "number" }, gen: number): Promise<ApplyResult> {
+    /** Shows the address on the current entry; history follows the client again once it is open. */
+    private show(route: Route, loaded: boolean): void {
+        const user = this.username();
+        const gen = this.gen;
+        const seq = ++this.applySeq;
+        const state = this.client.getSnapshot();
+        this.pending = { seq, route, target: routeTarget(route, user), mark: navMark(state) };
+        this.failedMark = null;
+        this.setSnapshot(null, route.tab);
+        const current = (): boolean => this.gen === gen && this.pending?.seq === seq && this.username() === user;
+        const opening =
+            loaded && route.kind === "number" && this.client.hasPendingPathLink()
+                ? this.openLoadedLink(route)
+                : this.applyWhenListed(route, current);
+        void opening
+            .catch((): ApplyResult => ({ ok: false, reason: "failed" }))
+            .then((result) => {
+                if (!current()) return;
+                this.pending = null;
+                this.settle(route, result);
+            });
+    }
+
+    /** applyRoute, after waiting for a chat the stored list may not have yet (CHAT_WAIT_MS). */
+    private async applyWhenListed(route: Route, current: () => boolean): Promise<ApplyResult> {
+        if (route.kind === "chat") {
+            await this.chatListed(route.conversationId, current);
+            if (!current()) return { ok: false, reason: "failed" };
+        }
+        return applyRoute(route, this.client, current);
+    }
+
+    private chatListed(id: string, current: () => boolean): Promise<void> {
+        const listed = (): boolean => this.client.getSnapshot().conversations.some((row) => row.id === id);
+        const synced = (): boolean => this.onlineAt !== undefined && Date.now() - this.onlineAt >= CHAT_SYNC_GRACE_MS;
+        if (listed() || synced()) return Promise.resolve();
+        const startedAt = Date.now();
+        return new Promise((resolve) => {
+            const check = (): void => {
+                if (current() && !listed() && !synced() && Date.now() - startedAt < CHAT_WAIT_MS) return;
+                clearInterval(timer);
+                unsubscribe();
+                resolve();
+            };
+            const timer = setInterval(check, 250);
+            const unsubscribe = this.client.subscribe(check);
+        });
+    }
+
+    /** A loaded `/u/` address the client has not opened yet: its openPathLink opens it. */
+    private async openLoadedLink(route: Route & { kind: "number" }): Promise<ApplyResult> {
         const before = this.client.getSnapshot().controlError;
         await this.client.openPathLink();
-        const target = `/u/${encodeURIComponent(this.username())}/${route.num}`;
-        const done = (): ApplyResult | null => {
-            const state = this.client.getSnapshot();
-            const shown = routeFromState(state, this.username());
-            if (shown.route.kind === "number" && shown.route.num === route.num && shown.path.startsWith(target))
-                return { ok: true };
-            if (state.controlError && state.controlError !== before)
-                return { ok: false, reason: route.own ? "none" : "others" };
-            return null;
-        };
-        const now = done();
-        if (now) return now;
-        // The client's own call got there first and is still looking the number up.
-        return new Promise<ApplyResult>((resolve) => {
-            const finish = (result: ApplyResult): void => {
-                clearTimeout(timer);
-                unsubscribe();
-                resolve(result);
-            };
-            const timer = setTimeout(() => finish({ ok: false, reason: "failed" }), PATH_LINK_SETTLE_MS);
-            const unsubscribe = this.client.subscribe(() => {
-                if (this.gen !== gen) return finish({ ok: false, reason: "failed" });
-                const result = done();
-                if (result) finish(result);
-            });
-        });
+        const state = this.client.getSnapshot();
+        if (pathOnly(routeFromState(state, this.username()).path) === routeTarget(route, this.username()))
+            return { ok: true };
+        if (state.controlError && state.controlError !== before)
+            return { ok: false, reason: route.own ? "none" : "others" };
+        return { ok: false, reason: "failed" };
     }
 
     private readonly onPopState = (event: PopStateEvent): void => {
@@ -557,21 +680,29 @@ export class ShellHistory {
         }
         const parsed = parseRoute(this.currentPath(), user);
         if (!parsed) {
+            this.pending = null;
+            this.applySeq += 1;
+            this.failedMark = null;
             this.shown = null;
+            this.setSnapshot(null, this.snapshot.addressTab);
             this.sync();
             return;
         }
         const route: Route =
             parsed.kind === "number" && entry?.numberKind ? { ...parsed, numberKind: entry.numberKind } : parsed;
-        const gen = this.gen;
-        const seq = ++this.applySeq;
-        this.applying += 1;
-        void applyRoute(route, this.client)
-            .catch((): ApplyResult => ({ ok: false, reason: "failed" }))
-            .then((result) => {
-                this.applying -= 1;
-                if (this.gen === gen && seq === this.applySeq && this.username() === user) this.settle(route, result);
-            });
+        this.show(route, false);
+    };
+
+    /** A navigation control (rail, tab bar) pressed on the not-found page leaves it, even for the screen behind. */
+    private readonly onClick = (event: MouseEvent): void => {
+        if (!this.snapshot.unresolved) return;
+        const target = event.target as Element | null;
+        if (!target?.closest?.("[data-nav]")) return;
+        this.dismissing = true;
+        // After the control's own handler: a step it takes is written once, as that step.
+        setTimeout(() => {
+            if (this.dismissing && this.phase === "live") this.sync();
+        }, 0);
     };
 
     /** After an address was applied: the entry now shows it, or what could not be shown. */
@@ -582,22 +713,70 @@ export class ShellHistory {
             return;
         }
         // The address stays, so the not-found page can show it; the next move pushes past it.
-        this.shown = routeFromState(this.client.getSnapshot(), this.username(), this.tab);
+        const state = this.client.getSnapshot();
+        this.shown = routeFromState(state, this.username(), this.tab);
+        this.failedMark = navMark(state);
+        this.dismissing = false;
         this.setTitle(windowTitle("Not found"));
         this.setSnapshot({ route, reason: result.reason }, route.tab);
+    }
+
+    /**
+     * While an address is pending: once the client's setters have run (a microtask later, so a
+     * setter's in-between states are not taken for moves), the client either shows it (the
+     * entry follows the client again) or the user went elsewhere (a new entry, the address
+     * dropped).
+     */
+    private checkPending(): void {
+        this.checkQueued = false;
+        const pending = this.pending;
+        const user = this.username();
+        if (!pending || this.phase !== "live" || !user) return;
+        const state = this.client.getSnapshot();
+        const next = routeFromState(state, user, this.tab);
+        if (pathOnly(next.path) === pending.target) {
+            this.pending = null;
+            this.applySeq += 1;
+            this.shown = null;
+            this.sync(pending.route.tab);
+            return;
+        }
+        if (sameMark(pending.mark, navMark(state))) return;
+        this.pending = null;
+        this.applySeq += 1;
+        this.step(next, this.snapshot.addressTab);
+    }
+
+    /** A move of the user's own past an address being shown or not found: always a new entry. */
+    private step(next: ShellLocation, addressTab: string | undefined): void {
+        this.write("push", next);
+        this.shown = next;
+        this.failedMark = null;
+        this.dismissing = false;
+        this.setTitle(next.title);
+        this.setSnapshot(null, addressTab);
     }
 
     private sync(addressTab = this.snapshot.addressTab): void {
         const user = this.username();
         if (!user) return;
-        const unresolved = this.snapshot.unresolved;
-        const next = routeFromState(this.client.getSnapshot(), user, this.tab);
-        if (unresolved) {
-            if (this.shown && next.path === this.shown.path) return;
-            this.write("push", next);
-            this.shown = next;
-            this.setTitle(next.title);
-            this.setSnapshot(null, addressTab);
+        if (this.pending) {
+            if (!this.checkQueued) {
+                this.checkQueued = true;
+                queueMicrotask(() => this.checkPending());
+            }
+            return;
+        }
+        const state = this.client.getSnapshot();
+        const next = routeFromState(state, user, this.tab);
+        if (this.snapshot.unresolved) {
+            const moved =
+                this.dismissing ||
+                !this.failedMark ||
+                !sameMark(this.failedMark, navMark(state)) ||
+                !this.shown ||
+                next.path !== this.shown.path;
+            if (moved) this.step(next, addressTab);
             return;
         }
         const how = pushOrReplace(this.shown, next);
@@ -609,8 +788,9 @@ export class ShellHistory {
 
     /** Sets the title, keeping the unread count the notifications put in front ("(3) …"). */
     private setTitle(title: string): void {
-        const count = /^\(\d+\) /.exec(this.win.document.title)?.[0] ?? "";
-        this.win.document.title = count + title;
+        const count = TITLE_COUNT.exec(this.win.document.title)?.[0] ?? "";
+        const next = count + title;
+        if (this.win.document.title !== next) this.win.document.title = next;
     }
 
     private write(how: HistoryWrite, next: ShellLocation): void {
@@ -623,7 +803,7 @@ export class ShellHistory {
             shellIndex: this.index,
             ...(next.route.kind === "number" && next.route.numberKind ? { numberKind: next.route.numberKind } : {}),
         };
-        const url = this.base + next.path.replace(/^\//, "");
+        const url = joinPath(this.base, next.path);
         if (how === "push") this.win.history.pushState(state, "", url);
         else this.win.history.replaceState(state, "", url);
         this.writeMax();
