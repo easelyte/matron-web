@@ -35,6 +35,8 @@ type ResetPasswordPageProps = ComponentProps<typeof import("./PasswordReset").Re
 type NewSessionSheetNewProps = ComponentProps<typeof import("./new/newsession/NewSessionSheetNew").NewSessionSheetNew>;
 type ShortcutSheetProps = ComponentProps<typeof import("./new/shell/ShortcutSheet").ShortcutSheet>;
 type SearchMountProps = ComponentProps<typeof import("./new/search/SearchMount").SearchMount>;
+type SignInScreenProps = ComponentProps<typeof import("./new/signin/SignInScreen").SignInScreen>;
+type WelcomeScreenProps = ComponentProps<typeof import("./new/signin/SignInScreen").WelcomeScreen>;
 
 const LOAD_FAILED = "Couldn't load this. Check your connection and try again.";
 
@@ -453,3 +455,26 @@ export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
     ),
     false,
 );
+
+/**
+ * Sign-in and the welcome screen in the new look: one chunk, fetched only when look.signin is
+ * `new` (at start-up when the choice is already saved, else on first use). Until it arrives the
+ * page stays blank; if it cannot be fetched, the current look shows instead, so signing in never
+ * depends on the new code.
+ */
+export const NewSignInScreen = deferred<SignInScreenProps & { currentLook: React.ReactNode }>(
+    () =>
+        import(/* webpackChunkName: "signin-new" */ "./new/signin/SignInScreen").then((module) => module.SignInScreen),
+    (props, failed) => (failed ? props.currentLook : <div className="mj_Login" aria-busy="true" />),
+    false,
+);
+
+export const NewWelcomeScreen = deferred<WelcomeScreenProps & { currentLook: React.ReactNode }>(
+    () =>
+        import(/* webpackChunkName: "signin-new" */ "./new/signin/SignInScreen").then((module) => module.WelcomeScreen),
+    (props, failed) =>
+        failed ? props.currentLook : <main className="mj_HomePage mj_HomePage_default" aria-busy="true" />,
+    false,
+);
+
+if (getLook("signin") === "new") NewSignInScreen.preload().catch(() => undefined);

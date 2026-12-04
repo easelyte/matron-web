@@ -1053,6 +1053,21 @@ const signedOutState: ClientState = {
 };
 // The client keeps its state private; mirror the test harness's internal override.
 (client as unknown as { state: ClientState }).state = fixtureParams.get("screen") === "login" ? signedOutState : state;
+// With ?screen=login: &forgot=1 says the server sends mail (Forgot password? shows), and
+// &twofactor=1 answers a right password with the two-factor code step. ?welcome=1 opens the
+// signed-in app with no chat selected: the welcome screen.
+if (fixtureParams.get("forgot") === "1") {
+    (client as unknown as { forgotPasswordEnabled: () => Promise<boolean> }).forgotPasswordEnabled = async () => true;
+}
+if (fixtureParams.get("twofactor") === "1") {
+    (client as unknown as { login: () => Promise<unknown> }).login = async () => ({
+        kind: "code",
+        serverUrl: window.location.origin,
+        username: "alice",
+        ticket: "t".repeat(64),
+    });
+}
+if (fixtureParams.get("welcome") === "1") state.selectedConversationId = undefined;
 
 // ?links=1: an agent message whose tracker links show what each number points at — a bare link
 // (title shown), a link that carries the right title (kind only), one whose title belongs to
