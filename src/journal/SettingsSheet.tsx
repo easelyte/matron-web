@@ -53,6 +53,7 @@ import {
     type NotifyMode,
 } from "./notifications";
 import { COORDINATOR_LOCKED } from "./coordinator-consent";
+import { preloadShellChunks } from "./deferred-ui";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
 import { lookAttribute, type LookScreen, setLook, useLook } from "./look";
@@ -850,7 +851,11 @@ function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): Re
                 aria-checked={look === "new"}
                 aria-labelledby={`mj-settings-look-${screen}`}
                 aria-describedby={`mj-settings-look-${screen}-help`}
-                onClick={() => setLook(screen, look === "new" ? "current" : "new")}
+                onClick={() => {
+                    setLook(screen, look === "new" ? "current" : "new");
+                    // The new frame's rail pins and tab bar show at once: fetch them now.
+                    if (screen === "shell") void preloadShellChunks();
+                }}
             />
         </div>
     );

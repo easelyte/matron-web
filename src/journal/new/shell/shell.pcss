@@ -366,8 +366,11 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Under 600: the phone tab bar replaces the rail (SH-5, SH-15) ---------- */
 
+/* If the tab bar's code could not be loaded (data-tabbar="failed"), a phone keeps the 600 to 759
+   layout instead: the icons-only rail, and the tracker's own switch, so it still has a way around. */
+
 @container shell (max-width: 599px) {
-    [data-shell="new"] .mj_NavRail {
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_NavRail {
         display: none;
     }
 
@@ -375,8 +378,8 @@ Please see LICENSE files in the repository root for full details.
        title, so a phone shows one header, not two. The Ops header (box, Updated, Refresh) stays,
        as does the loading spinner. The close button goes where the tab bar is the way out; on a
        page without the tab bar it stays, unless the page has its own Back (its detail head). */
-    [data-shell="new"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
-    [data-shell="new"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
     [data-shell="new"][data-tabbar="on"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_close,
     [data-shell="new"] .mj_TrackerPane:has(.mj_TrackerDetail_head) .mj_TrackerPane_close {
         display: none;
@@ -393,7 +396,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* The tracker's switch is hidden here, so the arrows take the bar's end themselves. */
-    [data-shell="new"] .mj_TrackerPane_top:not(.mj_OpsPane_top) > .mn_ShellHistory {
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) > .mn_ShellHistory {
         margin-inline-start: auto;
     }
 
@@ -403,7 +406,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* With a page open the sidebar shows nothing but the tab bar, which is fixed to the window. */
-    [data-shell="new"] .mj_Sidebar_outerWrapper.mj_Sidebar_mobileHidden {
+    [data-shell="new"]:not([data-tabbar="failed"]) .mj_Sidebar_outerWrapper.mj_Sidebar_mobileHidden {
         display: contents;
     }
 

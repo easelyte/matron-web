@@ -363,7 +363,11 @@ export const ShortcutSheet = deferred<ShortcutSheetProps>(
     ),
 );
 
-/** The new frame's phone tab bar: only look.shell=new draws it, so it is fetched on first use. */
+/**
+ * The new frame's phone tab bar: only look.shell=new draws it, so it is fetched on first use. If
+ * its chunk fails, the app frame keeps the rail on phones (SignedInApp reads the chunk's status)
+ * and the chunk is fetched again when the browser comes back online.
+ */
 export const ShellTabBar = deferred<ComponentProps<typeof import("./new/shell/ShellTabBar").ShellTabBar>>(
     () => import("./new/shell/ShellTabBar").then((module) => module.ShellTabBar),
     () => null,
