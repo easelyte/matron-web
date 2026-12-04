@@ -56,9 +56,9 @@ jobs:
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
             # The Projects page, project page and mission page against the prototype's numbers
-            # (design/projects-pages-reference.json), at four widths in both themes. Reported only
-            # until the known gaps close; then add --strict.
-            - run: pnpm design:projects-pages
+            # (design/projects-pages-reference.json), at four widths in both themes: any measure off
+            # by more than its tolerance fails, except the known differences listed in the script.
+            - run: pnpm design:projects-pages --strict
             # The production build: the manifest makes the app installable (Chrome's own verdict plus
             # the fields other platforms need), and the service worker never answers or stores API or
             # journal requests from a cache. Reported until the installable-app work lands; then drop

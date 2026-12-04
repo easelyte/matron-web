@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-mission-seg-radius: 7px;
     --mn-mission-seg-pill: 999px;
     --mn-mission-seg-phone-height: 36px;
+    --mn-mission-task-pad: 3px;
 }
 
 /* One column (narrow): Needs you first, then Chats, Milestones, the tasks, About. On a phone Chats
@@ -103,9 +104,9 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* Open tasks rows: the design's 8 above and below, one meta line each. */
+/* Open tasks rows: the design's 3 above and below, one meta line each. */
 [data-look="new"] .mn_PageHost.mn_MissionHost .mn_MiniRow {
-    padding-block: var(--matron-space-4);
+    padding-block: var(--mn-mission-task-pad);
     line-height: var(--matron-line-meta);
 }
 
