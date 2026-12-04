@@ -40,8 +40,10 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bar-pad-x: 10px;
     --mn-pending-field-lines: 10;
     --mn-pending-field-share: 40vh;
-    --mn-pending-stop-glyph: 11px;
-    --mn-pending-stop-glyph-radius: 3px;
+    --mn-pending-stop-glyph: 22px;
+    --mn-pending-bar-control: 26px;
+    --mn-pending-bar-control-phone: 30px;
+    --mn-pending-field-line: 16px;
     --mn-pending-pill-radius: 10px;
     --mn-pending-pill-pad-left: 9px;
     --mn-pending-pill-pad-right: 11px;
@@ -611,7 +613,14 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_StopTurn svg {
     width: var(--mn-pending-stop-glyph);
     height: var(--mn-pending-stop-glyph);
-    border-radius: var(--mn-pending-stop-glyph-radius);
+}
+
+/* Send's size to the eye, a 44px target to the finger. */
+[data-look="new"] .mj_StopTurn::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--matron-height-send) - var(--matron-height-glass)) / 2);
+    border-radius: 50%;
 }
 
 /* Jump to latest: bottom right, 8px left of Stop when Stop shows. */
@@ -723,40 +732,60 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+/* The row: attach, the field, mic, Send, 8px apart. The buttons stay on the bottom line as the
+   field grows upwards. */
 [data-look="new"] .mj_ComposerRow {
     align-items: flex-end;
-    gap: var(--matron-space-2);
+    gap: var(--matron-space-4);
 }
 
-/* The field sits in the bar itself: no shell, no focus ring; it grows to 10 lines or 40%. */
+/* The field sits in the bar itself: no shell, no focus ring. */
 [data-look="new"] .mj_ComposerField,
 [data-look="new"] .mj_ComposerField:focus-within {
-    min-height: var(--matron-height-send);
-    padding: 0 var(--matron-space-2);
+    min-height: 0;
+    padding: 0;
     border-color: transparent;
     background: transparent;
     box-shadow: none;
 }
 
+/* One line is 44px with its 16px line centred, so the gap above the text always equals the gap
+   below it, however far the field grows (10 lines, or 40% of the window). */
 [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input {
+    display: block;
+    min-height: var(--matron-height-glass);
     max-height: min(
         var(--mn-pending-field-share),
-        calc(var(--mn-pending-field-lines) * var(--mn-pending-bubble-line) * var(--matron-type-title))
+        calc(
+            var(--mn-pending-field-lines) * var(--mn-pending-field-line) + var(--matron-height-glass) -
+                var(--mn-pending-field-line)
+        )
     );
+    box-sizing: border-box;
+    padding: calc((var(--matron-height-glass) - var(--mn-pending-field-line)) / 2) var(--matron-space-6);
     color: var(--matron-text-primary);
-    font-size: var(--matron-type-title);
-    line-height: var(--mn-pending-bubble-line);
+    font-size: var(--matron-type-body);
+    line-height: var(--mn-pending-field-line);
 }
 
 [data-look="new"] .mj_ComposerInput_input::placeholder {
     color: var(--matron-text-tertiary);
 }
 
+/* Attach and mic: 26px with an 18px glyph, centred on Send's line. */
 [data-look="new"] .mj_ComposerControl {
-    width: var(--matron-height-send);
-    height: var(--matron-height-send);
+    width: var(--mn-pending-bar-control);
+    min-width: var(--mn-pending-bar-control);
+    height: var(--mn-pending-bar-control);
+    margin-bottom: calc((var(--matron-height-glass) - var(--mn-pending-bar-control)) / 2);
     border-radius: 50%;
     color: var(--matron-text-secondary);
+    font-size: var(--mn-pending-glyph);
+}
+
+[data-look="new"] .mj_ComposerControl .mn_BarGlyph {
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
 }
 
 /* Send: a 36px accent circle, always in place; dimmed while there is nothing to send. */
@@ -764,7 +793,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ComposerSend:hover,
 [data-look="new"] .mj_ComposerSend:disabled:hover {
     width: var(--matron-height-send);
+    min-width: var(--matron-height-send);
     height: var(--matron-height-send);
+    margin-bottom: calc((var(--matron-height-glass) - var(--matron-height-send)) / 2);
     border-radius: 50%;
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
@@ -913,20 +944,26 @@ Please see LICENSE files in the repository root for full details.
         height: var(--mn-pending-glyph);
     }
 
-    /* The bar: a glass capsule, 16px in from the edges. */
+    [data-look="new"] .mj_ChatView_messageList {
+        padding-inline: var(--matron-space-5);
+    }
+}
+
+/* A phone-size window (under 600px, where the app shows its tab bar): the bar is a glass capsule
+   16px in from the edges. A narrow chat pane in a wider window keeps the desktop bar. */
+@media (max-width: 599px) {
     [data-look="new"] .mj_Composer_wrapper {
         width: auto;
         margin: 0 var(--matron-space-7) var(--mn-pending-cap-gap);
-        padding: var(--matron-space-2) var(--matron-space-3);
+        padding: var(--matron-space-2) var(--mn-pending-bar-pad-x);
     }
 
-    /* The body is the container and cannot query itself: its children take the narrow sizes. */
+    [data-look="new"] .mj_ComposerControl {
+        --mn-pending-bar-control: var(--mn-pending-bar-control-phone);
+    }
+
     [data-look="new"].mj_ChatView_body > * {
         --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
-        --mn-send-right: calc(var(--matron-space-7) + var(--matron-space-3));
-    }
-
-    [data-look="new"] .mj_ChatView_messageList {
-        padding-inline: var(--matron-space-5);
+        --mn-send-right: calc(var(--matron-space-7) + var(--mn-pending-bar-pad-x));
     }
 }

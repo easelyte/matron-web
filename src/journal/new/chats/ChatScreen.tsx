@@ -94,11 +94,40 @@ export function HeaderSearchButton({ onClick }: { onClick: () => void }): React.
 }
 
 /** The arrow inside the round accent Send button. */
+/* The bar's glyphs: the design's own drawings, at its 1.5 stroke. */
+
 export function SendGlyph(): React.ReactElement {
     return (
-        <Icon className="mn_SendGlyph" aria-hidden="true">
-            <path d="M12 19V5" />
-            <path d="m5 12 7-7 7 7" />
+        <Icon className="mn_SendGlyph" strokeWidth="1.5" aria-hidden="true">
+            <path d="M12 19V6M6.5 11.5 12 6l5.5 5.5" />
+        </Icon>
+    );
+}
+
+/** Attach: a plain plus, no circle. */
+export function AttachGlyph(): React.ReactElement {
+    return (
+        <Icon className="mn_BarGlyph" strokeWidth="1.5" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+        </Icon>
+    );
+}
+
+/** Voice note: the mic capsule on its stand. */
+export function MicGlyph(): React.ReactElement {
+    return (
+        <Icon className="mn_BarGlyph" strokeWidth="1.5" aria-hidden="true">
+            <rect x="9" y="4" width="6" height="10" rx="3" />
+            <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21" />
+        </Icon>
+    );
+}
+
+/** Stop: a rounded square. */
+export function StopGlyph(): React.ReactElement {
+    return (
+        <Icon className="mn_StopGlyph" strokeWidth="1.5" aria-hidden="true">
+            <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" />
         </Icon>
     );
 }

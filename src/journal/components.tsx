@@ -342,7 +342,7 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
+import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
 import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -7296,6 +7296,7 @@ function StopTurnButton({
 }): React.ReactElement | null {
     const visible = useMinDisplayDuration(running);
     const sending = useRef(false);
+    const chatsSkin = useContext(ChatsLookContext);
     if (!visible) return null;
     return (
         <button
@@ -7314,7 +7315,7 @@ function StopTurnButton({
                     });
             }}
         >
-            <StopIcon />
+            {chatsSkin ? <chatsSkin.StopGlyph /> : <StopIcon />}
         </button>
     );
 }
@@ -8702,7 +8703,7 @@ function Composer({
     };
     const resizeAfterRecall = useRef(false);
     // Size the box to its content for every body change: typing, a restored draft, a recalled line.
-    const textareaRef = useAutoGrow(textarea, body);
+    const textareaRef = useAutoGrow(textarea, body, chatsSkin ? CHATS_FIELD_MAX_PX : undefined);
     useLayoutEffect(() => {
         if (!resizeAfterRecall.current || !textarea.current) return;
         resizeAfterRecall.current = false;
@@ -8822,7 +8823,7 @@ function Composer({
                             aria-label="Attach a file"
                             onClick={() => fileInput.current?.click()}
                         >
-                            <PlusCircleIcon />
+                            {chatsSkin ? <chatsSkin.AttachGlyph /> : <PlusCircleIcon />}
                         </button>
                         <input
                             ref={fileInput}
@@ -8939,7 +8940,11 @@ function Composer({
                                 />
                             </div>
                         </div>
-                        <VoiceMicButton recorder={voice} className="mj_ComposerControl mj_ComposerMic" />
+                        <VoiceMicButton
+                            recorder={voice}
+                            className="mj_ComposerControl mj_ComposerMic"
+                            icon={chatsSkin ? <chatsSkin.MicGlyph /> : undefined}
+                        />
                         {/* Mac: the send glyph (arrow.up.circle.fill) appears only once there is
                             something to send — text, or a file in the tray. */}
                         {/* The new Chats look keeps Send in place (dimmed while empty) so it never moves. */}

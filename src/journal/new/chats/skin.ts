@@ -18,11 +18,14 @@ import "./chat-screen.pcss";
 export * from "./model";
 export * from "./screen-model";
 export {
+    AttachGlyph,
     ChatAvatar,
     ChatHeaderMeta,
     HeaderSearchButton,
+    MicGlyph,
     NarrowHeaderItems,
     SendGlyph,
     SenderInitial,
+    StopGlyph,
 } from "./ChatScreen";
 export { ChatListFilters, ChatRow } from "./ChatListParts";
