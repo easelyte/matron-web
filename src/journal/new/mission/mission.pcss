@@ -96,6 +96,34 @@ Please see LICENSE files in the repository root for full details.
     order: 10;
 }
 
+/* The mission page's inset is the design's 16, two less than the project page's. */
+@container page (min-width: 600px) {
+    [data-look="new"] .mn_PageHost.mn_MissionHost .mn_Page {
+        padding-inline: var(--matron-space-7);
+    }
+}
+
+/* Open tasks rows: the design's 8 above and below, one meta line each. */
+[data-look="new"] .mn_PageHost.mn_MissionHost .mn_MiniRow {
+    padding-block: var(--matron-space-4);
+    line-height: var(--matron-line-meta);
+}
+
+/* The phone switch's chosen tab: the card colour at the glass tint in light, a light wash in dark. */
+[data-look="new"] .mn_MissionHost {
+    --mn-mission-seg-on: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+}
+
+:root[data-theme="dark"] [data-look="new"] .mn_MissionHost {
+    --mn-mission-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"] .mn_MissionHost {
+        --mn-mission-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+    }
+}
+
 /* Back and the project chip sit on their own line above the head, except beside the Projects
    column (data-side="on", ProjectsScreen), which makes them redundant. */
 [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_Break_top {
@@ -163,13 +191,21 @@ Please see LICENSE files in the repository root for full details.
         height: var(--mn-mission-seg-phone-height);
         margin-left: 0;
         padding: var(--matron-space-1);
-        border-radius: var(--matron-radius-glass);
     }
 
     [data-look="new"] .mn_MissionHost .mn_Seg_item {
         padding: 0;
         border-radius: var(--mn-mission-seg-pill);
         font-size: var(--matron-type-body);
+    }
+
+    /* The chosen tab is a glass capsule, as the phone's other glass controls. */
+    [data-look="new"] .mn_MissionHost .mn_Seg_item_on {
+        background: var(--mn-mission-seg-on);
+        box-shadow:
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            var(--matron-shadow-float);
     }
 }
 

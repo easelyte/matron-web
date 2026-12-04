@@ -131,7 +131,8 @@ export const PARTS = {
     milestoneRow: { app: ".mn_MilestoneRow", proto: ".ms2" },
     milestoneTitle: { app: ".mn_MilestoneRow_title", proto: ".ms2 b" },
     milestoneAge: { app: ".mn_MilestoneRow_age", proto: ".ms2 > span:last-child" },
-    miniRow: { app: ".mn_MiniRow", proto: ".cardx > .mini" },
+    // The Open tasks card is the one with Move to project (a ghost button); chats rows are .mini too.
+    miniRow: { app: ".mn_MiniRow", proto: ".cardx:has(button.b.g) > .mini" },
     // The Projects side column: the prototype keeps it beside every page
     side: { app: ".mn_PxSide", proto: ".pside", scope: "document" },
     sideTitle: { app: ".mn_PxSide_title", proto: ".pnavtop .ttl", scope: "document", origin: "side" },
