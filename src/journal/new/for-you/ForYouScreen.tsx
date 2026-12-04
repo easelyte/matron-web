@@ -1,0 +1,415 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * For you in the new look (screens/for-you/spec.md in the design repository). Presentational: it
+ * takes items already shaped by model.ts and reports taps; ForYouMount wires it to the client.
+ *
+ * Wide (Mac and web): a list column, its divider draggable, and the selected item's detail beside
+ * it. Narrow: the list alone, and the detail in its place once a row is opened. Both come from a
+ * container query on the screen, so nothing here measures the window.
+ *
+ * Row ages are computed when the screen renders; nothing ticks them on a timer.
+ */
+
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+
+import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, SearchIcon } from "../../icons";
+import { lookAttribute } from "../../look";
+import { DetailVariantContext } from "../../tracker/detail-variant";
+import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
+import {
+    consentChoices,
+    inTab,
+    matchesQuery,
+    TABS,
+    tabCounts,
+    toRow,
+    type ForYouItem,
+    type ForYouRow,
+    type ForYouTab,
+} from "./model";
+import "./for-you.pcss";
+import "./item-detail.pcss";
+
+export type RowMenuAction = "secondary" | "mark-done" | "open" | "copy-link" | "dismiss";
+
+export interface ForYouScreenProps {
+    items: ForYouItem[];
+    /** The Done tab's rows when they come from their own list (live); else Done is derived from `items`. */
+    doneItems?: ForYouItem[];
+    /** Overrides for tab counts the screen cannot derive (the Done list is paged). */
+    counts?: Partial<Record<ForYouTab, number | null>>;
+    now: number;
+    selectedNum?: number | null;
+    initialTab?: ForYouTab;
+    initialQuery?: string;
+    /** The selected item's detail, shown beside the list (wide) or instead of it (narrow). */
+    detail?: React.ReactNode;
+    onOpen: (num: number) => void;
+    onAnswer: (num: number, label: string) => void;
+    onMenu: (num: number, action: RowMenuAction, label?: string) => void;
+    onTabChange?: (tab: ForYouTab) => void;
+    /** Rows whose answer is being sent: their button is disabled. */
+    busy?: ReadonlySet<number>;
+    /** The list has not loaded: shown in place of the rows (loading, or a failed load with a retry). */
+    listStatus?: { title: string; retry?: () => void };
+    /** Notices above the rows (a failed refresh, a partial list), each with an optional retry. */
+    notices?: Array<{ text: string; retry?: () => void }>;
+}
+
+const LIST_MIN = 320;
+const LIST_MAX = 640;
+const LIST_DEFAULT = 435;
+
+/** The row menu's items (FY-15): the secondary option, Mark done, Open in detail, Copy link, Dismiss. */
+export function rowMenuItems(
+    item: ForYouItem,
+    row: ForYouRow,
+    run: (action: RowMenuAction, label?: string) => void,
+): MenuItem[] {
+    const items: MenuItem[] = [];
+    const consent = consentChoices(item);
+    // An answer that must be signed on a device (step-up, multi-select) is given in the detail only.
+    const secondary = item.needsDetail
+        ? undefined
+        : consent
+          ? consent.no
+          : (item.options ?? []).find((option) => option !== row.button?.label);
+    if (secondary && item.open && !item.spare) {
+        items.push({ label: secondary, icon: <CloseIcon />, onSelect: () => run("secondary", secondary) });
+    }
+    // An open approval is never closed from here: closing it would hide an ask that stays open on
+    // the journal, and the journal closes it itself once the ask is decided (as in the item detail).
+    const closable = item.open && item.kind !== "approval";
+    if (closable) items.push({ label: "Mark done", icon: <CheckIcon />, onSelect: () => run("mark-done") });
+    items.push({ label: "Open in detail", icon: <ChevronRightIcon />, onSelect: () => run("open") });
+    items.push({ label: "Copy link", icon: <ClipboardIcon />, onSelect: () => run("copy-link") });
+    if (closable) {
+        items.push({
+            label: "Dismiss",
+            icon: <CloseIcon />,
+            destructive: true,
+            separated: true,
+            onSelect: () => run("dismiss"),
+        });
+    }
+    return items;
+}
+
+const Row = React.memo(function Row({
+    item,
+    row,
+    selected,
+    busy,
+    onOpen,
+    onAnswer,
+    onContextMenu,
+}: {
+    item: ForYouItem;
+    row: ForYouRow;
+    selected: boolean;
+    busy: boolean;
+    onOpen: (num: number) => void;
+    onAnswer: (num: number, label: string) => void;
+    onContextMenu: (num: number, at: { x: number; y: number }) => void;
+}): React.ReactElement {
+    return (
+        <li
+            className={`mn_FyRow${selected ? " mn_FyRow_selected" : ""}${row.muted ? " mn_FyRow_muted" : ""}`}
+            data-num={row.num}
+            onContextMenu={(event) => {
+                event.preventDefault();
+                onContextMenu(row.num, { x: event.clientX, y: event.clientY });
+            }}
+        >
+            <button
+                type="button"
+                className="mn_FyRow_open"
+                aria-current={selected ? "true" : undefined}
+                onClick={() => onOpen(row.num)}
+            >
+                <KindGlyph kind={row.kind} />
+                <span className="mn_FyRow_head">
+                    <span className="mn_FyRow_title">{row.title}</span>
+                    <span className="mn_FyRow_time">{row.time}</span>
+                </span>
+                <span className="mn_FyRow_summary">{row.latestMessage}</span>
+                <span className="mn_FyRow_meta">
+                    <span className="mn_FyRow_num">#{row.num}</span>
+                    {row.status && <span className="mn_FyRow_status">{row.status}</span>}
+                    {row.box && (
+                        <span className="mn_FyRow_box">
+                            <span className="mn_FyRow_dot" aria-hidden="true" />
+                            {row.box}
+                        </span>
+                    )}
+                    {row.comments !== undefined && (
+                        <span className="mn_FyRow_comments" aria-label={`${row.comments} comments`}>
+                            <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none">
+                                <path
+                                    d="M5 5h14v10H10l-4 4v-4H5z"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinejoin="round"
+                                />
+                            </svg>
+                            {row.comments}
+                        </span>
+                    )}
+                    {row.mission && <span className="mn_FyRow_mission">{row.mission}</span>}
+                </span>
+                {row.button && (
+                    <span className="mn_FyRow_buttonRoom" aria-hidden="true">
+                        {row.button.label}
+                    </span>
+                )}
+            </button>
+            {row.button && (
+                <PillButton
+                    className="mn_FyRow_button"
+                    variant={row.button.filled ? "filled" : "outline"}
+                    disabled={busy}
+                    onClick={() => (item.needsDetail ? onOpen(row.num) : onAnswer(row.num, row.button!.label))}
+                >
+                    {row.button.label}
+                </PillButton>
+            )}
+        </li>
+    );
+});
+
+function Empty({ tab, searching }: { tab: ForYouTab; searching: boolean }): React.ReactElement {
+    const [title, body] = searching
+        ? ["No matches", "Nothing in this list matches your search."]
+        : tab === "needs-you"
+          ? ["Nothing needs you", "You are caught up."]
+          : tab === "done"
+            ? ["Nothing done yet", "Questions and decisions move here once they are closed."]
+            : tab === "spare"
+              ? ["The backlog is empty", "Spare allowance tasks queue here."]
+              : ["No open items", ""];
+    return (
+        <div className="mn_FyEmpty" role="status">
+            <p className="mn_FyEmpty_title">{title}</p>
+            {body && <p className="mn_FyEmpty_body">{body}</p>}
+        </div>
+    );
+}
+
+export function ForYouScreen({
+    items,
+    doneItems,
+    counts: countOverrides,
+    now,
+    selectedNum = null,
+    initialTab = "needs-you",
+    initialQuery = "",
+    detail,
+    onOpen,
+    onAnswer,
+    onMenu,
+    onTabChange,
+    busy,
+    listStatus,
+    notices,
+}: ForYouScreenProps): React.ReactElement {
+    const [tab, setTab] = useState<ForYouTab>(initialTab);
+    const [query, setQuery] = useState(initialQuery);
+    // Narrow layout: the field opens from the header's search button and closes with Cancel. On a
+    // wide layout the field is always shown and this is ignored (see for-you.pcss).
+    const [searchOpen, setSearchOpen] = useState(initialQuery !== "");
+    // FY-3: the field opened from the phone's search button reads "Search"; the always-shown wide
+    // field reads "Search For you". Only the phone layout shows the button, so its tap says which.
+    const [openedFromButton, setOpenedFromButton] = useState(false);
+    const deferredQuery = useDeferredValue(query);
+    const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
+    const [listWidth, setListWidth] = useState(LIST_DEFAULT);
+    const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+    const searchBox = useRef<HTMLDivElement>(null);
+    // The field is always mounted (CSS hides it on narrow layouts), so autoFocus would never fire on
+    // the phone's button: focus it when the button opens it.
+    useEffect(() => {
+        if (searchOpen && openedFromButton) searchBox.current?.querySelector("input")?.focus();
+    }, [searchOpen, openedFromButton]);
+
+    const counts = useMemo((): Record<ForYouTab, number | null> => {
+        const derived: Record<ForYouTab, number | null> = tabCounts(items);
+        if (doneItems) derived.done = doneItems.length;
+        return { ...derived, ...countOverrides };
+    }, [items, doneItems, countOverrides]);
+
+    const source = tab === "done" && doneItems ? doneItems : items;
+    const shown = useMemo(
+        () =>
+            source.filter(
+                (item) => (tab === "done" && doneItems ? true : inTab(item, tab)) && matchesQuery(item, deferredQuery),
+            ),
+        [source, tab, doneItems, deferredQuery],
+    );
+    const rows = useMemo(() => shown.map((item) => ({ item, row: toRow(item, now) })), [shown, now]);
+    const byNum = useMemo(() => new Map(rows.map((entry) => [entry.item.num, entry])), [rows]);
+
+    const openMenu = useCallback((num: number, at: { x: number; y: number }) => setMenu({ num, at }), []);
+    const closeMenu = useCallback(() => setMenu(null), []);
+    const menuEntry = menu ? byNum.get(menu.num) : undefined;
+
+    const selectTab = (next: ForYouTab): void => {
+        setTab(next);
+        onTabChange?.(next);
+    };
+
+    return (
+        <div {...lookAttribute("new")} className="mn_ForYouHost">
+            <div
+                className="mn_ForYou"
+                data-has-detail={detail ? "true" : undefined}
+                style={{ "--mn-fy-list-width": `${listWidth}px` } as React.CSSProperties}
+            >
+                <section className="mn_FyList" aria-label="For you">
+                    <header className="mn_FyHeader">
+                        <h1 className="mn_FyHeader_title">For you</h1>
+                        <CountBadge count={counts["needs-you"] ?? 0} label={`${counts["needs-you"] ?? 0} need you`} />
+                        <button
+                            type="button"
+                            className="mn_FySearchToggle mn_Glass mn_Glass_capsule"
+                            aria-label="Search For you"
+                            aria-expanded={searchOpen}
+                            onClick={() => {
+                                setSearchOpen(true);
+                                setOpenedFromButton(true);
+                            }}
+                        >
+                            <SearchIcon />
+                        </button>
+                    </header>
+                    <div
+                        ref={searchBox}
+                        className="mn_FySearch"
+                        role="search"
+                        // A query that filters the list keeps the field (and its Cancel) shown, also
+                        // after a wide window narrows.
+                        data-open={searchOpen || query !== "" ? "true" : undefined}
+                    >
+                        <SearchCapsule
+                            value={query}
+                            onChange={setQuery}
+                            placeholder={openedFromButton ? "Search" : "Search For you"}
+                            onCancel={() => {
+                                setQuery("");
+                                setSearchOpen(false);
+                                setOpenedFromButton(false);
+                            }}
+                        />
+                    </div>
+                    <div className="mn_FyTabs" role="tablist" aria-label="For you lists">
+                        {TABS.map(({ id, label }) => (
+                            <button
+                                key={id}
+                                type="button"
+                                role="tab"
+                                aria-selected={tab === id}
+                                data-tab={id}
+                                className={`mn_FyTab${tab === id ? " mn_FyTab_selected" : ""}`}
+                                onClick={() => selectTab(id)}
+                            >
+                                {label}
+                                {counts[id] !== null && <span className="mn_FyTab_count">{counts[id]}</span>}
+                            </button>
+                        ))}
+                    </div>
+                    {notices?.map((notice) => (
+                        <p key={notice.text} className="mn_FyNotice" role="status">
+                            {notice.text}
+                            {notice.retry && (
+                                <>
+                                    {" "}
+                                    <button type="button" className="mn_FyNotice_retry" onClick={notice.retry}>
+                                        Try again
+                                    </button>
+                                </>
+                            )}
+                        </p>
+                    ))}
+                    {listStatus ? (
+                        <div className="mn_FyEmpty" role="status">
+                            <p className="mn_FyEmpty_title">{listStatus.title}</p>
+                            {listStatus.retry && (
+                                <button type="button" className="mn_FyNotice_retry" onClick={listStatus.retry}>
+                                    Try again
+                                </button>
+                            )}
+                        </div>
+                    ) : rows.length === 0 ? (
+                        <Empty tab={tab} searching={deferredQuery.trim() !== ""} />
+                    ) : (
+                        <ul className="mn_FyRows" role="list">
+                            {rows.map(({ item, row }) => (
+                                <Row
+                                    key={row.num}
+                                    item={item}
+                                    row={row}
+                                    selected={row.num === selectedNum}
+                                    busy={busy?.has(row.num) ?? false}
+                                    onOpen={onOpen}
+                                    onAnswer={onAnswer}
+                                    onContextMenu={openMenu}
+                                />
+                            ))}
+                        </ul>
+                    )}
+                </section>
+                <div
+                    className="mn_FyDivider"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize the list"
+                    aria-valuemin={LIST_MIN}
+                    aria-valuemax={LIST_MAX}
+                    aria-valuenow={listWidth}
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                        const step = event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0;
+                        if (!step) return;
+                        event.preventDefault();
+                        setListWidth((width) => Math.min(LIST_MAX, Math.max(LIST_MIN, width + step)));
+                    }}
+                    onPointerDown={(event) => {
+                        drag.current = { startX: event.clientX, startWidth: listWidth };
+                        event.currentTarget.setPointerCapture?.(event.pointerId);
+                    }}
+                    onPointerMove={(event) => {
+                        if (!drag.current) return;
+                        const width = drag.current.startWidth + event.clientX - drag.current.startX;
+                        setListWidth(Math.min(LIST_MAX, Math.max(LIST_MIN, width)));
+                    }}
+                    onPointerUp={() => {
+                        drag.current = null;
+                    }}
+                    onDoubleClick={() => setListWidth(LIST_DEFAULT)}
+                />
+                <section className="mn_FyDetail" aria-label="Item">
+                    {detail ? (
+                        <DetailVariantContext.Provider value="new">{detail}</DetailVariantContext.Provider>
+                    ) : (
+                        <p className="mn_FyDetail_none">Select an item</p>
+                    )}
+                </section>
+                {menu && menuEntry && (
+                    <PopoverMenu
+                        at={menu.at}
+                        label={`#${menuEntry.row.num}`}
+                        items={rowMenuItems(menuEntry.item, menuEntry.row, (action, label) =>
+                            onMenu(menuEntry.row.num, action, label),
+                        )}
+                        onClose={closeMenu}
+                    />
+                )}
+            </div>
+        </div>
+    );
+}

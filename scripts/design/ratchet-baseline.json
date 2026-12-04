@@ -1,0 +1,58 @@
+{
+    "src/journal/DevicesSettings.tsx": {
+        "colour": 2,
+        "spacing": 0
+    },
+    "src/journal/ansi.tsx": {
+        "colour": 16,
+        "spacing": 0
+    },
+    "src/journal/boxes.ts": {
+        "colour": 1,
+        "spacing": 0
+    },
+    "src/journal/controls.pcss": {
+        "colour": 0,
+        "spacing": 5
+    },
+    "src/journal/coordinator.pcss": {
+        "colour": 0,
+        "spacing": 29
+    },
+    "src/journal/goto-number.tsx": {
+        "colour": 1,
+        "spacing": 0
+    },
+    "src/journal/journal.pcss": {
+        "colour": 11,
+        "spacing": 288
+    },
+    "src/journal/mobile.pcss": {
+        "colour": 0,
+        "spacing": 4
+    },
+    "src/journal/ops.pcss": {
+        "colour": 0,
+        "spacing": 11
+    },
+    "src/journal/shell.pcss": {
+        "colour": 4,
+        "spacing": 127
+    },
+    "src/journal/subagents.pcss": {
+        "colour": 0,
+        "spacing": 22
+    },
+    "src/journal/theme.ts": {
+        "colour": 2,
+        "spacing": 0
+    },
+    "src/journal/tracker-link-title.tsx": {
+        "colour": 1,
+        "spacing": 0
+    },
+    "src/journal/tracker.pcss": {
+        "colour": 13,
+        "spacing": 149
+    }
+}

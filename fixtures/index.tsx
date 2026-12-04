@@ -46,6 +46,7 @@ import { ROOM_TITLE, roomFixture } from "./room";
 import { opsDevices, opsMetrics, opsReply, type OpsFixtureMode } from "./ops";
 import { parseBoxStatus, parseMetrics, sectionStateFromReply, type OpsSection } from "../src/journal/ops/model";
 import { REAL_STATUS, subagentFixture, type SubagentScenario } from "./subagents";
+import "../src/design/matron-tokens.css";
 import "../src/journal/shell.pcss";
 import "../src/journal/controls.pcss";
 import "../src/journal/journal.pcss";

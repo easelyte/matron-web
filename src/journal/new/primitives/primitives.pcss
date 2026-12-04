@@ -1,0 +1,500 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* New-look primitives (primitives.tsx). Every rule is scoped under [data-look="new"], so none of
+   it can reach the current look. Values come from the design tokens in
+   src/design/matron-tokens.css.
+
+   The design has no token yet for the values in the next block (the For you spec lists them as an
+   open point). They live here, once, as --mn-pending-* properties; when the design adds a token,
+   replace the line with it. Rule bodies below use tokens and these properties only. */
+
+[data-look="new"] {
+    --mn-pending-glyph: 18px;
+    --mn-pending-radius-button: 8px;
+    --mn-pending-radius-field: 11px;
+    --mn-pending-badge-header-width: 27px;
+    --mn-pending-badge-header-height: 22px;
+    --mn-pending-dot: 6px;
+    --mn-pending-status-glyph: 12px;
+    --mn-pending-status-tint: 16%;
+    --mn-pending-weight-medium: 500;
+    --mn-pending-weight-semibold: 600;
+    --mn-pending-weight-bold: 700;
+    --mn-pending-sheet-width: 480px;
+    --mn-pending-menu-width: 156px;
+    --mn-pending-toast-width: 420px;
+    --mn-pending-layer-menu: 1000;
+    --mn-pending-layer-sheet: 900;
+    --mn-pending-layer-toast: 1100;
+    --mn-pending-disabled-opacity: 0.45;
+
+    /* Glass tint per theme. */
+    --mn-glass-tint: var(--matron-glass-tint-light);
+    --mn-menu-margin: var(--matron-space-4);
+}
+
+:root[data-theme="dark"] [data-look="new"] {
+    --mn-glass-tint: var(--matron-glass-tint-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"] {
+        --mn-glass-tint: var(--matron-glass-tint-dark);
+    }
+}
+
+/* Controls take the surrounding type, not the browser's control font. */
+[data-look="new"] .mn_PillButton,
+[data-look="new"] .mn_SearchCapsule_input,
+[data-look="new"] .mn_SearchCapsule_cancel,
+[data-look="new"] .mn_Menu_item,
+[data-look="new"] .mn_Toast_action {
+    font-family: inherit;
+}
+
+/* ---------- Count badge ---------- */
+
+[data-look="new"] .mn_CountBadge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border-radius: var(--matron-radius-glass);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: 1;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_CountBadge_header {
+    min-width: var(--mn-pending-badge-header-width);
+    height: var(--mn-pending-badge-header-height);
+    padding: 0 var(--matron-badge-pad-x);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_CountBadge_nav {
+    min-width: var(--matron-height-badge);
+    height: var(--matron-height-badge);
+    padding: 0 var(--matron-badge-pad-x);
+    font-size: var(--matron-type-label);
+    box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-surface-page);
+}
+
+[data-look="new"] .mn_CountBadge_needs-you {
+    background: var(--matron-badge-needs-you);
+    color: var(--matron-surface-page);
+}
+
+[data-look="new"] .mn_CountBadge_accent {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+/* ---------- Pills ---------- */
+
+[data-look="new"] .mn_PillButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: var(--matron-height-pill);
+    margin: 0;
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid transparent;
+    border-radius: var(--mn-pending-radius-button);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_PillButton_filled {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mn_PillButton_outline {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-surface-card);
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_PillButton:disabled {
+    cursor: default;
+    opacity: var(--mn-pending-disabled-opacity);
+}
+
+[data-look="new"] .mn_StatusPill {
+    --mn-status: var(--matron-status-working);
+
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
+    border-radius: var(--matron-radius-chip);
+    background: color-mix(in srgb, var(--mn-status) var(--mn-pending-status-tint), var(--matron-surface-card));
+    color: var(--mn-status);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_StatusPill_needs-you {
+    --mn-status: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_StatusPill_done {
+    --mn-status: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_StatusPill_failed {
+    --mn-status: var(--matron-status-failed);
+}
+
+/* ---------- Status glyphs ---------- */
+
+[data-look="new"] .mn_KindGlyph {
+    flex: none;
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_StatusGlyph {
+    flex: none;
+    width: var(--mn-pending-status-glyph);
+    height: var(--mn-pending-status-glyph);
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mn_StatusGlyph_needs-you {
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_StatusGlyph_done {
+    color: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_StatusGlyph_failed {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_BoxChip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_BoxChip_dot {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    border-radius: 50%;
+    background: var(--matron-status-working);
+}
+
+[data-look="new"] .mn_BoxChip_dot_needs-you {
+    background: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BoxChip_dot_done {
+    background: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_BoxChip_dot_failed {
+    background: var(--matron-status-failed);
+}
+
+/* ---------- Glass ---------- */
+
+[data-look="new"] .mn_Glass,
+[data-look="new"].mn_Glass {
+    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
+        var(--matron-shadow-glass);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+[data-look="new"] .mn_Glass_card {
+    border-radius: var(--matron-radius-card);
+}
+
+[data-look="new"] .mn_Glass_capsule,
+[data-look="new"].mn_Glass_capsule {
+    border-radius: var(--matron-radius-glass);
+}
+
+[data-look="new"] .mn_Glass_sheet,
+[data-look="new"].mn_Glass_sheet {
+    border-radius: var(--matron-radius-sheet);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        var(--matron-shadow-popover);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-look="new"] .mn_Glass,
+    [data-look="new"].mn_Glass {
+        background: var(--matron-surface-raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+/* ---------- Search capsule ---------- */
+
+[data-look="new"] .mn_SearchCapsule {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_SearchCapsule_box {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--matron-space-4);
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0 var(--matron-space-6);
+    color: var(--matron-text-tertiary);
+    cursor: text;
+}
+
+[data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
+    height: var(--matron-height-field);
+    border-radius: var(--mn-pending-radius-field);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_SearchCapsule_glass .mn_SearchCapsule_box {
+    height: var(--matron-height-glass);
+}
+
+[data-look="new"] .mn_SearchCapsule_icon {
+    flex: none;
+    width: var(--matron-type-title);
+    height: var(--matron-type-title);
+}
+
+[data-look="new"] .mn_SearchCapsule_input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_SearchCapsule_glass .mn_SearchCapsule_input {
+    font-size: var(--matron-type-row-title);
+}
+
+[data-look="new"] .mn_SearchCapsule_input::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_SearchCapsule_input::-webkit-search-cancel-button {
+    display: none;
+}
+
+[data-look="new"] .mn_SearchCapsule_box:focus-within {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-border-hair));
+}
+
+[data-look="new"] .mn_SearchCapsule_clear,
+[data-look="new"] .mn_Sheet_close,
+[data-look="new"] .mn_Toast_dismiss {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-pill);
+    height: var(--matron-height-pill);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-title);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_SearchCapsule_cancel,
+[data-look="new"] .mn_Toast_action {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_SearchCapsule_glass .mn_SearchCapsule_cancel {
+    font-size: var(--matron-type-row-title);
+}
+
+/* ---------- Sheet ---------- */
+
+[data-look="new"].mn_Sheet_scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--mn-pending-layer-sheet);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-scrim);
+}
+
+[data-look="new"] .mn_Sheet {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(100%, var(--mn-pending-sheet-width));
+    max-height: 100%;
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-sheet);
+    background: var(--matron-surface-raised);
+    box-shadow: var(--matron-shadow-popover);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_Sheet_header {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-4) var(--matron-space-7);
+}
+
+[data-look="new"] .mn_Sheet_title {
+    flex: 1;
+    margin: 0;
+    font-size: var(--matron-type-bar);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_Sheet_body {
+    overflow: auto;
+    padding: 0 var(--matron-space-7) var(--matron-space-7);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_Sheet_footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-6) var(--matron-space-7);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+/* ---------- Popover menu ---------- */
+
+[data-look="new"].mn_Menu {
+    position: fixed;
+    z-index: var(--mn-pending-layer-menu);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-width: var(--mn-pending-menu-width);
+    padding: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_Menu_item {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    height: var(--matron-height-control);
+    margin: 0;
+    padding: 0 var(--matron-space-4);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: transparent;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Menu_item:hover,
+[data-look="new"] .mn_Menu_item:focus-visible {
+    outline: 0;
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_Menu_item_destructive {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_Menu_icon {
+    display: inline-flex;
+    width: var(--matron-type-title);
+    height: var(--matron-type-title);
+    font-size: var(--matron-type-title);
+}
+
+[data-look="new"] .mn_Menu_separator {
+    height: var(--matron-border-hair);
+    margin: var(--matron-space-2) var(--matron-space-4);
+    background: var(--matron-line-default);
+}
+
+/* ---------- Toast ---------- */
+
+[data-look="new"].mn_ToastRegion {
+    position: fixed;
+    top: var(--matron-space-7);
+    right: 0;
+    left: 0;
+    z-index: var(--mn-pending-layer-toast);
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 var(--matron-space-7);
+    pointer-events: none;
+}
+
+[data-look="new"] .mn_Toast {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    box-sizing: border-box;
+    max-width: min(100%, var(--mn-pending-toast-width));
+    min-height: var(--matron-height-glass);
+    padding: 0 var(--matron-space-4) 0 var(--matron-space-7);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        var(--matron-shadow-float);
+    pointer-events: auto;
+}
+
+[data-look="new"] .mn_Toast_text {
+    flex: 1;
+    min-width: 0;
+}

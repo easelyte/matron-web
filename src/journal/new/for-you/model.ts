@@ -1,0 +1,227 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The For you screen in the new look, as data: which rows each tab holds, what each row says and
+ * which one button it carries. Pure functions over a small input shape, so the shared design
+ * fixtures and live tracker items go through the same rules (screens/for-you/spec.md in the
+ * design repository; rule ids FY-n are cited where they apply).
+ */
+
+import { CONSENT_LABEL, isAffirmativeAnswer, rowConsentAnswers } from "../../tracker/format";
+import type { TrackerItem } from "../../types";
+
+export type ForYouKind = "question" | "task" | "decision" | "notice" | "approval";
+export type ForYouTab = "needs-you" | "all-open" | "done" | "spare";
+
+export const TABS: ReadonlyArray<{ id: ForYouTab; label: string; webOnly?: boolean }> = [
+    { id: "needs-you", label: "Needs you" },
+    { id: "all-open", label: "All open", webOnly: true },
+    { id: "done", label: "Done" },
+    { id: "spare", label: "Spare allowance" },
+];
+
+/** One item as the screen needs it. */
+export interface ForYouItem {
+    num: number;
+    kind: ForYouKind;
+    title: string;
+    /** The opening message (searched, FY-3). */
+    body: string;
+    /** The latest message, when known; else the first line of the body (FY-8). */
+    latestMessage?: string;
+    /** Milliseconds; null for a queued spare task. */
+    createdAt: number | null;
+    commentCount: number;
+    box?: string;
+    mission?: { num: number; name?: string };
+    /** Open items wait on the user (`needsYou`) or on someone else; closed items carry a resolution. */
+    open: boolean;
+    needsYou: boolean;
+    resolution?: string;
+    spare: boolean;
+    /** The item's own answer labels (`actions`), in order. */
+    options?: string[];
+    /** Index of the recommended option; null means none is recommended; absent means the first. */
+    recommendedIndex?: number | null;
+    /** Open but already answered by the user: listed under Done, with no button. */
+    answered?: boolean;
+    /** The row button cannot answer in one tap (the answer must be signed on a device). */
+    needsDetail?: boolean;
+    /**
+     * An approval's own one-tap answers (Approve and Decline, or Accept and Decline), as the current
+     * look offers them on its row (`rowConsentAnswers`): empty when the request does not wait on the
+     * user or has an answer that cannot be given in one tap.
+     */
+    consentAnswers?: string[];
+}
+
+/** An approval's yes and no answers, from its own labels; undefined for anything else. */
+export function consentChoices(item: ForYouItem): { yes?: string; no?: string } | undefined {
+    if (item.kind !== "approval") return undefined;
+    const answers = item.needsYou ? (item.consentAnswers ?? []) : [];
+    return { yes: answers.find(isAffirmativeAnswer), no: answers.find((label) => !isAffirmativeAnswer(label)) };
+}
+
+export interface RowButton {
+    label: string;
+    filled: boolean;
+}
+
+export interface ForYouRow {
+    num: number;
+    kind: ForYouKind;
+    title: string;
+    latestMessage: string;
+    time: string;
+    /** Meta line parts after the number (FY-9): status for closed and spare rows, the box, the comment count. */
+    meta: string[];
+    status?: string;
+    box?: string;
+    comments?: number;
+    mission?: string;
+    button: RowButton | null;
+    muted: boolean;
+}
+
+/** FY-7: "N min", "N h", "N d" since filing; "queued" for spare items. */
+export function ageLabel(createdAt: number | null, now: number, spare = false): string {
+    if (spare || createdAt === null) return "queued";
+    const minutes = Math.max(0, Math.floor((now - createdAt) / 60_000));
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} h`;
+    return `${Math.floor(hours / 24)} d`;
+}
+
+function firstLine(text: string): string {
+    return (
+        text
+            .split("\n")
+            .map((line) => line.trim())
+            .find(Boolean) ?? ""
+    );
+}
+
+/** FY-10 and FY-11: the row's one button, or none. */
+export function rowButton(item: ForYouItem): RowButton | null {
+    if (!item.open || item.spare || item.answered) return null;
+    const consent = consentChoices(item);
+    if (consent) return consent.yes ? { label: consent.yes, filled: true } : null;
+    if (item.kind === "notice") return item.needsYou ? { label: "Seen", filled: true } : null;
+    const options = item.options ?? [];
+    if ((item.kind === "question" || item.kind === "decision") && options.length > 0) {
+        const index = item.recommendedIndex === undefined ? 0 : item.recommendedIndex;
+        if (index === null || index < 0 || index >= options.length) return { label: options[0], filled: false };
+        return { label: options[index], filled: true };
+    }
+    return null;
+}
+
+export function toRow(item: ForYouItem, now: number): ForYouRow {
+    const status = item.answered
+        ? "Answered"
+        : !item.open
+          ? item.resolution
+              ? `Closed · ${item.resolution}`
+              : "Closed"
+          : item.spare
+            ? "Open"
+            : undefined;
+    const comments = item.commentCount > 0 ? item.commentCount : undefined;
+    const meta = [status, item.box, comments === undefined ? undefined : String(comments)].filter(
+        (part): part is string => part !== undefined,
+    );
+    const mission = item.mission ? (item.mission.name ?? `#${item.mission.num}`) : undefined;
+    return {
+        num: item.num,
+        kind: item.kind,
+        title: item.title,
+        latestMessage: item.latestMessage ?? firstLine(item.body),
+        time: ageLabel(item.createdAt, now, item.spare),
+        meta,
+        status,
+        box: item.box,
+        comments,
+        mission,
+        button: rowButton(item),
+        muted: !item.open || item.spare || item.answered === true,
+    };
+}
+
+/** FY-2: which tab an item counts in. An item can count in Needs you and All open at once. */
+export function inTab(item: ForYouItem, tab: ForYouTab): boolean {
+    switch (tab) {
+        case "needs-you":
+            return item.open && item.needsYou && !item.spare;
+        case "all-open":
+            return item.open && !item.spare;
+        case "done":
+            return !item.open;
+        case "spare":
+            return item.open && item.spare;
+    }
+}
+
+export function tabCounts(items: ForYouItem[]): Record<ForYouTab, number> {
+    const counts: Record<ForYouTab, number> = { "needs-you": 0, "all-open": 0, done: 0, spare: 0 };
+    for (const item of items) for (const tab of TABS) if (inTab(item, tab.id)) counts[tab.id] += 1;
+    return counts;
+}
+
+/** FY-3: the title or opening message contains the text, ignoring case. */
+export function matchesQuery(item: ForYouItem, query: string): boolean {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return true;
+    return item.title.toLowerCase().includes(needle) || item.body.toLowerCase().includes(needle);
+}
+
+/* ---------- From live tracker items ---------- */
+
+const RESOLUTION_WORDS: Record<string, string> = {
+    done: "Done",
+    answered: "Answered",
+    decided: "Decided",
+    reversed: "Reversed",
+    cancelled: "Cancelled",
+};
+
+/** The label that puts a task in the spare-allowance backlog (journal `BACKLOG_LABEL`). */
+const SPARE_LABEL = "spare-allowance";
+const DISPATCHED_LABEL = "dispatched";
+
+export function fromTrackerItem(
+    item: TrackerItem,
+    names: { box?: (deviceId: number) => string | undefined; mission?: (num: number) => string | undefined } = {},
+): ForYouItem {
+    const approval = item.kind === "question" && (Boolean(item.consent) || item.labels.includes(CONSENT_LABEL));
+    const open = item.state === "open";
+    const spare = item.kind === "task" && item.labels.includes(SPARE_LABEL) && !item.labels.includes(DISPATCHED_LABEL);
+    let resolution: string | undefined;
+    if (!open) {
+        if (item.kind === "notice") resolution = "Seen";
+        else if (item.resolution) resolution = RESOLUTION_WORDS[item.resolution] ?? item.resolution;
+    }
+    return {
+        num: item.num,
+        kind: approval ? "approval" : item.kind,
+        title: item.title,
+        body: item.body,
+        createdAt: spare ? null : item.created_at,
+        commentCount: item.comment_count,
+        box: item.origin_device_id === undefined ? undefined : names.box?.(item.origin_device_id),
+        mission:
+            item.mission_num === null ? undefined : { num: item.mission_num, name: names.mission?.(item.mission_num) },
+        open,
+        needsYou: open && item.awaiting === "user",
+        resolution,
+        spare,
+        options: item.multi_select ? undefined : item.actions,
+        needsDetail: item.step_up === true || item.multi_select === true,
+        consentAnswers: approval ? rowConsentAnswers(item) : undefined,
+    };
+}

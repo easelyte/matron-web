@@ -1,0 +1,302 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { readFileSync } from "node:fs";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { MatronJournalClient } from "../client";
+import { reloadLooks, setLook } from "../look";
+import { fixtureScreen, fixtureTrackerItem, type FixtureItems, type FixtureState } from "../new/for-you/fixtures";
+import { itemLink } from "../new/for-you/ForYouMount";
+import { ForYouScreen, type ForYouScreenProps } from "../new/for-you/ForYouScreen";
+import { TrackerPane } from "../tracker/TrackerPane";
+import type { ClientState, TrackerItem } from "../types";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const DIR = "test/fixtures/design/for-you";
+const ITEMS: FixtureItems = JSON.parse(readFileSync(`${DIR}/items.json`, "utf8"));
+const state = (name: string): FixtureState => JSON.parse(readFileSync(`${DIR}/state-${name}.json`, "utf8"));
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    document.body.innerHTML = "";
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+});
+
+function renderState(name: string, props: Partial<ForYouScreenProps> = {}): ForYouScreenProps {
+    const screen = fixtureScreen(ITEMS, state(name));
+    const full: ForYouScreenProps = {
+        items: screen.items,
+        now: screen.now,
+        selectedNum: screen.selectedNum,
+        initialTab: screen.tab,
+        initialQuery: screen.query,
+        counts: screen.counts,
+        onOpen: jest.fn(),
+        onAnswer: jest.fn(),
+        onMenu: jest.fn(),
+        ...props,
+    };
+    act(() => root.render(<ForYouScreen {...full} />));
+    return full;
+}
+
+const rows = () => [...container.querySelectorAll<HTMLElement>(".mn_FyRow")];
+const text = (selector: string) => container.querySelector(selector)?.textContent;
+
+describe("new For you screen", () => {
+    it("renders the list state: header badge, tabs with counts, rows, selection", () => {
+        renderState("list");
+        expect(container.querySelector(".mn_ForYouHost")!.getAttribute("data-look")).toBe("new");
+        expect(text(".mn_FyHeader_title")).toBe("For you");
+        expect(text(".mn_FyHeader .mn_CountBadge")).toBe("13");
+        expect([...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+            "Needs you13",
+            "All open13",
+            "Done24",
+            "Spare allowance4",
+        ]);
+        expect(rows()).toHaveLength(13);
+        expect(rows()[0].querySelector(".mn_FyRow_title")!.textContent).toBe("Start a session on box desktop");
+        expect(rows()[0].getAttribute("class")).toContain("mn_FyRow_selected");
+        expect(container.querySelector('input[type="search"]')!.getAttribute("placeholder")).toBe("Search For you");
+    });
+
+    it("never shows two buttons in a row, and fills only the recommended one", () => {
+        renderState("list");
+        for (const row of rows()) expect(row.querySelectorAll(".mn_PillButton").length).toBeLessThanOrEqual(1);
+        const row106 = rows().find((row) => row.dataset.num === "106")!;
+        expect(row106.querySelector(".mn_PillButton")!.className).toContain("mn_PillButton_filled");
+        act(() => root.unmount());
+        root = createRoot(container);
+        renderState("no-recommendation");
+        const outline = rows()
+            .find((row) => row.dataset.num === "106")!
+            .querySelector(".mn_PillButton")!;
+        expect(outline.className).toContain("mn_PillButton_outline");
+        expect(outline.textContent).toBe("Keep it here");
+    });
+
+    it("filters by search to the one row whose opening message matches", () => {
+        renderState("search");
+        expect(rows().map((row) => row.dataset.num)).toEqual(["103"]);
+    });
+
+    it("shows the empty state", () => {
+        renderState("empty");
+        expect(text(".mn_FyEmpty_title")).toBe("Nothing needs you");
+        expect(text(".mn_FyEmpty_body")).toBe("You are caught up.");
+        expect(container.querySelector(".mn_FyHeader .mn_CountBadge")).toBeNull();
+    });
+
+    it("shows closed rows on Done without buttons", () => {
+        renderState("list-done");
+        expect(rows().length).toBeGreaterThan(0);
+        expect(container.querySelectorAll(".mn_FyRow .mn_PillButton")).toHaveLength(0);
+        expect(rows()[0].textContent).toContain("Closed · Seen");
+    });
+
+    it("opens a row and answers from its button", () => {
+        const props = renderState("list");
+        const row = rows().find((r) => r.dataset.num === "103")!;
+        act(() => row.querySelector<HTMLButtonElement>(".mn_FyRow_open")!.click());
+        expect(props.onOpen).toHaveBeenCalledWith(103);
+        act(() => row.querySelector<HTMLButtonElement>(".mn_PillButton")!.click());
+        expect(props.onAnswer).toHaveBeenCalledWith(103, "Use dev1");
+    });
+
+    it("opens the row menu on right-click with the spec's items, first focused", () => {
+        const props = renderState("row-menu");
+        const expected = state("row-menu").menu!;
+        const row = rows().find((r) => r.dataset.num === String(expected.row_id))!;
+        act(() => {
+            row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 50, clientY: 50 }));
+        });
+        const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+        expect(items.map((item) => item.textContent)).toEqual(expected.items);
+        expect(document.activeElement).toBe(items[0]);
+        expect(items[items.length - 1].className).toContain("destructive");
+        act(() => items[1].click());
+        expect(props.onMenu).toHaveBeenCalledWith(expected.row_id, "mark-done", undefined);
+        expect(document.querySelector('[role="menu"]')).toBeNull();
+    });
+
+    it("switches tabs and reports it", () => {
+        const onTabChange = jest.fn();
+        renderState("list", { onTabChange });
+        act(() => container.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2].click());
+        expect(onTabChange).toHaveBeenCalledWith("done");
+        expect(rows().every((row) => row.textContent!.includes("Closed"))).toBe(true);
+    });
+
+    it("resizes the list with the keyboard on its divider", () => {
+        renderState("list");
+        const divider = container.querySelector<HTMLElement>('[role="separator"]')!;
+        act(() => {
+            divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        });
+        expect(divider.getAttribute("aria-valuenow")).toBe("451");
+    });
+
+    it("opens search from the header button and closes it with Cancel, clearing the query", () => {
+        renderState("list");
+        const search = container.querySelector<HTMLElement>(".mn_FySearch")!;
+        expect(search.dataset.open).toBeUndefined();
+        expect(container.querySelector('input[type="search"]')!.getAttribute("placeholder")).toBe("Search For you");
+        act(() => container.querySelector<HTMLButtonElement>(".mn_FySearchToggle")!.click());
+        expect(search.dataset.open).toBe("true");
+        // Opened from the phone's search button, the field reads "Search" (FY-3).
+        expect(container.querySelector('input[type="search"]')!.getAttribute("placeholder")).toBe("Search");
+        const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+        act(() => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+            setter.call(input, "overnight");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(rows().map((row) => row.dataset.num)).toEqual(["103"]);
+        act(() => container.querySelector<HTMLButtonElement>(".mn_SearchCapsule_cancel")!.click());
+        expect(search.dataset.open).toBeUndefined();
+        expect(rows()).toHaveLength(13);
+    });
+
+    it("starts with search open when a query is given, and says when nothing is opened", () => {
+        renderState("search");
+        expect(container.querySelector<HTMLElement>(".mn_FySearch")!.dataset.open).toBe("true");
+        expect(text(".mn_FyDetail_none")).toBe("Select an item");
+    });
+
+    it("builds item links on the journal's /u/ path", () => {
+        expect(itemLink("https://journal.example/", "alice", 12)).toBe("https://journal.example/u/alice/12");
+    });
+});
+
+describe("For you look switch in the tracker pane", () => {
+    const item = {
+        id: "it_1",
+        num: 7,
+        kind: "question",
+        state: "open",
+        resolution: null,
+        awaiting: "user",
+        rank: 0,
+        title: "Pick a box for the nightly build",
+        body: "box-a is free overnight.",
+        labels: [],
+        links: [],
+        supersedes: null,
+        origin_convo_id: "c1",
+        origin_device_id: 3,
+        created_by: "agent",
+        created_at: Date.now(),
+        updated_at: Date.now(),
+        closed_at: null,
+        mission_id: null,
+        mission_num: null,
+        comment_count: 0,
+        last_comment_at: null,
+        attachments: [],
+        has_image: false,
+        actions: ["Use box-a", "Use box-b"],
+    } as unknown as TrackerItem;
+
+    function render(extra: Partial<ClientState> = {}): void {
+        const client = new MatronJournalClient();
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            phase: "signed-in",
+            inboxItems: [item],
+            missions: [],
+            ...extra,
+        };
+        jest.spyOn(client, "loadInbox").mockResolvedValue(undefined as never);
+        jest.spyOn(client, "loadMissions").mockResolvedValue(undefined as never);
+        jest.spyOn(client, "loadItem").mockResolvedValue(undefined as never);
+        act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
+    }
+
+    it("shows the current For you by default", () => {
+        render();
+        expect(container.querySelector(".mn_ForYou")).toBeNull();
+        expect(container.querySelector(".mj_TrackerList")).not.toBeNull();
+    });
+
+    it("shows the new For you when look.for-you is new, and back when set to current", () => {
+        setLook("for-you", "new");
+        render();
+        expect(container.querySelector(".mn_ForYou")).not.toBeNull();
+        expect(container.querySelector(".mj_TrackerList")).toBeNull();
+        expect(container.querySelector(".mn_FyRow_title")!.textContent).toBe("Pick a box for the nightly build");
+        expect(container.querySelector(".mn_FyRow .mn_PillButton")!.textContent).toBe("Use box-a");
+        act(() => setLook("for-you", "current"));
+        expect(container.querySelector(".mn_ForYou")).toBeNull();
+        expect(container.querySelector(".mj_TrackerList")).not.toBeNull();
+    });
+
+    it("shows the opened item beside the list, keeping the list and the selection", () => {
+        setLook("for-you", "new");
+        const opened = fixtureTrackerItem(ITEMS, 106)!;
+        render({
+            inboxItems: [opened.item],
+            trackerView: { view: "inbox", selectedItemId: 106 },
+            trackerItem: { item: opened.item, comments: opened.comments },
+        } as Partial<ClientState>);
+        const detail = container.querySelector(".mn_FyDetail")!;
+        expect(detail.querySelector(".mj_TrackerItemTitle")!.textContent).toBe(
+            "Cover offline mode in this mission, or split it out?",
+        );
+        expect(detail.querySelectorAll(".mj_TrackerComment")).toHaveLength(2);
+        expect(container.querySelector(".mn_ForYou")!.getAttribute("data-has-detail")).toBe("true");
+        expect(container.querySelector(".mn_FyRow_selected")!.getAttribute("data-num")).toBe("106");
+        // The new look's detail markup: the field table, an avatar per agent message, the reply
+        // placeholder naming who it goes to.
+        expect([...detail.querySelectorAll(".mj_TrackerFields dt")].map((dt) => dt.textContent)).toEqual([
+            "Mission",
+            "Origin",
+        ]);
+        expect(detail.querySelector(".mj_TrackerContext")).toBeNull();
+        expect(detail.querySelectorAll(".mj_TrackerAvatar").length).toBeGreaterThanOrEqual(2);
+        expect(detail.querySelector("textarea")!.getAttribute("placeholder")).toBe("Reply to build-1…");
+    });
+
+    it("names an approval as one in the new look's detail header", () => {
+        setLook("for-you", "new");
+        const opened = fixtureTrackerItem(ITEMS, 101)!;
+        render({
+            inboxItems: [opened.item],
+            trackerView: { view: "inbox", selectedItemId: 101 },
+            trackerItem: { item: opened.item, comments: opened.comments },
+        } as Partial<ClientState>);
+        expect(container.querySelector(".mj_TrackerItemHead_kind")!.textContent).toContain("#101 · Approval");
+    });
+
+    it("keeps today's detail markup in the current look", () => {
+        const opened = fixtureTrackerItem(ITEMS, 106)!;
+        render({
+            inboxItems: [opened.item],
+            trackerView: { view: "inbox", selectedItemId: 106 },
+            trackerItem: { item: opened.item, comments: opened.comments },
+        } as Partial<ClientState>);
+        expect(container.querySelector(".mn_ForYou")).toBeNull();
+        expect(container.querySelector(".mj_TrackerContext")).not.toBeNull();
+        expect(container.querySelector(".mj_TrackerFields")).toBeNull();
+        expect(container.querySelector(".mj_TrackerAvatar")).toBeNull();
+        expect(container.querySelector("textarea")!.getAttribute("placeholder")).toBe("Reply…");
+    });
+});

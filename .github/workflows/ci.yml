@@ -26,3 +26,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm test
+
+  design:
+    name: Design tokens & ratchet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The committed token file and fixtures must be those of the design commit in design.lock.
+      - run: node scripts/design/sync.mjs
+      # No new hard-coded colour or spacing values; the counts may only go down.
+      - run: node scripts/design/ratchet.mjs

@@ -1,0 +1,40 @@
+{
+ "kind": "for-you-state",
+ "spec_rev": 1,
+ "state": "search",
+ "clock": {
+  "now": "2026-12-03T09:41:00Z",
+  "locale": "en-US",
+  "time_zone": "UTC"
+ },
+ "tab": "needs-you",
+ "query": "overnight",
+ "selected_id": null,
+ "item_ids": [
+  103
+ ],
+ "tab_counts": {
+  "needs-you": 13,
+  "done": 24,
+  "spare": 4,
+  "all-open": 13
+ },
+ "expect": {
+  "rows": [
+   {
+    "id": 103,
+    "title": "Which box should run the nightly build?",
+    "latest_message": "Go with dev1: it is free overnight. build-2 has more disk but costs a little more.",
+    "time": "9 min",
+    "meta": [
+     "103",
+     "dev1",
+     "1"
+    ],
+    "button": "Use dev1",
+    "button_filled": true
+   }
+  ]
+ },
+ "header_count": 13
+}
