@@ -466,3 +466,34 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic {
     color: var(--matron-text-tertiary);
 }
+
+/* On a phone the reply field's text is 16: iOS zooms into a field under 16 when it takes focus. */
+@container fy (max-width: 700px) {
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
+        font-size: var(--matron-type-bar);
+    }
+}
+
+/* Touch targets on a phone: the answer buttons, Copy and the composer's attach and voice buttons
+   keep their size and take taps across a 44 square around them. */
+@container fy (max-width: 700px) {
+    [data-look="new"] .mn_FyDetail .mj_TrackerAction,
+    [data-look="new"] .mn_FyDetail .mj_TrackerComment_copy,
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach,
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_FyDetail .mj_TrackerAction::after,
+    [data-look="new"] .mn_FyDetail .mj_TrackerComment_copy::after,
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach::after,
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
+    }
+}
