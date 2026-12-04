@@ -650,6 +650,25 @@ describe("new chat screen: the message bar", () => {
     });
 });
 
+describe("new chat screen: header styles", () => {
+    const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+
+    it("draws the header initial on the surface with a hairline ring", () => {
+        expect(css).toMatch(
+            /\.mn_ChatAvatar \{[^}]*background: var\(--matron-surface-card\);[^}]*box-shadow: inset 0 0 0 var\(--matron-border-hair\) var\(--matron-line-default\);/,
+        );
+    });
+
+    it("uses the shared header count badge and hides the question glyph only in the new look", () => {
+        expect(css).toMatch(
+            /\.mn_RoomsBadge,\s*\[data-look="new"\] \.mj_ChatHeader \.mj_ChatTasksToggle \.mj_TrackerNeedsYouBadge \{/,
+        );
+        expect(css).toMatch(
+            /\[data-look="new"\] \.mj_ChatHeader \.mj_ChatTasksToggle \.mj_TrackerNeedsYouBadge svg \{\s*display: none;/,
+        );
+    });
+});
+
 describe("new chat screen: message bar styles", () => {
     const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
 

@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The new Chats look's chat header against the design prototype. Opens the Chats demo with the
- * session status (`&status=1&title=short`) at 1440, 1280, 1000, 772, 700 and 390 wide, light and dark,
+ * session status and Tasks counter (`&status=1&title=short&taskBadge=1`) at 1440, 1280, 1000, 772, 700 and 390 wide, light and dark,
  * measures the header (height, title and meta baselines, usage bars, buttons, paddings) and
  * compares each number with the one measured in the prototype, within 0.5 px.
  *
@@ -275,6 +275,39 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
         o.titleBox = box(title);
         const av = q(h, cfg.avatar)[0];
         o.avatar = box(av);
+        const paint = (e) => {
+            const css = getComputedStyle(e);
+            return {
+                fill: css.backgroundColor,
+                ink: css.color,
+                shadow: css.boxShadow,
+                fs: parseFloat(css.fontSize),
+                fw: Number(css.fontWeight),
+            };
+        };
+        if (av) {
+            const ring = getComputedStyle(av, "::after");
+            o.avatarPaint = {
+                ...paint(av),
+                running: ring.content !== "none",
+                ringInset: parseFloat(ring.top),
+                ringWidth: parseFloat(ring.borderTopWidth),
+                ringColor: ring.borderTopColor,
+            };
+        }
+        const badge = h.querySelector(".mj_ChatTasksToggle .mj_TrackerNeedsYouBadge");
+        if (badge) {
+            const b = box(badge);
+            const glyph = box(badge.closest("button").querySelector("svg"));
+            o.badge = {
+                glyphHidden: getComputedStyle(badge.querySelector("svg")).display === "none",
+                ...paint(badge),
+                w: b.w,
+                h: b.h,
+                x: b.x + b.w / 2 - glyph.r,
+                y: b.y + b.h / 2 - glyph.y,
+            };
+        }
         const chip = q(h, cfg.chip)[0];
         o.chip = chip ? { ...box(chip), t: text(chip), nameVisible: q(chip, cfg.chipName).length > 0 } : null;
         const bx = q(h, cfg.boxChip)[0];
@@ -403,7 +436,7 @@ for (const theme of ["light", "dark"])
             viewport: { width, height: 860 },
             now: NOW,
             theme,
-            url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&title=short&theme=${theme}`,
+            url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&title=short&taskBadge=1&theme=${theme}`,
         });
         await page.waitForSelector(".mj_ChatHeader");
         await page.evaluate(() => document.fonts.ready);
@@ -417,6 +450,91 @@ for (const theme of ["light", "dark"])
                     `${name}: ${key} is ${JSON.stringify(actual[key])}, the prototype has ${JSON.stringify(want)}`,
                 );
         }
+        const dark = theme === "dark";
+        const surface = dark ? "rgb(28, 36, 49)" : "rgb(255, 255, 255)";
+        const line = dark ? "rgb(44, 54, 70)" : "rgb(216, 209, 197)";
+        const checks = [
+            [
+                measured.badge,
+                {
+                    w: 17,
+                    h: 17,
+                    x: 2,
+                    y: -1.5,
+                    fs: 11,
+                    fw: 600,
+                    glyphHidden: true,
+                    fill: dark ? "rgb(244, 173, 80)" : "rgb(138, 82, 0)",
+                    ink: dark ? "rgb(20, 26, 36)" : "rgb(247, 245, 240)",
+                    shadow: `${surface} 0px 0px 0px 2px`,
+                },
+                "Tasks badge",
+            ],
+        ];
+        if (width !== 390) {
+            checks.push([
+                measured.avatarPaint,
+                {
+                    fill: surface,
+                    shadow: `${line} 0px 0px 0px 1px inset`,
+                    fs: 14,
+                    fw: 600,
+                    running: true,
+                    ringInset: -4.32,
+                    ringWidth: 1.5,
+                    ringColor: dark
+                        ? "color(srgb 0.376471 0.870588 0.945098 / 0.65)"
+                        : "color(srgb 0.0392157 0.376471 0.427451 / 0.65)",
+                },
+                "avatar",
+            ]);
+            await page.emulateMedia({ reducedMotion: "no-preference" });
+            const animated = await page.evaluate(() => {
+                // The harness disables animations for deterministic screenshots. Re-enable them
+                // only after collecting the static measurements.
+                for (const sheet of document.styleSheets)
+                    if (sheet.ownerNode?.tagName === "STYLE")
+                        for (const rule of sheet.cssRules)
+                            if (
+                                rule.selectorText === "*, ::after, ::before" ||
+                                rule.selectorText === "*, *::before, *::after"
+                            )
+                                rule.style.removeProperty("animation");
+                const ring = getComputedStyle(document.querySelector(".mj_ChatHeader .mn_ChatAvatar"), "::after");
+                return {
+                    top: ring.borderTopColor,
+                    right: ring.borderRightColor,
+                    duration: ring.animationDuration,
+                    name: ring.animationName,
+                };
+            });
+            checked += 4;
+            if (
+                animated.top !== (dark ? "rgb(96, 222, 241)" : "rgb(10, 96, 109)") ||
+                animated.right !==
+                    (dark
+                        ? "color(srgb 0.376471 0.870588 0.945098 / 0.45)"
+                        : "color(srgb 0.0392157 0.376471 0.427451 / 0.45)") ||
+                animated.duration !== "3.2s" ||
+                animated.name === "none"
+            )
+                failures.push(`${name}: running avatar ring does not animate with the prototype colour and duration`);
+            const initialMatchesBox = await page.evaluate(() => {
+                const avatar = document.querySelector(".mj_ChatHeader .mn_ChatAvatar");
+                const dot = document.querySelector(".mn_ChatMeta_dot");
+                return getComputedStyle(avatar).color === getComputedStyle(dot).backgroundColor;
+            });
+            checked++;
+            if (!initialMatchesBox) failures.push(`${name}: avatar initial does not match the box colour`);
+        }
+        for (const [got, expected, label] of checks)
+            for (const [key, want] of Object.entries(expected)) {
+                checked++;
+                if (!close(got?.[key], want))
+                    failures.push(
+                        `${name}: ${label} ${key} is ${JSON.stringify(got?.[key])}, the prototype has ${JSON.stringify(want)}`,
+                    );
+            }
         await context.close();
     }
 
