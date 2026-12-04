@@ -25,6 +25,7 @@
         "design:gallery": "node scripts/design/gallery.mjs",
         "design:fidelity": "node scripts/design/measure.mjs",
         "design:chats-list": "node scripts/design/chats-list.mjs",
+        "design:composer-width": "node scripts/design/composer-width.mjs",
         "design:projects-pages": "node scripts/design/projects-pages.mjs",
         "design:pwa": "node scripts/design/pwa.mjs",
         "design:shell": "node scripts/design/shell.mjs",

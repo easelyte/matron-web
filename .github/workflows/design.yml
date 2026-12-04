@@ -55,6 +55,10 @@ jobs:
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
+            # The message bar in each chat view (a chat, the Coordinator, an agent room, a For you item,
+            # an item in a chat's Tasks sidebar) at 1440, 1280, 1000, 772, 700 and 390: its column less
+            # the prototype's gutters (design/composer-width-reference.json), within 1px.
+            - run: pnpm design:composer-width --strict
             # The Projects page, project page and mission page against the prototype's numbers
             # (design/projects-pages-reference.json), at four widths in both themes. Reported only
             # until the known gaps close; then add --strict.

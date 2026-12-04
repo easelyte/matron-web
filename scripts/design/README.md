@@ -15,6 +15,7 @@ pnpm design:fingerprint    # token values read off real components vs the expect
 pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
 pnpm design:shell          # the new app frame at each width step: .design-out/shell/
 pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
+pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
