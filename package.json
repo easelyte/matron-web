@@ -23,6 +23,7 @@
         "design:fingerprint": "node scripts/design/fingerprint.mjs",
         "design:sheet": "node scripts/design/sheet.mjs",
         "design:gallery": "node scripts/design/gallery.mjs",
+        "design:for-you": "node scripts/design/fy-row-metrics.mjs",
         "design:fidelity": "node scripts/design/measure.mjs",
         "design:chats-list": "node scripts/design/chats-list.mjs",
         "design:composer-width": "node scripts/design/composer-width.mjs",

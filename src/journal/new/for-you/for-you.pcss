@@ -271,6 +271,15 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
+/* The meta line's displayed parts use the same 12px type as the snippet (FY-9).
+   The 11px container style alone does not describe their rendered text. */
+[data-look="new"] .mn_FyRow_meta > * {
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--matron-type-meta);
+    min-height: var(--mn-pending-meta-height);
+}
+
 [data-look="new"] .mn_FyRow_num {
     font-variant-numeric: tabular-nums;
 }

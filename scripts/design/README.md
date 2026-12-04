@@ -13,6 +13,7 @@ pnpm design:sheet          # names and sizes match the frames; contact sheets be
 pnpm design:gallery        # one PNG per component state, both themes
 pnpm design:fingerprint    # token values read off real components vs the expected tokens
 pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
+pnpm design:for-you --strict # For you row type and spacing at 1440, 1000 and 390
 pnpm design:shell          # the new app frame at each width step: .design-out/shell/
 pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
 pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
