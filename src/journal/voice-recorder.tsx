@@ -13,8 +13,18 @@ Please see LICENSE files in the repository root for full details.
  * finished recording is FOR belongs to the caller's `onRecorded`.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, {
+    useCallback,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 
+import { ChatsLookContext } from "./chats-look";
+import { lookAttribute } from "./look";
 import { ArrowUpCircleIcon, CloseIcon, MicOnIcon, StopIcon, TrashIcon, WarningTriangleIcon } from "./icons";
 import {
     type VoiceNoteDeliver,
@@ -402,11 +412,17 @@ export function VoiceNoteBar({
 }): React.ReactElement | null {
     const session = voiceNoteSessionFor(client);
     const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
+    const chatsSkin = useContext(ChatsLookContext);
     const live = snapshot.showsIndicator ? snapshot.target : null;
     const sending = live ? null : snapshot.sending;
     if (!live && !sending && snapshot.failures.length === 0) return null;
     return (
-        <div className="mj_VoiceNoteBar" role="region" aria-label="Voice note">
+        <div
+            className="mj_VoiceNoteBar"
+            role="region"
+            aria-label="Voice note"
+            {...(chatsSkin ? lookAttribute("new") : {})}
+        >
             {live && (
                 <div className="mj_VoiceNoteIndicator">
                     <button
