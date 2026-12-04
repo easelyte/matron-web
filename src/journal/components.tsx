@@ -9869,7 +9869,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     }
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                 >
-                    <ConnectionBanner client={client} state={state} />
+                    <ConnectionBanner client={client} state={state} skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
                         <ConversationList client={client} state={state} width={leftPanel.width} />
