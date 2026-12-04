@@ -1,0 +1,194 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The new tasks look (`look.tasks`): item detail and rows outside For you, through DetailVariantContext. */
+
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import type { MatronJournalClient } from "../client";
+import { reloadLooks, setLook } from "../look";
+import { makeTasksLook } from "../tasks-look";
+import { LatestBriefingCard } from "../tracker/BriefingCard";
+import { DetailVariantContext, type DetailVariant } from "../tracker/detail-variant";
+import { AttachmentChip } from "../tracker/ItemAttachments";
+import { ItemRow } from "../tracker/ItemRow";
+import { ItemsInbox } from "../tracker/ItemsInbox";
+import { TrackerPane } from "../tracker/TrackerPane";
+import type { ClientState } from "../types";
+import { fakeSeen, trackerItem } from "./tracker-fixtures";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | undefined;
+let container: HTMLDivElement | undefined;
+
+async function mount(element: React.ReactElement): Promise<HTMLDivElement> {
+    container = document.createElement("div");
+    document.body.append(container);
+    await act(async () => {
+        root = createRoot(container!);
+        root.render(element);
+    });
+    return container;
+}
+
+afterEach(async () => {
+    await act(async () => root?.unmount());
+    container?.remove();
+    root = undefined;
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+});
+
+function client(): MatronJournalClient {
+    return {
+        seen: fakeSeen(),
+        loadMissions: jest.fn().mockResolvedValue(undefined),
+        loadInbox: jest.fn().mockResolvedValue(undefined),
+        loadItem: jest.fn().mockResolvedValue(undefined),
+        loadBriefing: jest.fn().mockResolvedValue(undefined),
+        loadProjects: jest.fn().mockResolvedValue(undefined),
+        openTrackerItem: jest.fn(),
+        openTrackerLink: jest.fn(),
+        closeTrackerView: jest.fn(),
+        openTrackerView: jest.fn(),
+        markItemSeen: jest.fn().mockResolvedValue(undefined),
+        spawnConsentRows: jest.fn().mockReturnValue(null),
+        mediaUrl: jest.fn().mockResolvedValue("blob:x"),
+        getSnapshot: jest.fn().mockReturnValue({ selectedConversationId: "c1", conversations: [], agents: [] }),
+        subscribe: jest.fn().mockReturnValue(() => undefined),
+    } as unknown as MatronJournalClient;
+}
+
+const within = (variant: DetailVariant, element: React.ReactElement): React.ReactElement => (
+    <DetailVariantContext.Provider value={variant}>{element}</DetailVariantContext.Provider>
+);
+
+describe("rows and cards in the new tasks look", () => {
+    it.each(["current", "new"] as const)("carries the new look only in the new variant (%s)", async (variant) => {
+        const element = await mount(
+            within(
+                variant,
+                <>
+                    <ItemRow item={trackerItem({ num: 3, title: "Ship it" })} onOpen={() => undefined} />
+                    <ItemsInbox
+                        items={[trackerItem({ num: 4, awaiting: "user" })]}
+                        client={client()}
+                        onOpenItem={() => undefined}
+                    />
+                    <LatestBriefingCard client={client()} briefing={{ error: "offline" } as never} />
+                </>,
+            ),
+        );
+        const look = (selector: string): string | null | undefined =>
+            element.querySelector(selector)?.getAttribute("data-look");
+        const expected = variant === "new" ? "new" : null;
+        expect(look(".mj_TrackerItemRow")).toBe(expected);
+        expect(look(".mj_TrackerList")).toBe(expected);
+        expect(look(".mj_BriefingCard")).toBe(expected);
+    });
+
+    it("puts the new look on a consent row's wrapper, which holds its answers", async () => {
+        const element = await mount(
+            within(
+                "new",
+                <ItemRow
+                    item={trackerItem({
+                        num: 5,
+                        kind: "question",
+                        awaiting: "user",
+                        consent: true,
+                        actions: ["Approve", "Decline"],
+                    } as never)}
+                    onOpen={() => undefined}
+                    onAnswer={() => undefined}
+                />,
+            ),
+        );
+        const wrap = element.querySelector(".mj_TrackerItemRow_answerWrap");
+        if (wrap) expect(wrap.getAttribute("data-look")).toBe("new");
+        else expect(element.querySelector(".mj_TrackerItemRow")!.getAttribute("data-look")).toBe("new");
+    });
+
+    it("draws a file as a card in the new variant, with the file preview off", async () => {
+        const attachment = { blob_ref: "b1", mime: "application/zip", name: "logs.zip", size: 2048 };
+        const current = await mount(within("current", <AttachmentChip client={client()} attachment={attachment} />));
+        expect(current.querySelector(".mj_TrackerAttachmentChip_card")).toBeNull();
+        await act(async () => root?.unmount());
+        const card = await mount(within("new", <AttachmentChip client={client()} attachment={attachment} />));
+        const chip = card.querySelector(".mj_TrackerAttachmentChip_card");
+        expect(chip?.getAttribute("data-look")).toBe("new");
+        expect(chip?.querySelector(".mj_TrackerAttachmentChip_badge")?.textContent).toBe("ZIP");
+    });
+});
+
+describe("the item detail outside For you", () => {
+    const state = (over: Partial<ClientState> = {}): ClientState =>
+        ({
+            trackerView: { open: true, view: "inbox", selectedItemId: 7 },
+            trackerItem: { item: trackerItem({ num: 7, title: "Pick a colour" }), comments: [] },
+            inboxItems: [],
+            agents: [],
+            conversations: [],
+            ...over,
+        }) as unknown as ClientState;
+
+    it("wears the item skin with the tasks look on, and not with it off", async () => {
+        const plain = await mount(<TrackerPane client={client()} state={state()} />);
+        expect(plain.querySelector(".mn_ItemSkin")).toBeNull();
+        expect(plain.querySelector(".mj_TrackerFields")).toBeNull();
+        await act(async () => root?.unmount());
+        setLook("tasks", "new");
+        const skinned = await mount(<TrackerPane client={client()} state={state()} />);
+        // Once the look's chunk is here.
+        await act(async () => undefined);
+        const skin = skinned.querySelector(".mn_ItemSkin");
+        expect(skin?.getAttribute("data-look")).toBe("new");
+        expect(skin?.querySelector(".mn_FyDetail > .mj_TrackerDetail")).not.toBeNull();
+    });
+
+    it("leaves the detail to the new For you where that look is on", async () => {
+        setLook("for-you", "new");
+        setLook("tasks", "new");
+        const element = await mount(<TrackerPane client={client()} state={state()} />);
+        await act(async () => undefined);
+        expect(element.querySelector(".mn_FyDetail .mj_TrackerDetail")).not.toBeNull();
+        expect(element.querySelector(".mn_ItemSkin")).toBeNull();
+    });
+});
+
+describe("the tasks look's switch and chunk", () => {
+    function Probe({ use }: { use: () => boolean }): React.ReactElement {
+        return <span data-on={String(use())} />;
+    }
+    const on = (element: HTMLElement): string | null | undefined =>
+        element.querySelector("span")?.getAttribute("data-on");
+
+    it("fetches nothing and stays off with the switch off", async () => {
+        const load = jest.fn(() => Promise.resolve(() => null));
+        const element = await mount(<Probe use={makeTasksLook(load)} />);
+        expect(load).not.toHaveBeenCalled();
+        expect(on(element)).toBe("false");
+    });
+
+    it("turns on once its chunk is here", async () => {
+        setLook("tasks", "new");
+        const load = jest.fn(() => Promise.resolve(() => null));
+        const element = await mount(<Probe use={makeTasksLook(load)} />);
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(on(element)).toBe("true");
+    });
+
+    it("keeps today's look when its chunk cannot be fetched", async () => {
+        setLook("tasks", "new");
+        const load = jest.fn(() => Promise.reject(new Error("offline")));
+        const element = await mount(<Probe use={makeTasksLook(load)} />);
+        expect(load).toHaveBeenCalled();
+        expect(on(element)).toBe("false");
+    });
+});

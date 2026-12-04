@@ -39,6 +39,7 @@ import { SearchField } from "../search-field";
 import type { InboxDone, TrackerItem } from "../types";
 import { itemOriginTitle, needsUser } from "./format";
 import { ItemRow } from "./ItemRow";
+import { useVariantLook } from "./detail-variant";
 
 type InboxFilter = "needs-you" | "all-open" | "done" | "spare";
 
@@ -87,6 +88,7 @@ export function ItemsInbox({
 }): React.ReactElement {
     const [filter, setFilter] = useState<InboxFilter>("needs-you");
     const [query, setQuery] = useState("");
+    const look = useVariantLook();
     // Notices whose Seen tap is in flight, so a double tap cannot post twice.
     const [seenBusy, setSeenBusy] = useState<ReadonlySet<number>>(() => new Set());
     // Stable across renders (it reads the busy set through a ref), so memoised rows skip a
@@ -175,7 +177,7 @@ export function ItemsInbox({
     );
 
     return (
-        <div className="mj_TrackerList">
+        <div className="mj_TrackerList" {...look}>
             <div className="mj_TrackerInboxSearch" role="search">
                 <SearchField
                     id="for-you-search-input"

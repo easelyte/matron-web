@@ -47,8 +47,11 @@ describe("design tokens", () => {
                 // Split on top-level commas only: a comma inside :is(...) or :not(...) is part of one selector.
                 const selectors = rule[1].split(/,(?![^()]*\))/).map((s) => s.trim());
                 for (const selector of selectors) {
-                    // The new app frame has its own switch and marker (new/shell/shell.pcss).
-                    expect(`${path}: ${selector}`).toMatch(/\[data-look="new"\]|\[data-shell="new"\]/);
+                    // The new app frame has its own switch and marker (new/shell/shell.pcss), and so has
+                    // the tasks look for the chat's item cards (new/tasks/tasks.pcss).
+                    expect(`${path}: ${selector}`).toMatch(
+                        /\[data-look="new"\]|\[data-shell="new"\]|\[data-tasks="new"\]/,
+                    );
                 }
             }
         }

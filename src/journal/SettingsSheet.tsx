@@ -903,6 +903,11 @@ export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; h
         label: "New sign-in look",
         help: "Try the redesigned sign-in and welcome screens on this device. The choice stays after you sign out.",
     },
+    {
+        screen: "tasks",
+        label: "New tasks and items",
+        help: "A task you tap in a chat's Tasks & decisions opens beside the chat, and items everywhere use the new detail.",
+    },
 ];
 
 function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {

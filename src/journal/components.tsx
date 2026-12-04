@@ -199,6 +199,7 @@ import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { isChannel } from "./channels";
 import { useLook } from "./look";
+import { useTasksLook } from "./tasks-look";
 import {
     SHELL_PHONE_MAX,
     SHELL_STACKED_MAX,
@@ -9589,6 +9590,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
     // The new Chats look's skin, once loaded; undefined renders the current look.
     const chatsSkin = useChatsLook();
+    // The new tasks look, once its chunk is here: its styles for the chat's item cards are scoped
+    // under the wrapper's attribute (the tracker and the tasks pane switch their own markup).
+    const tasksLook = useTasksLook();
     // Meter count drives the usage collapse threshold: the synthetic ctx bar, each non-blank
     // account limit, and the host cpu/ram meters. >4 (host cpu/ram present) needs the wider
     // pane before the 3-column grid renders inline instead of collapsing to the popover.
@@ -9917,6 +9921,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 : undefined
                     }
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
+                    data-tasks={tasksLook ? "new" : undefined}
                 >
                     <ConnectionBanner client={client} state={state} skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}

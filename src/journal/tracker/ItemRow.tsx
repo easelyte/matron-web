@@ -35,6 +35,7 @@ import {
     APPROVE_ON_DEVICE,
     rowConsentAnswers,
 } from "./format";
+import { useVariantLook } from "./detail-variant";
 import { CommentBubbleGlyph, ImagePlaceholderGlyph, MissionGlyph, TrackerGlyph } from "./glyphs";
 import { inlineRefsToText } from "./inline-attachments";
 
@@ -68,6 +69,8 @@ export const ItemRow = React.memo(function ItemRow({
     /** Id of an extra description for the row button (e.g. a keyboard hint). */
     describedBy?: string;
 }): React.ReactElement {
+    // The new tasks look's styles are scoped under its attribute on the row's root.
+    const look = useVariantLook();
     const notice = item.kind === "notice";
     // A notice awaiting the user is still in "Needs you", but it is not the urgent orange state.
     const urgent = needsUser(item) && !notice;
@@ -122,6 +125,7 @@ export const ItemRow = React.memo(function ItemRow({
             aria-label={label}
             aria-describedby={describedBy}
             onClick={() => onOpen(item.num)}
+            {...(answers.length > 0 || showSeen ? {} : look)}
         >
             <span className="mj_TrackerItemRow_glyph" aria-hidden="true">
                 <TrackerGlyph kind={item.kind} />
@@ -164,7 +168,7 @@ export const ItemRow = React.memo(function ItemRow({
     );
     if (answers.length > 0) {
         return (
-            <div className="mj_TrackerItemRow_wrap mj_TrackerItemRow_answerWrap">
+            <div className="mj_TrackerItemRow_wrap mj_TrackerItemRow_answerWrap" {...look}>
                 {row}
                 <div className="mj_TrackerItemRow_answers" role="group" aria-label={`Answer number ${item.num}`}>
                     {answers.map((label) =>
@@ -193,7 +197,7 @@ export const ItemRow = React.memo(function ItemRow({
     }
     if (!showSeen) return row;
     return (
-        <div className="mj_TrackerItemRow_wrap">
+        <div className="mj_TrackerItemRow_wrap" {...look}>
             {row}
             <button
                 type="button"
