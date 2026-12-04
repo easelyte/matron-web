@@ -9710,8 +9710,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         closeFileViewerPanel();
         const pane = chatSidePane(client.getSnapshot());
         if (pane?.kind === "subchat") client.closeSubChat();
-        else if (pane?.kind === "tasks") client.toggleChatTasks(false);
-    }, [client, closeMarkdownPreviewPanel, closeFileViewerPanel]);
+        // The new tasks look keeps the task sidebar open under the preview (SH-16 option C).
+        else if (pane?.kind === "tasks" && !tasksLook) client.toggleChatTasks(false);
+    }, [client, closeMarkdownPreviewPanel, closeFileViewerPanel, tasksLook]);
     // Every tracker link in markdown shows what its number points at (tracker-link-title.tsx).
     const trackerLinkInfo = useCallback<TrackerLinkInfo>((user, num) => client.trackerLinkInfo(user, num), [client]);
     const closeMarkdownPreview = markdownPreview.close;
@@ -9850,6 +9851,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // the chat's Tasks & decisions. Only the subagent pane measures the chat area; the Tasks pane
     // decides from its own media query whether it covers the chat.
     const sidePane = chatSidePane(state);
+    // The task sidebar under the file preview, in the new tasks look.
+    const tasksBeneath = tasksLook && sidePane?.kind === "tasks" && !!state.chatTasks;
     const chatAreaRef = useRef<HTMLDivElement>(null);
     const chatArea = useChatArea(appContent, chatAreaRef, sidePane?.kind === "subchat");
 
@@ -10047,7 +10050,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 host={chatAreaRef}
                                 split={Boolean(state.trackerView?.open)}
                                 intercept={filePreviewIntercept}
-                                othersOpen={Boolean(markdownPreview.target || fileViewer.target || sidePane)}
+                                othersOpen={Boolean(
+                                    markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
+                                )}
+                                tasks={tasksBeneath}
                                 closeOthers={closePreviewNeighbours}
                                 viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
                             />

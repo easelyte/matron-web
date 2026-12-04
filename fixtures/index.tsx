@@ -1281,6 +1281,17 @@ if (fixtureParams.get("links") === "1") {
         const stub = client as unknown as Record<string, unknown>;
         stub.loadChatTasks = async () => undefined;
         stub.createChatItem = async () => ({ ok: true });
+        // The new tasks look (`&look.tasks=new`) reads an item opened in the pane; with &files=1,
+        // #211 carries the file preview's files.
+        stub.readItem = async (num: number) => {
+            const item = items.find((entry) => entry.num === num);
+            if (!item) return null;
+            const files =
+                fixtureParams.get("files") === "1" && num === 211
+                    ? FIXTURE_FILES.map(({ text, ...file }) => ({ ...file, size: text.length }))
+                    : [];
+            return { item: { ...item, attachments: files }, comments: [] };
+        };
         (state as unknown as Record<string, unknown>).chatTasks = {
             open: true,
             scope: tasksMode === "all" ? "all" : "c1",

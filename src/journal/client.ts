@@ -4691,6 +4691,11 @@ export class MatronJournalClient {
         }
     }
 
+    /** One item and its thread, for a view that keeps its own copy (the chat's task sidebar). */
+    public async readItem(num: number): Promise<NonNullable<ClientState["trackerItem"]> | null> {
+        return this.api ? this.api.item(num) : null;
+    }
+
     public async loadMission(id: number | string): Promise<void> {
         const api = this.api;
         if (!api) return;

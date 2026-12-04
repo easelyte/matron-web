@@ -20,3 +20,6 @@ import "./tasks.pcss";
 export function TasksSkin(): null {
     return null;
 }
+
+export { TaskSidebarDetail, type TaskSidebarDetailProps } from "./TaskSidebarDetail";
+export { TaskSidebarPlacement } from "./TaskSidebarPlacement";

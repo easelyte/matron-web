@@ -917,11 +917,17 @@ export function ItemDetail({
     comments,
     client,
     onBack,
+    back,
+    onClose,
 }: {
     item: TrackerItem;
     comments: TrackerComment[];
     client: MatronJournalClient;
     onBack: () => void;
+    /** Where the back button goes, shown beside its chevron ("‹ Tasks"); else a bare chevron to For you. */
+    back?: string;
+    /** Given, a close button ends the header (the chat's task sidebar closes with it). */
+    onClose?: () => void;
 }): React.ReactElement {
     const [reply, setReply] = useState("");
     const [staged, setStaged] = useState<StagedFile[]>([]);
@@ -1506,8 +1512,14 @@ export function ItemDetail({
     const detail = (
         <div className="mj_TrackerDetail">
             <div className="mj_TrackerDetail_head">
-                <button type="button" className="mj_TrackerBack" aria-label="Back to For you" onClick={onBack}>
+                <button
+                    type="button"
+                    className={`mj_TrackerBack${back ? " mj_TrackerBack_labelled" : ""}`}
+                    aria-label={`Back to ${back ?? "For you"}`}
+                    onClick={onBack}
+                >
                     <ChevronLeftIcon />
+                    {back ? <span className="mj_TrackerBack_text">{back}</span> : null}
                 </button>
                 <span className="mj_TrackerItemHead_kind" data-kind={variant === "new" ? headKind : undefined}>
                     <span className="mj_TrackerItemHead_glyph" aria-hidden="true">
@@ -1588,6 +1600,17 @@ export function ItemDetail({
                     </div>
                 ) : null}
                 <TrackerHeadArrows />
+                {onClose ? (
+                    <button
+                        type="button"
+                        className="mj_IconButton mj_TrackerDetail_close"
+                        aria-label="Close"
+                        title="Close"
+                        onClick={onClose}
+                    >
+                        <CloseIcon aria-hidden />
+                    </button>
+                ) : null}
             </div>
 
             <div className="mj_TrackerDetail_scroll" ref={scrollRef}>
