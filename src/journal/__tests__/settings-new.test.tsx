@@ -259,4 +259,58 @@ describe("Settings in the new look", () => {
         await act(async () => sheet().querySelector<HTMLButtonElement>(".mn_SetDone")!.click());
         expect(document.querySelector('[role="dialog"].mj_SettingsSheet')).toBeNull();
     });
+
+    describe("Sign out", () => {
+        const action = (name: string): HTMLButtonElement | null =>
+            sheet().querySelector<HTMLButtonElement>(`[data-action="${name}"]`);
+        const askToSignOut = async (): Promise<MatronJournalClient> => {
+            const client = await openSettings();
+            jest.spyOn(client, "signOut").mockResolvedValue(undefined);
+            await act(async () => action("sign-out")!.click());
+            return client;
+        };
+
+        it("asks before signing out, with focus on Cancel", async () => {
+            const client = await askToSignOut();
+
+            expect(client.signOut).not.toHaveBeenCalled();
+            expect(action("sign-out")).toBeNull();
+            expect(sheet().querySelector(".mn_SetConfirm")?.textContent).toContain("Sign out of this device?");
+            expect(document.activeElement).toBe(action("sign-out-cancel"));
+        });
+
+        it("Cancel puts the button back and focus on it", async () => {
+            const client = await askToSignOut();
+
+            await act(async () => action("sign-out-cancel")!.click());
+            expect(sheet().querySelector(".mn_SetConfirm")).toBeNull();
+            expect(document.activeElement).toBe(action("sign-out"));
+            expect(client.signOut).not.toHaveBeenCalled();
+        });
+
+        it("Escape cancels the question and keeps Settings open", async () => {
+            const client = await askToSignOut();
+
+            await act(async () => {
+                document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            });
+            expect(sheet()).not.toBeNull();
+            expect(sheet().querySelector(".mn_SetConfirm")).toBeNull();
+            expect(document.activeElement).toBe(action("sign-out"));
+            expect(client.signOut).not.toHaveBeenCalled();
+
+            // A second Escape, with no question open, closes Settings as before.
+            await act(async () => {
+                document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            });
+            expect(document.querySelector('[role="dialog"].mj_SettingsSheet')).toBeNull();
+        });
+
+        it("signs out once confirmed", async () => {
+            const client = await askToSignOut();
+
+            await act(async () => action("sign-out-confirm")!.click());
+            expect(client.signOut).toHaveBeenCalledTimes(1);
+        });
+    });
 });

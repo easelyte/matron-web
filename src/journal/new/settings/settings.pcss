@@ -224,9 +224,50 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-on);
 }
 
-[data-look="new"] .mn_SetSignOut {
+[data-look="new"] .mn_SetSignOutArea {
+    display: flex;
     flex: none;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_SetSignOut {
     color: var(--matron-status-failed);
+}
+
+/* Sign out's question, in place of its button. */
+[data-look="new"] .mn_SetConfirm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_SetConfirm_question {
+    margin: 0;
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_SetConfirm_actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-2);
+}
+
+/* Side by side when they fit (narrow layout), one per row in the wide side list. */
+[data-look="new"] .mn_SetConfirm_actions .mn_SetButton {
+    flex: 1 1 auto;
+    padding: 0 var(--matron-space-4);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_SetConfirm_destructive {
+    border-color: var(--matron-status-failed);
+    background: var(--matron-status-failed);
+    color: var(--matron-accent-on);
 }
 
 /* ---------- Narrow: the list, then a group in its place ---------- */
@@ -273,7 +314,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_Settings[data-page="list"] .mn_SetPane,
     [data-look="new"] .mn_Settings[data-page="group"] .mn_SetNav_list,
-    [data-look="new"] .mn_Settings[data-page="group"] .mn_SetSignOut {
+    [data-look="new"] .mn_Settings[data-page="group"] .mn_SetSignOutArea {
         display: none;
     }
 

@@ -19,6 +19,10 @@ Please see LICENSE files in the repository root for full details.
  *
  * The open group is remembered for the page load, so Settings reopens where it was left, e.g.
  * after choosing a Coordinator conversation from it.
+ *
+ * Sign out asks first, in place: the button gives way to "Sign out of this device?" with Cancel
+ * and Sign out, focus on Cancel. Escape there cancels the question and keeps Settings open (the
+ * sheet closes on an Escape that reaches the document, so this one stops short of it).
  */
 
 import React, { useDeferredValue, useEffect, useRef, useState } from "react";
@@ -67,6 +71,30 @@ export function SettingsLayout({
     const single = searching && matches.length === 1 ? matches[0] : undefined;
     const current = searching ? single : SETTINGS_GROUPS.find((group) => group.key === selected);
 
+    // Whether Sign out is asking for confirmation in place of its button.
+    const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+    const signOutArea = useRef<HTMLDivElement>(null);
+    // Where focus goes once the sign-out area has re-rendered: the question's Cancel or the button.
+    const signOutFocus = useRef<"cancel" | "button" | null>(null);
+    useEffect(() => {
+        const next = signOutFocus.current;
+        signOutFocus.current = null;
+        if (!next) return;
+        signOutArea.current
+            ?.querySelector<HTMLElement>(
+                next === "cancel" ? '[data-action="sign-out-cancel"]' : '[data-action="sign-out"]',
+            )
+            ?.focus();
+    });
+    const askSignOut = (): void => {
+        setConfirmingSignOut(true);
+        signOutFocus.current = "cancel";
+    };
+    const cancelSignOut = (): void => {
+        setConfirmingSignOut(false);
+        signOutFocus.current = "button";
+    };
+
     const pane = useRef<HTMLDivElement>(null);
     const nav = useRef<HTMLUListElement>(null);
     // Where focus goes after the next render: the open group's heading, or a list entry.
@@ -90,6 +118,7 @@ export function SettingsLayout({
     const open = (key: SettingsGroupKey): void => {
         setSelected(key);
         setOpened(true);
+        setConfirmingSignOut(false);
         setQuery("");
         focusNext.current = { to: "pane" };
     };
@@ -127,14 +156,52 @@ export function SettingsLayout({
                             </li>
                         ))}
                     </ul>
-                    <button
-                        type="button"
-                        className="mn_SetButton mn_SetSignOut"
-                        data-action="sign-out"
-                        onClick={onSignOut}
-                    >
-                        Sign out
-                    </button>
+                    <div ref={signOutArea} className="mn_SetSignOutArea">
+                        {confirmingSignOut ? (
+                            <div
+                                className="mn_SetConfirm"
+                                role="group"
+                                aria-labelledby="mn-set-signout-question"
+                                onKeyDown={(event) => {
+                                    if (event.key !== "Escape") return;
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    cancelSignOut();
+                                }}
+                            >
+                                <p id="mn-set-signout-question" className="mn_SetConfirm_question">
+                                    Sign out of this device?
+                                </p>
+                                <div className="mn_SetConfirm_actions">
+                                    <button
+                                        type="button"
+                                        className="mn_SetButton"
+                                        data-action="sign-out-cancel"
+                                        onClick={cancelSignOut}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="mn_SetButton mn_SetConfirm_destructive"
+                                        data-action="sign-out-confirm"
+                                        onClick={onSignOut}
+                                    >
+                                        Sign out
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                className="mn_SetButton mn_SetSignOut"
+                                data-action="sign-out"
+                                onClick={askSignOut}
+                            >
+                                Sign out
+                            </button>
+                        )}
+                    </div>
                 </nav>
                 <div ref={pane} className="mn_SetPane">
                     <button
