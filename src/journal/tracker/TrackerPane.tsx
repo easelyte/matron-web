@@ -23,6 +23,7 @@ import { useLook } from "../look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import { MissionMount } from "../new/mission/MissionMount";
+import { ProjectMount } from "../new/project/ProjectMount";
 import type { ClientState, Memory } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
@@ -62,6 +63,8 @@ export function TrackerPane({
     const newSearch = useLook("search") === "new" && view === "search";
     // The mission page in the new look replaces the current one when its switch is on.
     const missionLook = useLook("mission");
+    // Likewise the project page, behind look.projects.
+    const projectsLook = useLook("projects");
 
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
@@ -168,6 +171,13 @@ export function TrackerPane({
         view === "missions" &&
         selectedMissionId != null &&
         state.trackerMission?.mission?.num === selectedMissionId;
+    const newProjectShown =
+        projectsLook === "new" &&
+        view === "missions" &&
+        selectedMissionId == null &&
+        selectedProjectId != null &&
+        !state.projectsUnsupported &&
+        state.trackerProject?.project.num === selectedProjectId;
 
     const body = ((): React.ReactElement => {
         if (newSearch) return <NewSearchScreen client={client} state={state} />;
@@ -335,17 +345,29 @@ export function TrackerPane({
                                 </button>
                             </div>
                         ) : null}
-                        <ProjectPage
-                            detail={state.trackerProject}
-                            loadingMore={!!state.trackerProjectFeedLoading}
-                            onBack={() => switchView("missions")}
-                            onOpenMission={(num) => client.openTrackerView({ view: "missions", missionId: num })}
-                            onOpenItem={(num) => client.openTrackerItem(num, { keepProject: true })}
-                            onLoadMore={() => void client.loadMoreProjectActivity()}
-                            projects={state.projects}
-                            onMerge={(projectId, intoId) => client.mergeTrackerProject(projectId, intoId)}
-                            onMoveMission={moveMission}
-                        />
+                        {projectsLook === "new" ? (
+                            <ProjectMount
+                                client={client}
+                                detail={state.trackerProject}
+                                projects={state.projects}
+                                missions={state.missions}
+                                missionsError={state.missionsError}
+                                loadingMore={!!state.trackerProjectFeedLoading}
+                                onBack={() => switchView("missions")}
+                            />
+                        ) : (
+                            <ProjectPage
+                                detail={state.trackerProject}
+                                loadingMore={!!state.trackerProjectFeedLoading}
+                                onBack={() => switchView("missions")}
+                                onOpenMission={(num) => client.openTrackerView({ view: "missions", missionId: num })}
+                                onOpenItem={(num) => client.openTrackerItem(num, { keepProject: true })}
+                                onLoadMore={() => void client.loadMoreProjectActivity()}
+                                projects={state.projects}
+                                onMerge={(projectId, intoId) => client.mergeTrackerProject(projectId, intoId)}
+                                onMoveMission={moveMission}
+                            />
+                        )}
                     </>
                 );
             }
@@ -608,7 +630,10 @@ export function TrackerPane({
                     {body}
                 </div>
             ) : (
-                <div className="mj_TrackerPane_body" {...(newMissionShown ? { "data-look": "new" } : {})}>
+                <div
+                    className="mj_TrackerPane_body"
+                    {...(newMissionShown || newProjectShown ? { "data-look": "new" } : {})}
+                >
                     {body}
                 </div>
             )}

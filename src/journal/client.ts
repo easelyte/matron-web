@@ -5424,6 +5424,66 @@ export class MatronJournalClient {
         return null;
     }
 
+    /**
+     * "Rename…" on a project page: renames the project, then refetches the page and the projects
+     * list. Resolves to why it did not, for the sheet to show, or null once renamed.
+     */
+    public async renameTrackerProject(projectId: string, title: string): Promise<string | null> {
+        const api = this.api;
+        if (!api) return "Not signed in.";
+        const name = title.trim();
+        if (!name) return "A project needs a name.";
+        let project: Project;
+        try {
+            ({ project } = await api.patchProject(projectId, { title: name }));
+        } catch (error) {
+            return errorMessage(error);
+        }
+        if (this.api !== api) return null;
+        const detail = this.state.trackerProject;
+        this.patch({
+            projects: this.state.projects?.map((entry) => (entry.id === projectId ? project : entry)),
+            trackerProject: detail?.project.id === projectId ? { ...detail, project } : detail,
+        });
+        await Promise.all([
+            this.state.projects ? this.loadProjects() : undefined,
+            this.state.trackerProject?.project.id === projectId
+                ? this.loadProject(this.state.trackerProject.project.num)
+                : undefined,
+        ]);
+        return null;
+    }
+
+    /**
+     * "Close project…": closes the project (its missions stay as they are) and returns to the
+     * Projects home when its page is the one shown. Resolves to why it did not close, or null.
+     */
+    public async closeTrackerProject(projectId: string, summary: string): Promise<string | null> {
+        const api = this.api;
+        if (!api) return "Not signed in.";
+        try {
+            await api.closeProject(projectId, summary.trim() || "Closed.");
+        } catch (error) {
+            return errorMessage(error);
+        }
+        if (this.api !== api) return null;
+        if (this.state.trackerProject?.project.id === projectId) {
+            this.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });
+        }
+        await this.loadProjects();
+        return null;
+    }
+
+    /**
+     * "Ask the Coordinator about this": sends the Coordinator a request about the project. Resolves
+     * false when there is no Coordinator conversation or the message did not go.
+     */
+    public async askCoordinatorAboutProject(title: string): Promise<boolean> {
+        const convoId = await this.coordinatorConversationId();
+        if (!convoId) return false;
+        return this.sendMessage(`Tell me about the project “${title}”: where it is and what is next.`, convoId);
+    }
+
     // WS invalidation for tracker markers (`item` / `mission` / `milestone` journal frames).
     // A marker is a change connected clients must reflect without re-polling; we refetch ONLY the
     // tracker data the OPEN pane is showing. A closed pane fetches nothing: reopening it remounts the

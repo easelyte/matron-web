@@ -841,6 +841,11 @@ export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; h
         label: "New mission page look",
         help: "Try the redesigned mission page on this device.",
     },
+    {
+        screen: "projects",
+        label: "New Projects look",
+        help: "Try the redesigned Projects pages (the weekly timeline and each project) on this device.",
+    },
 ];
 
 function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {

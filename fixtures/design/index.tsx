@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
+ *   ?screen=project&look.projects=new                      the project page, likewise
  *                                                          fixture (no design frames yet)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
@@ -45,6 +46,7 @@ import {
     type FixtureState,
 } from "../../src/journal/new/for-you/fixtures";
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
+import { projectFixture } from "../../src/journal/new/project/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -261,6 +263,8 @@ function stubClient(client: MatronJournalClient): void {
         "loadMemories",
         "loadMission",
         "loadProjects",
+        "loadProject",
+        "loadBriefing",
         "markItemSeen",
         "answerConsentItem",
     ]) {
@@ -290,10 +294,11 @@ function fixturePins(conversations: Conversation[], now: number): ClientState["j
     }));
 }
 
-/** The mission page from its own fixture: the design repository has no mission frames yet. */
-function mountMission(): void {
+/** The mission or project page from its own fixture: the design repository has no frames for them yet. */
+function mountMission(screen: "mission" | "project"): void {
     const now = Date.now();
     const { detail, others } = missionFixture(now);
+    const project = projectFixture(now);
     const client = new MatronJournalClient();
     stubClient(client);
     const state: ClientState = {
@@ -308,10 +313,15 @@ function mountMission(): void {
     };
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = [];
-    tracker.missions = [];
+    tracker.missions = screen === "project" ? project.missions : [];
     tracker.projects = others;
-    tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
-    tracker.trackerMission = detail;
+    if (screen === "project") {
+        tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
+        tracker.trackerProject = project.detail;
+    } else {
+        tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
+        tracker.trackerMission = detail;
+    }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
@@ -320,7 +330,7 @@ function mountMission(): void {
 
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
-    if (screen === "mission") return mountMission();
+    if (screen === "mission" || screen === "project") return mountMission(screen);
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),

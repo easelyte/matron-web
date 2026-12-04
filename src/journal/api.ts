@@ -862,6 +862,19 @@ export class JournalApi {
         return this.json<{ project: Project }>("/projects", { method: "POST", body, ...idempotencyHeader(idemKey) });
     }
 
+    /** PATCH /projects/:id — rename the project or change its description (409 once closed). */
+    public patchProject(id: string | number, fields: { title?: string; body?: string }): Promise<{ project: Project }> {
+        return this.json<{ project: Project }>(`/projects/${encodeTrackerId(id)}`, { method: "PATCH", body: fields });
+    }
+
+    /** POST /projects/:id/close — close the project with a summary; its missions stay as they are. */
+    public closeProject(id: string | number, summary: string): Promise<{ project: Project }> {
+        return this.json<{ project: Project }>(`/projects/${encodeTrackerId(id)}/close`, {
+            method: "POST",
+            body: { summary },
+        });
+    }
+
     /** POST /projects/:id/merge — every mission of `id` moves to `into`, and `id` closes as merged. */
     public mergeProject(id: string | number, into: string | number): Promise<{ project: Project; merged: Project }> {
         return this.json<{ project: Project; merged: Project }>(`/projects/${encodeTrackerId(id)}/merge`, {
