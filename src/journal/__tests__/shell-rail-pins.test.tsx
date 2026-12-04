@@ -202,3 +202,245 @@ describe("pinned chats on the rail", () => {
         expect(container.querySelector('[data-pin="a"]')!.getAttribute("aria-label")).toBe("Desk a, 2 unread");
     });
 });
+
+const patch = (client: MatronJournalClient, update: Partial<ClientState>): Promise<void> =>
+    act(async () => (client as unknown as { patch(u: Partial<ClientState>): void }).patch(update));
+
+describe("which pins the rail shows", () => {
+    it("leaves out archived journal pins, as the chat list's Pinned section does", async () => {
+        setLook("shell", "new");
+        await render(
+            signedInClient(
+                ["a", "b", "c"].map((id) => convo(id)),
+                {
+                    journalPins: [pin("a", 0), pin("b", 1), pin("c", 2)],
+                    archivedIds: new Set(["b"]),
+                },
+            ),
+        );
+        expect(shownPins()).toEqual(["a", "c"]);
+    });
+
+    it("leaves out a pin whose chat this tab has not seen", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("a")], { journalPins: [pin("a", 0), pin("unseen", 1)] }));
+        expect(shownPins()).toEqual(["a"]);
+    });
+
+    it("shows this browser's pins in the order they were pinned, archived ones left out", async () => {
+        setLook("shell", "new");
+        await render(
+            signedInClient(
+                ["a", "b", "c"].map((id) => convo(id)),
+                {
+                    journalPins: null,
+                    pinnedIds: new Set(["c", "a", "b"]),
+                    archivedIds: new Set(["b"]),
+                },
+            ),
+        );
+        expect(shownPins()).toEqual(["c", "a"]);
+    });
+});
+
+describe("the ring", () => {
+    const convos = ["a", "b", "c", "d", "e", "f"].map((id) => convo(id));
+
+    it("leaves the pin while Ops covers the chat", async () => {
+        setLook("shell", "new");
+        await render(
+            signedInClient(convos, {
+                journalPins: [pin("a", 0), pin("b", 1)],
+                selectedConversationId: "b",
+                opsView: { open: true },
+            }),
+        );
+        expect(container.querySelector('[data-pin="b"]')!.hasAttribute("data-open")).toBe(false);
+    });
+
+    it("goes on +N when the open chat is folded", async () => {
+        setLook("shell", "new");
+        await render(
+            signedInClient(convos, { journalPins: convos.map((c, i) => pin(c.id, i)), selectedConversationId: "e" }),
+        );
+        expect(container.querySelector(".mn_RailPins_more")!.getAttribute("data-open")).toBe("true");
+    });
+});
+
+describe("the +N menu", () => {
+    const convos = ["a", "b", "c", "d", "e", "f"].map((id) => convo(id));
+    let client: MatronJournalClient;
+
+    const more = (): HTMLButtonElement => container.querySelector<HTMLButtonElement>(".mn_RailPins_more")!;
+    const menu = (): HTMLElement | null => container.querySelector<HTMLElement>(".mn_RailPins_popover");
+    const openMenu = async (): Promise<void> => {
+        await act(async () => more().click());
+        expect(menu()).not.toBeNull();
+    };
+
+    beforeEach(async () => {
+        setLook("shell", "new");
+        client = signedInClient(convos, { journalPins: convos.map((c, i) => pin(c.id, i)) });
+        jest.spyOn(client, "selectConversation").mockResolvedValue(undefined as never);
+        await render(client);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it("goes when nothing is folded any more, and stays closed when pins fold again", async () => {
+        await openMenu();
+        await patch(client, { journalPins: convos.slice(0, 3).map((c, i) => pin(c.id, i)) });
+        expect(more()).toBeNull();
+        await patch(client, { journalPins: convos.map((c, i) => pin(c.id, i)) });
+        expect(more()).not.toBeNull();
+        expect(menu()).toBeNull();
+    });
+
+    it("closes when the window resizes", async () => {
+        await openMenu();
+        await act(async () => window.dispatchEvent(new Event("resize")));
+        expect(menu()).toBeNull();
+    });
+
+    it("closes when the rail scrolls", async () => {
+        await openMenu();
+        await act(async () => container.querySelector('[data-testid="nav-rail"]')!.dispatchEvent(new Event("scroll")));
+        expect(menu()).toBeNull();
+    });
+
+    it("closes when focus leaves it", async () => {
+        await openMenu();
+        await act(async () =>
+            container
+                .querySelector<HTMLButtonElement>('[data-testid="nav-rail"] button[data-nav="conversations"]')!
+                .focus(),
+        );
+        expect(menu()).toBeNull();
+    });
+
+    it("closes when another chat opens", async () => {
+        await openMenu();
+        await patch(client, { selectedConversationId: "a" });
+        expect(menu()).toBeNull();
+    });
+
+    it("moves between rows with the arrow keys, Home and End", async () => {
+        await openMenu();
+        const key = (name: string): Promise<void> =>
+            act(async () => {
+                document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+            });
+        const focused = (): string | undefined => (document.activeElement as HTMLElement).dataset.pin;
+        expect(focused()).toBe("d");
+        await key("ArrowDown");
+        expect(focused()).toBe("e");
+        await key("End");
+        expect(focused()).toBe("f");
+        await key("ArrowDown");
+        expect(focused()).toBe("d");
+        await key("ArrowUp");
+        expect(focused()).toBe("f");
+        await key("Home");
+        expect(focused()).toBe("d");
+    });
+
+    it("stays inside the window", async () => {
+        Object.defineProperty(window, "innerHeight", { value: 300, configurable: true });
+        const box = (over: Partial<DOMRect>): DOMRect =>
+            ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, ...over }) as DOMRect;
+        jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            if (this.classList.contains("mn_RailPins_more")) return box({ top: 280, right: 72 });
+            if (this.classList.contains("mn_RailPins_popover")) return box({ height: 200 });
+            return box({});
+        });
+        await openMenu();
+        expect(menu()!.style.top).toBe("92px");
+        expect(menu()!.style.left).toBe("72px");
+    });
+});
+
+describe("folding for height", () => {
+    const TILE = 52;
+    const heights = new WeakMap<Element, number>();
+    let railHeight = 0;
+    const observers = new Set<{ targets: Set<Element>; callback: () => void }>();
+    const saved: Record<string, PropertyDescriptor | undefined> = {};
+
+    class FakeResizeObserver {
+        private readonly entry: { targets: Set<Element>; callback: () => void };
+        public constructor(callback: () => void) {
+            this.entry = { targets: new Set(), callback };
+            observers.add(this.entry);
+        }
+        public observe(target: Element): void {
+            this.entry.targets.add(target);
+        }
+        public unobserve(target: Element): void {
+            this.entry.targets.delete(target);
+        }
+        public disconnect(): void {
+            this.entry.targets.clear();
+        }
+    }
+
+    const resized = (target: Element): Promise<void> =>
+        act(async () => {
+            for (const entry of observers) if (entry.targets.has(target)) entry.callback();
+        });
+
+    beforeEach(() => {
+        observers.clear();
+        saved.offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+        saved.clientHeight = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight");
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+            configurable: true,
+            get(this: HTMLElement) {
+                return heights.get(this) ?? 0;
+            },
+        });
+        Object.defineProperty(Element.prototype, "clientHeight", {
+            configurable: true,
+            get(this: Element) {
+                return this.classList.contains("mj_NavRail") ? railHeight : 0;
+            },
+        });
+        Object.defineProperty(globalThis, "ResizeObserver", { value: FakeResizeObserver, configurable: true });
+    });
+
+    afterEach(() => {
+        if (saved.offsetHeight) Object.defineProperty(HTMLElement.prototype, "offsetHeight", saved.offsetHeight);
+        if (saved.clientHeight) Object.defineProperty(Element.prototype, "clientHeight", saved.clientHeight);
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    });
+
+    const fourPins = async (): Promise<HTMLElement> => {
+        setLook("shell", "new");
+        railHeight = 5 * TILE;
+        const convos = ["a", "b", "c", "d"].map((id) => convo(id));
+        await render(signedInClient(convos, { journalPins: convos.map((c, i) => pin(c.id, i)) }));
+        expect(shownPins()).toEqual(["a", "b", "c", "d"]);
+        return container.querySelector<HTMLElement>('[data-testid="nav-rail"]')!;
+    };
+
+    it("folds when another tile on the rail grows", async () => {
+        const rail = await fourPins();
+        const other = rail.querySelector<HTMLElement>('button[data-nav="conversations"]')!;
+        heights.set(other, 2 * TILE);
+        await resized(other);
+        expect(shownPins()).toEqual(["a", "b"]);
+    });
+
+    it("folds when a tile joins the rail", async () => {
+        const rail = await fourPins();
+        const row = document.createElement("div");
+        heights.set(row, 2 * TILE);
+        await act(async () => {
+            rail.append(row);
+            await Promise.resolve();
+        });
+        expect(shownPins()).toEqual(["a", "b"]);
+        heights.set(row, 0);
+        await resized(row);
+        expect(shownPins()).toEqual(["a", "b", "c", "d"]);
+    });
+});

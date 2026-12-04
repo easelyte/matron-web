@@ -56,13 +56,16 @@ function pinName(pin: RailPin): string {
     return pin.unread > 0 ? `${pin.label}, ${pin.unread} unread` : pin.label;
 }
 
+/** The gap kept between the "+N" popover and the window's top and bottom edges (--matron-space-4). */
+const POPOVER_EDGE = 8;
+
 export function RailPins({
     pins,
     openId,
     onOpen,
 }: {
     pins: RailPin[];
-    /** The chat on screen, if any: its pin gets the ring. */
+    /** The chat on screen, if any: its pin gets the ring (the "+N" tile when it is folded). */
     openId: string | undefined;
     onOpen: (id: string) => void;
 }): React.ReactElement | null {
@@ -71,34 +74,77 @@ export function RailPins({
     // The popover is fixed to the window beside "+N": the rail scrolls, so it would clip it.
     const [popover, setPopover] = useState<{ top: number; left: number } | null>(null);
     const moreButton = useRef<HTMLButtonElement>(null);
+    const moreHost = useRef<HTMLSpanElement>(null);
+    const menu = useRef<HTMLDivElement>(null);
 
     // The free room is the rail's height less everything else on it (the pins' own block is
-    // measured out), in whole tiles.
+    // measured out), in whole tiles. It changes with the rail and with any other tile on it (the
+    // Coordinator row appearing, a badge wrapping a label), so each of those is observed too, and
+    // re-observed when the rail's children change.
+    const hasPins = pins.length > 0;
     useLayoutEffect(() => {
         const node = host.current;
         const rail = node?.parentElement;
         if (!node || !rail || typeof ResizeObserver === "undefined") return undefined;
+        // The spacer only takes what is left over, so it is free room too.
+        const counted = (child: Element): boolean => child !== node && !child.classList.contains("mj_NavRail_spacer");
         const measure = (): void => {
             const tile = Number.parseFloat(getComputedStyle(node).getPropertyValue("--mn-pin-tile")) || 52;
             let others = 0;
             for (const child of rail.children) {
-                // The spacer only takes what is left over, so it is free room too.
-                if (child === node || child.classList.contains("mj_NavRail_spacer")) continue;
-                others += (child as HTMLElement).offsetHeight;
+                if (counted(child)) others += (child as HTMLElement).offsetHeight;
             }
             const style = getComputedStyle(rail);
             const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
             const free = rail.clientHeight - padding - others;
             setSlots(Math.max(0, Math.floor(free / tile)));
         };
-        const observer = new ResizeObserver(measure);
-        observer.observe(rail);
+        const resizes = new ResizeObserver(measure);
+        const observeAll = (): void => {
+            resizes.disconnect();
+            resizes.observe(rail);
+            for (const child of rail.children) if (counted(child)) resizes.observe(child);
+        };
+        const children =
+            typeof MutationObserver === "undefined"
+                ? undefined
+                : new MutationObserver(() => {
+                      observeAll();
+                      measure();
+                  });
+        children?.observe(rail, { childList: true });
+        observeAll();
         measure();
-        return () => observer.disconnect();
-    }, [pins.length]);
+        return () => {
+            children?.disconnect();
+            resizes.disconnect();
+        };
+    }, [hasPins]);
 
+    const shown = pinsShown(pins.length, slots);
+    const folded = pins.slice(shown);
+
+    // Nothing folded any more (the window grew, pins went): the menu has nothing to list.
     useLayoutEffect(() => {
-        if (!popover) return undefined;
+        if (folded.length === 0) setPopover(null);
+    }, [folded.length]);
+
+    // Going somewhere else, from anywhere, closes the menu.
+    useLayoutEffect(() => setPopover(null), [openId]);
+
+    // Keep the menu inside the window: it is placed at "+N"'s top, then moved up as far as its
+    // height needs (the stylesheet caps that height and lets it scroll).
+    useLayoutEffect(() => {
+        if (!popover || !menu.current) return;
+        const height = menu.current.getBoundingClientRect().height;
+        const top = Math.max(POPOVER_EDGE, Math.min(popover.top, window.innerHeight - POPOVER_EDGE - height));
+        if (top !== popover.top) setPopover({ ...popover, top });
+    }, [popover]);
+
+    const isOpen = popover !== null;
+    useLayoutEffect(() => {
+        if (!isOpen) return undefined;
+        const close = (): void => setPopover(null);
         const onKey = (event: KeyboardEvent): void => {
             if (event.key !== "Escape") return;
             event.preventDefault();
@@ -110,22 +156,51 @@ export function RailPins({
             if (host.current?.contains(event.target as Node)) return;
             setPopover(null);
         };
-        host.current?.querySelector<HTMLElement>(".mn_RailPins_row")?.focus();
+        // Focus moving out (Tab, or a click on something focusable elsewhere) closes it. "+N"
+        // counts as inside: a press on it moves focus there first, and its click then closes.
+        const onFocusOut = (event: FocusEvent): void => {
+            const next = event.relatedTarget as Node | null;
+            if (next && !moreHost.current?.contains(next)) setPopover(null);
+        };
+        // The menu is fixed beside "+N": when the window or the rail moves "+N", it would be left
+        // behind.
+        const rail = host.current?.parentElement;
+        const menuNode = menu.current;
+        menuNode?.querySelector<HTMLElement>(".mn_RailPins_row")?.focus();
         document.addEventListener("keydown", onKey);
         document.addEventListener("pointerdown", onPointer);
+        menuNode?.addEventListener("focusout", onFocusOut);
+        window.addEventListener("resize", close);
+        rail?.addEventListener("scroll", close);
         return () => {
             document.removeEventListener("keydown", onKey);
             document.removeEventListener("pointerdown", onPointer);
+            menuNode?.removeEventListener("focusout", onFocusOut);
+            window.removeEventListener("resize", close);
+            rail?.removeEventListener("scroll", close);
         };
-    }, [popover]);
+    }, [isOpen]);
 
     if (pins.length === 0) return null;
-    const shown = pinsShown(pins.length, slots);
-    const folded = pins.slice(shown);
 
     const open = (id: string): void => {
         setPopover(null);
         onOpen(id);
+    };
+
+    // Up, Down, Home and End move between the menu's rows, wrapping at the ends.
+    const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+        const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+        if (rows.length === 0) return;
+        const at = rows.indexOf(document.activeElement as HTMLElement);
+        let next: number;
+        if (event.key === "ArrowDown") next = at < 0 ? 0 : (at + 1) % rows.length;
+        else if (event.key === "ArrowUp") next = at < 0 ? rows.length - 1 : (at - 1 + rows.length) % rows.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = rows.length - 1;
+        else return;
+        event.preventDefault();
+        rows[next].focus();
     };
 
     return (
@@ -148,11 +223,12 @@ export function RailPins({
                 </button>
             ))}
             {folded.length > 0 && (
-                <span className="mn_RailPins_moreHost">
+                <span ref={moreHost} className="mn_RailPins_moreHost">
                     <button
                         ref={moreButton}
                         type="button"
                         className="mj_NavRail_entry mn_RailPin mn_RailPins_more"
+                        data-open={folded.some((pin) => pin.id === openId) ? "true" : undefined}
                         aria-label={`${folded.length} more pinned`}
                         aria-haspopup="menu"
                         aria-expanded={popover !== null}
@@ -170,10 +246,12 @@ export function RailPins({
                     </button>
                     {popover && (
                         <div
+                            ref={menu}
                             className="mn_RailPins_popover"
                             role="menu"
                             aria-label="More pinned"
                             style={{ top: popover.top, left: popover.left }}
+                            onKeyDown={onMenuKey}
                         >
                             {folded.map((pin) => (
                                 <button

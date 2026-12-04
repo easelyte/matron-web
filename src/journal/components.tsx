@@ -2013,8 +2013,9 @@ function ConversationListView({
     // pin moves to the Archived tab with its conversation, as a browser-local pin always did —
     // unless it is missing (no row there to manage it from) or offers a successor (the prompt to
     // move the pin off the archived chat).
-    const shownPins = (journalPins ?? []).filter(
-        (pin) => pin.missing || pin.successor || !state.archivedIds.has(pin.convo_id),
+    const shownPins = useMemo(
+        () => (journalPins ?? []).filter((pin) => pin.missing || pin.successor || !state.archivedIds.has(pin.convo_id)),
+        [journalPins, state.archivedIds],
     );
     const pinSection =
         journalPins && tab === "active"
@@ -2208,23 +2209,34 @@ function ConversationListView({
         });
     };
     const navCounts = { projects: projectsNeedsYouTotal, conversations: unreadTotal, decisions: needsYouTotal };
-    // The new frame's rail pins: the journal's pins in their order, or this browser's own while
-    // the journal has none; a pin whose chat is gone stays in the list, not on the rail.
-    const railPins: RailPin[] =
-        shellLook !== "new"
-            ? []
-            : (journalPins
-                  ? [...journalPins]
-                        .filter((pin) => !pin.missing)
-                        .sort((a, b) => a.position - b.position)
-                        .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
-                  : state.conversations
-                        .filter((conversation) => state.pinnedIds.has(conversation.id))
-                        .map((conversation) => ({ id: conversation.id, label: conversation.title, emoji: "" }))
-              ).map((pin) => ({
-                  ...pin,
-                  unread: state.conversations.find((conversation) => conversation.id === pin.id)?.unread_count ?? 0,
-              }));
+    // The new frame's rail pins: the pins the chat list's Pinned section shows (shownPins, so an
+    // archived pin leaves the rail as it leaves that section), in the journal's order, or this
+    // browser's own while the journal has none. A pin whose chat is gone, or that this tab has not
+    // seen yet, stays in the list only: the list shows it as unavailable with nothing to open, so
+    // the rail, whose only action is to open the chat, leaves it out.
+    const railPins = useMemo((): RailPin[] => {
+        if (shellLook !== "new") return [];
+        const byId = new Map(state.conversations.map((conversation) => [conversation.id, conversation]));
+        const pins: Array<{ id: string; label: string; emoji: string }> = journalPins
+            ? [...shownPins]
+                  .filter((pin) => !pin.missing)
+                  .sort((a, b) => a.position - b.position)
+                  .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
+            : // This browser's pins in the order they were pinned (the set keeps it), not by recency.
+              [...state.pinnedIds]
+                  .filter((id) => !state.archivedIds.has(id))
+                  .flatMap((id) => {
+                      const conversation = byId.get(id);
+                      return conversation ? [{ id, label: conversation.title, emoji: "" }] : [];
+                  });
+        return pins.flatMap((pin) => {
+            const conversation = byId.get(pin.id);
+            return conversation ? [{ ...pin, unread: conversation.unread_count ?? 0 }] : [];
+        });
+    }, [shellLook, journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds]);
+    // The ring marks the chat on screen: not while Tracker or Ops covers it. (Settings is a sheet
+    // over the chat, which stays the one open.)
+    const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
 
     return (
         <div
@@ -2239,7 +2251,7 @@ function ConversationListView({
                     railPins.length > 0 ? (
                         <RailPins
                             pins={railPins}
-                            openId={state.trackerView?.open ? undefined : state.selectedConversationId}
+                            openId={railOpenId}
                             onOpen={(id) => {
                                 setAccountOpen(false);
                                 closeConversationMenu();

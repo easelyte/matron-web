@@ -21,6 +21,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail-shape-h: 32px;
     --mn-pending-pin-avatar: 32px;
     --mn-pending-pin-popover: 220px;
+    --mn-pending-pin-popover-max: 100vh;
     --mn-pending-tab-bar: 62px;
     --mn-pending-tab-bar-side: 20px;
     --mn-pending-tab-bar-bottom: 18px;
@@ -165,7 +166,11 @@ Please see LICENSE files in the repository root for full details.
     margin-left: var(--matron-space-2);
     display: flex;
     width: var(--mn-pending-pin-popover);
+    /* RailPins moves it up to stay in the window; past the window's height it scrolls. */
+    max-height: calc(var(--mn-pending-pin-popover-max) - 2 * var(--matron-space-4));
+    box-sizing: border-box;
     flex-direction: column;
+    overflow-y: auto;
     padding: var(--matron-space-2);
     border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-raised);
