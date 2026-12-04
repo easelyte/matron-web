@@ -18,10 +18,13 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-card-width: 960px;
     --mn-pending-usage-bar: 44px;
     --mn-pending-usage-bar-h: 5px;
-    --mn-pending-ring-share: 0.12;
-    --mn-pending-ring-w: 1.5px;
+    --mn-pending-ring-gap: 12%;
+    --mn-pending-ring-width: 1.5px;
     --mn-pending-ring-spin: 3.2s;
     --mn-pending-working-line: 2px;
+    --mn-pending-working-sweep: 1.8s;
+    --mn-pending-working-sweeps: 3;
+    --mn-pending-working-rest: 0.6;
     --mn-pending-avatar-header: 36px;
     --mn-pending-avatar-msg: 22px;
     --mn-pending-avatar-gap: 7px;
@@ -53,7 +56,6 @@ Please see LICENSE files in the repository root for full details.
     /* Derived: the floating bar's width and where Send sits under it. */
     --mn-bar-width: min(var(--mn-pending-card-width), calc(100% - 2 * var(--mn-pending-cap-gap)));
     --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-bar-pad-x));
-    --mn-ring-gap: calc(var(--mn-pending-avatar-header) * var(--mn-pending-ring-share));
 
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
@@ -61,7 +63,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Running ring ---------- */
 
-/* The ring round a running chat's avatar: a gap of 12% of the avatar, the top in the working
+/* The ring round a running chat's avatar: a gap of 12% of the avatar (as in the list), the top in the working
    colour and the right side at 45%, turning; still and even at 65% when motion is reduced. */
 [data-look="new"] .mn_RunRing {
     position: relative;
@@ -70,8 +72,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_RunRing::after {
     content: "";
     position: absolute;
-    inset: calc(var(--mn-ring-gap) * -1);
-    border: var(--mn-pending-ring-w) solid transparent;
+    inset: calc(var(--mn-pending-ring-gap) * -1);
+    border: var(--mn-pending-ring-width) solid transparent;
     border-top-color: var(--matron-status-working);
     border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
     border-radius: 50%;
@@ -333,8 +335,9 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Timeline ---------- */
 
+/* The bottom padding clears the fade above the bar, so the last line is read at full contrast. */
 [data-look="new"] .mj_ChatView_messageList {
-    padding: 0 var(--matron-space-6) calc(var(--matron-height-send) + 2 * var(--mn-pending-cap-gap));
+    padding: 0 var(--matron-space-6) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
 }
 
 [data-look="new"] .mj_EventTile[data-layout="bubble"],
@@ -776,8 +779,13 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-pending-glyph);
 }
 
-/* Working line: a 2px accent sweep along the bar's top rim while the agent runs. */
-[data-look="new"]:has(.mj_StopTurn) .mj_Composer_wrapper::after {
+/* Working line: a 2px accent glow along the bar's top rim while the chat's agent works (the bar's
+   data-running, set by the composer). A highlight sweeps along it a few times, then it rests as a
+   steady line: an endless sweep under the bar's backdrop blur keeps the compositor busy for the
+   whole run. The sweep moves only transform (compositor-only), scaling a soft band in from the left
+   and out at the right so it never leaves the rim. A finite count also covers a hidden tab: no
+   frames are drawn there, and the sweep is over by the time it would be seen again. */
+[data-look="new"] .mj_Composer_wrapper[data-running]::after {
     content: "";
     position: absolute;
     top: 0;
@@ -785,32 +793,32 @@ Please see LICENSE files in the repository root for full details.
     left: var(--mn-pending-bar-radius);
     height: var(--mn-pending-working-line);
     border-radius: var(--mn-pending-working-line);
-    background: linear-gradient(
-            90deg,
-            transparent,
-            var(--matron-accent-fill) 40%,
-            var(--matron-accent-fill) 60%,
-            transparent
-        )
-        0 0 / 40% 100% no-repeat;
-    animation: mn-working-sweep 1.8s ease-in-out infinite;
+    background: linear-gradient(90deg, transparent, var(--matron-accent-fill), transparent);
+    opacity: var(--mn-pending-working-rest);
+    transform-origin: left center;
+    animation: mn-working-sweep var(--mn-pending-working-sweep) ease-in-out var(--mn-pending-working-sweeps);
     pointer-events: none;
 }
 
 @keyframes mn-working-sweep {
-    from {
-        background-position: -70% 0;
+    0% {
+        opacity: 1;
+        transform: translateX(0) scaleX(0);
     }
 
-    to {
-        background-position: 170% 0;
+    50% {
+        opacity: 1;
+        transform: translateX(30%) scaleX(0.4);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateX(100%) scaleX(0);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    [data-look="new"]:has(.mj_StopTurn) .mj_Composer_wrapper::after {
-        background: var(--matron-accent-fill);
-        opacity: 0.6;
+    [data-look="new"] .mj_Composer_wrapper[data-running]::after {
         animation: none;
     }
 }
@@ -851,7 +859,9 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Phone ---------- */
 
-@media (max-width: 700px) {
+/* A phone-narrow chat pane (the chat body is the mj-chat container; the header moves Files,
+   Compact and the usage into the ⋯ menu at the same width, in components.tsx). */
+@container mj-chat (max-width: 700px) {
     /* Back in a 44px glass circle, no avatar, a 16px title over two lines at most. */
     [data-look="new"] .mj_ChatHeader {
         padding: var(--matron-space-4) var(--matron-space-4) var(--matron-space-4) var(--matron-space-4);
@@ -871,11 +881,7 @@ Please see LICENSE files in the repository root for full details.
         backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
     }
 
-    [data-look="new"] .mj_ChatHeader .mn_ChatAvatar,
-    [data-look="new"] .mj_ChatHeader .mj_HeaderUsageDisclosure,
-    [data-look="new"] .mj_ChatHeader .mj_UsageCluster,
-    [data-look="new"] .mj_ChatHeader .mj_MediaBrowserToggle,
-    [data-look="new"] .mj_ChatHeader .mj_CompactButton {
+    [data-look="new"] .mj_ChatHeader .mn_ChatAvatar {
         display: none;
     }
 
@@ -914,7 +920,8 @@ Please see LICENSE files in the repository root for full details.
         padding: var(--matron-space-2) var(--matron-space-3);
     }
 
-    [data-look="new"].mj_ChatView_body {
+    /* The body is the container and cannot query itself: its children take the narrow sizes. */
+    [data-look="new"].mj_ChatView_body > * {
         --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
         --mn-send-right: calc(var(--matron-space-7) + var(--matron-space-3));
     }
