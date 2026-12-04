@@ -45,6 +45,7 @@ import {
 } from "./format";
 import { JumpGlyph, MilestoneGlyph, TrackerGlyph } from "./glyphs";
 import { MoveToProjectSheet, moveTargets } from "./ProjectFiling";
+import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 
 function MilestoneRow({
     milestone,
@@ -283,6 +284,7 @@ export function MissionDetail({
                     <button type="button" className="mj_TrackerBack" aria-label="Back" onClick={onBack}>
                         <ChevronLeftIcon />
                     </button>
+                    <TrackerHeadArrows />
                 </div>
                 <div className="mj_TrackerEmpty">
                     <p className="mj_TrackerEmpty_title">Mission not on this device yet</p>
@@ -364,6 +366,7 @@ export function MissionDetail({
                         #{mission.num}
                     </span>
                 </nav>
+                <TrackerHeadArrows />
             </div>
 
             {moving ? (

@@ -121,7 +121,7 @@ const entry = (key: string): HTMLButtonElement =>
 function arrowHosts(): Element[] {
     return [...container.querySelectorAll(".mn_ShellHistory")].map((arrows) =>
         arrows.closest(
-            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_ShellNotFound',
+            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_ShellNotFound',
         )!,
     );
 }
@@ -173,6 +173,150 @@ describe("where Back and Forward sit in the installed window", () => {
         expect(hosts[0].matches('[data-testid="conversation-list-header"]')).toBe(true);
     });
 
+    it.each([
+        ["For you", "decisions", ".mj_TrackerPane_top:not(.mj_OpsPane_top)"],
+        ["Projects", "projects", ".mj_TrackerPane_top:not(.mj_OpsPane_top)"],
+        ["Ops", "ops", ".mj_OpsPane_top"],
+    ])("puts them in %s's own top bar at wide widths, never the hidden Chats list", async (_name, nav, bar) => {
+        for (const width of [1280, 900, 760]) {
+            mockWindow(width, true);
+            await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+            await act(async () => entry(nav).click());
+            await settle();
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(bar)).toBe(true);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+        }
+    });
+
+    it.each([
+        ["the tracker", "/app/for-you"],
+        ["Ops", "/app/ops"],
+    ])("puts them on a not-found page over %s, 1280 wide", async (_name, path) => {
+        mockWindow(1280, true);
+        window.history.replaceState(null, "", path);
+        const client = signedInClient([convo("c1")]);
+        await render(client);
+        const behind = client.getSnapshot();
+        expect(Boolean(behind.trackerView?.open || behind.opsView?.open)).toBe(true);
+        window.history.pushState({ shellIndex: 1 }, "", "/u/bob/5");
+        await act(async () => {
+            window.dispatchEvent(new PopStateEvent("popstate", { state: { shellIndex: 1 } }));
+        });
+        await settle();
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mn_ShellNotFound")).toBe(true);
+    });
+
+    it("puts them on a not-found page over Chats, stacked, and shows that page", async () => {
+        mockWindow(700, true);
+        window.history.replaceState(null, "", "/app/chats");
+        await render(signedInClient([convo("c1")]));
+        window.history.pushState({ shellIndex: 1 }, "", "/app/chats/gone");
+        await act(async () => {
+            window.dispatchEvent(new PopStateEvent("popstate", { state: { shellIndex: 1 } }));
+        });
+        await settle();
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mn_ShellNotFound")).toBe(true);
+        expect(hosts[0].closest(".mj_ChatView_wrapper")!.classList.contains("mj_Chat_mobileHidden")).toBe(false);
+    });
+
+    it("puts them in a covering subagent pane's header, stacked", async () => {
+        mockWindow(700, true);
+        await render(
+            signedInClient([convo("c1"), convo("c2", { parent_convo_id: "c1" })], {
+                selectedConversationId: "c1",
+                subChatPane: { parentId: "c1", childId: "c2" },
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_SubChatPane_header")).toBe(true);
+    });
+
+    it("puts them in the Tasks pane's header when it covers the chat, stacked", async () => {
+        mockWindow(700, true);
+        await render(
+            signedInClient([convo("c1")], {
+                selectedConversationId: "c1",
+                chatTasks: { open: true, items: [] },
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_ChatTasks_header")).toBe(true);
+    });
+
+    it("keeps them in the Chats list header beside a Tasks pane, side by side", async () => {
+        mockWindow(1280, true);
+        await render(
+            signedInClient([convo("c1")], {
+                selectedConversationId: "c1",
+                chatTasks: { open: true, items: [] },
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches('[data-testid="conversation-list-header"]')).toBe(true);
+    });
+
+    it("puts them in a detail page's own head on a phone, not an extra bar", async () => {
+        mockWindow(500, true);
+        await render(
+            signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "memories", selectedMemoryName: "" },
+                memories: [],
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_TrackerDetail_head")).toBe(true);
+    });
+
+    it("keeps them in the tracker's top bar on a detail page wider than a phone", async () => {
+        mockWindow(700, true);
+        await render(
+            signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "memories", selectedMemoryName: "" },
+                memories: [],
+            }),
+        );
+        const hosts = arrowHosts();
+        expect(hosts).toHaveLength(1);
+        expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+    });
+
+    it("reads the steps from the frame's wrapper, as the stylesheet does, not the window", async () => {
+        const realObserver = globalThis.ResizeObserver;
+        // The window is wide, but the wrapper (the stylesheet's container) is stacked-narrow.
+        globalThis.ResizeObserver = class {
+            constructor(private readonly callback: ResizeObserverCallback) {}
+            observe(target: Element): void {
+                const width = target.classList.contains("mj_App_wrapper") ? 700 : 1280;
+                this.callback(
+                    [{ target, contentRect: { width } } as unknown as ResizeObserverEntry],
+                    this as unknown as ResizeObserver,
+                );
+            }
+            unobserve(): void {}
+            disconnect(): void {}
+        } as unknown as typeof ResizeObserver;
+        try {
+            mockWindow(1280, true);
+            await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
+        } finally {
+            globalThis.ResizeObserver = realObserver;
+        }
+    });
+
     it("has none in a browser tab", async () => {
         mockWindow(700, false);
         await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
@@ -200,6 +344,7 @@ describe("historySlot", () => {
     it("follows the destination side by side", () => {
         expect(historySlot(none, false)).toBe("list");
         expect(historySlot({ ...none, chatOpen: true }, false)).toBe("list");
+        expect(historySlot({ ...none, chatOpen: true, chatCover: "subchat" }, false)).toBe("list");
         expect(historySlot({ ...none, chatOpen: true, trackerOpen: true }, false)).toBe("tracker");
         expect(historySlot({ ...none, opsOpen: true }, false)).toBe("ops");
     });
@@ -207,13 +352,27 @@ describe("historySlot", () => {
     it("follows the page on screen when stacked", () => {
         expect(historySlot(none, true)).toBe("list");
         expect(historySlot({ ...none, chatOpen: true }, true)).toBe("chat");
+        expect(historySlot({ ...none, chatOpen: true, chatCover: "subchat" }, true)).toBe("subchat");
+        expect(historySlot({ ...none, chatOpen: true, chatCover: "tasks" }, true)).toBe("tasks");
         expect(historySlot({ ...none, trackerOpen: true }, true)).toBe("tracker");
         expect(historySlot({ ...none, opsOpen: true }, true)).toBe("ops");
     });
 
-    it("puts them on the not-found page only when it covers the list", () => {
-        expect(historySlot({ ...none, notFound: true }, true)).toBe("list");
-        expect(historySlot({ ...none, notFound: true, chatOpen: true }, true)).toBe("notFound");
-        expect(historySlot({ ...none, notFound: true, trackerOpen: true }, false)).toBe("list");
+    it("never names the Chats list on a destination that hides it", () => {
+        for (const stacked of [false, true]) {
+            for (const open of [{ trackerOpen: true }, { opsOpen: true }]) {
+                expect(historySlot({ ...none, ...open }, stacked)).not.toBe("list");
+                expect(historySlot({ ...none, ...open, chatOpen: true }, stacked)).not.toBe("list");
+            }
+        }
+    });
+
+    it("puts them on the not-found page at every width", () => {
+        for (const stacked of [false, true]) {
+            expect(historySlot({ ...none, notFound: true }, stacked)).toBe("notFound");
+            expect(historySlot({ ...none, notFound: true, chatOpen: true }, stacked)).toBe("notFound");
+            expect(historySlot({ ...none, notFound: true, trackerOpen: true }, stacked)).toBe("notFound");
+            expect(historySlot({ ...none, notFound: true, opsOpen: true }, stacked)).toBe("notFound");
+        }
     });
 });

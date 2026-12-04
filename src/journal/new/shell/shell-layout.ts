@@ -15,7 +15,7 @@ Please see LICENSE files in the repository root for full details.
  *   under 600    the phone tab bar, no rail     list and detail stacked
  */
 
-import { useSyncExternalStore } from "react";
+import { type RefObject, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { getLook } from "../../look";
 import type { ClientState } from "../../types";
@@ -60,6 +60,40 @@ export function useWindowAtMost(maxWidth: number): boolean {
         () => windowAtMost(maxWidth, true),
         () => true,
     );
+}
+
+/** Where the frame stands on the width steps: stacked under 760, a phone under 600. */
+export interface ShellSteps {
+    stacked: boolean;
+    phone: boolean;
+}
+
+/**
+ * The frame's width steps as its stylesheet sees them: shell.pcss queries the app wrapper (the
+ * `shell` container), so this measures that wrapper's content width rather than the window's.
+ * Until the first measure, and where ResizeObserver is missing (a test DOM), it falls back to the
+ * window's width.
+ */
+export function useShellSteps(wrapper: RefObject<HTMLElement | null>, active: boolean): ShellSteps {
+    const windowStacked = useWindowAtMost(SHELL_STACKED_MAX);
+    const windowPhone = useWindowAtMost(SHELL_PHONE_MAX);
+    const [width, setWidth] = useState<number>();
+    useLayoutEffect(() => {
+        const node = wrapper.current;
+        if (!active || !node || typeof ResizeObserver !== "function") {
+            setWidth(undefined);
+            return undefined;
+        }
+        const observer = new ResizeObserver((entries) => {
+            const box = entries[entries.length - 1]?.contentRect;
+            if (box) setWidth(box.width);
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, [wrapper, active]);
+    return width === undefined
+        ? { stacked: windowStacked, phone: windowPhone }
+        : { stacked: width <= SHELL_STACKED_MAX, phone: width <= SHELL_PHONE_MAX };
 }
 
 export type ShellTab = "coordinator" | "for-you" | "chats" | "search" | "more";

@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * there are none; they walk the same browser history.
  */
 
-import React, { createContext, useContext } from "react";
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "../../icons";
 
@@ -51,13 +51,16 @@ export function HistoryArrows({ controls }: { controls: HistoryArrowControls }):
  * Where the one set of arrows goes (SH-8: the top right of the list column's header; with no
  * list column on screen, the page's header):
  *
- *   list      the Chats list header
+ *   list      the Chats list header, on Chats (the only destination that shows that list)
  *   chat      the chat's header, when the chat is shown stacked (the list is hidden)
- *   tracker   the tracker's top bar (For you, Projects, Memories, Search), at any width
+ *   subchat   the subagent pane's header, when it covers a chat shown stacked
+ *   tasks     the Tasks pane's header, when it covers a chat shown stacked
+ *   tracker   the tracker's top bar (For you, Projects, Memories, Search), at any width; on a
+ *             phone, a detail page's own head carries them instead (TrackerHeadArrows)
  *   ops       the Ops top bar, at any width
- *   notFound  the not-found page, when it is shown stacked
+ *   notFound  the not-found page, at any width: it stands in for the destination's page
  */
-export type HistorySlot = "list" | "chat" | "tracker" | "ops" | "notFound";
+export type HistorySlot = "list" | "chat" | "subchat" | "tasks" | "tracker" | "ops" | "notFound";
 
 export function historySlot(
     state: {
@@ -65,25 +68,57 @@ export function historySlot(
         opsOpen: boolean;
         chatOpen: boolean;
         notFound: boolean;
+        /** A pane over the chat, hiding its header, when one is open on top of it. */
+        chatCover?: "subchat" | "tasks";
     },
     stacked: boolean,
 ): HistorySlot {
-    const pageOpen = state.trackerOpen || state.opsOpen || state.chatOpen;
-    if (state.notFound) return stacked && pageOpen ? "notFound" : "list";
+    if (state.notFound) return "notFound";
     if (state.trackerOpen) return "tracker";
     if (state.opsOpen) return "ops";
-    return stacked && state.chatOpen ? "chat" : "list";
+    if (!stacked || !state.chatOpen) return "list";
+    return state.chatCover ?? "chat";
 }
 
 /** The installed window's arrows and where they go; undefined in a browser tab or the current frame. */
-export const ShellHistoryContext = createContext<{ controls: HistoryArrowControls; slot: HistorySlot } | undefined>(
-    undefined,
-);
+export const ShellHistoryContext = createContext<
+    { controls: HistoryArrowControls; slot: HistorySlot; phone: boolean } | undefined
+>(undefined);
+
+/** A tracker detail page's head claims the arrows from the top bar above it while it is mounted. */
+const TrackerHeadContext = createContext<{ claimed: boolean; claim(on: boolean): void } | undefined>(undefined);
 
 /** Back and Forward, rendered only when this header is the one that carries them. */
 export function ShellHistoryArrows({ at }: { at: HistorySlot }): React.ReactElement | null {
     const history = useContext(ShellHistoryContext);
+    const head = useContext(TrackerHeadContext);
+    // On a phone the tracker's top bar yields to a detail page's own head.
+    if (at === "tracker" && head?.claimed) return null;
     return history?.slot === at ? <HistoryArrows controls={history.controls} /> : null;
+}
+
+/**
+ * Around the tracker pane, so a detail page's head (TrackerHeadArrows) can take the arrows from
+ * the top bar: on a phone that bar holds nothing else, so the page keeps one header, not two.
+ */
+export function TrackerHeadHost({ children }: { children: React.ReactNode }): React.ReactElement {
+    const [heads, setHeads] = useState(0);
+    const claim = useCallback((on: boolean) => setHeads((count) => count + (on ? 1 : -1)), []);
+    const value = useMemo(() => ({ claimed: heads > 0, claim }), [heads, claim]);
+    return <TrackerHeadContext.Provider value={value}>{children}</TrackerHeadContext.Provider>;
+}
+
+/** In a tracker detail page's head: Back and Forward, on a phone, in place of the top bar's. */
+export function TrackerHeadArrows(): React.ReactElement | null {
+    const history = useContext(ShellHistoryContext);
+    const claim = useContext(TrackerHeadContext)?.claim;
+    const here = history?.slot === "tracker" && history.phone && claim !== undefined;
+    useLayoutEffect(() => {
+        if (!here || !claim) return undefined;
+        claim(true);
+        return () => claim(false);
+    }, [here, claim]);
+    return here ? <HistoryArrows controls={history.controls} /> : null;
 }
 
 /** The page shown when an address names something that cannot be shown here (SH-14). */

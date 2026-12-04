@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /* The new app frame (design shell spec): the rail, the width steps and the phone tab bar. Every
    rule sits under [data-shell="new"], set on the app's outer wrapper only when the frame's look
-   switch is on, so the current frame is untouched. The steps follow the window width alone:
+   switch is on, so the current frame is untouched. The steps follow that wrapper's width (the
+   `shell` container), which useShellSteps in shell-layout.ts measures for the script's side:
 
      900 and up   full rail with labels          list and detail side by side
      760 to 899   icons-only rail                list and detail side by side
@@ -231,6 +232,20 @@ Please see LICENSE files in the repository root for full details.
         width: auto;
     }
 
+    /* The not-found page is the page on screen, even with nothing else open. */
+    [data-shell="new"] .mj_App:has(> .mj_ChatView_wrapper > .mn_ShellNotFound) > .mj_Sidebar_outerWrapper {
+        display: flex;
+        flex: none;
+        width: auto;
+    }
+
+    [data-shell="new"]
+        .mj_App:has(> .mj_ChatView_wrapper > .mn_ShellNotFound)
+        > .mj_Sidebar_outerWrapper
+        > .mj_ConversationListPanel {
+        display: none;
+    }
+
     /* A live voice note's bar is the exception: it stays, pinned along the bottom (below). */
     [data-shell="new"] .mj_Sidebar_mobileHidden > .mj_ConversationListPanel,
     [data-shell="new"] .mj_ResizeHandle,
@@ -339,12 +354,13 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
-    /* With nothing left in it, the bar itself goes. The installed window's Back and Forward keep it. */
+    /* With nothing left in it, the bar itself goes. On a list page the installed window's Back and
+       Forward keep it; a detail page carries them in its own head (TrackerHeadArrows). */
     [data-shell="new"][data-tabbar="on"]
         .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)),
     [data-shell="new"]
         .mj_TrackerPane:has(.mj_TrackerDetail_head)
-        > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)) {
+        > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)) {
         display: none;
     }
 
@@ -510,6 +526,11 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"]
     .mj_TrackerPane_top:not(:has(.mj_TrackerViewSwitch)):not(:has(.mj_OpsPane_updated))
     > .mn_ShellHistory {
+    margin-inline-start: auto;
+}
+
+/* In a tracker detail page's own head (a phone), at its end; an actions menu already goes there. */
+[data-shell="new"] .mj_TrackerDetail_head:not(:has(> .mj_TrackerMenu)) > .mn_ShellHistory {
     margin-inline-start: auto;
 }
 

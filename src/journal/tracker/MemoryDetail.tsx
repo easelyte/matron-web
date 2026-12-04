@@ -40,6 +40,7 @@ import {
     type ScopeSuggestions,
 } from "./memory-scope";
 import { memoryTypeLabel } from "./MemoriesList";
+import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 
 export const MEMORY_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const MEMORY_DESCRIPTION_MAX = 200;
@@ -180,6 +181,7 @@ export function MemoryDetail({
                 <button type="button" className="mj_TrackerTextButton" onClick={onBack}>
                     ‹ Memories
                 </button>
+                <TrackerHeadArrows />
             </div>
             <div className="mj_TrackerDetail_scroll">
                 <header className="mj_TrackerSection">

@@ -159,6 +159,7 @@ export function ChatTasksFrame({ close, failed }: { close: () => void; failed: b
                 >
                     <CloseIcon aria-hidden />
                 </button>
+                <ShellHistoryArrows at="tasks" />
             </header>
             {failed ? (
                 <p className="mj_DeferredFailed" role="alert">
