@@ -43,6 +43,14 @@ jobs:
             # Typing in the new Chats look, at the bottom of a long thread and mid-thread: the
             # timeline never moves, except to keep the last message above a bar that grew a line.
             - run: pnpm design:typing
+            # The activity pill in the new Chats look: 8px above the bar, level with the jump arrow,
+            # and fixed while the thread scrolls.
+            - run: pnpm design:chat-activity --strict
+            # Find in chat directly under the header, and the usage popup's size, rows and type.
+            - run: pnpm design:chat-find-usage
+            # The new-look chat header against the prototype at each width: baselines, gauge centring,
+            # gaps, bar sizes, and a height that settles after a scroll.
+            - run: pnpm design:chat-header --strict
             - run: pnpm design:sheet --look current
             - run: pnpm design:sheet --look new
             - run: pnpm design:gallery --look current
@@ -52,9 +60,12 @@ jobs:
             # Measurements of the new look against frames/metrics.json, via the design repo's own
             # compare tool. Reported, not yet a gate: some gaps wait on server data.
             - run: pnpm design:fidelity
+            # For you row typography and spacing against the prototype at 1440, 1000 and 390.
+            - run: pnpm design:for-you --strict
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
+            - run: pnpm design:menus --strict
             # The message bar in each chat view (a chat, the Coordinator, an agent room, a For you item,
             # an item in a chat's Tasks sidebar) at 1440, 1280, 1000, 772, 700 and 390: its column less
             # the prototype's gutters (design/composer-width-reference.json), within 1px.

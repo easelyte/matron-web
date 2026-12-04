@@ -1570,7 +1570,11 @@ export function ItemDetail({
                             <KebabIcon />
                         </button>
                         {menuOpen ? (
-                            <div className="mj_TrackerMenu_list" role="menu">
+                            <div
+                                className="mj_TrackerMenu_list mn_Menu_opaque"
+                                data-look={variant === "new" ? "new" : undefined}
+                                role="menu"
+                            >
                                 {canReopen ? (
                                     <button
                                         type="button"

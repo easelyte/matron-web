@@ -441,6 +441,7 @@ export function ForYouScreen({
                 </section>
                 {menu && menuEntry && (
                     <PopoverMenu
+                        variant="glass"
                         at={menu.at}
                         label={`#${menuEntry.row.num}`}
                         items={rowMenuItems(menuEntry.item, menuEntry.row, (action, label) =>

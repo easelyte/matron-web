@@ -90,6 +90,7 @@ describe("popover menu", () => {
         render(<PopoverMenu at={{ x: 10, y: 10 }} items={items()} onClose={onClose} />);
         const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
         expect(menu.dataset.look).toBe("new");
+        expect(menu.classList.contains("mn_Menu_glass")).toBe(false);
         const buttons = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
         expect(document.activeElement).toBe(buttons[0]);
         act(() => {
@@ -106,6 +107,16 @@ describe("popover menu", () => {
             menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         });
         expect(onClose).toHaveBeenCalled();
+    });
+
+    it("opts into glass without changing its actions or separators", () => {
+        const list = items().map((item, index) => ({ ...item, separated: index === 2 }));
+        render(<PopoverMenu variant="glass" at={{ x: 10, y: 10 }} items={list} onClose={jest.fn()} />);
+        const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+        expect(menu.classList.contains("mn_Menu_glass")).toBe(true);
+        expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1);
+        act(() => menu.querySelectorAll<HTMLElement>('[role="menuitem"]')[2].click());
+        expect(list[2].onSelect).toHaveBeenCalled();
     });
 
     it("runs an item and closes, and closes on a press outside", () => {
@@ -227,7 +238,7 @@ describe("new-look styles", () => {
             // An @font-face cannot be scoped; it declares a family only new-look rules name.
             const rules = css(path).replace(/@font-face\s*\{[^}]*\}/g, "");
             for (const rule of rules.matchAll(/([^{}@]+)\{[^{}]*\}/g)) {
-                for (const selector of rule[1].split(","))
+                for (const selector of rule[1].split(/,(?![^()]*\))/))
                     expect(`${path}: ${selector.trim()}`).toContain('[data-look="new"]');
             }
         }

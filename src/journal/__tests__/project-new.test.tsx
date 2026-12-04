@@ -103,6 +103,13 @@ describe("ProjectScreen", () => {
         expect(css).toMatch(/\[data-side="on"\] \.mn_ProjectHost \.mn_Back \{\s*display: none;/);
     });
 
+    it("hides desktop-only cards and folds on phone widths", () => {
+        const css = readFileSync("src/journal/new/project/project.pcss", "utf8");
+        expect(css).toMatch(
+            /@container page \(max-width: 599px\) \{[^}]*\[data-look="new"\] \.mn_ProjectHost \.mn_PjLatestCard,\s*\[data-look="new"\] \.mn_ProjectHost \.mn_PjFilesCard,\s*\[data-look="new"\] \.mn_ProjectHost \.mn_PjFolds \{\s*display: none;/,
+        );
+    });
+
     it("shows the head: title, needs-you pill, pulse and sessions lines", () => {
         render();
         expect(text(".mn_PageTitle")).toEqual(["App reliability"]);
@@ -209,6 +216,8 @@ describe("ProjectScreen", () => {
             "Merge into…",
             "Close project…",
         ]);
+        expect(document.querySelector('[role="menu"]')?.classList.contains("mn_Menu_wide")).toBe(true);
+        expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(5);
         act(() => root.unmount());
         root = createRoot(container);
         const fixture = projectFixture(NOW);

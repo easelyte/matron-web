@@ -361,7 +361,7 @@ export function placeAt(
 const MENU_ITEM = '[role="menuitem"], [role="menuitemradio"]';
 
 /**
- * The glass menu opened at the pointer (FY-15). The first item (or the checked one) has focus on
+ * An opaque or glass menu opened at the pointer. The first item (or the checked one) has focus on
  * open; Tab, Shift+Tab and the arrow keys move through the items; Escape or a press outside closes
  * it. `align="end"` puts the menu's right edge at `at.x`. A press on `anchor` (the button that
  * opened the menu) is left to that button, which toggles the menu itself.
@@ -374,8 +374,10 @@ export function PopoverMenu({
     className,
     align = "start",
     anchor,
+    variant = "opaque",
 }: {
     at: { x: number; y: number };
+    variant?: "opaque" | "glass";
     items: MenuItem[];
     onClose: (reason: MenuCloseReason) => void;
     label?: string;
@@ -423,7 +425,7 @@ export function PopoverMenu({
         <div
             {...NEW_LOOK}
             ref={menu}
-            className={cx("mn_Menu mn_Glass mn_Glass_sheet", className)}
+            className={cx("mn_Menu", variant === "glass" && "mn_Menu_glass", className)}
             role="menu"
             aria-label={label}
             style={{ left: place.left, top: place.top }}

@@ -47,7 +47,10 @@ const count = (n: number): string => (n > 99 ? "99+" : String(n));
 function Avatar({ pin }: { pin: RailPin }): React.ReactElement {
     const glyph = pin.emoji || pin.label.trim().charAt(0).toUpperCase() || "·";
     return (
-        <span className={`mn_RailPin_avatar${pin.running ? " mn_RailPin_running" : ""}`} aria-hidden="true">
+        <span
+            className={`mn_RailPin_avatar${pin.running ? " mn_RailPin_running" : ""}${pin.emoji ? " em" : ""}`}
+            aria-hidden="true"
+        >
             {glyph}
             {pin.needsYou > 0 && (
                 <span className="mn_ShellBadge mn_ShellBadge_needs-you mn_RailPin_needs">{count(pin.needsYou)}</span>

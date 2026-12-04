@@ -177,6 +177,17 @@ describe("pinned chats on the rail", () => {
         expect(container.querySelector(".mn_RailPins_more")).toBeNull();
     });
 
+    it("marks emoji avatars but not first-letter avatars", async () => {
+        setLook("shell", "new");
+        await render(signedInClient(convos, { journalPins: [pin("a", 0, { emoji: "☀️" }), pin("b", 1)] }));
+        const emoji = container.querySelector('[data-pin="a"] .mn_RailPin_avatar')!;
+        const letter = container.querySelector('[data-pin="b"] .mn_RailPin_avatar')!;
+        expect(emoji.classList.contains("em")).toBe(true);
+        expect(emoji.textContent).toBe("☀️");
+        expect(letter.classList.contains("em")).toBe(false);
+        expect(letter.textContent).toBe("D");
+    });
+
     it("fold into a +N popover when the rail is short, and open a chat with a ring", async () => {
         setLook("shell", "new");
         afterThis.push(railRoom(4));
