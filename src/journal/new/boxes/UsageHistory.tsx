@@ -8,7 +8,9 @@ Please see LICENSE files in the repository root for full details.
 /*
  * The Boxes screen's Usage history tab: per account and weekly meter, the share of the allowance
  * left unused when each of the last twelve weeks reset (bars, oldest first), the week in progress
- * as an outlined bar, and the average. Presentational: rows come from history.ts.
+ * (an outlined bar of the share used so far, with a line at the share of the week gone by: a
+ * different measure, so it is drawn differently), and the average over finished weeks.
+ * Presentational: rows come from history.ts.
  */
 
 import React from "react";
@@ -31,13 +33,24 @@ function HistoryChart({ row }: { row: HistoryRow }): React.ReactElement {
                         className={`mn_BxHist_bar${bar.current ? " mn_BxHist_bar_now" : ""}${bar.unused === null ? " mn_BxHist_bar_none" : ""}`}
                         title={bar.title}
                     >
-                        {bar.unused !== null ? <i style={{ height: `${bar.unused}%` }} /> : null}
+                        {bar.current ? (
+                            <>
+                                {bar.used != null ? <i style={{ height: `${bar.used}%` }} /> : null}
+                                {bar.used != null && bar.elapsed != null ? (
+                                    <b className="mn_BxHist_elapsed" style={{ bottom: `${bar.elapsed}%` }} />
+                                ) : null}
+                            </>
+                        ) : bar.unused !== null ? (
+                            <i style={{ height: `${bar.unused}%` }} />
+                        ) : null}
                     </span>
                 ))}
             </div>
             <div className="mn_BxHist_axis" aria-hidden="true">
                 {row.bars.map((bar) => (
-                    <span key={bar.key}>{bar.current ? "now" : (bar.axis ?? "")}</span>
+                    <span key={bar.key} className={bar.current ? "mn_BxHist_axis_now" : undefined}>
+                        {bar.current ? "so far" : (bar.axis ?? "")}
+                    </span>
                 ))}
             </div>
         </div>
@@ -50,7 +63,9 @@ export function UsageHistory({ state, onRetry }: { state: HistoryState; onRetry:
         <div className="mn_BxHist" data-history={state.phase}>
             <p className="mn_BxNote">
                 <b>Unused</b> is the share of the weekly allowance still left when the week reset, so the part that went
-                to waste. Boxes on one login count as one account.
+                to waste. Boxes on one login count as one account. The average covers finished weeks only. The last bar
+                is the week in progress: its outline is the share used so far, its line how much of the week has gone
+                by.
             </p>
             {state.phase === "loading" && !rows ? <p className="mn_BxNote">Loading usage history…</p> : null}
             {state.phase === "error" ? (
@@ -83,6 +98,7 @@ export function UsageHistory({ state, onRetry }: { state: HistoryState; onRetry:
                             <div className="mn_BxHist_avg">
                                 <b>{row.average === null ? "—" : `${row.average}%`}</b>
                                 <small className="mn_BxSub">average unused</small>
+                                {row.level === "high" ? <small className="mn_BxHist_waste">High waste</small> : null}
                             </div>
                         </li>
                     ))}

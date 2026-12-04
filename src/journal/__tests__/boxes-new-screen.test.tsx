@@ -12,7 +12,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
-import { BoxesScreen, WAKE_GIVE_UP_MS } from "../new/boxes/BoxesScreen";
+import { BoxesScreen, WAKE_GIVE_UP_MS, WAKE_STORAGE_PREFIX } from "../new/boxes/BoxesScreen";
+import { BoxesMount } from "../new/boxes/BoxesMount";
 import * as model from "../new/boxes/model";
 import { boxRow } from "../new/boxes/model";
 import { sectionStateFromReply } from "../ops/model";
@@ -80,6 +81,7 @@ afterEach(() => {
     act(() => root.unmount());
     document.body.innerHTML = "";
     window.localStorage.clear();
+    window.sessionStorage.clear();
     reloadLooks({ fresh: true });
 });
 
@@ -212,7 +214,7 @@ describe("wake", () => {
         expect(onWake).toHaveBeenCalledTimes(1);
         expect(onWake).toHaveBeenCalledWith(2);
         expect(button("Wake")).toBeUndefined();
-        expect(container.querySelector("[role='status']")!.textContent).toBe("Waking…");
+        expect(container.querySelector("[role='status']")!.textContent).toBe("Waking… (up to 5 min)");
         // The roster now says it is online: no Wake, no Waking….
         const up = boxRow({ ...boxB, connected: true }, boxB.status, undefined, NOW);
         act(() => root.render(<BoxesScreen rows={[rows[0], up, rows[2]]} onWake={onWake} now={NOW} />));
@@ -237,6 +239,95 @@ describe("wake", () => {
         act(() => root.render(<BoxesScreen rows={rows} onWake={booting} now={Date.now() + WAKE_GIVE_UP_MS} />));
         expect(container.textContent).toContain("Didn't wake");
         expect(button("Try again")).toBeDefined();
+    });
+
+    it("keeps a pending wake across a reload, and forgets it once the box is online", async () => {
+        const onWake = jest.fn().mockResolvedValue("booting");
+        act(() => root.render(<BoxesScreen rows={rows} onWake={onWake} now={Date.now()} />));
+        await act(async () => button("Wake")!.click());
+        expect(Number(window.sessionStorage.getItem(`${WAKE_STORAGE_PREFIX}2`))).toBeGreaterThan(0);
+        // A page reload: a new screen, same tab.
+        act(() => root.unmount());
+        root = createRoot(container);
+        act(() => root.render(<BoxesScreen rows={rows} onWake={onWake} now={Date.now()} />));
+        expect(container.textContent).toContain("Waking… (up to 5 min)");
+        expect(button("Wake")).toBeUndefined();
+        const up = boxRow({ ...boxB, connected: true }, boxB.status, undefined, NOW);
+        act(() => root.render(<BoxesScreen rows={[rows[0], up, rows[2]]} onWake={onWake} now={Date.now()} />));
+        expect(window.sessionStorage.getItem(`${WAKE_STORAGE_PREFIX}2`)).toBeNull();
+    });
+
+    it("drops a stored wake past the give-up time, and a failed one", async () => {
+        window.sessionStorage.setItem(`${WAKE_STORAGE_PREFIX}2`, String(Date.now() - WAKE_GIVE_UP_MS - 1));
+        act(() => root.render(<BoxesScreen rows={rows} onWake={jest.fn().mockResolvedValue("failed")} />));
+        expect(button("Wake")).toBeDefined();
+        expect(window.sessionStorage.getItem(`${WAKE_STORAGE_PREFIX}2`)).toBeNull();
+        await act(async () => button("Wake")!.click());
+        expect(container.textContent).toContain("Didn't wake");
+        expect(window.sessionStorage.getItem(`${WAKE_STORAGE_PREFIX}2`)).toBeNull();
+    });
+
+    it("re-reads the roster on each clock tick while a wake is pending, and stops after", async () => {
+        const onRefresh = jest.fn();
+        const onWake = jest.fn().mockResolvedValue("booting");
+        const t = Date.now();
+        const render = (now: number, list = rows): void =>
+            act(() => root.render(<BoxesScreen rows={list} onWake={onWake} onRefresh={onRefresh} now={now} />));
+        render(t);
+        expect(onRefresh).not.toHaveBeenCalled();
+        await act(async () => button("Wake")!.click());
+        // No new timer: nothing until the page clock ticks.
+        expect(onRefresh).not.toHaveBeenCalled();
+        render(t + 15_000);
+        render(t + 30_000);
+        expect(onRefresh).toHaveBeenCalledTimes(2);
+        // Re-rendering on the same tick does not re-read.
+        render(t + 30_000);
+        expect(onRefresh).toHaveBeenCalledTimes(2);
+        // Online: no wake pending, no more reads.
+        const up = boxRow({ ...boxB, connected: true }, boxB.status, undefined, NOW);
+        render(t + 45_000, [rows[0], up, rows[2]]);
+        render(t + 60_000, [rows[0], up, rows[2]]);
+        expect(onRefresh).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops re-reading once a wake is given up", async () => {
+        const onRefresh = jest.fn();
+        const onWake = jest.fn().mockResolvedValue("booting");
+        const t = Date.now();
+        act(() => root.render(<BoxesScreen rows={rows} onWake={onWake} onRefresh={onRefresh} now={t} />));
+        await act(async () => button("Wake")!.click());
+        act(() =>
+            root.render(
+                <BoxesScreen rows={rows} onWake={onWake} onRefresh={onRefresh} now={t + WAKE_GIVE_UP_MS + 1000} />,
+            ),
+        );
+        expect(onRefresh).not.toHaveBeenCalled();
+    });
+
+    it("the mount re-reads the roster on the page's ticks while a wake is pending", async () => {
+        const reload = jest.fn();
+        const probe = jest.fn().mockResolvedValue("booting");
+        const t = Date.now();
+        const state = { boxStatuses: {} } as unknown as ClientState;
+        const render = (now: number): void =>
+            act(() =>
+                root.render(
+                    <BoxesMount
+                        devices={[boxA, boxB]}
+                        error={null}
+                        state={state}
+                        now={now}
+                        probe={probe}
+                        reload={reload}
+                    />,
+                ),
+            );
+        render(t);
+        await act(async () => button("Wake")!.click());
+        expect(reload).not.toHaveBeenCalled();
+        render(t + 15_000);
+        expect(reload).toHaveBeenCalledTimes(1);
     });
 
     it("offers Wake in an asleep box's detail", async () => {

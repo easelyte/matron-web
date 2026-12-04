@@ -192,7 +192,10 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     }, [devices, targetId, targetOnline, loadSections]);
 
     const probeAgent = useCallback((id: number) => client.probeAgent(id), [client]);
-    const usageHistory = useCallback(() => client.usageHistory(), [client]);
+    const usageHistory = useCallback(
+        (options?: { fresh?: boolean }) => client.usageHistory(undefined, options),
+        [client],
+    );
 
     const agents = devices ?? [];
     // Boxes in the new look replaces the box cards; the rest of the page stays as it is.

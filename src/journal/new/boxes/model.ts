@@ -290,6 +290,13 @@ export function rowSignature(row: BoxRow): string {
 
 const DAY_MS = 86_400_000;
 
+/**
+ * A box's limit lines older than this are ignored by "Most spare": a weekly meter read six hours
+ * ago may since have been used up on another box of the same login, and it would still rank.
+ * Measured from the report's `limits.as_of` (else its `reported_at`).
+ */
+export const SPARE_LIMITS_MAX_AGE_MS = 6 * 3_600_000;
+
 /** One account's spare weekly allowance, as one box's report shows it. */
 export interface AccountSpare {
     /** Boxes on one login are one account: "claude:alice@example.com"; else per box. */
@@ -302,6 +309,8 @@ export interface AccountSpare {
     days: number;
     /** `left` spread over the days to the reset, counting a part day as one: the ranking key. */
     perDay: number;
+    /** When the report read these limits (epoch ms): of two boxes on one account, the newer wins. */
+    asOf?: number;
 }
 
 /** "6d", "5h", "under 1h". */
@@ -317,11 +326,20 @@ function isAllModelsWeek(line: BoxLimitLine): boolean {
     return line.id.startsWith("codex:") && (id === "secondary" || /· Weekly$/.test(line.label));
 }
 
+/** When the report read its limits: `limits.as_of`, else the report time; null if neither is usable. */
+function limitsAsOf(status: BoxStatus | undefined): number | null {
+    if (validTime(status?.limits?.as_of)) return status.limits.as_of;
+    return validTime(status?.reported_at) ? status.reported_at : null;
+}
+
 /**
  * Each account's all-models weekly meter (Claude Week, Codex Weekly) that has a reset time still
- * ahead: what is left and how much of it there is per remaining day. Empty without a report.
+ * ahead: what is left and how much of it there is per remaining day. Empty without a report, or
+ * when its limits are older than SPARE_LIMITS_MAX_AGE_MS.
  */
 export function spareOf(deviceId: number, status: BoxStatus | undefined, now: number): AccountSpare[] {
+    const asOf = limitsAsOf(status);
+    if (asOf === null || now - asOf > SPARE_LIMITS_MAX_AGE_MS) return [];
     const email = status?.account?.email?.trim().toLowerCase();
     const spares: AccountSpare[] = [];
     for (const line of status?.limits?.lines ?? []) {
@@ -333,39 +351,66 @@ export function spareOf(deviceId: number, status: BoxStatus | undefined, now: nu
         const left = 100 - percent;
         const days = (reset - now) / DAY_MS;
         spares.push({
-            // Codex reports no login: each box is its own Codex account (as the journal files it).
+            // A box report names only the Claude login (`account.email`); Codex lines carry no
+            // account identity, so each box is its own Codex account (as the journal files it).
             account: codex ? `codex:box:${deviceId}` : email ? `claude:${email}` : `claude:box:${deviceId}`,
             name: codex ? "Codex Weekly" : "Claude Week",
             left,
             days,
             perDay: left / Math.max(1, days),
+            asOf,
         });
     }
     return spares;
 }
 
+function spareTitle(spare: AccountSpare): string {
+    return `${spare.name}: ${spare.left}% left, resets in ${untilText(spare.days * DAY_MS)}, about ${Math.round(spare.perDay)}% a day`;
+}
+
 /**
- * Marks "Most spare" on the online box(es) of the account with the most weekly allowance left per
- * remaining day. Only when at least two accounts have a reading (one account is not "most"), and
- * never on a Near limit box. `spares` is keyed by box id (see `spareOf`). Returns new row objects.
+ * Marks "Most spare" on online boxes of the account with the most weekly allowance left per
+ * remaining day. Claude accounts are ranked against Claude accounts and Codex against Codex, so
+ * each agent can have its own winner (a box winning both gets one pill naming both).
+ *
+ * - Each account counts once, with its newest reading (`asOf`) across its online boxes.
+ * - An agent needs at least two accounts with a reading among the online boxes, Near limit ones
+ *   included: one account is not "most".
+ * - A Near limit box never gets the pill: the winner is the roomiest account that has an online
+ *   box that is not Near limit, and only those boxes are marked.
+ *
+ * `spares` is keyed by box id (see `spareOf`). Returns new row objects.
  */
 export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]>): BoxRow[] {
-    const candidates = rows.filter((row) => row.state === "online" && row.nearLimit === null);
-    let best: AccountSpare | null = null;
-    const accounts = new Set<string>();
-    for (const row of candidates)
+    const online = rows.filter((row) => row.state === "online");
+    // Newest reading per account, and which of its boxes may wear the pill.
+    const newest = new Map<string, AccountSpare>();
+    const eligible = new Map<string, Set<number>>();
+    for (const row of online)
         for (const spare of spares.get(row.id) ?? []) {
-            accounts.add(spare.account);
-            if (best === null || spare.perDay > best.perDay) best = spare;
+            const held = newest.get(spare.account);
+            if (held === undefined || (spare.asOf ?? 0) > (held.asOf ?? 0)) newest.set(spare.account, spare);
+            if (row.nearLimit === null) {
+                const ids = eligible.get(spare.account) ?? new Set<number>();
+                ids.add(row.id);
+                eligible.set(spare.account, ids);
+            }
         }
-    if (best === null || accounts.size < 2) return rows;
-    const top = best;
-    const title = `${top.name}: ${top.left}% left, resets in ${untilText(top.days * DAY_MS)}, about ${Math.round(top.perDay)}% a day`;
-    return rows.map((row) =>
-        candidates.includes(row) && (spares.get(row.id) ?? []).some((spare) => spare.account === top.account)
-            ? { ...row, mostSpare: { title } }
-            : row,
-    );
+    const titles = new Map<number, string[]>();
+    for (const agent of ["claude", "codex"]) {
+        const accounts = [...newest.values()].filter((spare) => spare.account.startsWith(`${agent}:`));
+        if (accounts.length < 2) continue;
+        let best: AccountSpare | null = null;
+        for (const spare of accounts)
+            if (eligible.has(spare.account) && (best === null || spare.perDay > best.perDay)) best = spare;
+        if (best === null) continue;
+        for (const id of eligible.get(best.account)!) titles.set(id, [...(titles.get(id) ?? []), spareTitle(best)]);
+    }
+    if (!titles.size) return rows;
+    return rows.map((row) => {
+        const list = titles.get(row.id);
+        return list ? { ...row, mostSpare: { title: list.join("; ") } } : row;
+    });
 }
 
 /** Rows in roster order, near-limit boxes first (stable), for every agent device the journal lists. */

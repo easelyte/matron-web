@@ -116,12 +116,20 @@ const WEEK_MS = 7 * 86_400_000;
 
 export interface HistoryBar {
     key: string;
-    /** "Week of 9/7: 22% unused", "This week so far: 39% unused", "Week of 9/7: no reading". */
+    /**
+     * "Week of 9/7: 22% unused", "Week of 9/7: no reading", and for the week in progress "Week in
+     * progress: 61% used of 71% elapsed".
+     */
     title: string;
     /** Axis label under every third finished week: "9/7"; null otherwise. */
     axis: string | null;
+    /** Finished weeks: unused at the reset. The week in progress: unused so far (not comparable). */
     unused: number | null;
     current: boolean;
+    /** The week in progress only: share of the allowance used so far. */
+    used?: number | null;
+    /** The week in progress only: share of the week gone by (the week is the 7 days before its reset). */
+    elapsed?: number | null;
 }
 
 export interface HistoryRow {
@@ -130,6 +138,7 @@ export interface HistoryRow {
     title: string;
     /** "box-a", "2 boxes on one login: box-a, box-b". */
     sub: string;
+    /** Mean unused share over finished weeks only (the week in progress is not counted). */
     average: number | null;
     level: "high" | "low";
     /** Oldest first; the last one is the week in progress. */
@@ -161,14 +170,21 @@ function boxesText(account: UsageAccount): string {
 }
 
 function bars(meter: UsageMeterHistory, now: number): HistoryBar[] {
-    // Weeks are placed by their reset time, counted back from the week in progress, so a week with
-    // no reading is a gap rather than a shift.
+    // Finished weeks are paired by order: the newest finished window is the bar just before the week
+    // in progress, the one before it the bar before that, and so on, so a reset time that moved
+    // (a new plan, a shifted reset) does not blank a week. Only a history shorter than
+    // HISTORY_WEEKS leaves gaps, at the old end.
     const anchor = meter.current?.resetsAt ?? (meter.windows.length ? meter.windows[0].resetsAt + WEEK_MS : now);
+    // A gap is dated by counting back whole weeks from the oldest window there is.
+    const oldest = meter.windows.length ? meter.windows[meter.windows.length - 1] : undefined;
     const out: HistoryBar[] = [];
     for (let i = 0; i < HISTORY_WEEKS; i++) {
-        const reset = anchor - (HISTORY_WEEKS - i) * WEEK_MS;
-        const week = meter.windows.find((w) => Math.abs(w.resetsAt - reset) < WEEK_MS / 2);
-        const start = shortDate((week?.resetsAt ?? reset) - WEEK_MS);
+        const back = HISTORY_WEEKS - 1 - i;
+        const week = back < meter.windows.length ? meter.windows[back] : undefined;
+        const reset =
+            week?.resetsAt ??
+            (oldest ? oldest.resetsAt - (back - (meter.windows.length - 1)) * WEEK_MS : anchor - (back + 1) * WEEK_MS);
+        const start = shortDate(reset - WEEK_MS);
         out.push({
             key: `w${i}`,
             title: `Week of ${start}: ${week ? `${week.unused}% unused` : "no reading"}`,
@@ -177,12 +193,19 @@ function bars(meter: UsageMeterHistory, now: number): HistoryBar[] {
             current: false,
         });
     }
+    const current = meter.current;
+    const used = current ? 100 - current.unused : null;
+    const elapsed = current
+        ? Math.round(Math.min(100, Math.max(0, ((now - (current.resetsAt - WEEK_MS)) / WEEK_MS) * 100)))
+        : null;
     out.push({
         key: "now",
-        title: meter.current ? `This week so far: ${meter.current.unused}% unused` : "This week: no reading yet",
+        title: current ? `Week in progress: ${used}% used of ${elapsed}% elapsed` : "Week in progress: no reading yet",
         axis: null,
-        unused: meter.current?.unused ?? null,
+        unused: current?.unused ?? null,
         current: true,
+        used,
+        elapsed,
     });
     return out;
 }

@@ -9,8 +9,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { JournalApiError } from "../api";
+import { MatronJournalClient, USAGE_HISTORY_CACHE_MS } from "../client";
 import { BoxesScreen } from "../new/boxes/BoxesScreen";
 import { BoxesMount } from "../new/boxes/BoxesMount";
+import { boxRow } from "../new/boxes/model";
 import { barsLabel, historyRows, parseUsageHistory, shortDate, type UsageHistory } from "../new/boxes/history";
 import type { ClientState } from "../types";
 
@@ -55,7 +57,7 @@ const wire = {
                     label: "Week (all models)",
                     primary: true,
                     current: { resets_at: iso(RESET), percent: 61, unused: 39, as_of: NOW },
-                    // Week 2 has no reading.
+                    // Only three finished weeks on record (week 2 back has none).
                     windows: windows({ 1: 22, 3: 10, 12: 40 }),
                     average_unused: 24,
                 },
@@ -114,28 +116,36 @@ describe("historyRows", () => {
         expect(rows.map((r) => r.level)).toEqual(["low", "high", "high"]);
     });
 
-    it("places weeks by their reset: twelve finished weeks oldest first, gaps kept, then this week", () => {
+    it("pairs weeks by order: newest finished week next to this one, gaps only at the old end", () => {
         const bars = rows[0].bars;
         expect(bars).toHaveLength(13);
         expect(bars.map((b) => b.unused)).toEqual([
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
             40,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
             10,
-            null,
             22,
             39,
         ]);
-        expect(bars[12]).toMatchObject({ current: true, title: "This week so far: 39% unused" });
+        // Two days before the reset: five of seven days gone, 61% used.
+        expect(bars[12]).toMatchObject({
+            current: true,
+            used: 61,
+            elapsed: 71,
+            title: "Week in progress: 61% used of 71% elapsed",
+        });
         const lastStart = shortDate(RESET - 2 * WEEK);
         expect(bars[11].title).toBe(`Week of ${lastStart}: 22% unused`);
-        expect(bars[10].title).toMatch(/: no reading$/);
+        expect(bars[10].title).toBe(`Week of ${shortDate(RESET - 4 * WEEK)}: 10% unused`);
+        // A gap is dated a whole week before the oldest reading.
+        expect(bars[8].title).toBe(`Week of ${shortDate(RESET - 14 * WEEK)}: no reading`);
         expect(bars.map((b) => b.axis !== null)).toEqual([
             true,
             false,
@@ -151,13 +161,65 @@ describe("historyRows", () => {
             false,
             false,
         ]);
-        expect(barsLabel(rows[0])).toContain(`${lastStart} 22%. This week so far: 39% unused.`);
+        expect(barsLabel(rows[0])).toContain(`${lastStart} 22%. Week in progress: 61% used of 71% elapsed.`);
+    });
+
+    it("keeps every week when the reset time moved", () => {
+        // Twelve finished weeks whose resets sit four days off this week's (the plan's reset moved).
+        const shifted = {
+            accounts: [
+                {
+                    key: "claude:login:bob@example.com",
+                    agent: "claude",
+                    email: "bob@example.com",
+                    boxes: ["box-b"],
+                    meters: [
+                        {
+                            id: "week_all",
+                            label: "Week (all models)",
+                            primary: true,
+                            current: { resets_at: iso(RESET), unused: 80 },
+                            windows: Array.from({ length: 12 }, (_, i) => ({
+                                resets_at: iso(RESET - (i + 1) * WEEK - 4 * 86_400_000),
+                                unused: i + 1,
+                            })),
+                            average_unused: 6,
+                        },
+                    ],
+                },
+            ],
+        };
+        const bars = historyRows(parseUsageHistory(shifted)!, NOW)[0].bars;
+        expect(bars.map((b) => b.unused)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 80]);
+    });
+
+    it("the week in progress at its start reads as barely used, not as a good week", () => {
+        const fresh = {
+            accounts: [
+                {
+                    key: "k",
+                    agent: "claude",
+                    boxes: ["box-a"],
+                    meters: [
+                        {
+                            id: "week_all",
+                            label: "Week",
+                            primary: true,
+                            current: { resets_at: iso(NOW + WEEK - 86_400_000), unused: 95 },
+                            windows: [],
+                        },
+                    ],
+                },
+            ],
+        };
+        const now = historyRows(parseUsageHistory(fresh)!, NOW)[0].bars[12];
+        expect(now).toMatchObject({ used: 5, elapsed: 14, title: "Week in progress: 5% used of 14% elapsed" });
     });
 
     it("anchors on the last finished week when there is no week in progress", () => {
         const bars = rows[2].bars;
         expect(bars.slice(-3).map((b) => b.unused)).toEqual([60, 70, null]);
-        expect(bars[12].title).toBe("This week: no reading yet");
+        expect(bars[12]).toMatchObject({ title: "Week in progress: no reading yet", used: null, elapsed: null });
     });
 });
 
@@ -187,7 +249,7 @@ describe("the Usage history tab", () => {
 
     it("reads the history once each time the tab is opened, and draws its rows", async () => {
         const load = jest.fn().mockResolvedValue(parseUsageHistory(wire) as UsageHistory);
-        act(() => root.render(<BoxesScreen rows={[]} loadHistory={load} />));
+        act(() => root.render(<BoxesScreen rows={[]} loadHistory={load} now={NOW} />));
         expect(tab("Now").getAttribute("aria-selected")).toBe("true");
         expect(load).not.toHaveBeenCalled();
         act(() => tab("Usage history").click());
@@ -198,9 +260,20 @@ describe("the Usage history tab", () => {
         expect(items).toHaveLength(3);
         expect(items[0].textContent).toContain("Claude · alice@example.com");
         expect(items[0].textContent).toContain("24%average unused");
+        expect(items[0].textContent).not.toContain("High waste");
         expect(items[1].className).toContain("mn_BxHist_high");
+        // High waste is said in words, not by colour alone.
+        expect(items[1].querySelector(".mn_BxHist_avg")!.textContent).toBe("90%average unusedHigh waste");
         expect(items[0].querySelectorAll(".mn_BxHist_bar")).toHaveLength(13);
-        expect(items[0].querySelector(".mn_BxHist_bar_now i")!.getAttribute("style")).toContain("height: 39%");
+        // The week in progress: used so far, with a line at the share of the week gone by.
+        const current = items[0].querySelector(".mn_BxHist_bar_now")!;
+        expect(current.querySelector("i")!.getAttribute("style")).toContain("height: 61%");
+        expect(current.querySelector(".mn_BxHist_elapsed")!.getAttribute("style")).toContain("bottom: 71%");
+        expect(current.getAttribute("title")).toBe("Week in progress: 61% used of 71% elapsed");
+        expect(items[0].querySelector(".mn_BxHist_axis")!.lastElementChild!.textContent).toBe("so far");
+        expect(container.querySelector(".mn_BxHist > .mn_BxNote")!.textContent).toContain(
+            "The average covers finished weeks only.",
+        );
         expect(items[0].querySelector("[role='img']")!.getAttribute("aria-label")).toMatch(/^Unused per week/);
         act(() => tab("Now").click());
         act(() => tab("Usage history").click());
@@ -229,7 +302,49 @@ describe("the Usage history tab", () => {
         await act(async () => container.querySelector<HTMLButtonElement>("[role='alert'] button")!.click());
         await flush();
         expect(failing).toHaveBeenCalledTimes(2);
+        // Opening the tab may use a cached answer; Try again asks afresh.
+        expect(failing.mock.calls[0]).toEqual([undefined]);
+        expect(failing.mock.calls[1]).toEqual([{ fresh: true }]);
         expect(container.textContent).toContain("No weekly usage recorded yet");
+    });
+
+    it("is a set of ARIA tabs: one tab stop, arrow keys, Home and End, each tab controls its panel", async () => {
+        const load = jest.fn().mockResolvedValue({ weeks: 12, accounts: [] });
+        const row = boxRow(
+            { device_id: 1, kind: "agent", name: "box-a", connected: true, is_self: false },
+            undefined,
+            undefined,
+            NOW,
+        );
+        act(() => root.render(<BoxesScreen rows={[row]} loadHistory={load} now={NOW} />));
+        const now = tab("Now");
+        const hist = tab("Usage history");
+        expect(container.querySelector("[role='tablist']")!.getAttribute("aria-label")).toBe("Boxes view");
+        expect([now.tabIndex, hist.tabIndex]).toEqual([0, -1]);
+        const panel = (): Element => container.querySelector("[role='tabpanel']")!;
+        expect(panel().id).toBe(now.getAttribute("aria-controls"));
+        expect(panel().getAttribute("aria-labelledby")).toBe(now.id);
+        expect(panel().querySelector("table")).not.toBeNull();
+        now.focus();
+        await act(async () => now.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+        await flush();
+        expect(tab("Usage history").getAttribute("aria-selected")).toBe("true");
+        expect(document.activeElement).toBe(tab("Usage history"));
+        expect([tab("Now").tabIndex, tab("Usage history").tabIndex]).toEqual([-1, 0]);
+        expect(panel().id).toBe(tab("Usage history").getAttribute("aria-controls"));
+        await act(async () =>
+            tab("Usage history").dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
+        );
+        expect(tab("Now").getAttribute("aria-selected")).toBe("true");
+        await act(async () =>
+            tab("Now").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })),
+        );
+        await flush();
+        expect(tab("Usage history").getAttribute("aria-selected")).toBe("true");
+        await act(async () =>
+            tab("Usage history").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })),
+        );
+        expect(tab("Usage history").getAttribute("aria-selected")).toBe("true");
     });
 
     it("maps the journal's 404 to unsupported in the mount", async () => {
@@ -242,5 +357,45 @@ describe("the Usage history tab", () => {
         await flush();
         expect(usageHistory).toHaveBeenCalledTimes(1);
         expect(container.textContent).toContain("This journal does not keep usage history.");
+    });
+});
+
+describe("the usage history cache", () => {
+    afterEach(() => jest.useRealTimers());
+
+    const signedIn = (): { client: MatronJournalClient; read: jest.Mock } => {
+        const client = new MatronJournalClient();
+        const read = jest.fn().mockImplementation(async () => ({ accounts: [], n: read.mock.calls.length }));
+        (client as unknown as { api: { usageHistory: jest.Mock } }).api = { usageHistory: read };
+        return { client, read };
+    };
+
+    it("reuses an answer for ten minutes, unless asked for a fresh one", async () => {
+        jest.useFakeTimers({ now: NOW });
+        const { client, read } = signedIn();
+        expect(await client.usageHistory()).toEqual({ accounts: [], n: 1 });
+        jest.setSystemTime(NOW + USAGE_HISTORY_CACHE_MS - 1);
+        expect(await client.usageHistory()).toEqual({ accounts: [], n: 1 });
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(await client.usageHistory(12, { fresh: true })).toEqual({ accounts: [], n: 2 });
+        expect(read).toHaveBeenCalledTimes(2);
+        jest.setSystemTime(NOW + 2 * USAGE_HISTORY_CACHE_MS);
+        expect(await client.usageHistory()).toEqual({ accounts: [], n: 3 });
+        expect(USAGE_HISTORY_CACHE_MS).toBe(10 * 60_000);
+    });
+
+    it("does not keep a failure, and does not carry an answer into another session", async () => {
+        const { client, read } = signedIn();
+        read.mockRejectedValueOnce(new Error("offline"));
+        await expect(client.usageHistory()).rejects.toThrow("offline");
+        await client.usageHistory();
+        expect(read).toHaveBeenCalledTimes(2);
+        // Signed in again (a new session): its own read.
+        const other = jest.fn().mockResolvedValue({ accounts: ["other"] });
+        (client as unknown as { api: { usageHistory: jest.Mock } }).api = { usageHistory: other };
+        expect(await client.usageHistory()).toEqual({ accounts: ["other"] });
+        // Signed out: nothing is answered from the cache.
+        (client as unknown as { api: undefined }).api = undefined;
+        await expect(client.usageHistory()).rejects.toThrow("Not signed in.");
     });
 });

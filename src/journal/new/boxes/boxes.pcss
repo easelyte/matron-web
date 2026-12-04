@@ -643,10 +643,33 @@ Please see LICENSE files in the repository root for full details.
     background: var(--mn-bx-hist);
 }
 
-/* The week in progress: an outline, not a fill. */
+/* The week in progress: used so far as an outline, not a fill, and a line at the share of the week
+   gone by. */
+[data-look="new"] .mn_BxHist_bar_now {
+    position: relative;
+}
+
 [data-look="new"] .mn_BxHist_bar_now i {
     background: none;
-    box-shadow: inset 0 0 0 var(--matron-space-1) var(--mn-bx-hist);
+    box-shadow: inset 0 0 0 var(--matron-space-1) var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_BxHist_elapsed {
+    position: absolute;
+    right: calc(-1 * var(--matron-space-1));
+    left: calc(-1 * var(--matron-space-1));
+    height: var(--matron-space-1);
+    background: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_BxHist_axis_now {
+    text-align: center;
+}
+
+[data-look="new"] .mn_BxHist_waste {
+    color: var(--mn-bx-hist-avg);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
 }
 
 [data-look="new"] .mn_BxHist_axis {
