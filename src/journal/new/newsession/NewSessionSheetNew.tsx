@@ -9,8 +9,9 @@ Please see LICENSE files in the repository root for full details.
  * The New Chat sheet (New session) in the new look (look.newsession = new): one sheet, top to bottom — the
  * box (every agent box with its state and capacity, Near limit and Most spare, Wake for an asleep
  * one), the folder on that box, the session (agent, model, effort, browser tools), a first task,
- * "Remember as my defaults", then Start. Same start path, validation and errors as the current
- * sheet (new-session-ui.tsx); this module loads only when the new look is on.
+ * then Start; the × , Escape or the scrim close it. Same start path, validation and errors as the
+ * current sheet (new-session-ui.tsx); this module loads only when the new look is on. It pre-fills
+ * from the per-box defaults the current sheet stores, and never writes them.
  */
 
 import React, {
@@ -29,13 +30,7 @@ import { wakeUntilAnswer, type RowWake } from "../../box-wake";
 import { type MatronJournalClient } from "../../client";
 import { CheckIcon, CloseIcon, Icon } from "../../icons";
 import { lookAttribute } from "../../look";
-import {
-    type AgentKind,
-    readRememberedDefaults,
-    type SessionOptions,
-    writeRememberedBox,
-    writeRememberedDefaults,
-} from "../../new-session";
+import { type AgentKind, readRememberedDefaults, type SessionOptions } from "../../new-session";
 import { BoxUsage, openStarted } from "../../new-session-ui";
 import { effectiveStatus } from "../../ops/model";
 import { type BoxDefaults, type DeviceDTO } from "../../types";
@@ -171,7 +166,6 @@ export function NewSessionSheetNew({
     const [effort, setEffort] = useState("");
     const [browser, setBrowser] = useState(false);
     const [task, setTask] = useState("");
-    const [remember, setRemember] = useState(false);
     const [starting, setStarting] = useState(false);
     const [uncertain, setUncertain] = useState(false);
     const [rowWakes, setRowWakes] = useState<Record<number, RowWake>>({});
@@ -365,16 +359,6 @@ export function NewSessionSheetNew({
         });
         if (outcome.kind === "created") {
             // Runs even if the sheet is already gone: the session exists, the task must follow it.
-            if (remember) {
-                // Only what this start chose: a Codex start keeps the stored Claude model and effort.
-                writeRememberedDefaults(box, {
-                    folder: workdir || undefined,
-                    ...(showAgents ? { agent } : {}),
-                    ...(codex ? {} : { model: model || undefined, effort: effort || undefined }),
-                });
-                writeRememberedBox(box);
-                window.dispatchEvent(new Event("matron:new-session-defaults"));
-            }
             void openStarted(client, outcome.convoId, task);
             if (mountedRef.current) close(true);
             return;
@@ -741,17 +725,6 @@ export function NewSessionSheetNew({
                                         readOnly={locked}
                                         onChange={(event) => setTask(event.target.value)}
                                     />
-                                    <label className="mn_Ns_remember">
-                                        <input
-                                            type="checkbox"
-                                            checked={remember}
-                                            aria-disabled={locked || undefined}
-                                            onChange={(event) => {
-                                                if (!locked) setRemember(event.target.checked);
-                                            }}
-                                        />
-                                        Remember as my defaults
-                                    </label>
                                 </section>
                             </>
                         )}
@@ -762,9 +735,6 @@ export function NewSessionSheetNew({
                                 {error}
                             </p>
                         )}
-                        <PillButton variant="outline" disabled={starting} onClick={onClose}>
-                            {uncertain ? "Close" : "Cancel"}
-                        </PillButton>
                         {form && uncertain && (
                             // The same intent again: the box answers with the session it may have made.
                             <PillButton
