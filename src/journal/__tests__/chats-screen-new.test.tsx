@@ -548,6 +548,101 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(items.slice(0, 2)).toEqual(["Media, files and links", "Compact conversation"]);
     });
 
+    it("hydrates the new header's box name and persisted vitals after a cold sign-in", async () => {
+        const client = signedInClient({ agents: [], sessionStatus: STATUS });
+        const devices = jest.fn().mockResolvedValue({
+            devices: [
+                {
+                    device_id: 7,
+                    kind: "agent",
+                    name: "box-a",
+                    connected: true,
+                    is_self: false,
+                    status: {
+                        reported_at: Date.now(),
+                        vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: Date.now() },
+                    },
+                },
+            ],
+        });
+        (client as unknown as { api: unknown }).api = { devices };
+        await act(async () => root.render(<MatronApp client={client} />));
+        expect(devices).not.toHaveBeenCalled();
+        await lookOn();
+        await settle();
+        expect(devices).toHaveBeenCalled();
+        expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
+        expect(Array.from(header().querySelectorAll(".mj_UsageLabel"), (el) => el.textContent)).toEqual([
+            "Context",
+            "Session",
+            "CPU",
+            "RAM",
+        ]);
+    });
+
+    it("keeps a live box rename and vitals sample that arrive during the roster request", async () => {
+        const old = { reported_at: 10, vitals: { cpu_pct: 5, ram_pct: 5, sampled_at_ms: 10 } };
+        const current = { reported_at: 10, vitals: { cpu_pct: 33, ram_pct: 44, sampled_at_ms: 20 } };
+        const client = signedInClient({ boxStatuses: { 7: old } });
+        let resolve!: (value: unknown) => void;
+        const devices = jest.fn(
+            () =>
+                new Promise((done) => {
+                    resolve = done;
+                }),
+        );
+        (client as unknown as { api: unknown }).api = { devices };
+        const load = client.loadChatHeaderBoxes();
+        patchState(client, { agents: [{ device_id: 7, name: "box-b" }], boxStatuses: { 7: current } });
+        resolve({ devices: [{ device_id: 7, kind: "agent", name: "box-a", status: old }] });
+        await load;
+        expect(client.getSnapshot().agents[0].name).toBe("box-b");
+        expect(client.getSnapshot().boxStatuses[7]).toEqual(current);
+    });
+
+    it("identifies the owning box on a room header as well as a regular chat", async () => {
+        await render({ conversations: [{ ...CONVERSATION, participant_convos: ["c1", "c2"] }] });
+        await lookOn();
+        await settle();
+        const chip = header().querySelector(".mn_ChatMeta_box");
+        expect(chip?.textContent).toBe("box-a");
+        expect(chip?.querySelector(".mn_ChatMeta_dot")).not.toBeNull();
+        expect(header().querySelector(".mn_ChatMeta_part")?.textContent).toBe("Opus · high");
+    });
+
+    it("keeps context first, puts box vitals last, and sheds vitals before the account limits", async () => {
+        await render({
+            sessionStatus: {
+                ...STATUS,
+                limits: [
+                    { id: "week_fable", label: "Week (Fable)", percent: 18 },
+                    { id: "week_all", label: "Week (all models)", percent: 63 },
+                    { id: "session", label: "5h", percent: 40 },
+                ],
+                vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: Date.now() },
+            },
+        });
+        await lookOn();
+        const labels = () =>
+            Array.from(header().querySelectorAll(".mj_HeaderControls .mj_UsageLabel"), (el) => el.textContent);
+        await resizeTo(1000);
+        expect(labels()).toEqual(["Context", "Session", "Week", "Fable", "CPU", "RAM"]);
+        await resizeTo(900);
+        expect(labels()).toEqual(["Context", "Session", "Week", "Fable"]);
+        expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
+        await resizeTo(800);
+        expect(labels()).toEqual(["Context"]);
+        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        expect(Array.from(header().querySelectorAll(".mn_UsageDetail_head > b"), (el) => el.textContent)).toEqual([
+            "Context",
+            "Session",
+            "Week",
+            "Fable",
+            "CPU",
+            "RAM",
+        ]);
+    });
+
     it("uses the design's usage names for real status ids and retains both values and resets", async () => {
         setPane(500);
         await render({

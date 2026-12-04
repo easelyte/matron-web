@@ -518,7 +518,10 @@ function mountChats(): void {
                           : {}),
                   },
         ),
-        agents: CHATS_DEMO_AGENTS,
+        agents:
+            params.get("header") === "reference"
+                ? CHATS_DEMO_AGENTS.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent))
+                : CHATS_DEMO_AGENTS,
         selectedConversationId: params.has("list") ? undefined : selected,
         events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
         pendingMessages: [],
@@ -526,7 +529,7 @@ function mountChats(): void {
         journalPins: CHATS_DEMO_PINS,
         inboxItems: chatsDemoItems(),
         ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED
-            ? chatsDemoHeaderData(params.get("usage") === "1")
+            ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference")
             : {}),
         ...(params.get("usage") === "1"
             ? {

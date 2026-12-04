@@ -271,7 +271,10 @@ export function chatsDemoEvents(): JournalEvent[] {
  * `&status=1`: the selected chat's session status (model, effort, folder, context and two limits)
  * and its current mission, so the header shows every part it can carry.
  */
-export function chatsDemoHeaderData(full = false): {
+export function chatsDemoHeaderData(
+    full = false,
+    reference = false,
+): {
     sessionStatus: SessionStatus;
     conversationMissions: ConversationMissions;
 } {
@@ -283,7 +286,7 @@ export function chatsDemoHeaderData(full = false): {
         sessionStatus: {
             model: "claude-opus",
             effort: "high",
-            workdir: "/srv/web-client",
+            workdir: reference ? "/srv/demo-webapp1" : "/srv/web-client",
             context: full
                 ? { tokens: 410_000, window: 1_000_000, pct: 41 }
                 : { tokens: 82_000, window: 200_000, pct: 41 },
@@ -299,7 +302,7 @@ export function chatsDemoHeaderData(full = false): {
                     id: "ms_2193",
                     num: 2193,
                     state: "open",
-                    title: "Ship 0.14 to the beta testers",
+                    title: reference ? "Prepare the release" : "Ship 0.14 to the beta testers",
                     body: "",
                     close_summary: null,
                     closed_by: null,

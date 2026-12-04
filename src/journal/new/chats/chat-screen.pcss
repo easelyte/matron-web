@@ -70,7 +70,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-card-head-tint: 45%;
     --mn-pending-card-head-ink: 85%;
     --mn-pending-hover-ink: 3%;
-    --mn-pending-group-gap: 24px;
 
     /* Derived: the floating bar's width and where Send sits under it. */
     --mn-bar-width: min(var(--mn-pending-card-width), calc(100% - 2 * var(--mn-pending-cap-gap)));
@@ -239,6 +238,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatMeta_dot {
+    flex: none;
     width: var(--mn-pending-head-dot, var(--mn-pending-dot));
     height: var(--mn-pending-head-dot, var(--mn-pending-dot));
     border-radius: 50%;
@@ -255,7 +255,7 @@ Please see LICENSE files in the repository root for full details.
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    font-family: var(--mj-font-family-mono, monospace);
+    font-family: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", monospace;
 }
 
 [data-look="new"] .mn_ChatMeta_pathHead {
@@ -347,19 +347,32 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
-/* Usage: Context on its own, then the limits two to a column (Week over Fable); each a word, a
-   44px bar and the percent, 16px between groups. */
+/* The meters share label, track, and percent columns across each pair. A lone
+   Context spans both rows; when Session is reported it pairs with Context.
+   The extra space between groups is 16px + the ordinary 8px column gap. */
 [data-look="new"] .mj_ChatHeader .mj_UsageBars {
     display: grid;
-    grid-auto-columns: auto;
+    grid-auto-columns: max-content var(--mn-pending-usage-bar) max-content;
     grid-auto-flow: column;
     grid-template-rows: auto auto;
     align-items: center;
-    gap: var(--matron-space-1) var(--mn-pending-group-gap);
+    gap: var(--matron-space-1) var(--matron-space-4);
 }
 
-[data-look="new"] .mj_ChatHeader .mj_UsageBars > .mj_UsageRow:first-child {
+[data-look="new"]
+    .mj_ChatHeader
+    .mj_UsageBars:has(> .mj_UsageRow:last-child:nth-child(odd))
+    > .mn_UsageRow_context:first-child {
     grid-row: 1 / -1;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageBars > .mj_UsageRow:nth-child(n + 3) .mj_UsageLabel,
+[data-look="new"]
+    .mj_ChatHeader
+    .mj_UsageBars:has(> .mn_UsageRow_context:first-child):has(> .mj_UsageRow:last-child:nth-child(odd))
+    > .mj_UsageRow:nth-child(2)
+    .mj_UsageLabel {
+    margin-left: var(--matron-space-7);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageCluster_collapsed .mj_UsageBars {
@@ -375,7 +388,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_ChatHeader .mj_UsageRow {
     display: grid;
-    grid-template-columns: auto var(--mn-pending-usage-bar) auto;
+    grid-template-columns: subgrid;
+    grid-column: span 3;
     align-items: center;
     gap: var(--matron-space-4);
     font-family: inherit;
@@ -384,7 +398,9 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageLabel {
-    color: var(--matron-text-tertiary);
+    color: var(--matron-text-secondary);
+    text-align: left;
+    font-weight: normal;
     font-family: inherit;
     font-size: var(--matron-type-meta);
 }
@@ -1494,16 +1510,38 @@ Please see LICENSE files in the repository root for full details.
 
 /* Pinned summary: a compact, single-line disclosure, with the full digest on demand. */
 [data-look="new"] .mj_PinnedSummary {
+    --mn-pending-summary-shadow: 0 1px 3px rgba(0, 0, 0, 0.133);
+
     flex: none;
     margin: var(--matron-space-4) var(--matron-space-7);
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow: var(--mn-pending-summary-shadow);
 }
 [data-look="new"] .mj_PinnedSummary_bar {
     gap: var(--matron-space-4);
     min-width: 0;
     padding: var(--matron-space-4) var(--matron-space-6);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+[data-look="new"] .mj_PinnedSummary_bar:hover {
+    background: var(--matron-surface-sunken);
+}
+[data-look="new"] .mj_PinnedSummary_pin,
+[data-look="new"] .mj_PinnedSummary_item::before,
+[data-look="new"] .mj_PinnedSummary_more {
+    color: var(--matron-accent-fill);
+}
+[data-look="new"] .mj_PinnedSummary_chev {
+    color: var(--matron-text-tertiary);
+}
+[data-look="new"] .mj_PinnedSummary_item {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
 }
 [data-look="new"] .mj_PinnedSummary_label,
 [data-look="new"] .mj_PinnedSummary_meta {
@@ -1513,6 +1551,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_PinnedSummary_lead {
     font-size: var(--matron-type-body);
     color: var(--matron-text-secondary);
+    line-height: var(--matron-line-body-ratio);
 }
 @media (max-width: 599px) {
     [data-look="new"] .mj_PinnedSummary {

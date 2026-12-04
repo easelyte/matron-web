@@ -3211,10 +3211,12 @@ const TITLE_COLLAPSE_PX = 560;
 // The new Chats look's phone layout (chat-screen.pcss, `@container mj-chat (max-width: 700px)`):
 // at or below this pane width its header moves Files, Compact and the usage into the ⋯ menu.
 const CHAT_PANE_NARROW_PX = 600;
-// The new Chats look sheds the header's parts one at a time as the pane narrows (the design's
-// header steps): the full usage grid above NEW_HEADER_GRID_PX, then Context alone with the gauge
-// button, then the gauge alone; then Rooms, Compact and Files go.
-const NEW_HEADER_STEP_PX = [835, 755, 605, 570, 535];
+// Reference pane bands when geometry is not yet available. The new header
+// measures the natural meta line (useNewHeaderFit) once it is laid out.
+const NEW_HEADER_STEP_PX = [835, 757, 606, 570, 534];
+// 940px of header content (12px padding on each side) is the first width
+// where the extra CPU/RAM column fits. The other bands are independent of vitals.
+const NEW_HEADER_VITALS_PX = 964;
 
 export interface HeaderCollapse {
     usageCollapsed: boolean;
@@ -3225,6 +3227,8 @@ export interface HeaderCollapse {
     narrow?: boolean;
     /** The new Chats look's header step, 0 (everything shows) to 5 (Rooms, Compact and Files gone). */
     step?: number;
+    /** The new look has shed the box-vitals column. */
+    vitalsHidden?: boolean;
 }
 
 const EXPANDED_HEADER: HeaderCollapse = {
@@ -3233,6 +3237,7 @@ const EXPANDED_HEADER: HeaderCollapse = {
     controlsFolded: false,
     narrow: false,
     step: 0,
+    vitalsHidden: false,
 };
 
 export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): HeaderCollapse {
@@ -3249,7 +3254,8 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
                 current.titleCollapsed ||
                 current.controlsFolded ||
                 current.narrow ||
-                current.step
+                current.step ||
+                current.vitalsHidden
             ) {
                 collapseRef.current = EXPANDED_HEADER;
                 setCollapse(EXPANDED_HEADER);
@@ -3276,14 +3282,16 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
                 // wide window keeps the desktop header.
                 const narrow = latestWidth <= CHAT_PANE_NARROW_PX && window.innerWidth <= CHAT_PANE_NARROW_PX;
                 const step = NEW_HEADER_STEP_PX.filter((px) => latestWidth < px).length;
+                const vitalsHidden = latestWidth < NEW_HEADER_VITALS_PX;
                 if (
                     collapseRef.current.step !== step ||
+                    collapseRef.current.vitalsHidden !== vitalsHidden ||
                     collapseRef.current.usageCollapsed !== usageCollapsed ||
                     collapseRef.current.titleCollapsed !== titleCollapsed ||
                     collapseRef.current.controlsFolded !== controlsFolded ||
                     collapseRef.current.narrow !== narrow
                 ) {
-                    const next = { usageCollapsed, titleCollapsed, controlsFolded, narrow, step };
+                    const next = { usageCollapsed, titleCollapsed, controlsFolded, narrow, step, vitalsHidden };
                     collapseRef.current = next;
                     setCollapse(next);
                 }
@@ -3370,11 +3378,11 @@ export function buildUsageMeters(
         .map((entry) => entry.meter);
 }
 
-/** The meters with the all-models week ahead of the per-model weeks (stable otherwise). */
-function weekBeforeModelWeeks(meters: NonNullable<SessionStatus["limits"]>): NonNullable<SessionStatus["limits"]> {
+/** New look: account meters first, box vitals last (the old look keeps its own order). */
+function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): NonNullable<SessionStatus["limits"]> {
     const rank = (meter: NonNullable<SessionStatus["limits"]>[number]): number => {
         const base = usageOrderRank(meter);
-        return base === 4 ? 5 : base === 5 ? 4 : base;
+        return base < 2 ? base + 7 : base === 4 ? 5 : base === 5 ? 4 : base;
     };
     return meters
         .map((meter, index) => ({ meter, index }))
@@ -3435,7 +3443,7 @@ export function UsageCluster({
                         (stale ? `${titleParts.length ? "" : accessibleLabel}${staleSuffix}` : "");
                     return (
                         <div
-                            className={`mj_UsageRow${stale ? " mj_UsageRow_stale" : ""}`}
+                            className={`mj_UsageRow${stale ? " mj_UsageRow_stale" : ""}${chatsSkin && limit.id === "context" ? " mn_UsageRow_context" : ""}`}
                             key={index}
                             title={title || undefined}
                         >
@@ -3617,6 +3625,7 @@ export function HeaderShell({
     hideControlsWhenCompact = false,
     collapse,
     avatar,
+    elementRef,
 }: {
     mode: "parent" | "child";
     /** Absent on a root destination (the Coordinator in the new frame), which has no Back. */
@@ -3644,9 +3653,11 @@ export function HeaderShell({
     collapse: { usageCollapsed: boolean; titleCollapsed: boolean };
     /** The new Chats look's avatar before the title; absent in the current look. */
     avatar?: React.ReactNode;
+    elementRef?: React.RefObject<HTMLElement | null>;
 }): React.ReactElement {
     const { usageCollapsed, titleCollapsed } = collapse;
-    const headerRef = useRef<HTMLElement>(null);
+    const ownRef = useRef<HTMLElement>(null);
+    const headerRef = elementRef ?? ownRef;
     const now = useMinuteClock();
     const titleHeadingId = useId();
 
@@ -4513,6 +4524,104 @@ function boxVitalsOf(state: ClientState, conversation: { agent_device_id?: numbe
     return id == null ? undefined : state.boxStatuses[id]?.vitals;
 }
 
+/** The prototype's narrow bands are measured from the natural second line, not
+ * the (already clipped) line left by the previous band. Recompute on resize,
+ * metadata/status changes and font load, without showing intermediate bands.
+ * The pane-width bands are the fallback where there is no laid-out header. */
+function useNewHeaderFit(
+    ref: React.RefObject<HTMLElement | null>,
+    enabled: boolean,
+    metaKey: string,
+    codex: boolean,
+    contextPercent: number | undefined,
+    hasMeters: boolean,
+    hasRooms: boolean,
+): { step: number; vitalsHidden: boolean } | undefined {
+    const [fit, setFit] = useState<{ step: number; vitalsHidden: boolean }>();
+    useLayoutEffect(() => {
+        const header = ref.current;
+        if (!enabled || !header) return;
+        let active = true;
+        const measure = (): void => {
+            if (!active || !header.clientWidth || window.innerWidth <= CHAT_PANE_NARROW_PX) return;
+            const css = getComputedStyle(header);
+            const px = (prop: string): number => parseFloat(css.getPropertyValue(prop)) || 0;
+            const content = header.clientWidth - px("padding-left") - px("padding-right");
+            // Source: the Claude grid (Context | Week/Fable) fits above 810px,
+            // the two-cell Codex account above 670px; their vitals columns at
+            // 940px and above 810px respectively.
+            const vitalsHidden = codex ? content <= 810 : content < 940;
+            let step = 0;
+            if (content <= (codex ? 670 : 810)) {
+                const meta = header.querySelector<HTMLElement>(".mj_HeaderMeta");
+                const avatar = header.querySelector<HTMLElement>(".mn_ChatAvatar");
+                const button = header.querySelector<HTMLElement>(".mj_HeaderControls .mj_IconButton");
+                if (!meta || !avatar || !button) return;
+                // Measure the untruncated line in its actual fonts. Absolute layout
+                // prevents the intrinsic width from affecting the header's tracks.
+                const saved = meta.style.cssText;
+                meta.style.position = "absolute";
+                meta.style.width = "max-content";
+                meta.style.maxWidth = "none";
+                meta.style.contain = "none";
+                const natural = meta.getBoundingClientRect().width;
+                meta.style.cssText = saved;
+                const gap = px("column-gap");
+                const controls = header.querySelector<HTMLElement>(".mj_HeaderControls");
+                const buttonGap = controls ? parseFloat(getComputedStyle(controls).columnGap) || 0 : 0;
+                const buttonWidth = button.getBoundingClientRect().width;
+                // 16px of clearance from the second line before the next control.
+                // Back stays where the app places it; do not count it as a control
+                // in the prototype's fitting algorithm.
+                const available = content - avatar.getBoundingClientRect().width - gap - natural - 16;
+                let count = 4 + Number(hasRooms) + Number(contextPercent !== undefined) + Number(hasMeters);
+                const controlsWidth = (): number => count * buttonWidth + (count - 1) * buttonGap;
+                // The remaining Context cell has ordinary 8px label/track/value
+                // gaps. Measure its figure because a 100% reading is wider.
+                const canvas = document.createElement("canvas").getContext("2d");
+                const font = getComputedStyle(meta);
+                let contextWidth = 0;
+                if (canvas && contextPercent !== undefined) {
+                    canvas.font = `400 ${font.fontSize} ${font.fontFamily}`;
+                    const label = canvas.measureText("Context").width;
+                    canvas.font = `500 ${font.fontSize} ${font.fontFamily}`;
+                    // The visible figure uses tabular numbers; Canvas has no
+                    // font-variant-numeric setting. The font's zero has that
+                    // advance (unlike the narrower proportional 1).
+                    const digits = String(Math.round(contextPercent)).replace(/\d/g, "0");
+                    const percent = canvas.measureText(`${digits}%`).width;
+                    contextWidth = label + 44 + percent + 16;
+                }
+                step = 1;
+                if (!contextWidth || available < controlsWidth() + gap + contextWidth) {
+                    step = 2;
+                    if (available < controlsWidth()) {
+                        step = 3;
+                        count -= Number(hasRooms);
+                        if (available < controlsWidth()) {
+                            step = 4;
+                            count -= Number(contextPercent !== undefined);
+                            if (available < controlsWidth()) step = 5;
+                        }
+                    }
+                }
+            }
+            setFit((prev) =>
+                prev?.step === step && prev.vitalsHidden === vitalsHidden ? prev : { step, vitalsHidden },
+            );
+        };
+        measure();
+        const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+        observer?.observe(header);
+        void document.fonts?.ready.then(measure);
+        return () => {
+            active = false;
+            observer?.disconnect();
+        };
+    }, [ref, enabled, metaKey, codex, contextPercent, hasMeters, hasRooms]);
+    return enabled ? fit : undefined;
+}
+
 function ChatHeader({
     client,
     state,
@@ -4534,7 +4643,7 @@ function ChatHeader({
     // The new Chats look reads Week over Fable; the current look's grid reads Fable over Week.
     const skinOn = Boolean(useContext(ChatsLookContext));
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
-    const meters = skinOn ? weekBeforeModelWeeks(builtMeters) : builtMeters;
+    const meters = skinOn ? newHeaderMeters(builtMeters) : builtMeters;
     const shortModel = status?.model ? shortModelName(status.model) : undefined;
     const browserTools = status?.extras?.includes("browser");
     const browserToolsIndicator = (label?: string): React.ReactNode =>
@@ -4559,7 +4668,7 @@ function ChatHeader({
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
     const skin = useContext(ChatsLookContext);
     const boxName = skin
-        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name
+        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim()
         : undefined;
     const room = Boolean(skin && conversation && skin.isRoomConversation(conversation));
     const compactButton = status?.context && (
@@ -4579,9 +4688,19 @@ function ChatHeader({
     const narrow = Boolean(skin) && collapse.narrow === true;
     // The header's steps (see NEW_HEADER_STEP_PX): what has moved out of the row by now. A phone
     // has moved everything.
-    const step = skin ? (narrow ? 6 : (collapse.step ?? 0)) : 0;
-    const foldRooms = step >= 3;
     const rooms = useConversationRooms(state, conversation?.id ?? "");
+    const headerRef = useRef<HTMLElement>(null);
+    const fit = useNewHeaderFit(
+        headerRef,
+        Boolean(skin),
+        JSON.stringify([boxName, status?.model, status?.effort, status?.workdir, room]),
+        conversation?.agent_kind === "codex",
+        status?.context ? (normalizePercent(status.context.pct) ?? 0) : undefined,
+        meters.length > 0,
+        rooms.length > 0,
+    );
+    const step = skin ? (narrow ? 6 : (fit?.step ?? collapse.step ?? 0)) : 0;
+    const foldRooms = step >= 3;
     const foldCompact = step >= 4;
     const foldFiles = step >= 5;
     const [filesFor, setFilesFor] = useState<string>();
@@ -4614,12 +4733,20 @@ function ChatHeader({
                   />
               )
             : undefined;
-    // The usage in the header's row: all the meters, then Context alone, then none (the gauge
-    // button stands for them from the second step).
-    const rowMeters = narrow || step >= 2 ? [] : step === 1 ? meters.filter((meter) => meter.id === "context") : meters;
+    // First shed the box vitals, then the other account cells, then Context.
+    // The details disclosure always receives all meters.
+    const rowMeters =
+        narrow || step >= 2
+            ? []
+            : step === 1
+              ? meters.filter((meter) => meter.id === "context")
+              : skin && (fit?.vitalsHidden ?? collapse.vitalsHidden)
+                ? meters.filter((meter) => meter.id !== "host_cpu" && meter.id !== "host_ram")
+                : meters;
     return (
         <HeaderShell
             mode="parent"
+            elementRef={headerRef}
             onBack={rootPage ? undefined : () => client.clearSelection()}
             backLabel="Back to conversations"
             title={title}
@@ -4691,7 +4818,7 @@ function ChatHeader({
                         search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
                         usage={
                             skin &&
-                            step >= 1 &&
+                            (step >= 1 || rowMeters.length === 0) &&
                             meters.length > 0 && (
                                 <UsageGaugeButton
                                     glyph={<skin.GaugeGlyph />}
@@ -9841,6 +9968,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
     // The new Chats look's skin, once loaded; undefined renders the current look.
     const chatsSkin = useChatsLook();
+    useEffect(() => {
+        if (chatsSkin && state.connection === "online") void client.loadChatHeaderBoxes();
+    }, [client, chatsSkin, state.connection, state.session]);
     // The new tasks look, once its chunk is here: its styles for the chat's item cards are scoped
     // under the wrapper's attribute (the tracker and the tasks pane switch their own markup).
     const tasksLook = useTasksLook();

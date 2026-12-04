@@ -1180,6 +1180,47 @@ export class MatronJournalClient {
             );
     }
 
+    /** The new Chats header needs the owning box and its latest vitals even on a cached
+     * start or a fresh sign-in, before that box sends any live frames. Do not block the
+     * transcript on this request; a reconnect will retry it. */
+    public async loadChatHeaderBoxes(): Promise<void> {
+        const api = this.api;
+        if (!api) return;
+        const before = new Map(this.state.agents.map((agent) => [agent.device_id, agent]));
+        const statusBefore = this.state.boxStatuses;
+        try {
+            const { devices } = await api.devices();
+            if (this.api !== api) return;
+            // Vitals-only socket reports can keep the old full report's reported_at.
+            // Do not let an in-flight roster load overwrite such a newer sample.
+            this.rememberBoxStatuses(
+                devices.filter((device) => {
+                    const current = this.state.boxStatuses[device.device_id];
+                    return (
+                        current === statusBefore[device.device_id] ||
+                        (device.status?.reported_at ?? 0) > (current?.reported_at ?? 0)
+                    );
+                }),
+            );
+            const roster = new Map(
+                devices
+                    .filter((device) => device.kind === "agent" && device.name?.trim())
+                    .map((device) => [
+                        device.device_id,
+                        { device_id: device.device_id, name: device.name!, tag_char: device.tag_char ?? null },
+                    ]),
+            );
+            // A box rename or pair that arrived over the socket during this request wins.
+            for (const agent of this.state.agents) {
+                if (before.get(agent.device_id) !== agent)
+                    roster.set(agent.device_id, { ...agent, tag_char: agent.tag_char ?? null });
+            }
+            this.patch({ agents: [...roster.values()].sort((a, b) => a.device_id - b.device_id) });
+        } catch {
+            // Offline/older journal: keep the roster we already have.
+        }
+    }
+
     // Seed each box's stored report from the roster, but never regress a row a live
     // `box_status` frame has already moved past (protocol.md: latest report wins).
     private rememberBoxStatuses(devices: DeviceDTO[]): void {

@@ -54,7 +54,7 @@ export function ChatAvatar({
 
 /**
  * The header's second line: the box chip, "Opus · high" and the working folder. A room says
- * "Agent room" instead.
+ * "Agent room" when no model is reported, but still identifies its owning box.
  */
 export function ChatHeaderMeta({
     boxName,
@@ -69,7 +69,6 @@ export function ChatHeaderMeta({
     workdir?: string;
     room?: boolean;
 }): React.ReactElement {
-    if (room) return <span className="mn_ChatMeta_part">Agent room</span>;
     return (
         <>
             {boxName && (
@@ -78,7 +77,9 @@ export function ChatHeaderMeta({
                     {boxName}
                 </span>
             )}
-            {model && <span className="mn_ChatMeta_part">{modelEffortLine(model, effort)}</span>}
+            {(model || room) && (
+                <span className="mn_ChatMeta_part">{model ? modelEffortLine(model, effort) : "Agent room"}</span>
+            )}
             {workdir && <FolderPath path={workdir} />}
         </>
     );
