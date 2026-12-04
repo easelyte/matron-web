@@ -31,6 +31,7 @@ export const LOOK_SCREENS = [
     "search",
     "mission",
     "projects",
+    "newsession",
 ] as const;
 export const LOOK_VALUES = ["current", "new"] as const;
 export const DEFAULT_LOOK: Look = "current";

@@ -1175,7 +1175,8 @@ export class MatronJournalClient {
      */
     public async sessionOptions(agentDeviceId: number): Promise<SessionOptions> {
         const reply = await this.agentRpc(agentDeviceId, "recent_folders", {});
-        if (!reply.ok) throw new Error(reply.code ?? "unavailable");
+        // `reach`: the box itself never answered (relay refusal or timeout), so it is not up.
+        if (!reply.ok) throw Object.assign(new Error(reply.code ?? "unavailable"), { reach: reply.origin !== "agent" });
         return parseSessionOptions(reply.result);
     }
 

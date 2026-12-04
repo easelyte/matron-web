@@ -32,6 +32,7 @@ type OpsPaneProps = ComponentProps<typeof import("./ops/OpsPane").OpsPane>;
 type TwoFactorSignInProps = ComponentProps<typeof import("./TwoFactor").TwoFactorSignIn>;
 type ForgotPasswordFormProps = ComponentProps<typeof import("./PasswordReset").ForgotPasswordForm>;
 type ResetPasswordPageProps = ComponentProps<typeof import("./PasswordReset").ResetPasswordPage>;
+type NewSessionSheetNewProps = ComponentProps<typeof import("./new/newsession/NewSessionSheetNew").NewSessionSheetNew>;
 type ShortcutSheetProps = ComponentProps<typeof import("./new/shell/ShortcutSheet").ShortcutSheet>;
 type SearchMountProps = ComponentProps<typeof import("./new/search/SearchMount").SearchMount>;
 
@@ -415,5 +416,23 @@ export const NewSearchScreen = deferred<SearchMountProps>(
 export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projects/ProjectsMount").ProjectsMount>>(
     () => import("./new/projects/ProjectsMount").then((module) => module.ProjectsMount),
     (_props, failed) => <p role="status">{failed ? LOAD_FAILED : "Loading…"}</p>,
+    false,
+);
+
+/** The New session sheet in the new look: fetched only when look.newsession is `new`. */
+export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
+    () =>
+        import(/* webpackChunkName: "newsession-new" */ "./new/newsession/NewSessionSheetNew").then(
+            (module) => module.NewSessionSheetNew,
+        ),
+    (props, failed) => (
+        <SheetFrame
+            scrimClassName="mj_UploadConfirm_scrim"
+            sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
+            label="New Chat"
+            failed={failed}
+            onClose={() => props.onClose(false)}
+        />
+    ),
     false,
 );
