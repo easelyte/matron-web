@@ -19,6 +19,10 @@ Please see LICENSE files in the repository root for full details.
      under 600    the phone tab bar, no rail     list and detail stacked                  */
 
 [data-shell="new"] {
+    --mn-pending-pin-emoji: 15px;
+    --mn-pending-history-glyph: 19px;
+    --mn-pending-history-stroke: 1.5px;
+    --mn-pending-history-disabled-opacity: 0.32;
     --mn-pending-rail: 76px;
     /* Under 900, icons only (shell-layout.ts SHELL_RAIL_ICONS_WIDTH; the stacked step follows it). */
     --mn-pending-rail-icons: 76px;
@@ -405,6 +409,11 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     font-weight: 600;
+    line-height: 1;
+}
+
+[data-shell="new"] .mn_RailPin_avatar.em {
+    font-size: var(--mn-pending-pin-emoji);
 }
 
 /* A pin whose agent is working: a thin arc outside the avatar, its top in the working colour,
@@ -993,7 +1002,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] .mn_ShellHistory {
     display: inline-flex;
-    gap: var(--matron-space-1);
+    gap: 0;
+    flex: none;
 }
 
 /* At the left end of the Coordinator's header, before its avatar and title. The header's grid
@@ -1043,12 +1053,19 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 
+[data-shell="new"] .mn_ShellHistory_button svg {
+    width: var(--mn-pending-history-glyph);
+    height: var(--mn-pending-history-glyph);
+    stroke-width: var(--mn-pending-history-stroke);
+}
+
 [data-shell="new"] .mn_ShellHistory_button:hover:not(:disabled) {
     background: var(--matron-surface-selected);
 }
 
 [data-shell="new"] .mn_ShellHistory_button:disabled {
-    color: var(--matron-text-tertiary);
+    opacity: var(--mn-pending-history-disabled-opacity);
+    pointer-events: none;
     cursor: default;
 }
 

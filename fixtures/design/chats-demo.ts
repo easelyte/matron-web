@@ -132,7 +132,7 @@ export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
 export const CHATS_DEMO_PINS: ConvoPin[] = ["c-desk", "c-ops", "c-notes", "c-mail", "c-home"].map((id, position) => ({
     convo_id: id,
     label: ["Desk", "Ops", "Notes", "Mail", "Home"][position],
-    emoji: ["☀️", "🛠️", "📝", "✉️", "🏠"][position],
+    emoji: ["", "🛠️", "📝", "✉️", "🏠"][position],
     position,
     device_id: null,
     created_at: 1,
