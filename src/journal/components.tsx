@@ -100,6 +100,7 @@ import {
     NewSessionSheetNew,
     NewSignInScreen,
     NewWelcomeScreen,
+    PinDialog,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
 import {
@@ -114,7 +115,7 @@ import { GoToNumberDialog, NumberSearchResult, useGoToNumberShortcut } from "./g
 import { renderSnippet } from "./snippet";
 
 export { renderSnippet };
-import { PinDialog, type PinDialogTarget } from "./PinDialogs";
+import { type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
 import {
