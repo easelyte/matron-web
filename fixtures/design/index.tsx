@@ -434,7 +434,9 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         // The Projects sidebar stands beside the mission and project pages too.
         const timeline = timelineFixture(now);
         const timelineStub = client as unknown as Record<string, unknown>;
-        timelineStub.fetchTimelineWeeks = async () => ({ weeks: timeline.weeks, next_before: null });
+        // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
+        timelineStub.fetchTimelineWeeks = async (before?: string) =>
+            before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
         timelineStub.fetchTimelineWeek = async (week: string) => {
             const page = timeline.pages[week];
             if (!page) throw new Error("no such week");

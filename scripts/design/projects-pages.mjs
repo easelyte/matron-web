@@ -12,7 +12,8 @@ Please see LICENSE files in the repository root for full details.
  *   node scripts/design/projects-pages.mjs                    compare with design/projects-pages-reference.json
  *   node scripts/design/projects-pages.mjs --proto <file>     also measure the prototype page
  *   node scripts/design/projects-pages.mjs --proto <file> --write   rewrite the reference from the prototype
- *   add --strict to exit non-zero on any measure off by more than its tolerance
+ *   add --strict to exit non-zero on any measure off by more than its tolerance, except the
+ *   known differences in ACCEPTED
  *   add --screen <projects|project|mission> to run one screen
  *
  * Run after `pnpm build:design`. Each measure is read from layout boxes and computed styles of
@@ -66,10 +67,16 @@ export const PLATFORMS = {
 export const PARTS = {
     pane: { app: ".mn_PxMain, .mn_PageHost", proto: "section.det", protoPhone: ".frame .scr, .frame" },
     // Page head
-    pageTitle: { app: ".mn_PageTitle", proto: ".phd h2, .dtitle", protoPhone: [".nav .wtitle", ".nav .ttl"] },
+    // Document-wide: on a phone the title and Back sit in the bar above the page body.
+    pageTitle: {
+        app: ".mn_PageTitle",
+        proto: ".phd h2, .dtitle",
+        protoPhone: ".nav .ttl",
+        scope: "document",
+    },
     range: { app: ".mn_PxHead_range", proto: ".phd .lo" },
     lede: { app: ".mn_PxLede", proto: null },
-    back: { app: ".mn_Back", proto: ".stkbar .stkback, .nav .back" },
+    back: { app: ".mn_Back", proto: ".stkbar .stkback, .nav .back", scope: "document" },
     newMission: { app: ".mn_PageHead .mn_PillButton", proto: ".dh2 button.b" },
     headIcon: { app: ".mn_PageHead .mn_IconButton", proto: ".dh2 .ib" },
     needPill: { app: ".mn_PageHead .mn_NeedPill", proto: ".dtitle .pill-n", protoPhone: ".pg2 .pill-n" },
@@ -142,7 +149,7 @@ export const PARTS = {
     sideProjectTitle: { app: ".mn_PxSideProject_title", proto: ".pnav .pj > span", scope: "document", origin: "side" },
     sideProjectNeed: { app: ".mn_PxSideProject_need", proto: ".pnav .pj em", scope: "document", origin: "side" },
     sideNav: {
-        app: ".mn_PxNav:not(.mn_PxWeek_row .mn_PxNav)",
+        app: ".mn_PxNav:not(.mn_PxWeek_row .mn_PxNav):not(.mn_PxNav_more)",
         proto: ".pnav > .pn:not(.more)",
         scope: "document",
         origin: "side",
@@ -172,7 +179,8 @@ const CARD = [
     ["paddingLeft", 1],
     ["paddingTop", 1],
     ["borderWidth", 0.5],
-    ["gapAbove", 1],
+    // No gapAbove: cards are reordered by flex order and sit in column wrappers, so the previous
+    // element in the DOM is not the card above on screen.
     ["background", "colour"],
     ["borderColour", "colour"],
 ];
@@ -199,6 +207,46 @@ const LABEL = [
     ["textTransform", 0],
     ["colour", "colour"],
 ];
+
+/**
+ * Known differences that --strict lets through, each with its reason: data the app does not have
+ * yet, fixture text, and parts the build has beyond the design, kept by decision. A row matches by
+ * screen, `part.measure`, and a platform pattern. Anything else off by more than its tolerance fails.
+ */
+export const ACCEPTED = [
+    // Data the app does not have yet.
+    {
+        screen: "project",
+        measure: "missionRow.height",
+        platforms: /./,
+        why: "no per-session lines on mission rows yet",
+    },
+    { screen: "project", measure: "missionSessions.height", platforms: /./, why: "no per-session lines yet" },
+    { screen: "mission", measure: "needRow.height", platforms: /iphone/, why: "fixture titles wrap at 390" },
+    { screen: "project", measure: "needRow.height", platforms: /iphone/, why: "fixture titles wrap at 390" },
+    { screen: "mission", measure: "miniRow.height", platforms: /iphone/, why: "fixture task title wraps at 390" },
+    // Mock art and frame sizes in the prototype.
+    {
+        screen: "projects",
+        measure: "tileArt.background",
+        platforms: /./,
+        why: "placeholder behind tiles without media",
+    },
+    {
+        screen: "projects",
+        measure: "tile.width",
+        platforms: /./,
+        why: "the app's pane is 12 wider than the design's frame",
+    },
+    { screen: "projects", measure: "tile.height", platforms: /./, why: "the project-name line on tiles (kept extra)" },
+    { screen: "project", measure: "fileTile.height", platforms: /./, why: "the design's mock thumbnails" },
+    // Extras kept by decision, and how the parts map.
+    { screen: "mission", measure: "seg.right", platforms: /^web/, why: "the menu kept right of the switch" },
+    { screen: "mission", measure: "pageTitle.left", platforms: /^web/, why: "the design's title includes the number" },
+];
+
+const accepted = (screen, platform, measure) =>
+    ACCEPTED.find((a) => a.screen === screen && a.measure === measure && a.platforms.test(platform));
 
 /** Measures per part: [name, tolerance or "colour"]. */
 export const MEASURES = {
@@ -438,12 +486,16 @@ try {
                 continue;
             }
             const { rows, missing } = compareMeasures(app, ref, measuresFor(platform));
-            const off = rows.filter((row) => row.off);
+            const allOff = rows.filter((row) => row.off);
+            const off = allOff.filter((row) => !accepted(screen, platform, row.measure));
+            const known = allOff.filter((row) => accepted(screen, platform, row.measure));
             failures += off.length;
             report[screen][platform] = { measures: rows.length, off, missing };
-            const head = `${screen} ${platform}: ${rows.length - off.length}/${rows.length} measures match, ${missing.length} parts on one side only`;
+            const head = `${screen} ${platform}: ${rows.length - allOff.length}/${rows.length} measures match, ${known.length} known, ${missing.length} parts on one side only`;
             const lines = [head];
             if (off.length) lines.push(...table(off));
+            for (const row of known)
+                lines.push(`  accepted: ${row.measure} (${accepted(screen, platform, row.measure).why})`);
             for (const { part, where } of missing)
                 lines.push(`  missing in ${where === "app" ? "the app" : "the prototype"}: ${part}`);
             console.log(lines.join("\n"));
