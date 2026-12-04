@@ -98,7 +98,7 @@ export const PAGES = {
     more: { params: "screen=for-you&state=list&view=list", go: openMore, wait: ".mn_ShellMore", tabBar: false },
     ops: {
         params: "screen=for-you&state=list&view=list",
-        go: fromMore("Ops", ".mj_OpsPane_top"),
+        go: fromMore("Boxes", ".mj_OpsPane_top"),
         wait: ".mj_OpsPane_top",
         tabBar: true,
     },
@@ -171,7 +171,7 @@ export const PAGES = {
     boxes: {
         params: "screen=for-you&state=list&view=list&ops=fleet",
         go: async (page) => {
-            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await fromMore("Boxes", ".mn_BoxesHost")(page);
             await page.locator(".mn_BxLink").first().waitFor();
         },
         wait: ".mn_BoxesHost",
@@ -180,7 +180,7 @@ export const PAGES = {
     "boxes-history": {
         params: "screen=for-you&state=list&view=list&ops=fleet",
         go: async (page) => {
-            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await fromMore("Boxes", ".mn_BoxesHost")(page);
             await page.locator(".mn_BxTab", { hasText: "Usage history" }).click();
             await page.waitForLoadState("networkidle");
         },
@@ -190,7 +190,7 @@ export const PAGES = {
     "boxes-detail": {
         params: "screen=for-you&state=list&view=list&ops=fleet",
         go: async (page) => {
-            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await fromMore("Boxes", ".mn_BoxesHost")(page);
             await page.locator(".mn_BxLink").first().click();
         },
         wait: ".mn_BoxesHost",

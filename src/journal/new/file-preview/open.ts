@@ -16,8 +16,8 @@ Please see LICENSE files in the repository root for full details.
  * - 900 wide and up, where the detail keeps 416 beside a list at its 280 minimum (../shell/split.ts):
  *   the panel sits beside the detail and squeezes it (the list gives way first, then the panel
  *   narrows to 320). With a list beside the item that takes about 1100 wide.
- * - Narrower, and always from 760 to 899: the panel lies over the detail's right edge.
- * - Under 760, and on a phone: no preview. The tap opens the full viewer, as with the look off.
+ * - Narrower, and always from 772 to 899: the panel lies over the detail's right edge.
+ * - Under 772, and on a phone: no preview. The tap opens the full viewer, as with the look off.
  */
 
 /** A file to preview: an attachment held as a blob, or a file on a box reached by its path. */

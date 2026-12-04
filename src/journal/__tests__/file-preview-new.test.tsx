@@ -25,6 +25,7 @@ import {
 import { fileBadge, fileKindLabel, placePreview, previewRoom } from "../new/file-preview/place";
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
+import { SHELL_STACKED_MAX } from "../new/shell/shell-layout";
 import { AttachmentChip } from "../tracker/ItemAttachments";
 import type { TrackerAttachment } from "../types";
 
@@ -47,11 +48,26 @@ async function mount(element: React.ReactElement): Promise<HTMLDivElement> {
     return container;
 }
 
+/** A desktop window `width` wide (a mouse, not a phone), as matchMedia's max-width queries see it. */
+function windowWide(width: number): void {
+    Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string) => ({
+            matches:
+                !query.includes("pointer: coarse") &&
+                Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Number.NaN) >= width,
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }),
+    });
+}
+
 function narrowWindow(narrow: boolean): void {
     Object.defineProperty(window, "matchMedia", {
         configurable: true,
         value: (query: string) => ({
-            matches: narrow && query.includes("max-width: 759px"),
+            matches: narrow && query.includes(`max-width: ${SHELL_STACKED_MAX}px`),
             media: query,
             addEventListener: () => undefined,
             removeEventListener: () => undefined,
@@ -346,7 +362,24 @@ describe("a file chip with the new file preview", () => {
         expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
     });
 
-    it("under 760 wide, a tap does the chip's own action with no preview step", async () => {
+    it("opens the viewer directly wherever the frame stacks (765), and previews from 772", async () => {
+        expect(SHELL_STACKED_MAX).toBe(771);
+        windowWide(765);
+        const own = jest.fn();
+        const first = await scene(own);
+        await act(async () => first.chip.click());
+        expect(own).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+        await act(async () => root?.unmount());
+        container?.remove();
+        windowWide(772);
+        const second = await scene(own);
+        await act(async () => second.chip.click());
+        expect(own).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
+    });
+
+    it("under 772 wide, a tap does the chip's own action with no preview step", async () => {
         narrowWindow(true);
         const own = jest.fn();
         const { chip } = await scene(own);

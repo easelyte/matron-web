@@ -98,6 +98,15 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--mn-pending-mem-header-top) var(--mn-pending-mem-header-top) var(--matron-space-4);
 }
 
+/* With the installed window's history controls, keep the header usable at the list minimum. */
+[data-shell="new"] [data-look="new"] .mn_MemHeader:has(> .mn_ShellHistory) {
+    flex-wrap: wrap;
+}
+
+[data-shell="new"] [data-look="new"] .mn_MemHeader > .mn_ShellHistory {
+    margin-inline-start: auto;
+}
+
 [data-look="new"] .mn_MemHeader_title {
     margin: 0;
     font-size: var(--matron-type-page);

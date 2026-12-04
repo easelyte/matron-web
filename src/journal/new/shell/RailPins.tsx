@@ -6,16 +6,19 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Pinned chats on the new frame's rail (design shell spec SH-2, SH-3). Up to 4 show as avatar
- * tiles under the Coordinator; with more, the first 3 show and a "+N" tile opens a popover with
- * the rest. The rail always fits the window: when it would overflow, pins fold into "+N" one
- * at a time, last first, and come back when there is room, so a taller window never shows
- * fewer pins. Labels stay at every height; the rail scrolls only when it still does not fit
- * with every pin folded. A chat that is open and pinned gets an accent ring on its avatar;
- * the current tile stays Chats.
+ * Pinned chats on the new frame's rail (design shell spec SH-2, SH-3). Every pin shows as an
+ * avatar tile under the Coordinator, as the design prototype draws them, while the window has
+ * room. The rail always fits the window: when it would overflow, pins fold into a "+N" tile one
+ * at a time, last first, and come back when there is room, so a taller window never shows fewer
+ * pins; "+N" opens a popover with the folded ones. Labels stay at every height; the rail scrolls
+ * only when it still does not fit with every pin folded. A chat that is open and pinned gets an
+ * accent ring on its avatar; the current tile stays Chats. A pin whose agent is working carries
+ * the running ring, and its avatar the chat's counts: needs you top left, unread top right.
  */
 
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import type { ClientState, Conversation, ConvoPin } from "../../types";
 
 export interface RailPin {
     id: string;
@@ -23,37 +26,44 @@ export interface RailPin {
     /** A short token, or "" to draw the label's first letter. */
     emoji: string;
     unread: number;
-}
-
-/** How many pins show when room allows, before any fold for height (SH-3). */
-export function pinsShownByCount(total: number): number {
-    return total > 4 ? 3 : total;
+    /** Open items in the chat waiting on the user. */
+    needsYou: number;
+    /** The chat's agent is working. */
+    running: boolean;
 }
 
 /**
- * How many pins show in `slots` free tile slots (each slot one tile tall): the count rule first,
- * then one less at a time until the pins plus a "+N" tile fit.
+ * How many pins show in `slots` free tile slots (each slot one tile tall): all of them, then one
+ * less at a time until the pins plus a "+N" tile fit.
  */
 export function pinsShown(total: number, slots: number): number {
-    let shown = pinsShownByCount(total);
+    let shown = total;
     while (shown > 0 && shown + (shown < total ? 1 : 0) > slots) shown -= 1;
     return shown;
 }
 
+const count = (n: number): string => (n > 99 ? "99+" : String(n));
+
 function Avatar({ pin }: { pin: RailPin }): React.ReactElement {
     const glyph = pin.emoji || pin.label.trim().charAt(0).toUpperCase() || "·";
     return (
-        <span className="mn_RailPin_avatar" aria-hidden="true">
+        <span className={`mn_RailPin_avatar${pin.running ? " mn_RailPin_running" : ""}`} aria-hidden="true">
             {glyph}
-            {pin.unread > 0 && (
-                <span className="mn_ShellBadge mn_ShellBadge_unread">{pin.unread > 99 ? "99+" : pin.unread}</span>
+            {pin.needsYou > 0 && (
+                <span className="mn_ShellBadge mn_ShellBadge_needs-you mn_RailPin_needs">{count(pin.needsYou)}</span>
             )}
+            {pin.unread > 0 && <span className="mn_ShellBadge mn_ShellBadge_unread">{count(pin.unread)}</span>}
         </span>
     );
 }
 
 function pinName(pin: RailPin): string {
-    return pin.unread > 0 ? `${pin.label}, ${pin.unread} unread` : pin.label;
+    const counts = [
+        pin.needsYou > 0 ? `${pin.needsYou} need${pin.needsYou === 1 ? "s" : ""} you` : "",
+        pin.unread > 0 ? `${pin.unread} unread` : "",
+        pin.running ? "working" : "",
+    ].filter(Boolean);
+    return [pin.label, ...counts].join(", ");
 }
 
 /** The gap kept between the "+N" popover and the window's top and bottom edges (--matron-space-4). */
@@ -88,16 +98,31 @@ export function RailPins({
         if (!node || !rail || typeof ResizeObserver === "undefined") return undefined;
         // The spacer only takes what is left over, so it is free room too.
         const counted = (child: Element): boolean => child !== node && !child.classList.contains("mj_NavRail_spacer");
+        // A child's height with the room around it (the tiles are set apart by margins).
+        const outer = (child: Element): number => {
+            const style = getComputedStyle(child);
+            return (
+                (child as HTMLElement).offsetHeight +
+                (Number.parseFloat(style.marginTop) || 0) +
+                (Number.parseFloat(style.marginBottom) || 0)
+            );
+        };
         const measure = (): void => {
-            const tile = Number.parseFloat(getComputedStyle(node).getPropertyValue("--mn-pin-tile")) || 52;
+            // One pin's share of the rail: its tile and the gap to the next (the first has no gap).
+            const own = getComputedStyle(node);
+            const gap = Number.parseFloat(own.getPropertyValue("--mn-pin-gap")) || 0;
+            const tile = (Number.parseFloat(own.getPropertyValue("--mn-pin-tile")) || 64) + gap;
             let others = 0;
             for (const child of rail.children) {
-                if (counted(child)) others += (child as HTMLElement).offsetHeight;
+                if (counted(child)) others += outer(child);
             }
             const style = getComputedStyle(rail);
             const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
-            const free = rail.clientHeight - padding - others;
-            setSlots(Math.max(0, Math.floor(free / tile)));
+            // The pins' own block may carry more than its tiles (the hairlines around them).
+            let tiles = 0;
+            for (const child of node.children) tiles += outer(child);
+            const free = rail.clientHeight - padding - others - (outer(node) - tiles);
+            setSlots(Math.max(0, Math.floor((free + gap) / tile)));
         };
         const resizes = new ResizeObserver(measure);
         const observeAll = (): void => {
@@ -241,7 +266,7 @@ export function RailPins({
                             +{folded.length}
                         </span>
                         <span className="mj_NavRail_label" aria-hidden="true">
-                            More
+                            Pinned
                         </span>
                     </button>
                     {popover && (
@@ -273,4 +298,57 @@ export function RailPins({
             )}
         </div>
     );
+}
+
+/** Derive the new-look rail's pins in its own chunk, rather than in the chat list. */
+export function ConversationRailPins({
+    state,
+    shownPins,
+    inChats,
+    needsYouCounts,
+    onOpen,
+}: {
+    state: ClientState;
+    shownPins: ConvoPin[];
+    inChats: (conversation: Conversation) => boolean;
+    needsYouCounts: ReadonlyMap<string, number>;
+    onOpen: (id: string) => void;
+}): React.ReactElement | null {
+    const journalPins = state.journalPins;
+    // The new frame's rail pins: the pins the chat list's Pinned section shows (shownPins, so an
+    // archived pin leaves the rail as it leaves that section), in the journal's order, or this
+    // browser's own while the journal has none. A pin whose chat is gone, or that this tab has not
+    // seen yet, stays in the list only: the list shows it as unavailable with nothing to open, so
+    // the rail, whose only action is to open the chat, leaves it out.
+    const pins = useMemo((): RailPin[] => {
+        const byId = new Map(state.conversations.map((conversation) => [conversation.id, conversation]));
+        const pins: Array<{ id: string; label: string; emoji: string }> = journalPins
+            ? [...shownPins]
+                  .filter((pin) => !pin.missing)
+                  .sort((a, b) => a.position - b.position)
+                  .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
+            : // This browser's pins in the order they were pinned (the set keeps it), not by recency.
+              [...state.pinnedIds]
+                  .filter((id) => !state.archivedIds.has(id))
+                  .flatMap((id) => {
+                      const conversation = byId.get(id);
+                      return conversation ? [{ id, label: conversation.title, emoji: "" }] : [];
+                  });
+        return pins.flatMap((pin) => {
+            const conversation = byId.get(pin.id);
+            return conversation && inChats(conversation)
+                ? [
+                      {
+                          ...pin,
+                          unread: conversation.unread_count ?? 0,
+                          needsYou: needsYouCounts.get(pin.id) ?? 0,
+                          running: conversation.session_state === "running",
+                      },
+                  ]
+                : [];
+        });
+    }, [journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds, inChats, needsYouCounts]);
+    // Settings covers the chat without closing it, but Tracker and Ops cover the destination.
+    const openId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
+    return pins.length ? <RailPins pins={pins} openId={openId} onOpen={onOpen} /> : null;
 }

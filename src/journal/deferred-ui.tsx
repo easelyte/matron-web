@@ -21,6 +21,7 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { NavRail } from "./NavRail";
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
 import { hasStoredSession } from "./client";
@@ -459,9 +460,15 @@ export const ShellTabBar = deferred<ComponentProps<typeof import("./new/shell/Sh
     false,
 );
 
+/** The prototype glyphs load only for the new frame; the current glyphs keep navigation usable meanwhile. */
+export const NewNavRail = deferred<ComponentProps<typeof NavRail>>(
+    () => import("./new/shell/ShellTabBar").then((module) => module.NewNavRail),
+    (props) => <NavRail {...props} labels={{ conversations: "Chats", ops: "Boxes" }} />,
+    false,
+);
 /** The new frame's pinned chats in the rail: only look.shell=new has them, so fetched on first use. */
-export const RailPins = deferred<ComponentProps<typeof import("./new/shell/RailPins").RailPins>>(
-    () => import("./new/shell/RailPins").then((module) => module.RailPins),
+export const RailPins = deferred<ComponentProps<typeof import("./new/shell/RailPins").ConversationRailPins>>(
+    () => import("./new/shell/RailPins").then((module) => module.ConversationRailPins),
     () => null,
     false,
 );
@@ -486,7 +493,7 @@ export const ChannelChatHeader = deferred<ComponentProps<ChannelsModule["Channel
 export function preloadShellChunks(): Promise<void> {
     if (getLook("shell") !== "new") return Promise.resolve();
     const channels = getLook("channels") === "new" ? [ChannelsMount.preload(), ChannelChatHeader.preload()] : [];
-    return Promise.all([ShellTabBar.preload(), RailPins.preload(), ...channels]).then(
+    return Promise.all([ShellTabBar.preload(), RailPins.preload(), NewNavRail.preload(), ...channels]).then(
         () => undefined,
         () => undefined,
     );

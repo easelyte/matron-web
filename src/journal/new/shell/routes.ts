@@ -387,11 +387,8 @@ export async function applyRoute(
     }
 }
 
-/** The window is the installed app (no browser Back and Forward buttons of its own). */
-export function isInstalledWindow(win: Window = window): boolean {
-    if (win.matchMedia?.("(display-mode: standalone)").matches) return true;
-    return (win.navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
+// The installed app's window, in any display mode it can report (installed-window.ts).
+export { isInstalledWindow, useInstalledWindow } from "./installed-window";
 
 /**
  * The path the app's addresses hang off: what comes before `/app/` or `/u/` in the address the

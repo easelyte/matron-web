@@ -116,8 +116,8 @@ export function TrackerHeadHost({ children }: { children: React.ReactNode }): Re
 }
 
 /**
- * True around a detail that has taken the list's place (the new For you, stacked): its head then
- * carries the arrows at any width, as a phone's does, since the list header that held them is gone.
+ * True around a header that owns the arrows at any width: a list header such as Memories, or a
+ * stacked detail (For you or Memories) that has taken the list's place.
  */
 export const TrackerHeadStacked = createContext(false);
 

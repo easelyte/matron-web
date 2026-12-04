@@ -95,6 +95,7 @@ import {
     ShortcutSheet,
     ShellTabBar,
     RailPins,
+    NewNavRail,
     ChannelsMount,
     ChannelChatHeader,
     NewSessionSheetNew,
@@ -103,13 +104,7 @@ import {
     PinDialog,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
-import {
-    FOCUS_HIGHLIGHT_MS,
-    focusScrollTop,
-    isMacPlatform,
-    jumpToLastOwnShortcutLabel,
-    landingSeq,
-} from "./jump-to-message";
+import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { GoToNumberDialog, NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
 import { renderSnippet } from "./snippet";
@@ -118,13 +113,7 @@ export { renderSnippet };
 import { type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
-import {
-    destinationAriaKeyShortcut,
-    destinationShortcutLabel,
-    formatShortcut,
-    useShellShortcuts,
-    type ShellDestination,
-} from "./new/shell/shell-shortcuts";
+import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -159,7 +148,6 @@ import {
     MarkUnreadIcon,
     OpenAIMark,
     PinIcon,
-    SettingsIcon,
     StarFilledIcon,
     StarIcon,
     StopIcon,
@@ -204,6 +192,7 @@ import { useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
 import {
     SHELL_PHONE_MAX,
+    SHELL_RAIL_WIDTH,
     SHELL_STACKED_MAX,
     channelOnScreen,
     shellChatListShown,
@@ -214,9 +203,9 @@ import {
     useWindowAtMost,
     windowAtMost,
 } from "./new/shell/shell-layout";
-import type { RailPin } from "./new/shell/RailPins";
+import { splitListWidth } from "./new/shell/split";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
-import { isInstalledWindow, useShellHistory } from "./new/shell/routes";
+import { useInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -369,12 +358,24 @@ const LEFT_PANEL_DEFAULT_WIDTH = 350;
  *  by dragging is kept either way. */
 const CHATS_LIST_DEFAULT_WIDTH = 427;
 const LEFT_PANEL_MIN_WIDTH = 224;
+/** The new frame's list column with nothing stored: the design prototype's 435. */
+const SHELL_LEFT_PANEL_DEFAULT_WIDTH = 435;
 
-function clampLeftPanelWidth(width: number, containerWidth: number): number {
+/**
+ * The list's width beside a detail `containerWidth` wide (the rail already taken off). The new
+ * frame keeps the split rule (SH-10): the detail never under 416, the list never under 280; the
+ * current frame caps the list at half the room.
+ */
+export function clampLeftPanelWidth(width: number, containerWidth: number, newShell = false): number {
+    if (newShell) return splitListWidth(containerWidth, width);
     return Math.min(Math.max(width, LEFT_PANEL_MIN_WIDTH), Math.max(LEFT_PANEL_MIN_WIDTH, containerWidth / 2));
 }
 
-function initialLeftPanelWidth(defaultWidth: number): number {
+/** The rail beside the list: the new frame's, or the current frame's. */
+const railWidth = (newShell: boolean): number => (newShell ? SHELL_RAIL_WIDTH : NAV_RAIL_WIDTH);
+
+/** The list's width on load: the stored one, else the frame's default (`defaultWidth` in the current frame). */
+export function initialLeftPanelWidth(newShell = false, defaultWidth = LEFT_PANEL_DEFAULT_WIDTH): number {
     let storedWidth = Number.NaN;
     try {
         const legacy = window.localStorage.getItem(LEGACY_LEFT_PANEL_SIZE_KEY);
@@ -389,29 +390,44 @@ function initialLeftPanelWidth(defaultWidth: number): number {
         // Storage can be unavailable; the default width remains usable.
     }
     return clampLeftPanelWidth(
-        Number.isFinite(storedWidth) && storedWidth >= LEFT_PANEL_MIN_WIDTH ? storedWidth : defaultWidth,
+        Number.isFinite(storedWidth) && storedWidth >= LEFT_PANEL_MIN_WIDTH
+            ? storedWidth
+            : newShell
+              ? SHELL_LEFT_PANEL_DEFAULT_WIDTH
+              : defaultWidth,
         // The stored width is the list's; the fixed nav rail sits beside it.
-        document.documentElement.clientWidth - NAV_RAIL_WIDTH,
+        document.documentElement.clientWidth - railWidth(newShell),
+        newShell,
     );
 }
 
-function useLeftPanelResize(defaultWidth: number): {
+function useLeftPanelResize(
+    newShell: boolean,
+    defaultWidth: number,
+): {
     width: number;
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
 } {
-    const [width, setWidth] = useState(() => initialLeftPanelWidth(defaultWidth));
+    const [width, setWidth] = useState(() => initialLeftPanelWidth(newShell, defaultWidth));
     const widthRef = useRef(width);
     const stopDraggingRef = useRef<() => void>(() => undefined);
+    const newShellRef = useRef(newShell);
 
+    // The frame's look switched: its own default, rail and clamp apply.
     useEffect(() => {
-        widthRef.current = width;
-    }, [width]);
+        if (newShellRef.current === newShell) return;
+        newShellRef.current = newShell;
+        const nextWidth = initialLeftPanelWidth(newShell, defaultWidth);
+        widthRef.current = nextWidth;
+        setWidth(nextWidth);
+    }, [newShell, defaultWidth]);
 
     useEffect(() => {
         const clampToWindow = (): void => {
             const nextWidth = clampLeftPanelWidth(
                 widthRef.current,
-                document.documentElement.clientWidth - NAV_RAIL_WIDTH,
+                document.documentElement.clientWidth - railWidth(newShellRef.current),
+                newShellRef.current,
             );
             widthRef.current = nextWidth;
             setWidth(nextWidth);
@@ -443,9 +459,11 @@ function useLeftPanelResize(defaultWidth: number): {
             stopDraggingRef.current = () => undefined;
         };
         const onPointerMove = (moveEvent: PointerEvent): void => {
+            const rail = railWidth(newShellRef.current);
             const nextWidth = clampLeftPanelWidth(
-                moveEvent.clientX - containerLeft - NAV_RAIL_WIDTH,
-                container.clientWidth - NAV_RAIL_WIDTH,
+                moveEvent.clientX - containerLeft - rail,
+                container.clientWidth - rail,
+                newShellRef.current,
             );
             widthRef.current = nextWidth;
             setWidth(nextWidth);
@@ -1708,16 +1726,6 @@ const NO_IDS: ReadonlySet<string> = new Set();
 /** The rail's optional entries with Channels on. */
 const CHANNELS_ENTRY: ReadonlyArray<NavKey> = ["channels"];
 
-/** The rail's entries and the shell destination each one's digit key reaches. */
-const RAIL_DESTINATIONS: ReadonlyArray<[NavKey | "coordinator", ShellDestination]> = [
-    ["coordinator", "coordinator"],
-    ["projects", "projects"],
-    ["decisions", "forYou"],
-    ["conversations", "chats"],
-    ["memories", "memories"],
-    ["ops", "ops"],
-];
-
 function ConversationListView({
     client,
     state,
@@ -2447,72 +2455,23 @@ function ConversationListView({
         decisions: needsYouTotal,
         channels: channelsUnreadTotal,
     };
-    // The new frame's rail pins: the pins the chat list's Pinned section shows (shownPins, so an
-    // archived pin leaves the rail as it leaves that section), in the journal's order, or this
-    // browser's own while the journal has none. A pin whose chat is gone, or that this tab has not
-    // seen yet, stays in the list only: the list shows it as unavailable with nothing to open, so
-    // the rail, whose only action is to open the chat, leaves it out.
-    const railPins = useMemo((): RailPin[] => {
-        if (shellLook !== "new") return [];
-        const byId = new Map(state.conversations.map((conversation) => [conversation.id, conversation]));
-        const pins: Array<{ id: string; label: string; emoji: string }> = journalPins
-            ? [...shownPins]
-                  .filter((pin) => !pin.missing)
-                  .sort((a, b) => a.position - b.position)
-                  .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
-            : // This browser's pins in the order they were pinned (the set keeps it), not by recency.
-              [...state.pinnedIds]
-                  .filter((id) => !state.archivedIds.has(id))
-                  .flatMap((id) => {
-                      const conversation = byId.get(id);
-                      return conversation ? [{ id, label: conversation.title, emoji: "" }] : [];
-                  });
-        return pins.flatMap((pin) => {
-            const conversation = byId.get(pin.id);
-            return conversation && inChats(conversation) ? [{ ...pin, unread: conversation.unread_count ?? 0 }] : [];
-        });
-    }, [shellLook, journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds, inChats]);
-    // The ring marks the chat on screen: not while Tracker or Ops covers it. (Settings is a sheet
-    // over the chat, which stays the one open.)
-    const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
-    // The new frame's rail tooltips carry each destination's key, as the shortcut list shows it:
-    // Alt (Option) digits in a browser tab, ⌘ / Ctrl digits and ⌘, for Settings in the installed window.
-    // Whether this is the installed window, and the platform, don't change while the page is up.
-    const installedWindow = useMemo(() => isInstalledWindow(), []);
-    const mac = useMemo(() => isMacPlatform(), []);
-    const { railShortcuts, settingsKey } = useMemo(() => {
-        if (shellLook !== "new") return { railShortcuts: undefined, settingsKey: "" };
-        const shellKeys = { installed: installedWindow, mac };
-        return {
-            railShortcuts: Object.fromEntries(
-                RAIL_DESTINATIONS.map(([nav, destination]) => [
-                    nav,
-                    {
-                        label: destinationShortcutLabel(destination, shellKeys),
-                        aria: destinationAriaKeyShortcut(destination, shellKeys),
-                    },
-                ]),
-            ),
-            settingsKey: installedWindow ? ` (${formatShortcut({ mod: "primary", key: "," }, mac)})` : "",
-        };
-    }, [shellLook, installedWindow, mac]);
-
+    const Rail = shellLook === "new" ? NewNavRail : NavRail;
     return (
         <div
             className={`mj_Sidebar_outerWrapper ${mainSurfaceOpen(state) ? "mj_Sidebar_mobileHidden" : ""}`}
             style={{ "--mj-left-panel-width": `${width}px` } as React.CSSProperties}
         >
-            <NavRail
+            <Rail
                 active={navActive}
                 counts={navCounts}
-                labels={shellLook === "new" ? { conversations: "Chats" } : undefined}
                 extra={channelsOn ? CHANNELS_ENTRY : undefined}
-                shortcuts={railShortcuts}
                 pins={
-                    railPins.length > 0 ? (
+                    shellLook === "new" ? (
                         <RailPins
-                            pins={railPins}
-                            openId={railOpenId}
+                            state={state}
+                            shownPins={shownPins}
+                            inChats={inChats}
+                            needsYouCounts={needsYouCounts}
                             onOpen={(id) => {
                                 setAccountOpen(false);
                                 closeConversationMenu();
@@ -2531,40 +2490,17 @@ function ConversationListView({
                         !!state.coordinatorConvoId &&
                         state.selectedConversationId === state.coordinatorConvoId,
                     unread: coordinatorConversation?.unread_count ?? 0,
+                    needsYou:
+                        shellLook === "new" && state.coordinatorConvoId
+                            ? (needsYouCounts.get(state.coordinatorConvoId) ?? 0)
+                            : 0,
                     onOpen: openCoordinatorNav,
                 }}
-                footer={
-                    // Mac: theme and account live in the Settings sheet; the rail foot keeps one
-                    // Settings button carrying the connection dot.
-                    <button
-                        className="mj_IconButton mj_NavRail_settings"
-                        type="button"
-                        aria-label={`Settings, ${
-                            state.connection === "online"
-                                ? "connected"
-                                : state.connection === "connecting"
-                                  ? "connecting"
-                                  : "offline"
-                        }`}
-                        title={`Settings${settingsKey} · ${
-                            state.connection === "online"
-                                ? "connected"
-                                : state.connection === "connecting"
-                                  ? "connecting…"
-                                  : "offline"
-                        }`}
-                        onClick={() => {
-                            setNewSessionOpen(false);
-                            setAccountOpen((open) => !open);
-                        }}
-                    >
-                        <SettingsIcon />
-                        <span
-                            className={`mj_NavRail_status mj_NavRail_status_${state.connection}`}
-                            aria-hidden="true"
-                        />
-                    </button>
-                }
+                connection={state.connection}
+                onSettings={() => {
+                    setNewSessionOpen(false);
+                    setAccountOpen((open) => !open);
+                }}
             />
             {shellLook === "new" && (
                 <ShellTabBar
@@ -9644,9 +9580,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const shellLook = useLook("shell");
     const channelsLook = useLook("channels");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
-    const installedWindow = useMemo(() => isInstalledWindow(), []);
+    const installedWindow = useInstalledWindow();
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize(
+        shellLook === "new",
         useLook("chats") === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
     );
     const [dragActive, setDragActive] = useState(state.dragActive);

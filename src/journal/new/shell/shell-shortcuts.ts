@@ -38,6 +38,7 @@ import { useEffect, useRef } from "react";
 
 import { isMacPlatform, modalDialogOpen } from "../../jump-to-message";
 import { isTextField } from "../../shortcuts";
+import { isInstalledWindow } from "./installed-window";
 
 /** Destinations in digit order: the first five as the Mac's View menu, then the rail's own order. */
 export const SHELL_DESTINATIONS = ["coordinator", "projects", "forYou", "chats", "memories", "ops"] as const;
@@ -49,7 +50,8 @@ export const DESTINATION_LABEL: Record<ShellDestination, string> = {
     forYou: "For you",
     chats: "Chats",
     memories: "Memories",
-    ops: "Ops",
+    // The Ops page's boxes: the prototype's rail names it Boxes.
+    ops: "Boxes",
 };
 
 export type ShellCommand =
@@ -68,7 +70,7 @@ export type ShellCommand =
 export type ShellCommandKind = ShellCommand["kind"];
 
 export interface ShellContext {
-    /** The installed app window (display-mode standalone), not a browser tab. */
+    /** The installed app window (any installed display mode), not a browser tab. */
     installed: boolean;
     /** ⌘ and ⌥ on a Mac; Ctrl and Alt elsewhere. */
     mac: boolean;
@@ -76,13 +78,8 @@ export interface ShellContext {
 
 export type ShellKey = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
 
-/** True in the installed app window: display-mode standalone, or iOS Safari's home-screen app. */
-export function isInstalledWindow(): boolean {
-    if (typeof window === "undefined") return false;
-    const standalone =
-        typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches;
-    return standalone || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
+// True in the installed app window, in any display mode it can report (installed-window.ts).
+export { isInstalledWindow };
 
 /** The destination for a physical digit key (Digit1 … Digit9), or null for an unused digit. */
 function destinationFor(code: string): ShellCommand | null {
@@ -172,18 +169,6 @@ export const SHELL_SHORTCUTS: readonly ShortcutRow[] = [
     { action: "Settings", app: primary(","), tab: null },
     { action: "Keyboard shortcuts", app: { mod: "none", key: "?" }, tab: { mod: "none", key: "?" } },
 ];
-
-/** A destination's keys where they are shown, for the rail tooltips ("⌥3" in a tab, "⌘3" installed). */
-export function destinationShortcutLabel(destination: ShellDestination, { installed, mac }: ShellContext): string {
-    const key = String(SHELL_DESTINATIONS.indexOf(destination) + 1);
-    return formatShortcut({ mod: installed ? "primary" : "alt", key }, mac);
-}
-
-/** The same keys as aria-keyshortcuts spells them: "Alt+3" in a tab, "Meta+3" / "Control+3" installed. */
-export function destinationAriaKeyShortcut(destination: ShellDestination, { installed, mac }: ShellContext): string {
-    const key = String(SHELL_DESTINATIONS.indexOf(destination) + 1);
-    return `${installed ? (mac ? "Meta" : "Control") : "Alt"}+${key}`;
-}
 
 // ── Binding ──
 
