@@ -1,0 +1,43 @@
+{
+ "note": "Token values the current look shows, read by scripts/design/fingerprint.mjs. Update with --update when a change to the current look is intended.",
+ "values": {
+  "light": {
+   "type.row-title": "13px",
+   "type.meta": "11px",
+   "type.label": "10px",
+   "type.body": "13px",
+   "text.primary": "rgb(27, 24, 21)",
+   "text.secondary": "rgb(107, 101, 92)",
+   "text.tertiary": "rgb(107, 101, 92)",
+   "accent.fill": "rgb(11, 110, 125)",
+   "accent.on": "rgb(255, 255, 255)",
+   "badge.needs-you": "rgb(217, 119, 6)",
+   "surface.page": "rgb(255, 255, 255)",
+   "surface.sunken": "rgb(255, 255, 255)",
+   "height.pill": "26px",
+   "kind.question": "rgb(217, 119, 6)",
+   "kind.task": "rgb(11, 110, 125)",
+   "kind.decision": "rgb(139, 92, 246)",
+   "kind.notice": "rgb(107, 101, 92)"
+  },
+  "dark": {
+   "type.row-title": "13px",
+   "type.meta": "11px",
+   "type.label": "10px",
+   "type.body": "13px",
+   "text.primary": "rgb(231, 228, 223)",
+   "text.secondary": "rgb(154, 148, 139)",
+   "text.tertiary": "rgb(154, 148, 139)",
+   "accent.fill": "rgb(11, 110, 125)",
+   "accent.on": "rgb(255, 255, 255)",
+   "badge.needs-you": "rgb(245, 158, 11)",
+   "surface.page": "rgb(38, 36, 33)",
+   "surface.sunken": "rgb(38, 36, 33)",
+   "height.pill": "26px",
+   "kind.question": "rgb(245, 158, 11)",
+   "kind.task": "rgb(110, 205, 220)",
+   "kind.decision": "rgb(167, 139, 250)",
+   "kind.notice": "rgb(154, 148, 139)"
+  }
+ }
+}

@@ -1,0 +1,55 @@
+/* Layout of the design-harness gallery page only (fixtures/design). Not shipped. */
+.mdg_Host {
+    height: auto !important;
+    min-height: 100vh;
+}
+.mdg_Gallery {
+    padding: 16px 24px 48px;
+    font-family: Inter, system-ui, sans-serif;
+}
+.mdg_Gallery h1 {
+    font-size: 16px;
+    margin: 0 0 16px;
+}
+.mdg_Entry {
+    margin: 0 0 24px;
+    padding: 12px 0 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.mdg_Name {
+    font-size: 14px;
+    margin: 0 0 8px;
+}
+.mdg_Name code {
+    font-weight: 400;
+    opacity: 0.6;
+}
+.mdg_Body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.mdg_State {
+    width: 435px;
+}
+.mdg_StateLabel {
+    font-size: 11px;
+    opacity: 0.6;
+    margin: 0 0 4px;
+}
+.mdg_Missing {
+    font-size: 12px;
+    opacity: 0.7;
+}
+/* The app's shell pins the page to the viewport; the gallery scrolls as a normal page. */
+html[data-gallery],
+html[data-gallery] body {
+    height: auto;
+    overflow: visible;
+}
+/* The For you screen in the gallery: a fixed frame, list column only. */
+.mdg_State_screen {
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+}

@@ -1,0 +1,62 @@
+name: Design
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only, like CI: the job builds the design harness, runs its checks and uploads the shots.
+permissions:
+  contents: read
+
+jobs:
+  design:
+    name: Design harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build:design
+      # Screenshots of each design state at the frame sizes, light and dark, named like the
+      # frames of the design commit pinned in design.lock: the current look and the new look.
+      - run: pnpm design:shoot --look current
+      - run: pnpm design:shoot --look new
+      # The same shots again into a second folder: the pixels must match (up to corner
+      # anti-aliasing), or the harness is not deterministic (fonts, clock or animation leaking in).
+      - name: Shots are deterministic
+        run: |
+          for look in current new; do
+            MATRON_DESIGN_OUT=.design-out-again pnpm design:shoot --look $look > /dev/null
+            node scripts/design/same-pixels.mjs .design-out/$look/for-you .design-out-again/$look/for-you
+          done
+      - run: pnpm design:sheet --look current
+      - run: pnpm design:sheet --look new
+      - run: pnpm design:gallery --look current
+      - run: pnpm design:gallery --look new
+      - run: pnpm design:fingerprint --look current
+      - run: pnpm design:fingerprint --look new
+      # Measurements of the new look against frames/metrics.json, via the design repo's own
+      # compare tool. Reported, not yet a gate: some gaps wait on server data.
+      - run: pnpm design:fidelity
+      # The production build: the manifest makes the app installable (Chrome's own verdict plus
+      # the fields other platforms need), and the service worker never answers or stores API or
+      # journal requests from a cache. Reported until the installable-app work lands; then drop
+      # continue-on-error so it gates.
+      - run: pnpm build
+      - run: pnpm design:pwa
+        continue-on-error: true
+      - run: pnpm design:self-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-harness
+          path: .design-out/
+          if-no-files-found: warn
+          retention-days: 14

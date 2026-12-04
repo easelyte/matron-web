@@ -1,0 +1,59 @@
+# Design harness
+
+Renders matron-web screens from the design repo's fixtures and checks them against the design
+repo's frames and tokens. Nothing here ships.
+
+The design commit is pinned in `design.lock` (one full commit sha). The scripts fetch that commit
+of the design repo into `.design/` (or use `MATRON_DESIGN_DIR` when set).
+
+```sh
+pnpm build:design          # the harness page: fixtures/design, built like the app
+pnpm design:shoot          # .design-out/current/for-you/<state>--<platform>--<theme>.png
+pnpm design:sheet          # names and sizes match the frames; contact sheets beside the frames
+pnpm design:gallery        # one PNG per component state, both themes
+pnpm design:fingerprint    # token values read off real components vs the expected tokens
+pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
+pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
+pnpm design:self-test      # every check must fail on a value made wrong on purpose
+```
+
+- **Shoot.** One page per frame of the pinned design commit: the fixture's items mapped onto
+  the app's tracker items, the clock frozen at the fixture's time, UTC and en-US, reduced
+  motion, no transitions or caret, bundled Inter, no network beyond the local server. The
+  driver reaches each state the way a user would (tab, search, right-click). iPhone frames are
+  shot at 390 wide (the phone browser), web at 1280; `--platforms iphone,mac,web` adds the
+  Mac frames. `--look new` opens the page with the app's own `?look.for-you=new` switch; the
+  new look shows the selected item beside the list on Mac and web widths, as the frames do. Each shot is checked against
+  the fixture's expected rows (reported; `MATRON_DESIGN_STRICT_ROWS=1` makes it fatal).
+- **Gallery.** `/?gallery=1` shows one entry per component in the design repo's
+  `components/components.md`, each in its states, with `data-component` and `data-state`
+  attributes for the probes. `&look=new` shows the new-look primitives' own entries
+  (`src/journal/new/primitives/gallery.tsx`) plus the For you rows; overlay states (sheet,
+  menu, toast) open alone at `&overlay=<entry>/<state>`. `design:gallery` shoots every state.
+- **Fingerprint.** Each probe names a token role and where the gallery shows it. For the new
+  look, readings must equal the design repo's generated CSS, and every `--matron-*` custom
+  property the page defines must equal the generated value. For the current look, readings
+  must equal `tokens.json`'s `current.web` values where filled in, else the committed
+  baseline `design/fingerprint-current.json`; `pnpm design:fingerprint --update` rewrites it
+  when a change to the current look is intended. Every run writes all readings to
+  `.design-out/<look>/fingerprint.json`.
+- **Fidelity.** `design:fidelity` measures the new look on the real page in each fixture state
+  (lengths from layout boxes, colours resolved to token roles through the page's own
+  `--matron-*` values) and runs the design repo's `tools/fidelity/compare.py` on the result,
+  per platform and theme. It reports; `--strict` makes an off measure fail.
+- **Contact sheet.** `design:sheet` runs the design repo's own `tools/contact-sheet` on the
+  shots, one HTML sheet per platform, each shot beside its frame.
+
+CI runs all of it on GitHub-hosted runners (`.github/workflows/design.yml`), shoots twice to
+prove the pixels are deterministic (`same-pixels.mjs`: a channel may move by at most 2, for
+Chromium's corner anti-aliasing), and uploads `.design-out/` as an artifact.
+
+- **PWA.** Runs on the production build (`webapp/`) in full Chromium with a real profile (the
+  headless shell and incognito contexts never report an app as installable). It reads the
+  manifest the way Chrome does (`Page.getAppManifest`, `Page.getInstallabilityErrors`) and
+  checks what other platforms need on top: a name, a standalone display, a `start_url` inside the
+  scope, an `id`, theme and background colours, 192 and 512 PNG icons and a maskable one. It then
+  puts the service worker in control (the app's own, or `sw.js` registered by the check when the
+  app registers it later) and fetches same-origin journal, API and config URLs plus a journal on
+  another origin twice each: every answer must be new. Last, no Cache Storage entry may be one of
+  those URLs. `--require-worker` fails when the app registers no worker on load.

@@ -1,0 +1,91 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Gallery shots: one PNG per component state, light and dark, plus the whole gallery page.
+ * Overlay states (sheet, menu, toast) draw into the page body, so each is opened alone.
+ *
+ *   node scripts/design/gallery.mjs [--look current|new]
+ *
+ * Output: .design-out/<look>/gallery/<component>--<state>--<theme>.png and gallery--<theme>.png
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+import { OUT, ensureDesign, openPage, serve } from "./lib.mjs";
+
+const argv = process.argv.slice(2);
+const i = argv.indexOf("--look");
+const look = i >= 0 ? argv[i + 1] : "current";
+const VIEWPORT = { width: 1280, height: 801 };
+const slug = (s) =>
+    s
+        .replace(/[^a-z0-9]+/gi, "-")
+        .replace(/^-|-$/g, "")
+        .toLowerCase();
+
+ensureDesign();
+const dir = path.join(OUT, look, "gallery");
+fs.rmSync(dir, { recursive: true, force: true });
+fs.mkdirSync(dir, { recursive: true });
+const { server, base } = await serve();
+const browser = await chromium.launch();
+let shots = 0;
+try {
+    for (const theme of ["light", "dark"]) {
+        const url = `${base}/?gallery=1&theme=${theme}&look=${look}`;
+        const { context, page } = await openPage(browser, { viewport: VIEWPORT, theme, url });
+        let overlays = [];
+        try {
+            await page.screenshot({
+                path: path.join(dir, `gallery--${theme}.png`),
+                fullPage: true,
+                animations: "disabled",
+            });
+            const states = await page.$$eval("[data-component] [data-state]", (els) =>
+                els.map((el) => ({
+                    component: el.closest("[data-component]").dataset.component,
+                    state: el.dataset.state,
+                    overlay: el.querySelector("[data-overlay]")?.dataset.overlay ?? null,
+                })),
+            );
+            overlays = states.filter((s) => s.overlay);
+            for (const s of states.filter((x) => !x.overlay)) {
+                const el = page.locator(`[data-component="${s.component}"] [data-state="${s.state}"]`).first();
+                await el.screenshot({
+                    path: path.join(dir, `${slug(s.component)}--${slug(s.state)}--${theme}.png`),
+                    animations: "disabled",
+                });
+                shots++;
+            }
+        } finally {
+            await context.close();
+        }
+        for (const s of overlays) {
+            const { context, page } = await openPage(browser, {
+                viewport: VIEWPORT,
+                theme,
+                url: `${url}&overlay=${encodeURIComponent(s.overlay)}`,
+            });
+            try {
+                await page.screenshot({
+                    path: path.join(dir, `${slug(s.component)}--${slug(s.state)}--${theme}.png`),
+                    animations: "disabled",
+                    caret: "hide",
+                });
+                shots++;
+            } finally {
+                await context.close();
+            }
+        }
+    }
+} finally {
+    await browser.close();
+    server.close();
+}
+console.log(`${shots} gallery shots in ${path.relative(process.cwd(), dir)}`);

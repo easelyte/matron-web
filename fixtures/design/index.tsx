@@ -1,0 +1,562 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Design-harness entry — NOT shipped. Renders the real MatronApp from the design repo's
+ * fixtures (fetched at the commit pinned in design.lock and served under /design/ by
+ * scripts/design/serve.mjs), so the Playwright driver can shoot each state the design frames
+ * show, named like the frames.
+ *
+ *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
+ *   ?gallery=1&theme=light                                 one entry per shared component
+ *   &look=current|new                                      which look the gallery shows; screens
+ *                                                          follow the app's own ?look.for-you= switch
+ *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
+ *
+ * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
+ * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
+ */
+
+import React from "react";
+import { createRoot } from "react-dom/client";
+import "@fontsource/fira-code/latin-400.css";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
+
+import { MatronJournalClient } from "../../src/journal/client";
+import { MatronApp } from "../../src/journal/components";
+import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
+import {
+    fixtureScreen,
+    fixtureTrackerItem,
+    type FixtureItems,
+    type FixtureState,
+} from "../../src/journal/new/for-you/fixtures";
+import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
+import { ItemRow } from "../../src/journal/tracker/ItemRow";
+import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
+import { NeedsYouBadge, TrackerGlyph } from "../../src/journal/tracker/glyphs";
+import type { ClientState, Conversation, Session, TrackerItem } from "../../src/journal/types";
+import "../../src/design/matron-tokens.css";
+import "../../src/journal/shell.pcss";
+import "../../src/journal/journal.pcss";
+import "../../src/journal/tracker.pcss";
+import "../../src/journal/coordinator.pcss";
+import "./gallery.css";
+
+// ---- design fixture shapes (fixtures/schema in the design repo) ----
+
+interface DesignItem {
+    id: number;
+    kind: "question" | "task" | "decision" | "notice" | "approval";
+    status: "needs-you" | "done" | "spare" | "read";
+    title: string;
+    body: string;
+    latest_message: string;
+    mission_id: string | null;
+    box: string;
+    agent: string;
+    created_at: string;
+    comment_count: number;
+    options: string[] | null;
+    recommended_index: number | null;
+}
+interface DesignItems {
+    clock: { now: string };
+    missions: { id: string; number: number; name: string }[];
+    items: DesignItem[];
+}
+interface DesignState {
+    state: string;
+    clock: { now: string };
+    tab: "needs-you" | "all-open" | "done" | "spare";
+    query: string;
+    selected_id: number | null;
+    item_ids: number[];
+}
+
+/**
+ * A stand-in for a fixture's image attachment: axes and one rising line, no text. A blob URL, as
+ * the app only draws images from its own media cache's object URLs.
+ */
+const FIXTURE_IMAGE = URL.createObjectURL(
+    new Blob(
+        [
+            '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">' +
+                '<rect width="320" height="200" fill="#ffffff"/>' +
+                '<path d="M30 20V170H300" fill="none" stroke="#b8b8b8" stroke-width="2"/>' +
+                '<path d="M30 160L90 140L150 110L210 80L270 50L300 40" fill="none" stroke="#0a606d" stroke-width="3"/>' +
+                '<path d="M30 168H300" fill="none" stroke="#c62828" stroke-width="2"/>' +
+                "</svg>",
+        ],
+        { type: "image/svg+xml" },
+    ),
+);
+
+const params = new URLSearchParams(window.location.search);
+const theme = params.get("theme") === "dark" ? "dark" : "light";
+const look = params.get("look") === "new" ? "new" : "current";
+const platform = params.get("platform") ?? "web";
+document.documentElement.setAttribute("data-theme", theme);
+// Not data-look: the app scopes new-look styles under [data-look="new"] on each screen's own root.
+document.documentElement.setAttribute("data-harness-look", look);
+document.documentElement.setAttribute("data-platform", platform);
+
+const SESSION: Session = {
+    serverUrl: "https://journal.example",
+    token: "fixture",
+    deviceId: 1,
+    userId: 2,
+    username: "operator@example.com",
+};
+
+async function getJson<T>(path: string): Promise<T> {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error(`design fixture ${path}: ${res.status}`);
+    return (await res.json()) as T;
+}
+
+/** Resolution the app shows on a closed row, by kind. */
+const RESOLUTION = {
+    question: "answered",
+    approval: "answered",
+    notice: "answered",
+    decision: "decided",
+    task: "done",
+};
+
+/** Maps one design item onto the app's tracker item. `order` keeps the fixture's row order: the
+ *  app sorts open rows by updated_at, newest first. */
+export function toTrackerItem(d: DesignItem, order: number, ctx: MapContext): TrackerItem {
+    const created = Date.parse(d.created_at);
+    const mission = d.mission_id ? ctx.missions.get(d.mission_id) : undefined;
+    const open = d.status !== "done";
+    const awaiting = d.status === "needs-you" || d.status === "read" ? "user" : d.status === "spare" ? "agent" : null;
+    const labels: string[] = [];
+    let actions: string[] | undefined;
+    let kind: TrackerItem["kind"] = d.kind === "approval" ? "question" : d.kind;
+    if (d.kind === "approval") {
+        // The app carries approvals as consent questions answered from the row.
+        labels.push("consent");
+        actions = ["Approve", "Decline"];
+        kind = "question";
+    } else if (d.kind === "notice") {
+        actions = ["Seen"];
+    } else if (d.options) {
+        actions = d.options;
+    }
+    if (d.status === "spare") labels.push("spare-allowance");
+    return {
+        id: `it_${d.id}`,
+        num: d.id,
+        kind,
+        state: open ? "open" : "closed",
+        resolution: open ? null : (RESOLUTION[d.kind] as TrackerItem["resolution"]),
+        awaiting: awaiting as TrackerItem["awaiting"],
+        rank: order,
+        title: d.title,
+        body: d.body,
+        labels,
+        links: [],
+        supersedes: null,
+        origin_convo_id: ctx.convoForAgent(d.agent),
+        origin_device_id: ctx.deviceForBox(d.box),
+        created_by: "agent",
+        created_at: created,
+        // Newest first in the app's sort = the fixture's order.
+        updated_at: ctx.now - order * 1000,
+        closed_at: open ? null : ctx.now - order * 1000,
+        mission_id: mission ? `ms_${mission.number}` : null,
+        mission_num: mission ? mission.number : null,
+        comment_count: d.comment_count,
+        last_comment_at: d.comment_count > 0 ? created : null,
+        attachments: [],
+        has_image: false,
+        ...(actions ? { actions, chosen_action: null } : {}),
+        ...(d.kind === "approval" ? { consent: "spawn" } : {}),
+    } as TrackerItem;
+}
+
+interface MapContext {
+    now: number;
+    missions: Map<string, { number: number; name: string }>;
+    convoForAgent: (agent: string) => string;
+    deviceForBox: (box: string) => number;
+}
+
+function makeContext(
+    data: DesignItems,
+    now: number,
+): MapContext & { conversations: Conversation[]; agents: ClientState["agents"] } {
+    const conversations: Conversation[] = [];
+    const agents: ClientState["agents"] = [];
+    const convoIds = new Map<string, string>();
+    const deviceIds = new Map<string, number>();
+    return {
+        now,
+        missions: new Map(data.missions.map((m) => [m.id, { number: m.number, name: m.name }])),
+        conversations,
+        agents,
+        convoForAgent: (agent) => {
+            let id = convoIds.get(agent);
+            if (!id) {
+                id = `c${convoIds.size + 1}`;
+                convoIds.set(agent, id);
+                conversations.push({
+                    id,
+                    title: agent,
+                    session_state: "idle",
+                    last_seq: 0,
+                    unread_count: 0,
+                    snippet: "",
+                    // Milliseconds: the sidebar groups conversations by day ("Today").
+                    created_at: now - (convoIds.size + 1) * 60_000,
+                    read_up_to_seq: 0,
+                } as Conversation);
+            }
+            return id;
+        },
+        deviceForBox: (box) => {
+            let id = deviceIds.get(box);
+            if (!id) {
+                id = deviceIds.size + 1;
+                deviceIds.set(box, id);
+                agents.push({ device_id: id, name: box, tag_char: null } as ClientState["agents"][number]);
+            }
+            return id;
+        },
+    };
+}
+
+function stubClient(client: MatronJournalClient): void {
+    // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
+    // on every run, so the detail's preview has something to draw.
+    const realMediaUrl = client.mediaUrl.bind(client);
+    client.mediaUrl = (blobRef: string) =>
+        blobRef.startsWith("fixture-") ? Promise.resolve(FIXTURE_IMAGE) : realMediaUrl(blobRef);
+    const stub = client as unknown as Record<string, unknown>;
+    for (const name of [
+        "loadInbox",
+        "loadInboxDone",
+        "loadMissions",
+        "loadItem",
+        "loadMemories",
+        "loadMission",
+        "loadProjects",
+        "markItemSeen",
+        "answerConsentItem",
+    ]) {
+        stub[name] = async () => undefined;
+    }
+}
+
+async function mountScreen(): Promise<void> {
+    const screen = params.get("screen") ?? "for-you";
+    const stateName = params.get("state") ?? "list";
+    const [data, st] = await Promise.all([
+        getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
+        getJson<DesignState>(`/design/fixtures/${screen}/state-${stateName}.json`),
+    ]);
+    const now = Date.parse(st.clock.now);
+    if (Math.abs(Date.now() - now) > 60_000) {
+        // The driver freezes the clock; a free-running clock means ages drift between runs.
+        console.warn(`design harness: clock not frozen at ${st.clock.now}`);
+    }
+    const ctx = makeContext(data, now);
+    const items = data.items.map((d, i) => toTrackerItem(d, i, ctx));
+    const byNum = new Map(items.map((it) => [it.num, it]));
+    const open = items.filter((it) => it.state === "open");
+    const done = items.filter((it) => it.state === "closed");
+    // The empty state carries no open items at all.
+    const inboxItems = st.item_ids.length === 0 && st.tab === "needs-you" ? [] : open;
+
+    const client = new MatronJournalClient();
+    stubClient(client);
+    // The current look shows the list or one item, never both: only its detail states open one.
+    // The new look shows the selected item beside the list on Mac and web, as the frames do.
+    const newLook = params.get("look.for-you") === "new";
+    const selected = st.selected_id != null && (stateName.startsWith("detail") || (newLook && platform !== "iphone"));
+    const selectedItem = selected ? byNum.get(st.selected_id as number) : undefined;
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations: ctx.conversations,
+        agents: ctx.agents,
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+    };
+    const tracker = state as unknown as Record<string, unknown>;
+    tracker.inboxItems = inboxItems;
+    tracker.inboxDone = { items: st.item_ids.length === 0 ? [] : done, nextCursor: null, loading: false };
+    tracker.missions = data.missions.map((m) => ({
+        id: `ms_${m.number}`,
+        num: m.number,
+        state: "open",
+        title: m.name,
+        name: m.name,
+        body: "",
+        created_at: now,
+        updated_at: now,
+        open_items: 0,
+        needs_you: 0,
+    }));
+    tracker.trackerView = selectedItem
+        ? { open: true, view: "inbox", selectedItemId: selectedItem.num }
+        : { open: true, view: "inbox" };
+    if (selectedItem) {
+        // The whole thread as the design fixture has it: the opening message with its files, then
+        // every reply (the user's included), each at its own age. Items without a thread fall back
+        // to the opening message and the latest message.
+        const opened = fixtureTrackerItem(data as unknown as FixtureItems, selectedItem.num);
+        const source = data.items.find((d) => d.id === selectedItem.num);
+        const threaded = (opened?.comments ?? []).map((comment) => ({
+            ...comment,
+            item_id: selectedItem.id,
+            device_id: comment.author === "agent" ? selectedItem.origin_device_id : 0,
+            meta: null,
+        }));
+        const comments =
+            threaded.length > 0 || !source?.latest_message || source.latest_message === source.body
+                ? threaded
+                : [
+                      {
+                          id: "cm_1",
+                          item_id: selectedItem.id,
+                          author: "agent" as const,
+                          device_id: selectedItem.origin_device_id,
+                          kind: "comment" as const,
+                          body: source.latest_message,
+                          attachments: [],
+                          meta: null,
+                          created_at: now - 60_000,
+                      },
+                  ];
+        tracker.trackerItem = {
+            item: {
+                ...selectedItem,
+                body: opened?.item.body ?? selectedItem.body,
+                attachments: opened?.item.attachments ?? selectedItem.attachments,
+                comment_count: comments.length || selectedItem.comment_count,
+                last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
+            },
+            comments,
+        };
+    }
+    (client as unknown as { state: ClientState }).state = state;
+    const container = document.getElementById("matron");
+    if (!container) throw new Error("design container missing");
+    createRoot(container).render(<MatronApp client={client} />);
+}
+
+// ---- gallery: one entry per component in the design repo's components/components.md ----
+
+/** Gallery entries, keyed by the component id the design repo uses. Each `probe` names the
+ *  element the fingerprint check reads computed styles from. */
+function Gallery({ items }: { items: TrackerItem[] }): React.ReactElement {
+    const client = new MatronJournalClient();
+    stubClient(client);
+    const noop = (): void => undefined;
+    const question = items.find(
+        (it) => it.kind === "question" && it.awaiting === "user" && !it.labels.includes("consent"),
+    );
+    const approval = items.find((it) => it.labels.includes("consent"));
+    const notice = items.find((it) => it.kind === "notice");
+    const closed = items.find((it) => it.state === "closed");
+    const spare = items.find((it) => it.labels.includes("spare-allowance"));
+    const entry = (id: string, name: string, body: React.ReactNode): React.ReactElement => (
+        <section className="mdg_Entry" data-component={id} key={id}>
+            <h2 className="mdg_Name">
+                {name} <code>{id}</code>
+            </h2>
+            <div className="mdg_Body">{body}</div>
+        </section>
+    );
+    const state = (label: string, node: React.ReactNode): React.ReactElement => (
+        <div className="mdg_State" data-state={label} key={label}>
+            <div className="mdg_StateLabel">{label}</div>
+            <div className="mdg_StateBody">{node}</div>
+        </div>
+    );
+    const row = (
+        it: TrackerItem | undefined,
+        extra: Partial<React.ComponentProps<typeof ItemRow>> = {},
+    ): React.ReactNode =>
+        it ? (
+            <ItemRow item={it} scope="all" onOpen={noop} onSeen={noop} onAnswer={noop} {...extra} />
+        ) : (
+            <em>no fixture</em>
+        );
+    return (
+        <main className="mdg_Gallery">
+            <h1>
+                Component gallery · look {look} · {theme}
+            </h1>
+            {entry("item-row", "Item row", [
+                state("default", <div className="mj_TrackerList">{row(question)}</div>),
+                state("closed", <div className="mj_TrackerList">{row(closed)}</div>),
+                state("spare", <div className="mj_TrackerList">{row(spare)}</div>),
+                state("urgent", <div className="mj_TrackerList">{row(approval)}</div>),
+            ])}
+            {entry(
+                "kind-glyph",
+                "Kind glyph",
+                (["question", "task", "decision", "notice"] as const).map((k) =>
+                    state(k, <span className="mj_TrackerItemRow_glyph">{<TrackerGlyph kind={k} />}</span>),
+                ),
+            )}
+            {entry("count-badge", "Count badge", [
+                state("zero", <NeedsYouBadge count={0} />),
+                state("1 to 99", <NeedsYouBadge count={13} />),
+                state("100 and over", <NeedsYouBadge count={140} />),
+            ])}
+            {entry("list-tabs", "List tabs", [
+                state(
+                    "default",
+                    <ItemsInbox
+                        items={items.filter((it) => it.state === "open").slice(0, 3)}
+                        client={client}
+                        onOpenItem={noop}
+                    />,
+                ),
+            ])}
+            {entry("search-field", "Search field", [
+                state("empty", <ItemsInbox items={[]} client={client} onOpenItem={noop} />),
+            ])}
+            {entry("row-button", "Row button", [
+                state("filled", <div className="mj_TrackerList">{row(approval)}</div>),
+                state("outline", <div className="mj_TrackerList">{row(notice)}</div>),
+            ])}
+            {entry("box-chip", "Box chip", [state("default", <div className="mj_TrackerList">{row(question)}</div>)])}
+            {entry("empty-state", "Empty state", [
+                state("default", <ItemsInbox items={[]} client={client} onOpenItem={noop} />),
+            ])}
+            {entry("row-menu", "Row menu", [
+                state("open", <em className="mdg_Missing">Not in the current look: the app has no row menu yet.</em>),
+            ])}
+        </main>
+    );
+}
+
+/** The new look's gallery: the primitives' own entries (src/journal/new/primitives/gallery.tsx)
+ *  plus the For you row, which is screen-local. Overlay states draw into document.body, so the
+ *  page lists them and `?overlay=<entry>/<state>` shows one alone. */
+function NewGallery({ data, list }: { data: DesignItems; list: FixtureState }): React.ReactElement {
+    const overlay = params.get("overlay");
+    if (overlay) {
+        const [entryId, stateId] = overlay.split("/");
+        const st = GALLERY.find((e) => e.id === entryId)?.states.find((x) => x.id === stateId);
+        if (!st) throw new Error(`design harness: no gallery state ${overlay}`);
+        return (
+            <main className="mdg_Gallery" data-look="new" data-component={entryId}>
+                <div data-state={stateId}>
+                    <GalleryStateView state={st} />
+                </div>
+            </main>
+        );
+    }
+    const noop = (): void => undefined;
+    const screen = fixtureScreen(data as unknown as FixtureItems, list);
+    return (
+        <main className="mdg_Gallery" data-look="new">
+            <h1>Component gallery · look new · {theme}</h1>
+            <section className="mdg_Entry" data-component="item-row">
+                <h2 className="mdg_Name">
+                    For you rows <code>item-row</code>
+                </h2>
+                <div className="mdg_Body">
+                    <div className="mdg_State mdg_State_screen" data-state="list">
+                        <div className="mdg_StateLabel">list</div>
+                        <ForYouScreen
+                            items={screen.items}
+                            now={screen.now}
+                            counts={screen.counts}
+                            onOpen={noop}
+                            onAnswer={noop}
+                            onMenu={noop}
+                        />
+                    </div>
+                </div>
+            </section>
+            {GALLERY.map((entry) => (
+                <section className="mdg_Entry" data-component={entry.id} key={entry.id}>
+                    <h2 className="mdg_Name">
+                        {entry.title} <code>{entry.id}</code>
+                    </h2>
+                    <div className="mdg_Body">
+                        {entry.states.map((st) => (
+                            <div className="mdg_State" data-state={st.id} key={st.id}>
+                                <div className="mdg_StateLabel">{st.title}</div>
+                                {st.overlay ? (
+                                    <em className="mdg_Missing" data-overlay={`${entry.id}/${st.id}`}>
+                                        Overlay: shot alone at ?overlay={entry.id}/{st.id}
+                                    </em>
+                                ) : (
+                                    <GalleryStateView state={st} />
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            ))}
+        </main>
+    );
+}
+
+async function mountGallery(): Promise<void> {
+    const data = await getJson<DesignItems>("/design/fixtures/for-you/items.json");
+    if (look === "new") {
+        const list = await getJson<FixtureState>("/design/fixtures/for-you/state-list.json");
+        const container = document.getElementById("matron");
+        if (!container) throw new Error("design container missing");
+        container.classList.add("mdg_Host");
+        document.documentElement.setAttribute("data-gallery", "1");
+        createRoot(container).render(<NewGallery data={data} list={list} />);
+        return;
+    }
+    const ctx = makeContext(data, Date.parse(data.clock.now));
+    const items = data.items.map((d, i) => toTrackerItem(d, i, ctx));
+    const container = document.getElementById("matron");
+    if (!container) throw new Error("design container missing");
+    container.classList.add("mdg_Host");
+    document.documentElement.setAttribute("data-gallery", "1");
+    createRoot(container).render(<Gallery items={items} />);
+}
+
+/** Resolves once `selector` is in the page: the tracker pane is a lazy chunk, and its fallback
+ *  carries the same title, so the page is not ready until the real pane body is there. */
+function waitFor(selector: string, timeoutMs = 15_000): Promise<void> {
+    const started = performance.now();
+    return new Promise((resolve, reject) => {
+        const tick = (): void => {
+            if (document.querySelector(selector)) resolve();
+            else if (performance.now() - started > timeoutMs)
+                reject(new Error(`design harness: ${selector} never rendered`));
+            else setTimeout(tick, 25);
+        };
+        tick();
+    });
+}
+
+(params.has("gallery") ? mountGallery() : mountScreen().then(() => waitFor(".mj_TrackerPane_body")))
+    .then(
+        () =>
+            new Promise<void>((resolve) =>
+                // Two frames: React's commit, then layout.
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+    )
+    .then(() => document.fonts.ready)
+    .then(() => document.documentElement.setAttribute("data-ready", "1"))
+    .catch((err: unknown) => {
+        document.documentElement.setAttribute("data-ready", "error");
+        document.body.textContent = String(err);
+        throw err;
+    });
