@@ -184,6 +184,8 @@ import {
     windowAtMost,
 } from "./new/shell/shell-layout";
 import { ShellTabBar } from "./new/shell/ShellTabBar";
+import { AddressNotFound, HistoryArrows, type HistoryArrowControls } from "./new/shell/HistoryArrows";
+import { isInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -1597,10 +1599,13 @@ function ConversationListView({
     client,
     state,
     width,
+    historyArrows,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     width: number;
+    /** The new frame's Back and Forward, in the installed app window only. */
+    historyArrows?: HistoryArrowControls;
 }): React.ReactElement {
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
@@ -2270,6 +2275,7 @@ function ConversationListView({
                 >
                     <h2 className="mj_ConversationListTitle">Conversations</h2>
                     <div className="mj_ConversationListHeaderActions">
+                        {historyArrows && <HistoryArrows controls={historyArrows} />}
                         {tab !== "archived" && hasActiveUnread && (
                             <button
                                 className="mj_IconButton mj_MarkAllReadButton"
@@ -2852,6 +2858,7 @@ const ConversationList = React.memo(
     (previous, next) =>
         previous.client === next.client &&
         previous.width === next.width &&
+        previous.historyArrows === next.historyArrows &&
         sameStateExcept(previous.state, next.state, CONVERSATION_LIST_IGNORED_STATE),
 );
 
@@ -8920,6 +8927,14 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient):
 
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
     const shellLook = useLook("shell");
+    const shellHistory = useShellHistory(client, undefined, shellLook === "new");
+    const installedWindow = useMemo(() => isInstalledWindow(), []);
+    const { canBack, canForward, back, forward } = shellHistory;
+    const historyArrows = useMemo(
+        () => (shellLook === "new" && installedWindow ? { canBack, canForward, back, forward } : undefined),
+        [shellLook, installedWindow, canBack, canForward, back, forward],
+    );
+    const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize();
     const [dragActive, setDragActive] = useState(state.dragActive);
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
@@ -9079,7 +9094,12 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 >
                     <ConnectionBanner client={client} state={state} />
                     <div ref={appContent} className="mj_App">
-                        <ConversationList client={client} state={state} width={leftPanel.width} />
+                        <ConversationList
+                            client={client}
+                            state={state}
+                            width={leftPanel.width}
+                            historyArrows={historyArrows}
+                        />
                         <div
                             className="mj_ResizeHandle mj_ResizeHandle--horizontal"
                             data-id="lp-resizer"
@@ -9093,7 +9113,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea)}
                             className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
                         >
-                            {state.trackerView?.open ? (
+                            {addressNotFound ? (
+                                <AddressNotFound onHome={() => client.openTrackerView({ view: "inbox" })} />
+                            ) : state.trackerView?.open ? (
                                 <TrackerPane client={client} state={state} />
                             ) : state.opsView?.open ? (
                                 <OpsPane client={client} state={state} />

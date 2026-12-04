@@ -398,3 +398,71 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_ShellMore_row .mn_ShellBadge {
     position: static;
 }
+
+/* ---------- Installed window: Back and Forward (SH-8) ---------- */
+
+[data-shell="new"] .mn_ShellHistory {
+    display: inline-flex;
+    gap: var(--matron-space-1);
+}
+
+[data-shell="new"] .mn_ShellHistory_button {
+    display: inline-flex;
+    width: var(--matron-height-button);
+    height: var(--matron-height-button);
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+}
+
+[data-shell="new"] .mn_ShellHistory_button:hover:not(:disabled) {
+    background: var(--matron-surface-selected);
+}
+
+[data-shell="new"] .mn_ShellHistory_button:disabled {
+    color: var(--matron-text-tertiary);
+    cursor: default;
+}
+
+/* ---------- An address with nothing to show (SH-14) ---------- */
+
+[data-shell="new"] .mn_ShellNotFound {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-7);
+    color: var(--matron-text-primary);
+    text-align: center;
+}
+
+[data-shell="new"] .mn_ShellNotFound_title {
+    margin: 0;
+    font-size: var(--matron-type-page);
+    font-weight: 600;
+}
+
+[data-shell="new"] .mn_ShellNotFound_text {
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+}
+
+[data-shell="new"] .mn_ShellNotFound_home {
+    height: var(--matron-height-control);
+    padding: 0 var(--matron-space-7);
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    font-size: var(--matron-type-body);
+    font-weight: 500;
+    cursor: pointer;
+}

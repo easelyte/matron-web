@@ -74,6 +74,9 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+    // With the new frame on, the app opens the address the page is at; start each test at none.
+    window.history.replaceState(null, "", "/");
+    sessionStorage.clear();
     localStorage.clear();
     archiveStore.read(SESSION);
     container = document.createElement("div");

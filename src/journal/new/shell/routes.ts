@@ -583,7 +583,7 @@ export class ShellHistory {
         }
         // The address stays, so the not-found page can show it; the next move pushes past it.
         this.shown = routeFromState(this.client.getSnapshot(), this.username(), this.tab);
-        this.win.document.title = windowTitle("Not found");
+        this.setTitle(windowTitle("Not found"));
         this.setSnapshot({ route, reason: result.reason }, route.tab);
     }
 
@@ -596,15 +596,21 @@ export class ShellHistory {
             if (this.shown && next.path === this.shown.path) return;
             this.write("push", next);
             this.shown = next;
-            this.win.document.title = next.title;
+            this.setTitle(next.title);
             this.setSnapshot(null, addressTab);
             return;
         }
         const how = pushOrReplace(this.shown, next);
         this.write(how, next);
         this.shown = next;
-        this.win.document.title = next.title;
+        this.setTitle(next.title);
         if (how !== "none" || addressTab !== this.snapshot.addressTab) this.setSnapshot(null, addressTab);
+    }
+
+    /** Sets the title, keeping the unread count the notifications put in front ("(3) …"). */
+    private setTitle(title: string): void {
+        const count = /^\(\d+\) /.exec(this.win.document.title)?.[0] ?? "";
+        this.win.document.title = count + title;
     }
 
     private write(how: HistoryWrite, next: ShellLocation): void {
@@ -670,11 +676,13 @@ export interface ShellHistoryControls extends ShellHistorySnapshot {
 
 /**
  * Follows the client into the address bar, title and history (ShellHistory). `tab` is the tab
- * selected inside the current screen; `addressTab` is the one an address asked for.
+ * selected inside the current screen; `addressTab` is the one an address asked for. `enabled`
+ * false leaves the browser alone.
  */
-export function useShellHistory(client: ShellClient, tab?: string): ShellHistoryControls {
+export function useShellHistory(client: ShellClient, tab?: string, enabled = true): ShellHistoryControls {
     const history = useMemo(() => new ShellHistory(client), [client]);
-    useEffect(() => history.start(), [history]);
+    // Off (the current frame), nothing touches the address bar, the title or the history.
+    useEffect(() => (enabled ? history.start() : undefined), [history, enabled]);
     useEffect(() => history.setTab(tab), [history, tab]);
     const snapshot = useSyncExternalStore(history.subscribe, history.getSnapshot);
     return useMemo(() => ({ ...snapshot, back: history.back, forward: history.forward }), [snapshot, history]);

@@ -887,7 +887,9 @@ export class DesktopNotifier {
                 : 0;
         const doc = this.env.document;
         if (doc && this.baseTitle !== undefined) {
-            const title = titleWithUnread(this.baseTitle, count);
+            // The new app frame names the screen in the title ("For you — Matron"); the count
+            // goes in front of whatever the title is, so both survive.
+            const title = titleWithUnread(doc.title || this.baseTitle, count);
             if (doc.title !== title) doc.title = title;
         }
         if (count === this.lastBadge) return;
