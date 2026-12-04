@@ -1230,7 +1230,7 @@ export function SettingsSheet({
                             ))}
                         </div>
                     )}
-                    {/* The new look has no Plain tool cards switch (the stored setting still applies). */}
+                    {/* The new look has no Plain tool cards switch, and tool cards ignore the stored setting there. */}
                     {!fresh && (
                         <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
                             <span className="mj_SettingsSheet_switchText">
