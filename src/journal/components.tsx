@@ -3339,6 +3339,8 @@ export function UsageCluster({
     now?: number;
 }): React.ReactElement {
     const displayNow = useMinuteClock(now);
+    // The new Chats look names each meter in a word ("Context", "Week") instead of the short tag.
+    const chatsSkin = useContext(ChatsLookContext);
     return (
         <div className="mj_UsageBars" role="group" aria-label="Usage limits">
             {limits
@@ -3386,7 +3388,7 @@ export function UsageCluster({
                                 A stale host reading folds its sample age into the accessible
                                 name so SR users hear it (visible bar is just dimmed). */}
                             <span className="mj_UsageLabel" aria-hidden="true">
-                                {usageShortLabel(limit)}
+                                {chatsSkin?.usageWord(limit) ?? usageShortLabel(limit)}
                             </span>
                             <span
                                 className="mj_UsageTrack"

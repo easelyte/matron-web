@@ -69,13 +69,56 @@ export function ChatHeaderMeta({
                 </span>
             )}
             {model && <span className="mn_ChatMeta_part">{modelEffortLine(model, effort)}</span>}
-            {workdir && (
-                <span className="mn_ChatMeta_part mn_ChatMeta_path" title={workdir}>
-                    {workdir}
-                </span>
-            )}
+            {workdir && <FolderPath path={workdir} />}
         </>
     );
+}
+
+/**
+ * The working folder in mono: the prefix truncates first, the last segment stays whole
+ * ("~/wo…matron-web").
+ */
+function FolderPath({ path }: { path: string }): React.ReactElement {
+    const { head, tail } = splitFolderPath(path);
+    return (
+        <span className="mn_ChatMeta_part mn_ChatMeta_path" title={path}>
+            {head && <span className="mn_ChatMeta_pathHead">{head}</span>}
+            <span className="mn_ChatMeta_pathTail">{tail}</span>
+        </span>
+    );
+}
+
+/** Splits a folder path into everything up to its last segment and that segment. */
+export function splitFolderPath(path: string): { head: string; tail: string } {
+    const trimmed = path.replace(/\/+$/, "");
+    const cut = trimmed.lastIndexOf("/");
+    if (cut < 0 || cut === trimmed.length - 1) return { head: "", tail: path };
+    return { head: trimmed.slice(0, cut + 1), tail: trimmed.slice(cut + 1) };
+}
+
+/**
+ * A usage meter's word in the header: "Context", "Week", "Fable", "Session"; null keeps the
+ * current short tag.
+ */
+export function usageWord(meter: { id?: string | null; label: string }): string | null {
+    switch (meter.id) {
+        case "context":
+            return "Context";
+        case "week_all":
+            return "Week";
+        case "week_fable":
+            return "Fable";
+        case "session":
+            return "Session";
+        case "host_cpu":
+            return "CPU";
+        case "host_ram":
+            return "RAM";
+        default: {
+            const model = meter.id?.match(/^week_(.+)$/)?.[1];
+            return model ? model.charAt(0).toUpperCase() + model.slice(1) : null;
+        }
+    }
 }
 
 /** Opens Find in chat. */

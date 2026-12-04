@@ -97,9 +97,20 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Header ---------- */
 
 [data-look="new"] .mj_ChatHeader {
+    /* The header's own values (prototype .chx at a 1280 window): 18px between avatar, text
+       and controls; a 15px title over a 12px line, 4px apart; 6px button corners. */
+    --mn-pending-head-col-gap: 18px;
+    --mn-pending-head-title-lh: 17px;
+    --mn-pending-head-meta-lh: 15px;
+    --mn-pending-head-dot: 7px;
+    --mn-pending-head-dot-gap: 5px;
+    --mn-pending-head-flag: 10px;
+    --mn-pending-head-button-radius: 6px;
+    --mn-pending-head-phone-title-lh: 20px;
+
     grid-template-columns: auto minmax(0, 1fr) auto;
     min-height: 0;
-    gap: var(--matron-space-5);
+    gap: var(--mn-pending-head-col-gap);
     padding: var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-page);
@@ -137,22 +148,30 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-pending-glyph);
 }
 
+/* The text block: the title (and the mission chip beside it) over the meta line, 4px apart, as
+   tall as the 36px avatar. */
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleCluster {
+    min-height: 0;
+    gap: var(--matron-space-2);
+}
+
 [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
     color: var(--matron-text-primary);
-    font-size: var(--mn-pending-type-chat-title);
+    font-size: var(--matron-type-row-title);
     font-weight: var(--mn-pending-weight-semibold);
-    line-height: var(--matron-line-item-title);
+    line-height: var(--mn-pending-head-title-lh);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
     display: flex;
+    width: 100%;
     min-width: 0;
     align-items: center;
-    gap: var(--mn-pending-head-gap);
-    margin-top: var(--matron-space-1);
-    color: var(--matron-text-tertiary);
+    gap: var(--matron-space-4);
+    margin-top: 0;
+    color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
-    line-height: var(--matron-line-meta);
+    line-height: var(--mn-pending-head-meta-lh);
     white-space: nowrap;
 }
 
@@ -164,13 +183,14 @@ Please see LICENSE files in the repository root for full details.
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: var(--matron-space-2);
+    gap: var(--mn-pending-head-dot-gap, var(--matron-space-2));
     color: var(--matron-text-secondary);
+    font-weight: var(--mn-pending-weight-medium);
 }
 
 [data-look="new"] .mn_ChatMeta_dot {
-    width: var(--mn-pending-dot);
-    height: var(--mn-pending-dot);
+    width: var(--mn-pending-head-dot, var(--mn-pending-dot));
+    height: var(--mn-pending-head-dot, var(--mn-pending-dot));
     border-radius: 50%;
     background: var(--mn-box, var(--matron-text-tertiary));
 }
@@ -179,29 +199,101 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
 }
 
+/* The folder: its prefix gives way first, the last segment stays whole. */
 [data-look="new"] .mn_ChatMeta_path {
+    display: flex;
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
     font-family: var(--mj-font-family-mono, monospace);
 }
 
-/* Mission chip: icon, "#num" and the name, 8px after the title. */
+[data-look="new"] .mn_ChatMeta_pathHead {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_ChatMeta_pathTail {
+    flex: none;
+}
+
+/* Mission chip: plain text on the title line, 8px after the title: the projects glyph, "#num"
+   and the name (down to glyph and number when tight). The meta line runs under both. */
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
-    column-gap: var(--matron-space-4);
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, auto);
+    grid-template-rows: auto auto;
+    align-content: center;
+    justify-content: start;
+    gap: var(--matron-space-2) var(--matron-space-4);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_HeaderTitleCluster {
+    display: contents;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_ChatHeader_heading {
+    grid-row: 1;
+    grid-column: 1;
+    min-width: 0;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderMeta {
+    grid-row: 2;
+    grid-column: 1 / -1;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderTitleDisclosure {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
+    grid-row: 1;
+    grid-column: 2;
+    max-width: 100%;
 }
 
 [data-look="new"] .mj_MissionChip_trigger {
+    height: auto;
+    padding: 0;
+    border-radius: var(--mn-pending-head-button-radius, var(--mn-pending-radius-button));
+    background: transparent;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
+    font-weight: normal;
+    line-height: var(--mn-pending-head-meta-lh, var(--matron-line-meta));
 }
 
-/* Usage: one row of groups, each label, a 44px bar and the percent. */
+[data-look="new"] .mj_MissionChip_trigger:hover {
+    background: transparent;
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_MissionChip_flag {
+    width: var(--mn-pending-head-flag, var(--matron-type-meta));
+    height: var(--mn-pending-head-flag, var(--matron-type-meta));
+}
+
+[data-look="new"] .mj_MissionChip_chevron {
+    display: none;
+}
+
+/* Usage: Context on its own, then the limits two to a column (Week over Fable); each a word, a
+   44px bar and the percent, 16px between groups. */
 [data-look="new"] .mj_ChatHeader .mj_UsageBars {
-    display: flex;
+    display: grid;
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
     align-items: center;
-    gap: var(--mn-pending-group-gap);
+    gap: 0 var(--mn-pending-group-gap);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageBars > .mj_UsageRow:first-child {
+    grid-row: 1 / -1;
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageCluster_collapsed .mj_UsageBars {
@@ -210,6 +302,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_ChatHeader .mj_UsageCluster {
     height: auto;
+    padding: 0;
     margin-right: var(--matron-space-6);
 }
 
@@ -220,7 +313,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
     font-family: inherit;
     font-size: var(--matron-type-meta);
-    line-height: var(--matron-line-meta);
+    line-height: var(--mn-pending-head-meta-lh);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageLabel {
@@ -273,7 +366,7 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-control);
     padding: 0;
     border: 0;
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--mn-pending-head-button-radius);
     background: transparent;
     color: var(--matron-text-secondary);
 }
@@ -290,7 +383,18 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-tab-icon);
 }
 
-@container mj-chat (max-width: 700px) {
+/* Under a 700px window: 28px buttons with no gap, the bars without their words. */
+@media (max-width: 700px) {
+    /* One pane: Back comes in, in the row before the avatar. */
+    [data-look="new"] .mj_ChatHeader {
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+        padding: var(--matron-space-6);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_BackButton {
+        position: static;
+    }
+
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
         gap: 0;
     }
@@ -859,11 +963,11 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Phone ---------- */
 
-/* A phone-narrow chat pane (the chat body is the mj-chat container; the header moves Files,
-   Compact and the usage into the ⋯ menu at the same width, in components.tsx). */
-@container mj-chat (max-width: 700px) {
+/* A phone window (600px and under): the chat fills the screen. */
+@media (max-width: 600px) {
     /* Back in a 44px glass circle, no avatar, a 16px title over two lines at most. */
     [data-look="new"] .mj_ChatHeader {
+        grid-template-columns: auto minmax(0, 1fr) auto;
         padding: var(--matron-space-4) var(--matron-space-4) var(--matron-space-4) var(--matron-space-4);
         border-bottom: 0;
     }
@@ -882,6 +986,15 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_ChatHeader .mn_ChatAvatar {
+        display: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
+        font-size: var(--mn-pending-type-chat-title);
+        line-height: var(--mn-pending-head-phone-title-lh);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
         display: none;
     }
 
@@ -912,7 +1025,11 @@ Please see LICENSE files in the repository root for full details.
         width: var(--mn-pending-glyph);
         height: var(--mn-pending-glyph);
     }
+}
 
+/* A phone-narrow chat pane (the chat body is the mj-chat container; the header moves Files,
+   Compact and the usage into the ⋯ menu at the same width, in components.tsx). */
+@container mj-chat (max-width: 700px) {
     /* The bar: a glass capsule, 16px in from the edges. */
     [data-look="new"] .mj_Composer_wrapper {
         width: auto;

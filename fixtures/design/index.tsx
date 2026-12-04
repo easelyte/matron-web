@@ -47,6 +47,7 @@ import {
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
+    chatsDemoHeaderData,
     chatsDemoItems,
 } from "./chats-demo";
 import { MatronApp } from "../../src/journal/components";
@@ -389,6 +390,7 @@ function mountChats(): void {
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
         inboxItems: chatsDemoItems(),
+        ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED ? chatsDemoHeaderData() : {}),
     };
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");

@@ -24,5 +24,7 @@ export {
     NarrowHeaderItems,
     SendGlyph,
     SenderInitial,
+    splitFolderPath,
+    usageWord,
 } from "./ChatScreen";
 export { ChatListFilters, ChatRow } from "./ChatListParts";
