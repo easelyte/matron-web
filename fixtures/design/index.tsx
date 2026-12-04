@@ -497,7 +497,19 @@ function mountChats(): void {
         ...client.getSnapshot(),
         phase: "signed-in",
         session: SESSION,
-        conversations: CHATS_DEMO_CONVERSATIONS,
+        // `&usage=1` also gives the open chat a summary, so Find in chat has something to sit above.
+        conversations:
+            params.get("usage") === "1"
+                ? CHATS_DEMO_CONVERSATIONS.map((convo) =>
+                      convo.id === CHATS_DEMO_SELECTED
+                          ? {
+                                ...convo,
+                                summary: "\u2022 The beta build is out and six of six testers have it installed.",
+                                summary_updated_at: CHATS_DEMO_NOW - 9 * 60_000,
+                            }
+                          : convo,
+                  )
+                : CHATS_DEMO_CONVERSATIONS,
         agents: CHATS_DEMO_AGENTS,
         selectedConversationId: params.has("list") ? undefined : selected,
         events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
@@ -505,7 +517,19 @@ function mountChats(): void {
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
         inboxItems: chatsDemoItems(),
-        ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED ? chatsDemoHeaderData() : {}),
+        ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED
+            ? chatsDemoHeaderData(params.get("usage") === "1")
+            : {}),
+        ...(params.get("usage") === "1"
+            ? {
+                  boxStatuses: {
+                      11: {
+                          reported_at: CHATS_DEMO_NOW,
+                          vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: CHATS_DEMO_NOW },
+                      },
+                  },
+              }
+            : {}),
         ...(params.has("coordinator") ? { coordinatorConvoId: selected } : {}),
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),

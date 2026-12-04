@@ -32,6 +32,7 @@ export {
     SendGlyph,
     SenderInitial,
     StopGlyph,
+    UsagePanel,
     splitFolderPath,
     usageWord,
 } from "./ChatScreen";

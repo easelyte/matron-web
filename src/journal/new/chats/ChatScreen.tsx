@@ -13,7 +13,17 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
-import { CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
+import { CloseIcon, CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
+import {
+    compactTokens,
+    formatSampleAge,
+    isSampleStale,
+    normalizePercent,
+    resetDisplay,
+    sampleAgeMs,
+    usageLevel,
+} from "../../status";
+import type { SessionStatus } from "../../types";
 import { boxInitial, boxSlot } from "./model";
 import { modelEffortLine } from "./screen-model";
 
@@ -240,5 +250,112 @@ export function NarrowHeaderItems({
             )}
             <div className="mj_OverflowSection_separator" role="separator" />
         </>
+    );
+}
+
+type UsageMeter = NonNullable<SessionStatus["limits"]>[number];
+
+function UsageDetailRow({
+    meter,
+    now,
+    onCompact,
+}: {
+    meter: UsageMeter;
+    now: number;
+    onCompact?: () => void;
+}): React.ReactElement {
+    const norm = normalizePercent(meter.percent);
+    const level = norm === null ? "unknown" : usageLevel(norm);
+    const stale = isSampleStale(meter.sampled_at_ms, now);
+    const reset = resetDisplay(meter.resets_at, meter.resets, now, meter.resets_at_ms);
+    const detail =
+        meter.used != null && meter.limit != null
+            ? `${compactTokens(meter.used)}/${compactTokens(meter.limit)}`
+            : reset
+              ? `resets ${reset}`
+              : "";
+    const percent = norm === null ? "unknown" : `${Math.round(norm)}%`;
+    const value = stale ? `last sampled ${formatSampleAge(sampleAgeMs(meter.sampled_at_ms, now) ?? 0)}` : percent;
+    return (
+        <div className={`mn_UsageDetail${stale ? " mn_UsageDetail_stale" : ""}`}>
+            <div className="mn_UsageDetail_head">
+                <b>{usageWord(meter) ?? meter.label}</b>
+                <span className="mn_UsageDetail_value">{detail && !stale ? `${value} \u00b7 ${detail}` : value}</span>
+                {onCompact && meter.id === "context" && (
+                    <button type="button" className="mn_UsageDetail_compact" onClick={onCompact}>
+                        <CompactIcon aria-hidden />
+                        Compact
+                    </button>
+                )}
+            </div>
+            <div
+                className="mn_UsageDetail_track"
+                role="progressbar"
+                aria-label={usageWord(meter) ?? meter.label}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={norm ?? undefined}
+            >
+                <i className={`mn_UsageDetail_fill mn_UsageDetail_fill_${level}`} style={{ width: `${norm ?? 0}%` }} />
+            </div>
+        </div>
+    );
+}
+
+/**
+ * The usage details: a popover under the gauge button on a wide pane, a bottom sheet on a phone.
+ * Context first (with Compact), then each limit with its reset, then the box's CPU and RAM.
+ */
+export function UsagePanel({
+    meters,
+    boxName,
+    now,
+    onCompact,
+    onClose,
+}: {
+    meters: UsageMeter[];
+    boxName?: string;
+    now: number;
+    onCompact?: () => void;
+    onClose?: () => void;
+}): React.ReactElement {
+    const named = meters.filter((meter) => meter.label.trim());
+    const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
+    // Context, then the session and the week, then the per-model weeks.
+    const lead = ["context", "session", "week_all"];
+    const rank = (meter: UsageMeter): number => {
+        const at = lead.indexOf(meter.id ?? "");
+        return at < 0 ? lead.length : at;
+    };
+    const limits = named
+        .filter((meter) => !isHost(meter))
+        .map((meter, index) => ({ meter, index }))
+        .sort((a, b) => rank(a.meter) - rank(b.meter) || a.index - b.index)
+        .map((entry) => entry.meter);
+    const vitals = named.filter(isHost);
+    return (
+        <div className="mn_UsagePanel" role="group" aria-label="Usage limits">
+            <div className="mn_UsagePanel_grab" aria-hidden="true" />
+            <div className="mn_UsagePanel_sheetHead">
+                <b>Session status</b>
+                {boxName && <span>{boxName}</span>}
+                <button type="button" className="mn_UsagePanel_close" aria-label="Close" onClick={onClose}>
+                    <CloseIcon aria-hidden />
+                </button>
+            </div>
+            <div className="mn_UsagePanel_body">
+                {limits.map((meter, index) => (
+                    <UsageDetailRow key={meter.id ?? index} meter={meter} now={now} onCompact={onCompact} />
+                ))}
+                {vitals.length > 0 && (
+                    <div className="mn_UsagePanel_vitals">
+                        <div className="mn_UsagePanel_vitalsTitle">Box vitals{boxName ? ` \u00b7 ${boxName}` : ""}</div>
+                        {vitals.map((meter, index) => (
+                            <UsageDetailRow key={meter.id ?? index} meter={meter} now={now} />
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
     );
 }
