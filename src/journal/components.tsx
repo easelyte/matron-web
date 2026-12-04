@@ -2399,6 +2399,12 @@ function ConversationListView({
             </div>
         ) : null;
 
+    // The last chat on screen that is not the Coordinator: where the rail's Chats returns to.
+    const lastChatIdRef = useRef<string | undefined>(undefined);
+    if (state.selectedConversationId && state.selectedConversationId !== state.coordinatorConvoId) {
+        const open = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
+        if (open && inChats(open)) lastChatIdRef.current = open.id;
+    }
     // `fromTabBar`: the phone tab bar, as opposed to the rail.
     const selectNav = (key: NavKey, fromTabBar = false): void => {
         setAccountOpen(false);
@@ -2421,6 +2427,19 @@ function ConversationListView({
                 (fromTabBar || windowAtMost(SHELL_STACKED_MAX, false))
             )
                 client.clearSelection();
+            // The Coordinator is its own destination, full width with no list: leaving it for Chats
+            // reopens the last chat (the list alone when there is none) at every width, as the
+            // open Coordinator would otherwise stay on screen.
+            else if (
+                shellLook === "new" &&
+                state.coordinatorConvoId &&
+                state.selectedConversationId === state.coordinatorConvoId
+            ) {
+                const last = lastChatIdRef.current;
+                if (last && state.conversations.some((conversation) => conversation.id === last))
+                    void client.selectConversation(last);
+                else client.clearSelection();
+            }
         } else if (key === "ops") {
             if (!state.opsView?.open) client.openOpsView();
         } else if (key === "channels") {
