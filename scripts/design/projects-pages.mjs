@@ -366,9 +366,8 @@ async function measure(browser, url, platform, side, screen) {
                   return { context, page };
               })();
     await page.waitForTimeout(1200);
-    // Narrow, the app opens on the Projects list; open the page the way a tap on "This week" does.
+    // Narrow, the app opens straight on the week page, as the prototype's phone does.
     if (side === "app" && screen === "projects" && viewport.width < 760) {
-        await page.locator(".mn_PxWeek_row .mn_PxNav").first().click();
         await page.waitForSelector(".mn_PxMain .mn_PxHead", { state: "visible" });
     }
     // Below 760 the prototype stacks its list and page and opens on the list: show the page.
