@@ -420,6 +420,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
+    /* The field grows with its text, so it has no resize grip (the shared textarea rule adds one). */
+    resize: none;
     min-height: var(--matron-height-control);
     padding: var(--matron-space-3) 0;
     border: 0;
