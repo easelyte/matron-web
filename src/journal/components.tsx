@@ -9623,9 +9623,15 @@ export type ConversationSummary = {
 /** Bullets longer than this clamp to 2 lines with an in-place Expand control. */
 const PINNED_SUMMARY_CLAMP_CHARS = 160;
 
-export function PinnedSummary({ summary }: { summary: ConversationSummary | null }): React.ReactElement | null {
+export function PinnedSummary({
+    summary,
+    defaultCollapsed = false,
+}: {
+    summary: ConversationSummary | null;
+    defaultCollapsed?: boolean;
+}): React.ReactElement | null {
     const bodyId = useId();
-    const [collapsed, setCollapsed] = useState(false);
+    const [collapsed, setCollapsed] = useState(defaultCollapsed);
     const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set<number>());
     // Ticks once a minute so the "updated Nm ago" label advances on an idle page instead of
     // freezing at render time (the label is derived client-side from updatedAtMs).
@@ -10014,6 +10020,17 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         state.chatSearch && state.chatSearch.conversationId === state.selectedConversationId ? (
             <FindInChatBar client={client} search={state.chatSearch} />
         ) : null;
+    // Remount disclosure when either the conversation or its look changes.
+    const pinnedSummary = (
+        <PinnedSummary
+            key={`summary:${state.selectedConversationId ?? "no-convo"}:${chatsSkin ? "new" : "current"}`}
+            defaultCollapsed={Boolean(chatsSkin)}
+            summary={conversationSummary(
+                state.conversations.find((conversation) => conversation.id === state.selectedConversationId),
+            )}
+        />
+    );
+
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
@@ -10061,6 +10078,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 {/* The new look puts Find in chat right under the header, above the nudge, the
                     strip and the summary; the current look keeps it under the summary. */}
                 {chatsSkin && findInChat}
+                {chatsSkin && pinnedSummary}
                 {!childMode && (
                     <CompactNudge
                         key={state.selectedConversationId}
@@ -10069,15 +10087,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     />
                 )}
                 <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />
-                {/* Pinned conversation summary, fed by the bridge's rolling digest. Renders
-                                            nothing when the conversation has no digest. The conversation-id key
-                                            remounts on a room switch so disclosure state never carries across. */}
-                <PinnedSummary
-                    key={`summary:${state.selectedConversationId ?? "no-convo"}`}
-                    summary={conversationSummary(
-                        state.conversations.find((conversation) => conversation.id === state.selectedConversationId),
-                    )}
-                />
+                {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
                 <Timeline client={client} state={state} isReadOnly={childMode} />
                 {/* Channels are read-only in the new look: no message bar under them. */}

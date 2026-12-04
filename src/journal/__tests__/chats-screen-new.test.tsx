@@ -141,6 +141,28 @@ describe("new chat screen", () => {
         expect(order()).toEqual(["mj_ChatHeader", "mj_FindInChat", "mj_PinnedSummary"]);
     });
 
+    it("starts the new summary collapsed and resets disclosure on chat switches", async () => {
+        await lookOn();
+        const summary = "• First line\n• Second line";
+        const client = await render({
+            conversations: [
+                { ...CONVERSATION, summary, summary_updated_at: T },
+                { ...CONVERSATION, id: "c2", summary },
+            ],
+        });
+        const bar = () => container.querySelector<HTMLButtonElement>(".mj_PinnedSummary_bar")!;
+        expect(bar().getAttribute("aria-expanded")).toBe("false");
+        expect(bar().querySelector(".mj_PinnedSummary_lead")?.textContent).toBe("First line");
+        expect(container.querySelector(".mj_PinnedSummary_body")).toBeNull();
+        await act(async () => bar().click());
+        expect(bar().getAttribute("aria-expanded")).toBe("true");
+        expect(container.querySelector(".mj_PinnedSummary_body")?.textContent).toContain("Second line");
+        await act(async () => patchState(client, { selectedConversationId: "c2" }));
+        expect(bar().getAttribute("aria-expanded")).toBe("false");
+        await act(async () => patchState(client, { selectedConversationId: "c1" }));
+        expect(bar().getAttribute("aria-expanded")).toBe("false");
+    });
+
     it("adds nothing while the look is off", async () => {
         await render();
         expect(body().hasAttribute("data-look")).toBe(false);

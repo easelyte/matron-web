@@ -1460,3 +1460,34 @@ Please see LICENSE files in the repository root for full details.
         --mn-pill-left: calc(var(--matron-space-7) + var(--mn-pending-pill-inset-phone));
     }
 }
+
+/* Pinned summary: a compact, single-line disclosure, with the full digest on demand. */
+[data-look="new"] .mj_PinnedSummary {
+    flex: none;
+    margin: var(--matron-space-4) var(--matron-space-7);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+[data-look="new"] .mj_PinnedSummary_bar {
+    gap: var(--matron-space-4);
+    min-width: 0;
+    padding: var(--matron-space-4) var(--matron-space-6);
+}
+[data-look="new"] .mj_PinnedSummary_label,
+[data-look="new"] .mj_PinnedSummary_meta {
+    font-size: var(--matron-type-label);
+    color: var(--matron-text-tertiary);
+}
+[data-look="new"] .mj_PinnedSummary_lead {
+    font-size: var(--matron-type-body);
+    color: var(--matron-text-secondary);
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_PinnedSummary {
+        margin-inline: var(--matron-space-5);
+    }
+    [data-look="new"] .mj_PinnedSummary_bar {
+        min-height: var(--matron-height-glass);
+    }
+}
