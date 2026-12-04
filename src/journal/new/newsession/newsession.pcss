@@ -9,7 +9,9 @@ Please see LICENSE files in the repository root for full details.
    [data-look="new"]; values are design tokens, and the few the design has no token for yet are in
    the next block. Centred sheet on wide windows, a bottom sheet on phone widths. */
 
-[data-look="new"].mn_NsScrim {
+/* The Model menu is on document.body, outside the scrim, so the block names it too. */
+[data-look="new"].mn_NsScrim,
+[data-look="new"].mn_Ns_menu {
     --mn-pending-ns-width: 520px;
     --mn-pending-ns-max-height: 86vh;
     --mn-pending-ns-row: 40px;
@@ -21,6 +23,16 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-ns-task-height: 64px;
     --mn-pending-ns-tag-tint: 14%;
     --mn-pending-ns-mono: ui-monospace, "SF Mono", "Fira Code", Menlo, monospace;
+    /* The Model button and its menu (the prototype's .b and .menu). */
+    --mn-pending-ns-model-height: 26px;
+    --mn-pending-ns-model-height-phone: 30px;
+    --mn-pending-ns-model-type-phone: 13.5px;
+    --mn-pending-ns-model-pad: 9px;
+    --mn-pending-ns-model-line: 18%;
+    --mn-pending-ns-menu-width: 170px;
+    --mn-pending-ns-menu-item-radius: 5px;
+    --mn-pending-ns-menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.267);
+    --mn-pending-ns-menu-type-phone: 15px;
 }
 
 [data-look="new"].mn_NsScrim {
@@ -378,13 +390,12 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Ns_segItem:disabled,
-[data-look="new"] .mn_Ns_select:disabled,
+[data-look="new"] .mn_Ns_model:disabled,
 [data-look="new"] .mn_Ns_switch:disabled {
     cursor: default;
     opacity: var(--mn-pending-disabled-opacity);
 }
 
-[data-look="new"] .mn_Ns_select,
 [data-look="new"] .mn_Ns_input {
     box-sizing: border-box;
     height: var(--matron-height-control);
@@ -395,6 +406,75 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font: inherit;
     font-size: var(--matron-type-meta);
+}
+
+/* The Model button: the prototype's plain button, the model's name and no chevron. */
+[data-look="new"] .mn_Ns_model {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 60%;
+    height: var(--mn-pending-ns-model-height);
+    margin: 0;
+    padding: 0 var(--mn-pending-ns-model-pad);
+    border: var(--matron-border-hair) solid
+        color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-ns-model-line), transparent);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Ns_model:hover:not(:disabled) {
+    border-color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_Ns_modelText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Its menu: the prototype's solid .menu on wide windows; on phones it keeps the glass of the
+   new look's PopoverMenu, as the prototype's phone frame does, with 44 rows. */
+[data-look="new"].mn_Ns_menu {
+    width: max-content;
+    min-width: var(--mn-pending-ns-menu-width);
+}
+
+[data-look="new"].mn_Ns_menu .mn_Menu_item {
+    border-radius: var(--mn-pending-ns-menu-item-radius);
+    white-space: nowrap;
+}
+
+@media (min-width: 601px) {
+    [data-look="new"].mn_Ns_menu {
+        border: var(--matron-border-hair) solid
+            color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-ns-model-line), transparent);
+        border-radius: var(--matron-radius-chip);
+        background: var(--matron-surface-card);
+        box-shadow: var(--mn-pending-ns-menu-shadow);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    [data-look="new"].mn_Ns_menu .mn_Menu_item {
+        height: var(--matron-height-button);
+        padding: 0 var(--mn-pending-ns-model-pad);
+    }
+}
+
+@media (max-width: 600px) {
+    [data-look="new"].mn_Ns_menu .mn_Menu_item {
+        gap: var(--matron-space-5);
+        height: var(--matron-height-glass);
+        padding: 0 var(--matron-space-6);
+        font-size: var(--mn-pending-ns-menu-type-phone);
+    }
 }
 
 [data-look="new"] .mn_Ns_section > .mn_Ns_input {
@@ -527,7 +607,6 @@ Please see LICENSE files in the repository root for full details.
     /* 44 tap areas: Start and the pickers grow to it; the close
        button, the segments and the switch keep their look with an invisible 44 hit area. */
     [data-look="new"] .mn_Ns_foot .mn_PillButton,
-    [data-look="new"] .mn_Ns_select,
     [data-look="new"] .mn_Ns_input:not(.mn_Ns_textarea) {
         height: var(--matron-height-glass);
     }
@@ -538,9 +617,13 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* 16 or more, or iOS zooms the page when a field takes focus. */
-    [data-look="new"] .mn_Ns_select,
     [data-look="new"] .mn_Ns_input {
         font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_Ns_model {
+        height: var(--mn-pending-ns-model-height-phone);
+        font-size: var(--mn-pending-ns-model-type-phone);
     }
 
     [data-look="new"] .mn_Ns_segItem {
@@ -548,12 +631,14 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_Ns_close,
-    [data-look="new"] .mn_Ns_segItem {
+    [data-look="new"] .mn_Ns_segItem,
+    [data-look="new"] .mn_Ns_model {
         position: relative;
     }
 
     [data-look="new"] .mn_Ns_close::before,
     [data-look="new"] .mn_Ns_segItem::before,
+    [data-look="new"] .mn_Ns_model::before,
     [data-look="new"] .mn_Ns_switch::before,
     [data-look="new"] .mn_Ns_row .mn_PillButton::before {
         position: absolute;
