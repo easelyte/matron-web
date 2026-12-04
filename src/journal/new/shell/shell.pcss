@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
      under 600    the phone tab bar, no rail     list and detail stacked                  */
 
 [data-shell="new"] {
+    --mn-pending-pin-emoji: 15px;
     --mn-pending-history-glyph: 19px;
     --mn-pending-history-stroke: 1.5px;
     --mn-pending-history-disabled-opacity: 0.32;
@@ -411,7 +412,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] .mn_RailPin_avatar.em {
-    font-size: 15px;
+    font-size: var(--mn-pending-pin-emoji);
 }
 
 /* A pin whose agent is working: a thin arc outside the avatar, its top in the working colour,
