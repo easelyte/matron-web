@@ -102,6 +102,42 @@ export function PulseIcon(props: IconProps): React.ReactElement {
     );
 }
 
+/** The new frame's Boxes entry (the Ops page's boxes): an isometric box. */
+export function BoxesIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon {...props}>
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+            <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
+        </Icon>
+    );
+}
+
+/** The new frame's Settings tile: a gear. */
+export function GearIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon {...props}>
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18" />
+        </Icon>
+    );
+}
+
+/**
+ * The Coordinator's avatar glyph in the new frame: a filled robot head in the current colour. Its
+ * eyes are cut out in the avatar's own colour (mn_CoordinatorGlyph_eye, set by the stylesheet).
+ */
+export function CoordinatorIcon(props: IconProps): React.ReactElement {
+    return (
+        <svg viewBox="0 0 64 64" width="1em" height="1em" aria-hidden="true" className="mn_CoordinatorGlyph" {...props}>
+            <path d="M32 17V10" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="5" />
+            <circle cx="32" cy="8" r="5.5" fill="currentColor" />
+            <rect x="8" y="17" width="48" height="39" rx="15" fill="currentColor" />
+            <circle cx="22.5" cy="36" r="7" className="mn_CoordinatorGlyph_eye" />
+            <circle cx="41.5" cy="36" r="7" className="mn_CoordinatorGlyph_eye" />
+        </svg>
+    );
+}
+
 export function MarkReadIcon(props: IconProps): React.ReactElement {
     return (
         <Icon {...props}>

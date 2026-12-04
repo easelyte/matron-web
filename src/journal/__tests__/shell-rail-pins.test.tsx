@@ -226,13 +226,10 @@ describe("pinned chats on the rail", () => {
     it("badge needs you and unread on the avatar, and ring a working chat", async () => {
         setLook("shell", "new");
         await render(
-            signedInClient(
-                [convo("a", { unread_count: 2, read_up_to_seq: 3, session_state: "running" }), convo("b")],
-                {
-                    journalPins: [pin("a", 0), pin("b", 1)],
-                    inboxItems: [trackerItem({ origin_convo_id: "a" })],
-                },
-            ),
+            signedInClient([convo("a", { unread_count: 2, read_up_to_seq: 3, session_state: "running" }), convo("b")], {
+                journalPins: [pin("a", 0), pin("b", 1)],
+                inboxItems: [trackerItem({ origin_convo_id: "a" })],
+            }),
         );
         const a = container.querySelector('[data-pin="a"]')!;
         expect(a.querySelector(".mn_RailPin_needs")?.textContent).toBe("1");
@@ -533,5 +530,37 @@ describe("folding for height", () => {
         heights.set(row, 0);
         await resized(row);
         expect(shownPins()).toEqual(["a", "b", "c", "d"]);
+    });
+});
+
+describe("the Coordinator's avatar", () => {
+    it("carries the Coordinator chat's needs-you and unread counts in the new frame", async () => {
+        setLook("shell", "new");
+        await render(
+            signedInClient([convo("coord", { unread_count: 1, read_up_to_seq: 4 })], {
+                coordinatorConvoId: "coord",
+                inboxItems: [
+                    trackerItem({ origin_convo_id: "coord" }),
+                    trackerItem({ origin_convo_id: "coord", id: "it_2" }),
+                ],
+            }),
+        );
+        const tile = container.querySelector<HTMLButtonElement>(
+            '[data-testid="nav-rail"] button[data-nav="coordinator"]',
+        )!;
+        expect(tile.querySelector(".mj_NavRail_badge_needs")?.textContent).toBe("2");
+        expect(tile.querySelector(".mj_NavRail_badge:not(.mj_NavRail_badge_needs)")?.textContent).toBe("1");
+        expect(tile.getAttribute("aria-label")).toBe("Coordinator, 2 need you, 1 unread");
+    });
+
+    it("shows no needs-you count in the current frame", async () => {
+        await render(
+            signedInClient([convo("coord")], {
+                coordinatorConvoId: "coord",
+                inboxItems: [trackerItem({ origin_convo_id: "coord" })],
+            }),
+        );
+        const tile = container.querySelector('[data-testid="nav-rail"] button[data-nav="coordinator"]');
+        expect(tile?.querySelector(".mj_NavRail_badge_needs") ?? null).toBeNull();
     });
 });

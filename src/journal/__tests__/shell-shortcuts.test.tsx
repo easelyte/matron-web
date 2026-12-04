@@ -356,7 +356,7 @@ describe("ShortcutSheet", () => {
         );
         expect(rows).toHaveLength(SHELL_SHORTCUTS.length);
         expect(rows).toContainEqual(["Coordinator", "⌘1", "⌥1"]);
-        expect(rows).toContainEqual(["Ops", "⌘6", "⌥6"]);
+        expect(rows).toContainEqual(["Boxes", "⌘6", "⌥6"]);
         expect(rows).toContainEqual(["Search all chats", "⇧⌘F", "⇧⌘F"]);
         expect(rows).toContainEqual(["New session", "⌘N", "—"]);
         expect(rows).toContainEqual(["Settings", "⌘,", "—"]);

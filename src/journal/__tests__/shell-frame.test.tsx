@@ -529,7 +529,13 @@ describe("the rail's shortcut tooltips", () => {
         expect(tip("decisions")).toBe("For you (Alt+3)");
         expect(tip("conversations")).toBe("Chats (Alt+4)");
         expect(tip("memories")).toBe("Memories (Alt+5)");
-        expect(tip("ops")).toBe("Ops (Alt+6)");
+        // The Ops page's boxes, named Boxes on the rail, with the box glyph.
+        expect(tip("ops")).toBe("Boxes (Alt+6)");
+        expect(railEntry("ops").getAttribute("aria-label")).toBe("Boxes");
+        // The Coordinator's robot avatar, and Settings as a labelled tile at the foot.
+        expect(railEntry("coordinator").querySelector(".mn_CoordinatorGlyph")).not.toBeNull();
+        expect(settings().classList.contains("mj_NavRail_entry")).toBe(true);
+        expect(settings().querySelector(".mj_NavRail_label")?.textContent).toBe("Settings");
         expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Alt+3");
         expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 2 unread");
         // The key reaches assistive tech once: not in the name, and no title to become a description.

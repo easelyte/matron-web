@@ -40,6 +40,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail-rule: 30px;
     --mn-pending-hairline: 1px;
     --mn-pending-rail-fade: 0.12s;
+    --mn-pending-rail-coordinator-glyph: 27px;
+    --mn-pending-rail-dot: 7px;
     /* The running ring on a pin, as the prototype's rail draws it. */
     --mn-pending-rail-run-gap: 12%;
     --mn-pending-rail-run-width: 1px;
@@ -215,6 +217,36 @@ Please see LICENSE files in the repository root for full details.
     box-shadow:
         0 0 0 var(--mn-pending-hairline) var(--mn-rail-bg),
         0 0 0 calc(var(--mn-pending-hairline) + var(--matron-space-1)) var(--matron-accent-fill);
+}
+
+/* The Coordinator's robot: a larger filled glyph, its eyes cut out in the avatar's colour. */
+[data-shell="new"] .mj_NavRail_icon .mn_CoordinatorGlyph {
+    width: var(--mn-pending-rail-coordinator-glyph);
+    height: var(--mn-pending-rail-coordinator-glyph);
+    overflow: visible;
+}
+
+[data-shell="new"] .mn_CoordinatorGlyph_eye {
+    fill: var(--matron-surface-card);
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"]:hover .mn_CoordinatorGlyph_eye {
+    fill: var(--matron-surface-selected);
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"][aria-current="page"] .mn_CoordinatorGlyph_eye {
+    fill: var(--matron-accent-fill);
+}
+
+/* Settings, the last tile: the connection dot on the gear's lower right, ringed in the rail's colour. */
+[data-shell="new"] .mj_NavRail_icon .mj_NavRail_status {
+    right: calc(50% - var(--matron-height-tab-icon) / 2 - var(--matron-space-1));
+    bottom: calc(50% - var(--matron-height-tab-icon) / 2);
+    width: var(--mn-pending-rail-dot);
+    height: var(--mn-pending-rail-dot);
+    box-sizing: border-box;
+    border: 0;
+    box-shadow: 0 0 0 var(--matron-space-1) var(--mn-rail-bg);
 }
 
 /* Labels: one weight in every state, only the colour changes (primary on hover and active). */

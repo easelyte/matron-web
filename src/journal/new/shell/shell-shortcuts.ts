@@ -50,7 +50,8 @@ export const DESTINATION_LABEL: Record<ShellDestination, string> = {
     forYou: "For you",
     chats: "Chats",
     memories: "Memories",
-    ops: "Ops",
+    // The Ops page's boxes: the prototype's rail names it Boxes.
+    ops: "Boxes",
 };
 
 export type ShellCommand =

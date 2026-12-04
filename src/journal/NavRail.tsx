@@ -59,12 +59,18 @@ export interface NavRailShortcut {
     aria: string;
 }
 
-/** The Coordinator entry: whether its conversation is on screen, its unread count, and the tap. */
+/** The Coordinator entry: whether its conversation is on screen, its counts, and the tap. */
 export interface NavRailCoordinator {
     selected: boolean;
     unread: number;
+    /** Open items in the Coordinator's chat waiting on the user (the new frame shows them). */
+    needsYou?: number;
     onOpen: () => void;
 }
+
+type NavIcon = (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
+
+const badgeCount = (n: number): string => (n > 99 ? "99+" : String(n));
 
 /**
  * An entry's tooltip and key. Without a shortcut the button keeps its plain title. With one, the
@@ -93,7 +99,10 @@ export function NavRail({
     pins,
     shortcuts,
     extra,
+    icons,
 }: {
+    /** Per-entry glyph overrides (the new frame's Coordinator avatar and Boxes). */
+    icons?: Partial<Record<NavKey | "coordinator", NavIcon>>;
     /** Optional entries to show (Channels). */
     extra?: ReadonlyArray<NavKey>;
     /** The new frame's destination shortcuts, added to the tooltips; the accessible names stay as they are. */
@@ -109,6 +118,8 @@ export function NavRail({
     footer?: React.ReactNode;
 }): React.ReactElement {
     const coordinatorHint = entryHint("Coordinator", shortcuts?.coordinator);
+    const CoordinatorGlyph = icons?.coordinator ?? PersonCheckIcon;
+    const coordinatorNeeds = coordinator?.needsYou ?? 0;
     return (
         <nav className="mj_NavRail" aria-label="Sections" data-testid="nav-rail">
             {coordinator && (
@@ -117,16 +128,25 @@ export function NavRail({
                     className="mj_NavRail_entry"
                     data-nav="coordinator"
                     aria-current={coordinator.selected ? "page" : undefined}
-                    aria-label={coordinator.unread > 0 ? `Coordinator, ${coordinator.unread} unread` : "Coordinator"}
+                    aria-label={[
+                        "Coordinator",
+                        coordinatorNeeds > 0 ? `${coordinatorNeeds} need${coordinatorNeeds === 1 ? "s" : ""} you` : "",
+                        coordinator.unread > 0 ? `${coordinator.unread} unread` : "",
+                    ]
+                        .filter(Boolean)
+                        .join(", ")}
                     {...coordinatorHint.button}
                     onClick={coordinator.onOpen}
                 >
                     <span className="mj_NavRail_icon" aria-hidden="true">
-                        <PersonCheckIcon />
-                        {coordinator.unread > 0 && (
-                            <span className="mj_NavRail_badge">
-                                {coordinator.unread > 99 ? "99+" : coordinator.unread}
+                        <CoordinatorGlyph />
+                        {coordinatorNeeds > 0 && (
+                            <span className="mj_NavRail_badge mj_NavRail_badge_needs">
+                                {badgeCount(coordinatorNeeds)}
                             </span>
+                        )}
+                        {coordinator.unread > 0 && (
+                            <span className="mj_NavRail_badge">{badgeCount(coordinator.unread)}</span>
                         )}
                     </span>
                     <span className="mj_NavRail_label" aria-hidden="true">
@@ -143,6 +163,7 @@ export function NavRail({
                     // The Coordinator's conversation is under Conversations, but its own entry is current.
                     const selected = key === active && !(key === "conversations" && coordinator?.selected);
                     const hint = entryHint(label, shortcuts?.[key]);
+                    const Glyph = icons?.[key] ?? Icon;
                     return (
                         <button
                             key={key}
@@ -155,8 +176,8 @@ export function NavRail({
                             onClick={() => onSelect(key)}
                         >
                             <span className="mj_NavRail_icon" aria-hidden="true">
-                                <Icon />
-                                {count > 0 && <span className="mj_NavRail_badge">{count > 99 ? "99+" : count}</span>}
+                                <Glyph />
+                                {count > 0 && <span className="mj_NavRail_badge">{badgeCount(count)}</span>}
                             </span>
                             <span className="mj_NavRail_label" aria-hidden="true">
                                 {label}

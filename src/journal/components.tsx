@@ -160,6 +160,9 @@ import {
     OpenAIMark,
     PinIcon,
     SettingsIcon,
+    BoxesIcon,
+    CoordinatorIcon,
+    GearIcon,
     StarFilledIcon,
     StarIcon,
     StopIcon,
@@ -1709,6 +1712,10 @@ const NO_IDS: ReadonlySet<string> = new Set();
 const CHANNELS_ENTRY: ReadonlyArray<NavKey> = ["channels"];
 
 /** The rail's entries and the shell destination each one's digit key reaches. */
+/** The new frame's rail: Conversations is Chats, and Ops is Boxes (the Ops page's boxes). */
+const NEW_RAIL_LABELS: Partial<Record<NavKey, string>> = { conversations: "Chats", ops: "Boxes" };
+const NEW_RAIL_ICONS = { coordinator: CoordinatorIcon, ops: BoxesIcon };
+
 const RAIL_DESTINATIONS: ReadonlyArray<[NavKey | "coordinator", ShellDestination]> = [
     ["coordinator", "coordinator"],
     ["projects", "projects"],
@@ -2516,6 +2523,8 @@ function ConversationListView({
         };
     }, [shellLook, installedWindow, mac]);
 
+    const connectionName =
+        state.connection === "online" ? "connected" : state.connection === "connecting" ? "connecting" : "offline";
     return (
         <div
             className={`mj_Sidebar_outerWrapper ${mainSurfaceOpen(state) ? "mj_Sidebar_mobileHidden" : ""}`}
@@ -2524,7 +2533,8 @@ function ConversationListView({
             <NavRail
                 active={navActive}
                 counts={navCounts}
-                labels={shellLook === "new" ? { conversations: "Chats" } : undefined}
+                labels={shellLook === "new" ? NEW_RAIL_LABELS : undefined}
+                icons={shellLook === "new" ? NEW_RAIL_ICONS : undefined}
                 extra={channelsOn ? CHANNELS_ENTRY : undefined}
                 shortcuts={railShortcuts}
                 pins={
@@ -2550,38 +2560,55 @@ function ConversationListView({
                         !!state.coordinatorConvoId &&
                         state.selectedConversationId === state.coordinatorConvoId,
                     unread: coordinatorConversation?.unread_count ?? 0,
+                    needsYou:
+                        shellLook === "new" && state.coordinatorConvoId
+                            ? (needsYouCounts.get(state.coordinatorConvoId) ?? 0)
+                            : 0,
                     onOpen: openCoordinatorNav,
                 }}
                 footer={
                     // Mac: theme and account live in the Settings sheet; the rail foot keeps one
-                    // Settings button carrying the connection dot.
+                    // Settings button carrying the connection dot. The new frame draws it as a
+                    // labelled tile, under Search, as the other destinations are.
                     <button
-                        className="mj_IconButton mj_NavRail_settings"
+                        className={
+                            shellLook === "new"
+                                ? "mj_NavRail_entry mj_NavRail_settings"
+                                : "mj_IconButton mj_NavRail_settings"
+                        }
+                        data-nav={shellLook === "new" ? "settings" : undefined}
                         type="button"
-                        aria-label={`Settings, ${
-                            state.connection === "online"
-                                ? "connected"
-                                : state.connection === "connecting"
-                                  ? "connecting"
-                                  : "offline"
-                        }`}
+                        aria-label={`Settings, ${connectionName}`}
                         title={`Settings${settingsKey} · ${
-                            state.connection === "online"
-                                ? "connected"
-                                : state.connection === "connecting"
-                                  ? "connecting…"
-                                  : "offline"
+                            state.connection === "connecting" ? "connecting…" : connectionName
                         }`}
                         onClick={() => {
                             setNewSessionOpen(false);
                             setAccountOpen((open) => !open);
                         }}
                     >
-                        <SettingsIcon />
-                        <span
-                            className={`mj_NavRail_status mj_NavRail_status_${state.connection}`}
-                            aria-hidden="true"
-                        />
+                        {shellLook === "new" ? (
+                            <>
+                                <span className="mj_NavRail_icon" aria-hidden="true">
+                                    <GearIcon />
+                                    <span
+                                        className={`mj_NavRail_status mj_NavRail_status_${state.connection}`}
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                                <span className="mj_NavRail_label" aria-hidden="true">
+                                    Settings
+                                </span>
+                            </>
+                        ) : (
+                            <>
+                                <SettingsIcon />
+                                <span
+                                    className={`mj_NavRail_status mj_NavRail_status_${state.connection}`}
+                                    aria-hidden="true"
+                                />
+                            </>
+                        )}
                     </button>
                 }
             />

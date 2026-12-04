@@ -25,7 +25,7 @@ import {
     MemoriesIcon,
     PersonCheckIcon,
     ProjectsIcon,
-    PulseIcon,
+    BoxesIcon,
     SearchIcon,
     SettingsIcon,
 } from "../../icons";
@@ -73,7 +73,7 @@ const CHANNELS_ROW: MoreRow = { key: "channels", label: "Channels", Icon: BellIc
 const MORE_ROWS: ReadonlyArray<MoreRow> = [
     { key: "projects", label: "Projects", Icon: ProjectsIcon, noun: "need you", tone: "needs-you" },
     { key: "memories", label: "Memories", Icon: MemoriesIcon, noun: "need you", tone: "needs-you" },
-    { key: "ops", label: "Ops", Icon: PulseIcon, noun: "", tone: "needs-you" },
+    { key: "ops", label: "Boxes", Icon: BoxesIcon, noun: "", tone: "needs-you" },
 ];
 
 /** More's sheet: modal while open, so Tab stays inside it (focus goes to its first row). */
