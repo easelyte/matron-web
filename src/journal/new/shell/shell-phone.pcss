@@ -1,0 +1,65 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The new frame's phone rules that read the window's width rather than the frame's (shell.pcss
+   follows the frame's own width, the `shell` container): what sits outside the frame, or is the
+   frame itself, which a container query cannot style. Loaded with the tab bar (ShellTabBar.tsx),
+   so only where the new frame is on. Media conditions cannot read custom properties, so the
+   phone step, under 600, is written here. */
+
+/* The frame pads itself by the safe-area insets (mobile.pcss); on a phone those bands, under the
+   status bar and the home indicator, take the page's colour so the page runs edge to edge (SH-13).
+   A media query: a container query cannot style the container itself. */
+@media (max-width: 599px) {
+    .mj_App_wrapper[data-shell="new"] {
+        background: var(--matron-surface-page);
+    }
+}
+
+/* ---------- The full viewer on a phone ---------- */
+
+/* Under 760 a file chip opens the full viewer, which an item's attachments draw outside the frame:
+   so these rules ask whether the new frame is on the page, and read the window's width. Its
+   controls keep their size and take taps across a 44 square around them; a zoom button is 44
+   wide, so neighbours do not share taps, and a thumbnail is 44 square (it clips its own content,
+   so it cannot reach past itself). */
+@media (max-width: 599px) {
+    :root:has([data-shell="new"]) .mj_MediaViewer_zoomBtn {
+        width: var(--matron-height-glass);
+    }
+
+    :root:has([data-shell="new"]) .mj_MediaViewer_thumb {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
+
+    :root:has([data-shell="new"]) .mj_MediaViewer_close,
+    :root:has([data-shell="new"]) .mj_MediaViewer_download,
+    :root:has([data-shell="new"]) .mj_MediaViewer_zoomBtn,
+    :root:has([data-shell="new"]) .mj_MediaViewer .mj_Btn,
+    :root:has([data-shell="new"]) .mj_MdPreview_action,
+    :root:has([data-shell="new"]) .mj_MdPreview_close,
+    :root:has([data-shell="new"]) .mj_MdPreview .mj_CodeBlock_copy {
+        position: relative;
+    }
+
+    :root:has([data-shell="new"]) .mj_MediaViewer_close::after,
+    :root:has([data-shell="new"]) .mj_MediaViewer_download::after,
+    :root:has([data-shell="new"]) .mj_MediaViewer_zoomBtn::after,
+    :root:has([data-shell="new"]) .mj_MediaViewer .mj_Btn::after,
+    :root:has([data-shell="new"]) .mj_MdPreview_action::after,
+    :root:has([data-shell="new"]) .mj_MdPreview_close::after,
+    :root:has([data-shell="new"]) .mj_MdPreview .mj_CodeBlock_copy::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
+    }
+}

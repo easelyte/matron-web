@@ -326,7 +326,23 @@ Please see LICENSE files in the repository root for full details.
         inset: 0;
         width: 100%;
         min-width: 0;
+        box-sizing: border-box;
+        padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0)
+            env(safe-area-inset-left, 0);
         border-left: 0;
+    }
+
+    /* Covering the screen, the preview keeps a wide table's columns readable: the table scrolls
+       sideways on its own rather than squeezing each cell to a letter a line. */
+    [data-shell="new"] .mj_MdPreview_body table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+    }
+
+    [data-shell="new"] .mj_MdPreview_body th,
+    [data-shell="new"] .mj_MdPreview_body td {
+        white-space: nowrap;
     }
 
     /* Tap targets: the touch height for every control on the scale and the icon controls. */
@@ -348,9 +364,10 @@ Please see LICENSE files in the repository root for full details.
         min-height: var(--matron-height-glass);
     }
 
-    /* The rail (or the tab bar) is the tracker's way in; the chat header drops its shortcut. */
-    [data-shell="new"] .mj_HeaderNavButton {
-        display: none;
+    /* New session stays in the Chats list's header, the one place a phone has for it (the phone
+       layout hides it, mobile.pcss). */
+    [data-shell="new"] .mj_ConversationListHeaderActions .mj_HeaderNavButton {
+        display: inline-flex;
     }
 
     /* The tracker header's tabs may shrink rather than push the close button out. */
@@ -381,7 +398,8 @@ Please see LICENSE files in the repository root for full details.
     [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
     [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
     [data-shell="new"][data-tabbar="on"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_close,
-    [data-shell="new"] .mj_TrackerPane:has(.mj_TrackerDetail_head) .mj_TrackerPane_close {
+    [data-shell="new"] .mj_TrackerPane:has(.mj_TrackerDetail_head) .mj_TrackerPane_close,
+    [data-shell="new"] .mj_TrackerPane:has(.mn_MemBar) .mj_TrackerPane_close {
         display: none;
     }
 
@@ -391,8 +409,81 @@ Please see LICENSE files in the repository root for full details.
         .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)),
     [data-shell="new"]
         .mj_TrackerPane:has(.mj_TrackerDetail_head)
+        > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)),
+    [data-shell="new"]
+        .mj_TrackerPane:has(.mn_MemBar)
         > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)) {
         display: none;
+    }
+
+    /* The Chats list's trailing actions (New session, Mark all as read) share one 44 glass
+       capsule with 36 cells, a 44 circle when there is one (SH-7). */
+    [data-shell="new"] .mj_ConversationListHeaderActions {
+        display: flex;
+        height: var(--matron-height-glass);
+        box-sizing: border-box;
+        align-items: center;
+        gap: 0;
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: var(--matron-radius-glass);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--matron-glass-tint-light), transparent);
+        box-shadow: var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-shell="new"] .mj_ConversationListHeaderActions > .mj_IconButton {
+        width: var(--matron-height-send);
+        min-width: var(--matron-height-send);
+        height: 100%;
+        border-radius: var(--matron-radius-glass);
+    }
+
+    [data-shell="new"] .mj_ConversationListHeaderActions > .mj_IconButton {
+        position: relative;
+    }
+
+    [data-shell="new"] .mj_ConversationListHeaderActions > .mj_IconButton::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: var(--matron-height-glass);
+        translate: 0 -50%;
+    }
+
+    [data-shell="new"] .mj_ConversationListHeaderActions > .mj_IconButton:only-child {
+        width: calc(var(--matron-height-glass) - 2 * var(--matron-border-hair));
+    }
+
+    /* The Ops header keeps Refresh on screen: the box switch takes a row of its own under the bar
+       and scrolls sideways when the boxes do not fit, and "Updated" gives way first. */
+    [data-shell="new"] .mj_OpsPane_top {
+        flex-wrap: wrap;
+        height: auto;
+        min-height: var(--matron-height-glass);
+        row-gap: var(--matron-space-2);
+        padding-block: var(--matron-space-2);
+    }
+
+    [data-shell="new"] .mj_OpsPane_top > .mj_OpsBoxSwitch {
+        order: 1;
+        flex: 1 0 100%;
+        max-width: 100%;
+        margin-left: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    [data-shell="new"] .mj_OpsPane_top > .mj_OpsPane_updated {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    [data-shell="new"] .mj_OpsPane_top > .mj_OpsPane_refresh {
+        flex: none;
     }
 
     /* The tracker's switch is hidden here, so the arrows take the bar's end themselves. */

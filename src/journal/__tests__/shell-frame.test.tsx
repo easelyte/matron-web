@@ -549,6 +549,9 @@ describe("shell layout rules", () => {
         expect(shellTabBarVisible(at(tracker({ view: "missions", selectedMissionId: 4 })))).toBe(false);
         expect(shellTabBarVisible(at(tracker({ view: "missions", selectedProjectId: 4 })))).toBe(false);
         expect(shellTabBarVisible(at(tracker({ view: "memories", selectedMemoryName: "m" })))).toBe(false);
+        // The new-memory form is a pushed page too: its name is empty, not absent.
+        expect(shellTabBarVisible(at(tracker({ view: "memories", selectedMemoryName: "" })))).toBe(false);
+        expect(shellTabBarVisible(at(tracker({ view: "memories" })))).toBe(true);
     });
 
     it("picks the selected tab", () => {
