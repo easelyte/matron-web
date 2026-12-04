@@ -154,7 +154,7 @@ export function ChatRow({
                         {worker && <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>}
                         {mission && (
                             // Inside the row's button, so not a control of its own: a click opens
-                            // the mission, and the row's menu offers the same for the keyboard.
+                            // the mission. The row's spoken label names the mission.
                             <span
                                 className={`mn_ChatRow_mission${missionNum ? " mn_ChatRow_mission_link" : ""}`}
                                 aria-hidden="true"

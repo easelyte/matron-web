@@ -3085,23 +3085,6 @@ function ConversationListView({
                             Add to Favorites
                         </button>
                     )}
-                    {chatsOn &&
-                        menuConversation.mission_num != null &&
-                        menuConversation.auto_title != null &&
-                        menuConversation.auto_title !== menuConversation.title && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    closeConversationMenu();
-                                    client.openTrackerMission(menuConversation.mission_num!);
-                                }}
-                            >
-                                <ProjectsIcon aria-hidden />
-                                Open mission
-                            </button>
-                        )}
                     {!state.archivedIds.has(menuConversation.id) &&
                         !effectiveUnread(menuConversation, state.unreadOverrideIds) && (
                             <button

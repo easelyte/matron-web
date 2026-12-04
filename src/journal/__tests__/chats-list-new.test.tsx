@@ -218,7 +218,7 @@ describe("chats list, new look", () => {
         expect(row.getAttribute("aria-label")).toContain(", on mission Example project,");
     });
 
-    it("opens the mission from its line and from the row's menu, without opening the chat", async () => {
+    it("opens the mission from its line, without opening the chat", async () => {
         const client = signedInClient([
             convo("c1", { title: "Example project", auto_title: "[ab] Review notes", mission_num: 7 }),
             convo("c2", { title: "Other project", auto_title: "[cd] Notes" }),
@@ -242,13 +242,12 @@ describe("chats list, new look", () => {
                 new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
             );
         });
-        const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-            (el) => el.textContent === "Open mission",
+        // The design has no menu entry for it: the line is the way in.
+        const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(
+            (el) => el.textContent,
         );
-        expect(item).toBeDefined();
-        act(() => item!.click());
-        expect(openMission).toHaveBeenCalledTimes(2);
-        expect(openMission).toHaveBeenLastCalledWith(7);
+        expect(items.length).toBeGreaterThan(0);
+        expect(items).not.toContain("Open mission");
     });
 
     it("draws rows with a box avatar, a state line and the time on the right", async () => {
