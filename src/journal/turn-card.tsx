@@ -313,7 +313,18 @@ export function TurnCard({
     let glyph: React.ReactNode;
     let meta: React.ReactNode;
     let srStatus: string;
-    if (visualMode === "running" || visualMode === "slow") {
+    if ((visualMode === "running" || visualMode === "slow") && skin) {
+        // The new Chats look: the live line is the activity pill after the newest message, so the
+        // card (which sits where the turn's steps began) keeps its quiet summary.
+        glyph = <span className="mj_TurnCard_spinner" />;
+        meta = (
+            <>
+                <span className="mj_TurnCard_countLabel">{stepCount(n)}</span>
+                {summary && <span className="mn_StepsSummary">{summary}</span>}
+            </>
+        );
+        srStatus = `Working, ${stepCount(n)}`;
+    } else if (visualMode === "running" || visualMode === "slow") {
         glyph = <span className="mj_TurnCard_spinner" />;
         meta = (
             <>
@@ -365,7 +376,7 @@ export function TurnCard({
         );
         srStatus = issues ? `Done with a problem along the way, ${stepCount(n)}` : `Done, ${stepCount(n)}`;
     }
-    const showElapsed = (visualMode === "running" || visualMode === "slow") && elapsedS > LIVE_ELAPSED_AFTER_S;
+    const showElapsed = (visualMode === "running" || visualMode === "slow") && !skin && elapsedS > LIVE_ELAPSED_AFTER_S;
     const showStop = visualMode === "slow" && Boolean(onStop);
 
     const row = (

@@ -280,7 +280,7 @@ import { V6Icon } from "./v6-icons";
 import { applyPaneBand } from "./pane-width";
 import { BoxUsage, NewSessionSheet as OneTapNewSessionSheet } from "./new-session-ui";
 import { type RowWake, wakeUntilAnswer } from "./box-wake";
-import { type Step, stepSentence, stepsOf } from "./turn-grouping";
+import { liveLine, type Step, stepSentence, stepsOf } from "./turn-grouping";
 import { helperForStep, helpersByTurn, SubagentCard } from "./subagent-card";
 import { HeadlineList } from "./headline-list";
 import { previewLine } from "./activity-text";
@@ -7828,7 +7828,9 @@ function Timeline({
     // the turn has no card yet (the agent is thinking before its first step).
     const lastTurnHasCard =
         lastTurn !== undefined && (stepsOf(lastTurn.items).length > 0 || Boolean(lastTurnLive.running));
-    const showActivityIndicator = showTheWork || !lastTurnHasCard;
+    // In the new Chats look the pill is the one live line: it always sits after the newest message,
+    // and the turn's steps card keeps its quiet summary instead.
+    const showActivityIndicator = showTheWork || !lastTurnHasCard || Boolean(chatsSkin);
     // With Show the work OFF the list is one row per operator turn (plus notices and
     // pending sends) in place of one row per event; the windowing below treats both the same.
     const displayRows = useMemo((): TimelineRow[] => {
@@ -8386,15 +8388,34 @@ function Timeline({
                         Object.values(state.toolStreams).map((stream) => (
                             <ToolStream key={stream.messageRef} stream={stream} />
                         ))}
-                    {showActivityIndicator && state.activity && state.activity.state !== "idle" && sessionRunning && (
-                        <li className="mj_TypingIndicator mj_Activity">
+                    {chatsSkin && sessionRunning ? (
+                        <li className="mj_TypingIndicator mj_Activity" data-spec="chat.activity">
                             <span />
-                            <span />
-                            <span />
-                            {state.activity.state === "thinking"
-                                ? "Thinking"
-                                : `Running ${state.activity.detail || "a tool"}`}
+                            <chatsSkin.ActivityText
+                                text={
+                                    lastTurnLive.mode === "running" && lastTurnLive.running
+                                        ? liveLine(lastTurnLive.running)
+                                        : state.activity?.state === "thinking"
+                                          ? "Thinking…"
+                                          : "Working…"
+                                }
+                                since={lastTurnLive.mode === "running" ? lastTurnLive.runningSince : undefined}
+                            />
                         </li>
+                    ) : (
+                        showActivityIndicator &&
+                        state.activity &&
+                        state.activity.state !== "idle" &&
+                        sessionRunning && (
+                            <li className="mj_TypingIndicator mj_Activity">
+                                <span />
+                                <span />
+                                <span />
+                                {state.activity.state === "thinking"
+                                    ? "Thinking"
+                                    : `Running ${state.activity.detail || "a tool"}`}
+                            </li>
+                        )
                     )}
                 </ol>
             </div>

@@ -22,6 +22,8 @@ import "../people/people-card.pcss";
 export * from "./model";
 export * from "./screen-model";
 export {
+    ActivityText,
+    activityElapsed,
     AttachGlyph,
     ChatAvatar,
     ChatHeaderMeta,
