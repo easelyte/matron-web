@@ -2598,9 +2598,9 @@ function ConversationListView({
                         )}
                         {/* Mac: New Chat is the toolbar's square.and.pencil glyph, not a button row. */}
                         <button
-                            className="mj_IconButton mj_HeaderNavButton mj_IconButton_badged"
+                            className={`mj_IconButton mj_HeaderNavButton mj_IconButton_badged${chatsOn ? " mn_ChatList_new" : ""}`}
                             type="button"
-                            aria-label="New session"
+                            aria-label={chatsOn ? "New chat" : "New session"}
                             title={`New session (${shortcutLabel("n")}) — runs /start`}
                             onClick={() => {
                                 setAccountOpen(false);
@@ -2608,7 +2608,16 @@ function ConversationListView({
                                 setNewSessionOpen(true);
                             }}
                         >
-                            <ComposeIcon />
+                            {chatsOn ? (
+                                <>
+                                    <Icon>
+                                        <path d="M12 5v14M5 12h14" />
+                                    </Icon>
+                                    <span className="mn_ChatList_newText">New</span>
+                                </>
+                            ) : (
+                                <ComposeIcon />
+                            )}
                         </button>
                     </div>
                 </header>
@@ -2705,6 +2714,7 @@ function ConversationListView({
                     {pinSection.length > 0 && (
                         <section className="mj_ConversationListGroup" aria-label="Pinned">
                             <div className="mj_ConversationListGroup_label" aria-hidden="true">
+                                {chatsOn && <PinIcon className="mn_ChatList_pinIcon" />}
                                 Pinned
                                 {chatsOn && <span className="mn_ChatList_groupCount">{pinSection.length}</span>}
                             </div>
