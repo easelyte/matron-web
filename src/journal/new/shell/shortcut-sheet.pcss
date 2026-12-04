@@ -1,0 +1,136 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The shortcut list (ShortcutSheet.tsx). Every rule is scoped under [data-look="new"] and uses
+   the design tokens; the values the design has no token for yet sit in the next block, once. */
+
+[data-look="new"].mn_ShortcutSheet_scrim {
+    --mn-pending-shortcut-sheet-width: 600px;
+    --mn-pending-shortcut-layer: 900;
+    --mn-pending-shortcut-weight: 600;
+    --mn-pending-shortcut-kbd-weight: 500;
+}
+
+[data-look="new"].mn_ShortcutSheet_scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--mn-pending-shortcut-layer);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-scrim);
+}
+
+[data-look="new"] .mn_ShortcutSheet {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(100%, var(--mn-pending-shortcut-sheet-width));
+    max-height: 100%;
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-sheet);
+    background: var(--matron-surface-raised);
+    box-shadow: var(--matron-shadow-popover);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_ShortcutSheet_header {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-4) var(--matron-space-7);
+}
+
+[data-look="new"] .mn_ShortcutSheet_title {
+    flex: 1;
+    margin: 0;
+    font-size: var(--matron-type-bar);
+    font-weight: var(--mn-pending-shortcut-weight);
+}
+
+[data-look="new"] .mn_ShortcutSheet_close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-pill);
+    height: var(--matron-height-pill);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_ShortcutSheet_close:hover {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_ShortcutSheet_close:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mn_ShortcutSheet_body {
+    overflow: auto;
+    padding: 0 var(--matron-space-7) var(--matron-space-7);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_ShortcutSheet_table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+[data-look="new"] .mn_ShortcutSheet_table th,
+[data-look="new"] .mn_ShortcutSheet_table td {
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    text-align: left;
+    vertical-align: middle;
+}
+
+[data-look="new"] .mn_ShortcutSheet_table thead th {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-shortcut-weight);
+}
+
+[data-look="new"] .mn_ShortcutSheet_table tbody th {
+    font-weight: normal;
+}
+
+[data-look="new"] .mn_ShortcutSheet_keys {
+    display: inline-block;
+    padding: 0 var(--matron-space-2);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-shortcut-kbd-weight);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_ShortcutSheet_none {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_ShortcutSheet_notes {
+    margin: var(--matron-space-6) 0 0;
+    padding-left: var(--matron-space-6);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}

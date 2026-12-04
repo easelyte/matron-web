@@ -79,7 +79,7 @@ export function shortcutLabel(key: string, { shift = false, mac = isMacPlatform(
     return `Ctrl+${shift ? "Shift+" : ""}${upper}`;
 }
 
-const isTextField = (target: EventTarget | null): boolean =>
+export const isTextField = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement &&
     (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "INPUT");
 
