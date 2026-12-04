@@ -121,7 +121,7 @@ const entry = (key: string): HTMLButtonElement =>
 function arrowHosts(): Element[] {
     return [...container.querySelectorAll(".mn_ShellHistory")].map((arrows) =>
         arrows.closest(
-            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_ShellNotFound',
+            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_MemHeader, .mn_MemBar, .mn_ShellNotFound',
         )!,
     );
 }
@@ -276,6 +276,78 @@ describe("where Back and Forward sit in the installed window", () => {
         const hosts = arrowHosts();
         expect(hosts).toHaveLength(1);
         expect(hosts[0].matches(".mj_TrackerDetail_head")).toBe(true);
+    });
+
+    describe("on the new Memories look", () => {
+        beforeEach(() => setLook("memories", "new"));
+        afterEach(() => setLook("memories", "current"));
+
+        const MEMORY = {
+            id: "me_1",
+            name: "short-replies",
+            type: "feedback" as const,
+            description: "Keep replies short",
+            body: "",
+            scope: "global",
+            origin_convo_id: null,
+            origin_device_id: null,
+            created_by: "user" as const,
+            updated_by: "user" as const,
+            created_at: 1,
+            updated_at: 1,
+        };
+
+        async function openMemories(selectedMemoryName?: string): Promise<void> {
+            const client = signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "memories", selectedMemoryName },
+                memories: [MEMORY],
+            });
+            jest.spyOn(client, "loadMemories").mockResolvedValue(undefined);
+            await render(client);
+            // The new Memories loads in its own chunk.
+            for (let i = 0; i < 10 && !container.querySelector(".mn_MemoriesHost"); i++) await flush();
+            expect(container.querySelector(".mn_MemoriesHost")).not.toBeNull();
+        }
+
+        it.each([1280, 900, 700])("puts them in the tracker's top bar, %ipx wide, list or memory", async (width) => {
+            mockWindow(width, true);
+            await openMemories();
+            let hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await openMemories("short-replies");
+            hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+        });
+
+        it("puts them in the list's own header on a phone, not an extra bar", async () => {
+            mockWindow(500, true);
+            await openMemories();
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mn_MemHeader")).toBe(true);
+            expect(container.querySelector(".mj_TrackerPane_top .mn_ShellHistory")).toBeNull();
+        });
+
+        it.each([
+            ["an open memory", "short-replies"],
+            ["the new-memory form", ""],
+        ])("puts them in %s's bar on a phone", async (_label, name) => {
+            mockWindow(500, true);
+            await openMemories(name);
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mn_MemBar")).toBe(true);
+        });
+
+        it("has none in a browser tab", async () => {
+            mockWindow(500, false);
+            await openMemories("short-replies");
+            expect(arrowHosts()).toHaveLength(0);
+        });
     });
 
     it("keeps them in the tracker's top bar on a detail page wider than a phone", async () => {

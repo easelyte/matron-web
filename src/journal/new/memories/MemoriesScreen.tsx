@@ -40,6 +40,7 @@ import {
 } from "../../tracker/memory-scope";
 import type { Memory } from "../../types";
 import { SearchCapsule } from "../primitives/primitives";
+import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import {
     authorLabel,
     placeLabels,
@@ -201,6 +202,10 @@ export function MemoriesScreen({
                                 <PlusIcon />
                             </button>
                         </span>
+                        {/* Back and Forward: on a phone in the installed window, in this page's own
+                            header (the open memory's bar has them instead); elsewhere the tracker's
+                            top bar carries them. */}
+                        {!hasDetail && <TrackerHeadArrows />}
                     </header>
                     <div
                         ref={searchBox}
@@ -441,6 +446,7 @@ function BackBar({
             </button>
             <span className="mn_MemBar_title">{title}</span>
             {children}
+            <TrackerHeadArrows />
         </div>
     );
 }

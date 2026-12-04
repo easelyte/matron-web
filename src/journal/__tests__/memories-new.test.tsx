@@ -180,6 +180,12 @@ describe("MemoriesScreen list", () => {
         expect($(".mn_MemEmpty_title").textContent).toBe("No memories match");
     });
 
+    it("searches with the shared search capsule", () => {
+        render();
+        expect(container.querySelector(".mn_MemSearch .mn_SearchCapsule.mn_SearchCapsule_field")).not.toBeNull();
+        expect($(".mn_MemSearch input").getAttribute("aria-label")).toBe("Memories search");
+    });
+
     it("hides the Repo and Box tabs when no memory is for one", () => {
         render({ memories: [MEMORIES[1], MEMORIES[2]] });
         expect($$(".mn_MemTab").map((tab) => tab.getAttribute("data-tab"))).toEqual(["all", "global", "coordinator"]);
@@ -367,6 +373,22 @@ describe("MemoriesScreen editor", () => {
             type: "feedback",
         });
         expect(props.onCreated).toHaveBeenCalledWith("short-replies");
+    });
+
+    it("saves on Enter from a single-line field, never from the notes, where Enter is a new line", async () => {
+        const w = writer();
+        render({ selectedName: "commit-style", writer: w, initialEditing: true });
+        const notes = $<HTMLTextAreaElement>(".mn_MemTextarea");
+        expect(notes.tagName).toBe("TEXTAREA");
+        await act(async () => {
+            notes.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        expect(w.saveMemory).not.toHaveBeenCalled();
+        // Enter in a single-line field submits its form (the browser's implicit submission).
+        const description = $<HTMLInputElement>('input[maxlength="200"]');
+        expect(description.form).toBe($(".mn_MemEditor"));
+        await act(async () => description.form!.requestSubmit());
+        expect(w.saveMemory).toHaveBeenCalledTimes(1);
     });
 
     it("leaves the new-memory form from Cancel", () => {
