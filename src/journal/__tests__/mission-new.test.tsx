@@ -189,9 +189,9 @@ describe("MissionScreen", () => {
     it("shows the head: project, number, needs-you count and the title", () => {
         render();
         expect(text(".mn_ProjectChip")).toEqual(["Reliability"]);
-        expect(text(".mn_MissionMeta .mn_Num")).toEqual(["#2188"]);
+        expect(text(".mn_PageMeta .mn_Num")).toEqual(["#2188"]);
         expect(text(".mn_NeedPill")).toEqual(["Needs you · 2"]);
-        expect(text(".mn_MissionTitle")).toEqual(["Fix hidden-tab battery drain"]);
+        expect(text(".mn_PageTitle")).toEqual(["Fix hidden-tab battery drain"]);
         expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Overview");
     });
 
@@ -378,7 +378,7 @@ describe("TrackerPane with look.mission", () => {
 
     it("shows the current mission page by default", () => {
         renderPane();
-        expect(container.querySelector(".mn_Mission")).toBeNull();
+        expect(container.querySelector(".mn_Page")).toBeNull();
         expect(container.querySelector(".mj_TrackerMissionHead")).not.toBeNull();
     });
 
@@ -386,10 +386,10 @@ describe("TrackerPane with look.mission", () => {
         setLook("mission", "new");
         renderPane();
         expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
-        expect(container.querySelector(".mn_MissionTitle")!.textContent).toBe("Fix hidden-tab battery drain");
+        expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("Fix hidden-tab battery drain");
         expect(container.querySelector(".mn_ProjectChip")!.textContent).toBe("Reliability");
         act(() => setLook("mission", "current"));
-        expect(container.querySelector(".mn_Mission")).toBeNull();
+        expect(container.querySelector(".mn_Page")).toBeNull();
         expect(container.querySelector(".mj_TrackerPane_body")!.hasAttribute("data-look")).toBe(false);
     });
 });

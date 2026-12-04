@@ -25,25 +25,25 @@ import { displayRawTitle } from "../../SessionTag";
 import type {
     MissionConversation,
     MissionDetail,
-    MissionItemRef,
     Milestone,
     Project,
     TrackerItem,
     TrackerLinkHandler,
 } from "../../types";
 import { closedStatusLabel, missionLabel, statusByline } from "../../tracker/format";
-import { KindGlyph, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
+import { Card, MiniRow, NeedRow, NeedsYouPill, Switch } from "../page/parts";
+import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import {
     boardColumns,
     closeQuestion,
     conversationGroups,
     convoDot,
     MILESTONE_STEP,
-    shortAge,
     shownMilestones,
     type MissionTab,
 } from "./model";
 import "./mission.pcss";
+import { shortAge } from "../page/parts";
 
 /** A page of the mission's closed items, newest first; `cursor` null on the last page. */
 export interface ClosedItemsPage {
@@ -75,43 +75,6 @@ export interface MissionScreenProps {
     loadClosedItems?: (cursor: string | null) => Promise<ClosedItemsPage>;
 }
 
-function NeedsYouPill({ count }: { count: number }): React.ReactElement | null {
-    if (count <= 0) return null;
-    return <span className="mn_NeedPill">Needs you · {count}</span>;
-}
-
-function Card({
-    title,
-    count,
-    trailing,
-    tone,
-    className,
-    children,
-    label,
-}: {
-    title: string;
-    count?: React.ReactNode;
-    trailing?: React.ReactNode;
-    tone?: "need";
-    className?: string;
-    children: React.ReactNode;
-    label?: string;
-}): React.ReactElement {
-    return (
-        <section
-            className={`mn_Card${tone ? ` mn_Card_${tone}` : ""}${className ? ` ${className}` : ""}`}
-            aria-label={label ?? title}
-        >
-            <h2 className="mn_Card_head">
-                <span className="mn_Card_title">{title}</span>
-                {count !== undefined && count !== null ? <span className="mn_Card_count">{count}</span> : null}
-                {trailing ? <span className="mn_Card_trailing">{trailing}</span> : null}
-            </h2>
-            {children}
-        </section>
-    );
-}
-
 function ConvoRow({ convo, onOpen }: { convo: MissionConversation; onOpen: (id: string) => void }): React.ReactElement {
     const title = convo.auto_title?.trim()
         ? displayRawTitle(convo.auto_title)
@@ -123,48 +86,6 @@ function ConvoRow({ convo, onOpen }: { convo: MissionConversation; onOpen: (id: 
             <span className={`mn_Dot mn_Dot_${convoDot(convo)}`} aria-hidden="true" />
             <span className="mn_ConvoRow_title">{title}</span>
             <span className="mn_ConvoRow_meta">{[convo.box, convo.state].filter(Boolean).join(" · ")}</span>
-        </button>
-    );
-}
-
-function NeedRow({
-    item,
-    now,
-    onOpen,
-}: {
-    item: MissionItemRef;
-    now: number;
-    onOpen: (num: number) => void;
-}): React.ReactElement {
-    return (
-        <button type="button" className="mn_NeedRow" onClick={() => onOpen(item.num)}>
-            <span className="mn_NeedRow_head">
-                <KindGlyph kind={item.kind} />
-                <span className="mn_Num">#{item.num}</span>
-                <span className="mn_Spacer" />
-                <span className="mn_NeedRow_age">{shortAge(item.updated_at, now)}</span>
-            </span>
-            <span className="mn_NeedRow_title">{item.title}</span>
-        </button>
-    );
-}
-
-function MiniRow({
-    item,
-    status,
-    onOpen,
-}: {
-    item: Pick<MissionItemRef, "num" | "kind" | "title">;
-    status?: string;
-    onOpen: (num: number) => void;
-}): React.ReactElement {
-    return (
-        <button type="button" className="mn_MiniRow" onClick={() => onOpen(item.num)}>
-            <KindGlyph kind={item.kind} />
-            <span className="mn_MiniRow_text">
-                <span className="mn_Num">#{item.num}</span> {item.title}
-            </span>
-            {status ? <span className="mn_MiniRow_status">{status}</span> : null}
         </button>
     );
 }
@@ -194,29 +115,6 @@ function MilestoneRow({
             </span>
             <span className="mn_MilestoneRow_age">{shortAge(milestone.created_at, now)}</span>
         </button>
-    );
-}
-
-function Switch({
-    checked,
-    onChange,
-    label,
-}: {
-    checked: boolean;
-    onChange: (checked: boolean) => void;
-    label: string;
-}): React.ReactElement {
-    return (
-        <label className="mn_SwitchLabel">
-            <button
-                type="button"
-                role="switch"
-                aria-checked={checked}
-                className={`mn_Switch${checked ? " mn_Switch_on" : ""}`}
-                onClick={() => onChange(!checked)}
-            />
-            {label}
-        </label>
     );
 }
 
@@ -635,9 +533,9 @@ export function MissionScreen({
     );
 
     return (
-        <div className="mn_MissionHost">
-            <div className="mn_Mission">
-                <div className="mn_MissionTop">
+        <div className="mn_PageHost mn_MissionHost">
+            <div className="mn_Page">
+                <div className="mn_PageTop">
                     <button type="button" className="mn_Back" onClick={onBack}>
                         <ChevronLeftIcon aria-hidden="true" />
                         Back
@@ -658,8 +556,8 @@ export function MissionScreen({
                         </button>
                     ) : null}
                 </div>
-                <header className="mn_MissionHead">
-                    <div className="mn_MissionMeta">
+                <header className="mn_PageHead">
+                    <div className="mn_PageMeta">
                         {project ? (
                             <button
                                 type="button"
@@ -683,8 +581,8 @@ export function MissionScreen({
                         <span className="mn_Spacer" />
                         <NeedsYouPill count={columns.needsYou.length} />
                     </div>
-                    <div className="mn_MissionTitleRow">
-                        <h1 className="mn_MissionTitle">{missionLabel(mission)}</h1>
+                    <div className="mn_PageTitleRow">
+                        <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
                         {tabs}
                     </div>
                 </header>

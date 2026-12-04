@@ -11,6 +11,8 @@ Please see LICENSE files in the repository root for full details.
 
 import type { MissionConversation, MissionItemRef, Milestone } from "../../types";
 
+export { shortAge } from "../page/parts";
+
 /** The page's two views: the cards (Overview) or the items in columns by who has them (Board). */
 export type MissionTab = "overview" | "board";
 
@@ -50,19 +52,6 @@ export function shownMilestones(milestones: readonly Milestone[], inputsOnly: bo
 
 /** Milestones show this many at first; "Show more" adds as many again. */
 export const MILESTONE_STEP = 5;
-
-/** A compact age for a row's right edge: "now", "16m", "7h", "3d", "5w". */
-export function shortAge(at: number | null | undefined, now: number): string {
-    if (at == null || !Number.isFinite(at) || at <= 0) return "";
-    const minutes = Math.max(0, Math.floor((now - at) / 60_000));
-    if (minutes < 1) return "now";
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h`;
-    const days = Math.floor(hours / 24);
-    if (days < 14) return `${days}d`;
-    return `${Math.floor(days / 7)}w`;
-}
 
 /** Board columns over the mission's open items: what waits on the user, and what the agents have. */
 export function boardColumns<T extends Pick<MissionItemRef, "state" | "awaiting">>(
