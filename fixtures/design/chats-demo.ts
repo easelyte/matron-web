@@ -132,7 +132,7 @@ export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
 export const CHATS_DEMO_PINS: ConvoPin[] = ["c-desk", "c-ops", "c-notes", "c-mail", "c-home"].map((id, position) => ({
     convo_id: id,
     label: ["Desk", "Ops", "Notes", "Mail", "Home"][position],
-    emoji: ["☀️", "🛠️", "📝", "✉️", "🏠"][position],
+    emoji: ["", "🛠️", "📝", "✉️", "🏠"][position],
     position,
     device_id: null,
     created_at: 1,
@@ -271,18 +271,25 @@ export function chatsDemoEvents(): JournalEvent[] {
  * `&status=1`: the selected chat's session status (model, effort, folder, context and two limits)
  * and its current mission, so the header shows every part it can carry.
  */
-export function chatsDemoHeaderData(): { sessionStatus: SessionStatus; conversationMissions: ConversationMissions } {
+export function chatsDemoHeaderData(full = false): {
+    sessionStatus: SessionStatus;
+    conversationMissions: ConversationMissions;
+} {
     const now = CHATS_DEMO_NOW;
     const day = 24 * HOUR;
+    // `&usage=1`: a 1m window, resets on a weekday and the box's CPU and RAM, as the usage details show them.
+    const resets_at = full ? new Date(now + 5 * day).toISOString() : undefined;
     return {
         sessionStatus: {
             model: "claude-opus",
             effort: "high",
             workdir: "/srv/web-client",
-            context: { tokens: 82_000, window: 200_000, pct: 41 },
+            context: full
+                ? { tokens: 410_000, window: 1_000_000, pct: 41 }
+                : { tokens: 82_000, window: 200_000, pct: 41 },
             limits: [
-                { id: "week_all", label: "Week (all models)", percent: 63, resets: "4d" },
-                { id: "week_fable", label: "Week (Fable)", percent: 22, resets: "4d" },
+                { id: "week_all", label: "Week (all models)", percent: 63, resets: "4d", resets_at },
+                { id: "week_fable", label: "Week (Fable)", percent: full ? 18 : 22, resets: "4d", resets_at },
             ],
         } as SessionStatus,
         conversationMissions: {

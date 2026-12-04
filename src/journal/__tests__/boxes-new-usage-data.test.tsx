@@ -234,6 +234,57 @@ describe("usage freshness per provider", () => {
         ).toEqual([undefined, undefined]);
     });
 
+    const rowsFor = (...statuses: BoxStatus[]) =>
+        boxRows(
+            statuses.map((status, i) => device({ device_id: i + 1, status })),
+            (d) => d.status,
+            () => undefined,
+            NOW,
+        );
+    const ages = (rows: ReturnType<typeof rowsFor>) => rows.map((row) => row.usage.map((g) => g.stale ?? null));
+
+    it("stays fresh at 59 minutes and greys at 61 minutes", () => {
+        expect(ages(rowsFor(report({ as_of: NOW - 59 * M }), report({ as_of: NOW - 61 * M })))).toEqual([
+            [null, null],
+            ["read 1h ago", "read 1h ago"],
+        ]);
+    });
+
+    it("uses the newest Claude login reading without refreshing unrelated Codex meters", () => {
+        const account = { email: "alice@example.com" };
+        expect(ages(rowsFor(report({ as_of: NOW - 3 * H }, { account }), report({ as_of: NOW }, { account })))).toEqual(
+            [
+                [null, "read 3h ago"],
+                [null, null],
+            ],
+        );
+    });
+
+    it("uses the newest Codex login reading without refreshing unrelated Claude meters", () => {
+        const codex_account = { id: "acct-1" };
+        expect(
+            ages(rowsFor(report({ as_of: NOW - 3 * H }, { codex_account }), report({ as_of: NOW }, { codex_account }))),
+        ).toEqual([
+            ["read 3h ago", null],
+            [null, null],
+        ]);
+    });
+
+    it("greys distinct logins separately even when Codex emails match", () => {
+        const older = report(
+            { as_of: NOW - 3 * H },
+            { account: { email: "alice@example.com" }, codex_account: { id: "acct-1", email: "alice@example.com" } },
+        );
+        const newer = report(
+            { as_of: NOW - 59 * M },
+            { account: { email: "bob@example.com" }, codex_account: { id: "acct-2", email: "alice@example.com" } },
+        );
+        expect(ages(rowsFor(older, newer))).toEqual([
+            ["read 3h ago", "read 3h ago"],
+            [null, null],
+        ]);
+    });
+
     describe("on screen", () => {
         let container: HTMLDivElement;
         let root: Root;
@@ -245,6 +296,24 @@ describe("usage freshness per provider", () => {
         afterEach(() => {
             act(() => root.unmount());
             document.body.innerHTML = "";
+        });
+
+        it("shows the shared account's newest stale age on both boxes", () => {
+            const account = { email: "alice@example.com" };
+            const rows = rowsFor(
+                report({ as_of: NOW - 3 * H }, { account }),
+                report({ as_of: NOW - 2 * H }, { account }),
+            );
+            act(() => root.render(<BoxesScreen rows={rows} />));
+            const meters = [...container.querySelectorAll("[role='meter'][aria-label='Claude Week']")];
+            expect(meters.length).toBeGreaterThanOrEqual(2);
+            for (const meter of meters) {
+                expect(meter.getAttribute("aria-valuetext")).toBe("30%, read 2h ago");
+                expect(meter.closest(".mn_BxLevel_stale")).not.toBeNull();
+            }
+            for (const group of container.querySelectorAll(".mn_BxAccount")) {
+                if (group.textContent?.includes("Claude")) expect(group.textContent).toContain("read 2h ago");
+            }
         });
 
         it("mutes the stale provider's bars and says how old they are", () => {
