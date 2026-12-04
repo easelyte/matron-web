@@ -285,3 +285,9 @@ Please see LICENSE files in the repository root for full details.
         height: var(--matron-height-glass);
     }
 }
+
+/* The shell supplies the space reserved for its navigation at each width. */
+[data-look="new"].mn_MediaViewer {
+    inset-inline-start: var(--mn-viewer-nav-start, 0);
+    inset-block-end: var(--mn-viewer-nav-bottom, 0);
+}
