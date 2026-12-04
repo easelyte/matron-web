@@ -39,6 +39,7 @@ import "@fontsource/inter/latin-700.css";
 import { MatronJournalClient } from "../../src/journal/client";
 import { MatronApp } from "../../src/journal/components";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
+import { getLook } from "../../src/journal/look";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
 import {
     fixtureScreen,
@@ -278,10 +279,16 @@ function stubClient(client: MatronJournalClient): void {
  *  state has it); `list` shows For you with nothing open; `chats` shows the Chats list. */
 const view = params.get("view");
 
+/** The `pins=N` count, 0 when unset. */
+function pinCount(): number {
+    const count = Number.parseInt(params.get("pins") ?? "", 10);
+    return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
 /** `pins=N`: N journal pins on the first N fixture conversations, in that order. */
 function fixturePins(conversations: Conversation[], now: number): ClientState["journalPins"] {
-    const count = Number.parseInt(params.get("pins") ?? "", 10);
-    if (!Number.isFinite(count) || count <= 0) return null;
+    const count = pinCount();
+    if (count === 0) return null;
     if (count > conversations.length) {
         throw new Error(`design harness: pins=${count}, but the fixture has ${conversations.length} conversations`);
     }
@@ -640,12 +647,25 @@ function waitFor(selector: string, timeoutMs = 15_000): Promise<void> {
     });
 }
 
+/**
+ * The new frame's tab bar, and its rail pins when there are any, on the page. Their chunks having
+ * loaded is not enough: when a chunk lands just after its fallback showed, React holds the
+ * content back for up to 300 ms, so the page would be called ready without them.
+ */
+function shellChunksRendered(): Promise<void> {
+    if (getLook("shell") !== "new") return Promise.resolve();
+    const shown = [waitFor('[data-testid="shell-tab-bar"]')];
+    if (pinCount() > 0) shown.push(waitFor('[data-testid="rail-pins"]'));
+    return Promise.all(shown).then(() => undefined);
+}
+
 (params.has("gallery")
     ? mountGallery()
     : mountScreen()
           .then(() => waitFor(view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body"))
           // The new frame's rail pins and tab bar are lazy chunks too.
           .then(() => preloadShellChunks())
+          .then(() => shellChunksRendered())
 )
     .then(
         () =>
