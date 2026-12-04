@@ -11,6 +11,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
+import { reloadLooks, setLook } from "../look";
 import type { ClientState, Conversation, Session } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
@@ -231,5 +232,32 @@ describe("left panel width with the nav rail", () => {
         expect(panel.style.getPropertyValue("--mj-left-panel-width")).toBe("300px");
         expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
         expect(localStorage.getItem("mx_lhs_size")).toBeNull();
+    });
+
+    it("starts the list column wider in the new Chats look, and keeps a width the user set", async () => {
+        localStorage.clear();
+        setLook("chats", "new");
+        try {
+            await act(async () => root.render(<MatronApp client={signedInClient([convo("c1")])} />));
+            let panel = container.querySelector<HTMLElement>(".mj_Sidebar_outerWrapper")!;
+            expect(panel.style.getPropertyValue("--mj-left-panel-width")).toBe("427px");
+            act(() => root.unmount());
+            root = createRoot(container);
+            localStorage.setItem("matron_sidebar_width", "300");
+            await act(async () => root.render(<MatronApp client={signedInClient([convo("c1")])} />));
+            panel = container.querySelector<HTMLElement>(".mj_Sidebar_outerWrapper")!;
+            expect(panel.style.getPropertyValue("--mj-left-panel-width")).toBe("300px");
+        } finally {
+            localStorage.clear();
+            reloadLooks({ fresh: true });
+        }
+    });
+
+    it("keeps the current default width in the current look", async () => {
+        localStorage.clear();
+        reloadLooks({ fresh: true });
+        await act(async () => root.render(<MatronApp client={signedInClient([convo("c1")])} />));
+        const panel = container.querySelector<HTMLElement>(".mj_Sidebar_outerWrapper")!;
+        expect(panel.style.getPropertyValue("--mj-left-panel-width")).toBe("350px");
     });
 });

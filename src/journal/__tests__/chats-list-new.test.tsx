@@ -174,6 +174,48 @@ describe("chats list, new look", () => {
         expect(container.querySelector('.mj_ConversationListTab[data-tab="favorites"]')).not.toBeNull();
     });
 
+    it("opens the new session sheet from the New chat button", async () => {
+        const client = signedInClient([convo("c1")]);
+        jest.spyOn(client, "listAgents").mockResolvedValue([]);
+        await render(client);
+        await turnOn();
+        const button = panel().querySelector<HTMLButtonElement>('button[aria-label="New chat"]')!;
+        expect(button.textContent).toBe("New");
+        expect(button.querySelector("svg")).not.toBeNull();
+        await act(async () => button.click());
+        expect(document.querySelector('[role="dialog"].mj_NewSessionSheet')).not.toBeNull();
+    });
+
+    it("adds a pin icon only to the new look's pinned label", async () => {
+        await render(signedInClient([convo("p1")], { journalPins: [pin("p1", 0)] }));
+        const label = () => panel().querySelector('section[aria-label="Pinned"] .mj_ConversationListGroup_label')!;
+        expect(label().querySelector("svg")).toBeNull();
+        await turnOn();
+        expect(label().firstElementChild?.classList.contains("mn_ChatList_pinIcon")).toBe(true);
+        expect(label().textContent).toBe("Pinned1");
+    });
+
+    it("separates the session title from the mission name only in the new look", async () => {
+        await render(
+            signedInClient([
+                convo("c1", { title: "Example project", auto_title: "[ab] Review notes" }),
+                convo("c2", { title: "Same title", auto_title: "Same title" }),
+                convo("c3"),
+            ]),
+        );
+        expect(names()).toContain("Example project");
+        expect(panel().querySelector(".mn_ChatRow_mission")).toBeNull();
+        await turnOn();
+        expect(names()).toContain("Review notes");
+        const missions = panel().querySelectorAll(".mn_ChatRow_mission");
+        expect(missions).toHaveLength(1);
+        expect(missions[0].textContent).toBe("Example project");
+        expect(missions[0].querySelector("svg")).not.toBeNull();
+        expect(missions[0].previousElementSibling?.classList.contains("mn_ChatRow_meta")).toBe(true);
+        const row = missions[0].closest("button")!;
+        expect(row.getAttribute("aria-label")).toContain(", on mission Example project,");
+    });
+
     it("draws rows with a box avatar, a state line and the time on the right", async () => {
         await render(
             signedInClient([
