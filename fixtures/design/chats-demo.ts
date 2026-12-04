@@ -11,7 +11,16 @@ Please see LICENSE files in the repository root for full details.
  * when it does, this file gives way to them. Every name here is invented.
  */
 
-import type { AgentRosterEntry, Conversation, ConvoPin, JournalEvent, TrackerItem } from "../../src/journal/types";
+import type {
+    AgentRosterEntry,
+    Conversation,
+    ConversationMissionLink,
+    ConversationMissions,
+    ConvoPin,
+    JournalEvent,
+    SessionStatus,
+    TrackerItem,
+} from "../../src/journal/types";
 
 export const CHATS_DEMO_NOW = Date.parse("2026-06-10T10:42:00Z");
 const MIN = 60_000;
@@ -183,4 +192,56 @@ export function chatsDemoEvents(): JournalEvent[] {
             2,
         ),
     ];
+}
+
+/**
+ * `&status=1`: the selected chat's session status (model, effort, folder, context and two limits)
+ * and its current mission, so the header shows every part it can carry.
+ */
+export function chatsDemoHeaderData(): { sessionStatus: SessionStatus; conversationMissions: ConversationMissions } {
+    const now = CHATS_DEMO_NOW;
+    const day = 24 * HOUR;
+    return {
+        sessionStatus: {
+            model: "claude-opus",
+            effort: "high",
+            workdir: "/srv/web-client",
+            context: { tokens: 82_000, window: 200_000, pct: 41 },
+            limits: [
+                { id: "week_all", label: "Week (all models)", percent: 63, resets: "4d" },
+                { id: "week_fable", label: "Week (Fable)", percent: 22, resets: "4d" },
+            ],
+        } as SessionStatus,
+        conversationMissions: {
+            convoId: CHATS_DEMO_SELECTED,
+            links: [
+                {
+                    id: "ms_2193",
+                    num: 2193,
+                    state: "open",
+                    title: "Ship 0.14 to the beta testers",
+                    body: "",
+                    close_summary: null,
+                    closed_by: null,
+                    closed_over_open_items: 0,
+                    origin_convo_id: CHATS_DEMO_SELECTED,
+                    created_by: "agent",
+                    created_at: now - 3 * day,
+                    updated_at: now,
+                    last_milestone_at: now,
+                    closed_at: null,
+                    open_items: 1,
+                    needs_you: 0,
+                    conversations: 1,
+                    milestones: 2,
+                    last_milestone: null,
+                    current: true,
+                    active: true,
+                    how: "joined",
+                    joined_at: now - 3 * day,
+                    ended_at: null,
+                } as unknown as ConversationMissionLink,
+            ],
+        },
+    };
 }

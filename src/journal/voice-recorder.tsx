@@ -336,11 +336,14 @@ export function VoiceMicButton({
     className,
     label = "Record voice message",
     disabled = false,
+    icon,
 }: {
     recorder: VoiceRecorder;
     className: string;
     label?: string;
     disabled?: boolean;
+    /** The glyph when idle; the mic icon by default. */
+    icon?: React.ReactNode;
 }): React.ReactElement {
     const { voiceState, voiceSupported } = recorder;
     const inert = !voiceSupported || voiceState === "requesting" || disabled;
@@ -362,7 +365,7 @@ export function VoiceMicButton({
             disabled={inert}
             onClick={recorder.acquireVoice}
         >
-            {voiceState === "requesting" ? <span className="mj_Spinner" aria-hidden="true" /> : <MicOnIcon />}
+            {voiceState === "requesting" ? <span className="mj_Spinner" aria-hidden="true" /> : (icon ?? <MicOnIcon />)}
         </button>
     );
 }

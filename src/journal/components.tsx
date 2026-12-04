@@ -189,6 +189,7 @@ import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl } from "./ChatHea
 import { useDismissablePopover } from "./use-dismissable-popover";
 import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
+import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
 import { preloadDeferredUi, useDeferredStatus } from "./lazy";
@@ -347,7 +348,7 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
+import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
 import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -3429,6 +3430,8 @@ export function UsageCluster({
     now?: number;
 }): React.ReactElement {
     const displayNow = useMinuteClock(now);
+    // The new Chats look names each meter in a word ("Context", "Week") instead of the short tag.
+    const chatsSkin = useContext(ChatsLookContext);
     return (
         <div className="mj_UsageBars" role="group" aria-label="Usage limits">
             {limits
@@ -3476,7 +3479,7 @@ export function UsageCluster({
                                 A stale host reading folds its sample age into the accessible
                                 name so SR users hear it (visible bar is just dimmed). */}
                             <span className="mj_UsageLabel" aria-hidden="true">
-                                {usageShortLabel(limit)}
+                                {chatsSkin?.usageWord(limit) ?? usageShortLabel(limit)}
                             </span>
                             <span
                                 className="mj_UsageTrack"
@@ -4513,9 +4516,14 @@ function ChatHeader({
             onBack={rootPage ? undefined : () => client.clearSelection()}
             backLabel="Back to conversations"
             title={title}
-            // The new look's avatar carries the box, so its title goes without the box tag.
+            // The new look's avatar carries the box, so its title goes without the box tag and the
+            // bridge's marker emoji.
             titleNode={
-                conversation && !skin ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined
+                conversation && !skin ? (
+                    <TaggedTitle conversation={conversation} agents={state.agents} />
+                ) : conversation ? (
+                    splitTitle(conversationTitle(conversation)).title || title
+                ) : undefined
             }
             avatar={skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />}
             subtitle={
@@ -4568,6 +4576,10 @@ function ChatHeader({
                     <HeaderControlsInOrder
                         newLook={Boolean(skin)}
                         search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
+                        usage={
+                            skin &&
+                            meters.length > 0 && <UsageGaugeButton meters={meters} glyph={<skin.GaugeGlyph />} />
+                        }
                         compact={!narrow && !collapse.titleCollapsed && compactButton}
                         rooms={
                             !controlsFolded && (
@@ -4651,14 +4663,40 @@ function ChatHeader({
     );
 }
 
+/** The new look's Usage details button: a gauge that opens every meter, as the bars' popover does. */
+function UsageGaugeButton({
+    meters,
+    glyph,
+}: {
+    meters: NonNullable<SessionStatus["limits"]>;
+    glyph: React.ReactNode;
+}): React.ReactElement {
+    const ref = useRef<HTMLSpanElement>(null);
+    return (
+        <span ref={ref} className="mn_UsageGauge" tabIndex={-1}>
+            <HeaderDisclosure
+                className="mj_HeaderUsageDisclosure mn_UsageGauge_disclosure"
+                triggerClassName="mj_IconButton mn_UsageGauge_trigger"
+                panelClassName="mj_HeaderMenu mj_UsagePopover"
+                label="Usage details"
+                headerRef={ref}
+                trigger={glyph}
+            >
+                <UsageCluster limits={meters} />
+            </HeaderDisclosure>
+        </span>
+    );
+}
+
 /**
  * The chat header's controls in the look's order. Current: rooms, media, tasks, bell, more (the
- * compact button sits before them, with the usage). New: search, tasks, files, compact, rooms,
- * bell, more.
+ * compact button sits before them, with the usage). New: search, usage, tasks, files, compact,
+ * rooms, bell, more.
  */
 function HeaderControlsInOrder({
     newLook,
     search,
+    usage,
     compact,
     rooms,
     media,
@@ -4668,6 +4706,7 @@ function HeaderControlsInOrder({
 }: {
     newLook: boolean;
     search?: React.ReactNode;
+    usage?: React.ReactNode;
     compact?: React.ReactNode;
     rooms: React.ReactNode;
     media: React.ReactNode;
@@ -4678,6 +4717,7 @@ function HeaderControlsInOrder({
     return newLook ? (
         <>
             {search}
+            {usage}
             {tasks}
             {media}
             {compact}
@@ -7392,6 +7432,7 @@ function StopTurnButton({
 }): React.ReactElement | null {
     const visible = useMinDisplayDuration(running);
     const sending = useRef(false);
+    const chatsSkin = useContext(ChatsLookContext);
     if (!visible) return null;
     return (
         <button
@@ -7410,7 +7451,7 @@ function StopTurnButton({
                     });
             }}
         >
-            <StopIcon />
+            {chatsSkin ? <chatsSkin.StopGlyph /> : <StopIcon />}
         </button>
     );
 }
@@ -7925,6 +7966,24 @@ function Timeline({
             else placesFor(client).delete(queuedConversationId);
         });
     };
+
+    // The message bar growing or shrinking (a new line in the field, a tray, a voice note) changes
+    // how tall the timeline is. A reader at the bottom stays at the bottom in that same frame:
+    // re-pinned before the browser paints, so the list never shows the step and then jumps back.
+    const followingTail = useRef(isFollowingTail);
+    followingTail.current = isFollowingTail;
+    useLayoutEffect(() => {
+        const node = scrollRef.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        let height = node.clientHeight;
+        const observer = new ResizeObserver(() => {
+            if (node.clientHeight === height) return;
+            height = node.clientHeight;
+            if (followingTail.current) node.scrollTop = node.scrollHeight;
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
 
     // Opening a conversation goes to its bottom, or back to where the reader left it.
     useLayoutEffect(() => {
@@ -8798,7 +8857,7 @@ function Composer({
     };
     const resizeAfterRecall = useRef(false);
     // Size the box to its content for every body change: typing, a restored draft, a recalled line.
-    const textareaRef = useAutoGrow(textarea, body);
+    const textareaRef = useAutoGrow(textarea, body, chatsSkin ? CHATS_FIELD_MAX_PX : undefined);
     useLayoutEffect(() => {
         if (!resizeAfterRecall.current || !textarea.current) return;
         resizeAfterRecall.current = false;
@@ -8918,7 +8977,7 @@ function Composer({
                             aria-label="Attach a file"
                             onClick={() => fileInput.current?.click()}
                         >
-                            <PlusCircleIcon />
+                            {chatsSkin ? <chatsSkin.AttachGlyph /> : <PlusCircleIcon />}
                         </button>
                         <input
                             ref={fileInput}
@@ -9035,7 +9094,11 @@ function Composer({
                                 />
                             </div>
                         </div>
-                        <VoiceMicButton recorder={voice} className="mj_ComposerControl mj_ComposerMic" />
+                        <VoiceMicButton
+                            recorder={voice}
+                            className="mj_ComposerControl mj_ComposerMic"
+                            icon={chatsSkin ? <chatsSkin.MicGlyph /> : undefined}
+                        />
                         {/* Mac: the send glyph (arrow.up.circle.fill) appears only once there is
                             something to send — text, or a file in the tray. */}
                         {/* The new Chats look keeps Send in place (dimmed while empty) so it never moves. */}

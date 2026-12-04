@@ -69,12 +69,66 @@ export function ChatHeaderMeta({
                 </span>
             )}
             {model && <span className="mn_ChatMeta_part">{modelEffortLine(model, effort)}</span>}
-            {workdir && (
-                <span className="mn_ChatMeta_part mn_ChatMeta_path" title={workdir}>
-                    {workdir}
-                </span>
-            )}
+            {workdir && <FolderPath path={workdir} />}
         </>
+    );
+}
+
+/**
+ * The working folder in mono: the prefix truncates first, the last segment stays whole
+ * ("~/wo…matron-web").
+ */
+function FolderPath({ path }: { path: string }): React.ReactElement {
+    const { head, tail } = splitFolderPath(path);
+    return (
+        <span className="mn_ChatMeta_part mn_ChatMeta_path" title={path}>
+            {head && <span className="mn_ChatMeta_pathHead">{head}</span>}
+            <span className="mn_ChatMeta_pathTail">{tail}</span>
+        </span>
+    );
+}
+
+/** Splits a folder path into everything up to its last segment and that segment. */
+export function splitFolderPath(path: string): { head: string; tail: string } {
+    const trimmed = path.replace(/\/+$/, "");
+    const cut = trimmed.lastIndexOf("/");
+    if (cut < 0 || cut === trimmed.length - 1) return { head: "", tail: path };
+    return { head: trimmed.slice(0, cut + 1), tail: trimmed.slice(cut + 1) };
+}
+
+/**
+ * A usage meter's word in the header: "Context", "Week", "Fable", "Session"; null keeps the
+ * current short tag.
+ */
+export function usageWord(meter: { id?: string | null; label: string }): string | null {
+    switch (meter.id) {
+        case "context":
+            return "Context";
+        case "week_all":
+            return "Week";
+        case "week_fable":
+            return "Fable";
+        case "session":
+            return "Session";
+        case "host_cpu":
+            return "CPU";
+        case "host_ram":
+            return "RAM";
+        default: {
+            const model = meter.id?.match(/^week_(.+)$/)?.[1];
+            return model ? model.charAt(0).toUpperCase() + model.slice(1) : null;
+        }
+    }
+}
+
+/** The Usage details button's gauge. */
+export function GaugeGlyph(): React.ReactElement {
+    return (
+        <Icon aria-hidden="true">
+            <path d="M4.6 17a8.2 8.2 0 1 1 14.8 0" />
+            <path d="M12 14.2l3.4-4" />
+            <circle cx="12" cy="14.4" r="1.2" fill="currentColor" stroke="none" />
+        </Icon>
     );
 }
 
@@ -94,11 +148,40 @@ export function HeaderSearchButton({ onClick }: { onClick: () => void }): React.
 }
 
 /** The arrow inside the round accent Send button. */
+/* The bar's glyphs: the design's own drawings, at its 1.5 stroke. */
+
 export function SendGlyph(): React.ReactElement {
     return (
-        <Icon className="mn_SendGlyph" aria-hidden="true">
-            <path d="M12 19V5" />
-            <path d="m5 12 7-7 7 7" />
+        <Icon className="mn_SendGlyph" strokeWidth="1.5" aria-hidden="true">
+            <path d="M12 19V6M6.5 11.5 12 6l5.5 5.5" />
+        </Icon>
+    );
+}
+
+/** Attach: a plain plus, no circle. */
+export function AttachGlyph(): React.ReactElement {
+    return (
+        <Icon className="mn_BarGlyph" strokeWidth="1.5" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+        </Icon>
+    );
+}
+
+/** Voice note: the mic capsule on its stand. */
+export function MicGlyph(): React.ReactElement {
+    return (
+        <Icon className="mn_BarGlyph" strokeWidth="1.5" aria-hidden="true">
+            <rect x="9" y="4" width="6" height="10" rx="3" />
+            <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21" />
+        </Icon>
+    );
+}
+
+/** Stop: a rounded square. */
+export function StopGlyph(): React.ReactElement {
+    return (
+        <Icon className="mn_StopGlyph" strokeWidth="1.5" aria-hidden="true">
+            <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" />
         </Icon>
     );
 }

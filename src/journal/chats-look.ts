@@ -82,6 +82,12 @@ export function useChatsLook(): ChatsSkin | undefined {
     return look === "new" ? loaded : undefined;
 }
 
+/**
+ * The new look's message field grows to ten 16px lines plus its 14px padding above and below
+ * (the CSS also caps it at 40% of the window).
+ */
+export const CHATS_FIELD_MAX_PX = 10 * 16 + 2 * 14;
+
 /** The loaded skin when the Chats look is on, provided once by the app for rows deep in the tree. */
 export const ChatsLookContext = createContext<ChatsSkin | undefined>(undefined);
 

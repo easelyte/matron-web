@@ -48,6 +48,7 @@ import {
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
+    chatsDemoHeaderData,
     chatsDemoItems,
 } from "./chats-demo";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
@@ -80,7 +81,7 @@ import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gall
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
 import { NeedsYouBadge, TrackerGlyph } from "../../src/journal/tracker/glyphs";
-import type { ClientState, Conversation, Session, TrackerItem } from "../../src/journal/types";
+import type { ClientState, Conversation, JournalEvent, Session, TrackerItem } from "../../src/journal/types";
 import "../../src/design/matron-tokens.css";
 // The app's own style sheets, in the order src/journal/index.tsx loads them.
 import "../../src/journal/shell.pcss";
@@ -417,10 +418,20 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     createRoot(container).render(<MatronApp client={client} />);
 }
 
+/** `&long=1`: the demo thread sixty times over, so the timeline scrolls (the typing check). */
+function longThread(): JournalEvent[] {
+    const one = chatsDemoEvents();
+    const events: JournalEvent[] = [];
+    for (let round = 0; round < 60; round++)
+        for (const event of one)
+            events.push({ ...event, seq: events.length + 1, ts: event.ts - (59 - round) * 3_600_000 });
+    return events;
+}
+
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
  *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
- *  connection warning. */
+ *  connection warning; &status=1 adds the session status and mission; &long=1 a long thread. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -439,11 +450,12 @@ function mountChats(): void {
         conversations: CHATS_DEMO_CONVERSATIONS,
         agents: CHATS_DEMO_AGENTS,
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: selected === CHATS_DEMO_SELECTED ? chatsDemoEvents() : [],
+        events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
         inboxItems: chatsDemoItems(),
+        ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED ? chatsDemoHeaderData() : {}),
         ...(params.has("coordinator") ? { coordinatorConvoId: selected } : {}),
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),

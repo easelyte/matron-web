@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -157,6 +159,73 @@ describe("new chat screen", () => {
         // Send stays in place, disabled while the field is empty.
         expect(sendButton()).not.toBeNull();
         expect(sendButton()!.disabled).toBe(true);
+    });
+
+    it("lays the header out as the design: folder tail kept, meters in words, controls in order", async () => {
+        await render({
+            conversations: [{ ...CONVERSATION, title: "🐣 [3b] Release checklist" }],
+            sessionStatus: {
+                model: "claude-opus-4",
+                effort: "high",
+                workdir: "~/work/web-client",
+                context: { tokens: 82_000, window: 200_000, pct: 41 },
+                limits: [{ id: "week_all", label: "Week (all models)", percent: 63, resets: "4d" }],
+            },
+        });
+        await lookOn();
+
+        // The title goes without the bridge's marker and short tag.
+        expect(container.querySelector(".mj_ChatHeader .mj_ChatHeader_truncated")!.textContent).toBe(
+            "Release checklist",
+        );
+
+        // The folder's prefix can truncate on its own; the last segment is a separate, whole part.
+        const path = container.querySelector(".mj_ChatHeader .mn_ChatMeta_path")!;
+        expect(path.getAttribute("title")).toBe("~/work/web-client");
+        expect(path.querySelector(".mn_ChatMeta_pathHead")!.textContent).toBe("~/work/");
+        expect(path.querySelector(".mn_ChatMeta_pathTail")!.textContent).toBe("web-client");
+
+        // The usage meters say "Context" and "Week", not the short tags; names for assistive tech stay.
+        const labels = [...container.querySelectorAll(".mj_ChatHeader .mj_UsageLabel")].map((l) => l.textContent);
+        expect(labels).toEqual(expect.arrayContaining(["Context", "Week"]));
+        expect(
+            container.querySelector('.mj_ChatHeader [role="progressbar"][aria-label="weekly, all models"]'),
+        ).not.toBeNull();
+
+        // Find in chat, Usage details, Tasks, Media, Compact, then the rest, More last.
+        const controls = [...container.querySelectorAll(".mj_HeaderControls button")]
+            .map((button) => button.getAttribute("aria-label"))
+            .filter((label) =>
+                [
+                    "Search in chat",
+                    "Usage details",
+                    "Tasks and decisions",
+                    "Media, files and links",
+                    "Compact conversation",
+                    "Conversation actions",
+                ].includes(label!),
+            );
+        expect(controls).toEqual([
+            "Search in chat",
+            "Usage details",
+            "Tasks and decisions",
+            "Media, files and links",
+            "Compact conversation",
+            "Conversation actions",
+        ]);
+    });
+
+    it("keeps the current look's short usage tags", async () => {
+        await render({
+            sessionStatus: {
+                model: "claude-opus-4",
+                context: { tokens: 82_000, window: 200_000, pct: 41 },
+                limits: [{ id: "week_all", label: "Week (all models)", percent: 63, resets: "4d" }],
+            },
+        });
+        const labels = [...container.querySelectorAll(".mj_ChatHeader .mj_UsageLabel")].map((l) => l.textContent);
+        expect(labels).not.toContain("Context");
+        expect(labels).not.toContain("Week");
     });
 
     it("opens Find in chat from the header's search button", async () => {
@@ -368,5 +437,73 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(names).toEqual(["Opus", "journal", "claude"]);
         const initials = [...container.querySelectorAll(".mn_SenderInitial")].map((initial) => initial.textContent);
         expect(initials).toEqual(["O", "J", "C"]);
+    });
+});
+
+describe("new chat screen: the message bar", () => {
+    const glyphPaths = (button: Element | null): string[] =>
+        [...(button?.querySelectorAll("path, rect") ?? [])].map(
+            (shape) => shape.getAttribute("d") ?? `rect ${shape.getAttribute("width")}`,
+        );
+
+    it("draws the design's attach, mic and stop glyphs, and only in the new look", async () => {
+        await render();
+        const attach = (): Element | null => container.querySelector('button[aria-label="Attach a file"]');
+        const mic = (): Element | null => container.querySelector(".mj_ComposerMic");
+        const stop = (): Element | null => container.querySelector(".mj_StopTurn");
+        expect(attach()!.querySelector(".mn_BarGlyph")).toBeNull();
+        expect(mic()!.querySelector(".mn_BarGlyph")).toBeNull();
+        expect(stop()!.querySelector(".mn_StopGlyph")).toBeNull();
+
+        await lookOn();
+        // A plain plus (no circle), the mic capsule on its stand, a rounded square.
+        expect(glyphPaths(attach())).toEqual(["M12 5v14M5 12h14"]);
+        expect(glyphPaths(mic())).toEqual(["rect 6", "M6 11.5a6 6 0 0 0 12 0M12 17.5V21"]);
+        expect(glyphPaths(stop())).toEqual(["rect 11"]);
+        expect(glyphPaths(sendButton())).toEqual(["M12 19V6M6.5 11.5 12 6l5.5 5.5"]);
+    });
+
+    it("lets the field grow to ten lines in the new look", async () => {
+        await render();
+        await lookOn();
+        const field = container.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input")!;
+        Object.defineProperty(field, "scrollHeight", { configurable: true, get: () => 400 });
+        await act(async () => {
+            const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+            setValue.call(field, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl");
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        // Ten 16px lines plus 14px above and below; the current look stops at 144px.
+        expect(field.style.height).toBe("188px");
+    });
+});
+
+describe("new chat screen: message bar styles", () => {
+    const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+
+    it("keeps the desktop bar in a narrow pane: the phone capsule needs a phone-size window", () => {
+        const phone = css.slice(css.indexOf("@media (max-width: 599px)"));
+        expect(phone).toMatch(/\.mj_Composer_wrapper \{\s*width: auto;/);
+        for (const block of css.split("@container mj-chat").slice(1))
+            expect(block.slice(0, block.indexOf("\n}\n"))).not.toMatch(/\.mj_Composer_wrapper/);
+    });
+
+    it("centres the text in the field with even gaps above and below as it grows", () => {
+        expect(css).toMatch(
+            /padding: calc\(\(var\(--matron-height-glass\) - var\(--mn-pending-field-line\)\) \/ 2\) var\(--matron-space-6\);/,
+        );
+        expect(css).toMatch(/line-height: var\(--mn-pending-field-line\);/);
+    });
+
+    it("turns the running ring round Stop, keeps an empty Send at full colour, and draws no line on the bar", () => {
+        expect(css).toMatch(/\.mj_StopTurn::after \{[^}]*animation: mn-ring-spin/);
+        expect(css).toMatch(/\.mj_ComposerSend:disabled \{\s*opacity: 1;/);
+        expect(css).not.toMatch(/\.mj_Composer_wrapper\[data-running\]::after/);
+    });
+
+    it("gives Stop Send's size and a 44px target", () => {
+        expect(css).toMatch(
+            /\.mj_StopTurn::before \{[^}]*inset: calc\(\s*\(var\(--matron-height-send\) - var\(--matron-height-glass\)\) \/ 2 - var\(--matron-border-hair\)\s*\);/,
+        );
     });
 });

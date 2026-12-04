@@ -36,10 +36,18 @@ export function isSendKey(event: React.KeyboardEvent): boolean {
  * it keeps its natural height rather than collapsing to 0px.
  */
 export function autoGrow(node: HTMLTextAreaElement, maxPx: number = COMPOSER_MAX_HEIGHT_PX): void {
+    // Measuring collapses the box for a moment. Its wrapper holds its height meanwhile, so the
+    // layout around it (the timeline above the composer) never sees the collapse: otherwise the
+    // browser clamps a timeline scrolled to the bottom on every keystroke, and the list jitters.
+    const holder = node.parentElement;
+    const held = holder?.style.minHeight ?? "";
+    if (holder && node.offsetHeight > 0) holder.style.minHeight = `${holder.offsetHeight}px`;
     node.style.height = "auto";
-    if (!node.value) return;
-    const height = node.scrollHeight;
-    if (height > 0) node.style.height = `${Math.min(height, maxPx)}px`;
+    if (node.value) {
+        const height = node.scrollHeight;
+        if (height > 0) node.style.height = `${Math.min(height, maxPx)}px`;
+    }
+    if (holder) holder.style.minHeight = held;
 }
 
 /**

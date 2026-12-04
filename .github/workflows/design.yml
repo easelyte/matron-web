@@ -40,6 +40,9 @@ jobs:
             # and labels, the stacked list, the phone tab bar, rail pins folding with the window's
             # height, no overflow, no page errors, nothing past the local server.
             - run: pnpm design:shell
+            # Typing in the new Chats look, at the bottom of a long thread and mid-thread: the
+            # timeline never moves, except to keep the last message above a bar that grew a line.
+            - run: pnpm design:typing
             - run: pnpm design:sheet --look current
             - run: pnpm design:sheet --look new
             - run: pnpm design:gallery --look current
