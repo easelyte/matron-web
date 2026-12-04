@@ -1,0 +1,263 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { TextEncoder as NodeTextEncoder } from "node:util";
+
+import { loadChatsSkin } from "../chats-look";
+import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
+import { MatronApp } from "../components";
+import { reloadLooks, setLook } from "../look";
+import { boxInitial, boxSlot, onTab, pinsShown, rowState } from "../new/chats/model";
+import type { AgentRosterEntry, ClientState, Conversation, ConvoPin, Session } from "../types";
+import { trackerItem } from "./tracker-fixtures";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+const SESSION: Session = {
+    serverUrl: "https://journal.example",
+    token: "t",
+    deviceId: 1,
+    userId: 2,
+    username: "alice",
+};
+const BOXES: AgentRosterEntry[] = [
+    { device_id: 1, name: "box-a", tag_char: null },
+    { device_id: 2, name: "box-b", tag_char: null },
+];
+
+const convo = (id: string, over: Partial<Conversation> = {}): Conversation => ({
+    id,
+    title: `Chat ${id}`,
+    session_state: "idle",
+    last_seq: 5,
+    unread_count: 0,
+    snippet: "Restarted nginx",
+    created_at: Date.now() - 60_000,
+    last_ts: Date.now() - 60_000,
+    read_up_to_seq: 5,
+    agent_device_id: 1,
+    ...over,
+});
+
+const pin = (convoId: string, position: number): ConvoPin => ({
+    convo_id: convoId,
+    label: `Desk ${convoId}`,
+    emoji: "",
+    position,
+    device_id: 1,
+    created_at: 1,
+    updated_at: 1,
+});
+
+function signedInClient(conversations: Conversation[], over: Partial<ClientState> = {}): MatronJournalClient {
+    const client = new MatronJournalClient();
+    (client as unknown as { state: ClientState }).state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations,
+        agents: BOXES,
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+        archivedIds: new Set(),
+        pinnedIds: pinnedStore.read(SESSION).ids,
+        favoriteIds: favoriteStore.read(SESSION).ids,
+        unreadOverrideIds: unreadStore.read(SESSION).ids,
+        ...over,
+    };
+    return client;
+}
+
+describe("chats look rules", () => {
+    it("gives a box the same colour slot every time, 1 to 7", () => {
+        expect(boxSlot("box-a")).toBe(boxSlot("box-a"));
+        for (const name of ["a", "box-a", "box-b", "a much longer box name", ""]) {
+            expect(boxSlot(name)).toBeGreaterThanOrEqual(1);
+            expect(boxSlot(name)).toBeLessThanOrEqual(7);
+        }
+    });
+
+    it("takes the first letter or digit of a box name for its avatar", () => {
+        expect(boxInitial("box-a")).toBe("B");
+        expect(boxInitial("  9lives")).toBe("9");
+        expect(boxInitial(undefined)).toBe("?");
+    });
+
+    it("folds pins after three, but never hides a single one", () => {
+        expect(pinsShown(3, false)).toBe(3);
+        expect(pinsShown(4, false)).toBe(4);
+        expect(pinsShown(5, false)).toBe(3);
+        expect(pinsShown(5, true)).toBe(5);
+    });
+
+    it("keeps rooms on the Rooms tab and chats that wait on you on Needs you", () => {
+        expect(onTab("all", false, 0)).toBe(true);
+        expect(onTab("all", true, 0)).toBe(false);
+        expect(onTab("needs", false, 0)).toBe(false);
+        expect(onTab("needs", false, 2)).toBe(true);
+        expect(onTab("rooms", true, 0)).toBe(true);
+        expect(onTab("rooms", false, 3)).toBe(false);
+    });
+
+    it("reads the state word from the session state", () => {
+        expect(rowState({ session_state: "running" })).toBe("running");
+        expect(rowState({ session_state: "done" })).toBe("done");
+        expect(rowState({ session_state: "idle" })).toBe("waiting");
+    });
+});
+
+describe("chats list, new look", () => {
+    let root: Root;
+    let container: HTMLDivElement;
+
+    beforeAll(() => {
+        (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+        Object.defineProperty(globalThis, "TextEncoder", { value: NodeTextEncoder, configurable: true });
+    });
+
+    beforeEach(() => {
+        localStorage.clear();
+        reloadLooks({ fresh: true });
+        container = document.createElement("div");
+        document.body.append(container);
+        root = createRoot(container);
+    });
+
+    afterEach(async () => {
+        await act(async () => root.unmount());
+        container.remove();
+        localStorage.clear();
+        reloadLooks({ fresh: true });
+    });
+
+    async function render(client: MatronJournalClient): Promise<void> {
+        await act(async () => root.render(<MatronApp client={client} />));
+    }
+
+    async function turnOn(): Promise<void> {
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+        });
+    }
+
+    const panel = (): HTMLElement => container.querySelector<HTMLElement>(".mj_ConversationListPanel")!;
+    const names = (): string[] =>
+        // The title attribute holds the plain name; the visible title also carries the box tag.
+        [...container.querySelectorAll('[data-testid="conversation-name"]')].map(
+            (node) => node.getAttribute("title") ?? "",
+        );
+    const tab = (key: string): HTMLButtonElement =>
+        container.querySelector<HTMLButtonElement>(`.mn_ChatTabs_tab[data-tab="${key}"]`)!;
+
+    it("leaves the current look untouched while the switch is off", async () => {
+        await render(signedInClient([convo("c1")]));
+        expect(panel().hasAttribute("data-look")).toBe(false);
+        expect(container.querySelector(".mn_ChatTabs")).toBeNull();
+        expect(container.querySelector(".mn_ChatRow")).toBeNull();
+        expect(container.querySelector(".mj_ConversationListTitle")?.textContent).toBe("Conversations");
+        expect(container.querySelector('.mj_ConversationListTab[data-tab="favorites"]')).not.toBeNull();
+    });
+
+    it("draws rows with a box avatar, a state line and the time on the right", async () => {
+        await render(
+            signedInClient([
+                convo("c1", { session_state: "running", agent_kind: "claude", unread_count: 2 }),
+                convo("c2", { agent_device_id: 2 }),
+            ]),
+        );
+        await turnOn();
+        expect(panel().getAttribute("data-look")).toBe("new");
+        expect(container.querySelector(".mj_ConversationListTitle")?.textContent).toBe("Chats");
+        expect(container.querySelector(".mj_ConversationListTabs")).toBeNull();
+        const row = container.querySelector<HTMLElement>(".mn_ChatRow")!;
+        const avatar = row.querySelector(".mn_ChatAvatar")!;
+        expect(avatar.textContent).toBe("B");
+        expect(avatar.getAttribute("data-box")).toBe(String(boxSlot("box-a")));
+        expect(avatar.classList.contains("mn_ChatAvatar_running")).toBe(true);
+        expect(row.querySelector(".mn_ChatRow_meta")?.textContent).toBe("Runningbox-aClaude");
+        expect(row.querySelector(".mn_ChatRow_preview")?.textContent).toBe("Restarted nginx");
+        expect(row.querySelector(".mn_ChatRow_unreadCount")?.textContent).toBe("2");
+        expect(row.getAttribute("aria-label")).toContain("Running, on box-a");
+        expect(row.getAttribute("aria-label")).toContain("2 unread");
+    });
+
+    it("splits chats, rooms and what needs you across the tabs, with counts", async () => {
+        await render(
+            signedInClient(
+                [
+                    convo("c1"),
+                    convo("c2"),
+                    convo("r1", { title: "A:1a ↔ B:2b", participant_convos: ["c1", "c9"] }),
+                    convo("old"),
+                ],
+                {
+                    archivedIds: new Set(["old"]),
+                    inboxItems: [trackerItem({ origin_convo_id: "c2" })],
+                },
+            ),
+        );
+        await turnOn();
+        expect(names()).toEqual(["Chat c1", "Chat c2"]);
+        expect(tab("all").getAttribute("aria-pressed")).toBe("true");
+        expect(tab("needs").textContent).toBe("Needs you1");
+        expect(tab("rooms").textContent).toBe("Rooms1");
+        expect(tab("archived").textContent).toBe("Archived1");
+
+        await act(async () => tab("needs").click());
+        expect(names()).toEqual(["Chat c2"]);
+        expect(container.querySelector(".mn_ChatRow_needs")?.textContent).toBe("? 1");
+
+        await act(async () => tab("rooms").click());
+        expect(names()).toEqual(["A:1a ↔ B:2b"]);
+        expect(container.querySelector(".mn_ChatAvatar_room")).not.toBeNull();
+
+        await act(async () => tab("archived").click());
+        expect(names()).toEqual(["Chat old"]);
+    });
+
+    it("filters by box", async () => {
+        await render(signedInClient([convo("c1"), convo("c2", { agent_device_id: 2 })]));
+        await turnOn();
+        const chips = [...container.querySelectorAll<HTMLButtonElement>(".mn_BoxFilter_chip")];
+        expect(chips.map((chip) => chip.textContent)).toEqual(["All", "box-a", "box-b"]);
+        await act(async () => chips[2].click());
+        expect(names()).toEqual(["Chat c2"]);
+        await act(async () => chips[0].click());
+        expect(names()).toEqual(["Chat c1", "Chat c2"]);
+    });
+
+    it("shows three pins, then folds the rest under More pinned", async () => {
+        const ids = ["p1", "p2", "p3", "p4", "p5"];
+        await render(
+            signedInClient(
+                ids.map((id) => convo(id)),
+                { journalPins: ids.map((id, index) => pin(id, index)) },
+            ),
+        );
+        await turnOn();
+        const pinned = (): number => container.querySelectorAll('section[aria-label="Pinned"] .mn_ChatRow').length;
+        expect(pinned()).toBe(3);
+        const more = container.querySelector<HTMLButtonElement>(".mn_ChatList_morePins")!;
+        expect(more.textContent).toBe("More pinned (2)");
+        await act(async () => more.click());
+        expect(pinned()).toBe(5);
+        expect(more.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("opens a chat when its row is tapped", async () => {
+        const client = signedInClient([convo("c1"), convo("c2")]);
+        const select = jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        await render(client);
+        await turnOn();
+        await act(async () => container.querySelectorAll<HTMLButtonElement>(".mn_ChatRow")[1].click());
+        expect(select).toHaveBeenCalledWith("c2");
+    });
+});

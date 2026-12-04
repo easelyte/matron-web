@@ -110,7 +110,9 @@ import {
     ArrowUpToLineIcon,
     CheckIcon,
     ChevronDownIcon,
+    BranchIcon,
     ChevronLeftIcon,
+    ConversationsIcon,
     ChevronUpIcon,
     ChecklistIcon,
     ClipboardIcon,
@@ -303,7 +305,19 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { ChatsLookContext, useChatsLook } from "./chats-look";
+import { ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
+import {
+    CHAT_TAB_LABELS,
+    CHAT_TABS,
+    type ChatTab,
+    boxInitial,
+    boxSlot,
+    isRoomConversation,
+    onTab,
+    pinsShown,
+    ROW_STATE_LABELS,
+    rowState,
+} from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -1453,6 +1467,123 @@ const ConversationRow = React.memo(function ConversationRow({
 }: ConversationRowProps): React.ReactElement {
     const name = pin ? pin.label : conversationTitle(conversation);
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
+    // The new Chats look: a box avatar with the running ring, a meta line and the time on the right.
+    const chatsOn = useChatsLookOn();
+    if (chatsOn && !isSubagent) {
+        const boxName = agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name.trim();
+        const room = isRoomConversation(conversation);
+        const state = rowState(conversation);
+        const worker = workerKind(conversation);
+        return (
+            <div className="mj_ConversationListItem_wrapper" role="listitem">
+                <button
+                    className={`mj_ConversationListItem mn_ChatRow${selected ? " mj_ConversationListItem_selected" : ""}`}
+                    type="button"
+                    aria-current={selected ? "page" : undefined}
+                    aria-label={`Open ${room ? "room" : "chat"} ${name}, ${ROW_STATE_LABELS[state]}${
+                        boxName ? `, on ${boxName}` : ""
+                    }, last activity ${timestamp}${isNew ? ", new session" : ""}${
+                        needsYou > 0 ? `, ${needsYou} ${needsYou === 1 ? "item needs" : "items need"} you` : ""
+                    }${conversation.unread_count > 0 ? `, ${conversation.unread_count} unread` : ""}${overrideUnread ? ", marked unread" : ""}${
+                        collapsedCount > 0
+                            ? `, ${collapsedCount} subagent${collapsedCount === 1 ? "" : "s"} hidden${collapsedUnread ? " (unread)" : ""}`
+                            : ""
+                    }`}
+                    onClick={(event) => actions.open(conversation.id, event)}
+                    onContextMenu={(event) => actions.contextMenu(conversation.id, event)}
+                    onPointerDown={(event) => actions.pointerDown(conversation.id, event)}
+                    onPointerMove={actions.pointerMove}
+                    onPointerUp={actions.pointerUp}
+                    onPointerCancel={actions.pointerCancel}
+                >
+                    <span
+                        className={`mn_ChatAvatar${pin || pinned ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}${
+                            state === "running" ? " mn_ChatAvatar_running" : ""
+                        }`}
+                        data-box={boxName && !room && !pin && !pinned ? boxSlot(boxName) : undefined}
+                        aria-hidden="true"
+                    >
+                        {pin ? (
+                            pinGlyph(pin)
+                        ) : pinned ? (
+                            <PinIcon />
+                        ) : room ? (
+                            <ConversationsIcon />
+                        ) : (
+                            boxInitial(boxName)
+                        )}
+                    </span>
+                    <span className={`mn_ChatRow_text${unread ? " mn_ChatRow_unread" : ""}`}>
+                        <span className="mn_ChatRow_title" title={name} data-testid="conversation-name">
+                            {pin ? pin.label : <TaggedTitle conversation={conversation} agents={agents} />}
+                        </span>
+                        <span className="mn_ChatRow_meta">
+                            <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>
+                                {ROW_STATE_LABELS[state]}
+                            </span>
+                            {boxName && (
+                                <span className="mn_ChatRow_box" data-box={boxSlot(boxName)}>
+                                    {boxName}
+                                </span>
+                            )}
+                            {worker && (
+                                <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>
+                            )}
+                        </span>
+                        {(pin || preview) && (
+                            <span className="mn_ChatRow_preview" title={pin ? displayTitle(conversation) : preview}>
+                                {pin ? <TaggedTitle conversation={conversation} agents={agents} /> : preview}
+                            </span>
+                        )}
+                    </span>
+                    <span className="mn_ChatRow_side">
+                        <span className="mn_ChatRow_time">{timestamp}</span>
+                        {(isNew || needsYou > 0 || conversation.unread_count > 0 || overrideUnread) && (
+                            <span className="mn_ChatRow_badges">
+                                {isNew && (
+                                    <span className="mn_ChatRow_new" aria-hidden="true">
+                                        New
+                                    </span>
+                                )}
+                                {needsYou > 0 && (
+                                    <span className="mn_ChatRow_needs" aria-hidden="true">
+                                        ? {needsYou}
+                                    </span>
+                                )}
+                                {conversation.unread_count > 0 ? (
+                                    <span className="mn_ChatRow_unreadCount" aria-hidden="true">
+                                        {conversation.unread_count}
+                                    </span>
+                                ) : overrideUnread ? (
+                                    <span className="mn_ChatRow_unreadDot" aria-hidden="true" />
+                                ) : null}
+                            </span>
+                        )}
+                        {collapsedCount > 0 && (
+                            <span
+                                className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}
+                                aria-hidden="true"
+                            >
+                                <BranchIcon aria-hidden />
+                                {collapsedCount}
+                            </span>
+                        )}
+                    </span>
+                </button>
+                <button
+                    className="mj_ConversationMenu_trigger"
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    aria-label="Conversation options"
+                    ref={(element) => actions.menuTrigger(conversation.id, element)}
+                    onClick={(event) => actions.menuButton(conversation.id, event)}
+                >
+                    <KebabIcon />
+                </button>
+            </div>
+        );
+    }
     return (
         <div className="mj_ConversationListItem_wrapper" role="listitem">
             <button
@@ -1596,7 +1727,18 @@ function ConversationListView({
 }): React.ReactElement {
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
-    const [tab, setTab] = useState<"active" | "favorites" | "archived">("active");
+    const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
+    // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
+    // pins fold. The current look keeps Active / Favorites / Archived.
+    const chatsOn = useChatsLookOn();
+    const [chatTab, setChatTab] = useState<ChatTab>("all");
+    const [boxFilter, setBoxFilter] = useState<number | null>(null);
+    const [pinsExpanded, setPinsExpanded] = useState(false);
+    const tab: "active" | "favorites" | "archived" = chatsOn
+        ? chatTab === "archived"
+            ? "archived"
+            : "active"
+        : currentTab;
     const [accountOpen, setAccountOpen] = useState(false);
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     // The Coordinator's sheets (chooser, its new chat, Routines), one at a time. Opened from
@@ -1855,12 +1997,47 @@ function ConversationListView({
                         .includes(normalized),
             );
     }, [query, state.archivedIds, state.conversations]);
+    function archivedTotalCount(): number {
+        return state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
+    }
+    const inBox = (conversation: Conversation): boolean =>
+        boxFilter === null || conversation.agent_device_id === boxFilter;
     const visibleRows =
         tab === "favorites"
             ? active.filter((conversation) => state.favoriteIds.has(conversation.id))
             : tab === "archived"
-              ? archived
-              : active;
+              ? chatsOn
+                  ? archived.filter(inBox)
+                  : archived
+              : chatsOn && chatTab !== "archived"
+                ? active.filter(
+                      (conversation) =>
+                          inBox(conversation) &&
+                          onTab(chatTab, isRoomConversation(conversation), needsYouCounts.get(conversation.id) ?? 0),
+                  )
+                : active;
+    // New look: the count beside each tab (none on All), over the whole list, not the search.
+    const chatTabCounts = chatsOn
+        ? (() => {
+              let needs = 0;
+              let rooms = 0;
+              for (const conversation of state.conversations) {
+                  if (state.archivedIds.has(conversation.id) || !isTopLevelRow(conversation)) continue;
+                  if (isRoomConversation(conversation)) rooms++;
+                  else if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
+              }
+              return { all: null, needs, rooms, archived: archivedTotalCount() } as Record<ChatTab, number | null>;
+          })()
+        : undefined;
+    // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
+    const filterBoxes = chatsOn
+        ? state.agents
+              .filter((agent) =>
+                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
+              )
+              .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
+              .sort((a, b) => a.name.localeCompare(b.name))
+        : [];
     const hasAnyActive = state.conversations.some(
         (conversation) => !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation),
     );
@@ -1872,7 +2049,7 @@ function ConversationListView({
     );
     // Count every archived conversation (parents AND archived children of active parents) so
     // the tab badge matches the flat Archived list they render into.
-    const archivedTotal = state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
+    const archivedTotal = archivedTotalCount();
     // Visibility is computed from the UNFILTERED conversation set (minus archived), NOT the
     // search-filtered `active` — mark-all operates on the full active partition regardless of
     // the search box, so the button must not vanish just because the search hides the unread rows.
@@ -1978,7 +2155,10 @@ function ConversationListView({
     const renderNow = Date.now();
     const pinnedRows = journalPins ? [] : visibleRows.filter((conversation) => state.pinnedIds.has(conversation.id));
     const unpinnedRows = journalPins
-        ? visibleRows.filter((conversation) => tab !== "active" || !journalPinnedIds.has(conversation.id))
+        ? visibleRows.filter(
+              (conversation) =>
+                  tab !== "active" || (chatsOn && chatTab !== "all") || !journalPinnedIds.has(conversation.id),
+          )
         : visibleRows.filter((conversation) => !state.pinnedIds.has(conversation.id));
     const rowGroups = [
         ...(pinnedRows.length ? [{ label: "Pinned", rows: pinnedRows }] : []),
@@ -1994,7 +2174,7 @@ function ConversationListView({
         (pin) => pin.missing || pin.successor || !state.archivedIds.has(pin.convo_id),
     );
     const pinSection =
-        journalPins && tab === "active"
+        journalPins && tab === "active" && (!chatsOn || chatTab === "all")
             ? shownPins
                   .map((pin) => ({
                       pin,
@@ -2222,13 +2402,13 @@ function ConversationListView({
                     </button>
                 }
             />
-            <nav className="mj_ConversationListPanel" aria-label="Room list">
+            <nav className="mj_ConversationListPanel" aria-label="Room list" {...(chatsOn ? lookAttribute("new") : {})}>
                 <header
                     className="mj_ConversationListHeader"
                     aria-label="Room options"
                     data-testid="conversation-list-header"
                 >
-                    <h2 className="mj_ConversationListTitle">Conversations</h2>
+                    <h2 className="mj_ConversationListTitle">{chatsOn ? "Chats" : "Conversations"}</h2>
                     <div className="mj_ConversationListHeaderActions">
                         {tab !== "archived" && hasActiveUnread && (
                             <button
@@ -2256,43 +2436,89 @@ function ConversationListView({
                         </button>
                     </div>
                 </header>
-                <div className="mj_ConversationListTabs" role="group" aria-label="Filter conversations">
-                    {(
-                        [
-                            ["active", "Active"],
-                            ["favorites", "Favorites"],
-                            ["archived", "Archived"],
-                        ] as const
-                    ).map(([key, label]) => (
-                        <button
-                            key={key}
-                            type="button"
-                            data-tab={key}
-                            className={`mj_Seg_item mj_ConversationListTab${tab === key ? " mj_Seg_item_on mj_ConversationListTab_active" : ""}`}
-                            aria-pressed={tab === key}
-                            aria-label={key === "favorites" ? "Favorites" : undefined}
-                            onClick={(event) => {
-                                setTab(key);
-                                event.currentTarget.focus({ preventScroll: true });
-                            }}
-                        >
-                            {label}
-                        </button>
-                    ))}
-                </div>
+                {!chatsOn && (
+                    <div className="mj_ConversationListTabs" role="group" aria-label="Filter conversations">
+                        {(
+                            [
+                                ["active", "Active"],
+                                ["favorites", "Favorites"],
+                                ["archived", "Archived"],
+                            ] as const
+                        ).map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                data-tab={key}
+                                className={`mj_Seg_item mj_ConversationListTab${tab === key ? " mj_Seg_item_on mj_ConversationListTab_active" : ""}`}
+                                aria-pressed={tab === key}
+                                aria-label={key === "favorites" ? "Favorites" : undefined}
+                                onClick={(event) => {
+                                    setTab(key);
+                                    event.currentTarget.focus({ preventScroll: true });
+                                }}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div data-testid="conversation-search" className="mj_ConversationSearch" role="search">
                     <SearchField
                         id="conversation-search-input"
                         className="mj_SearchField_subtle mj_ConversationSearch_field"
                         value={query}
                         onChange={setQuery}
-                        placeholder="Search"
-                        label="Search"
+                        placeholder={chatsOn ? "Search chats" : "Search"}
+                        label={chatsOn ? "Search chats" : "Search"}
                         // Server rejects message-search queries over 256 chars; cap the shared
                         // box so a giant paste can't produce a misleading "unavailable" state.
                         maxLength={256}
                     />
                 </div>
+                {chatsOn && chatTabCounts && (
+                    <>
+                        <div className="mn_ChatTabs" role="group" aria-label="Filter chats">
+                            {CHAT_TABS.map((key) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    data-tab={key}
+                                    className="mn_ChatTabs_tab"
+                                    aria-pressed={chatTab === key}
+                                    onClick={(event) => {
+                                        setChatTab(key);
+                                        event.currentTarget.focus({ preventScroll: true });
+                                    }}
+                                >
+                                    {CHAT_TAB_LABELS[key]}
+                                    {chatTabCounts[key] ? (
+                                        <span className="mn_ChatTabs_count">{chatTabCounts[key]}</span>
+                                    ) : null}
+                                </button>
+                            ))}
+                        </div>
+                        {filterBoxes.length > 1 && (
+                            <div className="mn_BoxFilter" role="group" aria-label="Filter by box">
+                                <span className="mn_BoxFilter_label" aria-hidden="true">
+                                    Box
+                                </span>
+                                {[{ id: null, name: "All" } as { id: number | null; name: string }, ...filterBoxes].map(
+                                    (box) => (
+                                        <button
+                                            key={box.id ?? "all"}
+                                            type="button"
+                                            className="mn_BoxFilter_chip"
+                                            aria-pressed={boxFilter === box.id}
+                                            onClick={() => setBoxFilter(box.id)}
+                                        >
+                                            {box.name}
+                                        </button>
+                                    ),
+                                )}
+                            </div>
+                        )}
+                    </>
+                )}
                 {state.preferencesUnavailable && (
                     <div className="mj_ConnectionError" role="status">
                         {PREFERENCES_UNAVAILABLE_ERROR}
@@ -2338,9 +2564,13 @@ function ConversationListView({
                         <section className="mj_ConversationListGroup" aria-label="Pinned">
                             <div className="mj_ConversationListGroup_label" aria-hidden="true">
                                 Pinned
+                                {chatsOn && <span className="mn_ChatList_groupCount">{pinSection.length}</span>}
                             </div>
                             <div role="list">
-                                {pinSection.flatMap(({ pin, conversation }) =>
+                                {(chatsOn
+                                    ? pinSection.slice(0, pinsShown(pinSection.length, pinsExpanded))
+                                    : pinSection
+                                ).flatMap(({ pin, conversation }) =>
                                     conversation
                                         ? [
                                               renderConversation(conversation, false, false, pin),
@@ -2352,6 +2582,18 @@ function ConversationListView({
                                           ),
                                 )}
                             </div>
+                            {chatsOn && pinSection.length > pinsShown(pinSection.length, false) && (
+                                <button
+                                    type="button"
+                                    className="mn_ChatList_morePins"
+                                    aria-expanded={pinsExpanded}
+                                    onClick={() => setPinsExpanded((expanded) => !expanded)}
+                                >
+                                    {pinsExpanded
+                                        ? "Fewer pinned"
+                                        : `More pinned (${pinSection.length - pinsShown(pinSection.length, false)})`}
+                                </button>
+                            )}
                         </section>
                     )}
                     {rowGroups.map((group) => (
@@ -2367,15 +2609,40 @@ function ConversationListView({
                             </div>
                         </section>
                     ))}
-                    {tab === "active" && !hasAnyActive && archivedTotal === 0 && !pinSection.length && (
-                        <p className="mj_ConversationListEmpty">Your agent conversations will appear here.</p>
+                    {tab === "active" &&
+                        (!chatsOn || chatTab === "all") &&
+                        !hasAnyActive &&
+                        archivedTotal === 0 &&
+                        !pinSection.length && (
+                            <p className="mj_ConversationListEmpty">Your agent conversations will appear here.</p>
+                        )}
+                    {tab === "active" &&
+                        (!chatsOn || chatTab === "all") &&
+                        !hasAnyActive &&
+                        archivedTotal > 0 &&
+                        !pinSection.length && <p className="mj_ConversationListEmpty">No active conversations.</p>}
+                    {chatsOn && chatTab === "needs" && !visibleRows.length && (
+                        <p className="mj_ConversationListEmpty">
+                            {query.trim() || boxFilter !== null ? "No chats match." : "No chat needs you."}
+                        </p>
                     )}
-                    {tab === "active" && !hasAnyActive && archivedTotal > 0 && !pinSection.length && (
-                        <p className="mj_ConversationListEmpty">No active conversations.</p>
+                    {chatsOn && chatTab === "rooms" && !visibleRows.length && (
+                        <p className="mj_ConversationListEmpty">
+                            {query.trim() || boxFilter !== null ? "No rooms match." : "No rooms yet."}
+                        </p>
                     )}
-                    {tab === "active" && hasAnyActive && !visibleRows.length && !pinSection.length && (
-                        <p className="mj_ConversationListEmpty">No conversations match your search.</p>
-                    )}
+                    {chatsOn &&
+                        chatTab === "all" &&
+                        boxFilter !== null &&
+                        !visibleRows.length &&
+                        !pinSection.length && <p className="mj_ConversationListEmpty">No chats on this box.</p>}
+                    {tab === "active" &&
+                        (!chatsOn || (chatTab === "all" && boxFilter === null)) &&
+                        hasAnyActive &&
+                        !visibleRows.length &&
+                        !pinSection.length && (
+                            <p className="mj_ConversationListEmpty">No conversations match your search.</p>
+                        )}
                     {tab === "favorites" && !hasAnyFavorite && (
                         <p className="mj_ConversationListEmpty">No favorite conversations yet.</p>
                     )}
