@@ -8,9 +8,9 @@ Please see LICENSE files in the repository root for full details.
 /*
  * Phone-width check of the new frame and its screens: For you (list, opened item), the More
  * sheet, Settings, Search, Memories (list, a memory, the new-memory form), Chats (the list, an
- * open chat, the New Chat sheet), the full file viewer, the mission page, Projects (list, week,
- * a project) and Boxes on Ops (fleet, history, a box). Each page is opened at 390x844 and
- * 430x932, light and dark, with iPhone safe-area insets emulated (Chromium's own override, and
+ * open chat, the New Chat sheet, the chat's tasks sheet and a task in it), the full file viewer,
+ * the mission page, Projects (list, week, a project) and Boxes on Ops (fleet, history, a box).
+ * Each page is opened at 390x844 and 430x932, light and dark, with iPhone safe-area insets emulated (Chromium's own override, and
  * viewport-fit=cover as the app's index.html sets), and checked for:
  *
  *   overflow   the document wider than the window, or an element past its right edge
@@ -205,6 +205,18 @@ export const PAGES = {
             await page.waitForLoadState("networkidle");
         },
         wait: ".mn_Ns",
+        tabBar: false,
+    },
+    // The chat's Tasks & decisions as the phone's full-height sheet, and a task opened in it. Its look
+    // (look.tasks) is switched on for these two pages only.
+    tasks: { params: "screen=chats&tasks=1&look.tasks=new", wait: '.mj_ChatTasks[data-mode="sheet"]', tabBar: false },
+    task: {
+        params: "screen=chats&tasks=1&look.tasks=new",
+        go: async (page) => {
+            await page.locator('.mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow').first().click();
+            await page.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
+        },
+        wait: ".mn_TaskDetail .mj_TrackerDetail",
         tabBar: false,
     },
     // Under 760 a file chip opens the full viewer (look.files): an image, notes with a wide table
