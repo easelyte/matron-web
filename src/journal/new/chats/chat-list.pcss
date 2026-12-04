@@ -433,7 +433,9 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
 }
 
-/* Phone width: a touch more size, as the iPhone list. */
+/* Phone width: a touch more size, as the iPhone list. A media query on purpose, not a container
+   query: the list is always narrow on a desktop too, so its own width cannot tell a phone apart.
+   700px is where the app's layout turns into the phone one (mobile.pcss). */
 @media (max-width: 700px) {
     [data-look="new"] .mn_ChatTabs_tab,
     [data-look="new"] .mn_ChatRow {

@@ -34,15 +34,15 @@ export function isRoomConversation(conversation: Pick<Conversation, "title" | "p
 
 /**
  * Whether a top-level, non-archived conversation shows on a tab. Archived rows are chosen by the
- * caller (the Archived tab lists exactly those). Rooms only show on the Rooms tab; All and Needs
- * you list chats.
+ * caller (the Archived tab lists exactly those). All lists chats, Rooms lists rooms, and Needs you
+ * lists anything, chat or room, with an item waiting on the user.
  */
 export function onTab(tab: Exclude<ChatTab, "archived">, room: boolean, needsYou: number): boolean {
     switch (tab) {
         case "all":
             return !room;
         case "needs":
-            return !room && needsYou > 0;
+            return needsYou > 0;
         case "rooms":
             return room;
     }
@@ -71,6 +71,21 @@ export const PINS_BEFORE_FOLD = 3;
 export function pinsShown(total: number, expanded: boolean): number {
     if (expanded || total <= PINS_BEFORE_FOLD + 1) return total;
     return PINS_BEFORE_FOLD;
+}
+
+/**
+ * The pins the Pinned section shows, in order: the first ones up to the fold, plus any pin past
+ * the fold that must stay in view (the open chat, an unread one, one that needs the user), so the
+ * fold never hides something to act on. `hidden` is what "More pinned (N)" counts.
+ */
+export function foldPins<T>(
+    pins: readonly T[],
+    expanded: boolean,
+    mustShow: (pin: T) => boolean,
+): { shown: T[]; hidden: number } {
+    const limit = pinsShown(pins.length, expanded);
+    const shown = pins.filter((pin, index) => index < limit || mustShow(pin));
+    return { shown, hidden: pins.length - shown.length };
 }
 
 export type RowState = "running" | "waiting" | "done";

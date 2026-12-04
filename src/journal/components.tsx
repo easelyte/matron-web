@@ -330,7 +330,7 @@ import {
     boxSlot,
     isRoomConversation,
     onTab,
-    pinsShown,
+    foldPins,
     ROW_STATE_LABELS,
     rowState,
 } from "./new/chats/model";
@@ -2027,8 +2027,22 @@ function ConversationListView({
     function archivedTotalCount(): number {
         return state.conversations.filter((conversation) => state.archivedIds.has(conversation.id)).length;
     }
-    const inBox = (conversation: Conversation): boolean =>
-        boxFilter === null || conversation.agent_device_id === boxFilter;
+    // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
+    const filterBoxes = chatsOn
+        ? state.agents
+              .filter((agent) =>
+                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
+              )
+              .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
+              .sort((a, b) => a.name.localeCompare(b.name))
+        : [];
+    // A box that has left the list (its chats archived or gone) no longer filters anything.
+    const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
+    useEffect(() => {
+        if (boxFilter !== null && activeBox === null) setBoxFilter(null);
+    }, [boxFilter, activeBox]);
+    const inBox = (conversation: Conversation | undefined): boolean =>
+        activeBox === null || conversation?.agent_device_id === activeBox;
     const visibleRows =
         tab === "favorites"
             ? active.filter((conversation) => state.favoriteIds.has(conversation.id))
@@ -2046,25 +2060,23 @@ function ConversationListView({
     // New look: the count beside each tab (none on All), over the whole list, not the search.
     const chatTabCounts = chatsOn
         ? (() => {
+              // Counted within the box filter, as the rows are; the search does not change them.
               let needs = 0;
               let rooms = 0;
+              let archivedInBox = 0;
               for (const conversation of state.conversations) {
-                  if (state.archivedIds.has(conversation.id) || !isTopLevelRow(conversation)) continue;
+                  if (!inBox(conversation)) continue;
+                  if (state.archivedIds.has(conversation.id)) {
+                      archivedInBox++;
+                      continue;
+                  }
+                  if (!isTopLevelRow(conversation)) continue;
                   if (isRoomConversation(conversation)) rooms++;
-                  else if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
+                  if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
               }
-              return { all: null, needs, rooms, archived: archivedTotalCount() } as Record<ChatTab, number | null>;
+              return { all: null, needs, rooms, archived: archivedInBox } as Record<ChatTab, number | null>;
           })()
         : undefined;
-    // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
-    const filterBoxes = chatsOn
-        ? state.agents
-              .filter((agent) =>
-                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
-              )
-              .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
-              .sort((a, b) => a.name.localeCompare(b.name))
-        : [];
     const hasAnyActive = state.conversations.some(
         (conversation) => !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation),
     );
@@ -2210,6 +2222,8 @@ function ConversationListView({
                           ? undefined
                           : state.conversations.find((conversation) => conversation.id === pin.convo_id),
                   }))
+                  // New look: pins follow the box filter too (a missing pin only shows unfiltered).
+                  .filter(({ conversation }) => !chatsOn || activeBox === null || inBox(conversation))
                   .filter(({ pin, conversation }) => {
                       const normalized = query.trim().toLocaleLowerCase();
                       if (!normalized) return true;
@@ -2218,6 +2232,14 @@ function ConversationListView({
                           .includes(normalized);
                   })
             : [];
+    // New look: pins past the fold, except any that must stay in view (open, unread, needs you).
+    const pinMustShow = ({ conversation }: { conversation?: Conversation }): boolean =>
+        !!conversation &&
+        (state.selectedConversationId === conversation.id ||
+            effectiveUnread(conversation, state.unreadOverrideIds) ||
+            (needsYouCounts.get(conversation.id) ?? 0) > 0);
+    const pinFold = chatsOn ? foldPins(pinSection, pinsExpanded, pinMustShow) : { shown: pinSection, hidden: 0 };
+    const pinsFoldable = chatsOn && foldPins(pinSection, false, pinMustShow).hidden > 0;
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -2587,6 +2609,11 @@ function ConversationListView({
                                     data-tab={key}
                                     className="mn_ChatTabs_tab"
                                     aria-pressed={chatTab === key}
+                                    aria-label={
+                                        chatTabCounts[key]
+                                            ? `${CHAT_TAB_LABELS[key]}, ${chatTabCounts[key]}`
+                                            : CHAT_TAB_LABELS[key]
+                                    }
                                     onClick={(event) => {
                                         setChatTab(key);
                                         event.currentTarget.focus({ preventScroll: true });
@@ -2668,11 +2695,8 @@ function ConversationListView({
                                 Pinned
                                 {chatsOn && <span className="mn_ChatList_groupCount">{pinSection.length}</span>}
                             </div>
-                            <div role="list">
-                                {(chatsOn
-                                    ? pinSection.slice(0, pinsShown(pinSection.length, pinsExpanded))
-                                    : pinSection
-                                ).flatMap(({ pin, conversation }) =>
+                            <div role="list" id={chatsOn ? "mn-chat-list-pins" : undefined}>
+                                {pinFold.shown.flatMap(({ pin, conversation }) =>
                                     conversation
                                         ? [
                                               renderConversation(conversation, false, false, pin),
@@ -2684,16 +2708,15 @@ function ConversationListView({
                                           ),
                                 )}
                             </div>
-                            {chatsOn && pinSection.length > pinsShown(pinSection.length, false) && (
+                            {pinsFoldable && (
                                 <button
                                     type="button"
                                     className="mn_ChatList_morePins"
                                     aria-expanded={pinsExpanded}
+                                    aria-controls="mn-chat-list-pins"
                                     onClick={() => setPinsExpanded((expanded) => !expanded)}
                                 >
-                                    {pinsExpanded
-                                        ? "Fewer pinned"
-                                        : `More pinned (${pinSection.length - pinsShown(pinSection.length, false)})`}
+                                    {pinsExpanded ? "Fewer pinned" : `More pinned (${pinFold.hidden})`}
                                 </button>
                             )}
                         </section>
@@ -2725,21 +2748,21 @@ function ConversationListView({
                         !pinSection.length && <p className="mj_ConversationListEmpty">No active conversations.</p>}
                     {chatsOn && chatTab === "needs" && !visibleRows.length && (
                         <p className="mj_ConversationListEmpty">
-                            {query.trim() || boxFilter !== null ? "No chats match." : "No chat needs you."}
+                            {query.trim() || activeBox !== null ? "No chats match." : "No chat needs you."}
                         </p>
                     )}
                     {chatsOn && chatTab === "rooms" && !visibleRows.length && (
                         <p className="mj_ConversationListEmpty">
-                            {query.trim() || boxFilter !== null ? "No rooms match." : "No rooms yet."}
+                            {query.trim() || activeBox !== null ? "No rooms match." : "No rooms yet."}
                         </p>
                     )}
                     {chatsOn &&
                         chatTab === "all" &&
-                        boxFilter !== null &&
+                        activeBox !== null &&
                         !visibleRows.length &&
                         !pinSection.length && <p className="mj_ConversationListEmpty">No chats on this box.</p>}
                     {tab === "active" &&
-                        (!chatsOn || (chatTab === "all" && boxFilter === null)) &&
+                        (!chatsOn || (chatTab === "all" && activeBox === null)) &&
                         hasAnyActive &&
                         !visibleRows.length &&
                         !pinSection.length && (

@@ -64,7 +64,20 @@ export function useChatsLook(): ChatsSkin | undefined {
     const look = useLook("chats");
     const loaded = useChatsSkin();
     useEffect(() => {
-        if (look === "new" && !loaded) void loadChatsSkin().catch(() => undefined);
+        if (look !== "new" || loaded) return;
+        // A failed fetch (offline, a deploy in between) is tried again when the network comes
+        // back or the tab is shown again; no timers.
+        const retry = (): void => {
+            if (document.visibilityState === "hidden") return;
+            void loadChatsSkin().catch(() => undefined);
+        };
+        retry();
+        window.addEventListener("online", retry);
+        document.addEventListener("visibilitychange", retry);
+        return () => {
+            window.removeEventListener("online", retry);
+            document.removeEventListener("visibilitychange", retry);
+        };
     }, [look, loaded]);
     return look === "new" ? loaded : undefined;
 }

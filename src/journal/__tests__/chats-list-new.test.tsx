@@ -13,7 +13,7 @@ import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
-import { boxInitial, boxSlot, onTab, pinsShown, rowState } from "../new/chats/model";
+import { boxInitial, boxSlot, foldPins, onTab, pinsShown, rowState } from "../new/chats/model";
 import type { AgentRosterEntry, ClientState, Conversation, ConvoPin, Session } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
@@ -97,11 +97,19 @@ describe("chats look rules", () => {
         expect(pinsShown(5, true)).toBe(5);
     });
 
-    it("keeps rooms on the Rooms tab and chats that wait on you on Needs you", () => {
+    it("never folds away a pin that must stay in view", () => {
+        const pins = [1, 2, 3, 4, 5, 6];
+        expect(foldPins(pins, false, () => false)).toEqual({ shown: [1, 2, 3], hidden: 3 });
+        expect(foldPins(pins, false, (pin) => pin === 5)).toEqual({ shown: [1, 2, 3, 5], hidden: 2 });
+        expect(foldPins(pins, true, () => false)).toEqual({ shown: pins, hidden: 0 });
+    });
+
+    it("keeps rooms on the Rooms tab, and anything that waits on you on Needs you", () => {
         expect(onTab("all", false, 0)).toBe(true);
         expect(onTab("all", true, 0)).toBe(false);
         expect(onTab("needs", false, 0)).toBe(false);
         expect(onTab("needs", false, 2)).toBe(true);
+        expect(onTab("needs", true, 1)).toBe(true);
         expect(onTab("rooms", true, 0)).toBe(true);
         expect(onTab("rooms", false, 3)).toBe(false);
     });
@@ -208,6 +216,8 @@ describe("chats list, new look", () => {
         expect(names()).toEqual(["Chat c1", "Chat c2"]);
         expect(tab("all").getAttribute("aria-pressed")).toBe("true");
         expect(tab("needs").textContent).toBe("Needs you1");
+        expect(tab("needs").getAttribute("aria-label")).toBe("Needs you, 1");
+        expect(tab("all").getAttribute("aria-label")).toBe("All");
         expect(tab("rooms").textContent).toBe("Rooms1");
         expect(tab("archived").textContent).toBe("Archived1");
 
@@ -234,6 +244,42 @@ describe("chats list, new look", () => {
         expect(names()).toEqual(["Chat c1", "Chat c2"]);
     });
 
+    it("applies the box filter to pins and tab counts, and lets go of a box that has left", async () => {
+        const client = signedInClient(
+            [
+                convo("p1"),
+                convo("p2", { agent_device_id: 2 }),
+                convo("c3", { agent_device_id: 2 }),
+                convo("old", { agent_device_id: 1 }),
+            ],
+            {
+                journalPins: [pin("p1", 0), pin("p2", 1)],
+                archivedIds: new Set(["old"]),
+                inboxItems: [trackerItem({ origin_convo_id: "p1" })],
+            },
+        );
+        await render(client);
+        await turnOn();
+        const chip = (name: string): HTMLButtonElement =>
+            [...container.querySelectorAll<HTMLButtonElement>(".mn_BoxFilter_chip")].find(
+                (node) => node.textContent === name,
+            )!;
+        expect(tab("needs").textContent).toBe("Needs you1");
+        expect(tab("archived").textContent).toBe("Archived1");
+        await act(async () => chip("box-b").click());
+        expect(names()).toEqual(["Desk p2", "Chat c3"]);
+        expect(tab("needs").textContent).toBe("Needs you");
+        expect(tab("archived").textContent).toBe("Archived");
+        // box-b's chats go: the filter lets go instead of showing an empty list.
+        await act(async () =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                conversations: [convo("p1"), convo("old", { agent_device_id: 1 })],
+            }),
+        );
+        expect(names()).toEqual(["Desk p1"]);
+        expect(container.querySelector(".mn_BoxFilter")).toBeNull();
+    });
+
     it("shows three pins, then folds the rest under More pinned", async () => {
         const ids = ["p1", "p2", "p3", "p4", "p5"];
         await render(
@@ -250,6 +296,26 @@ describe("chats list, new look", () => {
         await act(async () => more.click());
         expect(pinned()).toBe(5);
         expect(more.getAttribute("aria-expanded")).toBe("true");
+        expect(more.getAttribute("aria-controls")).toBe(
+            container.querySelector('section[aria-label="Pinned"] [role="list"]')!.id,
+        );
+    });
+
+    it("keeps the open, unread or waiting pin in view when the rest fold", async () => {
+        const ids = ["p1", "p2", "p3", "p4", "p5", "p6"];
+        await render(
+            signedInClient(
+                ids.map((id) => convo(id, id === "p5" ? { unread_count: 2 } : {})),
+                { journalPins: ids.map((id, index) => pin(id, index)), selectedConversationId: "p6" },
+            ),
+        );
+        await turnOn();
+        expect(
+            [...container.querySelectorAll('section[aria-label="Pinned"] .mn_ChatRow_title')].map((node) =>
+                node.getAttribute("title"),
+            ),
+        ).toEqual(["Desk p1", "Desk p2", "Desk p3", "Desk p5", "Desk p6"]);
+        expect(container.querySelector(".mn_ChatList_morePins")?.textContent).toBe("More pinned (1)");
     });
 
     it("opens a chat when its row is tapped", async () => {
