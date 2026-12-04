@@ -171,8 +171,29 @@ describe("the new frame's keys", () => {
         expect(sheet()!.textContent).toContain("Browser tab");
         await act(async () => press({ key: "Escape", code: "Escape" }, document.activeElement ?? document.body));
         expect(sheet()).toBeNull();
-        await act(async () => container.querySelector<HTMLButtonElement>(".mj_NavRail_settings")!.click());
+        const rail = container.querySelector<HTMLButtonElement>(".mj_NavRail_settings")!;
+        rail.focus();
+        await act(async () => rail.click());
+        await settle();
         await act(async () => document.querySelector<HTMLButtonElement>('button[data-setting="shortcuts"]')!.click());
+        await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+        await settle();
         expect(sheet()!.textContent).toContain("Browser tab");
+        expect(sheet()!.contains(document.activeElement)).toBe(true);
+        await act(async () => press({ key: "Escape", code: "Escape" }, document.activeElement ?? document.body));
+        expect(sheet()).toBeNull();
+        // Back to the button that opened Settings, not lost to the page.
+        expect(document.activeElement).toBe(rail);
+    });
+
+    it("opens Go to a number on Ctrl/Cmd+J, not Search", async () => {
+        setLook("shell", "new");
+        const client = signedInClient([convo("c1")]);
+        await render(client);
+        await settle();
+        await act(async () => press({ key: "j", code: "KeyJ", ctrlKey: true }));
+        expect(client.getSnapshot().goToNumberOpen).toBe(true);
+        expect(document.getElementById("mj-goto-title")).not.toBeNull();
+        expect(client.getSnapshot().trackerView?.view).not.toBe("search");
     });
 });

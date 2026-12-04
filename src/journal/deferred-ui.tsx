@@ -30,6 +30,7 @@ type OpsPaneProps = ComponentProps<typeof import("./ops/OpsPane").OpsPane>;
 type TwoFactorSignInProps = ComponentProps<typeof import("./TwoFactor").TwoFactorSignIn>;
 type ForgotPasswordFormProps = ComponentProps<typeof import("./PasswordReset").ForgotPasswordForm>;
 type ResetPasswordPageProps = ComponentProps<typeof import("./PasswordReset").ResetPasswordPage>;
+type ShortcutSheetProps = ComponentProps<typeof import("./new/shell/ShortcutSheet").ShortcutSheet>;
 
 const LOAD_FAILED = "Couldn't load this. Check your connection and try again.";
 
@@ -341,4 +342,18 @@ function MintedInviteFrame({ link, onClose }: MintedInviteSheetProps): React.Rea
 export const InviteAskSection = deferred<InviteAskSectionProps>(
     () => import("./invite-ask").then((module) => module.InviteAskSection),
     () => null,
+);
+
+/** The new frame's shortcut list ("?"). Its styles come with its chunk, so the frame is bare. */
+export const ShortcutSheet = deferred<ShortcutSheetProps>(
+    () => import("./new/shell/ShortcutSheet").then((module) => module.ShortcutSheet),
+    (props, failed) => (
+        <SheetFrame
+            scrimClassName="mn_ShortcutSheet_scrim"
+            sheetClassName="mn_ShortcutSheet"
+            label="Keyboard shortcuts"
+            failed={failed}
+            onClose={props.onClose}
+        />
+    ),
 );

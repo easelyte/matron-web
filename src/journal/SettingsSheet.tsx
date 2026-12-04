@@ -977,7 +977,9 @@ export function SettingsSheet({
                                 data-setting="shortcuts"
                                 onClick={() => {
                                     onClose();
-                                    dispatchShortcutCommand("showShortcuts");
+                                    // Next frame: once this sheet is gone and focus is back on its
+                                    // opener, so the list returns focus there, not to this button.
+                                    requestAnimationFrame(() => dispatchShortcutCommand("showShortcuts"));
                                 }}
                             >
                                 Show…

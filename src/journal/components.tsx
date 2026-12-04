@@ -92,6 +92,7 @@ import {
     TwoFactorSignIn,
     ForgotPasswordForm,
     ResetPasswordPage,
+    ShortcutSheet,
 } from "./deferred-ui";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
@@ -103,7 +104,6 @@ import { PinDialog, type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
 import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
-import { ShortcutSheet } from "./new/shell/ShortcutSheet";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -1722,13 +1722,13 @@ function ConversationListView({
         if (restoreFocus) conversationMenuOpenerRef.current?.focus();
     }, []);
 
-    // ⌘N and ⇧⌘F (shortcuts.ts). Like the Mac, search-all-chats acts only on Conversations,
-    // where its field is.
     // The new frame's ⌘, in the installed window.
     useShortcutCommand("openSettings", () => {
         setNewSessionOpen(false);
         setAccountOpen(true);
     });
+    // ⌘N and ⇧⌘F (shortcuts.ts). Like the Mac, search-all-chats acts only on Conversations,
+    // where its field is.
     useShortcutCommand("newSession", () => {
         setAccountOpen(false);
         closeConversationMenu();
@@ -9078,7 +9078,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         {
             destination: showDestination,
             search: () => client.openSearch(),
-            gotoNumber: () => client.openSearch(),
+            gotoNumber: () => client.openGoToNumber(),
             findInChat: chatOnScreen ? () => client.openChatSearch() : undefined,
             searchAll: () => dispatchShortcutCommand("searchAllChats"),
             newSession: () => dispatchShortcutCommand("newSession"),

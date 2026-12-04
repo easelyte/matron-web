@@ -16,7 +16,6 @@ Please see LICENSE files in the repository root for full details.
  *   Find in this chat       ⌘F                 ⌘F
  *   Search all chats        ⇧⌘F                ⇧⌘F
  *   Jump to my last message ⇧⌘U                ⇧⌘U
- *   Show or hide the list   ⇧⌘S                ⇧⌘S
  *   New session             ⌘N                 none: the browser keeps ⌘N (Chrome never passes it on)
  *   Back / Forward          ⌘[ / ⌘]            none: the browser's own Back and Forward
  *   Settings                ⌘,                 none: the browser keeps ⌘,
@@ -61,7 +60,6 @@ export type ShellCommand =
     | { kind: "searchAll" }
     | { kind: "newSession" }
     | { kind: "jumpToMine" }
-    | { kind: "toggleList" }
     | { kind: "back" }
     | { kind: "forward" }
     | { kind: "settings" }
@@ -116,7 +114,6 @@ export function matchShellShortcut(event: ShellKey, { installed, mac }: ShellCon
     if (shiftKey) {
         if (key === "f") return { kind: "searchAll" };
         if (key === "u") return { kind: "jumpToMine" };
-        if (key === "s") return { kind: "toggleList" };
         return null;
     }
     if (key === "k") return { kind: "search" };
@@ -173,7 +170,6 @@ export const SHELL_SHORTCUTS: readonly ShortcutRow[] = [
     { action: "Back", app: primary("["), tab: null },
     { action: "Forward", app: primary("]"), tab: null },
     { action: "Settings", app: primary(","), tab: null },
-    { action: "Show or hide the list column", app: primary("s", true), tab: primary("s", true) },
     { action: "Keyboard shortcuts", app: { mod: "none", key: "?" }, tab: { mod: "none", key: "?" } },
 ];
 

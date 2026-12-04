@@ -9,9 +9,13 @@ Please see LICENSE files in the repository root for full details.
  * The shortcut list ("?"): every shell shortcut with its keys in the installed app window and in
  * a browser tab, side by side, so the reader sees which keys work where. A modal dialog: focus is
  * trapped inside, Esc or the scrim closes it, and focus goes back to where it was.
+ *
+ * Esc is caught on the document, in the capture phase, rather than on the scrim: a click on the
+ * sheet's plain text moves focus to the body, and Esc from there would otherwise reach the app's
+ * own Esc handlers behind the sheet.
  */
 
-import React, { useId, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { CloseIcon } from "../../icons";
@@ -42,6 +46,21 @@ export function ShortcutSheet({
     const scrim = useRef<HTMLDivElement>(null);
     const titleId = useId();
     useFocusTrap(scrim);
+    const onCloseRef = useRef(onClose);
+    onCloseRef.current = onClose;
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent): void => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            // A dialog opened over this one closes first.
+            const modals = document.querySelectorAll('[aria-modal="true"]');
+            if (modals[modals.length - 1] !== scrim.current) return;
+            event.preventDefault();
+            event.stopPropagation();
+            onCloseRef.current();
+        };
+        document.addEventListener("keydown", onKeyDown, true);
+        return () => document.removeEventListener("keydown", onKeyDown, true);
+    }, []);
     const alt = mac ? "Option" : "Alt";
     return createPortal(
         <div
@@ -51,12 +70,6 @@ export function ShortcutSheet({
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                    event.stopPropagation();
-                    onClose();
-                }
-            }}
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget) onClose();
             }}

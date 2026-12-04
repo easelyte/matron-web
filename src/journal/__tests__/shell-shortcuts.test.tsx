@@ -75,7 +75,7 @@ describe("matchShellShortcut", () => {
         ["⌘[", cmd("["), "back", null],
         ["⌘]", cmd("]"), "forward", null],
         ["⌘,", cmd(","), "settings", null],
-        ["⇧⌘S", cmd("S", true), "toggleList", "toggleList"],
+        ["⇧⌘S", cmd("S", true), null, null],
         ["?", keys("?", { shiftKey: true }), "showShortcuts", "showShortcuts"],
     ];
 
@@ -382,6 +382,28 @@ describe("ShortcutSheet", () => {
         press(document.activeElement!, { key: "Escape" });
         expect(dialog()).toBeNull();
         expect(document.activeElement).toBe(opener);
+    });
+
+    it("closes on Esc after a click on its text moved focus to the body, and keeps Esc from the app", () => {
+        const behind: string[] = [];
+        const onAppKey = (event: KeyboardEvent): void => {
+            behind.push(event.key);
+        };
+        document.addEventListener("keydown", onAppKey);
+        try {
+            act(() => root.render(<Host mac />));
+            press(document.body, { key: "?", shiftKey: true });
+            const title = dialog()!.querySelector("h2")!;
+            title.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            (document.activeElement as HTMLElement).blur();
+            expect(document.activeElement).toBe(document.body);
+            behind.length = 0;
+            press(document.body, { key: "Escape" });
+            expect(dialog()).toBeNull();
+            expect(behind).toEqual([]);
+        } finally {
+            document.removeEventListener("keydown", onAppKey);
+        }
     });
 
     it("closes from the close button", () => {
