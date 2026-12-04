@@ -1400,12 +1400,16 @@ export function ItemDetail({
                     <span className="mj_TrackerItemHead_glyph" aria-hidden="true">
                         <TrackerGlyph kind={item.kind} />
                     </span>
-                    #{item.num} ·{" "}
-                    {variant === "new" &&
-                    item.kind === "question" &&
-                    (item.consent || item.labels.includes(CONSENT_LABEL))
-                        ? "Approval"
-                        : kindLabel(item.kind)}
+                    #{item.num}
+                    {/* Its own span so the new look can drop the kind word on a phone (FD-1). */}
+                    <span className="mj_TrackerItemHead_kindWord">
+                        {" · "}
+                        {variant === "new" &&
+                        item.kind === "question" &&
+                        (item.consent || item.labels.includes(CONSENT_LABEL))
+                            ? "Approval"
+                            : kindLabel(item.kind)}
+                    </span>
                 </span>
                 <span
                     className={`mj_TrackerStatusPill ${
