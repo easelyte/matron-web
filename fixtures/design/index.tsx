@@ -482,6 +482,8 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    // The Media, files and links sheet reads the open chat's events.
+    stub.conversationEvents = async () => client.getSnapshot().events;
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.

@@ -13,8 +13,10 @@ Please see LICENSE files in the repository root for full details.
  * chat does (viewer, Markdown preview, or download); a link opens in a new tab.
  */
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { ChatsLookContext } from "./chats-look";
+import { lookAttribute } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ImageFileIcon, InactiveIcon, LinkIcon, MediaBrowserIcon, FileIcon } from "./icons";
 import { buildMediaBrowserEntries, type MediaBrowserEntries } from "./media-browser-model";
@@ -126,6 +128,7 @@ export function MediaBrowserSheet({
     renderFile: (item: MediaItem) => React.ReactNode;
     onClose: () => void;
 }): React.ReactElement {
+    const chatsSkin = useContext(ChatsLookContext);
     const [tab, setTab] = useState<MediaBrowserTab>("media");
     const [entries, setEntries] = useState<MediaBrowserEntries | "failed">();
     const [viewer, setViewer] = useState<{ items: MediaItem[]; mediaId: string; opener: HTMLElement | null }>();
@@ -305,6 +308,7 @@ export function MediaBrowserSheet({
     return (
         <div
             className="mj_MediaBrowser_scrim"
+            {...(chatsSkin ? lookAttribute("new") : {})}
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget) onClose();
             }}

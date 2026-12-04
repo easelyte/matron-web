@@ -16,6 +16,8 @@ import "./chat-list.pcss";
 import "./chat-screen.pcss";
 import "./timeline-parts.pcss";
 import "./media-parts.pcss";
+import "./media-viewer.pcss";
+import "./media-browser.pcss";
 import "./composer-parts.pcss";
 import "../people/people-card.pcss";
 
