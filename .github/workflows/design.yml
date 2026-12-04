@@ -46,6 +46,8 @@ jobs:
             # The activity pill in the new Chats look: 8px above the bar, level with the jump arrow,
             # and fixed while the thread scrolls.
             - run: pnpm design:chat-activity --strict
+            # Find in chat directly under the header, and the usage popup's size, rows and type.
+            - run: pnpm design:chat-find-usage
             - run: pnpm design:sheet --look current
             - run: pnpm design:sheet --look new
             - run: pnpm design:gallery --look current
