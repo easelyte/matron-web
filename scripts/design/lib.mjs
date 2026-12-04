@@ -113,11 +113,21 @@ export function viewports() {
     return Object.fromEntries(Object.entries(sizes).map(([p, [width, height]]) => [p, { width, height }]));
 }
 
+/** Answers a local script request, held back until `slow.until(page)` if its text has `slow.marker`. */
+async function holdBack(route, page, slow) {
+    const response = await route.fetch();
+    const body = await response.body();
+    if (body.includes(slow.marker)) await slow.until(page);
+    return route.fulfill({ response, body });
+}
+
 /**
  * A page with a frozen clock, reduced motion, a fixed locale and time zone, and no network
- * beyond the local server. `now` is the fixture's clock.
+ * beyond the local server. `now` is the fixture's clock. `slow`, for the self-test only, holds
+ * back each script whose text contains `slow.marker` until `slow.until(page)` resolves, as a slow
+ * network would.
  */
-export async function openPage(browser, { viewport, now, theme, url }) {
+export async function openPage(browser, { viewport, now, theme, url, slow }) {
     const context = await browser.newContext({
         viewport,
         deviceScaleFactor: 1,
@@ -131,6 +141,7 @@ export async function openPage(browser, { viewport, now, theme, url }) {
     const host = new URL(url).host;
     await page.route("**/*", (route) => {
         const u = new URL(route.request().url());
+        if (slow && u.host === host && u.pathname.endsWith(".js")) return holdBack(route, page, slow);
         if (u.host === host || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
         blocked.push(`${route.request().method()} ${u.origin}${u.pathname}`);
         return route.abort();

@@ -106,7 +106,7 @@ export function paneCoversChat(area: ChatArea | undefined): boolean {
 
 // Overlays that own Escape while they are open; the covering pane defers to them.
 const PANE_ESCAPE_OWNERS =
-    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mj_SettingsScrim, .mj_HeaderMenu, [role='menu']";
+    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_HeaderMenu, [role='menu']";
 
 function isNearBottom(node: HTMLElement): boolean {
     return node.scrollHeight - node.scrollTop - node.clientHeight < 80;

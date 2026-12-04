@@ -61,6 +61,11 @@ export const EXPECTED_BLOCKED = new Set([
     "GET https://journal.example/coordinator",
 ]);
 
+/** The harness page for one of the shots, with the new frame and the new For you on. */
+export function shellUrl(base, params, theme) {
+    return `${base}/?screen=for-you&${params}&theme=${theme}&platform=web&look.for-you=new&look.shell=new`;
+}
+
 /** Reads the layout facts the checks need off the page. */
 export async function measure(page, content) {
     return page.evaluate(
@@ -175,7 +180,8 @@ export function networkProblems(errors, blocked) {
 
 /**
  * Waits for the rail to settle after a resize: polls the shown pin count once a frame until it
- * reads the same `stable` times in a row. Throws if it has not settled within `timeout` ms.
+ * reads the same `stable` times in a row. The pins must be on the page: with none, a count of 0
+ * would read as settled. Throws if it has not settled within `timeout` ms.
  */
 async function settled(page, { stable = 3, timeout = 5000 } = {}) {
     const deadline = Date.now() + timeout;
@@ -188,18 +194,21 @@ async function settled(page, { stable = 3, timeout = 5000 } = {}) {
                 new Promise((resolve) =>
                     requestAnimationFrame(() =>
                         resolve(
-                            document.querySelectorAll('[data-testid="rail-pins"] .mn_RailPin:not(.mn_RailPins_more)')
-                                .length,
+                            document.querySelector('[data-testid="rail-pins"]')
+                                ? document.querySelectorAll(
+                                      '[data-testid="rail-pins"] .mn_RailPin:not(.mn_RailPins_more)',
+                                  ).length
+                                : -1,
                         ),
                     ),
                 ),
         );
         counts.push(n);
-        same = n === last ? same + 1 : 1;
+        same = n >= 0 && n === last ? same + 1 : 1;
         last = n;
         if (same >= stable) return n;
     }
-    throw new Error(`rail pins did not settle within ${timeout} ms: ${counts.join(",")}`);
+    throw new Error(`rail pins did not settle within ${timeout} ms (-1: none on the page): ${counts.join(",")}`);
 }
 
 async function main() {
@@ -212,11 +221,14 @@ async function main() {
     const { server, base } = await serve();
     const browser = await chromium.launch();
     const manifest = { design_commit: sha, shots: {}, sweep: [], problems: {} };
-    const url = (params, theme) =>
-        `${base}/?screen=for-you&${params}&theme=${theme}&platform=web&look.for-you=new&look.shell=new`;
     const open = async (params, theme, viewport) => {
         const st = state(new URLSearchParams(params).get("state"));
-        const opened = await openPage(browser, { viewport, now: st.clock.now, theme, url: url(params, theme) });
+        const opened = await openPage(browser, {
+            viewport,
+            now: st.clock.now,
+            theme,
+            url: shellUrl(base, params, theme),
+        });
         await drive(opened.page, st, "new");
         return opened;
     };

@@ -717,6 +717,7 @@ const OPTIONS = {
     defaultModel: "opus",
     agents: ["claude", "codex"] as Array<"claude" | "codex">,
     defaultAgent: "claude" as const,
+    effortOptions: [],
 };
 
 const byText = (container: HTMLElement, selector: string, text: string): HTMLElement =>
@@ -818,6 +819,27 @@ describe("New session options sheet", () => {
             folder: "/home/user/workspace",
             model: "sonnet",
             agent: "claude",
+        });
+    });
+
+    it("remembers only what a Codex start chose, keeping the stored Claude model and effort", async () => {
+        localStorage.setItem(
+            "matron.newSessionDefaults.10",
+            JSON.stringify({ folder: "/home/user/workspace", agent: "claude", model: "sonnet", effort: "high" }),
+        );
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "new" });
+        jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        const dialog = await openSheet(client);
+        await act(async () => byText(dialog, '.mj_FolderList [role="radio"]', "/srv/project").click());
+        await act(async () => byText(dialog, '.mj_Segmented [role="radio"]', "Codex").click());
+        await act(async () => dialog.querySelector<HTMLInputElement>('.mj_CheckRow input[type="checkbox"]')!.click());
+        await act(async () => byText(dialog, "button", "Start session").click());
+        expect(JSON.parse(localStorage.getItem("matron.newSessionDefaults.10")!)).toEqual({
+            folder: "/srv/project",
+            agent: "codex",
+            model: "sonnet",
+            effort: "high",
         });
     });
 

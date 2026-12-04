@@ -17,11 +17,12 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { fingerprint, parseGeneratedCss, same } from "./fingerprint.mjs";
-import { DESIGN, OUT, ensureDesign, readJson } from "./lib.mjs";
+import { chromium } from "@playwright/test";
+import { DESIGN, OUT, ensureDesign, openPage, readJson, serve } from "./lib.mjs";
 import { MAX_STEP, maxStep } from "./same-pixels.mjs";
 import { checkNames } from "./sheet.mjs";
 import { checkPwa } from "./pwa.mjs";
-import { layoutProblems, networkProblems, pinProblems, sweepProblems } from "./shell.mjs";
+import { PAGES, layoutProblems, networkProblems, pinProblems, shellUrl, sweepProblems } from "./shell.mjs";
 import { checkRows } from "./shoot.mjs";
 
 let failures = 0;
@@ -216,6 +217,43 @@ expect(
     "network check fails another method on an expected path",
     networkProblems([], ["POST https://journal.example/notify"]).length === 1,
 );
+
+// 4c. The page is ready only once the rail pins show. Their chunk is held back until the rail has
+// drawn without them, so it lands just after React showed their fallback: React then holds the
+// pins back for up to 300 ms more, and a page called ready when the chunk loaded would have none.
+{
+    const { server, base } = await serve();
+    const browser = await chromium.launch();
+    try {
+        const st = readJson(path.join(DESIGN, "fixtures", "for-you", "state-list.json"));
+        let held = false;
+        const { context, page } = await openPage(browser, {
+            viewport: { width: 1280, height: 830 },
+            now: st.clock.now,
+            theme: "light",
+            url: shellUrl(base, `${PAGES.chats.params}&pins=8`, "light"),
+            slow: {
+                marker: "mn_RailPins_more",
+                until: async (p) => {
+                    await p.waitForSelector(".mj_NavRail", { state: "attached" });
+                    held = true;
+                },
+            },
+        });
+        try {
+            const shown = await page.evaluate(
+                () => document.querySelectorAll('[data-testid="rail-pins"] .mn_RailPin').length,
+            );
+            expect("shell: the rail-pins chunk was held back until the rail drew", held);
+            expect("shell: a page with a late rail-pins chunk is ready only once its pins show", shown > 0, `${shown}`);
+        } finally {
+            await context.close();
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
 
 // 5. The contact-sheet feed fails a misnamed or missized screenshot.
 const frames = readJson(path.join(DESIGN, "frames", "frames.json")).frames;

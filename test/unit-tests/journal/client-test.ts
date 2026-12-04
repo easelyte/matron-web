@@ -3455,6 +3455,12 @@ describe("session creation orchestration", () => {
                     { value: "codex", label: "Codex" },
                 ],
                 default_agent: "claude",
+                effort_options: [
+                    { value: "default", label: "Default" },
+                    { value: "high", label: "High" },
+                    { value: "max" },
+                ],
+                default_effort: "medium",
             },
         });
         await expect(client.sessionOptions(9)).resolves.toEqual({
@@ -3464,6 +3470,11 @@ describe("session creation orchestration", () => {
             agents: ["claude", "codex"],
             defaultAgent: "claude",
             defaultFolder: undefined,
+            effortOptions: [
+                { value: "high", label: "High" },
+                { value: "max", label: "max" },
+            ],
+            defaultEffort: "medium",
         });
     });
 

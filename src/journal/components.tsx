@@ -52,7 +52,6 @@ import {
 import { parsePeopleCard, PeopleCardView, PromptPeopleGlyph } from "./people-card";
 import { isMediaExpiredError, JournalApiError } from "./api";
 import {
-    type AgentProbe,
     errorMessage,
     type MatronJournalClient,
     PREFERENCES_UNAVAILABLE_ERROR,
@@ -96,6 +95,7 @@ import {
     ShortcutSheet,
     ShellTabBar,
     RailPins,
+    NewSessionSheetNew,
 } from "./deferred-ui";
 import {
     FOCUS_HIGHLIGHT_MS,
@@ -266,6 +266,7 @@ import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-ca
 import { V6Icon } from "./v6-icons";
 import { applyPaneBand } from "./pane-width";
 import { BoxUsage, NewSessionSheet as OneTapNewSessionSheet } from "./new-session-ui";
+import { type RowWake, wakeUntilAnswer } from "./box-wake";
 import { type Step, stepSentence, stepsOf } from "./turn-grouping";
 import { helperForStep, helpersByTurn, SubagentCard } from "./subagent-card";
 import { HeadlineList } from "./headline-list";
@@ -788,14 +789,6 @@ function folderLastUsed(lastUsed: number | null, now: number): string {
     return lastUsed === null ? "Never used" : formatSampleAge(Math.max(0, now - lastUsed));
 }
 
-// What an offline box's row says while its Wake button is at work. Absent = not being woken.
-type RowWake = "waking" | "failed";
-
-// The wake loop re-asks a booting box this often, and gives up after this many asks or this long.
-const WAKE_RETRY_DELAY_MS = 3_000;
-const WAKE_ATTEMPT_LIMIT = 40;
-const WAKE_DEADLINE_MS = 120_000;
-
 function agentName(agent: DeviceDTO): string {
     return agent.name?.trim() || `Agent ${agent.device_id}`;
 }
@@ -861,17 +854,9 @@ export function NewSessionSheet({
             if (wakingRef.current.has(id) || dismissedRef.current) return;
             wakingRef.current.add(id);
             setRowWakes((current) => ({ ...current, [id]: "waking" }));
-            const gone = (): boolean => !mountedRef.current || dismissedRef.current;
-            const began = Date.now();
-            let outcome: AgentProbe = "booting";
-            for (let attempt = 1; attempt <= WAKE_ATTEMPT_LIMIT; attempt += 1) {
-                outcome = await client.probeAgent(id).catch((): AgentProbe => "failed");
-                if (gone()) return;
-                if (outcome !== "booting") break;
-                if (attempt === WAKE_ATTEMPT_LIMIT || Date.now() - began >= WAKE_DEADLINE_MS) break;
-                await new Promise((resolve) => window.setTimeout(resolve, WAKE_RETRY_DELAY_MS));
-                if (gone()) return;
-            }
+            // Gone = the sheet closed (dismissed or unmounted): the same rule as the new look's sheet.
+            const outcome = await wakeUntilAnswer(client, id, () => !mountedRef.current || dismissedRef.current);
+            if (outcome === "gone") return;
             wakingRef.current.delete(id);
             if (outcome !== "up") {
                 setRowWakes((current) => ({ ...current, [id]: "failed" }));
@@ -1677,6 +1662,7 @@ function ConversationListView({
             : "active"
         : currentTab;
     const [accountOpen, setAccountOpen] = useState(false);
+    const newSessionLook = useLook("newsession");
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
@@ -2724,7 +2710,12 @@ function ConversationListView({
                     onClose={closeSettings}
                 />
             )}
-            {newSessionOpen && <OneTapNewSessionSheet client={client} onClose={() => setNewSessionOpen(false)} />}
+            {newSessionOpen &&
+                (newSessionLook === "new" ? (
+                    <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />
+                ) : (
+                    <OneTapNewSessionSheet client={client} onClose={() => setNewSessionOpen(false)} />
+                ))}
             {coordinatorSheet?.kind === "chooser" && (
                 <CoordinatorChooserSheet
                     client={client}
@@ -9535,7 +9526,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             // Any inner overlay still mounted → it owns this press; defer.
             if (
                 document.querySelector(
-                    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, .mj_MdPreview, [role='menu']",
+                    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, .mj_MdPreview, [role='menu']",
                 )
             ) {
                 return;
