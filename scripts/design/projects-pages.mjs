@@ -1,0 +1,463 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The Projects page, the project page and the mission page in the new look, measured against the
+ * prototype's pages.
+ *
+ *   node scripts/design/projects-pages.mjs                    compare with design/projects-pages-reference.json
+ *   node scripts/design/projects-pages.mjs --proto <file>     also measure the prototype page
+ *   node scripts/design/projects-pages.mjs --proto <file> --write   rewrite the reference from the prototype
+ *   add --strict to exit non-zero on any measure off by more than its tolerance
+ *   add --screen <projects|project|mission> to run one screen
+ *
+ * Run after `pnpm build:design`. Each measure is read from layout boxes and computed styles of
+ * the same part of the page on both sides (the selectors below), per screen, at four widths (web
+ * 1280, 1000 and 700, iPhone 390) in the light theme and, for colours only, in the dark theme.
+ * Lengths are CSS pixels; offsets are relative to the page pane's left and right edges (the side
+ * column's own to the column). The prototype takes its web widths from `mw=`; below 760 it stacks
+ * the list and the page, so the page is opened ("detail"). It cannot go below 600 as a web
+ * window, so 390 is its phone frame. The tracker header bar, the nav rail and the phone tab bar
+ * are not parts here.
+ *
+ * A part found on one side only is reported as missing, not as a difference. The reference holds
+ * only numbers, so it can be committed; the prototype is not needed to run the comparison.
+ * Writes .design-out/projects-pages/<screen>--<platform>.json, the report, and the full diff to
+ * .superpowers/mp-diff.txt.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+import { OUT, openPage, serve } from "./lib.mjs";
+import { compareMeasures, readParts } from "./parts-lib.mjs";
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const value = (name) => (argv.indexOf(name) >= 0 ? argv[argv.indexOf(name) + 1] : undefined);
+const PROTO = value("--proto");
+const ONLY = value("--screen");
+const REFERENCE = path.join("design", "projects-pages-reference.json");
+const DIFF_FILE = path.join(".superpowers", "mp-diff.txt");
+const NOW = Date.parse("2026-06-10T10:42:00Z");
+
+/** The prototype's screen key for each page. */
+export const SCREENS = { projects: "weeks", project: "project", mission: "mission" };
+
+const web = (width) => ({ viewport: { width, height: 860 }, app: "web", proto: "web", width });
+const iphone = { viewport: { width: 390, height: 844 }, app: "iphone", proto: "phone" };
+export const PLATFORMS = {
+    web: web(1280),
+    "web-1000": web(1000),
+    "web-700": web(700),
+    iphone,
+    /** Dark theme: colours only, at every width. */
+    "web-dark": { ...web(1280), theme: "dark", colours: true },
+    "web-1000-dark": { ...web(1000), theme: "dark", colours: true },
+    "web-700-dark": { ...web(700), theme: "dark", colours: true },
+    "iphone-dark": { ...iphone, theme: "dark", colours: true },
+};
+
+/** The same part of the page on each side. `null` means that side has no such part. */
+export const PARTS = {
+    pane: { app: ".mn_PxMain, .mn_PageHost", proto: "section.det", protoPhone: ".frame .scr, .frame" },
+    // Page head
+    pageTitle: { app: ".mn_PageTitle", proto: ".phd h2, .dtitle", protoPhone: [".nav .wtitle", ".nav .ttl"] },
+    range: { app: ".mn_PxHead_range", proto: ".phd .lo" },
+    lede: { app: ".mn_PxLede", proto: null },
+    back: { app: ".mn_Back", proto: ".stkbar .stkback, .nav .back" },
+    newMission: { app: ".mn_PageHead .mn_PillButton", proto: ".dh2 button.b" },
+    headIcon: { app: ".mn_PageHead .mn_IconButton", proto: ".dh2 .ib" },
+    needPill: { app: ".mn_PageHead .mn_NeedPill", proto: ".dtitle .pill-n", protoPhone: ".pg2 .pill-n" },
+    pulse: { app: ".mn_PjPulse:not(.mn_PjPulse_meta)", proto: ".pulse:not(.pmeta)" },
+    pulseDot: { app: ".mn_PjPulse .mn_Dot", proto: ".pulse .rdot" },
+    pulseMeta: { app: ".mn_PjPulse_meta", proto: ".pulse.pmeta" },
+    seg: { app: ".mn_PxHead .mn_Seg, .mn_PageHead .mn_Seg, .mn_Page .mn_Seg", proto: ".seg2" },
+    segOn: { app: ".mn_Seg_item_on", proto: ".seg2 > .on" },
+    segOff: { app: ".mn_Seg_item:not(.mn_Seg_item_on)", proto: ".seg2 > button:not(.on)" },
+    // Projects page body
+    grid: { app: ".mn_PxGrid", proto: ".pgrid" },
+    tile: { app: ".mn_PxCard", proto: ".pcard" },
+    tileArt: { app: ".mn_PxArt", proto: ".pcard .art" },
+    tileTitle: { app: ".mn_PxCard_title", proto: ".pcard .pcb b" },
+    tileText: { app: ".mn_PxCard_text", proto: ".pcard .pcb p" },
+    tileMarks: { app: ".mn_PxMarks", proto: ".pcard .pmarks" },
+    tileMark: { app: ".mn_PxMark", proto: ".pcard .pmarks .mk" },
+    tileMarkYou: { app: ".mn_PxMark_you", proto: ".pcard .mk.you" },
+    tileMarkDone: { app: ".mn_PxMark_done", proto: ".pcard .mk.done" },
+    tileMarkNext: { app: ".mn_PxMark_next", proto: ".pcard .mk.next" },
+    also: { app: ".mn_PxAlso", proto: ".pmore" },
+    // Cards on the project and mission pages, found by their label
+    cardStatus: { app: ".mn_Card", proto: ".cardx", label: "^Status" },
+    cardNeeds: { app: ".mn_Card", proto: ".cardx", label: "^Needs you" },
+    cardLatest: { app: ".mn_Card", proto: ".cardx", label: "^Latest" },
+    cardMissions: { app: ".mn_Card", proto: ".cardx", label: "^Missions" },
+    cardFiles: { app: ".mn_Card", proto: ".cardx", label: "^Files" },
+    cardChats: { app: ".mn_Card", proto: ".cardx", label: "^Chats" },
+    cardMilestones: { app: ".mn_Card", proto: ".cardx", label: "^Milestones" },
+    cardTasks: { app: ".mn_Card", proto: ".cardx", label: "^Open tasks" },
+    cardLabel: { app: ".mn_Card_head", proto: ".cardx > h4" },
+    cardLabelNeeds: { app: ".mn_Card_need > .mn_Card_head", proto: ".cardx.need > h4" },
+    cardBy: { app: ".mn_Card_by", proto: ".cardx > h4 > span:last-child" },
+    statusText: { app: ".mn_StatusCard .mn_Prose", proto: ".cardx > h4 + div" },
+    // Rows inside the cards
+    needRow: { app: ".mn_NeedRow", proto: ".nrow2" },
+    needHead: { app: ".mn_NeedRow_head", proto: ".nrow2 .nh" },
+    needTitle: { app: ".mn_NeedRow_title", proto: ".nrow2 .nt" },
+    needAge: { app: ".mn_NeedRow_age", proto: ".nrow2 .nta" },
+    needMore: { app: ".mn_Card_need > .mn_TextButton", proto: ".cardx.need > .bmore" },
+    daySection: { app: ".mn_PjDay .mn_Section, .mn_ChatsCard .mn_Section", proto: ".cardx > .sec" },
+    feedRow: { app: ".mn_PjFeed", proto: ".fe" },
+    feedTitle: { app: ".mn_PjFeed_title", proto: ".fe > span > div" },
+    feedTime: { app: ".mn_PjFeed_time", proto: ".fe .rr > small" },
+    feedDot: { app: ".mn_PjFeed_dot", proto: ".fe .fd" },
+    missionRow: { app: ".mn_PjMission", proto: ".pm" },
+    missionHead: { app: ".mn_PjMission_head", proto: ".pm .pjh" },
+    missionTitle: { app: ".mn_PjMission_title", proto: ".pm .pjt" },
+    missionText: { app: ".mn_PjMission_status", proto: ".pm .pjd" },
+    missionSessions: { app: ".mn_PjMission_sessions", proto: ".pm .sess" },
+    closedToggle: { app: ".mn_PjClosedToggle", proto: ".cardx > .fold" },
+    fileTile: { app: ".mn_PjFile", proto: ".fgrid > *" },
+    foldRow: { app: ".mn_PjFold_summary", proto: ".pfs .pf" },
+    foldTitle: { app: ".mn_PjFold_title", proto: ".pf b" },
+    foldCount: { app: ".mn_PjFold_count", proto: ".pf small" },
+    chatRow: { app: ".mn_ConvoRow", proto: ".mrow3" },
+    chatTitle: { app: ".mn_ConvoRow_title", proto: ".mrow3 b" },
+    chatMeta: { app: ".mn_ConvoRow_meta", proto: ".mrow3 .mm" },
+    milestoneRow: { app: ".mn_MilestoneRow", proto: ".ms2" },
+    milestoneTitle: { app: ".mn_MilestoneRow_title", proto: ".ms2 b" },
+    milestoneAge: { app: ".mn_MilestoneRow_age", proto: ".ms2 > span:last-child" },
+    // The Open tasks card is the one with Move to project (a ghost button); chats rows are .mini too.
+    miniRow: { app: ".mn_MiniRow", proto: ".cardx:has(button.b.g) > .mini" },
+    // The Projects side column: the prototype keeps it beside every page
+    side: { app: ".mn_PxSide", proto: ".pside", scope: "document" },
+    sideTitle: { app: ".mn_PxSide_title", proto: ".pnavtop .ttl", scope: "document", origin: "side" },
+    sideWeekRow: { app: ".mn_PxWeek_row", proto: ".pnav .pwrow", scope: "document", origin: "side" },
+    sideWeekName: { app: ".mn_PxWeek_row .mn_PxNav", proto: ".pwrow .pn", scope: "document", origin: "side" },
+    sideProject: { app: ".mn_PxSideProject", proto: ".pnav .pj", scope: "document", origin: "side" },
+    sideProjectTitle: { app: ".mn_PxSideProject_title", proto: ".pnav .pj > span", scope: "document", origin: "side" },
+    sideProjectNeed: { app: ".mn_PxSideProject_need", proto: ".pnav .pj em", scope: "document", origin: "side" },
+    sideNav: {
+        app: ".mn_PxNav:not(.mn_PxWeek_row .mn_PxNav)",
+        proto: ".pnav > .pn:not(.more)",
+        scope: "document",
+        origin: "side",
+    },
+    sideNavCount: { app: ".mn_PxNav_count", proto: ".pnav > .pn em", scope: "document", origin: "side" },
+    sideNavOn: { app: ".mn_PxNav_on", proto: ".pnav .pn.on", scope: "document", origin: "side" },
+    sideMore: { app: ".mn_PxNav_more", proto: ".pnav .pn.more", scope: "document", origin: "side" },
+    sideGap: { app: ".mn_PxSide_gap", proto: ".pnav .pgap", scope: "document", origin: "side" },
+    sideCaption: { app: ".mn_PxSide_caption", proto: ".pnav .pcap", scope: "document", origin: "side" },
+};
+
+const TEXT = [
+    ["fontSize", 0.5],
+    ["fontWeight", 0],
+    ["lineHeight", 1],
+    ["colour", "colour"],
+];
+const BOX = [
+    ["left", 1],
+    ["right", 1],
+    ["height", 1],
+];
+const CARD = [
+    ["left", 1],
+    ["right", 1],
+    ["borderRadius", 1],
+    ["paddingLeft", 1],
+    ["paddingTop", 1],
+    ["borderWidth", 0.5],
+    ["gapAbove", 1],
+    ["background", "colour"],
+    ["borderColour", "colour"],
+];
+const ROW = [...BOX, ["borderRadius", 1], ["paddingLeft", 1]];
+const CHIP = [
+    ["height", 1],
+    ["fontSize", 0.5],
+    ["fontWeight", 0],
+    ["borderRadius", 1],
+    ["background", "colour"],
+    ["colour", "colour"],
+];
+const SMALL = [
+    ["fontSize", 0.5],
+    ["fontWeight", 0],
+    ["colour", "colour"],
+];
+const LABEL = [
+    ["left", 1],
+    ["height", 1],
+    ["fontSize", 0.5],
+    ["fontWeight", 0],
+    ["letterSpacing", 0.2],
+    ["textTransform", 0],
+    ["colour", "colour"],
+];
+
+/** Measures per part: [name, tolerance or "colour"]. */
+export const MEASURES = {
+    pageTitle: [["left", 1], ...TEXT],
+    range: [["left", 1], ...SMALL],
+    lede: [["fontSize", 0.5]],
+    back: [["fontSize", 0.5]],
+    newMission: CHIP,
+    headIcon: [
+        ["width", 1],
+        ["height", 1],
+        ["borderRadius", 1],
+        ["colour", "colour"],
+    ],
+    needPill: [...CHIP, ["width", 3]],
+    pulse: [["left", 1], ["height", 1], ...SMALL],
+    pulseDot: [
+        ["width", 0.5],
+        ["background", "colour"],
+    ],
+    pulseMeta: [["left", 1], ["height", 1], ...SMALL],
+    seg: [
+        ["right", 1],
+        ["height", 1],
+        ["borderRadius", 1],
+        ["background", "colour"],
+        ["borderWidth", 0.5],
+    ],
+    segOn: [["width", 2], ["borderRadius", 1], ["background", "colour"], ...SMALL],
+    segOff: SMALL,
+    grid: [
+        ["left", 1],
+        ["right", 1],
+        ["columns", 0],
+        ["columnGap", 1],
+        ["paddingLeft", 1],
+    ],
+    tile: [
+        ["width", 2],
+        ["height", 3],
+        ["borderRadius", 1],
+        ["borderWidth", 0.5],
+        ["background", "colour"],
+        ["borderColour", "colour"],
+    ],
+    tileArt: [
+        ["height", 2],
+        ["borderRadius", 1],
+        ["background", "colour"],
+    ],
+    tileTitle: [["left", 1], ...TEXT],
+    tileText: [["left", 1], ...TEXT],
+    tileMarks: [
+        ["height", 1],
+        ["gapAbove", 1],
+        ["columnGap", 1],
+    ],
+    tileMark: [["height", 1], ...SMALL],
+    tileMarkYou: [["colour", "colour"]],
+    tileMarkDone: [["colour", "colour"]],
+    tileMarkNext: [["colour", "colour"]],
+    also: [["left", 1], ["height", 1], ...SMALL],
+    cardStatus: CARD,
+    cardNeeds: CARD,
+    cardLatest: CARD,
+    cardMissions: CARD,
+    cardFiles: CARD,
+    cardChats: CARD,
+    cardMilestones: CARD,
+    cardTasks: CARD,
+    cardLabel: LABEL,
+    cardLabelNeeds: LABEL,
+    cardBy: [
+        ["fontSize", 0.5],
+        ["fontWeight", 0],
+        ["colour", "colour"],
+    ],
+    statusText: [["left", 1], ...TEXT],
+    needRow: ROW,
+    needHead: [
+        ["left", 1],
+        ["height", 1],
+        ["fontSize", 0.5],
+        ["colour", "colour"],
+    ],
+    needTitle: [["left", 1], ...TEXT],
+    needAge: SMALL,
+    needMore: [["height", 1], ...SMALL],
+    daySection: LABEL,
+    feedRow: ROW,
+    feedTitle: [["left", 1], ...TEXT],
+    feedTime: SMALL,
+    feedDot: [
+        ["width", 0.5],
+        ["background", "colour"],
+    ],
+    missionRow: ROW,
+    missionHead: [
+        ["height", 1],
+        ["fontSize", 0.5],
+        ["colour", "colour"],
+    ],
+    missionTitle: [["left", 1], ...TEXT],
+    missionText: [["left", 1], ...TEXT],
+    missionSessions: [["height", 1], ...SMALL],
+    closedToggle: [["height", 1], ...SMALL],
+    fileTile: [
+        ["height", 2],
+        ["borderRadius", 1],
+        ["background", "colour"],
+        ["borderColour", "colour"],
+    ],
+    foldRow: [
+        ["left", 1],
+        ["right", 1],
+        ["height", 1],
+        ["borderRadius", 1],
+        ["background", "colour"],
+    ],
+    foldTitle: [...TEXT],
+    foldCount: SMALL,
+    chatRow: ROW,
+    chatTitle: [["left", 1], ...TEXT],
+    chatMeta: SMALL,
+    milestoneRow: ROW,
+    milestoneTitle: [["left", 1], ...TEXT],
+    milestoneAge: SMALL,
+    miniRow: ROW,
+    side: [
+        ["width", 1],
+        ["background", "colour"],
+        ["borderWidth", 0.5],
+    ],
+    sideTitle: [["left", 1], ["height", 1], ...TEXT],
+    sideWeekRow: BOX,
+    sideWeekName: [["left", 1], ["height", 1], ["borderRadius", 1], ...SMALL],
+    sideProject: [...ROW, ["fontSize", 0.5], ["fontWeight", 0], ["colour", "colour"]],
+    sideProjectTitle: [["left", 1], ...TEXT],
+    sideProjectNeed: SMALL,
+    sideNav: [...ROW, ["fontSize", 0.5], ["fontWeight", 0], ["colour", "colour"]],
+    sideNavCount: SMALL,
+    sideNavOn: [["background", "colour"], ["borderRadius", 1], ...SMALL],
+    sideMore: [["height", 1], ...SMALL],
+    sideGap: [["height", 1]],
+    sideCaption: [["left", 1], ["height", 1], ...LABEL.filter(([n]) => n !== "left" && n !== "height")],
+};
+
+/** Measures read in the dark theme: the colours that must follow it. */
+export const DARK_MEASURES = Object.fromEntries(
+    Object.entries(MEASURES)
+        .map(([part, list]) => [part, list.filter(([, tolerance]) => tolerance === "colour")])
+        .filter(([, list]) => list.length),
+);
+
+const measuresFor = (platform) => (PLATFORMS[platform].colours ? DARK_MEASURES : MEASURES);
+
+async function measure(browser, url, platform, side, screen) {
+    const { viewport, theme = "light" } = PLATFORMS[platform];
+    const { context, page } =
+        side === "app"
+            ? await openPage(browser, { viewport, now: NOW, theme, url })
+            : await (async () => {
+                  const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: "reduce" });
+                  const page = await context.newPage();
+                  await page.goto(url);
+                  return { context, page };
+              })();
+    await page.waitForTimeout(1200);
+    // Under 600 the app opens straight on the week page, as the prototype's phone does. From 600 to
+    // 759 it stacks the list and the page, as the prototype does: open the page from the list.
+    if (side === "app" && screen === "projects" && viewport.width < 760) {
+        if (viewport.width >= 600) await page.locator(".mn_PxWeek_row .mn_PxNav").first().click();
+        await page.waitForSelector(".mn_PxMain .mn_PxHead", { state: "visible" });
+    }
+    // Below 760 the prototype stacks its list and page and opens on the list: show the page.
+    if (side === "proto" && viewport.width < 760 && platform.startsWith("web")) {
+        await page.evaluate(() => {
+            // eslint-disable-next-line no-undef
+            S.pv = "detail";
+            // eslint-disable-next-line no-undef
+            render();
+        });
+        await page.waitForTimeout(600);
+    }
+    const values = await page.evaluate(readParts, {
+        parts: PARTS,
+        measures: measuresFor(platform),
+        side,
+        phone: platform.startsWith("iphone"),
+        origin: "pane",
+    });
+    await context.close();
+    return values;
+}
+
+const table = (rows) => {
+    const w = Math.max(...rows.map((r) => r.measure.length), 7);
+    const p = Math.max(...rows.map((r) => String(r.prototype).length), 9);
+    const line = (a, b, c, d) => `  ${a.padEnd(w)}  ${String(b).padStart(p)}  ${String(c).padStart(p)}  ${d}`;
+    return [
+        line("measure", "prototype", "app", "delta"),
+        ...rows.map((r) =>
+            line(r.measure, r.prototype, r.app, r.delta === null ? "" : (r.delta > 0 ? "+" : "") + r.delta),
+        ),
+    ];
+};
+
+const { server, base } = await serve();
+const browser = await chromium.launch();
+const reference = fs.existsSync(REFERENCE) ? JSON.parse(fs.readFileSync(REFERENCE, "utf8")) : {};
+const dir = path.join(OUT, "projects-pages");
+fs.mkdirSync(dir, { recursive: true });
+fs.mkdirSync(path.dirname(DIFF_FILE), { recursive: true });
+let failures = 0;
+const report = {};
+const diffText = [];
+try {
+    for (const [screen, protoKey] of Object.entries(SCREENS)) {
+        if (ONLY && ONLY !== screen) continue;
+        reference[screen] ??= {};
+        report[screen] = {};
+        for (const [platform, spec] of Object.entries(PLATFORMS)) {
+            const theme = spec.theme ?? "light";
+            const appUrl = `${base}/?screen=${screen}&theme=${theme}&platform=${spec.app}&look.shell=new&look.projects=new&look.mission=new`;
+            const app = await measure(browser, appUrl, platform, "app", screen);
+            if (PROTO) {
+                const mw = spec.width ? `&mw=${spec.width}` : "";
+                const protoUrl = `file://${path.resolve(PROTO)}#screen=${protoKey}&dev=${spec.proto}${mw}&theme=${theme}&capfreeze=1&nofit=1&chrome=0`;
+                const proto = await measure(browser, protoUrl, platform, "proto", screen);
+                if (flag("--write")) reference[screen][platform] = proto;
+                else reference[screen][platform] ??= proto;
+            }
+            fs.writeFileSync(path.join(dir, `${screen}--${platform}.json`), JSON.stringify(app, null, 2) + "\n");
+            const ref = reference[screen][platform];
+            if (!ref) {
+                console.log(`${screen} ${platform}: no reference; run with --proto <file> --write`);
+                continue;
+            }
+            const { rows, missing } = compareMeasures(app, ref, measuresFor(platform));
+            const off = rows.filter((row) => row.off);
+            failures += off.length;
+            report[screen][platform] = { measures: rows.length, off, missing };
+            const head = `${screen} ${platform}: ${rows.length - off.length}/${rows.length} measures match, ${missing.length} parts on one side only`;
+            const lines = [head];
+            if (off.length) lines.push(...table(off));
+            for (const { part, where } of missing)
+                lines.push(`  missing in ${where === "app" ? "the app" : "the prototype"}: ${part}`);
+            console.log(lines.join("\n"));
+            diffText.push(lines.join("\n"));
+        }
+    }
+    if (PROTO && flag("--write")) {
+        fs.writeFileSync(REFERENCE, JSON.stringify(reference, null, 2) + "\n");
+        console.log(`wrote ${REFERENCE}`);
+    }
+    fs.writeFileSync(path.join(dir, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    fs.writeFileSync(DIFF_FILE, diffText.join("\n\n") + "\n");
+} finally {
+    await browser.close();
+    server.close();
+}
+if (failures && flag("--strict")) process.exit(1);

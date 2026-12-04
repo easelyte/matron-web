@@ -202,6 +202,9 @@ export function TrackerPane({
         selectedProjectId == null &&
         !state.projectsUnsupported;
 
+    // The Projects sidebar stays beside a new-look mission or project page when Projects is new too.
+    const sideShown = projectsLook === "new" && !state.projectsUnsupported && (newMissionShown || newProjectShown);
+
     const body = ((): React.ReactElement => {
         if (newSearch) return <NewSearchScreen client={client} state={state} />;
         if (view === "search") return <SearchPage client={client} state={state} />;
@@ -586,8 +589,11 @@ export function TrackerPane({
         );
     })();
 
+    // Pages in the new look that carry their own head and the Projects side column: the tracker's
+    // title, close button and tabs give way to them under the new shell (shell.pcss).
+    const pageHead = newMissionShown || newProjectShown || newProjectsShown;
     const pane = (
-        <div className="mj_TrackerPane">
+        <div className="mj_TrackerPane" {...(pageHead ? { "data-head": "page" } : {})}>
             {forYouOwnsTop ? null : (
                 <div className="mj_TrackerPane_top">
                     <button
@@ -671,11 +677,18 @@ export function TrackerPane({
                     {body}
                 </div>
             ) : (
-                <div
-                    className="mj_TrackerPane_body"
-                    {...(newMissionShown || newProjectShown || newProjectsShown ? { "data-look": "new" } : {})}
-                >
-                    {body}
+                <div className="mj_TrackerPane_body" {...(pageHead ? { "data-look": "new" } : {})}>
+                    {sideShown ? (
+                        <ProjectsMount
+                            client={client}
+                            projects={state.projects ?? []}
+                            missions={state.missions ?? []}
+                            detail={body}
+                            selectedProject={newProjectShown ? selectedProjectId : missionProjectNum}
+                        />
+                    ) : (
+                        body
+                    )}
                 </div>
             )}
         </div>

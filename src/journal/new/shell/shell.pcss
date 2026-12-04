@@ -394,6 +394,20 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+/* ---------- Pages with their own head (all widths) ---------- */
+
+/* A tracker page that opts in (data-head="page") has its own head and the rail around it, so the
+   tracker's title, close button and tabs go. The bar itself goes too unless it still carries the
+   loading spinner or the installed window's Back and Forward. */
+[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
+[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_close,
+[data-shell="new"] .mj_TrackerPane[data-head="page"] > .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
+[data-shell="new"]
+    .mj_TrackerPane[data-head="page"]
+    > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)) {
+    display: none;
+}
+
 /* ---------- Under 600: the phone tab bar replaces the rail (SH-5, SH-15) ---------- */
 
 /* If the tab bar's code could not be loaded (data-tabbar="failed"), a phone keeps the 600 to 759

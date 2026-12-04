@@ -154,7 +154,7 @@ it("carries the installed window's Back and Forward in its head on a phone", () 
             </ShellHistoryContext.Provider>,
         ),
     );
-    expect(document.querySelector(".mn_PageTop .mn_ShellHistory")).not.toBeNull();
+    expect(document.querySelector(".mn_PageHead .mn_ShellHistory")).not.toBeNull();
 });
 
 const text = (selector: string): string[] => [...document.querySelectorAll(selector)].map((el) => el.textContent ?? "");
@@ -236,10 +236,27 @@ describe("MissionScreen", () => {
     it("shows the head: project, number, needs-you count and the title", () => {
         render();
         expect(text(".mn_ProjectChip")).toEqual(["Reliability"]);
-        expect(text(".mn_PageMeta .mn_Num")).toEqual(["#2188"]);
+        expect(text(".mn_PageHead .mn_Num")).toEqual(["#2188"]);
         expect(text(".mn_NeedPill")).toEqual(["Needs you · 2"]);
         expect(text(".mn_PageTitle")).toEqual(["Fix hidden-tab battery drain"]);
         expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Overview");
+    });
+
+    it("lays the head out as one row: Back, the number before the title, the chip, then the switch", () => {
+        render();
+        const header = document.querySelector(".mn_PageHead")!;
+        const classes = [...header.children].map((el) => el.className.split(" ").pop()!);
+        expect(classes.indexOf("mn_Back")).toBeLessThan(classes.indexOf("mn_MissionNum"));
+        expect(classes.indexOf("mn_MissionNum")).toBeLessThan(classes.indexOf("mn_PageTitle"));
+        expect(classes.indexOf("mn_PageTitle")).toBeLessThan(classes.indexOf("mn_NeedPill"));
+        expect(classes.indexOf("mn_NeedPill")).toBeLessThan(classes.indexOf("mn_Seg"));
+        expect(header.querySelector(".mn_Back .mn_Back_label")!.textContent).toBe("Back");
+    });
+
+    it("hides Back where the Projects column shows, and puts Chats before Needs you on a phone", () => {
+        const css = readFileSync("src/journal/new/mission/mission.pcss", "utf8");
+        expect(css).toMatch(/\[data-side="on"\] \.mn_MissionHost \.mn_Back/);
+        expect(css).toMatch(/@container page \(max-width: 599px\)[^}]*\.mn_ChatsCard \{\s*order: 1;/);
     });
 
     it("shows the status card with its byline, or says there is none", () => {
@@ -519,10 +536,13 @@ describe("TrackerPane with look.mission", () => {
         setLook("mission", "new");
         renderPane();
         expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
+        // The page has its own head, so the tracker's title and tabs give way to it.
+        expect(container.querySelector(".mj_TrackerPane")!.getAttribute("data-head")).toBe("page");
         expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("Fix hidden-tab battery drain");
         expect(container.querySelector(".mn_ProjectChip")!.textContent).toBe("Reliability");
         act(() => setLook("mission", "current"));
         expect(container.querySelector(".mn_Page")).toBeNull();
         expect(container.querySelector(".mj_TrackerPane_body")!.hasAttribute("data-look")).toBe(false);
+        expect(container.querySelector(".mj_TrackerPane")!.hasAttribute("data-head")).toBe(false);
     });
 });

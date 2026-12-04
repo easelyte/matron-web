@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -95,10 +96,17 @@ describe("project model", () => {
 });
 
 describe("ProjectScreen", () => {
+    it("keeps Back's label in the head and hides the link where the Projects column shows", () => {
+        render();
+        expect(text(".mn_PageHead .mn_Back_label")).toEqual(["Projects"]);
+        const css = readFileSync("src/journal/new/project/project.pcss", "utf8");
+        expect(css).toMatch(/\[data-side="on"\] \.mn_ProjectHost \.mn_Back \{\s*display: none;/);
+    });
+
     it("shows the head: title, needs-you pill, pulse and sessions lines", () => {
         render();
         expect(text(".mn_PageTitle")).toEqual(["App reliability"]);
-        expect(text(".mn_PageTitleRow .mn_NeedPill")).toEqual(["Needs you · 5"]);
+        expect(text(".mn_PageHead .mn_NeedPill")).toEqual(["Needs you · 5"]);
         expect(text(".mn_PjPulse_part")).toEqual(["2 running", "2 waiting", "1 idle", "1 closed"]);
         expect(document.querySelector(".mn_PjPulse_meta")!.textContent).toMatch(/^5 sessions on 2 boxes/);
         expect(document.querySelector(".mn_StatusCard")!.textContent).toContain(
@@ -489,7 +497,7 @@ it("carries the installed window's Back and Forward in its head on a phone", () 
             </ShellHistoryContext.Provider>,
         ),
     );
-    expect(document.querySelector(".mn_PageTop .mn_ShellHistory")).not.toBeNull();
+    expect(document.querySelector(".mn_PageHead .mn_ShellHistory")).not.toBeNull();
 });
 
 describe("TrackerPane with look.projects", () => {
