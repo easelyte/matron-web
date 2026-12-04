@@ -67,10 +67,16 @@ function storedLook(screen: LookScreen): Look | null {
     }
 }
 
+/** Screens whose URL override was replaced by an explicit setLook: it stays off for this page load. */
+const overridden = new Set<LookScreen>();
+
 function resolve(): Record<LookScreen, Look> {
     const overrides = urlOverrides();
     const looks = {} as Record<LookScreen, Look>;
-    for (const screen of LOOK_SCREENS) looks[screen] = overrides[screen] ?? storedLook(screen) ?? DEFAULT_LOOK;
+    for (const screen of LOOK_SCREENS) {
+        const fromUrl = overridden.has(screen) ? undefined : overrides[screen];
+        looks[screen] = fromUrl ?? storedLook(screen) ?? DEFAULT_LOOK;
+    }
     return looks;
 }
 
@@ -87,6 +93,7 @@ export function getLook(screen: LookScreen): Look {
 
 /** Saves the choice for a screen. A URL override for the same screen stops applying. */
 export function setLook(screen: LookScreen, look: Look): void {
+    overridden.add(screen);
     try {
         if (look === DEFAULT_LOOK) window.localStorage.removeItem(lookStorageKey(screen));
         else window.localStorage.setItem(lookStorageKey(screen), look);
@@ -98,8 +105,12 @@ export function setLook(screen: LookScreen, look: Look): void {
     notify();
 }
 
-/** Re-reads the URL and storage. Tests and the gallery call it after changing either. */
-export function reloadLooks(): void {
+/**
+ * Re-reads the URL and storage. Tests and the gallery call it after changing either; `fresh` also
+ * forgets which URL overrides a setLook replaced, as a new page load would.
+ */
+export function reloadLooks({ fresh = false }: { fresh?: boolean } = {}): void {
+    if (fresh) overridden.clear();
     looks = resolve();
     notify();
 }
@@ -122,6 +133,9 @@ export function useLook(screen: LookScreen): Look {
     );
 }
 
-window.addEventListener("storage", (event) => {
-    if (event.key === null || event.key.startsWith("matron-look.")) reloadLooks();
-});
+// No window outside a browser (a server render, a node test): nothing to listen to there.
+if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+        if (event.key === null || event.key.startsWith("matron-look.")) reloadLooks();
+    });
+}

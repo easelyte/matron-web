@@ -9,7 +9,21 @@ Please see LICENSE files in the repository root for full details.
    screens/for-you/spec.md. Every rule is scoped under [data-look="new"]; values are design tokens,
    and the few the design has no token for yet are in the next block. */
 
+/* Inter 700 under its own family name: an @font-face cannot be scoped, and a plain "Inter" 700 face
+   would also turn the current look's bold text from a synthesized 600 into true 700. Only rules
+   below that ask for the bold weight name this family. */
+@font-face {
+    font-family: "Matron Inter Bold";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 700;
+    src:
+        url("~@fontsource/inter/files/inter-latin-700-normal.woff2") format("woff2"),
+        url("~@fontsource/inter/files/inter-latin-700-normal.woff") format("woff");
+}
+
 [data-look="new"].mn_ForYouHost {
+    --mn-bold-family: "Matron Inter Bold", var(--mj-font-family-ui);
     --mn-pending-row-title-line: 19.5px;
     --mn-pending-tab-height: 37.2px;
     --mn-pending-mission-max: 12em;
@@ -193,6 +207,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
+    font-family: var(--mn-bold-family);
     font-weight: var(--mn-pending-weight-bold);
     line-height: var(--mn-pending-row-title-line);
     white-space: nowrap;
@@ -356,6 +371,23 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
 }
 
+/* A failed refresh or a partial list, above the rows. */
+[data-look="new"] .mn_FyNotice {
+    margin: 0 var(--matron-space-6) var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_FyNotice_retry {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-weight: var(--mn-pending-weight-semibold);
+    cursor: pointer;
+}
+
 /* ---------- Narrow ---------- */
 
 /* Narrow: the list alone, or the opened item in its place. (Container conditions cannot read
@@ -376,6 +408,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_FyHeader_title {
         font-size: var(--matron-type-root-title);
+        font-family: var(--mn-bold-family);
         font-weight: var(--mn-pending-weight-bold);
     }
 

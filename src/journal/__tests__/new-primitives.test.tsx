@@ -216,7 +216,9 @@ describe("new-look styles", () => {
 
     it("scope every rule under the new look", () => {
         for (const path of SHEETS) {
-            for (const rule of css(path).matchAll(/([^{}@]+)\{[^{}]*\}/g)) {
+            // An @font-face cannot be scoped; it declares a family only new-look rules name.
+            const rules = css(path).replace(/@font-face\s*\{[^}]*\}/g, "");
+            for (const rule of rules.matchAll(/([^{}@]+)\{[^{}]*\}/g)) {
                 for (const selector of rule[1].split(","))
                     expect(`${path}: ${selector.trim()}`).toContain('[data-look="new"]');
             }

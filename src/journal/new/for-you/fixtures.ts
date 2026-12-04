@@ -78,6 +78,7 @@ export function fixtureScreen(source: FixtureItems, state: FixtureState): Fixtur
             resolution: item.resolution,
             spare: item.status === "spare",
             options: item.options ?? undefined,
+            consentAnswers: item.kind === "approval" ? ["Approve", "Decline"] : undefined,
             recommendedIndex: overrides.has(item.id) ? overrides.get(item.id)! : item.recommended_index,
         };
     });

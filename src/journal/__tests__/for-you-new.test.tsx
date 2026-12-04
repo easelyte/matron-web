@@ -37,7 +37,7 @@ afterEach(() => {
     container.remove();
     document.body.innerHTML = "";
     window.localStorage.clear();
-    reloadLooks();
+    reloadLooks({ fresh: true });
 });
 
 function renderState(name: string, props: Partial<ForYouScreenProps> = {}): ForYouScreenProps {

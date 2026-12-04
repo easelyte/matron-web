@@ -147,6 +147,23 @@ export function ForYouMount({
         [client],
     );
 
+    const reload = useCallback(() => void client.loadInbox(), [client]);
+    const listStatus =
+        inbox === undefined
+            ? state.inboxError
+                ? { title: "Couldn't load the inbox", retry: reload }
+                : { title: "Loading…" }
+            : undefined;
+    // As in the current look: a failed refresh keeps the loaded list, so say it may be out of date.
+    const notices = [
+        ...(inbox !== undefined && state.inboxError
+            ? [{ text: "Couldn't refresh the inbox, so it may be out of date.", retry: reload }]
+            : []),
+        ...(state.inboxTruncated
+            ? [{ text: "Showing a partial inbox — too many open items to load them all. Some rows may be missing." }]
+            : []),
+    ];
+
     return (
         <ForYouScreen
             items={items}
@@ -160,6 +177,8 @@ export function ForYouMount({
             onMenu={onMenu}
             onTabChange={onTabChange}
             busy={busy}
+            listStatus={listStatus}
+            notices={notices}
         />
     );
 }

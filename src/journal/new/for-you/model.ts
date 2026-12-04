@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * design repository; rule ids FY-n are cited where they apply).
  */
 
-import { CONSENT_LABEL } from "../../tracker/format";
+import { CONSENT_LABEL, isAffirmativeAnswer, rowConsentAnswers } from "../../tracker/format";
 import type { TrackerItem } from "../../types";
 
 export type ForYouKind = "question" | "task" | "decision" | "notice" | "approval";
@@ -52,6 +52,19 @@ export interface ForYouItem {
     answered?: boolean;
     /** The row button cannot answer in one tap (the answer must be signed on a device). */
     needsDetail?: boolean;
+    /**
+     * An approval's own one-tap answers (Approve and Decline, or Accept and Decline), as the current
+     * look offers them on its row (`rowConsentAnswers`): empty when the request does not wait on the
+     * user or has an answer that cannot be given in one tap.
+     */
+    consentAnswers?: string[];
+}
+
+/** An approval's yes and no answers, from its own labels; undefined for anything else. */
+export function consentChoices(item: ForYouItem): { yes?: string; no?: string } | undefined {
+    if (item.kind !== "approval") return undefined;
+    const answers = item.needsYou ? (item.consentAnswers ?? []) : [];
+    return { yes: answers.find(isAffirmativeAnswer), no: answers.find((label) => !isAffirmativeAnswer(label)) };
 }
 
 export interface RowButton {
@@ -97,7 +110,8 @@ function firstLine(text: string): string {
 /** FY-10 and FY-11: the row's one button, or none. */
 export function rowButton(item: ForYouItem): RowButton | null {
     if (!item.open || item.spare || item.answered) return null;
-    if (item.kind === "approval") return { label: "Approve", filled: true };
+    const consent = consentChoices(item);
+    if (consent) return consent.yes ? { label: consent.yes, filled: true } : null;
     if (item.kind === "notice") return item.needsYou ? { label: "Seen", filled: true } : null;
     const options = item.options ?? [];
     if ((item.kind === "question" || item.kind === "decision") && options.length > 0) {
@@ -208,5 +222,6 @@ export function fromTrackerItem(
         spare,
         options: item.multi_select ? undefined : item.actions,
         needsDetail: item.step_up === true || item.multi_select === true,
+        consentAnswers: approval ? rowConsentAnswers(item) : undefined,
     };
 }
