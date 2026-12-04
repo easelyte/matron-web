@@ -114,6 +114,21 @@ describe("conversation list ordering by last message time", () => {
         expect((await db.conversations()).find((row) => row.id === "c-b")?.kind).toBeNull();
     });
 
+    it("takes a retitle's mission_num, keeps it when a meta omits it, and clears it on null", async () => {
+        const db = await openDb();
+        const meta = (seq: number, payload: Record<string, unknown>) =>
+            db.applyJournal(evt({ seq, convo_id: "c-m", ts: seq * 1000, type: "convo_meta", payload }));
+        const num = async () => (await db.conversations())[0].mission_num;
+        await meta(1, { title: "[ab] Mission", auto_title: "[ab] Topic", mission_num: 7 });
+        expect(await num()).toBe(7);
+        await meta(2, { title: "[ab] Mission", auto_title: "[ab] Other topic" });
+        expect(await num()).toBe(7);
+        await meta(3, { title: "[ab] Topic", auto_title: "[ab] Topic", mission_num: null });
+        expect(await num()).toBeNull();
+        await meta(4, { title: "[ab] Mission", auto_title: "[ab] Topic", mission_num: "7" });
+        expect(await num()).toBeNull();
+    });
+
     it("keeps ordering stable when a non-message frame hits a conversation tied on last_ts", async () => {
         const db = await openDb();
         // Two conversations whose newest messages share a millisecond (last_ts tie).
