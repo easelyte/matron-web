@@ -100,7 +100,7 @@ describe("ProjectScreen", () => {
         render();
         expect(text(".mn_PageHead .mn_Back_label")).toEqual(["Projects"]);
         const css = readFileSync("src/journal/new/project/project.pcss", "utf8");
-        expect(css).toMatch(/@media \(min-width: 760px\)[^}]*\.mn_Back \{\s*display: none;/);
+        expect(css).toMatch(/\[data-side="on"\] \.mn_ProjectHost \.mn_Back \{\s*display: none;/);
     });
 
     it("shows the head: title, needs-you pill, pulse and sessions lines", () => {

@@ -96,19 +96,17 @@ Please see LICENSE files in the repository root for full details.
     order: 10;
 }
 
-/* With the Projects column beside the page, Back and the project chip are redundant. */
-@media (min-width: 760px) {
-    [data-look="new"] .mn_MissionHost .mn_Back,
-    [data-look="new"] .mn_MissionHost .mn_ProjectChip {
-        display: none;
-    }
+/* Back and the project chip sit on their own line above the head, except beside the Projects
+   column (data-side="on", ProjectsScreen), which makes them redundant. */
+[data-look="new"] .mn_MissionHost .mn_PageHead > .mn_Break_top {
+    display: block;
+    order: 3;
 }
 
-@media (max-width: 759px) {
-    [data-look="new"] .mn_MissionHost .mn_Break_top {
-        display: block;
-        order: 3;
-    }
+[data-look="new"] [data-side="on"] .mn_MissionHost .mn_Back,
+[data-look="new"] [data-side="on"] .mn_MissionHost .mn_ProjectChip,
+[data-look="new"] [data-side="on"] .mn_MissionHost .mn_PageHead > .mn_Break_top {
+    display: none;
 }
 
 @container page (max-width: 599px) {

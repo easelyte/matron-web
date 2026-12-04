@@ -503,9 +503,7 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* With the Projects column beside the page (760 wide and up), the Back link is redundant. */
-@media (min-width: 760px) {
-    [data-look="new"] .mn_ProjectHost .mn_Back {
-        display: none;
-    }
+/* Beside the Projects column (data-side="on", ProjectsScreen) the Back link is redundant. */
+[data-look="new"] [data-side="on"] .mn_ProjectHost .mn_Back {
+    display: none;
 }

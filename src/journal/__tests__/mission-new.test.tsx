@@ -255,7 +255,7 @@ describe("MissionScreen", () => {
 
     it("hides Back where the Projects column shows, and puts Chats before Needs you on a phone", () => {
         const css = readFileSync("src/journal/new/mission/mission.pcss", "utf8");
-        expect(css).toMatch(/@media \(min-width: 760px\)[^}]*\.mn_Back/);
+        expect(css).toMatch(/\[data-side="on"\] \.mn_MissionHost \.mn_Back/);
         expect(css).toMatch(/@container page \(max-width: 599px\)[^}]*\.mn_ChatsCard \{\s*order: 1;/);
     });
 
