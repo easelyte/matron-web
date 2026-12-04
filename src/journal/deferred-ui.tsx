@@ -24,7 +24,9 @@ import { createPortal } from "react-dom";
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
 import { hasStoredSession } from "./client";
+import { onResetPath } from "./reset-link";
 import { getLook, lookAttribute } from "./look";
+import type { SignInView } from "./new/signin/types";
 import "./new/signin/signin-frame.pcss";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
@@ -287,25 +289,31 @@ export const ForgotPasswordForm = deferred<ForgotPasswordFormProps>(
     ),
 );
 
-/** /app/reset-password: only a reset link opens it. */
+/**
+ * /app/reset-password: only a reset link opens it. In the new sign-in look, the new card's frame
+ * shows while its code loads.
+ */
 export const ResetPasswordPage = deferred<ResetPasswordPageProps>(
     () => import("./PasswordReset").then((module) => module.ResetPasswordPage),
-    (props, failed) => (
-        <div className="mj_Login" aria-busy={!failed}>
-            <main className="mj_Login_column">
-                <img className="mj_Login_logo" src={props.logo} alt={props.brand} />
-                {failed ? (
-                    <div className="mj_Error mj_Login_error" role="alert">
-                        {LOAD_FAILED}
-                    </div>
-                ) : (
-                    <p className="mj_TwoFactorStep_text" role="status">
-                        Loading…
-                    </p>
-                )}
-            </main>
-        </div>
-    ),
+    (props, failed) =>
+        !failed && getLook("signin") === "new" ? (
+            <SignInFrame title={RESET_TITLE} brand={props.brand} logo={props.logo} />
+        ) : (
+            <div className="mj_Login" aria-busy={!failed}>
+                <main className="mj_Login_column">
+                    <img className="mj_Login_logo" src={props.logo} alt={props.brand} />
+                    {failed ? (
+                        <div className="mj_Error mj_Login_error" role="alert">
+                            {LOAD_FAILED}
+                        </div>
+                    ) : (
+                        <p className="mj_TwoFactorStep_text" role="status">
+                            Loading…
+                        </p>
+                    )}
+                </main>
+            </div>
+        ),
 );
 
 export const AcceptInviteSheet = deferred<AcceptInviteSheetProps>(
@@ -474,14 +482,19 @@ export const SIGNIN_CHUNK_TIMEOUT_MS = 3000;
  * The new sign-in look's frame while its chunk loads: the card with the logo, the title and a
  * Loading… line, from signin-frame.pcss (in the first download).
  */
-function SignInFrame({ brand, logo }: { brand: string; logo: string }): React.ReactElement {
+/** The reset-password page's title, in either look. */
+export const RESET_TITLE = "Reset your password";
+
+const signInTitle = (view: SignInView): string => view.title ?? `Sign in to ${view.brand}`;
+
+function SignInFrame({ title, brand, logo }: { title: string; brand: string; logo: string }): React.ReactElement {
     return (
         <div className="mn_SignInPage" {...lookAttribute("new")}>
             <main className="mn_SignIn">
                 <section className="mn_SignIn_card">
                     <header className="mn_SignIn_head">
                         <img className="mn_SignIn_logo" src={logo} alt={brand} />
-                        <h1 className="mn_SignIn_title">Sign in to {brand}</h1>
+                        <h1 className="mn_SignIn_title">{title}</h1>
                         <p className="mn_SignIn_loading" role="status">
                             Loading…
                         </p>
@@ -505,7 +518,11 @@ export function signInScreenLoader(
     const Chunk = deferred<SignInChunkProps>(
         load,
         (props, failed) =>
-            failed ? props.currentLook : <SignInFrame brand={props.view.brand} logo={props.view.logo} />,
+            failed ? (
+                props.currentLook
+            ) : (
+                <SignInFrame title={signInTitle(props.view)} brand={props.view.brand} logo={props.view.logo} />
+            ),
         false,
     );
     function SignInLoader(props: SignInChunkProps): React.ReactElement {
@@ -550,12 +567,13 @@ export const NewWelcomeScreen = deferred<WelcomeScreenProps & { currentLook: Rea
 );
 
 /**
- * Starts the signin-new chunk at start-up, alongside the main bundle, when this device is signed
- * out and its sign-in look is `new` (saved, or ?look.signin=new). Signed in, nothing is fetched
+ * Starts the signin-new chunk at start-up, alongside the main bundle, when the sign-in look is
+ * `new` (saved, or ?look.signin=new) and the first screen uses it: the sign-in screen (this device
+ * is signed out) or the reset-password page (signed in or not). Otherwise nothing is fetched
  * here. Returns whether it started. Reads storage and the URL only.
  */
 export function prefetchSignIn(preload: () => Promise<unknown> = NewSignInScreen.preload): boolean {
-    if (getLook("signin") !== "new" || hasStoredSession()) return false;
+    if (getLook("signin") !== "new" || (hasStoredSession() && !onResetPath())) return false;
     preload().catch(() => undefined);
     return true;
 }

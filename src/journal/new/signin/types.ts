@@ -14,6 +14,8 @@ Please see LICENSE files in the repository root for full details.
 import type { FormEvent, ReactNode } from "react";
 
 export interface SignInView {
+    /** The card's title; "Sign in to {brand}" when absent (the reset-password page sets its own). */
+    title?: string;
     brand: string;
     logo: string;
     /** config.json fixes the server: no Server field, and the host is named under the title. */

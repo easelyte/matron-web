@@ -38,7 +38,7 @@ export function SignInScreen({
                     <header className="mn_SignIn_head">
                         <img className="mn_SignIn_logo" src={view.logo} alt={view.brand} />
                         <h1 className="mn_SignIn_title" id="mn_SignIn_title">
-                            Sign in to {view.brand}
+                            {view.title ?? `Sign in to ${view.brand}`}
                         </h1>
                         {view.serverNote && <p className="mn_SignIn_note">{view.serverNote}</p>}
                     </header>

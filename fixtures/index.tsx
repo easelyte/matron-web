@@ -2629,11 +2629,13 @@ let opsMode: OpsFixtureMode | null = null;
         users = users.map((user) => (user.id === id ? { ...user, email } : user));
         return users.find((user) => user.id === id);
     };
-    // Password reset: the server mails links; a reset link whose token is "spent" has been used.
+    // Password reset: the server mails links; a reset link whose token is "spent" has been used,
+    // and one whose token is "weak" turns down any new password as too weak.
     stub.forgotPasswordEnabled = async () => true;
     stub.forgotPassword = async () => undefined;
     stub.resetPassword = async (_server: string, token: string) => {
         if (token === "spent") throw new JournalApiError("This link has expired.", 400, "invalid_token");
+        if (token === "weak") throw new JournalApiError("Too weak.", 400, "weak_password");
     };
 }
 
