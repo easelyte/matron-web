@@ -20,7 +20,8 @@ Please see LICENSE files in the repository root for full details.
  * so the two pages need not hold the same number of pins. Each destination's glyph is compared by
  * a hash of its drawing (viewBox, element names and geometry, whitespace normalised). The
  * reference holds only these numbers and hashes, so it can be committed; the prototype is not
- * needed to compare. Also checks the installed window's history arrows at 1440 and 1000:
+ * needed to compare. Checks emoji and letter pin font sizes at 1440 and 1000.
+ * Also checks the installed window's history arrows at 1440 and 1000:
  * appearance against the prototype, placement against the app's fixture headers (the controls
  * beside the arrows can differ). Writes .design-out/rail/<step>.json, and a side-by-side pair
  * of rail shots per step when the prototype is given.
@@ -44,6 +45,8 @@ const HEIGHT = 900;
 export const STEPS = {
     "web-1440": { width: 1440, theme: "light" },
     "web-1440-dark": { width: 1440, theme: "dark", colours: true },
+    // Only the new pin glyph-size assertion is required at this additional width.
+    "web-1000": { width: 1000, theme: "light", glyphSizesOnly: true },
     "web-900": { width: 900, theme: "light" },
     "web-772": { width: 772, theme: "light" },
     "web-700": { width: 700, theme: "light" },
@@ -63,6 +66,7 @@ const SELECTORS = {
         pins: ".mn_RailPins",
         pin: ".mn_RailPin:not(.mn_RailPins_more)",
         pinAvatar: ".mn_RailPin_avatar",
+        emojiAvatar: ".em",
         nav: '.mj_NavRail_entry[data-nav]:not([data-nav="coordinator"]):not(.mn_RailPin)',
         shape: ".mj_NavRail_icon",
         shapePseudo: null,
@@ -87,6 +91,7 @@ const SELECTORS = {
         pins: null,
         pin: ".ri:not(.rco):not(.more):has(.ico .pg)",
         pinAvatar: ".pg",
+        emojiAvatar: ".em",
         nav: ".ri:not(.rco):not(.more):not(:has(.pg))",
         shape: ".ico",
         shapePseudo: "::before",
@@ -173,6 +178,16 @@ function readRail(s) {
 
     const pins = qa(s.pin, rail).filter(shown);
     out.pin = avatarTile(pins[0], s.pinAvatar);
+    for (const [kind, emoji] of [
+        ["emoji", true],
+        ["letter", false],
+    ]) {
+        const avatars = pins.map((pin) => q(s.pinAvatar, pin)).filter((a) => a.matches(s.emojiAvatar) === emoji);
+        if (avatars.length) {
+            const sizes = [...new Set(avatars.map((a) => parseFloat(cs(a).fontSize)))];
+            out.pin[`${kind}FontSize`] = sizes.length === 1 ? sizes[0] : sizes.join(", ");
+        }
+    }
     out.pin.pitch = r1(box(pins[1]).top - box(pins[0]).top);
     const pinAv = q(s.pinAvatar, pins[0]);
     out.pin.background = cs(pinAv).backgroundColor;
@@ -514,7 +529,7 @@ const isColour = (v) => typeof v === "string" && /^(rgb|color\()/.test(v);
  *  lengths, none for font sizes, weights, strokes and counts, 3 per channel for colours. */
 function off(key, want, got) {
     if (typeof want === "number" && typeof got === "number") {
-        const tol = /fontSize|fontWeight|stroke|length/.test(key)
+        const tol = /fontSize|fontWeight|stroke|length/i.test(key)
             ? 0
             : key.endsWith(".opacity")
               ? 0.02
@@ -589,9 +604,14 @@ async function main() {
     }
     let problems = 0;
     for (const step of [...Object.keys(STEPS), ...historySteps]) {
-        const want = flatten(reference[step] ?? {});
+        const want = flatten(STEPS[step]?.glyphSizesOnly ? {} : (reference[step] ?? {}));
         const got = flatten(app[step] ?? {});
         const lines = [];
+        if (step === "web-1440" || step === "web-1000") {
+            // Both glyph types must be present, and sizes must match exactly.
+            want["pin.emojiFontSize"] = 15;
+            want["pin.letterFontSize"] = 13;
+        }
         if (historySteps.includes(step) && !reference[step]) lines.push("  missing history reference");
         for (const [key, w] of Object.entries(want)) {
             // The dark step checks colours only; the layout is the light step's.
