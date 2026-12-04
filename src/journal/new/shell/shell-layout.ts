@@ -137,3 +137,12 @@ export function shellTabBarVisible(state: ClientState): boolean {
     if (state.opsView?.open) return true;
     return !state.selectedConversationId;
 }
+
+/**
+ * Whether the Chats list column shows beside the page (SH-15, the destination table): only on
+ * Chats and the Coordinator, which is a chat. Every other destination brings its own list, so the
+ * page takes the room the Chats list would; the rail stays.
+ */
+export function shellChatListShown(state: ClientState): boolean {
+    return !state.trackerView?.open && !state.opsView?.open;
+}

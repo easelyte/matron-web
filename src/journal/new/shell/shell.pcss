@@ -76,7 +76,9 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] .mj_NavRail_label {
+    box-sizing: border-box;
     max-width: var(--mn-pending-rail);
+    padding: 0 var(--matron-space-2);
     font-size: var(--matron-type-label);
     font-weight: 400;
     letter-spacing: 0;
@@ -205,6 +207,22 @@ Please see LICENSE files in the repository root for full details.
 
 /* The phone tab bar and its More sheet exist only under 600 wide. */
 [data-shell="new"] .mn_ShellTabBarHost {
+    display: none;
+}
+
+/* ---------- The Chats list column (SH-15, destinations) ---------- */
+
+/* The Chats list column belongs to Chats and the Coordinator. On every other destination, at
+   every width, the sidebar keeps only its rail (and, under 600, the tab bar host) and the page
+   takes the room. Under 760 the sidebar is already down to its rail with a page open; these
+   rules say the same, and under 600 its display: contents still wins. */
+[data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper {
+    flex: none;
+    width: auto;
+}
+
+[data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper > .mj_ConversationListPanel,
+[data-shell="new"][data-chat-list="hidden"] .mj_App > .mj_ResizeHandle[data-id="lp-resizer"] {
     display: none;
 }
 

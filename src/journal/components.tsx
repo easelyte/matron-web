@@ -180,6 +180,7 @@ import { useLook } from "./look";
 import {
     SHELL_PHONE_MAX,
     SHELL_STACKED_MAX,
+    shellChatListShown,
     shellTab,
     shellTabBarVisible,
     useShellSteps,
@@ -9204,6 +9205,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     className="mj_App_wrapper"
                     data-shell={shellLook === "new" ? "new" : undefined}
                     data-tabbar={shellLook === "new" && shellTabBarVisible(state) ? "on" : undefined}
+                    data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                 >
                     <ConnectionBanner client={client} state={state} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
