@@ -158,6 +158,30 @@ describe("the new frame's rail routes", () => {
         return client;
     };
 
+    /**
+     * selectConversation as the rail sees it: the selection moves and the window's recent chats
+     * record it, as the real one does; nothing is fetched.
+     */
+    const selectsInPlace = (client: MatronJournalClient): void => {
+        jest.spyOn(client, "selectConversation").mockImplementation(async (id: string) => {
+            (client as unknown as { rememberChat(session: Session, id: string): void }).rememberChat(SESSION, id);
+            (client as unknown as { state: ClientState }).state = {
+                ...(client as unknown as { state: ClientState }).state,
+                selectedConversationId: id,
+            };
+            (client as unknown as { emit?: () => void }).emit?.();
+        });
+    };
+    const patchState = (client: MatronJournalClient, over: Partial<ClientState>): void => {
+        act(() => {
+            (client as unknown as { state: ClientState }).state = {
+                ...(client as unknown as { state: ClientState }).state,
+                ...over,
+            };
+            (client as unknown as { emit?: () => void }).emit?.();
+        });
+    };
+
     it("Chats leaves the Coordinator for the chat list on a wide window", async () => {
         const client = coordinated({ selectedConversationId: "coord" });
         await render(client);
@@ -171,14 +195,9 @@ describe("the new frame's rail routes", () => {
     });
 
     it("Chats goes back to the last open chat when there is one", async () => {
-        const client = coordinated({ selectedConversationId: "c1" });
-        jest.spyOn(client, "selectConversation").mockImplementation(async (id: string) => {
-            (client as unknown as { state: ClientState }).state = {
-                ...(client as unknown as { state: ClientState }).state,
-                selectedConversationId: id,
-            };
-            (client as unknown as { emit?: () => void }).emit?.();
-        });
+        const client = coordinated();
+        selectsInPlace(client);
+        await act(async () => client.selectConversation("c1"));
         jest.spyOn(client, "openCoordinator").mockImplementation(async () => {
             (client as unknown as { state: ClientState }).state = {
                 ...(client as unknown as { state: ClientState }).state,
@@ -211,6 +230,88 @@ describe("the new frame's rail routes", () => {
         expect(window.location.pathname).toBe("/app/coordinator");
         expect(listShown()).toBe(false);
         expect(railButton("coordinator").getAttribute("aria-current")).toBe("page");
+    });
+
+    it("Chats leaves a Coordinator that was on screen before its id was known", async () => {
+        // A reload restores the Coordinator's conversation before hello_ok names it the Coordinator.
+        const client = coordinated({ selectedConversationId: "coord", coordinatorConvoId: undefined });
+        selectsInPlace(client);
+        await render(client);
+        expect(listShown()).toBe(true);
+        patchState(client, { coordinatorConvoId: "coord" });
+        expect(listShown()).toBe(false);
+        await act(async () => railButton("conversations").click());
+        await act(async () => undefined);
+        expect(client.getSnapshot().selectedConversationId).toBeUndefined();
+        expect(window.location.pathname).toBe("/app/chats");
+        expect(listShown()).toBe(true);
+    });
+
+    it("Chats from For you, the Coordinator still selected behind it, reopens the last chat", async () => {
+        const client = coordinated();
+        selectsInPlace(client);
+        await act(async () => client.selectConversation("c1"));
+        // The real tracker view keeps the selection underneath it.
+        jest.spyOn(client, "openTrackerView").mockImplementation(((opts?: object) =>
+            patchState(client, { trackerView: { open: true, ...opts } as ClientState["trackerView"] })) as never);
+        await render(client);
+        patchState(client, { selectedConversationId: "coord" });
+        await act(async () => railButton("decisions").click());
+        expect(window.location.pathname).toBe("/app/for-you");
+        await act(async () => railButton("conversations").click());
+        await act(async () => undefined);
+        expect(client.getSnapshot().selectedConversationId).toBe("c1");
+        expect(window.location.pathname).toBe("/app/chats/c1");
+    });
+
+    it("Chats after a reload reopens the chat open before it, not the Coordinator", async () => {
+        const first = coordinated();
+        selectsInPlace(first);
+        await act(async () => first.selectConversation("c1"));
+        await render(first);
+        await act(async () => root.unmount());
+        root = createRoot(container);
+        // The same window, reloaded on the Coordinator.
+        window.history.replaceState(null, "", "/");
+        const client = coordinated({ selectedConversationId: "coord" });
+        selectsInPlace(client);
+        await render(client);
+        expect(listShown()).toBe(false);
+        await act(async () => railButton("conversations").click());
+        await act(async () => undefined);
+        expect(client.getSnapshot().selectedConversationId).toBe("c1");
+        expect(window.location.pathname).toBe("/app/chats/c1");
+    });
+
+    it("the Chats key leaves the Coordinator, as the rail does", async () => {
+        const client = coordinated({ selectedConversationId: "coord" });
+        selectsInPlace(client);
+        await render(client);
+        expect(listShown()).toBe(false);
+        // Ctrl+4 in the installed window (the test window matches display-mode standalone), Alt+4 in a tab.
+        await act(async () => {
+            for (const init of [{ ctrlKey: true }, { altKey: true }])
+                document.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: "4", code: "Digit4", bubbles: true, ...init }),
+                );
+        });
+        await act(async () => undefined);
+        expect(client.getSnapshot().selectedConversationId).toBeUndefined();
+        expect(window.location.pathname).toBe("/app/chats");
+        expect(listShown()).toBe(true);
+    });
+
+    it("the phone tab bar's Chats leaves the Coordinator for the list", async () => {
+        widthMock.resize(400);
+        const client = coordinated({ selectedConversationId: "c1" });
+        selectsInPlace(client);
+        await render(client);
+        patchState(client, { selectedConversationId: "coord" });
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('.mn_ShellTabBar [data-tab="chats"]')!.click(),
+        );
+        expect(client.getSnapshot().selectedConversationId).toBeUndefined();
+        expect(window.location.pathname).toBe("/app/chats");
     });
 
     it.each([
