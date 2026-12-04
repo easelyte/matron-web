@@ -110,6 +110,8 @@ interface DesignItem {
     comment_count: number;
     options: string[] | null;
     recommended_index: number | null;
+    /** An approval's ask: a session to start (the spawn request the app shows as a card). */
+    approval?: { action: string; box: string; folder: string; agent: string; asker: string; content: string };
 }
 interface DesignItems {
     clock: { now: string };
@@ -207,7 +209,8 @@ export function toTrackerItem(d: DesignItem, order: number, ctx: MapContext): Tr
         title: d.title,
         body: d.body,
         labels,
-        links: [],
+        // A session-start approval stands for a spawn request; its card is read from the stub below.
+        links: d.approval ? [{ url: `matron://consent/spawn/${spawnRequestId(d.id)}` }] : [],
         supersedes: null,
         origin_convo_id: ctx.convoForAgent(d.agent),
         origin_device_id: ctx.deviceForBox(d.box),
@@ -275,6 +278,40 @@ function makeContext(
             }
             return id;
         },
+    };
+}
+
+function spawnRequestId(num: number): string {
+    return `sr_fixture_${num}`;
+}
+
+/** The spawn request behind each fixture approval, as the journal's permission_request event. */
+function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void {
+    const byId = new Map(data.items.filter((d) => d.approval).map((d) => [spawnRequestId(d.id), d]));
+    client.spawnConsentRows = async (convoId: string, requestId: string) => {
+        const d = byId.get(requestId);
+        if (!d?.approval) return { request: null, outcome: null };
+        const a = d.approval;
+        return {
+            request: {
+                seq: 1,
+                convo_id: convoId,
+                ts: Date.parse(d.created_at),
+                sender: "agent",
+                type: "permission_request",
+                payload: {
+                    kind: "agent_spawn",
+                    request_id: requestId,
+                    topic: a.action,
+                    task: a.content,
+                    target_name: a.box,
+                    workdir: `~/${a.folder}`,
+                    agent: a.agent,
+                    from_name: a.asker,
+                },
+            },
+            outcome: null,
+        };
     };
 }
 
@@ -533,13 +570,16 @@ async function mountScreen(): Promise<void> {
 
     const client = new MatronJournalClient();
     stubClient(client);
+    stubSpawnRequests(client, data);
     // The current look shows the list or one item, never both: only its detail states open one.
-    // The new look shows the selected item beside the list on Mac and web, as the frames do.
+    // The new look shows the selected item beside the list on Mac and web, as the frames do, where
+    // the two fit side by side (SH-15: from 760 wide); narrower, the list alone, as on iPhone.
     const newLook = params.get("look.for-you") === "new";
+    const sideBySide = window.innerWidth >= 760;
     const selected =
         view === null &&
         st.selected_id != null &&
-        (stateName.startsWith("detail") || (newLook && platform !== "iphone"));
+        (stateName.startsWith("detail") || (newLook && platform !== "iphone" && sideBySide));
     const selectedItem = selected ? byNum.get(st.selected_id as number) : undefined;
     const state: ClientState = {
         ...client.getSnapshot(),
