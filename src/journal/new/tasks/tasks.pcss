@@ -1,0 +1,268 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The new tasks look (`look.tasks`, ../../tasks-look.ts): item rows, the inbox list, the briefing
+   card and the chat's item cards in the new look, outside For you. Loaded with the look's chunk.
+   Every rule sits under the new look's attribute, which those components carry on their root only
+   while the look is on, so the current look is untouched. The rows follow For you's rows (FY-4 to
+   FY-13); the item detail's own skin is For you's (../for-you/item-detail.pcss). */
+
+/* ---------- The item detail outside For you (../../tracker/ItemSkin.tsx) ---------- */
+
+/* It fills its pane, and its width picks For you's narrow rules (the `fy` size container). */
+[data-look="new"].mn_ItemSkin {
+    container: fy / inline-size;
+    height: 100%;
+    min-height: 0;
+}
+
+[data-look="new"].mn_ItemSkin > .mn_FyDetail {
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    background: var(--matron-surface-card);
+}
+
+/* For you hides the back chevron where its list is beside the item; here the item stands in for
+   the list at every width, so the way back always shows. */
+[data-look="new"].mn_ItemSkin > .mn_FyDetail .mj_TrackerBack {
+    display: inline-flex;
+}
+
+/* ---------- Item rows ---------- */
+
+[data-look="new"].mj_TrackerItemRow,
+[data-look="new"] .mj_TrackerItemRow {
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-3) var(--matron-space-6);
+    border-bottom: 0;
+    border-radius: var(--matron-radius-row);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"].mj_TrackerItemRow:hover,
+[data-look="new"] .mj_TrackerItemRow:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"].mj_TrackerItemRow_answerWrap {
+    border-bottom: 0;
+}
+
+[data-look="new"].mj_TrackerItemRow_needsyou,
+[data-look="new"] .mj_TrackerItemRow_needsyou {
+    box-shadow: none;
+}
+
+[data-look="new"] .mj_TrackerItemRow_glyph {
+    width: var(--mn-pending-glyph);
+    margin-top: var(--matron-space-1);
+}
+
+[data-look="new"] .mj_TrackerItemRow_main {
+    gap: var(--matron-space-1);
+}
+
+[data-look="new"] .mj_TrackerItemRow_title {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-item-title);
+}
+
+[data-look="new"] .mj_TrackerItemRow_notice .mj_TrackerItemRow_title {
+    color: var(--matron-text-secondary);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mj_TrackerItemRow_num {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_TrackerItemRow_body {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_TrackerItemRow_meta {
+    gap: var(--matron-space-4);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_TrackerItemRow_status_needsyou {
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mj_TrackerItemRow_status_muted {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_TrackerItemRow_answers {
+    gap: var(--matron-space-4);
+    padding: 0 var(--matron-space-6) var(--matron-space-5)
+        calc(var(--matron-space-6) + var(--mn-pending-glyph) + var(--matron-space-5));
+}
+
+[data-look="new"] .mj_TrackerItemRow_answers .mj_TrackerAction,
+[data-look="new"] .mj_TrackerItemRow_seen {
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-accent-fill);
+    border-radius: var(--matron-height-pill);
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mj_TrackerItemRow_answers .mj_TrackerAction_affirmative {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+/* ---------- The inbox list (For you in the current look) ---------- */
+
+[data-look="new"].mj_TrackerList {
+    min-height: 100%;
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"].mj_TrackerList .mj_TrackerSection {
+    padding: var(--matron-space-2) var(--matron-space-1);
+}
+
+[data-look="new"].mj_TrackerList .mj_TrackerSection_header {
+    padding: var(--matron-space-4) var(--matron-space-6);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"].mj_TrackerList .mj_TrackerToggleTab {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"].mj_TrackerList .mj_TrackerToggleTab_active {
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+    box-shadow: var(--matron-shadow-glass);
+}
+
+/* ---------- The latest briefing card ---------- */
+
+[data-look="new"].mj_BriefingCard {
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"].mj_BriefingCard:hover {
+    border-color: var(--matron-line-default);
+}
+
+[data-look="new"].mj_BriefingCard .mj_BriefingCard_body {
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-4);
+}
+
+[data-look="new"].mj_BriefingCard .mj_BriefingCard_title {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-bar);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"].mj_BriefingCard .mj_BriefingCard_age {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"].mj_BriefingCard .mj_BriefingCard_preview {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+}
+
+/* ---------- The chat's item cards ---------- */
+
+/* They sit in the chat's timeline, which is not in the new look: the app's wrapper carries the
+   tasks look's own attribute while the look is on, and these rules are scoped under it. */
+[data-tasks="new"] {
+    --mn-pending-weight-semibold: 600;
+    --mn-pending-status-tint: 16%;
+}
+
+[data-tasks="new"] .mj_TrackerCard {
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+}
+
+[data-tasks="new"] .mj_TrackerCard_needsyou {
+    border-color: var(--matron-status-needs-you);
+}
+
+[data-tasks="new"] .mj_TrackerCard .mj_TrackerCard_row {
+    gap: var(--matron-space-4);
+}
+
+[data-tasks="new"] .mj_TrackerCard .mj_TrackerCard_num {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-tasks="new"] .mj_TrackerCard .mj_TrackerCard_title {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-tasks="new"] .mj_TrackerCard .mj_TrackerCard_comment {
+    padding-top: var(--matron-space-4);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-tasks="new"] .mj_TrackerCard .mj_TrackerStatusPill {
+    display: inline-flex;
+    align-items: center;
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-4);
+    border-radius: var(--matron-height-pill);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-tasks="new"] .mj_TrackerCard .mj_TrackerStatusPill_needsyou {
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-pending-status-tint), transparent);
+    color: var(--matron-status-needs-you);
+}
+
+[data-tasks="new"] .mj_TrackerCard .mj_TrackerStatusPill_muted {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
+[data-tasks="new"] .mj_TrackerInlineNote {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-tasks="new"] .mj_TrackerInlineNote .mj_TrackerInlineNote_body {
+    color: var(--matron-text-primary);
+}

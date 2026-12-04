@@ -20,6 +20,7 @@ import type { MatronJournalClient } from "../client";
 import { NewSearchScreen } from "../deferred-ui";
 import { CloseIcon } from "../icons";
 import { useLook } from "../look";
+import { useTasksLook } from "../tasks-look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import { MissionMount } from "../new/mission/MissionMount";
@@ -27,7 +28,9 @@ import { ProjectMount } from "../new/project/ProjectMount";
 import { ProjectsMount } from "../deferred-ui";
 import type { ClientState, Memory } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
+import { DetailVariantContext } from "./detail-variant";
 import { ItemDetail } from "./ItemDetail";
+import { ItemSkin } from "./ItemSkin";
 import { ItemsInbox } from "./ItemsInbox";
 import { MemoriesList } from "./MemoriesList";
 import { MemoryDetail } from "./MemoryDetail";
@@ -66,6 +69,13 @@ export function TrackerPane({
     const missionLook = useLook("mission");
     // Likewise the project page, behind look.projects.
     const projectsLook = useLook("projects");
+    // The new tasks look (the app provides the `new` variant while it is on): the item detail and
+    // the briefing wear the item skin here, except inside the new For you, which wraps its own.
+    const forYouHostsDetail = forYouLook === "new" && view === "inbox" && selectedProjectId == null;
+    const tasksLook = useTasksLook();
+    const itemSkin = tasksLook && !forYouHostsDetail;
+    const skinned = (detail: React.ReactElement): React.ReactElement =>
+        itemSkin ? <ItemSkin>{detail}</ItemSkin> : detail;
 
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
@@ -213,12 +223,14 @@ export function TrackerPane({
                             </button>
                         </div>
                     ) : null}
-                    <ItemDetail
-                        item={state.trackerItem.item}
-                        comments={state.trackerItem.comments}
-                        client={client}
-                        onBack={backFromItem}
-                    />
+                    {skinned(
+                        <ItemDetail
+                            item={state.trackerItem.item}
+                            comments={state.trackerItem.comments}
+                            client={client}
+                            onBack={backFromItem}
+                        />,
+                    )}
                 </>
             );
         }
@@ -295,7 +307,9 @@ export function TrackerPane({
         // The latest briefing, opened in full from its card at the top of the Projects dashboard.
         const openBriefing = state.briefing?.latest?.briefing;
         if (view === "missions" && briefingOpen && openBriefing) {
-            return <BriefingDetail briefing={openBriefing} client={client} onBack={() => client.closeBriefing()} />;
+            return skinned(
+                <BriefingDetail briefing={openBriefing} client={client} onBack={() => client.closeBriefing()} />,
+            );
         }
         // The memories view: the editor for the selected name ("" = a new memory) once the list is
         // loaded, else the list. A name that is no longer in the list (deleted elsewhere) falls back
@@ -632,7 +646,7 @@ export function TrackerPane({
                         <MemoriesMount client={client} state={state} />
                     </Suspense>
                 </div>
-            ) : forYouLook === "new" && view === "inbox" && selectedProjectId == null ? (
+            ) : forYouHostsDetail ? (
                 <div className="mj_TrackerPane_body" data-look="new">
                     <ForYouMount
                         client={client}
@@ -659,5 +673,10 @@ export function TrackerPane({
             )}
         </div>
     );
-    return <TrackerHeadHost>{pane}</TrackerHeadHost>;
+    // With the new tasks look on, items here take the new detail and rows (the new For you sets its own).
+    return (
+        <DetailVariantContext.Provider value={tasksLook ? "new" : "current"}>
+            <TrackerHeadHost>{pane}</TrackerHeadHost>
+        </DetailVariantContext.Provider>
+    );
 }

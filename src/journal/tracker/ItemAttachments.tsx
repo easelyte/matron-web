@@ -33,6 +33,7 @@ import {
 import { useLook } from "../look";
 import { fileChipAttrs } from "../new/file-preview/open";
 import { fileBadge } from "../new/file-preview/place";
+import { useDetailVariant } from "./detail-variant";
 import { humanizeSize, splitFilenameForMiddleTruncation } from "./format";
 import { splitInlineAttachments } from "./inline-attachments";
 
@@ -112,9 +113,11 @@ export function AttachmentChip({
 }): React.ReactElement {
     const markdownPreview = useMarkdownPreview();
     const viewer = useMediaViewer();
-    // With the file preview on, a file is a card (its styles come with the preview's chunk).
+    // With the file preview on, a file is a card (its styles come with the preview's chunk); so it
+    // is in the new tasks look's detail (styles in that look's chunk).
     const previewing = useLook("files") === "new";
-    const card = previewing;
+    const variant = useDetailVariant();
+    const card = previewing || variant === "new";
     const cardAttrs = card ? { "data-look": "new" } : {};
     const cardClass = card ? " mj_TrackerAttachmentChip_card" : "";
     const [state, setState] = useState<"idle" | "loading" | "failed">("idle");

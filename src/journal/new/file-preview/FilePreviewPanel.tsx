@@ -37,6 +37,7 @@ import {
     PDF_BYTES_MAX,
     type PreviewPlacement,
 } from "./place";
+import "./file-card.pcss";
 import "./file-preview.pcss";
 
 export interface FilePreviewPanelProps {

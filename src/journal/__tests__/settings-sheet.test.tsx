@@ -222,6 +222,23 @@ describe("Settings sheet (Mac grouped form)", () => {
         expect(localStorage.getItem("matron-look.files")).toBeNull();
     });
 
+    it("turns the new tasks and items look on and off from Appearance, saved for the next load", async () => {
+        reloadLooks({ fresh: true });
+        await openSettings();
+        const toggle = (): HTMLButtonElement =>
+            sheet()!.querySelector<HTMLButtonElement>('button[data-setting="look-tasks"]')!;
+        const row = toggle().closest(".mj_SettingsSheet_row")!;
+        expect(row.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
+        expect(row.textContent).toContain("New tasks and items");
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        await act(async () => toggle().click());
+        expect(getLook("tasks")).toBe("new");
+        expect(localStorage.getItem("matron-look.tasks")).toBe("new");
+        await act(async () => toggle().click());
+        expect(getLook("tasks")).toBe("current");
+        expect(localStorage.getItem("matron-look.tasks")).toBeNull();
+    });
+
     it("signs out from the sheet and closes on Escape", async () => {
         const client = signedInClient();
         const logout = jest.spyOn(client, "logout").mockResolvedValue(undefined);
