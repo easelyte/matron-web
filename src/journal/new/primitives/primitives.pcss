@@ -276,8 +276,10 @@ Please see LICENSE files in the repository root for full details.
     cursor: text;
 }
 
+/* The Mac and web field is a compact control, as tall as the others beside it; a phone's field is
+   the 44 glass capsule (the glass variant, or a screen's narrow rule). */
 [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
-    height: var(--matron-height-field);
+    height: var(--matron-height-control);
     border-radius: var(--mn-pending-radius-field);
     background: var(--matron-surface-sunken);
 }

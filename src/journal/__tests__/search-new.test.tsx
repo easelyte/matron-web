@@ -10,7 +10,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
-import { buildSections, splitMatches } from "../new/search/model";
+import { buildSections, queryPattern, splitMarked, splitMatches } from "../new/search/model";
+import { SearchCapsule } from "../new/primitives/primitives";
 import { SearchMount } from "../new/search/SearchMount";
 import { SearchScreen, type SearchScreenProps } from "../new/search/SearchScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
@@ -84,7 +85,11 @@ describe("search model", () => {
     it("orders the sections as the design does and leaves empty ones out", () => {
         const sections = buildSections({
             filter: "all",
-            number: { hit: { kind: "mission", id: "ms_1", num: 20, title: "Proxy hardening" }, num: 20 },
+            number: {
+                status: "found",
+                hit: { kind: "mission", id: "ms_1", num: 20, title: "Proxy hardening" },
+                num: 20,
+            },
             titles: [convo("c1", "nginx rollout")],
             results: RESULTS,
             chats: [CHAT],
@@ -103,7 +108,7 @@ describe("search model", () => {
 
     it("narrows to one kind, and shows Go to under All only", () => {
         const input = {
-            number: { hit: { kind: "item" as const, id: "it_1", num: 12 }, num: 12 },
+            number: { status: "found" as const, hit: { kind: "item" as const, id: "it_1", num: 12 }, num: 12 },
             titles: [convo("c1", "nginx rollout")],
             results: RESULTS,
             chats: [CHAT],
@@ -121,10 +126,18 @@ describe("search model", () => {
     });
 
     it("splits plain text at the query's words, longest first, ignoring case", () => {
-        expect(splitMatches("Restart Nginx now", "nginx")).toEqual(["Restart ", "Nginx", " now"]);
-        expect(splitMatches("heartbeat", "heart heartbeat")).toEqual(["", "heartbeat", ""]);
-        expect(splitMatches("a (b)", "(b)")).toEqual(["a ", "(b)", ""]);
-        expect(splitMatches("text", " ")).toEqual(["text"]);
+        expect(splitMatches("Restart Nginx now", queryPattern("nginx"))).toEqual(["Restart ", "Nginx", " now"]);
+        expect(splitMatches("heartbeat", queryPattern("heart heartbeat"))).toEqual(["", "heartbeat", ""]);
+        expect(splitMatches("a (b)", queryPattern("(b)"))).toEqual(["a ", "(b)", ""]);
+        expect(queryPattern(" ")).toBeNull();
+        expect(splitMatches("text", null)).toEqual(["text"]);
+    });
+
+    it("keeps a lone ** in a snippet as text instead of highlighting the rest", () => {
+        expect(splitMarked("restarted **nginx** on box-a")).toEqual(["restarted ", "nginx", " on box-a"]);
+        // A snippet cut short after an opening marker: nothing after it is a match.
+        expect(splitMarked("restarted **nginx** and **prox")).toEqual(["restarted ", "nginx", " and **prox"]);
+        expect(splitMarked("a ** b")).toEqual(["a ** b"]);
     });
 });
 
@@ -177,7 +190,11 @@ describe("SearchScreen", () => {
     it("shows a Go to row for a number", () => {
         const props = renderScreen({
             query: "20",
-            number: { hit: { kind: "mission", id: "ms_1", num: 20, title: "Proxy hardening" }, num: 20 },
+            number: {
+                status: "found",
+                hit: { kind: "mission", id: "ms_1", num: 20, title: "Proxy hardening" },
+                num: 20,
+            },
             titles: [],
             results: [],
             chats: [],
@@ -187,6 +204,53 @@ describe("SearchScreen", () => {
         expect(row.querySelector(".mn_Search_meta")!.textContent).toBe("Mission");
         act(() => row.click());
         expect(props.onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "number", num: 20 }));
+    });
+
+    it("says while Go to looks a number up, and when nothing carries it, without a No matches flash", () => {
+        const empty = { titles: [], results: [], chats: [] };
+        renderScreen({ query: "77", number: { status: "looking", num: 77 }, ...empty });
+        expect(container.querySelector(".mn_Search_gotoNote")!.textContent).toBe("Looking up #77…");
+        expect(container.textContent).not.toContain("No matches");
+
+        renderScreen({ query: "77", number: { status: "none", num: 77 }, ...empty });
+        expect(container.querySelector(".mn_Search_gotoNote")!.textContent).toBe("Nothing is numbered 77.");
+        expect(container.textContent).not.toContain("No matches");
+
+        renderScreen({ query: "77", number: { status: "failed", num: 77 }, ...empty });
+        expect(container.querySelector(".mn_Search_gotoNote")!.textContent).toContain("Couldn't look up #77");
+
+        // Under another chip Go to says nothing, and an empty answer is No matches again.
+        act(() => container.querySelector<HTMLButtonElement>('.mn_Search_chip[data-filter="item"]')!.click());
+        expect(container.querySelector(".mn_Search_gotoNote")).toBeNull();
+        expect(container.textContent).toContain("No matches");
+    });
+
+    it("runs Go to on Enter under All only", () => {
+        const props = renderScreen({ query: "12" });
+        const enter = (): void =>
+            act(() => {
+                container
+                    .querySelector(".mn_Search_input")!
+                    .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+            });
+        enter();
+        expect(props.onEnter).toHaveBeenCalledTimes(1);
+        act(() => container.querySelector<HTMLButtonElement>('.mn_Search_chip[data-filter="memory"]')!.click());
+        enter();
+        expect(props.onEnter).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the last results on screen, dimmed and busy, while new text is searched", () => {
+        renderScreen({ status: "loading", stale: true });
+        const region = container.querySelector(".mn_Search_results")!;
+        expect(region.getAttribute("aria-busy")).toBe("true");
+        expect(region.classList.contains("mn_Search_results_stale")).toBe(true);
+        expect(headings()).toContain("Items");
+        expect(container.querySelector(".mn_Search_status")).toBeNull();
+
+        renderScreen({ status: "done" });
+        expect(container.querySelector(".mn_Search_results")!.getAttribute("aria-busy")).toBe("false");
+        expect(container.querySelector(".mn_Search_results_stale")).toBeNull();
     });
 
     it("says what it is doing: hint, searching, unavailable, nothing found", () => {
@@ -347,6 +411,66 @@ describe("SearchMount on the client", () => {
         expect(openHit).toHaveBeenCalledWith(found.hit, 20);
     });
 
+    it("keeps the last answer while the next query is in flight, then replaces it", () => {
+        const client = makeClient();
+        mount(client);
+        expect(headings()).toContain("Items");
+        const next = (globalSearch: ClientState["globalSearch"]): void =>
+            act(() =>
+                root.render(
+                    <SearchMount
+                        client={client}
+                        state={{ ...client.getSnapshot(), globalSearchQuery: "nginx proxy", globalSearch }}
+                    />,
+                ),
+            );
+        next({ query: "nginx proxy", results: [], chats: [], loading: true, failed: false });
+        expect(headings()).toEqual(expect.arrayContaining(["Items", "Missions", "Messages"]));
+        expect(container.querySelector(".mn_Search_results")!.getAttribute("aria-busy")).toBe("true");
+        expect(container.querySelector(".mn_Search_results_stale")).not.toBeNull();
+
+        next({ query: "nginx proxy", results: [], chats: [], loading: false, failed: false });
+        expect(headings()).toEqual([]);
+        expect(container.textContent).toContain("No matches");
+    });
+
+    it("drops the last answer when the next search fails", () => {
+        const client = makeClient();
+        mount(client);
+        act(() =>
+            root.render(
+                <SearchMount
+                    client={client}
+                    state={{
+                        ...client.getSnapshot(),
+                        globalSearchQuery: "nginx proxy",
+                        globalSearch: { query: "nginx proxy", results: [], chats: [], loading: false, failed: true },
+                    }}
+                />,
+            ),
+        );
+        expect(headings()).toEqual([]);
+        expect(container.textContent).toContain("Search is unavailable right now.");
+    });
+
+    it("says when nothing carries a typed number", async () => {
+        jest.useFakeTimers();
+        const client = makeClient({
+            globalSearchQuery: "77",
+            globalSearch: { query: "77", results: [], chats: [], loading: false, failed: false },
+            conversations: [],
+        });
+        jest.spyOn(client, "lookupNumber").mockResolvedValue({ status: "none" });
+        mount(client);
+        expect(container.querySelector(".mn_Search_gotoNote")!.textContent).toBe("Looking up #77…");
+        expect(container.textContent).not.toContain("No matches");
+        await act(async () => {
+            jest.advanceTimersByTime(250);
+        });
+        jest.useRealTimers();
+        expect(container.querySelector(".mn_Search_gotoNote")!.textContent).toBe("Nothing is numbered 77.");
+    });
+
     it("never shows results for an earlier query under new text", () => {
         const client = makeClient({ globalSearchQuery: "nginx proxy" });
         mount(client);
@@ -395,5 +519,28 @@ describe("TrackerPane with the Search look switch", () => {
         await act(async () => setLook("search", "current"));
         expect(container.querySelector(".mn_SearchHost")).toBeNull();
         expect(container.querySelector(".mj_SearchPage")).not.toBeNull();
+    });
+});
+
+describe("SearchCapsule autocomplete", () => {
+    it("leaves the browser's autocomplete alone unless a screen asks, as Search does", () => {
+        act(() => root.render(<SearchCapsule value="" onChange={() => undefined} />));
+        expect(container.querySelector("input")!.hasAttribute("autocomplete")).toBe(false);
+        act(() =>
+            root.render(
+                <SearchScreen
+                    query=""
+                    onQueryChange={jest.fn()}
+                    onEnter={jest.fn()}
+                    onOpen={jest.fn()}
+                    number={null}
+                    titles={[]}
+                    results={[]}
+                    chats={[]}
+                    status="done"
+                />,
+            ),
+        );
+        expect(container.querySelector(".mn_Search_input")!.getAttribute("autocomplete")).toBe("off");
     });
 });

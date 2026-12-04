@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* Search in the new look (SearchScreen.tsx; design screen S8, element C9). Every rule is scoped
+/* Search in the new look (SearchScreen.tsx). Every rule is scoped
    under [data-look="new"]; values are design tokens, and the few the design has no token for yet
    are in the next block. The field reuses the shared search capsule (primitives.pcss). */
 
@@ -21,6 +21,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-mark-radius: 2px;
     --mn-pending-results-bottom: 20px;
     --mn-pending-empty-top: 40px;
+    --mn-pending-stale-opacity: 0.55;
 }
 
 /* ---------- Layout ---------- */
@@ -55,6 +56,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Search_header {
     display: none;
     flex: none;
+    align-items: center;
+    gap: var(--matron-space-4);
     padding: var(--matron-space-7) var(--matron-space-7) var(--matron-space-2);
 }
 
@@ -114,7 +117,7 @@ Please see LICENSE files in the repository root for full details.
     outline-offset: calc(-1 * var(--matron-badge-ring));
 }
 
-/* ---------- Results: sections and rows (N57: a margin from the window edges) ---------- */
+/* ---------- Results: sections and rows, kept clear of the window edges ---------- */
 
 [data-look="new"] .mn_Search_results {
     padding: 0 var(--matron-space-7) var(--mn-pending-results-bottom);
@@ -122,6 +125,18 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Search_section {
     margin: 0;
+}
+
+/* While new text is searched, the last answer stays, dimmed (the region is aria-busy). */
+[data-look="new"] .mn_Search_results_stale .mn_Search_section:not([data-section="chats"]):not([data-section="goto"]) {
+    opacity: var(--mn-pending-stale-opacity);
+}
+
+[data-look="new"] .mn_Search_gotoNote {
+    margin: 0;
+    padding: var(--matron-space-5) var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
 }
 
 [data-look="new"] .mn_Search_sectionTitle {
@@ -245,11 +260,19 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Phone width: large title, the 44 glass capsule, roomier rows ---------- */
 
 /* (Container conditions cannot read custom properties, so the width is written here.) */
-@container mnsearch (max-width: 599px) {
+/* The page's own header follows the frame's phone step (the `shell` container, as shell.pcss and
+   the arrows' placement read it), so the tracker's bar and this header never both show a title. */
+@container shell (max-width: 599px) {
     [data-shell="new"] [data-look="new"] .mn_Search_header {
-        display: block;
+        display: flex;
     }
 
+    [data-shell="new"] [data-look="new"] .mn_Search_header > .mn_ShellHistory {
+        margin-inline-start: auto;
+    }
+}
+
+@container mnsearch (max-width: 599px) {
     [data-look="new"] .mn_Search_title {
         font-size: var(--matron-type-root-title);
         font-weight: var(--mn-pending-weight-bold);

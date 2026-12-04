@@ -104,6 +104,16 @@ function sentence(text: string): string {
     return words ? words[0].toUpperCase() + words.slice(1) : words;
 }
 
+/**
+ * Go to for a query that is a bare number: `looking` while the journal is asked, `found` with what
+ * carries the number, `none` when nothing does, `failed` when the journal could not be asked.
+ */
+export type GoToState =
+    | { status: "looking"; num: number }
+    | { status: "found"; num: number; hit: NumberLookup }
+    | { status: "none"; num: number }
+    | { status: "failed"; num: number };
+
 /** The Go to row for a number the journal found. */
 export function numberRow(hit: NumberLookup, num: number): SearchRow {
     const shown = hit.num ?? num;
@@ -176,7 +186,7 @@ export function buildSections({
     chats,
 }: {
     filter: SearchFilter;
-    number: { hit: NumberLookup; num: number } | null;
+    number: GoToState | null;
     titles: Conversation[];
     results: GlobalSearchResult[];
     chats: GlobalSearchChat[];
@@ -185,7 +195,7 @@ export function buildSections({
     const add = (key: SearchSectionKey, title: string, rows: SearchRow[]): void => {
         if (rows.length > 0 && sectionShown(filter, key)) sections.push({ key, title, rows });
     };
-    add("goto", "Go to", number ? [numberRow(number.hit, number.num)] : []);
+    add("goto", "Go to", number?.status === "found" ? [numberRow(number.hit, number.num)] : []);
     add("chats", "Chats", titles.map(conversationRow));
     for (const kind of ["item", "mission", "project", "memory"] as const) {
         add(kind, KIND_TITLE[kind], results.filter((result) => result.kind === kind).map(resultRow));
@@ -195,17 +205,37 @@ export function buildSections({
 }
 
 /**
- * Splits plain text where the query's words occur, for highlighting: odd entries are matches.
- * Words match case-insensitively, as the title filter matches them.
+ * The pattern that finds the query's words in plain text, built once per query (not per row):
+ * case-insensitive, as the title filter matches them, longest word first so "heartbeat" wins over
+ * "heart" at the same place. Null for a query with no words.
  */
-export function splitMatches(text: string, query: string): string[] {
+export function queryPattern(query: string): RegExp | null {
     const words = query
         .toLowerCase()
         .split(/\s+/)
         .filter(Boolean)
         .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    if (words.length === 0) return [text];
-    // Longest first, so "heartbeat" wins over "heart" at the same place.
+    if (words.length === 0) return null;
     words.sort((a, b) => b.length - a.length);
-    return text.split(new RegExp(`(${words.join("|")})`, "i"));
+    return new RegExp(`(${words.join("|")})`, "i");
+}
+
+/** Splits plain text where the pattern matches, for highlighting: odd entries are matches. */
+export function splitMatches(text: string, pattern: RegExp | null): string[] {
+    return pattern ? text.split(pattern) : [text];
+}
+
+/**
+ * Splits a journal snippet at its `**…**` match markers: odd entries are matches. The journal
+ * pairs its markers, but a snippet cut short can end on a lone "**" (or the matched text itself
+ * may hold one); that one is kept as literal text rather than highlighting everything after it.
+ */
+export function splitMarked(text: string): string[] {
+    const parts = text.split("**");
+    // An even count of parts means an odd count of markers: the last marker has no partner.
+    if (parts.length % 2 === 0) {
+        const tail = parts.pop()!;
+        parts[parts.length - 1] += `**${tail}`;
+    }
+    return parts;
 }

@@ -206,6 +206,7 @@ export function SearchCapsule({
     maxLength,
     testId,
     className,
+    autoComplete,
 }: {
     value: string;
     onChange: (value: string) => void;
@@ -225,6 +226,8 @@ export function SearchCapsule({
     testId?: string;
     /** Extra classes on the input, e.g. a screen's hook. */
     className?: string;
+    /** The input's autocomplete; unset leaves the browser's default. */
+    autoComplete?: string;
 }): React.ReactElement {
     const ownInput = useRef<HTMLInputElement>(null);
     const input = inputRef ?? ownInput;
@@ -242,7 +245,7 @@ export function SearchCapsule({
                     placeholder={placeholder}
                     aria-label={label ?? placeholder}
                     autoFocus={autoFocus}
-                    autoComplete="off"
+                    autoComplete={autoComplete}
                     maxLength={maxLength}
                     onChange={(event) => onChange(event.target.value)}
                     onKeyDown={(event) => {

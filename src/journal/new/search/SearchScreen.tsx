@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Search in the new look (design screen S8, element C9): a full-width field, the kind chips, then
+ * Search in the new look: a full-width field, the kind chips, then
  * the hits in sections (Go to, Chats, Items, Missions, Projects, Memories, Messages), each row a
  * glyph, a title and a meta line with the matched words highlighted, and a "why" tag on a fuzzy
  * hit. Presentational: the mount (SearchMount.tsx) maps the client's state into it and turns a row
@@ -16,18 +16,21 @@ Please see LICENSE files in the repository root for full details.
  * between the field and the rows; Escape in the field clears it (the shared search capsule).
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { isImeComposing } from "../../composer-input";
 import { ConversationsIcon, DecisionsIcon, MemoriesIcon, ProjectsIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { TrackerGlyph } from "../../tracker/glyphs";
-import type { Conversation, GlobalSearchChat, GlobalSearchResult, NumberLookup } from "../../types";
+import type { Conversation, GlobalSearchChat, GlobalSearchResult } from "../../types";
 import { SearchCapsule } from "../primitives/primitives";
 import {
     buildSections,
+    queryPattern,
     SEARCH_FILTERS,
+    splitMarked,
     splitMatches,
+    type GoToState,
     type SearchFilter,
     type SearchRow,
     type SearchRowIcon,
@@ -45,16 +48,23 @@ export interface SearchScreenProps {
     /** Enter in the field: open what a bare number names. */
     onEnter: () => void;
     onOpen: (target: SearchTarget) => void;
-    /** The exact match for a bare number, once the journal has named it. */
-    number: { hit: NumberLookup; num: number } | null;
+    /** Go to for a query that is a bare number: looking, found, nothing carries it, or failed. */
+    number: GoToState | null;
     /** Conversations whose title or latest message holds the query's words. */
     titles: Conversation[];
     results: GlobalSearchResult[];
     chats: GlobalSearchChat[];
     status: SearchStatus;
+    /**
+     * While a new query is searched, `results` and `chats` are the last answer (for earlier text):
+     * they stay on screen, dimmed, rather than collapsing on every keystroke.
+     */
+    stale?: boolean;
     /** Changes whenever the field should take the focus again (⌘K while Search is open). */
     focusToken?: number;
     initialFilter?: SearchFilter;
+    /** At the end of the page's own header (shown on a phone): the installed window's Back and Forward. */
+    headerEnd?: React.ReactNode;
 }
 
 const ICONS: Record<SearchRowIcon, React.ReactNode> = {
@@ -66,8 +76,8 @@ const ICONS: Record<SearchRowIcon, React.ReactNode> = {
 };
 
 /** Text with its matches in <mark>: the journal's `**…**` markers, or the query's words. */
-export function Highlighted({ text, query }: { text: SearchText; query: string }): React.ReactElement {
-    const parts = "marked" in text ? text.marked.split("**") : splitMatches(text.plain, query);
+export function Highlighted({ text, pattern }: { text: SearchText; pattern: RegExp | null }): React.ReactElement {
+    const parts = "marked" in text ? splitMarked(text.marked) : splitMatches(text.plain, pattern);
     return (
         <>
             {parts.map((part, index) =>
@@ -107,8 +117,10 @@ export function SearchScreen({
     results,
     chats,
     status,
+    stale = false,
     focusToken,
     initialFilter = "all",
+    headerEnd,
 }: SearchScreenProps): React.ReactElement {
     const [filter, setFilter] = useState<SearchFilter>(initialFilter);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -125,7 +137,26 @@ export function SearchScreen({
         () => (trimmed ? buildSections({ filter, number, titles, results, chats }) : []),
         [trimmed, filter, number, titles, results, chats],
     );
-    const nothing = status === "done" && trimmed !== "" && sections.length === 0;
+    // One pattern per query, shared by every row's highlight.
+    const pattern = useMemo(() => queryPattern(trimmed), [trimmed]);
+    // Go to answers under All only, as its row shows there only.
+    const goTo = filter === "all" && trimmed ? number : null;
+    const goToNote =
+        goTo?.status === "looking"
+            ? `Looking up #${goTo.num}…`
+            : goTo?.status === "none"
+              ? `Nothing is numbered ${goTo.num}.`
+              : goTo?.status === "failed"
+                ? `Couldn't look up #${goTo.num}. Try again in a moment.`
+                : null;
+    const loading = status === "loading";
+    // "No matches" waits for the number lookup too, and a miss there already says so.
+    const nothing =
+        status === "done" &&
+        trimmed !== "" &&
+        sections.length === 0 &&
+        goTo?.status !== "looking" &&
+        goTo?.status !== "none";
 
     return (
         <div
@@ -142,6 +173,7 @@ export function SearchScreen({
             <div className="mn_Search">
                 <header className="mn_Search_header">
                     <h1 className="mn_Search_title">Search</h1>
+                    {headerEnd}
                 </header>
                 <div className="mn_Search_top">
                     <div className="mn_Search_field" role="search">
@@ -152,10 +184,12 @@ export function SearchScreen({
                             className="mn_Search_input"
                             value={query}
                             onChange={onQueryChange}
-                            onEnter={onEnter}
+                            // Go to belongs to All: under another chip Enter leaves the results be.
+                            onEnter={filter === "all" ? onEnter : undefined}
                             placeholder="Search conversations, items, missions, memories…"
                             label="Search everything"
                             maxLength={256}
+                            autoComplete="off"
                         />
                     </div>
                     <div className="mn_Search_chips" role="tablist" aria-label="Show">
@@ -175,7 +209,10 @@ export function SearchScreen({
                     </div>
                 </div>
 
-                <div className="mn_Search_results">
+                <div
+                    className={`mn_Search_results${loading && stale ? " mn_Search_results_stale" : ""}`}
+                    aria-busy={trimmed !== "" && loading}
+                >
                     {!trimmed ? (
                         <div className="mn_Search_empty">
                             <p className="mn_Search_emptyTitle">Search everything</p>
@@ -186,6 +223,14 @@ export function SearchScreen({
                         </div>
                     ) : (
                         <>
+                            {goToNote ? (
+                                <section className="mn_Search_section" aria-label="Go to" data-section="goto">
+                                    <h2 className="mn_Search_sectionTitle">Go to</h2>
+                                    <p className="mn_Search_gotoNote" role="status">
+                                        {goToNote}
+                                    </p>
+                                </section>
+                            ) : null}
                             {sections.map((section) => (
                                 <section
                                     key={section.key}
@@ -196,7 +241,7 @@ export function SearchScreen({
                                     <h2 className="mn_Search_sectionTitle">{section.title}</h2>
                                     <ul className="mn_Search_list" role="list">
                                         {section.rows.map((row) => (
-                                            <ResultRow key={row.key} row={row} query={trimmed} onOpen={onOpen} />
+                                            <ResultRow key={row.key} row={row} pattern={pattern} onOpen={onOpen} />
                                         ))}
                                     </ul>
                                 </section>
@@ -205,7 +250,7 @@ export function SearchScreen({
                                 <p className="mn_Search_notice" role="status">
                                     Search is unavailable right now.
                                 </p>
-                            ) : status === "loading" ? (
+                            ) : loading && sections.length === 0 ? (
                                 <p className="mn_Search_status" role="status">
                                     Searching…
                                 </p>
@@ -223,13 +268,14 @@ export function SearchScreen({
     );
 }
 
-function ResultRow({
+/** One hit. Memoised: typing re-renders the page, and an unchanged row need not redraw. */
+const ResultRow = memo(function ResultRow({
     row,
-    query,
+    pattern,
     onOpen,
 }: {
     row: SearchRow;
-    query: string;
+    pattern: RegExp | null;
     onOpen: (target: SearchTarget) => void;
 }): React.ReactElement {
     return (
@@ -240,11 +286,11 @@ function ResultRow({
                 </span>
                 <span className="mn_Search_text">
                     <span className="mn_Search_rowTitle">
-                        <Highlighted text={row.title} query={query} />
+                        <Highlighted text={row.title} pattern={pattern} />
                     </span>
                     {row.meta ? (
                         <span className="mn_Search_meta">
-                            <Highlighted text={row.meta} query={query} />
+                            <Highlighted text={row.meta} pattern={pattern} />
                         </span>
                     ) : null}
                 </span>
@@ -252,4 +298,4 @@ function ResultRow({
             </button>
         </li>
     );
-}
+});

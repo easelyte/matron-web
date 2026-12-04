@@ -121,7 +121,7 @@ const entry = (key: string): HTMLButtonElement =>
 function arrowHosts(): Element[] {
     return [...container.querySelectorAll(".mn_ShellHistory")].map((arrows) =>
         arrows.closest(
-            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_MemHeader, .mn_MemBar, .mn_ShellNotFound',
+            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_MemHeader, .mn_MemBar, .mn_Search_header, .mn_ShellNotFound',
         )!,
     );
 }
@@ -346,6 +346,43 @@ describe("where Back and Forward sit in the installed window", () => {
         it("has none in a browser tab", async () => {
             mockWindow(500, false);
             await openMemories("short-replies");
+            expect(arrowHosts()).toHaveLength(0);
+        });
+    });
+
+    describe("on the new Search look", () => {
+        beforeEach(() => setLook("search", "new"));
+        afterEach(() => setLook("search", "current"));
+
+        async function openSearch(): Promise<void> {
+            await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+            await act(async () => entry("search").click());
+            await settle();
+            // The new Search loads in its own chunk.
+            for (let i = 0; i < 10 && !container.querySelector(".mn_SearchHost"); i++) await flush();
+            expect(container.querySelector(".mn_SearchHost")).not.toBeNull();
+        }
+
+        it.each([1280, 900, 700])("puts them in the tracker's top bar, %ipx wide", async (width) => {
+            mockWindow(width, true);
+            await openSearch();
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_TrackerPane_top:not(.mj_OpsPane_top)")).toBe(true);
+        });
+
+        it("puts them in the page's own header on a phone, not an extra bar", async () => {
+            mockWindow(500, true);
+            await openSearch();
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mn_Search_header")).toBe(true);
+            expect(container.querySelector(".mj_TrackerPane_top .mn_ShellHistory")).toBeNull();
+        });
+
+        it("has none in a browser tab", async () => {
+            mockWindow(500, false);
+            await openSearch();
             expect(arrowHosts()).toHaveLength(0);
         });
     });
