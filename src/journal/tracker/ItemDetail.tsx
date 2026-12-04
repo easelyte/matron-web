@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * the thread live.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from "../agent-spawn-card";
@@ -78,7 +78,14 @@ import {
 } from "./format";
 import { CommentBubbleGlyph, MissionGlyph, TrackerGlyph } from "./glyphs";
 import { useHandoverCaption } from "./handover";
-import { avatarInitial, detailAge, detailAgeText, type DetailStatus, useDetailVariant } from "./detail-variant";
+import {
+    avatarInitial,
+    detailAge,
+    detailAgeText,
+    type DetailStatus,
+    TasksDetailContext,
+    useDetailVariant,
+} from "./detail-variant";
 import {
     type CommentAuthor,
     commentAuthor,
@@ -917,11 +924,17 @@ export function ItemDetail({
     comments,
     client,
     onBack,
+    back,
+    onClose,
 }: {
     item: TrackerItem;
     comments: TrackerComment[];
     client: MatronJournalClient;
     onBack: () => void;
+    /** Where the back button goes, shown beside its chevron ("‹ Tasks"); else a bare chevron to For you. */
+    back?: string;
+    /** Given, a close button ends the header (the chat's task sidebar closes with it). */
+    onClose?: () => void;
 }): React.ReactElement {
     const [reply, setReply] = useState("");
     const [staged, setStaged] = useState<StagedFile[]>([]);
@@ -1115,6 +1128,9 @@ export function ItemDetail({
     // Always drawn for an item filed from a conversation, unless the detail is shown inside that
     // conversation; a granted or shared item has no origin ("") and so no row.
     const showOrigin = item.origin_convo_id !== "" && item.origin_convo_id !== selectedConvoId;
+    // The new tasks look's detail has no kind word, no arrows between items and no origin row.
+    const tasksDetail = useContext(TasksDetailContext);
+    const fieldOrigin = showOrigin && !tasksDetail;
     const filedBy = contributorWords(item.contributor);
     const handoverCaption = useHandoverCaption(item.handover);
 
@@ -1506,8 +1522,14 @@ export function ItemDetail({
     const detail = (
         <div className="mj_TrackerDetail">
             <div className="mj_TrackerDetail_head">
-                <button type="button" className="mj_TrackerBack" aria-label="Back to For you" onClick={onBack}>
+                <button
+                    type="button"
+                    className={`mj_TrackerBack${back ? " mj_TrackerBack_labelled" : ""}`}
+                    aria-label={`Back to ${back ?? "For you"}`}
+                    onClick={onBack}
+                >
                     <ChevronLeftIcon />
+                    {back ? <span className="mj_TrackerBack_text">{back}</span> : null}
                 </button>
                 <span className="mj_TrackerItemHead_kind" data-kind={variant === "new" ? headKind : undefined}>
                     <span className="mj_TrackerItemHead_glyph" aria-hidden="true">
@@ -1515,10 +1537,12 @@ export function ItemDetail({
                     </span>
                     #{item.num}
                     {/* Its own span so the new look can drop the kind word on a phone (FD-1). */}
-                    <span className="mj_TrackerItemHead_kindWord">
-                        {" · "}
-                        {headKind === "approval" ? "Approval" : kindLabel(item.kind)}
-                    </span>
+                    {tasksDetail ? null : (
+                        <span className="mj_TrackerItemHead_kindWord">
+                            {" · "}
+                            {headKind === "approval" ? "Approval" : kindLabel(item.kind)}
+                        </span>
+                    )}
                 </span>
                 <span
                     className={`mj_TrackerStatusPill ${
@@ -1587,11 +1611,22 @@ export function ItemDetail({
                         ) : null}
                     </div>
                 ) : null}
-                <TrackerHeadArrows />
+                {tasksDetail ? null : <TrackerHeadArrows />}
+                {onClose ? (
+                    <button
+                        type="button"
+                        className="mj_IconButton mj_TrackerDetail_close"
+                        aria-label="Close"
+                        title="Close"
+                        onClick={onClose}
+                    >
+                        <CloseIcon aria-hidden />
+                    </button>
+                ) : null}
             </div>
 
             <div className="mj_TrackerDetail_scroll" ref={scrollRef}>
-                {variant === "new" && (missionNum || showOrigin || filedBy || factLabels.length > 0) ? (
+                {variant === "new" && (missionNum || fieldOrigin || filedBy || factLabels.length > 0) ? (
                     <dl className="mj_TrackerFields">
                         {missionNum ? (
                             <div className="mj_TrackerFields_row">
@@ -1611,7 +1646,7 @@ export function ItemDetail({
                                 </dd>
                             </div>
                         ) : null}
-                        {showOrigin ? (
+                        {fieldOrigin ? (
                             <div className="mj_TrackerFields_row">
                                 <dt>Origin</dt>
                                 <dd>

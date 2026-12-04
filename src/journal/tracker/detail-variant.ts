@@ -25,6 +25,13 @@ export function useDetailVariant(): DetailVariant {
     return useContext(DetailVariantContext);
 }
 
+/**
+ * True inside the new tasks look's detail (ItemSkin.tsx), which drops three parts For you's detail
+ * keeps: the kind word next to the number (its glyph says it), the arrows between items, and the
+ * origin row in the field table.
+ */
+export const TasksDetailContext = createContext(false);
+
 /** The new look's attribute for a row or card's root where the variant is `new`, else nothing. */
 export function useVariantLook(): { "data-look"?: "new" } {
     return useContext(DetailVariantContext) === "new" ? { "data-look": "new" } : {};

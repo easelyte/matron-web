@@ -35,6 +35,12 @@ export interface FilePreviewRootProps {
     closeOthers: () => void;
     /** Names the view on screen; the preview closes when it changes. */
     viewKey: string;
+    /**
+     * The chat's task sidebar is open in the same slot (the new tasks look, SH-16 option C): the
+     * preview opens on top of it, takes the files in it too, and its header starts with "‹ Tasks",
+     * which closes it. The sidebar opening while a preview shows closes the preview.
+     */
+    tasks?: boolean;
 }
 
 /** Where a chip is not part of the view beside the panel. */
@@ -63,6 +69,7 @@ export function FilePreviewRoot({
     othersOpen,
     closeOthers,
     viewKey,
+    tasks = false,
 }: FilePreviewRootProps): React.ReactElement | null {
     const Panel = useMemo(() => makeFilePreviewPanel(parts), [parts]);
     const [open, setOpen] = useState<Open>();
@@ -74,6 +81,9 @@ export function FilePreviewRoot({
         setOpen({ request, opener });
     }, []);
 
+    const tasksRef = useRef(tasks);
+    tasksRef.current = tasks;
+
     // File chips: a capture listener ahead of the chip's own handler. Open replays the tap on the
     // chip with the listener stood aside, so the chip does exactly what it does with the look off.
     useEffect(() => {
@@ -84,7 +94,9 @@ export function FilePreviewRoot({
             const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-file-ref]") : null;
             // Only a chip in the view beside the panel: one in a sheet, a dialog or under a scrim
             // (the media browser's rows) keeps its own action.
-            if (!chip || !host.current?.contains(chip) || chip.closest(OUTSIDE_THE_VIEW) || opensDirectly()) return;
+            const inView =
+                chip && (host.current?.contains(chip) || (tasksRef.current && chip.closest(".mj_ChatTasks")));
+            if (!chip || !inView || chip.closest(OUTSIDE_THE_VIEW) || opensDirectly()) return;
             event.preventDefault();
             event.stopPropagation();
             const { fileRef = "", fileName, fileType = "", fileSize, fileAction } = chip.dataset;
@@ -143,6 +155,29 @@ export function FilePreviewRoot({
         if (othersOpen) close();
     }, [othersOpen, close]);
 
+    // The task sidebar opening takes the slot back; a preview opened over it stays.
+    const hadTasks = useRef(tasks);
+    useEffect(() => {
+        if (tasks && !hadTasks.current) close();
+        hadTasks.current = tasks;
+    }, [tasks, close]);
+
+    // Over the task sidebar, the chat header's tasks button gives the sidebar back: it closes the
+    // preview instead of the sidebar under it. With the sidebar showing, it closes it as before.
+    const shown = open !== undefined;
+    useEffect(() => {
+        if (!shown || !tasks) return;
+        const onClick = (event: MouseEvent): void => {
+            if (!(event.target instanceof Element) || !event.target.closest(".mj_ChatTasksToggle")) return;
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+        };
+        // Capture on the document runs before React's own listeners on its root.
+        document.addEventListener("click", onClick, true);
+        return () => document.removeEventListener("click", onClick, true);
+    }, [shown, tasks, close]);
+
     // It belongs to the view it was opened from.
     const shownKey = useRef(viewKey);
     useEffect(() => {
@@ -161,6 +196,7 @@ export function FilePreviewRoot({
             row={row.current}
             host={host.current}
             split={split}
+            onTasks={tasks ? close : undefined}
         />
     );
 }
