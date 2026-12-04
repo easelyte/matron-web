@@ -791,6 +791,7 @@ export function SettingsSheet({
     const [developerView, setDeveloperView] = useShowTheWork();
     const plainTools = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
     const forYouLook = useLook("for-you");
+    const chatsLook = useLook("chats");
     const sheetRef = useRef<HTMLDivElement>(null);
     // The latest onClose without re-running the focus effect when a caller passes a new function.
     const onCloseRef = useRef(onClose);
@@ -945,6 +946,25 @@ export function SettingsSheet({
                             aria-labelledby="mj-settings-look-for-you"
                             aria-describedby="mj-settings-look-for-you-help"
                             onClick={() => setLook("for-you", forYouLook === "new" ? "current" : "new")}
+                        />
+                    </div>
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-look-chats">New Chats look</span>
+                            <span id="mj-settings-look-chats-help" className="mj_SettingsSheet_help">
+                                Try the redesigned chat list, chats and rooms on this device. The rest of the app stays
+                                as it is.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting="look-chats"
+                            aria-checked={chatsLook === "new"}
+                            aria-labelledby="mj-settings-look-chats"
+                            aria-describedby="mj-settings-look-chats-help"
+                            onClick={() => setLook("chats", chatsLook === "new" ? "current" : "new")}
                         />
                     </div>
                 </section>

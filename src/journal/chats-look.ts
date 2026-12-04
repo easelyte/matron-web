@@ -1,0 +1,86 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The new Chats look (the chat list, the chat screen and rooms) is a skin over the current
+ * components: the same rows, timeline and composer, with new-look styles scoped under
+ * [data-look="new"] and a few markup additions switched by useChatsLook().
+ *
+ * The skin's code and styles are their own chunk, fetched only when the look is on. Until the
+ * chunk is here the screen keeps the current look, so it never shows new markup without its
+ * styles.
+ */
+
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+
+import { useLook } from "./look";
+
+export type ChatsSkin = typeof import("./new/chats/skin");
+
+let skin: ChatsSkin | undefined;
+let pending: Promise<ChatsSkin> | undefined;
+const listeners = new Set<() => void>();
+
+/** Fetches the skin chunk. Safe to call repeatedly; a failed fetch is retried on the next call. */
+export function loadChatsSkin(): Promise<ChatsSkin> {
+    if (skin) return Promise.resolve(skin);
+    pending ??= import(/* webpackChunkName: "chats-skin" */ "./new/chats/skin").then(
+        (module) => {
+            skin = module;
+            for (const listener of listeners) listener();
+            return module;
+        },
+        (error: unknown) => {
+            pending = undefined;
+            throw error;
+        },
+    );
+    return pending;
+}
+
+function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+}
+
+/** The skin module once loaded, else undefined. */
+export function useChatsSkin(): ChatsSkin | undefined {
+    return useSyncExternalStore(
+        subscribe,
+        () => skin,
+        () => undefined,
+    );
+}
+
+/**
+ * The loaded skin when the Chats look is `new`, else undefined. Starts the fetch when the look
+ * turns on; while it is in flight the caller renders the current look.
+ */
+export function useChatsLook(): ChatsSkin | undefined {
+    const look = useLook("chats");
+    const loaded = useChatsSkin();
+    useEffect(() => {
+        if (look === "new" && !loaded) void loadChatsSkin().catch(() => undefined);
+    }, [look, loaded]);
+    return look === "new" ? loaded : undefined;
+}
+
+/** The loaded skin when the Chats look is on, provided once by the app for rows deep in the tree. */
+export const ChatsLookContext = createContext<ChatsSkin | undefined>(undefined);
+
+/** Whether the new Chats look is on (and its skin loaded) for this subtree. */
+export function useChatsLookOn(): boolean {
+    return useContext(ChatsLookContext) !== undefined;
+}
+
+/**
+ * Opens a chat or room by its conversation id: the plain entry point a URL route or a link uses.
+ * The same call a row tap makes.
+ */
+export function openChat(client: { selectConversation(id: string): unknown }, id: string): void {
+    client.selectConversation(id);
+}

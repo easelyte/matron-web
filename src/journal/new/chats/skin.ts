@@ -1,0 +1,17 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The new Chats look's chunk: its styles and the pieces that only the new look renders. Loaded by
+ * chats-look.ts when the look is on.
+ */
+
+import "../primitives/primitives.pcss";
+import "./chat-list.pcss";
+import "./chat-screen.pcss";
+
+export * from "./model";
