@@ -21,7 +21,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-field-label: 68px;
     --mn-pending-avatar: 22px;
     --mn-pending-file-card: 172px;
-    --mn-pending-badge-type: 10px;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail {
@@ -348,42 +347,14 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-semibold);
 }
 
-/* Every file reads as a small card, the type badge and the size over the name, whatever a
-   tap does with it (the lightbox, the side preview, a download, or the new file preview). */
-[data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip {
+/* A file reads as a small card: the name on its own line, the size under it. */
+[data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_download {
     flex-direction: column;
     align-items: flex-start;
     box-sizing: border-box;
     width: var(--mn-pending-file-card);
     padding: var(--matron-space-5) var(--matron-space-6);
     box-shadow: var(--matron-shadow-glass);
-    text-align: start;
-}
-
-[data-look="new"] .mn_FyDetail button.mj_TrackerAttachmentChip {
-    cursor: pointer;
-}
-
-[data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_meta {
-    display: flex;
-    align-items: center;
-    gap: var(--matron-space-3);
-}
-
-[data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_badge {
-    padding: 0 var(--matron-space-2);
-    border-radius: var(--matron-radius-chip);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-secondary);
-    font-size: var(--mn-pending-badge-type);
-    font-weight: var(--mn-pending-weight-semibold);
-}
-
-[data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_name {
-    overflow: hidden;
-    max-width: 100%;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerAttachmentChip_size {

@@ -227,7 +227,7 @@ import {
 } from "./markdown-preview";
 import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { FilePreviewHost } from "./new/file-preview/host";
-import { fileChipAttrs, type FileLinkIntercept } from "./new/file-preview/open";
+import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 import { browserRestartCommand, browserToolsState } from "./browser-tools";
 import { MediaBrowserSheet } from "./media-browser";
@@ -9490,10 +9490,14 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const filesLook = useLook("files");
     const closeMarkdownPreviewPanel = markdownPreview.close;
     const closeFileViewerPanel = fileViewer.close;
+    // The file preview takes the slot beside the view: the panels and the chat's side pane give it up.
     const closePreviewNeighbours = useCallback(() => {
         closeMarkdownPreviewPanel();
         closeFileViewerPanel();
-    }, [closeMarkdownPreviewPanel, closeFileViewerPanel]);
+        const pane = chatSidePane(client.getSnapshot());
+        if (pane?.kind === "subchat") client.closeSubChat();
+        else if (pane?.kind === "tasks") client.toggleChatTasks(false);
+    }, [client, closeMarkdownPreviewPanel, closeFileViewerPanel]);
     // Every tracker link in markdown shows what its number points at (tracker-link-title.tsx).
     const trackerLinkInfo = useCallback<TrackerLinkInfo>((user, num) => client.trackerLinkInfo(user, num), [client]);
     const closeMarkdownPreview = markdownPreview.close;
@@ -9830,9 +9834,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 host={chatAreaRef}
                                 split={Boolean(state.trackerView?.open)}
                                 intercept={filePreviewIntercept}
-                                othersOpen={Boolean(markdownPreview.target || fileViewer.target)}
+                                othersOpen={Boolean(markdownPreview.target || fileViewer.target || sidePane)}
                                 closeOthers={closePreviewNeighbours}
-                                viewKey={previewView.join("\n")}
+                                viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
                             />
                         ) : null}
                         {markdownPreview.target ? (

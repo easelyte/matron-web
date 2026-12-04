@@ -18,7 +18,7 @@ import type { MatronJournalClient } from "../../client";
 import { makeFilePreviewPanel } from "./FilePreviewPanel";
 import type { FileLinkIntercept, FilePreviewRequest } from "./open";
 import type { PreviewParts } from "./parts";
-import { opensDirectly } from "./place";
+import { chipFor, opensDirectly } from "./place";
 
 export interface FilePreviewRootProps {
     client: MatronJournalClient;
@@ -36,6 +36,9 @@ export interface FilePreviewRootProps {
     /** Names the view on screen; the preview closes when it changes. */
     viewKey: string;
 }
+
+/** Where a chip is not part of the view beside the panel. */
+const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*="scrim"], [class*="Scrim"]';
 
 type Open = { request: FilePreviewRequest; opener: HTMLElement };
 
@@ -79,7 +82,9 @@ export function FilePreviewRoot({
             if (replaying || event.defaultPrevented || event.button !== 0) return;
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-file-ref]") : null;
-            if (!chip || opensDirectly()) return;
+            // Only a chip in the view beside the panel: one in a sheet, a dialog or under a scrim
+            // (the media browser's rows) keeps its own action.
+            if (!chip || !host.current?.contains(chip) || chip.closest(OUTSIDE_THE_VIEW) || opensDirectly()) return;
             event.preventDefault();
             event.stopPropagation();
             const { fileRef = "", fileName, fileType = "", fileSize, fileAction } = chip.dataset;
@@ -94,9 +99,7 @@ export function FilePreviewRoot({
                             void save(client, fileRef, name).catch(() => undefined);
                             return;
                         }
-                        const target = chip.isConnected
-                            ? chip
-                            : document.querySelector<HTMLElement>(`[data-file-ref="${CSS.escape(fileRef)}"]`);
+                        const target = chip.isConnected ? chip : chipFor(fileRef);
                         if (!target) return;
                         replaying = true;
                         try {
@@ -111,7 +114,7 @@ export function FilePreviewRoot({
         };
         document.addEventListener("click", onClick, true);
         return () => document.removeEventListener("click", onClick, true);
-    }, [client, show]);
+    }, [client, host, show]);
 
     // Links to a file on a box: Open goes on to today's file viewer.
     useEffect(() => {

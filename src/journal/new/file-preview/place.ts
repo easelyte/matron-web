@@ -14,6 +14,8 @@ import { SPLIT_DETAIL_MIN, splitMinimum } from "../shell/split";
 export const PREVIEW_MIN = 320;
 export const PREVIEW_MAX = 520;
 export const PREVIEW_DEFAULT = 380;
+/** A PDF larger than this is not read for a preview; Open has it in full. */
+export const PDF_BYTES_MAX = 20 * 1024 * 1024;
 /** Under this window width the panel always lies over the detail. */
 export const OVERLAY_BELOW = 900;
 export type PreviewPlacement = { mode: "squeeze" | "over"; width: number };
@@ -162,4 +164,27 @@ export function isPhone(): boolean {
  */
 export function opensDirectly(): boolean {
     return windowAtMost(SHELL_STACKED_MAX, false) || isPhone();
+}
+
+/**
+ * The width the pane beside the panel and the panel share: from the pane's left edge to the row's
+ * right edge, less whatever else sits beside the pane in the row (a side pane, another panel).
+ */
+export function previewRoom(row: HTMLElement, host: HTMLElement, panel: Element | null): number {
+    let room = row.getBoundingClientRect().right - host.getBoundingClientRect().left;
+    for (let next = host.nextElementSibling; next; next = next.nextElementSibling) {
+        if (next === panel) continue;
+        const position = getComputedStyle(next).position;
+        if (position === "absolute" || position === "fixed") continue;
+        room -= next.getBoundingClientRect().width;
+    }
+    return room;
+}
+
+/** The chip on screen for an attachment, if any (the one that opened it may have re-rendered). */
+export function chipFor(ref: string): HTMLElement | null {
+    for (const chip of document.querySelectorAll<HTMLElement>("[data-file-ref]")) {
+        if (chip.dataset.fileRef === ref) return chip;
+    }
+    return null;
 }

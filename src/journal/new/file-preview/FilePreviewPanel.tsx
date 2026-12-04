@@ -17,10 +17,14 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import type { MatronJournalClient } from "../../client";
 import type { FileMeta, FilesApiLike } from "../../files/filesApi";
 import type { RendererProps } from "../../files/preview/types";
+import type { LoadedPdf } from "../../pdf-render";
 import type { FilePreviewRequest, FilePreviewSource } from "./open";
 import type { PreviewParts } from "./parts";
 import {
+    chipFor,
     clampWidth,
+    opensDirectly,
+    previewRoom,
     extensionOf,
     fileBadge,
     fileKindLabel,
@@ -30,6 +34,7 @@ import {
     PREVIEW_DEFAULT,
     PREVIEW_MAX,
     PREVIEW_MIN,
+    PDF_BYTES_MAX,
     type PreviewPlacement,
 } from "./place";
 import "./file-preview.pcss";
@@ -90,7 +95,9 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         ImagePreview,
         MarkdownPreview,
         MediaPreview,
-        PdfPreview,
+        TooLargePreview,
+        INLINE_TEXT_MAX,
+        PDF_PAGE_CAP,
         PreviewStatus,
         TextResourceView,
         useAsyncResource,
@@ -179,43 +186,54 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
             .join(" · ");
 
         const [preferred, setPreferred] = useState(sessionWidth);
+        const preferredRef = useRef(preferred);
         const [placement, setPlacement] = useState<PreviewPlacement>({ mode: "over", width: preferred });
         const panelRef = useRef<HTMLElement>(null);
         const closeRef = useRef<HTMLButtonElement>(null);
+        const onCloseRef = useRef(onClose);
+        onCloseRef.current = onClose;
+        const measureRef = useRef<() => void>(() => undefined);
 
-        // Placement follows the window and the row: measured, never polled.
+        // Placement follows the window, the row and the pane beside it: measured, never polled, at
+        // most once a frame. Too narrow for a preview (under 760, a phone), it closes.
         useLayoutEffect(() => {
             if (!row || !host) return undefined;
             const measure = (): void => {
-                const room = row.getBoundingClientRect().right - host.getBoundingClientRect().left;
+                if (opensDirectly()) {
+                    onCloseRef.current();
+                    return;
+                }
                 const next = placePreview({
                     windowWidth: window.innerWidth,
-                    room,
+                    room: previewRoom(row, host, panelRef.current),
                     hostMin: hostMinimum(host, split),
-                    preferred,
+                    preferred: preferredRef.current,
                 });
                 setPlacement((current) =>
                     current.mode === next.mode && current.width === next.width ? current : next,
                 );
             };
+            let frame = 0;
+            const schedule = (): void => {
+                if (frame) return;
+                frame = requestAnimationFrame(() => {
+                    frame = 0;
+                    measure();
+                });
+            };
+            measureRef.current = measure;
             measure();
-            const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
+            const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : undefined;
             observer?.observe(row);
-            window.addEventListener("resize", measure);
+            observer?.observe(host);
+            window.addEventListener("resize", schedule);
             return () => {
+                if (frame) cancelAnimationFrame(frame);
                 observer?.disconnect();
-                window.removeEventListener("resize", measure);
+                window.removeEventListener("resize", schedule);
+                measureRef.current = () => undefined;
             };
-        }, [row, host, split, preferred]);
-
-        // The row says how the panel sits, so the list beside the detail can give way (file-preview.pcss).
-        useLayoutEffect(() => {
-            if (!row) return undefined;
-            row.dataset.filePreview = placement.mode;
-            return () => {
-                delete row.dataset.filePreview;
-            };
-        }, [row, placement.mode]);
+        }, [row, host, split]);
 
         // Focus moves to the panel when a file opens there, and back to the chip that opened it on close.
         const openerRef = useRef(opener);
@@ -226,9 +244,13 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         useEffect(
             () => () => {
                 // Only when focus went down with the panel: a viewer opened from it keeps its own.
-                const last = openerRef.current;
                 const active = document.activeElement;
-                if (last.isConnected && (!active || active === document.body)) last.focus({ preventScroll: true });
+                if (active && active !== document.body) return;
+                // The chip, or the same file's chip after a re-render, or the pane it was in.
+                const last = openerRef.current;
+                const ref = source.kind === "blob" ? source.blobRef : undefined;
+                const target = last.isConnected ? last : ((ref ? chipFor(ref) : null) ?? host);
+                target?.focus({ preventScroll: true });
             },
             [],
         );
@@ -246,14 +268,17 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 event.preventDefault();
                 onClose();
             };
-            document.addEventListener("keydown", onKey);
-            return () => document.removeEventListener("keydown", onKey);
+            // Capture: ahead of the chat's own Escape (back to the parent chat, close the side pane).
+            document.addEventListener("keydown", onKey, true);
+            return () => document.removeEventListener("keydown", onKey, true);
         }, [onClose]);
 
         const resize = useCallback((width: number): void => {
             const next = clampWidth(width);
             sessionWidth = next;
+            preferredRef.current = next;
             setPreferred(next);
+            measureRef.current();
         }, []);
         const drag = useRef<{ startX: number; startWidth: number } | null>(null);
 
@@ -282,8 +307,8 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                     tabIndex={0}
                     onKeyDown={(event) => {
                         const step = event.shiftKey ? 40 : 10;
-                        if (event.key === "ArrowLeft") resize(preferred + step);
-                        else if (event.key === "ArrowRight") resize(preferred - step);
+                        if (event.key === "ArrowLeft") resize(preferredRef.current + step);
+                        else if (event.key === "ArrowRight") resize(preferredRef.current - step);
                         else if (event.key === "Home") resize(PREVIEW_MAX);
                         else if (event.key === "End") resize(PREVIEW_MIN);
                         else return;
@@ -291,7 +316,8 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                     }}
                     onPointerDown={(event) => {
                         event.preventDefault();
-                        drag.current = { startX: event.clientX, startWidth: placement.width };
+                        // From the chosen width, never the one the room narrowed it to.
+                        drag.current = { startX: event.clientX, startWidth: preferredRef.current };
                         event.currentTarget.setPointerCapture?.(event.pointerId);
                     }}
                     onPointerMove={(event) => {
@@ -347,7 +373,11 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         );
     }
 
-    function PreviewBody({
+    /** Large files are not read for a preview: Open has them in full. */
+    const TOO_LARGE = <TooLargePreview note="This file is too large to preview here. Open shows it in full." />;
+
+    // Memoised: resizing the panel re-renders the panel, never the preview under it.
+    const PreviewBody = React.memo(function PreviewBody({
         api,
         path,
         filename,
@@ -360,8 +390,13 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
     }): React.ReactElement {
         const props = { api, path, filename, meta };
         if (meta.kind !== "file") return <GenericPreview {...props} />;
-        if (isTable(filename, meta.mime)) return <TablePreview {...props} />;
-        switch (pickPreviewKind({ mime: meta.mime, isText: meta.isText, filename })) {
+        const kind = pickPreviewKind({ mime: meta.mime, isText: meta.isText, filename });
+        const table = isTable(filename, meta.mime);
+        // The known size decides before anything is fetched.
+        if ((table || kind === "markdown" || kind === "code") && meta.size > INLINE_TEXT_MAX) return TOO_LARGE;
+        if (kind === "pdf" && meta.size > PDF_BYTES_MAX) return TOO_LARGE;
+        if (table) return <TablePreview {...props} />;
+        switch (kind) {
             case "markdown":
                 return <MarkdownPreview {...props} />;
             case "code":
@@ -369,13 +404,92 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
             case "image":
                 return <ImagePreview {...props} />;
             case "pdf":
-                return <PdfPreview {...props} />;
+                return <PdfPages {...props} />;
             case "audio":
             case "video":
                 return <MediaPreview {...props} />;
             default:
                 return <GenericPreview {...props} />;
         }
+    });
+
+    /**
+     * A PDF's pages at the panel's width (times the device ratio), each drawn only when it scrolls
+     * near view, never more than the Files viewer's page cap.
+     */
+    function PdfPages({ api, path, meta }: RendererProps): React.ReactElement {
+        const pagesRef = useRef<HTMLDivElement>(null);
+        const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+        const [reload, setReload] = useState(0);
+        useEffect(() => {
+            const controller = new AbortController();
+            let cancelled = false;
+            let doc: LoadedPdf | null = null;
+            let observer: IntersectionObserver | undefined;
+            setStatus("loading");
+            void (async () => {
+                try {
+                    const bytes = await api.fileBytes(path, { mtime: meta.mtime, signal: controller.signal });
+                    const { loadPdf } = await import("../../pdf-render");
+                    if (cancelled) return;
+                    doc = await loadPdf(bytes);
+                    const box = pagesRef.current;
+                    if (cancelled || !box) return;
+                    const loaded = doc;
+                    const pixels = Math.round((box.clientWidth || PREVIEW_MIN) * (window.devicePixelRatio || 1));
+                    const draw = (canvas: HTMLCanvasElement): void => {
+                        const page = Number(canvas.dataset.page);
+                        void (
+                            loaded.renderPageToWidth
+                                ? loaded.renderPageToWidth(page, canvas, pixels)
+                                : loaded.renderPage(page, canvas, 1)
+                        ).catch(() => undefined);
+                    };
+                    box.replaceChildren();
+                    const canvases: HTMLCanvasElement[] = [];
+                    for (let page = 1; page <= Math.min(loaded.numPages, PDF_PAGE_CAP); page += 1) {
+                        const canvas = document.createElement("canvas");
+                        canvas.className = "mn_FilePreview_page";
+                        canvas.dataset.page = String(page);
+                        box.appendChild(canvas);
+                        canvases.push(canvas);
+                    }
+                    if (typeof IntersectionObserver === "function") {
+                        observer = new IntersectionObserver(
+                            (entries) => {
+                                for (const entry of entries) {
+                                    if (!entry.isIntersecting) continue;
+                                    observer?.unobserve(entry.target);
+                                    draw(entry.target as HTMLCanvasElement);
+                                }
+                            },
+                            { root: box.closest(".mn_FilePreview_body"), rootMargin: "50%" },
+                        );
+                        for (const canvas of canvases) observer.observe(canvas);
+                    } else if (canvases[0]) draw(canvases[0]);
+                    setStatus("ready");
+                } catch {
+                    if (!cancelled) setStatus("error");
+                }
+            })();
+            return () => {
+                cancelled = true;
+                controller.abort();
+                observer?.disconnect();
+                doc?.destroy();
+            };
+        }, [api, path, meta.mtime, reload]);
+        return (
+            <>
+                {status === "loading" ? <PreviewStatus variant="loading">Loading…</PreviewStatus> : null}
+                {status === "error" ? (
+                    <PreviewStatus variant="error" onRetry={() => setReload((count) => count + 1)}>
+                        Couldn't show this PDF
+                    </PreviewStatus>
+                ) : null}
+                <div ref={pagesRef} className="mn_FilePreview_pages" />
+            </>
+        );
     }
 
     /** Rows a table preview shows: the first ones, as the design's "first rows of a table". */

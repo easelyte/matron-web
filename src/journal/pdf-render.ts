@@ -34,6 +34,8 @@ try {
 export interface LoadedPdf {
     numPages: number;
     renderPage(pageNumber: number, canvas: HTMLCanvasElement, scale: number): Promise<void>;
+    /** Renders a page so its width is `pixels` canvas pixels (a CSS width times the device ratio). */
+    renderPageToWidth?(pageNumber: number, canvas: HTMLCanvasElement, pixels: number): Promise<void>;
     destroy(): void;
 }
 
@@ -47,16 +49,23 @@ export async function loadPdf(data: ArrayBuffer): Promise<LoadedPdf> {
     });
     const doc = await task.promise;
 
+    const renderPage = async (pageNumber: number, canvas: HTMLCanvasElement, scale: number): Promise<void> => {
+        const page = await doc.getPage(pageNumber);
+        const viewport = page.getViewport({ scale });
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Canvas 2D context unavailable");
+        canvas.width = Math.max(1, Math.floor(viewport.width));
+        canvas.height = Math.max(1, Math.floor(viewport.height));
+        await page.render({ canvas, canvasContext: context, viewport }).promise;
+    };
+
     return {
         numPages: doc.numPages,
-        async renderPage(pageNumber, canvas, scale): Promise<void> {
+        renderPage,
+        async renderPageToWidth(pageNumber, canvas, pixels): Promise<void> {
             const page = await doc.getPage(pageNumber);
-            const viewport = page.getViewport({ scale });
-            const context = canvas.getContext("2d");
-            if (!context) throw new Error("Canvas 2D context unavailable");
-            canvas.width = Math.max(1, Math.floor(viewport.width));
-            canvas.height = Math.max(1, Math.floor(viewport.height));
-            await page.render({ canvas, canvasContext: context, viewport }).promise;
+            const natural = page.getViewport({ scale: 1 }).width || 1;
+            await renderPage(pageNumber, canvas, pixels / natural);
         },
         destroy(): void {
             void task.destroy();

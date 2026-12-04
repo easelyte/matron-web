@@ -57,3 +57,8 @@ export function fileChipAttrs(
         "data-file-action": download ? "download" : undefined,
     };
 }
+
+/** Names the view the preview belongs to (chat, tracker view and item, Ops); it closes when this changes. */
+export function filePreviewViewKey(view: readonly unknown[], opsOpen: boolean | undefined): string {
+    return [...view, Boolean(opsOpen)].join("\n");
+}

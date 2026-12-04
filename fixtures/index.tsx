@@ -3376,9 +3376,17 @@ if (fixtureParams.get("boxes") === "1") {
 // (`&look.files=new`). Their bytes come from here, not the network.
 if (fixtureParams.get("files") === "1") {
     const fixtureMediaUrl = client.mediaUrl.bind(client);
+    // One object URL per file, as the client's own media cache keeps.
+    const fileUrls = new Map<string, string>();
     client.mediaUrl = async (mediaId: string): Promise<string> => {
         const file = FIXTURE_FILES.find((entry) => entry.blob_ref === mediaId);
-        return file ? URL.createObjectURL(new Blob([file.text], { type: file.mime })) : fixtureMediaUrl(mediaId);
+        if (!file) return fixtureMediaUrl(mediaId);
+        let url = fileUrls.get(mediaId);
+        if (!url) {
+            url = URL.createObjectURL(new Blob([file.text], { type: file.mime }));
+            fileUrls.set(mediaId, url);
+        }
+        return url;
     };
 }
 

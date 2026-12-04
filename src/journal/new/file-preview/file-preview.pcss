@@ -18,9 +18,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-grip: 8px;
 }
 
-/* The row is the panel's frame when it lies over the detail. Beside a list, the list gives way
+/* The row is the panel's frame while it lies over the detail. Beside a list, the list gives way
    on its own as the detail narrows (ForYouScreen, ../shell/split.ts). */
-.mj_App[data-file-preview="over"] {
+.mj_App:has(> [data-look="new"].mn_FilePreview[data-mode="over"]) {
     position: relative;
 }
 
@@ -194,4 +194,75 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FilePreview_table th {
     background: var(--matron-surface-sunken);
     font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* A PDF's pages, each as wide as the panel. */
+[data-look="new"] .mn_FilePreview_pages {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_FilePreview_page {
+    display: block;
+    width: 100%;
+    border-radius: var(--matron-radius-chip);
+    box-shadow: 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+/* With the file preview on, an item's files are small cards: the type badge and the size over the
+   name, whatever a tap does with them (AttachmentChip). Loaded with this chunk, which the switch
+   fetches; each card carries the look itself. */
+[data-look="new"].mj_TrackerAttachmentChip_card {
+    --mn-pending-file-card: 172px;
+    --mn-pending-badge-type: 10px;
+    --mn-pending-weight-medium: 500;
+    --mn-pending-weight-semibold: 600;
+
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    width: var(--mn-pending-file-card);
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+    text-align: start;
+}
+
+button[data-look="new"].mj_TrackerAttachmentChip_card {
+    cursor: pointer;
+}
+
+[data-look="new"].mj_TrackerAttachmentChip_card .mj_TrackerAttachmentChip_meta {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"].mj_TrackerAttachmentChip_card .mj_TrackerAttachmentChip_badge {
+    padding: 0 var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--mn-pending-badge-type);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"].mj_TrackerAttachmentChip_card .mj_TrackerAttachmentChip_name {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"].mj_TrackerAttachmentChip_card .mj_TrackerAttachmentChip_size {
+    color: var(--matron-text-tertiary);
+    font-weight: var(--mn-pending-weight-medium);
 }
