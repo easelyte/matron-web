@@ -65,8 +65,19 @@ describe("matchGroups", () => {
     it("matches a group's name or a row label, ignoring case", () => {
         expect(matchGroups("COORD").map((group) => group.key)).toEqual(["coordinator"]);
         expect(matchGroups("file transfers").map((group) => group.key)).toEqual(["coordinator"]);
-        expect(matchGroups("password").map((group) => group.key)).toEqual(["security"]);
+        expect(matchGroups("password").map((group) => group.key)).toEqual(["account"]);
         expect(matchGroups("nothing like this")).toEqual([]);
+    });
+
+    it("follows the design's groups: email, password and two-factor in Account, no Security group", () => {
+        expect(SETTINGS_GROUPS.map((group) => group.key)).not.toContain("security");
+        for (const query of ["security", "two-factor", "account email", "change password"]) {
+            expect(matchGroups(query).map((group) => group.key)).toEqual(["account"]);
+        }
+        expect(matchGroups("synced").map((group) => group.key)).toEqual(["notifications"]);
+        expect(matchGroups("needs-me only").map((group) => group.key)).toEqual(["notifications"]);
+        expect(matchGroups("qr code").map((group) => group.key)).toEqual(["devices"]);
+        expect(matchGroups("coordinator conversation").map((group) => group.key)).toEqual(["coordinator"]);
     });
 });
 

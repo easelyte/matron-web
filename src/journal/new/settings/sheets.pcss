@@ -1,0 +1,238 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The Settings sheets in the new look (DeviceSheet in DevicesSettings.tsx): Change Password, the
+   email address, Rename, Tag, Revoke, Link a Device, Add Agent, two-factor, and the People sheets.
+   They open over the page, outside the screen whose look they take, so DeviceSheet marks its own
+   scrim with data-look="new" and the sheet with mn_DeviceSheet. Every rule is scoped under both.
+   Values the design has no token for yet are --mn-sheet-* properties, declared once below. */
+
+[data-look="new"] .mn_DeviceSheet {
+    --mn-sheet-radius-button: 8px;
+    --mn-sheet-radius-field: 11px;
+    --mn-sheet-weight-medium: 500;
+    --mn-sheet-weight-semibold: 600;
+    --mn-sheet-disabled-opacity: 0.45;
+    --mn-sheet-sheet-width: 480px;
+    --mn-sheet-close: 28px;
+    --mn-sheet-tint: 10%;
+    --mn-sheet-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --mn-sheet-mono-tracking: 0.04em;
+}
+
+[data-look="new"].mj_DeviceSheet_scrim:has(> .mn_DeviceSheet) {
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-scrim);
+}
+
+[data-look="new"] .mn_DeviceSheet {
+    width: min(100%, var(--mn-sheet-sheet-width));
+    gap: var(--matron-space-6);
+    padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-7);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-sheet);
+    background: var(--matron-surface-raised);
+    box-shadow: var(--matron-shadow-popover);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_NewSessionSheet_head {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_title {
+    font: inherit;
+    font-size: var(--matron-type-bar);
+    font-weight: var(--mn-sheet-weight-semibold);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_NewSessionSheet_close {
+    width: var(--mn-sheet-close);
+    height: var(--mn-sheet-close);
+    border-radius: var(--matron-radius-chip);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_NewSessionSheet_close:hover {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_DeviceSheet p {
+    font: inherit;
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_muted {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_warning {
+    padding: var(--matron-space-3) var(--matron-space-5);
+    border-radius: var(--matron-radius-row);
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-sheet-tint), transparent);
+    color: var(--matron-status-needs-you);
+    font-weight: var(--mn-sheet-weight-medium);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_success {
+    color: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_error {
+    color: var(--matron-status-failed);
+    font: inherit;
+}
+
+/* Open an invite link: the field. */
+
+[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_box {
+    gap: var(--matron-space-3);
+    padding: 0;
+    border: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_box input {
+    height: var(--matron-height-field);
+    box-sizing: border-box;
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-sheet-radius-field);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_box input:focus {
+    border-color: var(--matron-accent-fill);
+    outline: none;
+}
+
+/* Footer buttons: Done / Open / Accept filled, the rest outlined. */
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button {
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-sheet-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-weight: var(--mn-sheet-weight-medium);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button:hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+    filter: none;
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_UploadConfirm_send,
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_UploadConfirm_send:hover:not(:disabled) {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button:focus-visible {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button:disabled {
+    opacity: var(--mn-sheet-disabled-opacity);
+}
+
+/* Fields: a label over its input (Rename, Tag, Change Password, the email address). */
+[data-look="new"] .mn_DeviceSheet label {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_DeviceSheet input:is([type="text"], [type="password"], [type="email"]) {
+    height: var(--matron-height-field);
+    box-sizing: border-box;
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-sheet-radius-field);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_DeviceSheet input:is([type="text"], [type="password"], [type="email"]):focus {
+    border-color: var(--matron-accent-fill);
+    outline: none;
+}
+
+/* A checkbox with its sentence (sign out of my other devices, I saved my recovery codes). */
+[data-look="new"] .mn_DeviceSheet label:has(> input[type="checkbox"]) {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_DeviceSheet input[type="checkbox"] {
+    accent-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_ChangePassword_hint,
+[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup_hint {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_caution {
+    color: var(--matron-status-needs-you);
+    font-size: var(--matron-type-meta);
+}
+
+/* Codes and secrets: monospaced, on a sunken well. */
+[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup_secret,
+[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_list,
+[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_code,
+[data-look="new"] .mn_DeviceSheet .mj_AddAgentSheet_code {
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font-family: var(--mn-sheet-mono);
+    letter-spacing: var(--mn-sheet-mono-tracking);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_QrCode {
+    border-radius: var(--matron-radius-row);
+}
+
+/* Destructive answers: Revoke, Sign Out, Deny; Remove (the email address) stays outlined. */
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_DeviceSheet_destructive,
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_DeviceSheet_destructive:hover:not(:disabled) {
+    border-color: var(--matron-status-failed);
+    background: var(--matron-status-failed);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_AccountEmail_remove {
+    color: var(--matron-status-failed);
+}
+
+/* Deny beside Approve (Link a Device): outlined, so Approve stays the one filled answer. */
+[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_decide button.mj_DeviceSheet_destructive,
+[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_decide button.mj_DeviceSheet_destructive:hover:not(:disabled) {
+    border-color: var(--matron-line-default);
+    background: var(--matron-surface-card);
+    color: var(--matron-status-failed);
+}

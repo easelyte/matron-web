@@ -236,6 +236,20 @@ describe("The accept sheet", () => {
         expect(scrimLook()).toBe("new");
     });
 
+    it.each<[LookScreen[], string[]]>([
+        [["chats"], ["accept-invite", "cancel"]],
+        [[], ["cancel", "accept-invite"]],
+    ])("puts the filled Accept first only in the new look (%j new)", async (on, order) => {
+        await looks(on);
+        const { client } = signedInClient();
+        await act(async () => root.render(<MatronApp client={client} />));
+        await act(async () => client.openContactInvite(LINK));
+        const actions = [...sheet()!.querySelectorAll<HTMLButtonElement>(".mj_UploadConfirm_actions button")];
+        expect(
+            actions.map((button) => button.getAttribute("data-action") ?? button.textContent!.toLowerCase()),
+        ).toEqual(order);
+    });
+
     it("follows the Settings look when it opens over Settings", async () => {
         await looks(["chats"]);
         const { client } = signedInClient();
