@@ -197,7 +197,7 @@ export function historyRows(history: UsageHistory, now: number): HistoryRow[] {
             const title = accountTitle(account);
             rows.push({
                 key: `${account.key}|${meter.id}`,
-                title: meter.primary ? title : `${title} · ${meterName(meter.label)}`,
+                title: meter.primary ? title : `${meterName(meter.label)} · ${title}`,
                 sub: boxesText(account),
                 average: meter.averageUnused,
                 level: (meter.averageUnused ?? 0) >= HISTORY_HIGH ? "high" : "low",

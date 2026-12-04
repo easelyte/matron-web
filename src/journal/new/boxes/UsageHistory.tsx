@@ -74,7 +74,9 @@ export function UsageHistory({ state, onRetry }: { state: HistoryState; onRetry:
                     {rows.map((row) => (
                         <li key={row.key} className={`mn_BxHist_row mn_BxHist_${row.level}`}>
                             <div className="mn_BxHist_name">
-                                <span className="mn_BxHist_title">{row.title}</span>
+                                <span className="mn_BxHist_title" title={row.title}>
+                                    {row.title}
+                                </span>
                                 <small className="mn_BxSub">{row.sub}</small>
                             </div>
                             <HistoryChart row={row} />

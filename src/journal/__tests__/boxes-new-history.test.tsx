@@ -105,7 +105,7 @@ describe("historyRows", () => {
     it("gives one row per account and meter, headline first, named by login or box", () => {
         expect(rows.map((r) => r.title)).toEqual([
             "Claude · alice@example.com",
-            "Claude · alice@example.com · Fable",
+            "Fable · Claude · alice@example.com",
             "Codex · box-c",
         ]);
         expect(rows[0].sub).toBe("2 boxes on one login: box-a, box-b");
