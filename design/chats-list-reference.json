@@ -1,0 +1,136 @@
+{
+    "web": {
+        "column": {
+            "width": 435
+        },
+        "title": {
+            "left": 18,
+            "fontSize": 20,
+            "fontWeight": 600,
+            "lineHeight": 28
+        },
+        "search": {
+            "left": 14,
+            "right": 15,
+            "height": 40,
+            "borderRadius": 11,
+            "fontSize": 13
+        },
+        "tabs": {
+            "height": 37.2
+        },
+        "tab": {
+            "left": 14,
+            "fontSize": 13,
+            "fontWeight": 600,
+            "gapNext": 6
+        },
+        "tabCount": {
+            "fontSize": 12
+        },
+        "boxFilter": {
+            "height": 43.2
+        },
+        "boxChip": {
+            "height": 24.2,
+            "fontSize": 13,
+            "borderRadius": 12
+        },
+        "section": {
+            "left": 0,
+            "height": 32.4,
+            "fontSize": 11,
+            "fontWeight": 600,
+            "letterSpacing": 0.8
+        },
+        "row": {
+            "left": 6,
+            "right": 7,
+            "height": 74.3,
+            "borderRadius": 12
+        },
+        "avatar": {
+            "left": 18,
+            "width": 30
+        },
+        "rowTitle": {
+            "left": 64,
+            "fontSize": 13,
+            "fontWeight": 600
+        },
+        "rowMeta": {
+            "fontSize": 12
+        },
+        "rowPreview": {
+            "fontSize": 12,
+            "gapAbove": 2
+        },
+        "rowTime": {
+            "fontSize": 11
+        }
+    },
+    "iphone": {
+        "column": {
+            "width": 390
+        },
+        "title": {
+            "left": 16,
+            "fontSize": 28,
+            "fontWeight": 700,
+            "lineHeight": 44
+        },
+        "search": null,
+        "tabs": {
+            "height": 40
+        },
+        "tab": {
+            "left": 14,
+            "fontSize": 15,
+            "fontWeight": 600,
+            "gapNext": 6
+        },
+        "tabCount": {
+            "fontSize": 12
+        },
+        "boxFilter": {
+            "height": 43.2
+        },
+        "boxChip": {
+            "height": 24.2,
+            "fontSize": 13,
+            "borderRadius": 12
+        },
+        "section": {
+            "left": 0,
+            "height": 32.4,
+            "fontSize": 11,
+            "fontWeight": 600,
+            "letterSpacing": 0.8
+        },
+        "row": {
+            "left": 6,
+            "right": 6,
+            "height": 76.9,
+            "borderRadius": 12
+        },
+        "avatar": {
+            "left": 18,
+            "width": 30
+        },
+        "rowTitle": {
+            "left": 64,
+            "fontSize": 15,
+            "fontWeight": 600
+        },
+        "rowMeta": {
+            "fontSize": 12
+        },
+        "rowPreview": {
+            "fontSize": 12,
+            "gapAbove": 2
+        },
+        "rowTime": {
+            "fontSize": 11
+        }
+    }
+}

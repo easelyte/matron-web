@@ -15,9 +15,9 @@ import React from "react";
 
 import { workerKind } from "../../client";
 import type { ConversationRowActions } from "../../components";
-import { BranchIcon, ConversationsIcon, KebabIcon, PinIcon } from "../../icons";
+import { BranchIcon, ConversationsIcon, KebabIcon, PinIcon, ProjectsIcon } from "../../icons";
 import { pinGlyph } from "../../pins";
-import { displayTitle } from "../../SessionTag";
+import { displayRawTitle, displayTitle } from "../../SessionTag";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 import {
     boxInitial,
@@ -73,13 +73,18 @@ export function ChatRow({
     const room = isRoomConversation(conversation);
     const state = rowState(conversation);
     const worker = workerKind(conversation);
+    const autoTitle = conversation.auto_title;
+    const mission = autoTitle && autoTitle !== conversation.title;
+    const rowTitle = pin ? pin.label : mission ? displayRawTitle(autoTitle) : displayTitle(conversation);
     return (
         <div className="mj_ConversationListItem_wrapper" role="listitem">
             <button
                 className={`mj_ConversationListItem mn_ChatRow${selected ? " mj_ConversationListItem_selected" : ""}`}
                 type="button"
                 aria-current={selected ? "page" : undefined}
-                aria-label={`Open ${room ? "room" : "chat"} ${name}, ${ROW_STATE_LABELS[state]}${
+                aria-label={`Open ${room ? "room" : "chat"} ${mission && !pin ? rowTitle : name}${
+                    mission ? `, on mission ${displayTitle(conversation)}` : ""
+                }, ${ROW_STATE_LABELS[state]}${
                     boxName ? `, on ${boxName}` : ""
                 }, last activity ${timestamp}${isNew ? ", new session" : ""}${
                     needsYou > 0 ? `, ${needsYou} ${needsYou === 1 ? "item needs" : "items need"} you` : ""
@@ -106,8 +111,12 @@ export function ChatRow({
                 </span>
                 <span className={`mn_ChatRow_text${unread ? " mn_ChatRow_unread" : ""}`}>
                     {/* The avatar carries the box, so the title goes without the box tag. */}
-                    <span className="mn_ChatRow_title" title={name} data-testid="conversation-name">
-                        {pin ? pin.label : displayTitle(conversation)}
+                    <span
+                        className="mn_ChatRow_title"
+                        title={mission && !pin ? rowTitle : name}
+                        data-testid="conversation-name"
+                    >
+                        {rowTitle}
                     </span>
                     <span className="mn_ChatRow_meta">
                         <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>{ROW_STATE_LABELS[state]}</span>
@@ -118,6 +127,12 @@ export function ChatRow({
                         )}
                         {worker && <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>}
                     </span>
+                    {mission && (
+                        <span className="mn_ChatRow_mission" aria-hidden="true">
+                            <ProjectsIcon />
+                            <span>{displayTitle(conversation)}</span>
+                        </span>
+                    )}
                     {(pin || preview) && (
                         <span className="mn_ChatRow_preview" title={pin ? displayTitle(conversation) : preview}>
                             {pin ? displayTitle(conversation) : preview}

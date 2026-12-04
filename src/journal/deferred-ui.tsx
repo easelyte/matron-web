@@ -25,9 +25,10 @@ import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
 import { hasStoredSession } from "./client";
 import { onResetPath } from "./reset-link";
-import { getLook, lookAttribute } from "./look";
+import { getLook, lookAttribute, useLook } from "./look";
 import type { SignInView } from "./new/signin/types";
 import "./new/signin/signin-frame.pcss";
+import { PinDialog as CurrentPinDialog } from "./PinDialogs";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
@@ -37,6 +38,7 @@ type MintedInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").M
 type InviteAskSectionProps = ComponentProps<typeof import("./invite-ask").InviteAskSection>;
 type CoordinatorChooserProps = ComponentProps<typeof import("./CoordinatorSheets").CoordinatorChooserSheet>;
 type RoutinesSheetProps = ComponentProps<typeof import("./CoordinatorSheets").RoutinesSheet>;
+type PinDialogProps = ComponentProps<typeof CurrentPinDialog>;
 type ChatTasksPaneProps = ComponentProps<typeof import("./tracker/ChatTasksPane").ChatTasksPane>;
 type TrackerPaneProps = ComponentProps<typeof import("./tracker/TrackerPane").TrackerPane>;
 type OpsPaneProps = ComponentProps<typeof import("./ops/OpsPane").OpsPane>;
@@ -122,7 +124,7 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
     ),
 );
 
-export const CoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
+const CurrentCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
     () => import("./CoordinatorSheets").then((module) => module.CoordinatorChooserSheet),
     (props, failed) => (
         <SheetFrame
@@ -135,7 +137,7 @@ export const CoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
     ),
 );
 
-export const RoutinesSheet = deferred<RoutinesSheetProps>(
+const CurrentRoutinesSheet = deferred<RoutinesSheetProps>(
     () => import("./CoordinatorSheets").then((module) => module.RoutinesSheet),
     (props, failed) => (
         <SheetFrame
@@ -147,6 +149,68 @@ export const RoutinesSheet = deferred<RoutinesSheetProps>(
         />
     ),
 );
+
+/*
+ * The Coordinator sheets and the pin dialogs in the new look follow the new frame (look.shell):
+ * with it on they open from their own chunk, fetched on first use and never by the idle preload;
+ * with it off they are the sheets above, unchanged.
+ */
+const loadNewCoordinatorSheets = (): Promise<typeof import("./new/coordinator/CoordinatorSheetsNew")> =>
+    import(/* webpackChunkName: "coordinator-sheets-new" */ "./new/coordinator/CoordinatorSheetsNew");
+
+/** The new look's frame while its chunk is on the way: bare, with Escape to close. */
+function NewSheetFrame({
+    label,
+    failed,
+    onClose,
+}: {
+    label: string;
+    failed: boolean;
+    onClose: () => void;
+}): React.ReactElement {
+    return (
+        <SheetFrame
+            scrimClassName="mj_UploadConfirm_scrim"
+            sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
+            label={label}
+            failed={failed}
+            onClose={onClose}
+        />
+    );
+}
+
+const NewCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(
+    () => loadNewCoordinatorSheets().then((module) => module.CoordinatorChooserSheetNew),
+    (props, failed) => <NewSheetFrame label="Coordinator" failed={failed} onClose={props.onClose} />,
+    false,
+);
+
+const NewRoutinesSheet = deferred<RoutinesSheetProps>(
+    () => loadNewCoordinatorSheets().then((module) => module.RoutinesSheetNew),
+    (props, failed) => <NewSheetFrame label="Routines" failed={failed} onClose={props.onClose} />,
+    false,
+);
+
+const NewPinDialog = deferred<PinDialogProps>(
+    () => loadNewCoordinatorSheets().then((module) => module.PinDialogNew),
+    (props, failed) => <NewSheetFrame label="Pin" failed={failed} onClose={props.onClose} />,
+    false,
+);
+
+export function CoordinatorChooserSheet(props: CoordinatorChooserProps): React.ReactElement {
+    const Sheet = useLook("shell") === "new" ? NewCoordinatorChooserSheet : CurrentCoordinatorChooserSheet;
+    return <Sheet {...props} />;
+}
+
+export function RoutinesSheet(props: RoutinesSheetProps): React.ReactElement {
+    const Sheet = useLook("shell") === "new" ? NewRoutinesSheet : CurrentRoutinesSheet;
+    return <Sheet {...props} />;
+}
+
+export function PinDialog(props: PinDialogProps): React.ReactElement {
+    const Dialog = useLook("shell") === "new" ? NewPinDialog : CurrentPinDialog;
+    return <Dialog {...props} />;
+}
 
 export const ChatTasksPane = deferred<ChatTasksPaneProps>(
     () => import("./tracker/ChatTasksPane").then((module) => module.ChatTasksPane),

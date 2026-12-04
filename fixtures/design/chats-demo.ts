@@ -69,7 +69,8 @@ export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
         agent_device_id: 12,
         agent_kind: "codex",
     }),
-    chat("c-docs", "🐣 [a9] Docs site search", 55 * MIN, {
+    chat("c-docs", "Documentation refresh", 55 * MIN, {
+        auto_title: "🐣 [a9] Docs site search",
         session_state: "running",
         snippet: "Indexing 412 pages",
         agent_device_id: 13,
