@@ -210,6 +210,7 @@ describe("new-look styles", () => {
         "src/journal/new/shell/shortcut-sheet.pcss",
         "src/journal/new/memories/memories.pcss",
         "src/journal/new/search/search.pcss",
+        "src/journal/new/newsession/newsession.pcss",
     ];
     // Comments and @container / @media conditions out (neither condition can read a custom property).
     const css = (path: string): string =>
