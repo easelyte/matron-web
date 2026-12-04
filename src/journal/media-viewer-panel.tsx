@@ -688,6 +688,7 @@ export function MediaViewer({
     const chatsSkin = useContext(ChatsLookContext);
     const cardRef = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
+    const navigatingRef = useRef(false);
     const liveRef = useRef<HTMLDivElement>(null);
     const zoomApiRef = useRef<ZoomApi | null>(null);
     const pageApiRef = useRef<PageApi | null>(null);
@@ -717,9 +718,25 @@ export function MediaViewer({
     useEffect(() => {
         closeRef.current?.focus();
         return () => {
-            if (opener?.isConnected) opener.focus();
+            if (!navigatingRef.current && opener?.isConnected) opener.focus();
         };
     }, [opener]);
+
+    // The new viewer leaves the shell navigation outside the dialog. Let the
+    // navigation's own click handler run, but dismiss the viewer even when the
+    // destination is the current chat (and preserve focus on the navigation).
+    useEffect(() => {
+        if (!chatsSkin) return;
+        const onNavigation = (event: MouseEvent): void => {
+            if (!(event.target instanceof Element)) return;
+            const control = event.target.closest("button, a[href]");
+            if (!control?.closest(".mj_NavRail, .mn_ShellTabBarHost")) return;
+            navigatingRef.current = true;
+            onClose();
+        };
+        document.addEventListener("click", onNavigation, true);
+        return () => document.removeEventListener("click", onNavigation, true);
+    }, [chatsSkin, onClose]);
 
     // Announce item changes for screen readers.
     useEffect(() => {
@@ -820,7 +837,6 @@ export function MediaViewer({
                 className="mj_MediaViewer_scrim mn_MediaViewer"
                 {...lookAttribute("new")}
                 role="dialog"
-                aria-modal="true"
                 aria-label={label}
             >
                 <div ref={cardRef} className="mj_MediaViewer">

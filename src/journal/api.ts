@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import {
+    asString,
     isObject,
     type AccountEmail,
     type BoxDefaults,
@@ -251,6 +252,10 @@ function idempotencyHeader(key?: string): { headers?: Record<string, string> } {
 // Without it the journal rewrites each ref to its caption text, so it rides on the same requests.
 const ITEM_KINDS_HEADER = { "X-Matron-Item-Kinds": "notice", "X-Matron-Item-Inline": "attachments" };
 
+function isFiniteNumber(value: unknown): value is number {
+    return Number.isFinite(value);
+}
+
 function isCount(value: unknown): value is number {
     return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
@@ -259,26 +264,32 @@ function parseBoxActivity(raw: unknown): BoxStatus["activity"] | undefined {
     if (!isObject(raw) || !isCount(raw.live_sessions)) return undefined;
     const lastHour = Array.isArray(raw.last_hour) ? raw.last_hour : [];
     const entries = lastHour.flatMap((entry: unknown) => {
-        if (!isObject(entry) || typeof entry.path !== "string" || !entry.path || !isCount(entry.sessions)) return [];
-        return [{ path: entry.path, sessions: entry.sessions }];
+        if (!isObject(entry) || !isCount(entry.sessions)) return [];
+        const path = asString(entry.path);
+        return path ? [{ path, sessions: entry.sessions }] : [];
     });
     return { live_sessions: raw.live_sessions, last_hour: entries };
 }
 
 function parseBoxLimits(raw: unknown): BoxStatus["limits"] | undefined {
     if (!isObject(raw) || !Array.isArray(raw.lines)) return undefined;
-    if (typeof raw.as_of !== "number" || !Number.isFinite(raw.as_of)) return undefined;
+    if (!isFiniteNumber(raw.as_of)) return undefined;
     const lines = raw.lines.flatMap((line: unknown): BoxStatusLimitLine[] => {
         if (!isObject(line)) return [];
-        if (typeof line.id !== "string" || !line.id || typeof line.label !== "string" || !line.label) return [];
-        if (typeof line.percent !== "number" || !Number.isFinite(line.percent)) return [];
-        const parsed: BoxStatusLimitLine = { id: line.id, label: line.label, percent: line.percent };
-        if (typeof line.resets === "string" && line.resets) parsed.resets = line.resets;
-        if (typeof line.resets_at === "string" && line.resets_at) parsed.resets_at = line.resets_at;
+        const id = asString(line.id);
+        const label = asString(line.label);
+        const { percent } = line;
+        if (!id || !label || !isFiniteNumber(percent)) return [];
+        const parsed: BoxStatusLimitLine = { id, label, percent };
+        const resets = asString(line.resets);
+        const resets_at = asString(line.resets_at);
+        if (resets) parsed.resets = resets;
+        if (resets_at) parsed.resets_at = resets_at;
         return [parsed];
     });
     if (lines.length === 0) return undefined;
-    return { as_of: raw.as_of, lines };
+    // New usage metadata is validated by the lazy Boxes model.
+    return { as_of: raw.as_of, lines, claude: raw.claude, codex: raw.codex };
 }
 
 function parseBoxDisk(raw: unknown): BoxStatus["disk"] | undefined {
@@ -290,34 +301,37 @@ function parseBoxDisk(raw: unknown): BoxStatus["disk"] | undefined {
 function parseBoxVitals(raw: unknown): BoxStatus["vitals"] | undefined {
     if (!isObject(raw)) return undefined;
     const { cpu_pct: cpu, ram_pct: ram, sampled_at_ms: at } = raw;
-    if (typeof cpu !== "number" || typeof ram !== "number" || typeof at !== "number") return undefined;
-    if (!(cpu >= 0 && cpu <= 100 && ram >= 0 && ram <= 100 && Number.isFinite(at))) return undefined;
+    if (typeof cpu !== "number" || typeof ram !== "number" || !isFiniteNumber(at)) return undefined;
+    if (!(cpu >= 0 && cpu <= 100 && ram >= 0 && ram <= 100)) return undefined;
     return { cpu_pct: cpu, ram_pct: ram, sampled_at_ms: at };
 }
 
 function parseBoxAccount(raw: unknown): BoxStatus["account"] | undefined {
-    if (!isObject(raw) || typeof raw.email !== "string" || !raw.email) return undefined;
-    return { email: raw.email };
+    if (!isObject(raw)) return undefined;
+    const email = asString(raw.email);
+    return email ? { email, org_id: raw.org_id } : undefined;
 }
 
 // A box's capacity report — GET /devices `status`, or a live `box_status` frame (whose extra
 // `kind`/`device_id` fields are simply ignored here). `reported_at` is required; every block is
-// optional and dropped on its own when malformed, so one bad block never hides the others.
+// optional and dropped on its own when malformed; newer usage metadata is read by Boxes.
 export function parseBoxStatus(raw: unknown): BoxStatus | undefined {
     if (!isObject(raw)) return undefined;
-    if (typeof raw.reported_at !== "number" || !Number.isFinite(raw.reported_at)) return undefined;
+    const { reported_at, codex_account } = raw;
+    if (!isFiniteNumber(reported_at)) return undefined;
     const activity = parseBoxActivity(raw.activity);
     const limits = parseBoxLimits(raw.limits);
     const disk = parseBoxDisk(raw.disk);
     const account = parseBoxAccount(raw.account);
     const vitals = parseBoxVitals(raw.vitals);
     return {
-        reported_at: raw.reported_at,
-        ...(activity ? { activity } : {}),
-        ...(limits ? { limits } : {}),
-        ...(disk ? { disk } : {}),
-        ...(account ? { account } : {}),
-        ...(vitals ? { vitals } : {}),
+        reported_at,
+        ...(activity && { activity }),
+        ...(limits && { limits }),
+        ...(disk && { disk }),
+        ...(account && { account }),
+        ...(isObject(codex_account) && { codex_account }),
+        ...(vitals && { vitals }),
     };
 }
 

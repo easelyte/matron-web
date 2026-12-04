@@ -26,6 +26,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail: 76px;
     /* Under 900, icons only (shell-layout.ts SHELL_RAIL_ICONS_WIDTH; the stacked step follows it). */
     --mn-pending-rail-icons: 76px;
+    --mn-viewer-nav-start: var(--mn-pending-rail);
     --mn-pending-rail-tile-w: 64px;
     --mn-pending-rail-label-max: 68px;
     /* The rail's tiles, as the design prototype draws them. A destination tile is 52.65 tall
@@ -548,6 +549,10 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- 772 to 899: icons-only rail (SH-15) ---------- */
 
 @container shell (max-width: 899px) {
+    [data-shell="new"] .mn_MediaViewer {
+        --mn-viewer-nav-start: var(--mn-pending-rail-icons);
+    }
+
     [data-shell="new"] .mj_NavRail {
         width: var(--mn-pending-rail-icons);
         flex-basis: var(--mn-pending-rail-icons);
@@ -733,6 +738,16 @@ Please see LICENSE files in the repository root for full details.
    layout instead: the icons-only rail, and the tracker's own switch, so it still has a way around. */
 
 @container shell (max-width: 599px) {
+    [data-shell="new"]:not([data-tabbar="failed"]) .mn_MediaViewer {
+        --mn-viewer-nav-start: 0;
+    }
+
+    [data-shell="new"][data-tabbar="on"] .mn_MediaViewer {
+        --mn-viewer-nav-bottom: calc(
+            var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0)
+        );
+    }
+
     [data-shell="new"]:not([data-tabbar="failed"]) .mj_NavRail {
         display: none;
     }

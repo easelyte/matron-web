@@ -112,6 +112,21 @@ export function SheetFrame({
     );
 }
 
+type MediaBrowserSheetProps = ComponentProps<typeof import("./media-browser").MediaBrowserSheet>;
+
+export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
+    () => import("./media-browser").then((module) => module.MediaBrowserSheet),
+    (props, failed) => (
+        <SheetFrame
+            scrimClassName="mj_MediaBrowser_scrim"
+            sheetClassName="mj_MediaBrowser"
+            label="Media, files and links"
+            failed={failed}
+            onClose={props.onClose}
+        />
+    ),
+);
+
 export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.SettingsSheet),
     (props, failed) => (

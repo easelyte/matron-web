@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { ChatsLookContext, loadChatsSkin } from "../chats-look";
 import type { MatronJournalClient } from "../client";
+import { reloadLooks, setLook } from "../look";
 import { type MediaItem, MediaViewer } from "../media-viewer";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,9 +47,12 @@ beforeEach(() => {
 afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
 });
 
 async function open(skinned: boolean, onClose: () => void = () => {}): Promise<void> {
+    if (skinned) setLook("chats", "new");
     const skin = skinned ? await loadChatsSkin() : undefined;
     await act(async () =>
         root.render(
@@ -97,6 +101,49 @@ describe("media viewer in the new Chats look", () => {
         await act(async () => scrim().click());
         expect(onClose).not.toHaveBeenCalled();
         await act(async () => header.querySelector<HTMLButtonElement>(".mj_MediaViewer_close")!.click());
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves navigation available and closes when a rail button is clicked", async () => {
+        const rail = document.createElement("nav");
+        rail.className = "mj_NavRail";
+        const button = document.createElement("button");
+        rail.append(button);
+        document.body.append(rail);
+        const onClose = jest.fn();
+        const onNavigate = jest.fn();
+        button.addEventListener("click", onNavigate);
+        await open(true, onClose);
+        try {
+            expect(scrim().getAttribute("aria-modal")).not.toBe("true");
+            await act(async () => button.click());
+            expect(onNavigate).toHaveBeenCalledTimes(1);
+            expect(onClose).toHaveBeenCalledTimes(1);
+        } finally {
+            rail.remove();
+        }
+    });
+
+    it("keeps keyboard navigation and traps Tab in the new viewer", async () => {
+        const onClose = jest.fn();
+        await open(true, onClose);
+        const press = async (key: string, shiftKey = false): Promise<void> => {
+            await act(async () =>
+                document.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, cancelable: true })),
+            );
+        };
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Close");
+        await press("ArrowRight");
+        expect(container.querySelector(".mj_MediaViewer_count")?.textContent).toBe("File 2 of 2");
+        const controls = scrim().querySelectorAll<HTMLElement>(
+            'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        );
+        controls[controls.length - 1].focus();
+        await press("Tab");
+        expect(document.activeElement).toBe(controls[0]);
+        await press("Tab", true);
+        expect(document.activeElement).toBe(controls[controls.length - 1]);
+        await press("Escape");
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 

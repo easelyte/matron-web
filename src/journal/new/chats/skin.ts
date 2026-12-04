@@ -24,16 +24,25 @@ import "../people/people-card.pcss";
 export * from "./model";
 export * from "./screen-model";
 export {
+    ActivityText,
+    activityElapsed,
     AttachGlyph,
     ChatAvatar,
     ChatHeaderMeta,
+    CompactGlyph,
+    FilesGlyph,
     GaugeGlyph,
     HeaderSearchButton,
     MicGlyph,
+    MissionGlyph,
+    MoreGlyph,
     NarrowHeaderItems,
+    RoomsGlyph,
     SendGlyph,
     SenderInitial,
     StopGlyph,
+    UsagePanel,
+    TasksGlyph,
     splitFolderPath,
     usageWord,
 } from "./ChatScreen";

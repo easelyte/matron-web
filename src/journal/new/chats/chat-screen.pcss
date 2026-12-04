@@ -18,6 +18,23 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-card-width: 960px;
     --mn-pending-usage-bar: 44px;
     --mn-pending-usage-bar-h: 5px;
+    --mn-pending-usage-pop-w: 360px;
+    --mn-pending-usage-pop-gap: 6px;
+    --mn-pending-usage-pop-shadow: 0 14px 40px rgba(0, 0, 0, 0.267);
+    --mn-pending-usage-sheet-shadow: 0 16px 50px rgba(0, 0, 0, 0.4);
+    --mn-pending-usage-pad-x: 16px;
+    --mn-pending-usage-sheet-pad-x: 18px;
+    --mn-pending-usage-sheet-pad-bottom: 34px;
+    --mn-pending-usage-track-h: 8px;
+    --mn-pending-usage-line: 18px;
+    --mn-pending-usage-grab-w: 36px;
+    --mn-pending-usage-grab-h: 5px;
+    --mn-pending-usage-grab-radius: 3px;
+    --mn-pending-usage-sheet-head-h: 52px;
+    --mn-pending-usage-label-ls: 0.05em;
+    --mn-pending-usage-compact-gap: 4px;
+    --mn-pending-usage-bar-radius: 3px;
+    --mn-pending-usage-row: 16.8px;
     --mn-pending-ring-gap: 12%;
     --mn-pending-ring-width: 1.5px;
     --mn-pending-ring-spin: 3.2s;
@@ -46,16 +63,20 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-pill-pad-left: 9px;
     --mn-pending-pill-pad-right: 11px;
     --mn-pending-pill-type: 11.5px;
+    --mn-pending-pill-inset: 11px;
+    --mn-pending-pill-inset-phone: 13px;
     --mn-pending-type-chat-title: 16px;
     --mn-pending-head-gap: 10px;
     --mn-pending-card-head-tint: 45%;
     --mn-pending-card-head-ink: 85%;
     --mn-pending-hover-ink: 3%;
-    --mn-pending-group-gap: 16px;
+    --mn-pending-group-gap: 24px;
 
     /* Derived: the floating bar's width and where Send sits under it. */
     --mn-bar-width: min(var(--mn-pending-card-width), calc(100% - 2 * var(--mn-pending-cap-gap)));
     --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-bar-pad-x));
+    /* The activity pill's left edge, just inside the bar's. */
+    --mn-pill-left: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-pill-inset));
 
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
@@ -107,13 +128,16 @@ Please see LICENSE files in the repository root for full details.
     /* The header's own values (prototype .chx at a 1280 window): 18px between avatar, text
        and controls; a 15px title over a 12px line, 4px apart; 6px button corners. */
     --mn-pending-head-col-gap: 18px;
-    --mn-pending-head-title-lh: 17px;
+    --mn-pending-head-title-lh: 16.5px;
     --mn-pending-head-meta-lh: 15px;
     --mn-pending-head-dot: 7px;
     --mn-pending-head-dot-gap: 5px;
     --mn-pending-head-flag: 10px;
     --mn-pending-head-button-radius: 6px;
-    --mn-pending-head-phone-title-lh: 20px;
+    --mn-pending-head-badge-x: 20.5px;
+    --mn-pending-head-badge-y: -5px;
+    --mn-pending-head-phone-title-lh: 17.6px;
+    --mn-pending-head-phone-pad-top: 6px;
 
     grid-template-columns: auto minmax(0, 1fr) auto;
     min-height: 0;
@@ -177,6 +201,17 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--mn-pending-head-title-lh);
 }
 
+/* One line with an ellipsis above a phone window (the 700px rule's two-line wrap is a phone's). */
+@media (min-width: 601px) {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleCluster .mj_ChatHeader_heading {
+        display: block;
+        -webkit-line-clamp: none;
+        line-clamp: none;
+        overflow-wrap: normal;
+        white-space: nowrap;
+    }
+}
+
 [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
     display: flex;
     width: 100%;
@@ -237,10 +272,9 @@ Please see LICENSE files in the repository root for full details.
    and the name (down to glyph and number when tight). The meta line runs under both. */
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
     display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(0, auto);
+    grid-template-columns: minmax(0, max-content) minmax(auto, 1fr);
     grid-template-rows: auto auto;
     align-content: center;
-    justify-content: start;
     gap: var(--matron-space-2) var(--matron-space-4);
 }
 
@@ -257,6 +291,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderMeta {
     grid-row: 2;
     grid-column: 1 / -1;
+    /* The second line must not widen the title's track. */
+    contain: inline-size;
 }
 
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderTitleDisclosure {
@@ -268,10 +304,14 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
     grid-row: 1;
     grid-column: 2;
+    justify-self: start;
     max-width: 100%;
 }
 
 [data-look="new"] .mj_MissionChip_trigger {
+    display: flex;
+    width: auto;
+    max-width: 100%;
     height: auto;
     padding: 0;
     border-radius: var(--mn-pending-head-button-radius, var(--mn-pending-radius-button));
@@ -280,6 +320,17 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
     font-weight: normal;
     line-height: var(--mn-pending-head-meta-lh, var(--matron-line-meta));
+}
+
+[data-look="new"] .mj_MissionChip_flag,
+[data-look="new"] .mj_MissionChip_num,
+[data-look="new"] .mj_MissionChip_more {
+    flex: none;
+}
+
+[data-look="new"] .mj_MissionChip_name {
+    flex: 0 1 auto;
+    min-width: 0;
 }
 
 [data-look="new"] .mj_MissionChip_trigger:hover {
@@ -304,7 +355,7 @@ Please see LICENSE files in the repository root for full details.
     grid-auto-flow: column;
     grid-template-rows: auto auto;
     align-items: center;
-    gap: 0 var(--mn-pending-group-gap);
+    gap: var(--matron-space-1) var(--mn-pending-group-gap);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageBars > .mj_UsageRow:first-child {
@@ -318,7 +369,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_UsageCluster {
     height: auto;
     padding: 0;
-    margin-right: var(--matron-space-6);
+    /* With the 4px between controls, 18px (the header's column gap) from the bars to the buttons. */
+    margin-right: calc(var(--mn-pending-head-col-gap) - var(--matron-space-2));
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageRow {
@@ -328,7 +380,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
     font-family: inherit;
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-pending-head-meta-lh);
+    line-height: var(--mn-pending-usage-row);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageLabel {
@@ -340,7 +392,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_UsageTrack {
     width: var(--mn-pending-usage-bar);
     height: var(--mn-pending-usage-bar-h);
-    border-radius: var(--matron-space-1);
+    border-radius: var(--mn-pending-usage-bar-radius);
     background: var(--matron-usage-track);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
 }
@@ -367,6 +419,211 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_UsageReset,
 [data-look="new"] .mj_ChatHeader .mj_HeaderDivider {
     display: none;
+}
+
+/* Usage details (the gauge's popover; a bottom sheet on a phone): Context with Compact, each limit
+   with its reset, then the box's CPU and RAM. Rows are a bold name and a quiet value over an 8px
+   bar, 10px apart. */
+[data-look="new"] .mn_UsagePopover {
+    top: calc(100% + var(--mn-pending-usage-pop-gap));
+    right: 0;
+    width: min(var(--mn-pending-usage-pop-w), calc(100vw - 2 * var(--matron-space-7)));
+    max-height: 80vh;
+    gap: 0;
+    padding: 0;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--mn-pending-usage-pop-shadow);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_UsagePanel {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_UsagePanel_grab,
+[data-look="new"] .mn_UsagePanel_sheetHead {
+    display: none;
+}
+
+[data-look="new"] .mn_UsagePanel_sheetHead > b {
+    font-weight: 600;
+}
+
+[data-look="new"] .mn_UsagePanel_body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-5) var(--mn-pending-usage-pad-x) var(--mn-pending-usage-pad-x);
+}
+
+[data-look="new"] .mn_UsageDetail_head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-4);
+    height: var(--mn-pending-usage-line);
+    margin-bottom: var(--matron-space-2);
+    font-size: var(--matron-type-body);
+    line-height: 1.4;
+}
+
+[data-look="new"] .mn_UsageDetail_head > b {
+    color: var(--matron-text-primary);
+    font-weight: 600;
+}
+
+[data-look="new"] .mn_UsagePopover .mn_UsageDetail_value {
+    overflow: visible;
+    margin-left: auto;
+    color: var(--matron-text-secondary);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_UsagePopover .mn_UsageDetail_compact {
+    display: inline-flex;
+    min-height: 0;
+    align-items: center;
+    align-self: center;
+    height: var(--mn-pending-usage-line);
+    gap: var(--mn-pending-usage-compact-gap);
+    line-height: var(--mn-pending-usage-line);
+    margin-left: var(--matron-space-1);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: 500;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_UsageDetail_compact svg {
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_UsageDetail_track {
+    height: var(--mn-pending-usage-track-h);
+    overflow: hidden;
+    border-radius: var(--matron-space-2);
+    background: var(--matron-usage-track);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
+}
+
+[data-look="new"] .mn_UsageDetail_fill {
+    display: block;
+    height: 100%;
+}
+
+[data-look="new"] .mn_UsageDetail_fill_low {
+    background: var(--matron-usage-ok);
+}
+
+[data-look="new"] .mn_UsageDetail_fill_medium {
+    background: var(--matron-usage-warn);
+}
+
+[data-look="new"] .mn_UsageDetail_fill_high {
+    background: var(--matron-usage-critical);
+}
+
+[data-look="new"] .mn_UsageDetail_stale {
+    opacity: 0.55;
+}
+
+[data-look="new"] .mn_UsagePanel_vitals {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+    padding-top: var(--matron-space-5);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_UsagePanel_vitalsTitle {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: 500;
+    letter-spacing: var(--mn-pending-usage-label-ls);
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+@media (max-width: 700px) {
+    /* A phone: the same details as a bottom sheet with a handle and a Session status row. */
+    [data-look="new"] .mn_UsagePopover {
+        position: fixed;
+        inset: auto 0 0;
+        width: auto;
+        max-height: 85vh;
+        padding: 0 0 var(--mn-pending-usage-sheet-pad-bottom);
+        border: 0;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        box-shadow:
+            0 0 0 100vmax var(--matron-surface-scrim),
+            var(--mn-pending-usage-sheet-shadow);
+    }
+
+    [data-look="new"] .mn_UsagePanel_grab {
+        display: block;
+        width: var(--mn-pending-usage-grab-w);
+        height: var(--mn-pending-usage-grab-h);
+        flex: none;
+        margin: var(--matron-space-3) auto var(--matron-space-2);
+        border-radius: var(--mn-pending-usage-grab-radius);
+        background: var(--matron-line-default);
+    }
+
+    [data-look="new"] .mn_UsagePanel_sheetHead {
+        display: flex;
+        min-height: var(--mn-pending-usage-sheet-head-h);
+        box-sizing: border-box;
+        flex: none;
+        align-items: center;
+        gap: var(--matron-space-5);
+        padding: var(--matron-space-3) var(--mn-pending-usage-pad-x);
+        background: var(--matron-surface-sunken);
+        font-size: var(--matron-type-body);
+        line-height: 1.4;
+    }
+
+    [data-look="new"] .mn_UsagePanel_sheetHead > b {
+        font-weight: 600;
+    }
+
+    [data-look="new"] .mn_UsagePopover .mn_UsagePanel_sheetHead > span {
+        margin-left: var(--matron-space-4);
+        color: var(--matron-text-secondary);
+    }
+
+    [data-look="new"] .mn_UsagePopover .mn_UsagePanel_close {
+        display: inline-grid;
+        width: var(--matron-height-control);
+        min-height: 0;
+        height: var(--matron-height-control);
+        margin-left: auto;
+        place-items: center;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--matron-surface-sunken);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+        color: var(--matron-text-secondary);
+    }
+
+    [data-look="new"] .mn_UsagePanel_close svg {
+        width: var(--matron-type-bar);
+        height: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_UsagePanel_body {
+        padding: var(--matron-space-6) var(--mn-pending-usage-sheet-pad-x) var(--matron-space-2);
+    }
 }
 
 /* Controls: 32px buttons with 22px glyphs, 4px apart. */
@@ -398,37 +655,41 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-tab-icon);
 }
 
-/* Under a 700px window: 28px buttons with no gap, the bars without their words. */
+/* Rooms: an icon button with its count on the glyph's corner. */
+[data-look="new"] .mj_ChatHeader .mn_RoomsTrigger {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_RoomsBadge {
+    position: absolute;
+    top: var(--mn-pending-head-badge-y);
+    left: var(--mn-pending-head-badge-x);
+    display: grid;
+    min-width: var(--matron-height-badge);
+    height: var(--matron-height-badge);
+    place-items: center;
+    border-radius: var(--matron-height-badge);
+    background: var(--matron-badge-needs-you);
+    box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-surface-card);
+    color: var(--matron-surface-page);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-height-badge);
+    pointer-events: none;
+}
+
+/* One pane (under 700px): Back comes in, in the row before the avatar. */
 @media (max-width: 700px) {
-    /* One pane: Back comes in, in the row before the avatar. */
     [data-look="new"] .mj_ChatHeader {
         grid-template-columns: auto auto minmax(0, 1fr) auto;
-        padding: var(--matron-space-6);
     }
 
     [data-look="new"] .mj_ChatHeader .mj_BackButton {
         position: static;
-    }
-
-    [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
-        gap: 0;
-    }
-
-    /* Tight: the bars stay, their words go (each bar keeps its name and value for assistive tech). */
-    [data-look="new"] .mj_ChatHeader .mj_UsageLabel,
-    [data-look="new"] .mj_ChatHeader .mj_UsagePercent {
-        display: none;
-    }
-
-    [data-look="new"] .mj_ChatHeader .mj_UsageRow {
-        grid-template-columns: var(--mn-pending-usage-bar);
-    }
-
-    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton,
-    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton {
-        width: var(--matron-height-button);
-        min-width: var(--matron-height-button);
-        height: var(--matron-height-button);
+        width: var(--matron-height-control);
+        height: var(--matron-height-control);
     }
 }
 
@@ -798,16 +1059,18 @@ Please see LICENSE files in the repository root for full details.
 
 /* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb …". */
 [data-look="new"] .mj_TypingIndicator.mj_Activity {
-    position: sticky;
+    position: absolute;
     bottom: var(--mn-pending-cap-gap);
+    left: var(--mn-pill-left);
     z-index: 3;
     display: inline-flex;
-    align-self: flex-start;
+    max-width: calc(100% - 2 * var(--mn-pill-left) - 3 * var(--matron-height-send));
     height: var(--matron-height-pill);
     box-sizing: border-box;
     align-items: center;
     gap: var(--matron-space-3);
-    margin: var(--matron-space-3) 0 0;
+    overflow: hidden;
+    margin: 0;
     padding: 0 var(--mn-pending-pill-pad-right) 0 var(--mn-pending-pill-pad-left);
     border-radius: var(--mn-pending-pill-radius);
     background: var(--matron-surface-card);
@@ -823,8 +1086,17 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-status-working);
 }
 
-[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(2),
-[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(3) {
+[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    animation: none;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(n + 2):not(.mn_ActivityText) {
     display: none;
 }
 
@@ -994,8 +1266,9 @@ Please see LICENSE files in the repository root for full details.
        On the page colour, so it runs on under the status bar's safe area without a seam. */
     [data-look="new"] .mj_ChatHeader {
         grid-template-columns: auto minmax(0, 1fr) auto;
-        padding: var(--matron-space-4) var(--matron-space-4) var(--matron-space-4) var(--matron-space-4);
-        border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+        gap: 0 var(--matron-space-4);
+        padding: var(--mn-pending-head-phone-pad-top) var(--matron-space-7) var(--matron-space-4);
+        border-bottom: 0;
         background: var(--matron-surface-page);
     }
 
@@ -1004,6 +1277,38 @@ Please see LICENSE files in the repository root for full details.
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
         border-radius: 50%;
+        color: var(--matron-text-primary);
+    }
+
+    /* Back and the controls are glass, like the message bar. */
+    [data-look="new"] .mj_ChatHeader .mj_BackButton,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+            var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    /* Keep the glass on its own layer: filtering the controls themselves traps their
+       menus behind the transcript and makes the fixed usage sheet relative to the capsule. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+        position: relative;
+        z-index: 4;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        pointer-events: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
         color: var(--matron-text-primary);
     }
 
@@ -1016,8 +1321,35 @@ Please see LICENSE files in the repository root for full details.
         line-height: var(--mn-pending-head-phone-title-lh);
     }
 
+    /* The mission chip joins the meta line, as its number alone, and the folder gives way. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
+        grid-template-columns: minmax(0, max-content) auto;
+        column-gap: var(--matron-space-3);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_ChatHeader_heading {
+        grid-column: 1 / -1;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderMeta {
+        grid-column: 1;
+        width: auto;
+        contain: none;
+    }
+
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
+        grid-row: 2;
+        grid-column: 2;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_MissionChip_name,
+    [data-look="new"] .mj_ChatHeader .mj_MissionChip_more,
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_path {
         display: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_box {
+        font-size: var(--matron-type-meta);
     }
 
     /* Usage stays in the ⋯ menu on a phone. */
@@ -1026,6 +1358,11 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
+        gap: var(--matron-space-3);
+        font-size: var(--matron-type-label);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_MissionChip_trigger {
         font-size: var(--matron-type-label);
     }
 
@@ -1033,6 +1370,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
         height: var(--matron-height-glass);
         box-sizing: border-box;
+        gap: 0;
         padding: 0 var(--matron-space-2);
         border-radius: var(--matron-radius-glass);
     }
@@ -1042,7 +1380,7 @@ Please see LICENSE files in the repository root for full details.
         position: relative;
         width: var(--matron-height-send);
         min-width: var(--matron-height-send);
-        height: var(--matron-height-control);
+        height: var(--matron-height-send);
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton::after {
@@ -1119,5 +1457,37 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mj_ChatView_body > * {
         --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
         --mn-send-right: calc(var(--matron-space-7) + var(--mn-pending-bar-pad-x));
+        --mn-pill-left: calc(var(--matron-space-7) + var(--mn-pending-pill-inset-phone));
+    }
+}
+
+/* Pinned summary: a compact, single-line disclosure, with the full digest on demand. */
+[data-look="new"] .mj_PinnedSummary {
+    flex: none;
+    margin: var(--matron-space-4) var(--matron-space-7);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+[data-look="new"] .mj_PinnedSummary_bar {
+    gap: var(--matron-space-4);
+    min-width: 0;
+    padding: var(--matron-space-4) var(--matron-space-6);
+}
+[data-look="new"] .mj_PinnedSummary_label,
+[data-look="new"] .mj_PinnedSummary_meta {
+    font-size: var(--matron-type-label);
+    color: var(--matron-text-tertiary);
+}
+[data-look="new"] .mj_PinnedSummary_lead {
+    font-size: var(--matron-type-body);
+    color: var(--matron-text-secondary);
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_PinnedSummary {
+        margin-inline: var(--matron-space-5);
+    }
+    [data-look="new"] .mj_PinnedSummary_bar {
+        min-height: var(--matron-height-glass);
     }
 }

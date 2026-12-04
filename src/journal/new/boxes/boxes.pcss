@@ -21,6 +21,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bx-hist-chart: 80px;
     --mn-pending-bx-hist-avg: 120px;
     --mn-pending-bx-hist-name: 0.3fr;
+    /* Usage history: an uncertain week's hatch (stripe width, and how strong the lighter stripe is). */
+    --mn-pending-bx-hist-hatch: 3px;
+    --mn-pending-bx-hist-hatch-mix: 40%;
     /* Fluid table sizes: tight at the 960px fold, roomier on wide containers. */
     --mn-pending-bx-col-gap: clamp(24px, calc(24px + (100cqw - 960px) * 0.12), 88px);
     --mn-pending-bx-col-gap-tight: clamp(24px, calc(24px + (100cqw - 960px) * 0.02), 32px);
@@ -855,6 +858,33 @@ Please see LICENSE files in the repository root for full details.
     left: calc(-1 * var(--matron-space-1));
     height: var(--matron-space-1);
     background: var(--matron-text-primary);
+}
+
+/* A finished week with no reading, on a dated axis: a dashed stub on the baseline, not a bar. */
+[data-look="new"] .mn_BxHist_bar_gap s {
+    display: block;
+    width: 100%;
+    height: var(--matron-space-3);
+    box-sizing: border-box;
+    border: var(--matron-border-hair) dashed var(--matron-text-tertiary);
+    border-bottom: none;
+    border-radius: var(--matron-space-2) var(--matron-space-2) 0 0;
+}
+
+/* A week whose last reading came long before its reset: hatched, still at its height. */
+[data-look="new"] .mn_BxHist_bar_uncertain i {
+    background: repeating-linear-gradient(
+        135deg,
+        var(--mn-bx-hist) 0 var(--mn-pending-bx-hist-hatch),
+        color-mix(in srgb, var(--mn-bx-hist) var(--mn-pending-bx-hist-hatch-mix), transparent)
+            var(--mn-pending-bx-hist-hatch) calc(2 * var(--mn-pending-bx-hist-hatch))
+    );
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--mn-bx-hist);
+}
+
+/* A meter whose unused share is not waste: no average. */
+[data-look="new"] .mn_BxHist_avg.mn_BxHist_avg_none b {
+    color: var(--matron-text-tertiary);
 }
 
 [data-look="new"] .mn_BxHist_axis_now {

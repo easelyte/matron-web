@@ -236,13 +236,25 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
 }
 
+/* Keep the status-bar band continuous with the viewer toolbar. The outer
+   card still owns the other safe-area insets. */
+@media (max-width: 700px) {
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer {
+        padding-top: 0;
+    }
+
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
+        padding-block-start: calc(var(--mn-pending-viewer-bar-pad-y) + env(safe-area-inset-top, 0));
+    }
+}
+
 /* ---------- Phone: Download and Close as round buttons, the stepper on its own row ---------- */
 
 @media (max-width: 599px) {
     [data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
         flex-wrap: wrap;
         row-gap: var(--matron-space-3);
-        padding: var(--matron-space-4) var(--matron-space-7) var(--matron-space-3);
+        padding: calc(var(--matron-space-4) + env(safe-area-inset-top, 0)) var(--matron-space-7) var(--matron-space-3);
     }
 
     [data-look="new"] .mn_MediaViewer_stepper {
@@ -284,4 +296,10 @@ Please see LICENSE files in the repository root for full details.
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
     }
+}
+
+/* The shell supplies the space reserved for its navigation at each width. */
+[data-look="new"].mn_MediaViewer {
+    inset-inline-start: var(--mn-viewer-nav-start, 0);
+    inset-block-end: var(--mn-viewer-nav-bottom, 0);
 }
