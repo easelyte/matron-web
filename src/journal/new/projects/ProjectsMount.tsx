@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useState, useSyncExternalStore } from "r
 
 import type { MatronJournalClient } from "../../client";
 import { NewProjectSheet } from "../../tracker/ProjectFiling";
+import { openShellMore } from "../shell/shell-layout";
 import type {
     Mission,
     Project,
@@ -376,7 +377,10 @@ export function ProjectsMount({
                 onNewProject={() => setCreating(true)}
                 mediaUrl={mediaUrl}
                 allHeader={header}
-                onBack={() => client.closeTrackerView()}
+                onBack={() => {
+                    // The design's Back goes to More; without the tab bar, it leaves Projects.
+                    if (!openShellMore()) client.closeTrackerView();
+                }}
             />
             {creating ? (
                 <NewProjectSheet

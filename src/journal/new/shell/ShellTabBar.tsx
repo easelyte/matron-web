@@ -28,7 +28,7 @@ import {
 } from "./rail-icons";
 import { KebabIcon, PersonCheckIcon, SettingsIcon } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
-import type { ShellTab } from "./shell-layout";
+import { registerMoreSheet, type ShellTab } from "./shell-layout";
 
 export { NewNavRail } from "./NewNavRail";
 
@@ -122,6 +122,13 @@ export function ShellTabBar({
         if (!visible) setMoreOpen(false);
     }, [visible]);
     const sheetOpen = moreOpen && visible;
+
+    // While shown, the bar lets other screens open More (Projects' phone Back goes there).
+    useEffect(() => {
+        if (!visible) return undefined;
+        registerMoreSheet(() => setMoreOpen(true));
+        return () => registerMoreSheet(null);
+    }, [visible]);
 
     useEffect(() => {
         if (!sheetOpen) return;

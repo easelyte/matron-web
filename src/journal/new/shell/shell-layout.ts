@@ -209,3 +209,18 @@ export function useFocusPageWhenChatListHides(list: RefObject<HTMLElement | null
         };
     }, [list, shown]);
 }
+
+/** More's sheet belongs to the phone tab bar, which registers how to open it while it is shown. */
+let openMoreSheet: (() => void) | null = null;
+
+export function registerMoreSheet(open: (() => void) | null): void {
+    openMoreSheet = open;
+}
+
+/** Opens More's sheet, as Projects' phone Back does (the design's Back goes to More). False when no
+ *  tab bar is shown to open it. */
+export function openShellMore(): boolean {
+    if (!openMoreSheet) return false;
+    openMoreSheet();
+    return true;
+}

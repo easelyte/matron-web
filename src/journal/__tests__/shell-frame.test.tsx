@@ -21,6 +21,7 @@ import { MatronApp } from "../components";
 import { setLook } from "../look";
 import {
     chatOverlayQuery,
+    openShellMore,
     SHELL_RAIL_ICONS_WIDTH,
     SHELL_RAIL_WIDTH,
     SHELL_STACKED_MAX,
@@ -406,6 +407,22 @@ describe("the phone tab bar", () => {
     describe("on a window that changes width", () => {
         let window_: ReturnType<typeof mockWindowWidth>;
         afterEach(() => window_.restore());
+
+        it("opens More for another screen only while the tab bar shows", async () => {
+            window_ = mockWindowWidth(390);
+            setLook("shell", "new");
+            await render(signedInClient([convo("c1")]));
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+            let opened = false;
+            act(() => {
+                opened = openShellMore();
+            });
+            expect(opened).toBe(true);
+            expect(container.querySelector(".mn_ShellMore")).not.toBeNull();
+            act(() => window_.resize(800));
+            expect(openShellMore()).toBe(false);
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        });
 
         it("closes More, and stops taking Escape, when the window grows past the tab bar", async () => {
             window_ = mockWindowWidth(390);
