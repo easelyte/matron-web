@@ -551,6 +551,12 @@ Please see LICENSE files in the repository root for full details.
         padding-block: var(--matron-space-5);
     }
 
+    /* 16 or more, or iOS zooms the page when a field takes focus. */
+    [data-look="new"] .mn_Ns_select,
+    [data-look="new"] .mn_Ns_input {
+        font-size: var(--matron-type-bar);
+    }
+
     [data-look="new"] .mn_Ns_remember {
         min-height: var(--matron-height-glass);
         box-sizing: border-box;

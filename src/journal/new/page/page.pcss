@@ -677,3 +677,11 @@ Please see LICENSE files in the repository root for full details.
         translate: -50% -50%;
     }
 }
+
+/* The mission and project sheets' fields under 600: 16 or more, or iOS zooms the page when one
+   takes focus. The sheets are portalled out of the page, so the window's width decides. */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_Field_input {
+        font-size: var(--matron-type-bar);
+    }
+}

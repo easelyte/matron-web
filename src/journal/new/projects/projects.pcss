@@ -525,4 +525,9 @@ Please see LICENSE files in the repository root for full details.
         content: "";
         translate: -50% -50%;
     }
+
+    /* 16 or more, or iOS zooms the page when the filter takes focus. */
+    [data-look="new"] .mn_PxFilter_field .mj_SearchField_input {
+        font-size: var(--matron-type-bar);
+    }
 }
