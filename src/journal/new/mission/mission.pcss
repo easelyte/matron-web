@@ -1,0 +1,43 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The mission page in the new look (MissionScreen.tsx): its card order on a narrow page, and the
+   board. The frame, cards and rows are the shared page parts (../page/page.pcss). */
+
+/* One column (narrow): Needs you first, then Chats, Milestones, the tasks, About. */
+[data-look="new"] .mn_MissionHost .mn_NeedsCard {
+    order: 1;
+}
+
+[data-look="new"] .mn_MissionHost .mn_ChatsCard {
+    order: 2;
+}
+
+[data-look="new"] .mn_MissionHost .mn_MilestonesCard {
+    order: 3;
+}
+
+[data-look="new"] .mn_MissionHost .mn_TasksCard {
+    order: 4;
+}
+
+[data-look="new"] .mn_MissionHost .mn_AboutCard {
+    order: 5;
+}
+
+/* ---------- Board ---------- */
+
+[data-look="new"] .mn_Board {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(var(--mn-page-column-min), 1fr));
+    gap: var(--matron-space-6);
+    align-items: start;
+}
+
+[data-look="new"] .mn_MissionChoice[aria-pressed="true"] {
+    background: var(--matron-surface-selected);
+}

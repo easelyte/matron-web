@@ -13,6 +13,8 @@ Please see LICENSE files in the repository root for full details.
  *
  *   ?screen=for-you&state=list&theme=dark&platform=web   one screen state
  *   ?gallery=1&theme=light                                 one entry per shared component
+ *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
+ *                                                          fixture (no design frames yet)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
  *   ?gallery=1&look=new&overlay=<entry>/<state>            one overlay state (sheet, menu, toast) alone
@@ -42,6 +44,7 @@ import {
     type FixtureItems,
     type FixtureState,
 } from "../../src/journal/new/for-you/fixtures";
+import { missionFixture } from "../../src/journal/new/mission/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -287,8 +290,37 @@ function fixturePins(conversations: Conversation[], now: number): ClientState["j
     }));
 }
 
+/** The mission page from its own fixture: the design repository has no mission frames yet. */
+function mountMission(): void {
+    const now = Date.now();
+    const { detail, others } = missionFixture(now);
+    const client = new MatronJournalClient();
+    stubClient(client);
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations: [],
+        agents: [],
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+    };
+    const tracker = state as unknown as Record<string, unknown>;
+    tracker.inboxItems = [];
+    tracker.missions = [];
+    tracker.projects = others;
+    tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
+    tracker.trackerMission = detail;
+    (client as unknown as { state: ClientState }).state = state;
+    const container = document.getElementById("matron");
+    if (!container) throw new Error("design container missing");
+    createRoot(container).render(<MatronApp client={client} />);
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
+    if (screen === "mission") return mountMission();
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
