@@ -442,6 +442,8 @@ Please see LICENSE files in the repository root for full details.
 /* Bubbles under an avatar line up with the name, not the avatar. */
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse,
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerAttachments,
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerActions,
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerChecklist,
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody,
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerAttachments,
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerItemActions,
@@ -572,6 +574,10 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-style: italic;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerActions_replaced {
+    margin-left: var(--mn-fy-indent);
 }
 
 /* ---------- Approval card (FD-8): the ask itself, with Approve and Decline in its footer ---------- */
