@@ -165,7 +165,7 @@ describe("the item detail outside For you", () => {
     });
 });
 
-describe("the tasks look's detail drops three parts For you's detail keeps", () => {
+describe("the tasks look's detail drops two parts For you's detail keeps", () => {
     const controls = { canBack: true, canForward: true, back: jest.fn(), forward: jest.fn() };
     // A question opened from another chat, on a phone, where the detail's head carries the arrows.
     const question = trackerItem({ num: 8, kind: "question", awaiting: "user", origin_convo_id: "c9" });
@@ -194,7 +194,7 @@ describe("the tasks look's detail drops three parts For you's detail keeps", () 
         expect(parts(element)).toEqual({ kindWord: true, arrows: true, origin: true });
     });
 
-    it("has none of them with look.tasks on, in the tracker and in the item skin", async () => {
+    it("drops the kind word and the origin row with look.tasks on, in the tracker and in the item skin", async () => {
         setLook("tasks", "new");
         const state = {
             trackerView: { open: true, view: "inbox", selectedItemId: 8 },
@@ -206,7 +206,7 @@ describe("the tasks look's detail drops three parts For you's detail keeps", () 
         const pane = await mount(onPhone(<TrackerPane client={client()} state={state} />));
         await act(async () => undefined);
         expect(pane.querySelector(".mn_ItemSkin .mj_TrackerDetail")).not.toBeNull();
-        expect(parts(pane)).toEqual({ kindWord: false, arrows: false, origin: false });
+        expect(parts(pane)).toEqual({ kindWord: false, arrows: true, origin: false });
         await act(async () => root?.unmount());
         const skin = await mount(
             onPhone(
@@ -218,7 +218,24 @@ describe("the tasks look's detail drops three parts For you's detail keeps", () 
                 ),
             ),
         );
-        expect(parts(skin)).toEqual({ kindWord: false, arrows: false, origin: false });
+        expect(parts(skin)).toEqual({ kindWord: false, arrows: true, origin: false });
+    });
+
+    it("keeps the installed window's Back and Forward in the detail's head on a phone, not in a top bar with nothing else", async () => {
+        setLook("tasks", "new");
+        const state = {
+            trackerView: { open: true, view: "inbox", selectedItemId: 8 },
+            trackerItem: { item: question, comments: [] },
+            inboxItems: [],
+            agents: [],
+            conversations: [],
+        } as unknown as ClientState;
+        const pane = await mount(onPhone(<TrackerPane client={client()} state={state} />));
+        await act(async () => undefined);
+        expect(pane.querySelector(".mn_ItemSkin .mj_TrackerDetail_head .mn_ShellHistory")).not.toBeNull();
+        // The top bar, which the shell hides beside a detail's head, does not take them.
+        expect(pane.querySelector(".mj_TrackerPane_top .mn_ShellHistory")).toBeNull();
+        expect(pane.querySelectorAll(".mn_ShellHistory")).toHaveLength(1);
     });
 });
 
