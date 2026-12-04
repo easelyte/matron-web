@@ -570,6 +570,20 @@ describe("new chat screen: the activity pill", () => {
         expect(card!.textContent).not.toMatch(/Working…/);
     });
 
+    it("shows the pill's words and sets it in the fade, 8 px above the bar", () => {
+        const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+        const rule = (selector: string): string => {
+            const at = css.indexOf(`${selector} {`);
+            expect(at).toBeGreaterThan(-1);
+            return css.slice(at, css.indexOf("}", at));
+        };
+        expect(rule('[data-look="new"] .mj_TypingIndicator.mj_Activity')).toMatch(
+            /margin: calc\(var\(--mn-pending-fade-h\) - var\(--matron-height-pill\)\) 0 calc\(-1 \* var\(--mn-pending-fade-h\)\);/,
+        );
+        expect(rule('[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText')).toMatch(/width: auto;/);
+        expect(css).not.toMatch(/\.mj_Activity > span:nth-child\(2\),/);
+    });
+
     it("leaves the pill out once the agent stops", async () => {
         await render({
             events: turnEvents(3),
