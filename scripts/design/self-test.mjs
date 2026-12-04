@@ -123,7 +123,7 @@ const frame = (width, extra = {}) => ({
     shell: true,
     viewport: { width, height: 800 },
     scrollWidth: width,
-    rail: width >= 600 ? { width: 64 } : null,
+    rail: width >= 600 ? { width: 76 } : null,
     navLabels: { total: 6, shown: width >= 900 ? 6 : 0 },
     tabBar: null,
     chatList: false,
@@ -163,7 +163,7 @@ frameFails("the chat list beside an opened item at 1280", "item", 1280, { chatLi
 frameFails("the chat list beside For you at 1280", "for-you", 1280, { chatList: true }, "shown beside for-you");
 frameFails("the chat list hidden on Chats at 850", "chats", 850, {}, "hidden on the Chats screen");
 frameFails("no rail at 700", "item", 700, { rail: null }, "no rail");
-frameFails("a rail at 390", "chats", 390, { rail: { width: 64 }, chatList: true, tabBar: { top: 720 } }, "rail shown");
+frameFails("a rail at 390", "chats", 390, { rail: { width: 76 }, chatList: true, tabBar: { top: 720 } }, "rail shown");
 frameFails("no tab bar on a list at 390", "chats", 390, { chatList: true }, "no tab bar");
 frameFails("a tab bar on an opened item at 390", "item", 390, { tabBar: { top: 720 } }, "opened item");
 frameFails("horizontal overflow", "item", 1280, { scrollWidth: 1300 }, "overflows");

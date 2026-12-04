@@ -44,6 +44,7 @@ import { MatronJournalClient } from "../../src/journal/client";
 import {
     CHATS_DEMO_AGENTS,
     CHATS_DEMO_CONVERSATIONS,
+    CHATS_DEMO_COORDINATOR,
     CHATS_DEMO_NOW,
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
@@ -434,7 +435,9 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         // The Projects sidebar stands beside the mission and project pages too.
         const timeline = timelineFixture(now);
         const timelineStub = client as unknown as Record<string, unknown>;
-        timelineStub.fetchTimelineWeeks = async () => ({ weeks: timeline.weeks, next_before: null });
+        // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
+        timelineStub.fetchTimelineWeeks = async (before?: string) =>
+            before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
         timelineStub.fetchTimelineWeek = async (week: string) => {
             const page = timeline.pages[week];
             if (!page) throw new Error("no such week");
@@ -482,6 +485,8 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    // The Media, files and links sheet reads the open chat's events.
+    stub.conversationEvents = async () => client.getSnapshot().events;
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
@@ -530,7 +535,7 @@ function mountChats(): void {
                   },
               }
             : {}),
-        ...(params.has("coordinator") ? { coordinatorConvoId: selected } : {}),
+        coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),

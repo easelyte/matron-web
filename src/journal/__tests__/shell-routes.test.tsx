@@ -686,9 +686,12 @@ describe("useShellHistory", () => {
 });
 
 describe("isInstalledWindow", () => {
-    it("reads display-mode standalone or navigator.standalone", () => {
-        const win = (standalone: boolean, ios?: boolean) =>
-            ({ matchMedia: () => ({ matches: standalone }), navigator: { standalone: ios } }) as unknown as Window;
+    it("reads an installed display mode or navigator.standalone", () => {
+        const win = (installed: boolean, ios?: boolean) =>
+            ({
+                matchMedia: (query: string) => ({ matches: installed && query === "(display-mode: minimal-ui)" }),
+                navigator: { standalone: ios },
+            }) as unknown as Window;
         expect(isInstalledWindow(win(true))).toBe(true);
         expect(isInstalledWindow(win(false, true))).toBe(true);
         expect(isInstalledWindow(win(false))).toBe(false);

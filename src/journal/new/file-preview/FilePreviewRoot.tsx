@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
  * The new-look file preview's runtime, mounted while `look.files` is on (host.tsx). It takes a tap
  * on any file chip (an element carrying open.ts's data attributes) and on a link to a file on a
  * box, and shows the file in the panel; Open hands the tap back to the chip, which then does what
- * it does with the look off. Under 760 wide and on a phone it takes nothing.
+ * it does with the look off. Under 772 wide and on a phone it takes nothing.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";

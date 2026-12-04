@@ -9,7 +9,8 @@ Please see LICENSE files in the repository root for full details.
  * Phone-width check of the new frame and its screens: For you (list, opened item), the More
  * sheet, Settings, Search, Memories (list, a memory, the new-memory form), Chats (the list, an
  * open chat, the New Chat sheet, the chat's tasks sheet and a task in it), the full file viewer,
- * the mission page, Projects (list, week, a project) and Boxes on Ops (fleet, history, a box).
+ * the mission page, Projects (this week as tiles and as a list, its page picker, a project) and
+ * Boxes on Ops (fleet, history, a box).
  * Each page is opened at 390x844 and 430x932, light and dark, with iPhone safe-area insets emulated (Chromium's own override, and
  * viewport-fit=cover as the app's index.html sets), and checked for:
  *
@@ -98,7 +99,7 @@ export const PAGES = {
     more: { params: "screen=for-you&state=list&view=list", go: openMore, wait: ".mn_ShellMore", tabBar: false },
     ops: {
         params: "screen=for-you&state=list&view=list",
-        go: fromMore("Ops", ".mj_OpsPane_top"),
+        go: fromMore("Boxes", ".mj_OpsPane_top"),
         wait: ".mj_OpsPane_top",
         tabBar: true,
     },
@@ -156,22 +157,39 @@ export const PAGES = {
     chats: { params: "screen=chats&list=1", wait: '.mj_ConversationListPanel[data-look="new"]', tabBar: true },
     chat: { params: "screen=chats", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
     mission: { params: "screen=mission", wait: ".mj_TrackerPane_body .mn_ConvoRow", tabBar: true },
-    projects: { params: "screen=projects", wait: ".mj_TrackerPane_body", tabBar: true },
-    "projects-week": {
+    // Wait on the loaded screens, not the pane: the pane holds a "Loading…" placeholder until the
+    // lazy Projects chunk and its data land, and Projects takes its phone layout once measured.
+    projects: {
         params: "screen=projects",
-        go: async (page) => {
-            await page.getByText("This week", { exact: true }).first().click();
-            await page.locator(".mn_PxCard, .mn_PxRow").first().waitFor();
-        },
-        wait: ".mj_TrackerPane_body",
+        wait: '.mn_PxHost[data-layout="phone"] :is(.mn_PxCard, .mn_PxRow)',
         tabBar: true,
     },
-    project: { params: "screen=project", wait: ".mj_TrackerPane_body", tabBar: true },
+    // On a phone Projects opens on this week's page: in List view, and its page picker.
+    "projects-list": {
+        params: "screen=projects",
+        go: async (page) => {
+            await page.locator('.mn_PxHost[data-layout="phone"] :is(.mn_PxCard, .mn_PxRow)').first().waitFor();
+            await page.getByRole("tab", { name: "List" }).click();
+            await page.locator(".mn_PxList .mn_PxRow").first().waitFor();
+        },
+        wait: ".mn_PxList .mn_PxRow",
+        tabBar: true,
+    },
+    "projects-picker": {
+        params: "screen=projects",
+        go: async (page) => {
+            await page.locator('.mn_PxHost[data-layout="phone"] :is(.mn_PxCard, .mn_PxRow)').first().waitFor();
+            await page.getByRole("button", { name: "Choose a page" }).click();
+        },
+        wait: ".mn_PxSheet",
+        tabBar: false,
+    },
+    project: { params: "screen=project", wait: ".mn_ProjectHost", tabBar: true },
     // Boxes on Ops, from the fixtures app's made-up fleet: the list, Usage history, one box.
     boxes: {
         params: "screen=for-you&state=list&view=list&ops=fleet",
         go: async (page) => {
-            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await fromMore("Boxes", ".mn_BoxesHost")(page);
             await page.locator(".mn_BxLink").first().waitFor();
         },
         wait: ".mn_BoxesHost",
@@ -180,7 +198,7 @@ export const PAGES = {
     "boxes-history": {
         params: "screen=for-you&state=list&view=list&ops=fleet",
         go: async (page) => {
-            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await fromMore("Boxes", ".mn_BoxesHost")(page);
             await page.locator(".mn_BxTab", { hasText: "Usage history" }).click();
             await page.waitForLoadState("networkidle");
         },
@@ -190,17 +208,17 @@ export const PAGES = {
     "boxes-detail": {
         params: "screen=for-you&state=list&view=list&ops=fleet",
         go: async (page) => {
-            await fromMore("Ops", ".mn_BoxesHost")(page);
+            await fromMore("Boxes", ".mn_BoxesHost")(page);
             await page.locator(".mn_BxLink").first().click();
         },
         wait: ".mn_BoxesHost",
         tabBar: true,
     },
-    // The New Chat sheet, from the Chats header's New session.
+    // The New Chat sheet, from the Chats header's New chat (+).
     newsession: {
         params: "screen=chats&list=1",
         go: async (page) => {
-            await page.getByRole("button", { name: "New session" }).first().click();
+            await page.getByRole("button", { name: "New chat" }).first().click();
             await page.locator(".mn_Ns").first().waitFor();
             await page.waitForLoadState("networkidle");
         },
@@ -376,8 +394,28 @@ export async function audit(page, insets) {
                 };
                 const width = span(-1, 0) + span(1, 0) + 1;
                 const height = span(0, -1) + span(0, 1) + 1;
+                // A control drawn over the element's scrolling strip (a chip strip's scroll arrow):
+                // the part of the element under it is scrolled past, as at the strip's edge.
+                const strip = (() => {
+                    for (let a = target.parentElement; a; a = a.parentElement) {
+                        const o = getComputedStyle(a).overflowX;
+                        if (o === "auto" || o === "scroll") return a;
+                    }
+                    return null;
+                })();
+                const underStripControl = (dx) => {
+                    if (!strip?.parentElement) return false;
+                    const hit = document.elementFromPoint(cx + dx * (span(dx, 0) + 1), cy);
+                    if (!hit || strip.contains(hit) || !strip.parentElement.contains(hit)) return false;
+                    const hb = hit.getBoundingClientRect();
+                    return dx > 0 ? b.right > hb.left : b.left < hb.right;
+                };
                 // Partly scrolled out of its strip: only the part on screen can be measured.
-                const wide = width >= TAP - 1 || box.right - box.left < b.width - 1;
+                const wide =
+                    width >= TAP - 1 ||
+                    box.right - box.left < b.width - 1 ||
+                    underStripControl(-1) ||
+                    underStripControl(1);
                 // Partly under a bar or a sheet's footer (scrolled there): measured once scrolled clear.
                 const edge = (y) => {
                     const hit = document.elementFromPoint(cx, y);

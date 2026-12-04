@@ -6,8 +6,9 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Pinned chats on the new frame's rail: up to 4, then 3 and "+N"; folding for height, last
- * first, so a taller window never shows fewer; the ring on an open pinned chat.
+ * Pinned chats on the new frame's rail: all of them while there is room, folding into "+N" for
+ * height, last first, so a taller window never shows fewer; the ring on an open pinned chat; the
+ * running ring and the needs-you and unread badges.
  */
 
 import { act } from "react";
@@ -18,6 +19,7 @@ import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadSt
 import { MatronApp } from "../components";
 import { setLook } from "../look";
 import { pinsShown } from "../new/shell/RailPins";
+import { trackerItem } from "./tracker-fixtures";
 import type { ClientState, Conversation, ConvoPin, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -81,10 +83,14 @@ beforeEach(() => {
     root = createRoot(container);
 });
 
+/** Undo steps for the running test, run after it unmounts. */
+const afterThis: Array<() => void> = [];
+
 afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
     setLook("shell", "current");
+    while (afterThis.length) afterThis.pop()!();
 });
 
 async function render(client: MatronJournalClient): Promise<void> {
@@ -107,9 +113,34 @@ const shownPins = (): string[] =>
         (b) => b.dataset.pin!,
     );
 
+/**
+ * A rail with room for `slots` pin tiles (64 each, the tile's height without the stylesheet), for
+ * the tests that need pins folded. Returns the undo.
+ */
+function railRoom(slots: number): () => void {
+    const clientHeight = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight");
+    Object.defineProperty(Element.prototype, "clientHeight", {
+        configurable: true,
+        get(this: Element) {
+            return this.classList.contains("mj_NavRail") ? slots * 64 : 0;
+        },
+    });
+    class QuietResizeObserver {
+        public observe(): void {}
+        public unobserve(): void {}
+        public disconnect(): void {}
+    }
+    Object.defineProperty(globalThis, "ResizeObserver", { value: QuietResizeObserver, configurable: true });
+    return () => {
+        if (clientHeight) Object.defineProperty(Element.prototype, "clientHeight", clientHeight);
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    };
+}
+
 describe("how many pins show", () => {
-    it("shows up to 4, then 3 and a +N tile", () => {
-        expect([1, 2, 3, 4, 5, 9].map((n) => pinsShown(n, 99))).toEqual([1, 2, 3, 4, 3, 3]);
+    it("shows every pin while there is room: no count cap", () => {
+        expect([1, 2, 3, 4, 5, 9].map((n) => pinsShown(n, 99))).toEqual([1, 2, 3, 4, 5, 9]);
+        expect(pinsShown(9, 9)).toBe(9);
     });
 
     it("folds one at a time for height, keeping room for +N", () => {
@@ -139,15 +170,16 @@ describe("pinned chats on the rail", () => {
         expect(container.querySelector('[data-testid="rail-pins"]')).toBeNull();
     });
 
-    it("show in pin order, up to 4", async () => {
+    it("show in pin order, every one while there is room", async () => {
         setLook("shell", "new");
-        await render(signedInClient(convos, { journalPins: [pin("b", 1), pin("a", 0), pin("c", 2)] }));
-        expect(shownPins()).toEqual(["a", "b", "c"]);
+        await render(signedInClient(convos, { journalPins: convos.map((c, i) => pin(c.id, (i + 1) % 6)) }));
+        expect(shownPins()).toEqual(["f", "a", "b", "c", "d", "e"]);
         expect(container.querySelector(".mn_RailPins_more")).toBeNull();
     });
 
-    it("show 3 and a +N popover with the rest past 4, and open a chat with a ring", async () => {
+    it("fold into a +N popover when the rail is short, and open a chat with a ring", async () => {
         setLook("shell", "new");
+        afterThis.push(railRoom(4));
         const client = signedInClient(convos, { journalPins: convos.map((c, i) => pin(c.id, i)) });
         const select = jest.spyOn(client, "selectConversation").mockResolvedValue(undefined as never);
         await render(client);
@@ -189,6 +221,47 @@ describe("pinned chats on the rail", () => {
                 .querySelector('[data-testid="nav-rail"] button[data-nav="conversations"]')!
                 .getAttribute("aria-current"),
         ).toBe("page");
+    });
+
+    it("badge needs you and unread on the avatar, and ring a working chat", async () => {
+        setLook("shell", "new");
+        await render(
+            signedInClient([convo("a", { unread_count: 2, read_up_to_seq: 3, session_state: "running" }), convo("b")], {
+                journalPins: [pin("a", 0), pin("b", 1)],
+                inboxItems: [trackerItem({ origin_convo_id: "a" })],
+            }),
+        );
+        const a = container.querySelector('[data-pin="a"]')!;
+        expect(a.querySelector(".mn_RailPin_needs")?.textContent).toBe("1");
+        expect(a.querySelector(".mn_ShellBadge_unread")?.textContent).toBe("2");
+        expect(a.querySelector(".mn_RailPin_avatar")!.classList.contains("mn_RailPin_running")).toBe(true);
+        expect(a.getAttribute("aria-label")).toBe("Desk a, 1 needs you, 2 unread, working");
+        const b = container.querySelector('[data-pin="b"]')!;
+        expect(b.querySelector(".mn_ShellBadge")).toBeNull();
+        expect(b.querySelector(".mn_RailPin_running")).toBeNull();
+    });
+
+    it("fold last first in pin order, a chat that needs you included: nothing lifts it out of +N", async () => {
+        setLook("shell", "new");
+        afterThis.push(railRoom(4));
+        await render(
+            signedInClient(convos, {
+                journalPins: convos.map((c, i) => pin(c.id, i)),
+                inboxItems: [
+                    trackerItem({ id: "it_1", num: 1, origin_convo_id: "f" }),
+                    trackerItem({ id: "it_2", num: 2, origin_convo_id: "e" }),
+                ],
+            }),
+        );
+        expect(shownPins()).toEqual(["a", "b", "c"]);
+        const more = container.querySelector<HTMLButtonElement>(".mn_RailPins_more")!;
+        expect(more.getAttribute("aria-label")).toBe("3 more pinned");
+        await act(async () => more.click());
+        expect(
+            [...container.querySelectorAll<HTMLButtonElement>(".mn_RailPins_popover [data-pin]")].map(
+                (r) => r.dataset.pin,
+            ),
+        ).toEqual(["d", "e", "f"]);
     });
 
     it("leave out a pin whose chat is gone, and badge unread", async () => {
@@ -260,6 +333,7 @@ describe("the ring", () => {
 
     it("goes on +N when the open chat is folded", async () => {
         setLook("shell", "new");
+        afterThis.push(railRoom(4));
         await render(
             signedInClient(convos, { journalPins: convos.map((c, i) => pin(c.id, i)), selectedConversationId: "e" }),
         );
@@ -280,6 +354,7 @@ describe("the +N menu", () => {
 
     beforeEach(async () => {
         setLook("shell", "new");
+        afterThis.push(railRoom(4));
         client = signedInClient(convos, { journalPins: convos.map((c, i) => pin(c.id, i)) });
         jest.spyOn(client, "selectConversation").mockResolvedValue(undefined as never);
         await render(client);
@@ -360,7 +435,8 @@ describe("the +N menu", () => {
 });
 
 describe("folding for height", () => {
-    const TILE = 52;
+    // The pin tile's height when the stylesheet is not loaded (RailPins' fallback for --mn-pin-tile).
+    const TILE = 64;
     const heights = new WeakMap<Element, number>();
     let railHeight = 0;
     const observers = new Set<{ targets: Set<Element>; callback: () => void }>();
@@ -430,6 +506,18 @@ describe("folding for height", () => {
         expect(shownPins()).toEqual(["a", "b"]);
     });
 
+    it("counts the pins block's own hairlines out of the room its tiles get", async () => {
+        const rail = await fourPins();
+        const host = rail.querySelector<HTMLElement>('[data-testid="rail-pins"]')!;
+        railHeight = 4 * TILE;
+        await resized(rail);
+        expect(shownPins()).toEqual(["a", "b", "c", "d"]);
+        // The block is its tiles plus two hairlines with their margins (34 in the stylesheet).
+        heights.set(host, 34);
+        await resized(rail);
+        expect(shownPins()).toEqual(["a", "b"]);
+    });
+
     it("folds when a tile joins the rail", async () => {
         const rail = await fourPins();
         const row = document.createElement("div");
@@ -442,5 +530,69 @@ describe("folding for height", () => {
         heights.set(row, 0);
         await resized(row);
         expect(shownPins()).toEqual(["a", "b", "c", "d"]);
+    });
+});
+
+describe("the Coordinator's avatar", () => {
+    it("carries the Coordinator chat's needs-you and unread counts in the new frame", async () => {
+        setLook("shell", "new");
+        await render(
+            signedInClient([convo("coord", { unread_count: 1, read_up_to_seq: 4 })], {
+                coordinatorConvoId: "coord",
+                inboxItems: [
+                    trackerItem({ origin_convo_id: "coord" }),
+                    trackerItem({ origin_convo_id: "coord", id: "it_2" }),
+                ],
+            }),
+        );
+        const tile = container.querySelector<HTMLButtonElement>(
+            '[data-testid="nav-rail"] button[data-nav="coordinator"]',
+        )!;
+        expect(tile.querySelector(".mj_NavRail_badge_needs")?.textContent).toBe("2");
+        expect(tile.querySelector(".mj_NavRail_badge:not(.mj_NavRail_badge_needs)")?.textContent).toBe("1");
+        expect(tile.getAttribute("aria-label")).toBe("Coordinator, 2 need you, 1 unread");
+    });
+
+    it("shows no needs-you count in the current frame", async () => {
+        await render(
+            signedInClient([convo("coord")], {
+                coordinatorConvoId: "coord",
+                inboxItems: [trackerItem({ origin_convo_id: "coord" })],
+            }),
+        );
+        const tile = container.querySelector('[data-testid="nav-rail"] button[data-nav="coordinator"]');
+        expect(tile?.querySelector(".mj_NavRail_badge_needs") ?? null).toBeNull();
+    });
+});
+
+describe("the rail's glyphs", () => {
+    /** The first path each destination's glyph draws, by its data-nav. */
+    const firstPaths = (): Record<string, string | null> =>
+        Object.fromEntries(
+            [...container.querySelectorAll<HTMLElement>('[data-testid="nav-rail"] .mj_NavRail_entry[data-nav]')].map(
+                (entry) => [
+                    entry.dataset.nav!,
+                    entry
+                        .querySelector(".mj_NavRail_icon > svg path, .mj_NavRail_icon > svg circle")
+                        ?.getAttribute("d") ?? null,
+                ],
+            ),
+        );
+
+    it("are the prototype's marks in the new frame", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("a")]));
+        const paths = firstPaths();
+        expect(paths.projects).toBe("M12 4l8 4-8 4-8-4z");
+        expect(paths.decisions).toMatch(/^M4 13l2\.4-7\.2/);
+        expect(paths.conversations).toMatch(/^M5 6\.5A2\.5/);
+        expect(paths.memories).toMatch(/^M9 5a3 3 0 0 0-3 3/);
+    });
+
+    it("stay the current frame's in the current frame", async () => {
+        await render(signedInClient([convo("a")]));
+        const paths = firstPaths();
+        expect(paths.projects).not.toBe("M12 4l8 4-8 4-8-4z");
+        expect(paths.decisions ?? "").not.toMatch(/^M4 13l2\.4-7\.2/);
     });
 });

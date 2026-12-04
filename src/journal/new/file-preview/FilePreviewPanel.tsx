@@ -199,7 +199,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         const measureRef = useRef<() => void>(() => undefined);
 
         // Placement follows the window, the row and the pane beside it: measured, never polled, at
-        // most once a frame. Too narrow for a preview (under 760, a phone), it closes.
+        // most once a frame. Too narrow for a preview (under 772, a phone), it closes.
         useLayoutEffect(() => {
             if (!row || !host) return undefined;
             const measure = (): void => {

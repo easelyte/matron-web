@@ -26,6 +26,7 @@ import {
     ProjectsIcon,
     PulseIcon,
     SearchIcon,
+    SettingsIcon,
 } from "./icons";
 
 export type NavKey = "search" | "projects" | "decisions" | "conversations" | "channels" | "memories" | "ops";
@@ -59,12 +60,21 @@ export interface NavRailShortcut {
     aria: string;
 }
 
-/** The Coordinator entry: whether its conversation is on screen, its unread count, and the tap. */
+/** The Coordinator entry: whether its conversation is on screen, its counts, and the tap. */
 export interface NavRailCoordinator {
     selected: boolean;
     unread: number;
+    /** Open items in the Coordinator's chat waiting on the user (the new frame shows them). */
+    needsYou?: number;
+    /** New-look badge and accessible name, prepared by the deferred rail. */
+    needsBadge?: React.ReactNode;
+    accessibleName?: string;
     onOpen: () => void;
 }
+
+type NavIcon = (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
+
+const badgeCount = (n: number): string => (n > 99 ? "99+" : String(n));
 
 /**
  * An entry's tooltip and key. Without a shortcut the button keeps its plain title. With one, the
@@ -93,7 +103,14 @@ export function NavRail({
     pins,
     shortcuts,
     extra,
+    icons,
+    connection,
+    onSettings,
 }: {
+    connection?: "online" | "connecting" | "offline";
+    onSettings?: () => void;
+    /** Per-entry glyph overrides (the new frame's Coordinator avatar and Boxes). */
+    icons?: Partial<Record<NavKey | "coordinator", NavIcon>>;
     /** Optional entries to show (Channels). */
     extra?: ReadonlyArray<NavKey>;
     /** The new frame's destination shortcuts, added to the tooltips; the accessible names stay as they are. */
@@ -108,7 +125,22 @@ export function NavRail({
     coordinator?: NavRailCoordinator;
     footer?: React.ReactNode;
 }): React.ReactElement {
+    const connectionName = connection === "online" ? "connected" : connection;
+    const settings = !footer && onSettings && (
+        <button
+            type="button"
+            className="mj_IconButton mj_NavRail_settings"
+            aria-label={`Settings, ${connectionName}`}
+            title={`Settings · ${connection === "connecting" ? "connecting…" : connectionName}`}
+            onClick={onSettings}
+        >
+            <SettingsIcon />
+            <span className={`mj_NavRail_status mj_NavRail_status_${connection}`} aria-hidden="true" />
+        </button>
+    );
     const coordinatorHint = entryHint("Coordinator", shortcuts?.coordinator);
+    const CoordinatorGlyph = icons?.coordinator ?? PersonCheckIcon;
+    const SearchGlyph = icons?.search ?? SearchIcon;
     return (
         <nav className="mj_NavRail" aria-label="Sections" data-testid="nav-rail">
             {coordinator && (
@@ -117,16 +149,18 @@ export function NavRail({
                     className="mj_NavRail_entry"
                     data-nav="coordinator"
                     aria-current={coordinator.selected ? "page" : undefined}
-                    aria-label={coordinator.unread > 0 ? `Coordinator, ${coordinator.unread} unread` : "Coordinator"}
+                    aria-label={
+                        coordinator.accessibleName ??
+                        (coordinator.unread ? `Coordinator, ${coordinator.unread} unread` : "Coordinator")
+                    }
                     {...coordinatorHint.button}
                     onClick={coordinator.onOpen}
                 >
                     <span className="mj_NavRail_icon" aria-hidden="true">
-                        <PersonCheckIcon />
+                        <CoordinatorGlyph />
+                        {coordinator.needsBadge}
                         {coordinator.unread > 0 && (
-                            <span className="mj_NavRail_badge">
-                                {coordinator.unread > 99 ? "99+" : coordinator.unread}
-                            </span>
+                            <span className="mj_NavRail_badge">{badgeCount(coordinator.unread)}</span>
                         )}
                     </span>
                     <span className="mj_NavRail_label" aria-hidden="true">
@@ -143,6 +177,7 @@ export function NavRail({
                     // The Coordinator's conversation is under Conversations, but its own entry is current.
                     const selected = key === active && !(key === "conversations" && coordinator?.selected);
                     const hint = entryHint(label, shortcuts?.[key]);
+                    const Glyph = icons?.[key] ?? Icon;
                     return (
                         <button
                             key={key}
@@ -155,8 +190,8 @@ export function NavRail({
                             onClick={() => onSelect(key)}
                         >
                             <span className="mj_NavRail_icon" aria-hidden="true">
-                                <Icon />
-                                {count > 0 && <span className="mj_NavRail_badge">{count > 99 ? "99+" : count}</span>}
+                                <Glyph />
+                                {count > 0 && <span className="mj_NavRail_badge">{badgeCount(count)}</span>}
                             </span>
                             <span className="mj_NavRail_label" aria-hidden="true">
                                 {label}
@@ -178,13 +213,13 @@ export function NavRail({
                 onClick={() => onSelect("search")}
             >
                 <span className="mj_NavRail_icon" aria-hidden="true">
-                    <SearchIcon />
+                    <SearchGlyph />
                 </span>
                 <span className="mj_NavRail_label" aria-hidden="true">
                     Search
                 </span>
             </button>
-            {footer && <div className="mj_NavRail_footer">{footer}</div>}
+            {(footer || settings) && <div className="mj_NavRail_footer">{footer || settings}</div>}
         </nav>
     );
 }

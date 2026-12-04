@@ -55,11 +55,28 @@ function chat(id: string, title: string, ago: number, over: Partial<Conversation
 }
 
 export const CHATS_DEMO_SELECTED = "c-web";
+export const CHATS_DEMO_COORDINATOR = "c-coord";
 
 export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
-    chat("c-desk", "🐣 [d1] Daily desk", 3 * MIN, { snippet: "Morning summary posted" }),
-    chat("c-ops", "🐣 [o2] Ops watch", 40 * MIN, { snippet: "All services healthy", agent_device_id: 12 }),
-    chat("c-notes", "🐣 [n3] Notes", 2 * HOUR, { snippet: "Saved the meeting notes", agent_device_id: 13 }),
+    // The pins carry the rail's states, as the design prototype's do: Desk needs you once and has
+    // two unread, Ops has four unread and is working, Notes is working.
+    chat("c-desk", "🐣 [d1] Daily desk", 3 * MIN, {
+        snippet: "Morning summary posted",
+        unread_count: 2,
+        read_up_to_seq: 10,
+    }),
+    chat("c-ops", "🐣 [o2] Ops watch", 40 * MIN, {
+        snippet: "All services healthy",
+        agent_device_id: 12,
+        unread_count: 4,
+        read_up_to_seq: 8,
+        session_state: "running",
+    }),
+    chat("c-notes", "🐣 [n3] Notes", 2 * HOUR, {
+        snippet: "Saved the meeting notes",
+        agent_device_id: 13,
+        session_state: "running",
+    }),
     chat("c-mail", "🐣 [m4] Mail triage", 3 * HOUR, { snippet: "Two replies drafted", agent_device_id: 12 }),
     chat("c-home", "🐣 [h5] Home lab", 5 * HOUR, { snippet: "Backup finished", agent_device_id: 13 }),
     chat(CHATS_DEMO_SELECTED, "🐣 [3b] Web client · new chat list", 1 * MIN, {
@@ -94,6 +111,13 @@ export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
     chat("c-e1", "🐣 [e7] Release notes", 9 * HOUR, { snippet: "Draft ready", agent_device_id: 15 }),
     chat("c-f1", "🐣 [f8] Metrics review", 11 * HOUR, { snippet: "Dashboards checked", agent_device_id: 16 }),
     chat("c-g1", "🐣 [g9] Staging deploy", 13 * HOUR, { snippet: "Deploy queued", agent_device_id: 17 }),
+    // The Coordinator's own chat: one unread, and two items wait on you from it (chatsDemoItems).
+    // Old enough to sit at the foot of the list.
+    chat(CHATS_DEMO_COORDINATOR, "Coordinator", 40 * HOUR, {
+        snippet: "Two questions for you",
+        unread_count: 1,
+        read_up_to_seq: 11,
+    }),
     chat("r-1", "A:3b ↔ B:7c review of the list", 20 * MIN, {
         snippet: "Round 2: 4 of 4 clear",
         participant_convos: [CHATS_DEMO_SELECTED, "c-api"],
@@ -138,7 +162,56 @@ export function chatsDemoItems(): TrackerItem[] {
             closed_at: null,
             mission_id: null,
         } as unknown as TrackerItem,
+        demoQuestion("it_demo_2", 42, "Post the summary before or after standup?", "c-desk", "Daily desk", 3),
+        demoQuestion(
+            "it_demo_3",
+            43,
+            "Which box should take the nightly build?",
+            CHATS_DEMO_COORDINATOR,
+            "Coordinator",
+            41 * 60,
+        ),
+        demoQuestion(
+            "it_demo_4",
+            44,
+            "Archive last week's finished chats?",
+            CHATS_DEMO_COORDINATOR,
+            "Coordinator",
+            42 * 60,
+        ),
     ];
+}
+
+function demoQuestion(
+    id: string,
+    num: number,
+    title: string,
+    convo: string,
+    convoTitle: string,
+    minutesAgo: number,
+): TrackerItem {
+    const at = CHATS_DEMO_NOW - minutesAgo * MIN;
+    return {
+        id,
+        num,
+        kind: "question",
+        state: "open",
+        resolution: null,
+        awaiting: "user",
+        rank: num,
+        title,
+        body: "",
+        labels: [],
+        links: [],
+        supersedes: null,
+        origin_convo_id: convo,
+        origin_convo_title: convoTitle,
+        created_by: "agent",
+        created_at: at,
+        updated_at: at,
+        closed_at: null,
+        mission_id: null,
+    } as unknown as TrackerItem;
 }
 
 export function chatsDemoEvents(): JournalEvent[] {

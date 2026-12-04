@@ -9,7 +9,6 @@ import React, { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import {
-    destinationShortcutLabel,
     formatShortcut,
     isInstalledWindow,
     matchShellShortcut,
@@ -19,6 +18,7 @@ import {
     type ShellShortcutHandlers,
     useShellShortcuts,
 } from "../new/shell/shell-shortcuts";
+import { destinationShortcutLabel } from "../new/shell/rail-shortcuts";
 import { ShortcutSheet } from "../new/shell/ShortcutSheet";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -161,10 +161,19 @@ describe("isInstalledWindow", () => {
         delete (navigator as Navigator & { standalone?: boolean }).standalone;
     });
 
-    it("reads display-mode standalone, or navigator.standalone", () => {
+    it("reads an installed display mode, or navigator.standalone", () => {
         expect(isInstalledWindow()).toBe(false);
         window.matchMedia = ((query: string) => ({ matches: query === "(display-mode: standalone)" })) as never;
         expect(isInstalledWindow()).toBe(true);
+        // A Chrome app window with its title bar folded into the page, or full screen.
+        window.matchMedia = ((query: string) => ({
+            matches: query === "(display-mode: window-controls-overlay)",
+        })) as never;
+        expect(isInstalledWindow()).toBe(true);
+        window.matchMedia = ((query: string) => ({ matches: query === "(display-mode: fullscreen)" })) as never;
+        expect(isInstalledWindow()).toBe(true);
+        window.matchMedia = ((query: string) => ({ matches: query === "(display-mode: browser)" })) as never;
+        expect(isInstalledWindow()).toBe(false);
         window.matchMedia = (() => ({ matches: false })) as never;
         expect(isInstalledWindow()).toBe(false);
         Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
@@ -347,7 +356,7 @@ describe("ShortcutSheet", () => {
         );
         expect(rows).toHaveLength(SHELL_SHORTCUTS.length);
         expect(rows).toContainEqual(["Coordinator", "⌘1", "⌥1"]);
-        expect(rows).toContainEqual(["Ops", "⌘6", "⌥6"]);
+        expect(rows).toContainEqual(["Boxes", "⌘6", "⌥6"]);
         expect(rows).toContainEqual(["Search all chats", "⇧⌘F", "⇧⌘F"]);
         expect(rows).toContainEqual(["New session", "⌘N", "—"]);
         expect(rows).toContainEqual(["Settings", "⌘,", "—"]);

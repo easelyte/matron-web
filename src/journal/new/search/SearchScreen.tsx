@@ -63,7 +63,13 @@ export interface SearchScreenProps {
     /** Changes whenever the field should take the focus again (⌘K while Search is open). */
     focusToken?: number;
     initialFilter?: SearchFilter;
-    /** At the end of the page's own header (shown on a phone): the installed window's Back and Forward. */
+    /**
+     * At the start of the page's own header, before the title: the installed window's Back and
+     * Forward wider than a phone, as the Coordinator's header has them (the new frame shows the
+     * header at every width).
+     */
+    headerStart?: React.ReactNode;
+    /** At the end of the page's own header on a phone: the installed window's Back and Forward there. */
     headerEnd?: React.ReactNode;
 }
 
@@ -120,6 +126,7 @@ export function SearchScreen({
     stale = false,
     focusToken,
     initialFilter = "all",
+    headerStart,
     headerEnd,
 }: SearchScreenProps): React.ReactElement {
     const [filter, setFilter] = useState<SearchFilter>(initialFilter);
@@ -172,6 +179,7 @@ export function SearchScreen({
         >
             <div className="mn_Search">
                 <header className="mn_Search_header">
+                    {headerStart}
                     <h1 className="mn_Search_title">Search</h1>
                     {headerEnd}
                 </header>

@@ -19,7 +19,16 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { setLook } from "../look";
-import { chatOverlayQuery, shellChatListShown, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
+import {
+    chatOverlayQuery,
+    openShellMore,
+    SHELL_RAIL_ICONS_WIDTH,
+    SHELL_RAIL_WIDTH,
+    SHELL_STACKED_MAX,
+    shellChatListShown,
+    shellTab,
+    shellTabBarVisible,
+} from "../new/shell/shell-layout";
 import type { ClientState, Conversation, Session, TrackerViewState } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
@@ -283,8 +292,8 @@ describe("leaving Chats for a page that hides the list", () => {
             const resizer = container.querySelector<HTMLElement>('[data-id="lp-resizer"]')!;
             await act(async () => {
                 resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-                // The list starts past the rail: 372 is 300 of list (the default is 350).
-                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 372 }));
+                // The list starts past the new frame's 76 rail: 376 is 300 of list (the default is 435).
+                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 376 }));
                 window.dispatchEvent(new MouseEvent("pointerup"));
             });
             expect(listWidth()).toBe("300px");
@@ -398,6 +407,22 @@ describe("the phone tab bar", () => {
     describe("on a window that changes width", () => {
         let window_: ReturnType<typeof mockWindowWidth>;
         afterEach(() => window_.restore());
+
+        it("opens More for another screen only while the tab bar shows", async () => {
+            window_ = mockWindowWidth(390);
+            setLook("shell", "new");
+            await render(signedInClient([convo("c1")]));
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+            let opened = false;
+            act(() => {
+                opened = openShellMore();
+            });
+            expect(opened).toBe(true);
+            expect(container.querySelector(".mn_ShellMore")).not.toBeNull();
+            act(() => window_.resize(800));
+            expect(openShellMore()).toBe(false);
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        });
 
         it("closes More, and stops taking Escape, when the window grows past the tab bar", async () => {
             window_ = mockWindowWidth(390);
@@ -521,7 +546,13 @@ describe("the rail's shortcut tooltips", () => {
         expect(tip("decisions")).toBe("For you (Alt+3)");
         expect(tip("conversations")).toBe("Chats (Alt+4)");
         expect(tip("memories")).toBe("Memories (Alt+5)");
-        expect(tip("ops")).toBe("Ops (Alt+6)");
+        // The Ops page's boxes, named Boxes on the rail, with the box glyph.
+        expect(tip("ops")).toBe("Boxes (Alt+6)");
+        expect(railEntry("ops").getAttribute("aria-label")).toBe("Boxes");
+        // The Coordinator's robot avatar, and Settings as a labelled tile at the foot.
+        expect(railEntry("coordinator").querySelector(".mn_CoordinatorGlyph")).not.toBeNull();
+        expect(settings().classList.contains("mj_NavRail_entry")).toBe(true);
+        expect(settings().querySelector(".mj_NavRail_label")?.textContent).toBe("Settings");
         expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Alt+3");
         expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 2 unread");
         // The key reaches assistive tech once: not in the name, and no title to become a description.
@@ -605,7 +636,7 @@ describe("the chat's covering panes", () => {
     it("cover the chat from the phone line, or from the stacked step in the new frame", () => {
         expect(chatOverlayQuery()).toBe("(max-width: 700px)");
         setLook("shell", "new");
-        expect(chatOverlayQuery()).toBe("(max-width: 759px)");
+        expect(chatOverlayQuery()).toBe("(max-width: 771px)");
     });
 });
 
@@ -613,6 +644,8 @@ describe("the frame's stylesheet", () => {
     const path = "src/journal/new/shell/shell.pcss";
     const css = readFileSync(path, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
+        // Keyframes name steps, not elements: nothing in them to scope.
+        .replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
         .replace(/@container[^{]*\{/g, "@container {");
     const raw = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -630,7 +663,11 @@ describe("the frame's stylesheet", () => {
 
     it("has the four width steps on the app's own width", () => {
         const steps = [...raw.matchAll(/@container shell \(max-width: (\d+)px\)/g)].map((m) => Number(m[1]));
-        expect(steps).toEqual([899, 759, 599]);
+        expect(steps).toEqual([899, SHELL_STACKED_MAX, 599]);
+        expect(SHELL_STACKED_MAX).toBe(771);
+        // The rail's widths in the stylesheet are the ones the steps are worked out from.
+        expect(raw).toContain(`--mn-pending-rail: ${SHELL_RAIL_WIDTH}px;`);
+        expect(raw).toContain(`--mn-pending-rail-icons: ${SHELL_RAIL_ICONS_WIDTH}px;`);
     });
 
     const selectorsHiding = (): string[] =>
@@ -666,9 +703,10 @@ describe("the frame's stylesheet", () => {
         ]);
     });
 
-    it("pads the rail's labels inside the rail and ends them with an ellipsis", () => {
+    it("keeps the rail's labels inside the tile and ends them with an ellipsis", () => {
         const label = /\[data-shell="new"\] \.mj_NavRail_label \{([^}]*)\}/.exec(css)![1];
-        expect(label).toMatch(/padding: 0 var\(--matron-space-\d\)/);
+        expect(label).toContain("max-width: var(--mn-pending-rail-label-max)");
+        expect(label).toContain("padding: 0;");
         expect(label).toContain("box-sizing: border-box");
         const base = readFileSync("src/journal/shell.pcss", "utf8");
         expect(/\.mj_NavRail_label \{([^}]*)\}/.exec(base)![1]).toContain("text-overflow: ellipsis");
@@ -698,7 +736,7 @@ describe("the frame's stylesheet", () => {
             // Either the stacked chat without a voice note, or the voice note's column minus its bar.
             expect(selector).toMatch(/:not\(\.mj_ChatView_wrapper_voiceNote\)$|> :not\(\.mj_VoiceNoteBar\)$/);
         }
-        const stacked = raw.slice(raw.indexOf("(max-width: 759px)"), raw.indexOf("(max-width: 599px)"));
+        const stacked = raw.slice(raw.indexOf("(max-width: 771px)"), raw.indexOf("(max-width: 599px)"));
         expect(stacked).toContain(".mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {");
     });
 });

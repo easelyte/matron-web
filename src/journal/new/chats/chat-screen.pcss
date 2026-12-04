@@ -80,6 +80,13 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
+/* The Coordinator is full width with no list: its bar spans the whole column less the gutters,
+   with no card-width cap, as in the design. Send's offset follows the bar. */
+[data-look="new"].mj_ChatView_body[data-coordinator] {
+    --mn-bar-width: calc(100% - 2 * var(--mn-pending-cap-gap));
+    --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-bar-pad-x));
+}
+
 /* ---------- Running ring ---------- */
 
 /* The ring round a running chat's avatar: a gap of 12% of the avatar (as in the list), the top in the working

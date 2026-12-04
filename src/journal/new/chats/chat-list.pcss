@@ -562,11 +562,14 @@ Please see LICENSE files in the repository root for full details.
         min-height: var(--matron-height-field);
     }
 
+    [data-look="new"] .mn_ChatTabs_tab,
     [data-look="new"] .mn_BoxFilter_chip,
     [data-look="new"] .mn_ChatList_morePins {
         position: relative;
     }
 
+    /* The tabs keep the design's 40 and take taps across 44. */
+    [data-look="new"] .mn_ChatTabs_tab::after,
     [data-look="new"] .mn_BoxFilter_chip::after,
     [data-look="new"] .mn_ChatList_morePins::after {
         content: "";
@@ -742,6 +745,26 @@ Please see LICENSE files in the repository root for full details.
         var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
         transparent
     );
+}
+
+/* Phone width: the arrows keep their 22 and take taps across a 44 square; the right one's stops
+   at the screen's edge. */
+@media (max-width: 700px) {
+    [data-look="new"] .mn_BoxFilter_arrow::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        translate: -50% -50%;
+    }
+
+    [data-look="new"] .mn_BoxFilter_arrow_right::after {
+        left: auto;
+        right: calc(-1 * var(--mn-pending-bxarr-right));
+        translate: 0 -50%;
+    }
 }
 
 [data-look="new"] .mn_BoxFilter_arrow:focus-visible {
