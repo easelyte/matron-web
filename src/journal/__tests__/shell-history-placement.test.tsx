@@ -165,6 +165,38 @@ describe("where Back and Forward sit in the installed window", () => {
         expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
     });
 
+    it("puts one set at the left end of the Coordinator's header at every width step", async () => {
+        const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+        for (const width of [1280, 850, 390]) {
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            window.history.replaceState(null, "", "/");
+            mockWindow(width, true);
+            await render(signedInClient([convo("c1"), convo("coord")], coordinator));
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
+            // Before the avatar and the title, the header's first item.
+            expect(hosts[0].firstElementChild?.matches(".mn_ShellHistory")).toBe(true);
+            const heading = hosts[0].querySelector('[role="heading"]')!;
+            const arrows = hosts[0].querySelector(".mn_ShellHistory")!;
+            expect(arrows.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(container.querySelector('[data-testid="conversation-list-header"] .mn_ShellHistory')).toBeNull();
+        }
+    });
+
+    it("has none on the Coordinator in a browser tab", async () => {
+        const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+        for (const width of [1280, 850, 390]) {
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            window.history.replaceState(null, "", "/");
+            mockWindow(width, false);
+            await render(signedInClient([convo("c1"), convo("coord")], coordinator));
+            expect(arrowHosts()).toHaveLength(0);
+        }
+    });
+
     it("keeps them in the Chats list header when stacked with no page open", async () => {
         mockWindow(700, true);
         await render(signedInClient([convo("c1")]));
@@ -474,6 +506,17 @@ describe("historySlot", () => {
                 expect(historySlot({ ...none, ...open, chatOpen: true }, stacked)).not.toBe("list");
             }
         }
+    });
+
+    it("puts them in the Coordinator's header at every width, unless a pane covers it", () => {
+        const coordinator = { ...none, chatOpen: true, coordinator: true };
+        for (const stacked of [false, true]) {
+            expect(historySlot(coordinator, stacked)).toBe("coordinator");
+            expect(historySlot({ ...coordinator, chatCover: "subchat" }, stacked)).toBe("subchat");
+            expect(historySlot({ ...coordinator, trackerOpen: true }, stacked)).toBe("tracker");
+        }
+        expect(historySlot({ ...coordinator, chatCover: "tasks" }, false)).toBe("coordinator");
+        expect(historySlot({ ...coordinator, chatCover: "tasks" }, true)).toBe("tasks");
     });
 
     it("puts them on the not-found page at every width", () => {

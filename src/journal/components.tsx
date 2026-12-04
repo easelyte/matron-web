@@ -3629,7 +3629,8 @@ export function HeaderShell({
     avatar,
 }: {
     mode: "parent" | "child";
-    onBack: () => void;
+    /** Absent on a root destination (the Coordinator in the new frame), which has no Back. */
+    onBack?: () => void;
     backLabel: string;
     title: string;
     /** Rendered title (session tag + stripped title); `title` stays the plain string for tooltips. */
@@ -3687,9 +3688,12 @@ export function HeaderShell({
 
     return (
         <header ref={headerRef} className={`mj_ChatHeader${mode === "child" ? " mj_SubChatHeader" : ""}`} tabIndex={-1}>
-            <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
-                <ChevronLeftIcon />
-            </button>
+            {mode === "parent" && <ShellHistoryArrows at="coordinator" />}
+            {onBack && (
+                <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
+                    <ChevronLeftIcon />
+                </button>
+            )}
             {avatar}
             {withAccessory(
                 titleCollapsed ? (
@@ -4412,6 +4416,8 @@ function ChatHeader({
     collapse?: { usageCollapsed: boolean; titleCollapsed: boolean; controlsFolded?: boolean; narrow?: boolean };
 }): React.ReactElement {
     const conversation = client.selectedConversation();
+    // In the new frame the Coordinator is a root destination: no Back, the rail or tab bar leads out.
+    const rootPage = useLook("shell") === "new" && shellTab(state) === "coordinator";
     const controlsFolded = collapse.controlsFolded === true;
     const title = conversation ? displayTitle(conversation) : "Conversation";
     const status = state.sessionStatus;
@@ -4483,7 +4489,7 @@ function ChatHeader({
     return (
         <HeaderShell
             mode="parent"
-            onBack={() => client.clearSelection()}
+            onBack={rootPage ? undefined : () => client.clearSelection()}
             backLabel="Back to conversations"
             title={title}
             // The new look's avatar carries the box, so its title goes without the box tag.
@@ -9772,6 +9778,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             opsOpen: Boolean(state.opsView?.open),
             chatOpen: Boolean(state.selectedConversationId),
             notFound: addressNotFound,
+            coordinator: shellTab(state) === "coordinator",
             chatCover:
                 sidePane?.kind === "subchat" && paneCoversChat(chatArea)
                     ? "subchat"
