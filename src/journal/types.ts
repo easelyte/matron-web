@@ -224,6 +224,9 @@ export interface Conversation {
     /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
      *  Set once by the journal at creation. Absent from journals without the field. */
     kind?: string | null;
+    /** The number of the conversation's current mission (null when none, or one this device may
+     *  not see), for a link. From /snapshot; a journal retitle's convo_meta refreshes it. */
+    mission_num?: number | null;
     /** Rolling bullet digest maintained by the owning bridge, stored as the raw
         "• a\n• b" text the bridge published. Absent against a server that does not send the
         field; "" when the server knows the field but the bridge never wrote a digest. Parsed

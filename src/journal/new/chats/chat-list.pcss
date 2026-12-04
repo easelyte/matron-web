@@ -30,7 +30,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-chip-pad-x: 9px;
     --mn-pending-tab-pad-bottom: 9px;
     --mn-pending-row-margin-x: 6px;
-    --mn-pending-filter-pad-y: 9.5px;
+    --mn-pending-filter-pad-y: 9px;
     --mn-pending-filter-pad-x: 14px;
     --mn-pending-header-pad-top: 14px;
     --mn-pending-header-pad-x: 18px;
@@ -44,10 +44,41 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-weight-semibold: 600;
     --mn-pending-weight-bold: 700;
     --mn-pending-dot: 6px;
+    --mn-pending-box-dot: 7px;
+    --mn-pending-title-tracking: -0.3px;
+    --mn-pending-title-tracking-large: -0.56px;
+    --mn-pending-button-line-tint: 18%;
+    --mn-pending-button-radius: 10px;
+    --mn-pending-button-press: 0.96;
+    --mn-pending-button-fast: 0.12s;
+    --mn-pending-button-press-fast: 0.06s;
+    --mn-pending-button-hover-tint: 7%;
+    --mn-pending-search-icon: 15px;
+    --mn-pending-new-icon: 12px;
+    --mn-pending-new-icon-pull-start: -2.5px;
+    --mn-pending-new-icon-pull-end: -1.5px;
+    --mn-pending-focus-ring: 1.5px;
+    --mn-pending-tabs-gap-above: 3px;
+    --mn-pending-tab-gap: 5px;
+    --mn-pending-tab-count: 12px;
+    --mn-pending-tab-line: 2px;
+    --mn-pending-tab-overlap: -1px;
+    --mn-pending-avatar-nudge: 1px;
+    --mn-pending-avatar-initial: 11px;
+    --mn-pending-badge-radius: 8px;
+    --mn-pending-badge-min: 16px;
+    --mn-pending-select-shadow: 0 1px 2px rgba(30, 28, 20, 0.06), 0 6px 20px rgba(30, 28, 20, 0.07);
+    --mn-pending-bxarr-size: 22px;
+    --mn-pending-bxarr-fade: 28px;
+    --mn-pending-bxarr-icon: 12px;
+    --mn-pending-bxarr-left: 56px;
+    --mn-pending-bxarr-right: 8px;
 
     /* Box colours: the slot comes from boxSlot() in model.ts. */
     --mn-pending-needs-tint-dark: 20%;
+    --mn-pending-select-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.28);
     --mn-needs-tint: var(--mn-pending-needs-tint);
+    --mn-select-shadow: var(--mn-pending-select-shadow);
 
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
@@ -56,11 +87,13 @@ Please see LICENSE files in the repository root for full details.
 
 :root[data-theme="dark"] [data-look="new"].mj_ConversationListPanel {
     --mn-needs-tint: var(--mn-pending-needs-tint-dark);
+    --mn-select-shadow: var(--mn-pending-select-shadow-dark);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) [data-look="new"].mj_ConversationListPanel {
         --mn-needs-tint: var(--mn-pending-needs-tint-dark);
+        --mn-select-shadow: var(--mn-pending-select-shadow-dark);
     }
 }
 
@@ -74,6 +107,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-page);
     font-weight: var(--mn-pending-weight-semibold);
     line-height: var(--matron-line-body-ratio);
+    letter-spacing: var(--mn-pending-title-tracking);
     color: var(--matron-text-primary);
 }
 
@@ -83,9 +117,37 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ConversationSearch_field {
+    gap: var(--matron-space-4);
     height: var(--matron-height-field);
+    padding: 0 var(--matron-space-6);
+    border: 0;
     border-radius: var(--mn-pending-search-radius);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-tertiary);
     font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_ConversationSearch_field:focus-within,
+[data-look="new"] .mj_ConversationSearch_field:has(.mj_SearchField_input:focus-visible) {
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--mn-pending-focus-ring) var(--matron-accent-fill);
+    outline: none;
+}
+
+[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_icon {
+    width: var(--mn-pending-search-icon);
+    height: var(--mn-pending-search-icon);
+    margin-left: 0;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input {
+    padding: 0 var(--matron-space-1);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input::placeholder {
+    color: var(--matron-text-tertiary);
 }
 
 /* ---------- Tabs: All, Needs you, Rooms, Archived ---------- */
@@ -94,15 +156,18 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     padding: 0 var(--mn-pending-filter-pad-x);
     gap: var(--matron-space-3);
-    box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
+    margin-top: var(--mn-pending-tabs-gap-above);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
 [data-look="new"] .mn_ChatTabs_tab {
     display: inline-flex;
-    align-items: baseline;
-    gap: var(--matron-space-2);
-    padding: var(--matron-space-5) var(--matron-space-4) var(--mn-pending-tab-pad-bottom);
+    align-items: center;
+    gap: var(--mn-pending-tab-gap);
+    margin-bottom: var(--mn-pending-tab-overlap);
+    padding: var(--matron-space-4) var(--matron-space-4) var(--mn-pending-tab-pad-bottom);
     border: 0;
+    border-bottom: var(--mn-pending-tab-line) solid transparent;
     background: none;
     color: var(--matron-text-tertiary);
     font: inherit;
@@ -116,13 +181,18 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ChatTabs_tab[aria-pressed="true"] {
     color: var(--matron-text-primary);
     font-weight: var(--mn-pending-weight-semibold);
-    box-shadow: inset 0 calc(-1 * var(--mn-pending-tab-underline)) 0 var(--matron-accent-fill);
+    border-bottom-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_ChatTabs_tab[aria-pressed="false"]:hover,
+[data-look="new"] .mn_BoxFilter_chip[aria-pressed="false"]:hover {
+    background: var(--matron-line-default);
 }
 
 [data-look="new"] .mn_ChatTabs_count {
     color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-regular);
+    font-size: var(--mn-pending-tab-count);
+    font-weight: var(--mn-pending-weight-medium);
 }
 
 [data-look="new"] .mn_ChatTabs_tab[aria-pressed="true"] .mn_ChatTabs_count {
@@ -144,13 +214,14 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-2);
     padding: var(--mn-pending-filter-pad-y) var(--mn-pending-filter-pad-x);
     overflow-x: auto;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     scrollbar-width: none;
 }
 
 [data-look="new"] .mn_BoxFilter_label {
     margin-right: var(--matron-space-2);
     color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-meta);
+    font-size: var(--matron-type-body);
 }
 
 [data-look="new"] .mn_BoxFilter_chip {
@@ -158,7 +229,7 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--mn-pending-chip-pad-y) var(--mn-pending-chip-pad-x);
     border: 0;
     border-radius: var(--mn-pending-chip-radius);
-    background: var(--matron-surface-sunken);
+    background: transparent;
     color: var(--matron-text-secondary);
     font: inherit;
     font-size: var(--matron-type-body);
@@ -192,7 +263,9 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatList_groupCount {
-    font-weight: var(--mn-pending-weight-regular);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: normal;
+    text-transform: none;
 }
 
 [data-look="new"] .mn_ChatList_morePins {
@@ -241,7 +314,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChatRow.mj_ConversationListItem_selected {
     background: var(--matron-surface-card);
-    box-shadow: var(--matron-shadow-glass);
+    box-shadow: var(--mn-select-shadow);
 }
 
 /* Avatar: the box's initial in the box colour on a tint of it; a pin shows its mark. */
@@ -252,14 +325,16 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-pending-avatar);
     align-items: center;
     justify-content: center;
+    margin-top: var(--mn-pending-avatar-nudge);
     border-radius: 50%;
     background: color-mix(
         in srgb,
         var(--mn-box, var(--matron-text-secondary)) var(--mn-pending-row-tint),
         var(--matron-surface-card)
     );
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--mn-box, var(--matron-text-secondary));
-    font-size: var(--matron-type-body);
+    font-size: var(--mn-pending-avatar-initial);
     font-weight: var(--mn-pending-weight-semibold);
     line-height: 1;
 }
@@ -271,8 +346,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_pin {
     background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
 }
 
 [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_room {
@@ -347,11 +422,12 @@ Please see LICENSE files in the repository root for full details.
     display: inline-flex;
     align-items: center;
     gap: var(--matron-space-2);
+    font-weight: var(--mn-pending-weight-medium);
 }
 
 [data-look="new"] .mn_ChatRow_box::before {
-    width: var(--mn-pending-dot);
-    height: var(--mn-pending-dot);
+    width: var(--mn-pending-box-dot);
+    height: var(--mn-pending-box-dot);
     border-radius: 50%;
     background: var(--mn-box, var(--matron-text-tertiary));
     content: "";
@@ -409,12 +485,17 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
 }
 
+/* Solid, so a row's hover or selected fill does not show through. */
 [data-look="new"] .mn_ChatRow_needs {
-    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-needs-tint), transparent);
+    padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-needs-tint), var(--matron-surface-card));
     color: var(--matron-status-needs-you);
 }
 
 [data-look="new"] .mn_ChatRow_unreadCount {
+    min-width: var(--mn-pending-badge-min);
+    padding: 0 var(--matron-badge-pad-x);
+    border-radius: var(--mn-pending-badge-radius);
     background: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-badge-tint), transparent);
     color: var(--matron-text-primary);
 }
@@ -465,6 +546,7 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-root-title);
         font-weight: var(--mn-pending-weight-bold);
         line-height: var(--matron-height-glass);
+        letter-spacing: var(--mn-pending-title-tracking-large);
     }
 
     /* Keep the wider touch target for a short box label. */
@@ -506,13 +588,26 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-type-label);
 }
 
+/* The mission sits in the meta line, as its last item, and wraps to a line of its own when the
+   row is narrow. */
 [data-look="new"] .mn_ChatRow_mission {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: var(--matron-space-2);
-    margin-top: var(--matron-space-1);
-    color: var(--matron-text-secondary);
+    gap: var(--matron-space-1);
+    min-width: 0;
+    max-width: 100%;
+    color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-regular);
+}
+
+[data-look="new"] .mn_ChatRow_mission_link {
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_ChatRow_mission_link:hover span {
+    color: var(--matron-text-secondary);
+    text-decoration: underline;
 }
 
 [data-look="new"] .mn_ChatRow_mission svg {
@@ -530,19 +625,44 @@ Please see LICENSE files in the repository root for full details.
 @media (min-width: 701px) {
     [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new {
         width: auto;
+        height: var(--matron-height-button);
         gap: var(--matron-space-2);
-        padding-inline: var(--matron-space-4);
-        border: var(--matron-border-hair) solid var(--matron-line-default);
-        border-radius: var(--matron-radius-chip);
-        background: var(--matron-surface-card);
+        padding: 0 var(--matron-space-6);
+        border: var(--matron-border-hair) solid
+            color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-button-line-tint), transparent);
+        border-radius: var(--mn-pending-button-radius);
+        background: var(--matron-surface-raised);
         color: var(--matron-text-primary);
-        font-size: var(--matron-type-meta);
+        font-size: var(--matron-type-body);
         font-weight: var(--mn-pending-weight-medium);
+        transition:
+            background var(--mn-pending-button-fast),
+            border-color var(--mn-pending-button-fast),
+            transform var(--mn-pending-button-press-fast);
+    }
+
+    [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new:hover {
+        border-color: var(--matron-text-primary);
+        background: color-mix(
+            in srgb,
+            var(--matron-text-primary) var(--mn-pending-button-hover-tint),
+            var(--matron-surface-raised)
+        );
+    }
+
+    [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new:active {
+        transform: scale(var(--mn-pending-button-press));
     }
 
     [data-look="new"] .mn_ChatList_new svg {
-        width: var(--matron-type-body);
-        height: var(--matron-type-body);
+        width: var(--mn-pending-new-icon);
+        height: var(--mn-pending-new-icon);
+        margin-inline: var(--mn-pending-new-icon-pull-start) var(--mn-pending-new-icon-pull-end);
+    }
+
+    /* The 32px actions sit inside the 28px title line, so the header is 52 tall. */
+    [data-look="new"] .mj_ConversationListHeaderActions {
+        margin-block: calc(-1 * var(--matron-space-1));
     }
 }
 
@@ -555,4 +675,90 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_ChatRow_mission {
         display: none;
     }
+}
+
+/* Tab counts, times, box scroll */
+
+[data-look="new"] .mn_BoxFilter_wrap {
+    position: relative;
+}
+
+[data-look="new"] .mn_BoxFilter_arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: var(--mn-pending-bxarr-size);
+    height: var(--mn-pending-bxarr-size);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow:
+        0 var(--matron-border-hair) var(--matron-space-2) var(--matron-line-default),
+        0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    cursor: pointer;
+    z-index: 2;
+}
+
+[data-look="new"] .mn_BoxFilter_arrow svg {
+    width: var(--mn-pending-bxarr-icon);
+    height: var(--mn-pending-bxarr-icon);
+}
+
+[data-look="new"] .mn_BoxFilter_arrow_left {
+    left: var(--mn-pending-bxarr-left);
+}
+
+[data-look="new"] .mn_BoxFilter_arrow_right {
+    right: var(--mn-pending-bxarr-right);
+}
+
+/* While there is more to scroll, the chips fade out under the arrow instead of showing past it.
+   The mask only reads alpha, so any opaque colour does. */
+[data-look="new"] .mn_BoxFilter_wrap:has(.mn_BoxFilter_arrow_right) .mn_BoxFilter {
+    mask-image: linear-gradient(
+        to right,
+        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        transparent
+    );
+}
+
+[data-look="new"] .mn_BoxFilter_wrap:has(.mn_BoxFilter_arrow_left) .mn_BoxFilter {
+    mask-image: linear-gradient(
+        to left,
+        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        transparent
+    );
+}
+
+[data-look="new"] .mn_BoxFilter_wrap:has(.mn_BoxFilter_arrow_left):has(.mn_BoxFilter_arrow_right) .mn_BoxFilter {
+    mask-image: linear-gradient(
+        to right,
+        transparent,
+        var(--matron-text-primary) var(--mn-pending-bxarr-fade),
+        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        transparent
+    );
+}
+
+[data-look="new"] .mn_BoxFilter_arrow:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+/* Sub-chat count: the quiet label size and colour of the sub-chats line. */
+[data-look="new"] .mn_ChatRow_subs {
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_ChatRow_subs:not(.mn_ChatRow_subs_unread) {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_ChatRow_subs svg {
+    width: var(--matron-type-label);
+    height: var(--matron-type-label);
 }

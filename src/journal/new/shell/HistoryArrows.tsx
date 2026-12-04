@@ -53,6 +53,7 @@ export function HistoryArrows({ controls }: { controls: HistoryArrowControls }):
  *
  *   list      the Chats list header, on Chats (the only destination that shows that list)
  *   chat      the chat's header, when the chat is shown stacked (the list is hidden)
+ *   coordinator  the left end of the Coordinator's header, at any width: it has no list column
  *   subchat   the subagent pane's header, when it covers a chat shown stacked
  *   tasks     the Tasks pane's header, when it covers a chat shown stacked
  *   tracker   the tracker's top bar (For you, Projects, Memories, Search), at any width; on a
@@ -60,7 +61,7 @@ export function HistoryArrows({ controls }: { controls: HistoryArrowControls }):
  *   ops       the Ops top bar, at any width
  *   notFound  the not-found page, at any width: it stands in for the destination's page
  */
-export type HistorySlot = "list" | "chat" | "subchat" | "tasks" | "tracker" | "ops" | "notFound";
+export type HistorySlot = "list" | "chat" | "coordinator" | "subchat" | "tasks" | "tracker" | "ops" | "notFound";
 
 export function historySlot(
     state: {
@@ -68,6 +69,8 @@ export function historySlot(
         opsOpen: boolean;
         chatOpen: boolean;
         notFound: boolean;
+        /** The Coordinator is on screen: it takes the full width, with no Chats list beside it. */
+        coordinator?: boolean;
         /** A pane over the chat, hiding its header, when one is open on top of it. */
         chatCover?: "subchat" | "tasks";
     },
@@ -76,6 +79,10 @@ export function historySlot(
     if (state.notFound) return "notFound";
     if (state.trackerOpen) return "tracker";
     if (state.opsOpen) return "ops";
+    if (state.coordinator) {
+        if (state.chatCover === "subchat" || (stacked && state.chatCover)) return state.chatCover;
+        return "coordinator";
+    }
     if (!stacked || !state.chatOpen) return "list";
     return state.chatCover ?? "chat";
 }

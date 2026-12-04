@@ -181,6 +181,12 @@ async function applyEventToConversation(
             const kind = event.payload.kind;
             conversation.kind = typeof kind === "string" && kind ? kind : null;
         }
+        // A journal retitle says which mission now names the conversation; a meta without the key
+        // (the bridge's own rename) leaves the stored number as it is.
+        if ("mission_num" in event.payload) {
+            const num = event.payload.mission_num;
+            conversation.mission_num = typeof num === "number" && Number.isInteger(num) && num > 0 ? num : null;
+        }
         // The pinned digest rides convo_meta so the summary surface refreshes live
         // instead of only at /snapshot. The always-both-keys guarantee holds
         // only for bridge-originated convo_upsert frames — server-authored convo_meta

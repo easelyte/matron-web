@@ -1487,6 +1487,8 @@ export interface ConversationRowActions {
     pointerCancel(event: React.PointerEvent): void;
     menuTrigger(conversationId: string, element: HTMLButtonElement | null): void;
     menuButton(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
+    /** The new Chats look's mission line: opens the conversation's mission. */
+    openMission(num: number): void;
 }
 
 interface ConversationRowProps {
@@ -1507,6 +1509,8 @@ interface ConversationRowProps {
     needsYou: number;
     isNew: boolean;
     timestamp: string;
+    /** The render clock, for the new look's relative row time. */
+    now?: number;
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
@@ -1530,6 +1534,7 @@ const ConversationRow = React.memo(function ConversationRow({
     needsYou,
     isNew,
     timestamp,
+    now,
     collapsedCount,
     collapsedUnread,
     agents,
@@ -1553,6 +1558,8 @@ const ConversationRow = React.memo(function ConversationRow({
                 needsYou={needsYou}
                 isNew={isNew}
                 timestamp={timestamp}
+                lastTs={conversation.last_ts ?? conversation.created_at}
+                now={now}
                 collapsedCount={collapsedCount}
                 collapsedUnread={collapsedUnread}
                 preview={preview}
@@ -1735,6 +1742,10 @@ function ConversationListView({
         : currentTab;
     const [accountOpen, setAccountOpen] = useState(false);
     const newSessionLook = useLook("newsession");
+    // A contact invite sheet opens over Settings or over the chats, and takes that screen's look.
+    const settingsLook = useLook("settings");
+    const chatsLook = useLook("chats");
+    const inviteSheetLook = accountOpen ? settingsLook : chatsLook;
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
     // Channels is its own destination only in the new frame with its own look on.
@@ -2159,6 +2170,9 @@ function ConversationListView({
                 event.stopPropagation();
                 openAtElement(conversationId, event.currentTarget);
             },
+            openMission(num) {
+                client.openTrackerMission(num);
+            },
         }),
         [client, openAtElement, listenForLongPressScroll, cancelLongPress],
     );
@@ -2333,6 +2347,7 @@ function ConversationListView({
                 needsYou={needsYou}
                 isNew={isNew}
                 timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
+                now={renderNow}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
@@ -2890,11 +2905,16 @@ function ConversationListView({
                     key={state.contactInviteLink}
                     client={client}
                     link={state.contactInviteLink}
+                    look={inviteSheetLook}
                     onClose={() => client.closeContactInvite()}
                 />
             )}
             {state.mintedInviteLink !== undefined && (
-                <MintedInviteSheet link={state.mintedInviteLink} onClose={() => client.dismissMintedInvite()} />
+                <MintedInviteSheet
+                    link={state.mintedInviteLink}
+                    look={inviteSheetLook}
+                    onClose={() => client.dismissMintedInvite()}
+                />
             )}
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />
@@ -3632,7 +3652,8 @@ export function HeaderShell({
     avatar,
 }: {
     mode: "parent" | "child";
-    onBack: () => void;
+    /** Absent on a root destination (the Coordinator in the new frame), which has no Back. */
+    onBack?: () => void;
     backLabel: string;
     title: string;
     /** Rendered title (session tag + stripped title); `title` stays the plain string for tooltips. */
@@ -3690,9 +3711,12 @@ export function HeaderShell({
 
     return (
         <header ref={headerRef} className={`mj_ChatHeader${mode === "child" ? " mj_SubChatHeader" : ""}`} tabIndex={-1}>
-            <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
-                <ChevronLeftIcon />
-            </button>
+            {mode === "parent" && <ShellHistoryArrows at="coordinator" />}
+            {onBack && (
+                <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
+                    <ChevronLeftIcon />
+                </button>
+            )}
             {avatar}
             {withAccessory(
                 titleCollapsed ? (
@@ -4415,6 +4439,8 @@ function ChatHeader({
     collapse?: { usageCollapsed: boolean; titleCollapsed: boolean; controlsFolded?: boolean; narrow?: boolean };
 }): React.ReactElement {
     const conversation = client.selectedConversation();
+    // In the new frame the Coordinator is a root destination: no Back, the rail or tab bar leads out.
+    const rootPage = useLook("shell") === "new" && shellTab(state) === "coordinator";
     const controlsFolded = collapse.controlsFolded === true;
     const title = conversation ? displayTitle(conversation) : "Conversation";
     const status = state.sessionStatus;
@@ -4486,7 +4512,7 @@ function ChatHeader({
     return (
         <HeaderShell
             mode="parent"
-            onBack={() => client.clearSelection()}
+            onBack={rootPage ? undefined : () => client.clearSelection()}
             backLabel="Back to conversations"
             title={title}
             // The new look's avatar carries the box, so its title goes without the box tag and the
@@ -9835,6 +9861,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             opsOpen: Boolean(state.opsView?.open),
             chatOpen: Boolean(state.selectedConversationId),
             notFound: addressNotFound,
+            coordinator: shellTab(state) === "coordinator",
             chatCover:
                 sidePane?.kind === "subchat" && paneCoversChat(chatArea)
                     ? "subchat"

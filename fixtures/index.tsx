@@ -822,6 +822,27 @@ if (peopleParam === "out" || peopleParam === "talk") {
     events.splice(0, events.length, ...lead, card);
 }
 
+// ?people=invite-ask: the user's agent asks for a contact invite link, answered on the card itself
+// (Approve mints the link, which the card then shows once).
+if (peopleParam === "invite-ask") {
+    const card: JournalEvent = {
+        seq: 3,
+        convo_id: "c1",
+        ts: T + 2 * 60_000,
+        sender: "agent:box-a",
+        type: "permission_request",
+        payload: {
+            kind: "contact_invite",
+            direction: "out",
+            ask_id: "ask_1",
+            justification: "carol is on another Matron and wants to share the docs site mission.",
+            from_device_id: 1,
+            from_name: "box-a",
+        },
+    };
+    events.splice(0, events.length, card);
+}
+
 // ?people=share-in: alice's new read share waiting in the People conversation; ?people=share-raise:
 // alice asking to raise the read share the user already has to contribute.
 if (peopleParam === "share-in" || peopleParam === "share-raise") {
@@ -3420,6 +3441,79 @@ if (fixtureParams.get("settings") === "1") {
         patch({ coordinatorConsent: { enabled: true }, coordinatorTransferConsent: { enabled: false } });
     stub.loadApprovalKeys = async () => patch({ approvalKeyLock: fixtureParams.get("lock") === "1" });
     stub.setCoordinatorTransferConsent = async (enabled: boolean) => patch({ coordinatorTransferConsent: { enabled } });
+}
+
+// ?contacts=1: Settings → People with three contacts (one on another journal whose key changed, one
+// whose journal stopped answering) and an open invite. Minting, opening and accepting answer as the
+// journal would, with made-up links. ?invite=accept opens the accept sheet for such a link.
+// ?people=invite-ask answers its card's Approve with a minted link.
+{
+    const stub = client as unknown as Record<string, unknown>;
+    const fixtureLink = `https://other.example.com/contact#v=1&j=other.example.com&u=carol&t=${"A".repeat(43)}&fp=gs462nr3vwew6cbb2cxzvrtide`;
+    if (fixtureParams.get("contacts") === "1" || fixtureParams.has("invite")) {
+        const day = 86_400_000;
+        const now = Date.UTC(2026, 10, 7, 12);
+        stub.listContacts = async () => [
+            { id: "ct_1", address: "bob", peer_user: "bob", display_name: "bob", state: "active" },
+            {
+                id: "ct_2",
+                address: "carol@other.example.com",
+                peer_user: "carol",
+                peer_journal: "other.example.com",
+                display_name: "carol",
+                state: "active",
+                key_changed: true,
+            },
+            {
+                id: "ct_3",
+                address: "dave@far.example.com",
+                peer_user: "dave",
+                peer_journal: "far.example.com",
+                display_name: "dave",
+                state: "active",
+                unreachable_since: now - 3 * day,
+            },
+            {
+                id: "ct_4",
+                address: "erin@far.example.com",
+                peer_user: "erin",
+                peer_journal: "far.example.com",
+                display_name: "erin",
+                state: "pending_out",
+            },
+        ];
+        stub.listContactInvites = async () => [
+            { id: "inv_1", state: "open", created_at: now - day, expires_at: now + 6 * day },
+        ];
+        stub.createContactInvite = async () => ({
+            invite: { id: "inv_2", state: "open", created_at: now, expires_at: now + 7 * day },
+            link: fixtureLink,
+        });
+        stub.withdrawContactInvite = async () => ({ id: "inv_1", state: "revoked", created_at: now, expires_at: now });
+        stub.openContactInviteLink = async () => ({
+            inviter: {
+                address: "carol@other.example.com",
+                name: "carol",
+                journal: "other.example.com",
+                fingerprint: "gs46 2nr3 vwew 6cbb 2cxz vrti de",
+            },
+            key_changed: fixtureParams.get("keychanged") === "1",
+            contact: null,
+        });
+        stub.acceptContactInvite = async () => ({
+            id: "ct_5",
+            address: "carol@other.example.com",
+            state: "pending_out",
+        });
+    }
+    if (peopleParam === "invite-ask") {
+        stub.findConsentItemRow = async () => ({ num: 31, state: "open" });
+        stub.answerInviteAsk = async (_id: string, decision: string) => ({
+            ask: { id: "ask_1", state: decision === "approve" ? "approved" : "declined" },
+            link: fixtureLink,
+        });
+    }
+    if (fixtureParams.get("invite") === "accept") client.openContactInvite(fixtureLink);
 }
 
 createRoot(container).render(<MatronApp client={client} />);
