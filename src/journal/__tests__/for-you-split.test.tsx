@@ -1,0 +1,108 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { readFileSync } from "node:fs";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { reloadLooks, setLook } from "../look";
+import { fixtureScreen, type FixtureItems, type FixtureState } from "../new/for-you/fixtures";
+import { ForYouScreen } from "../new/for-you/ForYouScreen";
+import { SHELL_RAIL_WIDTH } from "../new/shell/shell-layout";
+import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN, splitListWidth, splitMinimum } from "../new/shell/split";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const DIR = "test/fixtures/design/for-you";
+const ITEMS: FixtureItems = JSON.parse(readFileSync(`${DIR}/items.json`, "utf8"));
+const STATE: FixtureState = JSON.parse(readFileSync(`${DIR}/state-detail-question.json`, "utf8"));
+/** The divider's drawn width: a 1 line with 2 of padding each side. */
+const DIVIDER = 5;
+
+describe("list and detail split (SH-10)", () => {
+    it("keeps the chosen list width while the detail has 416", () => {
+        expect(splitListWidth(1216 - DIVIDER, 435)).toBe(435);
+    });
+
+    it("narrows the list first, so the detail keeps 416", () => {
+        expect(splitListWidth(786 - DIVIDER, 435)).toBe(786 - DIVIDER - SPLIT_DETAIL_MIN);
+    });
+
+    it("never takes the list under 280", () => {
+        expect(splitListWidth(600, 435)).toBe(SPLIT_LIST_MIN);
+        expect(splitMinimum(DIVIDER)).toBe(SPLIT_LIST_MIN + DIVIDER + SPLIT_DETAIL_MIN);
+    });
+});
+
+describe("new For you split in the new app frame", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+    let screenWidth = 0;
+    let rect: jest.SpyInstance;
+
+    beforeEach(() => {
+        setLook("shell", "new");
+        container = document.createElement("div");
+        document.body.append(container);
+        root = createRoot(container);
+        // jsdom has no layout: the screen is the window less the shell's rail, the divider its line.
+        rect = jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+            this: HTMLElement,
+        ) {
+            const width = this.classList.contains("mn_ForYou")
+                ? screenWidth
+                : this.classList.contains("mn_FyDivider")
+                  ? DIVIDER
+                  : 0;
+            return { width, height: 0, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0 } as DOMRect;
+        });
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+        rect.mockRestore();
+        window.localStorage.clear();
+        reloadLooks({ fresh: true });
+    });
+
+    function render(windowWidth: number): { list: number; detail: number } {
+        screenWidth = windowWidth - SHELL_RAIL_WIDTH;
+        const screen = fixtureScreen(ITEMS, STATE);
+        act(() =>
+            root.render(
+                <ForYouScreen
+                    items={screen.items}
+                    now={screen.now}
+                    selectedNum={screen.selectedNum}
+                    detail={<p>Item</p>}
+                    onOpen={jest.fn()}
+                    onAnswer={jest.fn()}
+                    onMenu={jest.fn()}
+                />,
+            ),
+        );
+        const style = container.querySelector<HTMLElement>(".mn_ForYou")!.style;
+        const list = Number.parseFloat(style.getPropertyValue("--mn-fy-list-width"));
+        return { list, detail: screenWidth - DIVIDER - list };
+    }
+
+    it("at 850 wide, the list gives way so the item keeps 416", () => {
+        const { list, detail } = render(850);
+        expect(detail).toBeGreaterThanOrEqual(SPLIT_DETAIL_MIN);
+        expect(list).toBeGreaterThanOrEqual(SPLIT_LIST_MIN);
+        expect(list).toBeLessThan(435);
+        const divider = container.querySelector(".mn_FyDivider")!;
+        expect(divider.getAttribute("aria-valuenow")).toBe(String(list));
+    });
+
+    it("at 1280 wide, the list keeps its 435", () => {
+        const { list, detail } = render(1280);
+        expect(list).toBe(435);
+        expect(detail).toBeGreaterThan(SPLIT_DETAIL_MIN);
+    });
+});

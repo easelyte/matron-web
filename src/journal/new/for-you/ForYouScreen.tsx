@@ -11,16 +11,19 @@ Please see LICENSE files in the repository root for full details.
  *
  * Wide (Mac and web): a list column, its divider draggable, and the selected item's detail beside
  * it. Narrow: the list alone, and the detail in its place once a row is opened. Both come from a
- * container query on the screen, so nothing here measures the window.
+ * container query on the screen, so nothing here measures the window. Side by side, the list
+ * gives way down to 280 before the item goes under 416 (SH-10, ../shell/split.ts), measured from
+ * the screen's own width.
  *
  * Row ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, SearchIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { DetailVariantContext } from "../../tracker/detail-variant";
+import { SPLIT_LIST_MIN, splitListWidth } from "../shell/split";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import {
     consentChoices,
@@ -62,7 +65,8 @@ export interface ForYouScreenProps {
     notices?: Array<{ text: string; retry?: () => void }>;
 }
 
-const LIST_MIN = 320;
+// SH-10: a list stops at 280, and gives way to that before the detail goes under 416 (split.ts).
+const LIST_MIN = SPLIT_LIST_MIN;
 const LIST_MAX = 640;
 const LIST_DEFAULT = 435;
 
@@ -230,6 +234,26 @@ export function ForYouScreen({
     const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
     const [listWidth, setListWidth] = useState(LIST_DEFAULT);
     const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+    // The split's room (the screen less the divider), measured as it resizes; the list shows
+    // narrower than chosen where the detail would otherwise go under 416.
+    const screenRef = useRef<HTMLDivElement>(null);
+    const dividerRef = useRef<HTMLDivElement>(null);
+    const [room, setRoom] = useState<number | null>(null);
+    useLayoutEffect(() => {
+        const screen = screenRef.current;
+        if (!screen) return undefined;
+        const measure = (): void => {
+            const width = screen.getBoundingClientRect().width;
+            const divider = dividerRef.current?.getBoundingClientRect().width ?? 0;
+            setRoom(width > 0 ? width - divider : null);
+        };
+        measure();
+        if (typeof ResizeObserver !== "function") return undefined;
+        const observer = new ResizeObserver(measure);
+        observer.observe(screen);
+        return () => observer.disconnect();
+    }, []);
+    const shownWidth = room === null ? listWidth : splitListWidth(room, listWidth);
     const searchBox = useRef<HTMLDivElement>(null);
     // The field is always mounted (CSS hides it on narrow layouts), so autoFocus would never fire on
     // the phone's button: focus it when the button opens it.
@@ -266,9 +290,10 @@ export function ForYouScreen({
     return (
         <div {...lookAttribute("new")} className="mn_ForYouHost">
             <div
+                ref={screenRef}
                 className="mn_ForYou"
                 data-has-detail={detail ? "true" : undefined}
-                style={{ "--mn-fy-list-width": `${listWidth}px` } as React.CSSProperties}
+                style={{ "--mn-fy-list-width": `${shownWidth}px` } as React.CSSProperties}
             >
                 <section className="mn_FyList" aria-label="For you">
                     <header className="mn_FyHeader">
@@ -364,22 +389,23 @@ export function ForYouScreen({
                     )}
                 </section>
                 <div
+                    ref={dividerRef}
                     className="mn_FyDivider"
                     role="separator"
                     aria-orientation="vertical"
                     aria-label="Resize the list"
                     aria-valuemin={LIST_MIN}
                     aria-valuemax={LIST_MAX}
-                    aria-valuenow={listWidth}
+                    aria-valuenow={shownWidth}
                     tabIndex={0}
                     onKeyDown={(event) => {
                         const step = event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0;
                         if (!step) return;
                         event.preventDefault();
-                        setListWidth((width) => Math.min(LIST_MAX, Math.max(LIST_MIN, width + step)));
+                        setListWidth(Math.min(LIST_MAX, Math.max(LIST_MIN, shownWidth + step)));
                     }}
                     onPointerDown={(event) => {
-                        drag.current = { startX: event.clientX, startWidth: listWidth };
+                        drag.current = { startX: event.clientX, startWidth: shownWidth };
                         event.currentTarget.setPointerCapture?.(event.pointerId);
                     }}
                     onPointerMove={(event) => {
