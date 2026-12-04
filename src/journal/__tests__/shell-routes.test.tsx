@@ -1,0 +1,506 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+
+import {
+    appBase,
+    applyRoute,
+    isInstalledWindow,
+    parseRoute,
+    pushOrReplace,
+    routeFromState,
+    ShellHistory,
+    useShellHistory,
+    type RouteState,
+    type ShellClient,
+    type ShellHistoryControls,
+} from "../new/shell/routes";
+import type { ClientState, Conversation, NumberLookupOutcome, TrackerViewState } from "../types";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const convo = (id: string, title = `Chat ${id}`): Conversation =>
+    ({ id, title, session_state: "idle", last_seq: 1, unread_count: 0, snippet: "", created_at: 1 }) as Conversation;
+
+const base: RouteState = {
+    selectedConversationId: undefined,
+    coordinatorConvoId: undefined,
+    conversations: [convo("c-1", "Release notes"), convo("coord", "Coordinator"), convo("a b/c")],
+    trackerView: undefined,
+    opsView: undefined,
+    trackerItem: null,
+    trackerMission: null,
+    trackerProject: null,
+};
+
+const tracker = (view: TrackerViewState): Partial<RouteState> => ({ trackerView: view });
+const at = (over: Partial<RouteState>) => routeFromState({ ...base, ...over }, "alice");
+
+type FakeState = RouteState & Pick<ClientState, "session" | "controlError">;
+
+/** A client with the real setters' effect on the fields the shell reads. */
+class FakeClient {
+    public state: FakeState = {
+        ...base,
+        session: { serverUrl: "https://journal.example", token: "t", deviceId: 1, userId: 2, username: "alice" },
+        controlError: undefined,
+    };
+    private readonly listeners = new Set<() => void>();
+    public lookupNumber = jest.fn(async (num: number): Promise<NumberLookupOutcome> =>
+        num === 12 ? { status: "found", hit: { kind: "item", id: "i-12", num: 12 } } : { status: "none" },
+    );
+    public openPathLink = jest.fn(async (): Promise<void> => undefined);
+    public selectConversation = jest.fn(async (id: string): Promise<void> => {
+        this.patch({ selectedConversationId: id, trackerView: undefined, opsView: undefined });
+    });
+
+    public subscribe = (listener: () => void): (() => void) => {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    };
+    public getSnapshot = (): ClientState => this.state as ClientState;
+    public patch(over: Partial<FakeState>): void {
+        this.state = { ...this.state, ...over };
+        for (const listener of this.listeners) listener();
+    }
+    public clearSelection(): void {
+        this.patch({ selectedConversationId: undefined });
+    }
+    public openTrackerView(opts: {
+        view?: TrackerViewState["view"];
+        itemId?: number | null;
+        missionId?: number | null;
+        projectId?: number | null;
+        memoryName?: string | null;
+    }): void {
+        const prev = this.state.trackerView;
+        const pick = <T,>(value: T | null | undefined, old: T | undefined) =>
+            value === null ? undefined : (value ?? old);
+        this.patch({
+            opsView: undefined,
+            trackerView: {
+                open: true,
+                view: opts.view ?? prev?.view ?? "inbox",
+                selectedItemId: pick(opts.itemId, prev?.selectedItemId),
+                selectedMissionId: pick(opts.missionId, prev?.selectedMissionId),
+                selectedProjectId: pick(opts.projectId, prev?.selectedProjectId),
+                selectedMemoryName: pick(opts.memoryName, prev?.selectedMemoryName),
+            },
+        });
+    }
+    public closeTrackerView(): void {
+        if (this.state.trackerView) this.patch({ trackerView: undefined });
+    }
+    public openOpsView(): void {
+        this.closeTrackerView();
+        this.patch({ opsView: { open: true } });
+    }
+    public closeOpsView(): void {
+        if (this.state.opsView) this.patch({ opsView: undefined });
+    }
+    public openTrackerItem(num: number): void {
+        this.openTrackerView({ view: "inbox", itemId: num, missionId: null, projectId: null });
+    }
+    public openTrackerMission(num: number): void {
+        this.openTrackerView({ view: "missions", missionId: num, itemId: null, projectId: null });
+    }
+    public openTrackerProject(num: number): void {
+        this.openTrackerView({ view: "missions", projectId: num, missionId: null, itemId: null });
+    }
+    public openTrackerMemory(name: string): void {
+        this.openTrackerView({ view: "memories", memoryName: name, itemId: null, missionId: null, projectId: null });
+    }
+    public openSearch(): void {
+        this.openTrackerView({ view: "search", itemId: null, missionId: null, projectId: null, memoryName: null });
+    }
+    public async openCoordinator(): Promise<boolean> {
+        this.patch({ coordinatorConvoId: "coord" });
+        this.closeTrackerView();
+        void this.selectConversation("coord");
+        return true;
+    }
+    public openNumberHit(hit: { kind: string; num?: number }, asked: number): boolean {
+        const num = hit.num ?? asked;
+        if (hit.kind === "item") this.openTrackerItem(num);
+        else if (hit.kind === "mission") this.openTrackerMission(num);
+        else if (hit.kind === "project") this.openTrackerProject(num);
+        else return false;
+        return true;
+    }
+    public get shell(): ShellClient {
+        return this as unknown as ShellClient;
+    }
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function settle(): Promise<void> {
+    for (let i = 0; i < 4; i++) await flush();
+}
+
+function goTo(path: string, state: unknown = null): void {
+    window.history.replaceState(state, "", path);
+}
+
+function popTo(path: string, state: unknown): void {
+    window.history.replaceState(state, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate", { state }));
+}
+
+beforeEach(() => {
+    goTo("/");
+    window.sessionStorage.clear();
+    document.title = "";
+});
+
+describe("addresses", () => {
+    const cases: Array<[string, Partial<RouteState>, string, string]> = [
+        ["/app/chats", {}, "chats", "Chats — Matron"],
+        ["/app/chats/c-1", { selectedConversationId: "c-1" }, "chats", "Release notes — Matron"],
+        ["/app/chats/a%20b%2Fc", { selectedConversationId: "a b/c" }, "chats", "Chat a b/c — Matron"],
+        [
+            "/app/coordinator",
+            { selectedConversationId: "coord", coordinatorConvoId: "coord" },
+            "coordinator",
+            "Coordinator — Matron",
+        ],
+        ["/app/for-you", tracker({ open: true, view: "inbox" }), "for-you", "For you — Matron"],
+        ["/app/projects", tracker({ open: true, view: "missions" }), "projects", "Projects — Matron"],
+        ["/app/memories", tracker({ open: true, view: "memories" }), "memories", "Memories — Matron"],
+        [
+            "/app/memories/house%20rules",
+            tracker({ open: true, view: "memories", selectedMemoryName: "house rules" }),
+            "memories",
+            "house rules — Matron",
+        ],
+        ["/app/search", tracker({ open: true, view: "search" }), "search", "Search — Matron"],
+        ["/app/ops", { opsView: { open: true } }, "ops", "Ops — Matron"],
+        ["/u/alice/12", tracker({ open: true, view: "inbox", selectedItemId: 12 }), "for-you", "#12 — Matron"],
+        ["/u/alice/30", tracker({ open: true, view: "missions", selectedMissionId: 30 }), "projects", "#30 — Matron"],
+        ["/u/alice/7", tracker({ open: true, view: "missions", selectedProjectId: 7 }), "projects", "#7 — Matron"],
+    ];
+
+    it.each(cases)("%s round-trips", (path, over, screen, title) => {
+        const location = at(over);
+        expect(location.path).toBe(path);
+        expect(location.screen).toBe(screen);
+        expect(location.title).toBe(title);
+        const parsed = parseRoute(path, "alice");
+        const { numberKind: _kind, ...withoutKind } = location.route as { numberKind?: string };
+        expect(parsed).toEqual(withoutKind);
+    });
+
+    it("carries the tab inside a screen as ?tab=", () => {
+        const location = routeFromState({ ...base, ...tracker({ open: true, view: "inbox" }) }, "alice", "done");
+        expect(location.path).toBe("/app/for-you?tab=done");
+        expect(parseRoute(location.path, "alice")).toEqual({ kind: "screen", screen: "for-you", tab: "done" });
+    });
+
+    it("names an item by its title once loaded", () => {
+        const location = at({
+            ...tracker({ open: true, view: "inbox", selectedItemId: 12 }),
+            trackerItem: {
+                item: { num: 12, title: "Pick a name" },
+                comments: [],
+            } as unknown as RouteState["trackerItem"],
+        });
+        expect(location.title).toBe("Pick a name — Matron");
+    });
+
+    it("gives an item precedence over a project kept for its back button", () => {
+        expect(at(tracker({ open: true, view: "inbox", selectedItemId: 12, selectedProjectId: 7 })).path).toBe(
+            "/u/alice/12",
+        );
+    });
+
+    it("reads addresses under a sub-path, and rejects others", () => {
+        expect(parseRoute("/journal/app/ops/", "alice")).toEqual({ kind: "screen", screen: "ops" });
+        expect(parseRoute("/u/Bob/9", "alice")).toEqual({ kind: "number", user: "Bob", num: 9, own: false });
+        expect(parseRoute("/u/ALICE/9", "alice")).toMatchObject({ own: true });
+        expect(parseRoute("/app/", "alice")).toBeNull();
+        expect(parseRoute("/app/reset-password", "alice")).toBeNull();
+        expect(parseRoute("/app/chats/x/y", "alice")).toBeNull();
+        expect(parseRoute("/app/memories/%E0%A4%A", "alice")).toBeNull();
+        expect(parseRoute("/elsewhere", "alice")).toBeNull();
+    });
+
+    it("finds the app's base", () => {
+        expect(appBase("/app/for-you")).toBe("/");
+        expect(appBase("/journal/app/")).toBe("/journal/");
+        expect(appBase("/journal/u/alice/3")).toBe("/journal/");
+        expect(appBase("/")).toBe("/");
+    });
+});
+
+describe("pushOrReplace", () => {
+    const forYou = at(tracker({ open: true, view: "inbox" }));
+    const item = at(tracker({ open: true, view: "inbox", selectedItemId: 12 }));
+    const projects = at(tracker({ open: true, view: "missions" }));
+
+    it("replaces the loaded address and writes nothing when unchanged", () => {
+        expect(pushOrReplace(null, forYou)).toBe("replace");
+        expect(pushOrReplace(forYou, at(tracker({ open: true, view: "inbox" })))).toBe("none");
+    });
+
+    it("pushes a destination change and a pane opening or closing", () => {
+        expect(pushOrReplace(forYou, projects)).toBe("push");
+        expect(pushOrReplace(forYou, item)).toBe("push");
+        expect(pushOrReplace(item, forYou)).toBe("push");
+        expect(pushOrReplace(at({ selectedConversationId: "c-1" }), at({ selectedConversationId: "coord" }))).toBe(
+            "push",
+        );
+    });
+
+    it("replaces a tab switch inside a screen", () => {
+        const done = routeFromState({ ...base, ...tracker({ open: true, view: "inbox" }) }, "alice", "done");
+        expect(pushOrReplace(forYou, done)).toBe("replace");
+    });
+
+    it("replaces when the open chat turns out to be the Coordinator", () => {
+        const chat = at({ selectedConversationId: "coord" });
+        const coordinator = at({ selectedConversationId: "coord", coordinatorConvoId: "coord" });
+        expect(pushOrReplace(chat, coordinator)).toBe("replace");
+    });
+});
+
+describe("applyRoute", () => {
+    it("shows each destination through the client", async () => {
+        const client = new FakeClient();
+        const show = async (path: string) => {
+            expect(await applyRoute(parseRoute(path, "alice")!, client.shell)).toEqual({ ok: true });
+            return routeFromState(client.state, "alice").path;
+        };
+        for (const path of [
+            "/app/for-you",
+            "/app/projects",
+            "/app/memories",
+            "/app/memories/house%20rules",
+            "/app/search",
+            "/app/ops",
+            "/app/chats/c-1",
+            "/app/chats",
+            "/app/coordinator",
+        ])
+            expect(await show(path)).toBe(path);
+        expect(await show("/u/alice/12")).toBe("/u/alice/12");
+        expect(client.lookupNumber).toHaveBeenCalledWith(12);
+    });
+
+    it("opens a known kind without a lookup", async () => {
+        const client = new FakeClient();
+        const route = { kind: "number", user: "alice", num: 30, own: true, numberKind: "mission" } as const;
+        expect(await applyRoute(route, client.shell)).toEqual({ ok: true });
+        expect(client.state.trackerView?.selectedMissionId).toBe(30);
+        expect(client.lookupNumber).not.toHaveBeenCalled();
+    });
+
+    it("says why it cannot show a route", async () => {
+        const client = new FakeClient();
+        expect(await applyRoute(parseRoute("/u/bob/3", "alice")!, client.shell)).toEqual({
+            ok: false,
+            reason: "others",
+        });
+        expect(await applyRoute(parseRoute("/u/alice/99", "alice")!, client.shell)).toEqual({
+            ok: false,
+            reason: "none",
+        });
+        expect(await applyRoute(parseRoute("/app/chats/gone", "alice")!, client.shell)).toEqual({
+            ok: false,
+            reason: "none",
+        });
+        expect(client.state.trackerView).toBeUndefined();
+        expect(client.selectConversation).not.toHaveBeenCalled();
+    });
+});
+
+describe("ShellHistory", () => {
+    it("boots from the loaded address after sign-in restored the last chat", async () => {
+        goTo("/app/projects");
+        const client = new FakeClient();
+        client.patch({ session: undefined });
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        expect(window.location.pathname).toBe("/app/projects");
+
+        // Sign-in publishes the session and reopens the last chat in the same task.
+        client.patch({ session: { ...client.state.session!, username: "alice" } as ClientState["session"] });
+        void client.selectConversation("c-1");
+        await settle();
+        expect(client.state.trackerView?.view).toBe("missions");
+        expect(window.location.pathname).toBe("/app/projects");
+        expect(window.history.state).toEqual({ shellIndex: 0 });
+        expect(document.title).toBe("Projects — Matron");
+        expect(history.getSnapshot()).toMatchObject({ canBack: false, canForward: false });
+        stop();
+    });
+
+    it("leaves the first /u/ address to the client's openPathLink", async () => {
+        goTo("/u/alice/12");
+        const client = new FakeClient();
+        client.openPathLink.mockImplementation(async () => {
+            client.openTrackerItem(12);
+        });
+        const stop = new ShellHistory(client.shell).start();
+        await settle();
+        expect(client.openPathLink).toHaveBeenCalledTimes(1);
+        expect(client.lookupNumber).not.toHaveBeenCalled();
+        expect(window.location.pathname).toBe("/u/alice/12");
+        expect(window.history.state).toEqual({ shellIndex: 0, numberKind: "item" });
+        stop();
+    });
+
+    it("keeps a not-found /u/ address and reports it", async () => {
+        goTo("/u/bob/5");
+        const client = new FakeClient();
+        client.openPathLink.mockImplementation(async () => {
+            client.patch({ controlError: "#5 is on bob's tracker." });
+        });
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        expect(window.location.pathname).toBe("/u/bob/5");
+        expect(history.getSnapshot().unresolved).toMatchObject({ reason: "others" });
+        expect(document.title).toBe("Not found — Matron");
+
+        client.patch({ conversations: [...client.state.conversations] });
+        expect(window.location.pathname).toBe("/u/bob/5");
+
+        client.openOpsView();
+        expect(window.location.pathname).toBe("/app/ops");
+        expect(history.getSnapshot()).toMatchObject({ unresolved: null, canBack: true });
+        stop();
+    });
+
+    it("pushes pane steps, replaces tab switches, and tracks the index", async () => {
+        goTo("/app/for-you");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        const length = window.history.length;
+
+        client.openTrackerItem(12);
+        expect(window.location.pathname).toBe("/u/alice/12");
+        expect(window.history.state).toEqual({ shellIndex: 1, numberKind: "item" });
+        expect(window.history.length).toBe(length + 1);
+
+        client.openTrackerView({ view: "inbox", itemId: null });
+        history.setTab("done");
+        expect(window.location.pathname + window.location.search).toBe("/app/for-you?tab=done");
+        expect(window.history.state).toEqual({ shellIndex: 2 });
+        expect(window.history.length).toBe(length + 2);
+        expect(history.getSnapshot()).toMatchObject({ canBack: true, canForward: false });
+        stop();
+    });
+
+    it("applies Back without writing an entry, and knows how far Forward goes", async () => {
+        goTo("/app/for-you");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        client.openOpsView();
+        client.selectConversation("c-1");
+        expect(history.getSnapshot()).toMatchObject({ canBack: true, canForward: false });
+        const push = jest.spyOn(window.history, "pushState");
+
+        popTo("/app/ops", { shellIndex: 1 });
+        await settle();
+        expect(client.state.opsView?.open).toBe(true);
+        expect(push).not.toHaveBeenCalled();
+        expect(history.getSnapshot()).toMatchObject({ canBack: true, canForward: true });
+        expect(document.title).toBe("Ops — Matron");
+
+        popTo("/u/alice/30", { shellIndex: 0, numberKind: "mission" });
+        await settle();
+        expect(client.state.trackerView?.selectedMissionId).toBe(30);
+        expect(client.lookupNumber).not.toHaveBeenCalled();
+        expect(push).not.toHaveBeenCalled();
+        expect(history.getSnapshot()).toMatchObject({ canBack: false, canForward: true });
+        push.mockRestore();
+        stop();
+    });
+
+    it("leaves the address alone while signed out", async () => {
+        goTo("/app/memories/house%20rules");
+        const client = new FakeClient();
+        const stop = new ShellHistory(client.shell).start();
+        await settle();
+        expect(client.state.trackerView?.selectedMemoryName).toBe("house rules");
+        client.patch({ session: undefined, trackerView: undefined });
+        await settle();
+        expect(window.location.pathname).toBe("/app/memories/house%20rules");
+        stop();
+    });
+
+    it("resumes its place after a reload", () => {
+        goTo("/app/ops", { shellIndex: 2 });
+        window.sessionStorage.setItem("matron.shell.historyMax", "4");
+        const history = new ShellHistory(new FakeClient().shell);
+        expect(history.getSnapshot()).toMatchObject({ canBack: true, canForward: true });
+        goTo("/app/ops", null);
+        expect(new ShellHistory(new FakeClient().shell).getSnapshot()).toMatchObject({
+            canBack: false,
+            canForward: false,
+        });
+    });
+
+    it("back() and forward() call the browser only when there is somewhere to go", async () => {
+        goTo("/app/for-you");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        const back = jest.spyOn(window.history, "back").mockImplementation(() => undefined);
+        const forward = jest.spyOn(window.history, "forward").mockImplementation(() => undefined);
+        history.back();
+        history.forward();
+        expect(back).not.toHaveBeenCalled();
+        client.openOpsView();
+        history.back();
+        history.forward();
+        expect(back).toHaveBeenCalledTimes(1);
+        expect(forward).not.toHaveBeenCalled();
+        back.mockRestore();
+        forward.mockRestore();
+        stop();
+    });
+});
+
+describe("useShellHistory", () => {
+    it("exposes the arrows' state to a component", async () => {
+        goTo("/app/for-you");
+        const client = new FakeClient();
+        let controls: ShellHistoryControls | undefined;
+        const Probe = (): null => {
+            controls = useShellHistory(client.shell);
+            return null;
+        };
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        await act(async () => root.render(<Probe />));
+        await act(settle);
+        expect(controls).toMatchObject({ canBack: false, canForward: false });
+        await act(async () => client.openTrackerItem(12));
+        expect(controls).toMatchObject({ canBack: true, canForward: false });
+        expect(document.title).toBe("#12 — Matron");
+        act(() => root.unmount());
+    });
+});
+
+describe("isInstalledWindow", () => {
+    it("reads display-mode standalone or navigator.standalone", () => {
+        const win = (standalone: boolean, ios?: boolean) =>
+            ({ matchMedia: () => ({ matches: standalone }), navigator: { standalone: ios } }) as unknown as Window;
+        expect(isInstalledWindow(win(true))).toBe(true);
+        expect(isInstalledWindow(win(false, true))).toBe(true);
+        expect(isInstalledWindow(win(false))).toBe(false);
+    });
+});
