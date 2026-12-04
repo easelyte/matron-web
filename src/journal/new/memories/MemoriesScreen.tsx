@@ -53,7 +53,7 @@ import {
 } from "../../tracker/memory-scope";
 import type { Memory } from "../../types";
 import { SearchCapsule } from "../primitives/primitives";
-import { TrackerHeadArrows } from "../shell/HistoryArrows";
+import { ShellHistoryArrows, TrackerHeadArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
 import {
     authorLabel,
     placeLabels,
@@ -73,6 +73,8 @@ const LIST_DEFAULT = 435;
 const LIST_MIN = Math.min(280, LIST_DEFAULT);
 /** The room the detail keeps beside the list: the list never grows past the screen's width less this. */
 export const DETAIL_MIN = 416;
+/** At this screen width and under, the list and the open memory stack (memories.pcss, `@container mem`). */
+const STACKED_MAX = 700;
 
 function clampWidth(width: number, max = Infinity): number {
     return Math.min(Math.max(LIST_MIN, max), Math.max(LIST_MIN, Math.round(width)));
@@ -156,11 +158,14 @@ export function MemoriesScreen({
     // The widest the list may be: the screen's width less the detail's minimum (none until measured).
     const screen = useRef<HTMLDivElement>(null);
     const [maxWidth, setMaxWidth] = useState(Infinity);
+    // The narrow layout (memories.pcss, `@container mem`): an open memory takes the list's place.
+    const [stacked, setStacked] = useState(false);
     useLayoutEffect(() => {
         const node = screen.current;
         if (!node) return undefined;
         const measure = (): void => {
             if (node.clientWidth > 0) setMaxWidth(node.clientWidth - DETAIL_MIN);
+            setStacked(node.clientWidth > 0 && node.clientWidth <= STACKED_MAX);
         };
         measure();
         if (typeof ResizeObserver !== "function") return undefined;
@@ -249,6 +254,10 @@ export function MemoriesScreen({
                     <header className="mn_MemHeader">
                         <h1 className="mn_MemHeader_title">Memories</h1>
                         {memories !== undefined && <span className="mn_MemHeader_count">{list.length}</span>}
+                        {/* Back and Forward in the installed window, after the count (SH-8): the new
+                            frame has no tracker bar above Memories. A phone's, or a stacked open
+                            memory's, own bar takes them instead. */}
+                        <ShellHistoryArrows at="tracker" />
                         <button
                             type="button"
                             className="mn_MemButton mn_MemButton_primary mn_MemNew"
@@ -279,9 +288,7 @@ export function MemoriesScreen({
                                 <PlusIcon />
                             </button>
                         </span>
-                        {/* Back and Forward: on a phone in the installed window, in this page's own
-                            header (the open memory's bar has them instead); elsewhere the tracker's
-                            top bar carries them. */}
+                        {/* On a phone, at this header's end (the open memory's bar has them instead). */}
                         {!hasDetail && <TrackerHeadArrows />}
                     </header>
                     <div
@@ -427,29 +434,31 @@ export function MemoriesScreen({
                     {selected === undefined ? (
                         <p className="mn_MemDetail_none">Select a memory</p>
                     ) : (
-                        <MemoryPane
-                            key={selectedName}
-                            memory={selected}
-                            gone={gone}
-                            now={now}
-                            writer={writer}
-                            suggestions={suggestions}
-                            editing={editingSelected}
-                            onEdit={() => setEditing(selectedName ?? null)}
-                            onEditDone={() => setEditing(null)}
-                            onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
-                            onClose={() => guard(onClose)}
-                            onCreated={onCreated}
-                            leaving={pendingLeave !== null}
-                            onLeave={() => {
-                                const pending = pendingLeave;
-                                setPendingLeave(null);
-                                dirty.current = false;
-                                pending?.run();
-                            }}
-                            onStay={() => setPendingLeave(null)}
-                            onDirty={reportDirty}
-                        />
+                        <TrackerHeadStacked.Provider value={stacked}>
+                            <MemoryPane
+                                key={selectedName}
+                                memory={selected}
+                                gone={gone}
+                                now={now}
+                                writer={writer}
+                                suggestions={suggestions}
+                                editing={editingSelected}
+                                onEdit={() => setEditing(selectedName ?? null)}
+                                onEditDone={() => setEditing(null)}
+                                onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
+                                onClose={() => guard(onClose)}
+                                onCreated={onCreated}
+                                leaving={pendingLeave !== null}
+                                onLeave={() => {
+                                    const pending = pendingLeave;
+                                    setPendingLeave(null);
+                                    dirty.current = false;
+                                    pending?.run();
+                                }}
+                                onStay={() => setPendingLeave(null)}
+                                onDirty={reportDirty}
+                            />
+                        </TrackerHeadStacked.Provider>
                     )}
                 </section>
             </div>

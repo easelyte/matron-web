@@ -18,7 +18,7 @@ import type { MatronJournalClient } from "../../client";
 import { canOpen, parseTrackerNumber, useNumberLookup } from "../../goto-number";
 import { GLOBAL_SEARCH_DEBOUNCE_MS, goToNumber, matchingConversations } from "../../tracker/SearchPage";
 import type { ClientState, GlobalSearchChat, GlobalSearchResult } from "../../types";
-import { TrackerHeadArrows } from "../shell/HistoryArrows";
+import { ShellHistoryArrows, TrackerHeadArrows } from "../shell/HistoryArrows";
 import type { GoToState, SearchTarget } from "./model";
 import { SearchScreen, type SearchStatus } from "./SearchScreen";
 
@@ -101,8 +101,9 @@ export function SearchMount({
             status={status}
             stale={stale}
             focusToken={state.globalSearchFocus}
-            // On a phone the page's own header carries Back and Forward, so the tracker's top bar
-            // above it (which then holds nothing) goes: one header, one pair.
+            // The new frame has no tracker bar above Search, so the page's own header carries Back
+            // and Forward: before the title, or at its end on a phone. One header, one pair.
+            headerStart={<ShellHistoryArrows at="tracker" />}
             headerEnd={<TrackerHeadArrows />}
         />
     );
