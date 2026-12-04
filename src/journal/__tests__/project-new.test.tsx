@@ -216,6 +216,8 @@ describe("ProjectScreen", () => {
             "Merge into…",
             "Close project…",
         ]);
+        expect(document.querySelector('[role="menu"]')?.classList.contains("mn_Menu_wide")).toBe(true);
+        expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(5);
         act(() => root.unmount());
         root = createRoot(container);
         const fixture = projectFixture(NOW);

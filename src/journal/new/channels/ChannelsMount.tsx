@@ -18,6 +18,7 @@ import type { MatronJournalClient } from "../../client";
 import type { ClientState } from "../../types";
 import { ChannelHeader, ChannelsScreen } from "./ChannelsScreen";
 import { channelRows, isChannel } from "./model";
+import "../primitives/primitives.pcss";
 
 const MINUTE = 60_000;
 
@@ -84,7 +85,7 @@ export function ChannelChatHeader({
         <ChannelHeader
             row={row}
             onBack={() => client.clearSelection()}
-            bell={<ConvoNotifyBell client={client} convoId={row.id} />}
+            bell={<ConvoNotifyBell client={client} convoId={row.id} newLook />}
         />
     );
 }

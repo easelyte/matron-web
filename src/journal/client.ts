@@ -1646,6 +1646,11 @@ export class MatronJournalClient {
         else this.clearSelection();
     }
 
+    public showRooms(): void {
+        this.patch({ roomsListRequest: (this.state.roomsListRequest ?? 0) + 1 });
+        this.showChats(true);
+    }
+
     public clearSelection(): void {
         // Find in chat belongs to the conversation being left: a search still in flight must not
         // reopen it, nor answer a bar opened there later.

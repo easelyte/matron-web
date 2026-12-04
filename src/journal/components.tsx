@@ -1744,6 +1744,12 @@ function ConversationListView({
     const chatsSkin = useContext(ChatsLookContext);
     const [chatTab, setChatTab] = useState<ChatTab>("all");
     const [boxFilter, setBoxFilter] = useState<number | null>(null);
+    useEffect(() => {
+        if (!state.roomsListRequest) return;
+        setChatTab("rooms");
+        setBoxFilter(null);
+        setQuery("");
+    }, [state.roomsListRequest]);
     const [pinsExpanded, setPinsExpanded] = useState(false);
     const tab: "active" | "favorites" | "archived" = chatsOn
         ? chatTab === "archived"
@@ -2851,6 +2857,7 @@ function ConversationListView({
             {conversationMenu && menuConversation && (
                 <div
                     className="mj_HeaderMenu mj_ConversationMenu"
+                    data-look={chatsOn ? "new" : undefined}
                     role="menu"
                     ref={conversationMenuElementRef}
                     style={{ position: "fixed", left: conversationMenu.left, top: conversationMenu.top }}
@@ -2952,7 +2959,7 @@ function ConversationListView({
                                     Move pin…
                                 </button>
                                 <button
-                                    className="mj_ConversationMenu_item"
+                                    className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
                                     type="button"
                                     role="menuitem"
                                     onClick={() => {
@@ -2968,7 +2975,7 @@ function ConversationListView({
                         )
                     ) : state.pinnedIds.has(menuConversation.id) ? (
                         <button
-                            className="mj_ConversationMenu_item"
+                            className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
                             type="button"
                             role="menuitem"
                             onClick={() => {
@@ -3077,6 +3084,7 @@ function ConversationListView({
                                 : "Collapse subagents"}
                         </button>
                     )}
+                    {chatsOn && <MenuSeparator />}
                     {state.archivedIds.has(menuConversation.id) ? (
                         <button
                             className="mj_ConversationMenu_item"
@@ -3894,6 +3902,7 @@ function HeaderOverflowMenu({
             {open && (
                 <div
                     className={`mj_HeaderMenu mj_ConversationMenu${extras ? " mj_ConversationMenu_withSections" : ""}`}
+                    data-look={chatsOn ? "new" : undefined}
                     role="menu"
                     ref={panelRef}
                     onKeyDown={(event) => {
@@ -3975,7 +3984,7 @@ function HeaderOverflowMenu({
                                     Move pin…
                                 </button>
                                 <button
-                                    className="mj_ConversationMenu_item"
+                                    className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
                                     type="button"
                                     role="menuitem"
                                     onClick={() => act(() => void client.removePin(id))}
@@ -3997,7 +4006,7 @@ function HeaderOverflowMenu({
                         )
                     ) : (
                         <button
-                            className="mj_ConversationMenu_item"
+                            className={`mj_ConversationMenu_item${chatsOn && isPinned ? " mn_Menu_item_destructive" : ""}`}
                             type="button"
                             role="menuitem"
                             onClick={() =>
@@ -4038,6 +4047,7 @@ function HeaderOverflowMenu({
                             {isUnread ? "Mark as read" : "Mark as unread"}
                         </button>
                     )}
+                    {chatsOn && <MenuSeparator />}
                     <button
                         className="mj_ConversationMenu_item"
                         type="button"
@@ -4339,14 +4349,23 @@ export function MissionChip({
     /** The new Chats look's drawing in place of the current look's flag. */
     glyph?: React.ReactNode;
 }): React.ReactElement | null {
+    const newLook = Boolean(glyph);
     const [open, setOpen] = useState(false);
     const openerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     const close = useCallback(() => setOpen(false), []);
     useDismissablePopover(open, close, { openerRef, panelRef });
     useLayoutEffect(() => {
-        if (open) panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    }, [open]);
+        const panel = panelRef.current;
+        if (!open || !panel) return;
+        if (newLook) {
+            const { left, right } = panel.getBoundingClientRect();
+            const margin = Number.parseFloat(getComputedStyle(panel).getPropertyValue("--mn-menu-margin")) || 0;
+            const shift = Math.max(margin - left, 0) - Math.max(right - window.innerWidth + margin, 0);
+            if (shift) panel.style.left = `${panel.offsetLeft + shift}px`;
+        }
+        panel.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    }, [open, newLook]);
 
     const label = chipLabel(links, conversation.title);
     const fit = useChipFit(openerRef, label?.name ?? null, Boolean(glyph), compactName);
@@ -4396,7 +4415,8 @@ export function MissionChip({
             </button>
             {open && (
                 <div
-                    className="mj_HeaderMenu mj_MissionMenu"
+                    className="mj_HeaderMenu mj_MissionMenu mn_Menu_opaque"
+                    data-look={newLook ? "new" : undefined}
                     role="menu"
                     aria-label="Missions"
                     ref={panelRef}
@@ -8550,7 +8570,8 @@ function Timeline({
             )}
             {menu.state && (
                 <div
-                    className="mj_HeaderMenu mj_EventRowMenu"
+                    className="mj_HeaderMenu mj_EventRowMenu mn_Menu_opaque"
+                    data-look={chatsSkin ? "new" : undefined}
                     role="menu"
                     ref={menu.menuRef}
                     style={{ position: "fixed", left: menu.state.left, top: menu.state.top }}
