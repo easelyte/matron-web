@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { ChatsLookContext, loadChatsSkin } from "../chats-look";
