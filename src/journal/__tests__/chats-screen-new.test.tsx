@@ -117,6 +117,29 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("puts Find in chat directly under the header, above the summary, in the new look", async () => {
+        const find = {
+            conversationId: "c1",
+            query: "",
+            matchSeqs: [],
+            index: 0,
+            loading: false,
+            failed: false,
+            focusTick: 0,
+        };
+        const summarised = { ...CONVERSATION, summary: "\u2022 Shipping 0.14 today", summary_updated_at: T };
+        const order = (): string[] =>
+            [...body().children]
+                .map((child) => child.className)
+                .filter((name) => /mj_ChatHeader|mj_FindInChat\b|mj_PinnedSummary\b/.test(name))
+                .map((name) => name.split(" ")[0]);
+        await render({ conversations: [summarised], chatSearch: find });
+        // The current look keeps the bar under the summary.
+        expect(order()).toEqual(["mj_ChatHeader", "mj_PinnedSummary", "mj_FindInChat"]);
+        await lookOn();
+        expect(order()).toEqual(["mj_ChatHeader", "mj_FindInChat", "mj_PinnedSummary"]);
+    });
+
     it("adds nothing while the look is off", async () => {
         await render();
         expect(body().hasAttribute("data-look")).toBe(false);
@@ -363,7 +386,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => item("Usage").click());
         const popover = container.querySelector('[role="dialog"][aria-label="Usage"]')!;
         expect(popover).not.toBeNull();
-        expect(popover.querySelector(".mj_UsageBars")).not.toBeNull();
+        expect(popover.querySelector(".mn_UsagePanel")).not.toBeNull();
 
         // Files opens the media browser.
         await openMenu();

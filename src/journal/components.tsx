@@ -3823,9 +3823,9 @@ function HeaderOverflowMenu({
      *  runs the choice and gives focus back to the ⋯ button. `menu.dismiss` closes it and leaves
      *  focus to what the choice opens; `menu.openUsage` opens the usage popover. */
     extras?: (pick: (run: () => void) => void, menu: OverflowMenuControls) => React.ReactNode;
-    /** The usage meters the usage popover under the ⋯ button shows (`menu.openUsage`), when the
-     *  header has no room to show them itself. */
-    usage?: NonNullable<SessionStatus["limits"]>;
+    /** The usage popover under the ⋯ button (`menu.openUsage`), when the header has no room to
+     *  show the meters itself; given a way to close it. */
+    usage?: (close: () => void) => React.ReactNode;
 }): React.ReactElement {
     const [open, setOpen] = useState(false);
     const openerRef = useRef<HTMLButtonElement>(null);
@@ -4086,12 +4086,12 @@ function HeaderOverflowMenu({
             {usage && usageOpen && (
                 <div
                     ref={usagePanelRef}
-                    className="mj_HeaderMenu mj_UsagePopover"
+                    className="mj_HeaderMenu mj_UsagePopover mn_UsagePopover"
                     role="dialog"
                     aria-label="Usage"
                     tabIndex={-1}
                 >
-                    <UsageCluster limits={usage} />
+                    {usage(closeUsage)}
                 </div>
             )}
             {pinDialog && (
@@ -4479,6 +4479,10 @@ function ChatHeader({
             iconOnly={controlsFolded || Boolean(skin)}
         />
     );
+    const usageNow = useMinuteClock();
+    const usageCompact = status?.context
+        ? () => void client.sendMessage("/snap-compact").catch((error) => console.warn("Snap-compact failed:", error))
+        : undefined;
     // The new look on a phone-narrow pane: Files, Compact and the usage leave the header for the
     // ⋯ menu, with the same names and actions.
     const narrow = Boolean(skin) && collapse.narrow === true;
@@ -4575,7 +4579,19 @@ function ChatHeader({
                         search={skin && <skin.HeaderSearchButton onClick={() => client.openChatSearch()} />}
                         usage={
                             skin &&
-                            meters.length > 0 && <UsageGaugeButton meters={meters} glyph={<skin.GaugeGlyph />} />
+                            meters.length > 0 && (
+                                <UsageGaugeButton
+                                    glyph={<skin.GaugeGlyph />}
+                                    panel={
+                                        <skin.UsagePanel
+                                            meters={meters}
+                                            boxName={boxName}
+                                            now={usageNow}
+                                            onCompact={usageCompact}
+                                        />
+                                    }
+                                />
+                            )
                         }
                         compact={!narrow && !collapse.titleCollapsed && compactButton}
                         rooms={
@@ -4647,7 +4663,19 @@ function ChatHeader({
                                             )
                                           : undefined
                                 }
-                                usage={narrow ? meters : undefined}
+                                usage={
+                                    narrow && skin
+                                        ? (closeUsage) => (
+                                              <skin.UsagePanel
+                                                  meters={meters}
+                                                  boxName={boxName}
+                                                  now={usageNow}
+                                                  onCompact={usageCompact}
+                                                  onClose={closeUsage}
+                                              />
+                                          )
+                                        : undefined
+                                }
                             />
                         }
                     />
@@ -4662,10 +4690,11 @@ function ChatHeader({
 
 /** The new look's Usage details button: a gauge that opens every meter, as the bars' popover does. */
 function UsageGaugeButton({
-    meters,
+    panel,
     glyph,
 }: {
-    meters: NonNullable<SessionStatus["limits"]>;
+    /** What the popover shows: every meter, as the new look's usage details. */
+    panel: React.ReactNode;
     glyph: React.ReactNode;
 }): React.ReactElement {
     const ref = useRef<HTMLSpanElement>(null);
@@ -4674,12 +4703,12 @@ function UsageGaugeButton({
             <HeaderDisclosure
                 className="mj_HeaderUsageDisclosure mn_UsageGauge_disclosure"
                 triggerClassName="mj_IconButton mn_UsageGauge_trigger"
-                panelClassName="mj_HeaderMenu mj_UsagePopover"
+                panelClassName="mj_HeaderMenu mj_UsagePopover mn_UsagePopover"
                 label="Usage details"
                 headerRef={ref}
                 trigger={glyph}
             >
-                <UsageCluster limits={meters} />
+                {panel}
             </HeaderDisclosure>
         </span>
     );
@@ -9912,6 +9941,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // Channels in the new frame (its own look on): its list, with the open channel's chat beside it.
     const channelsOn = shellLook === "new" && channelsLook === "new";
     const channelChat = channelsOn && channelOnScreen(state);
+    const findInChat =
+        state.chatSearch && state.chatSearch.conversationId === state.selectedConversationId ? (
+            <FindInChatBar client={client} search={state.chatSearch} />
+        ) : null;
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
@@ -9953,6 +9986,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 ) : (
                     <ChatHeader client={client} state={state} collapse={collapse} />
                 )}
+                {/* The new look puts Find in chat right under the header, above the nudge, the
+                    strip and the summary; the current look keeps it under the summary. */}
+                {chatsSkin && findInChat}
                 {!childMode && (
                     <CompactNudge
                         key={state.selectedConversationId}
@@ -9970,9 +10006,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         state.conversations.find((conversation) => conversation.id === state.selectedConversationId),
                     )}
                 />
-                {state.chatSearch?.conversationId === state.selectedConversationId && (
-                    <FindInChatBar client={client} search={state.chatSearch} />
-                )}
+                {!chatsSkin && findInChat}
                 <Timeline client={client} state={state} isReadOnly={childMode} />
                 {/* Channels are read-only in the new look: no message bar under them. */}
                 {channelChat ? null : childMode ? (

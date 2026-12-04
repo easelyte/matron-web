@@ -18,6 +18,21 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-card-width: 960px;
     --mn-pending-usage-bar: 44px;
     --mn-pending-usage-bar-h: 5px;
+    --mn-pending-usage-pop-w: 360px;
+    --mn-pending-usage-pop-gap: 6px;
+    --mn-pending-usage-pop-shadow: 0 14px 40px rgba(0, 0, 0, 0.267);
+    --mn-pending-usage-sheet-shadow: 0 16px 50px rgba(0, 0, 0, 0.4);
+    --mn-pending-usage-pad-x: 16px;
+    --mn-pending-usage-sheet-pad-x: 18px;
+    --mn-pending-usage-sheet-pad-bottom: 34px;
+    --mn-pending-usage-track-h: 8px;
+    --mn-pending-usage-line: 18px;
+    --mn-pending-usage-grab-w: 36px;
+    --mn-pending-usage-grab-h: 5px;
+    --mn-pending-usage-grab-radius: 3px;
+    --mn-pending-usage-sheet-head-h: 52px;
+    --mn-pending-usage-label-ls: 0.05em;
+    --mn-pending-usage-compact-gap: 4px;
     --mn-pending-ring-gap: 12%;
     --mn-pending-ring-width: 1.5px;
     --mn-pending-ring-spin: 3.2s;
@@ -364,6 +379,211 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatHeader .mj_UsageReset,
 [data-look="new"] .mj_ChatHeader .mj_HeaderDivider {
     display: none;
+}
+
+/* Usage details (the gauge's popover; a bottom sheet on a phone): Context with Compact, each limit
+   with its reset, then the box's CPU and RAM. Rows are a bold name and a quiet value over an 8px
+   bar, 10px apart. */
+[data-look="new"] .mn_UsagePopover {
+    top: calc(100% + var(--mn-pending-usage-pop-gap));
+    right: 0;
+    width: min(var(--mn-pending-usage-pop-w), calc(100vw - 2 * var(--matron-space-7)));
+    max-height: 80vh;
+    gap: 0;
+    padding: 0;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--mn-pending-usage-pop-shadow);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_UsagePanel {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_UsagePanel_grab,
+[data-look="new"] .mn_UsagePanel_sheetHead {
+    display: none;
+}
+
+[data-look="new"] .mn_UsagePanel_sheetHead > b {
+    font-weight: 600;
+}
+
+[data-look="new"] .mn_UsagePanel_body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-5) var(--mn-pending-usage-pad-x) var(--mn-pending-usage-pad-x);
+}
+
+[data-look="new"] .mn_UsageDetail_head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-4);
+    height: var(--mn-pending-usage-line);
+    margin-bottom: var(--matron-space-2);
+    font-size: var(--matron-type-body);
+    line-height: 1.4;
+}
+
+[data-look="new"] .mn_UsageDetail_head > b {
+    color: var(--matron-text-primary);
+    font-weight: 600;
+}
+
+[data-look="new"] .mn_UsagePopover .mn_UsageDetail_value {
+    overflow: visible;
+    margin-left: auto;
+    color: var(--matron-text-secondary);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_UsagePopover .mn_UsageDetail_compact {
+    display: inline-flex;
+    min-height: 0;
+    align-items: center;
+    align-self: center;
+    height: var(--mn-pending-usage-line);
+    gap: var(--mn-pending-usage-compact-gap);
+    line-height: var(--mn-pending-usage-line);
+    margin-left: var(--matron-space-1);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: 500;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_UsageDetail_compact svg {
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_UsageDetail_track {
+    height: var(--mn-pending-usage-track-h);
+    overflow: hidden;
+    border-radius: var(--matron-space-2);
+    background: var(--matron-usage-track);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
+}
+
+[data-look="new"] .mn_UsageDetail_fill {
+    display: block;
+    height: 100%;
+}
+
+[data-look="new"] .mn_UsageDetail_fill_low {
+    background: var(--matron-usage-ok);
+}
+
+[data-look="new"] .mn_UsageDetail_fill_medium {
+    background: var(--matron-usage-warn);
+}
+
+[data-look="new"] .mn_UsageDetail_fill_high {
+    background: var(--matron-usage-critical);
+}
+
+[data-look="new"] .mn_UsageDetail_stale {
+    opacity: 0.55;
+}
+
+[data-look="new"] .mn_UsagePanel_vitals {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+    padding-top: var(--matron-space-5);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_UsagePanel_vitalsTitle {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: 500;
+    letter-spacing: var(--mn-pending-usage-label-ls);
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+@media (max-width: 700px) {
+    /* A phone: the same details as a bottom sheet with a handle and a Session status row. */
+    [data-look="new"] .mn_UsagePopover {
+        position: fixed;
+        inset: auto 0 0;
+        width: auto;
+        max-height: 85vh;
+        padding: 0 0 var(--mn-pending-usage-sheet-pad-bottom);
+        border: 0;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        box-shadow:
+            0 0 0 100vmax var(--matron-surface-scrim),
+            var(--mn-pending-usage-sheet-shadow);
+    }
+
+    [data-look="new"] .mn_UsagePanel_grab {
+        display: block;
+        width: var(--mn-pending-usage-grab-w);
+        height: var(--mn-pending-usage-grab-h);
+        flex: none;
+        margin: var(--matron-space-3) auto var(--matron-space-2);
+        border-radius: var(--mn-pending-usage-grab-radius);
+        background: var(--matron-line-default);
+    }
+
+    [data-look="new"] .mn_UsagePanel_sheetHead {
+        display: flex;
+        min-height: var(--mn-pending-usage-sheet-head-h);
+        box-sizing: border-box;
+        flex: none;
+        align-items: center;
+        gap: var(--matron-space-5);
+        padding: var(--matron-space-3) var(--mn-pending-usage-pad-x);
+        background: var(--matron-surface-sunken);
+        font-size: var(--matron-type-body);
+        line-height: 1.4;
+    }
+
+    [data-look="new"] .mn_UsagePanel_sheetHead > b {
+        font-weight: 600;
+    }
+
+    [data-look="new"] .mn_UsagePopover .mn_UsagePanel_sheetHead > span {
+        margin-left: var(--matron-space-4);
+        color: var(--matron-text-secondary);
+    }
+
+    [data-look="new"] .mn_UsagePopover .mn_UsagePanel_close {
+        display: inline-grid;
+        width: var(--matron-height-control);
+        min-height: 0;
+        height: var(--matron-height-control);
+        margin-left: auto;
+        place-items: center;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--matron-surface-sunken);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+        color: var(--matron-text-secondary);
+    }
+
+    [data-look="new"] .mn_UsagePanel_close svg {
+        width: var(--matron-type-bar);
+        height: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_UsagePanel_body {
+        padding: var(--matron-space-6) var(--mn-pending-usage-sheet-pad-x) var(--matron-space-2);
+    }
 }
 
 /* Controls: 32px buttons with 22px glyphs, 4px apart. */
