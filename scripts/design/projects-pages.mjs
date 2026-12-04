@@ -366,8 +366,10 @@ async function measure(browser, url, platform, side, screen) {
                   return { context, page };
               })();
     await page.waitForTimeout(1200);
-    // Narrow, the app opens straight on the week page, as the prototype's phone does.
+    // Under 600 the app opens straight on the week page, as the prototype's phone does. From 600 to
+    // 759 it stacks the list and the page, as the prototype does: open the page from the list.
     if (side === "app" && screen === "projects" && viewport.width < 760) {
+        if (viewport.width >= 600) await page.locator(".mn_PxWeek_row .mn_PxNav").first().click();
         await page.waitForSelector(".mn_PxMain .mn_PxHead", { state: "visible" });
     }
     // Below 760 the prototype stacks its list and page and opens on the list: show the page.

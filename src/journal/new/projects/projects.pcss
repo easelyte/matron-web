@@ -27,6 +27,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-projects-bar-height: 54px;
     --mn-projects-foot-row: 48px;
     --mn-projects-glass-tint: 50%;
+    --mn-projects-pill: 999px;
+    --mn-projects-seg-on: color-mix(in srgb, var(--matron-surface-card) 50%, transparent);
     --mn-projects-mark-gap: 5px;
     --mn-projects-seg-pad: 3px;
     --mn-projects-seg-w: 38px;
@@ -112,7 +114,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxRow,
 [data-look="new"] .mn_PxFlat,
 [data-look="new"] .mn_PxFoot_row,
-[data-look="new"] .mn_PxBar_back,
+[data-look="new"] .mn_PxBar .mn_PxBar_back,
 [data-look="new"] .mn_PxBar_pick {
     margin: 0;
     padding: 0;
@@ -552,7 +554,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Narrow: the current week's page, a bar and a page picker ---------- */
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_Px {
+[data-look="new"] .mn_PxHost:not([data-layout="wide"]) .mn_Px {
     grid-template-columns: minmax(0, 1fr);
 }
 
@@ -566,7 +568,7 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-space-7);
 }
 
-[data-look="new"] .mn_PxBar_back {
+[data-look="new"] .mn_PxBar .mn_PxBar_back {
     display: inline-grid;
     flex: none;
     place-items: center;
@@ -576,17 +578,20 @@ Please see LICENSE files in the repository root for full details.
     border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
     border-radius: 50%;
     background: color-mix(in srgb, var(--matron-surface-card) var(--mn-projects-glass-tint), transparent);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
     box-shadow: var(--matron-shadow-glass);
     -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
     backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
 }
 
-[data-look="new"] .mn_PxBar_back svg {
+[data-look="new"] .mn_PxBar .mn_PxBar_back svg {
     width: var(--matron-type-page);
     height: var(--matron-type-page);
 }
 
-[data-look="new"] .mn_PxBar_title {
+[data-look="new"] .mn_PxBar .mn_PxBar_title {
+    flex: none;
     min-width: 0;
     margin: 0;
     font-size: var(--mn-projects-bar-title);
@@ -596,7 +601,7 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
-[data-look="new"] .mn_PxBar_count {
+[data-look="new"] .mn_PxBar .mn_PxBar_count {
     flex: none;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-title);
@@ -608,6 +613,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-3);
     min-height: var(--matron-height-glass);
+    color: var(--matron-text-secondary);
     font-size: var(--matron-type-row-title);
     font-weight: var(--mn-pending-weight-semibold);
 }
@@ -617,43 +623,43 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-type-meta);
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxMain {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain {
     padding: 0 var(--matron-space-7) calc(var(--matron-space-7) + var(--matron-space-2));
     background: none;
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxHead {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxHead {
     align-items: center;
     min-height: var(--matron-height-glass);
     box-sizing: border-box;
     padding: var(--matron-space-2) 0;
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxHead_range {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxHead_range {
     font-size: var(--matron-type-row-title);
 }
 
 /* The Tiles | List switch is two icons. */
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxMain .mn_Seg {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg {
     width: auto;
     padding: var(--mn-projects-seg-pad);
     gap: var(--matron-space-1);
-    border-radius: var(--matron-radius-glass);
+    border-radius: var(--mn-projects-pill);
     background: color-mix(in srgb, var(--matron-text-primary) 7%, transparent);
     box-shadow: none;
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxMain .mn_Seg_item {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg_item {
     position: relative;
     display: grid;
     place-items: center;
     width: var(--mn-projects-seg-w);
     height: var(--mn-projects-seg-h);
     padding: 0;
-    border-radius: calc(var(--mn-projects-seg-h) / 2);
+    border-radius: var(--matron-radius-glass);
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxMain .mn_Seg_item::before {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg_item::before {
     position: absolute;
     top: 50%;
     left: 50%;
@@ -663,17 +669,18 @@ Please see LICENSE files in the repository root for full details.
     translate: -50% -50%;
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxMain .mn_Seg_item_on {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxMain .mn_Seg_item_on {
+    background: var(--mn-projects-seg-on);
     box-shadow: var(--matron-shadow-glass);
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_Seg_item svg {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_Seg_item svg {
     display: block;
     width: var(--mn-projects-icon);
     height: var(--mn-projects-icon);
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxSeg_label {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxSeg_label {
     position: absolute;
     width: var(--matron-border-hair);
     height: var(--matron-border-hair);
@@ -682,11 +689,11 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxAlso {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAlso {
     position: relative;
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxAlso::before {
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAlso::before {
     position: absolute;
     top: 50%;
     left: 50%;
@@ -777,7 +784,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* 16 or more, or iOS zooms the page when the filter takes focus. */
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxFilter_field .mj_SearchField_input {
+[data-look="new"] .mn_PxHost:not([data-layout="wide"]) .mn_PxFilter_field .mj_SearchField_input {
     font-size: var(--matron-type-bar);
 }
 
@@ -790,7 +797,7 @@ Please see LICENSE files in the repository root for full details.
     overscroll-behavior: contain;
 }
 
-[data-look="new"] .mn_PxHost[data-narrow="true"] .mn_PxDetail {
+[data-look="new"] .mn_PxHost:not([data-layout="wide"]) .mn_PxDetail {
     height: 100%;
 }
 
@@ -798,4 +805,20 @@ Please see LICENSE files in the repository root for full details.
     background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-projects-accent-tint), transparent);
     color: var(--matron-accent-fill);
     font-weight: var(--mn-pending-weight-medium);
+}
+
+:root[data-theme="dark"] [data-look="new"] {
+    --mn-projects-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"] {
+        --mn-projects-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+    }
+}
+
+/* Stacked (600 to 759): the list of pages, or one page with Back. */
+[data-look="new"] .mn_PxBack {
+    align-self: flex-start;
+    margin-bottom: var(--matron-space-6);
 }

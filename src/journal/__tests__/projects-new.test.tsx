@@ -363,17 +363,29 @@ describe("ProjectsScreen", () => {
     });
 
     it("narrow: a detail takes the full width, with no sidebar", () => {
-        render({ narrow: true, detail: <p className="probe">A mission</p> });
+        render({ layout: "phone", detail: <p className="probe">A mission</p> });
         expect(container.querySelector(".mn_PxSide")).toBeNull();
         expect(container.querySelector(".mn_PxBar")).toBeNull();
         expect(container.querySelector(".mn_PxHost")!.getAttribute("data-side")).toBeNull();
         expect(container.querySelector(".mn_PxDetail .probe")).not.toBeNull();
     });
 
-    it("narrow: opens on the current week's page, with no sidebar", () => {
-        render({ narrow: true });
+    it("stacked: opens on the list of pages, and a page has Back to it", () => {
+        render({ layout: "stacked" });
+        expect(container.querySelector(".mn_PxSide")).not.toBeNull();
+        expect(container.querySelector(".mn_PxMain")).toBeNull();
+        expect(container.querySelector(".mn_PxBar")).toBeNull();
+        act(() => buttonByText("Went quiet", ".mn_PxNav").click());
         expect(container.querySelector(".mn_PxSide")).toBeNull();
-        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-narrow")).toBe("true");
+        expect(container.querySelector(".mn_PageTitle")).not.toBeNull();
+        act(() => (container.querySelector(".mn_PxBack") as HTMLButtonElement).click());
+        expect(container.querySelector(".mn_PxSide")).not.toBeNull();
+    });
+
+    it("narrow: opens on the current week's page, with no sidebar", () => {
+        render({ layout: "phone" });
+        expect(container.querySelector(".mn_PxSide")).toBeNull();
+        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-layout")).toBe("phone");
         expect(container.querySelector(".mn_PxBar_title")!.textContent).toBe("Projects");
         expect(container.querySelector(".mn_PxBar_count")!.textContent).toBe("3");
         expect(container.querySelector(".mn_PxBar_pick")!.textContent).toBe("This week");
@@ -382,7 +394,7 @@ describe("ProjectsScreen", () => {
     });
 
     it("narrow: the picker offers the sidebar's pages and opens one", () => {
-        const props = render({ narrow: true });
+        const props = render({ layout: "phone" });
         expect(container.querySelector(".mn_PxSheet")).toBeNull();
         act(() => (container.querySelector(".mn_PxBar_pick") as HTMLButtonElement).click());
         const sheet = container.querySelector(".mn_PxSheet")!;
@@ -396,15 +408,15 @@ describe("ProjectsScreen", () => {
 
     it("narrow: the back button calls onBack, and is absent without it", () => {
         const onBack = jest.fn();
-        render({ narrow: true, onBack });
+        render({ layout: "phone", onBack });
         act(() => (container.querySelector(".mn_PxBar_back") as HTMLButtonElement).click());
         expect(onBack).toHaveBeenCalled();
-        render({ narrow: true });
+        render({ layout: "phone" });
         expect(container.querySelector(".mn_PxBar_back")).toBeNull();
     });
 
     it("narrow: names the page in the picker and shows the foot rows only on a week", () => {
-        render({ narrow: true, page: { kind: "long" } });
+        render({ layout: "phone", page: { kind: "long" } });
         expect(container.querySelector(".mn_PxBar_pick")!.textContent).toBe("Open a long time");
         expect(container.querySelector(".mn_PxFoot")).toBeNull();
     });

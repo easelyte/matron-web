@@ -91,8 +91,8 @@ export interface ProjectsScreenProps {
     mediaUrl?: (blobId: string) => Promise<string>;
     /** Heads All projects (the Coordinator's latest briefing). */
     allHeader?: React.ReactNode;
-    /** Forces the narrow (phone) layout on or off; by default it follows the screen's width. */
-    narrow?: boolean;
+    /** Forces a layout; by default it follows the screen's width (wide, stacked under 760, phone under 600). */
+    layout?: ProjectsLayout;
     /** The narrow bar's ‹ button. Without it, no button. */
     onBack?: () => void;
     /** A page shown in place of the main pane (a mission or project), the sidebar staying beside it. */
@@ -101,7 +101,10 @@ export interface ProjectsScreenProps {
     selectedProject?: number | null;
 }
 
+export type ProjectsLayout = "wide" | "stacked" | "phone";
+
 const NARROW_PX = 760;
+const PHONE_PX = 600;
 
 const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8 } as const;
 const ClockIcon = (): React.ReactElement => (
@@ -401,18 +404,26 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const view = props.view ?? localView;
     const setView = props.view === undefined ? setLocalView : props.onView;
     const host = useRef<HTMLDivElement>(null);
-    const [measured, setMeasured] = useState(false);
+    const [measured, setMeasured] = useState<ProjectsLayout>("wide");
     useLayoutEffect(() => {
         const el = host.current;
-        if (!el || props.narrow !== undefined) return;
-        const measure = (): void => setMeasured(el.clientWidth > 0 && el.clientWidth < NARROW_PX);
+        if (!el || props.layout !== undefined) return;
+        const measure = (): void => {
+            const width = el.clientWidth;
+            setMeasured(width <= 0 || width >= NARROW_PX ? "wide" : width < PHONE_PX ? "phone" : "stacked");
+        };
         measure();
         if (typeof ResizeObserver === "undefined") return;
         const watch = new ResizeObserver(measure);
         watch.observe(el);
         return () => watch.disconnect();
-    }, [props.narrow]);
-    const narrow = props.narrow ?? measured;
+    }, [props.layout]);
+    const layout = props.layout ?? measured;
+    const phone = layout === "phone";
+    const stacked = layout === "stacked";
+    const narrow = layout !== "wide";
+    // Stacked: the list of pages, until one is chosen, then that page with a Back link.
+    const [mainShown, setMainShown] = useState(false);
     const [picking, setPicking] = useState(false);
     useEffect(() => {
         if (!picking) return;
@@ -452,6 +463,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const go = (next: ProjectsPage): void => {
         onPage(next);
         setPicking(false);
+        setMainShown(true);
     };
 
     const navRow = (target: ProjectsPage, label: string, count?: number | null, icon?: React.ReactNode) => (
@@ -708,26 +720,26 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const detail = props.detail;
     if (detail != null && narrow)
         return (
-            <div ref={host} className="mn_PxHost" data-narrow="true">
+            <div ref={host} className="mn_PxHost" data-layout={layout}>
                 <div className="mn_PxDetail">{detail}</div>
             </div>
         );
 
     return (
-        <div
-            ref={host}
-            className="mn_PxHost"
-            data-narrow={narrow ? "true" : "false"}
-            data-side={detail != null ? "on" : undefined}
-        >
-            {narrow ? (
+        <div ref={host} className="mn_PxHost" data-layout={layout} data-side={detail != null ? "on" : undefined}>
+            {phone ? (
                 <div className="mn_PxBar">
                     {props.onBack ? (
-                        <button type="button" className="mn_PxBar_back" aria-label="Back" onClick={props.onBack}>
+                        <button
+                            type="button"
+                            className="mn_Back mn_PxBar_back"
+                            aria-label="Back"
+                            onClick={props.onBack}
+                        >
                             <ChevronLeftIcon aria-hidden="true" />
                         </button>
                     ) : null}
-                    <h1 className="mn_PxBar_title">Projects</h1>
+                    <h1 className="mn_PageTitle mn_PxBar_title">Projects</h1>
                     <span className="mn_PxBar_count">{openProjects}</span>
                     <span className="mn_Spacer" />
                     <button
@@ -744,19 +756,25 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                 </div>
             ) : null}
             <div className="mn_Px">
-                {narrow ? null : sidebar}
+                {phone || (stacked && mainShown) ? null : sidebar}
                 {detail != null ? (
                     <div className="mn_PxDetail">{detail}</div>
-                ) : (
+                ) : stacked && !mainShown ? null : (
                     <section className="mn_PxMain" aria-label={pageTitle(page, week, now)}>
+                        {stacked ? (
+                            <button type="button" className="mn_Back mn_PxBack" onClick={() => setMainShown(false)}>
+                                <ChevronLeftIcon aria-hidden="true" />
+                                Back
+                            </button>
+                        ) : null}
                         <header className="mn_PxHead">
-                            {narrow ? null : <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>}
+                            {phone ? null : <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>}
                             {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
                             <span className="mn_Spacer" />
                             {page.kind === "week" ? viewSwitch : null}
                         </header>
                         {body}
-                        {narrow && page.kind === "week" ? (
+                        {phone && page.kind === "week" ? (
                             <div className="mn_PxFoot">
                                 {footRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
                                 <h3 className="mn_Section mn_PxSide_caption">Worth a look</h3>
@@ -768,7 +786,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     </section>
                 )}
             </div>
-            {narrow && picking ? (
+            {phone && picking ? (
                 <div className="mn_PxSheet_scrim" onClick={() => setPicking(false)}>
                     <nav
                         className="mn_PxSheet"
