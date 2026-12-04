@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import "../primitives/primitives.pcss";
+import "./boxes.pcss";
 import "./chat-list.pcss";
 import "./chat-screen.pcss";
 

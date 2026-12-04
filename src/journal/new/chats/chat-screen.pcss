@@ -11,14 +11,6 @@ Please see LICENSE files in the repository root for full details.
    token for yet are declared once in the next block. */
 
 [data-look="new"].mj_ChatView_body {
-    /* Box colours, slots 1 to 7 (model.ts boxSlot). */
-    --mn-pending-box-1: #196436;
-    --mn-pending-box-2: #774f00;
-    --mn-pending-box-3: #09615d;
-    --mn-pending-box-4: #6a459a;
-    --mn-pending-box-5: #215895;
-    --mn-pending-box-6: #9c2a54;
-    --mn-pending-box-7: #4f5863;
     --mn-pending-box-tint: 16%;
 
     --mn-pending-cap-gap: 8px;
@@ -65,50 +57,6 @@ Please see LICENSE files in the repository root for full details.
 
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
-}
-
-:root[data-theme="dark"] [data-look="new"].mj_ChatView_body {
-    --mn-pending-box-1: #75dc9d;
-    --mn-pending-box-2: #ffc452;
-    --mn-pending-box-3: #5ff1eb;
-    --mn-pending-box-4: #c1aedb;
-    --mn-pending-box-5: #90bae7;
-    --mn-pending-box-6: #e5a1ba;
-    --mn-pending-box-7: #afb6c0;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) [data-look="new"].mj_ChatView_body {
-        --mn-pending-box-1: #75dc9d;
-        --mn-pending-box-2: #ffc452;
-        --mn-pending-box-3: #5ff1eb;
-        --mn-pending-box-4: #c1aedb;
-        --mn-pending-box-5: #90bae7;
-        --mn-pending-box-6: #e5a1ba;
-        --mn-pending-box-7: #afb6c0;
-    }
-}
-
-[data-look="new"] [data-box="1"] {
-    --mn-box: var(--mn-pending-box-1);
-}
-[data-look="new"] [data-box="2"] {
-    --mn-box: var(--mn-pending-box-2);
-}
-[data-look="new"] [data-box="3"] {
-    --mn-box: var(--mn-pending-box-3);
-}
-[data-look="new"] [data-box="4"] {
-    --mn-box: var(--mn-pending-box-4);
-}
-[data-look="new"] [data-box="5"] {
-    --mn-box: var(--mn-pending-box-5);
-}
-[data-look="new"] [data-box="6"] {
-    --mn-box: var(--mn-pending-box-6);
-}
-[data-look="new"] [data-box="7"] {
-    --mn-box: var(--mn-pending-box-7);
 }
 
 /* ---------- Running ring ---------- */
@@ -159,7 +107,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-page);
 }
 
-[data-look="new"] .mn_ChatAvatar {
+[data-look="new"].mj_ChatView_body .mn_ChatAvatar {
     display: grid;
     width: var(--mn-pending-avatar-header);
     height: var(--mn-pending-avatar-header);
@@ -176,13 +124,13 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-semibold);
 }
 
-[data-look="new"] .mn_ChatAvatar_room {
+[data-look="new"].mj_ChatView_body .mn_ChatAvatar_room {
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
     font-size: var(--matron-height-tab-icon);
 }
 
-[data-look="new"] .mn_ChatAvatar_room svg {
+[data-look="new"].mj_ChatView_body .mn_ChatAvatar_room svg {
     width: var(--mn-pending-glyph);
     height: var(--mn-pending-glyph);
 }

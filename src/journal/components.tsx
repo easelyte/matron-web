@@ -4255,7 +4255,10 @@ function ChatHeader({
             onBack={() => client.clearSelection()}
             backLabel="Back to conversations"
             title={title}
-            titleNode={conversation ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined}
+            // The new look's avatar carries the box, so its title goes without the box tag.
+            titleNode={
+                conversation && !skin ? <TaggedTitle conversation={conversation} agents={state.agents} /> : undefined
+            }
             avatar={skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />}
             subtitle={
                 skin ? (
