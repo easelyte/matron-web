@@ -22,7 +22,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { useSyncExternalStore } from "react";
 
-export const LOOK_SCREENS = ["for-you", "chats"] as const;
+export const LOOK_SCREENS = ["for-you", "shell", "chats"] as const;
 export const LOOK_VALUES = ["current", "new"] as const;
 export const DEFAULT_LOOK: Look = "current";
 

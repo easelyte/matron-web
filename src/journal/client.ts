@@ -5804,6 +5804,11 @@ export class MatronJournalClient {
      * number would open the wrong row. Such a link says so rather than leaving the page silently
      * on the user's own tracker. A number that names nothing says so too.
      */
+    /** The `/u/<name>/<n>` link the page was loaded at is still waiting for openPathLink. */
+    public hasPendingPathLink(): boolean {
+        return this.pathLink !== null;
+    }
+
     public async openPathLink(): Promise<void> {
         const link = this.pathLink;
         const user = this.state.session?.username;

@@ -93,6 +93,7 @@ import {
     TwoFactorSignIn,
     ForgotPasswordForm,
     ResetPasswordPage,
+    ShortcutSheet,
 } from "./deferred-ui";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
@@ -102,7 +103,8 @@ import { renderSnippet } from "./snippet";
 export { renderSnippet };
 import { PinDialog, type PinDialogTarget } from "./PinDialogs";
 import { CommandPalette } from "./CommandPalette";
-import { shortcutLabel, useAppShortcuts, useShortcutCommand } from "./shortcuts";
+import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
+import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -177,6 +179,19 @@ import { createLongPressController, type LongPressController } from "./longPress
 import { MarkdownBody, markdownToPlainText } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
+import { useLook } from "./look";
+import {
+    SHELL_PHONE_MAX,
+    SHELL_STACKED_MAX,
+    shellTab,
+    shellTabBarVisible,
+    useWindowAtMost,
+    windowAtMost,
+} from "./new/shell/shell-layout";
+import { ShellTabBar } from "./new/shell/ShellTabBar";
+import { RailPins, type RailPin } from "./new/shell/RailPins";
+import { AddressNotFound, HistoryArrows, type HistoryArrowControls } from "./new/shell/HistoryArrows";
+import { isInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -1722,10 +1737,13 @@ function ConversationListView({
     client,
     state,
     width,
+    historyArrows,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     width: number;
+    /** The new frame's Back and Forward, in the installed app window only. */
+    historyArrows?: HistoryArrowControls;
 }): React.ReactElement {
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
@@ -1743,6 +1761,8 @@ function ConversationListView({
         : currentTab;
     const [accountOpen, setAccountOpen] = useState(false);
     const [newSessionOpen, setNewSessionOpen] = useState(false);
+    const shellLook = useLook("shell");
+    const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
     // The Coordinator's sheets (chooser, its new chat, Routines), one at a time. Opened from
     // Settings, they take its place and give it back when they close, as the Mac's sit over it.
     // "assigning": the new chat exists and PUT /coordinator is in flight; nothing shows.
@@ -1849,6 +1869,11 @@ function ConversationListView({
         if (restoreFocus) conversationMenuOpenerRef.current?.focus();
     }, []);
 
+    // The new frame's ⌘, in the installed window.
+    useShortcutCommand("openSettings", () => {
+        setNewSessionOpen(false);
+        setAccountOpen(true);
+    });
     // ⌘N and ⇧⌘F (shortcuts.ts). Like the Mac, search-all-chats acts only on Conversations,
     // where its field is.
     useShortcutCommand("newSession", () => {
@@ -2172,8 +2197,9 @@ function ConversationListView({
     // pin moves to the Archived tab with its conversation, as a browser-local pin always did —
     // unless it is missing (no row there to manage it from) or offers a successor (the prompt to
     // move the pin off the archived chat).
-    const shownPins = (journalPins ?? []).filter(
-        (pin) => pin.missing || pin.successor || !state.archivedIds.has(pin.convo_id),
+    const shownPins = useMemo(
+        () => (journalPins ?? []).filter((pin) => pin.missing || pin.successor || !state.archivedIds.has(pin.convo_id)),
+        [journalPins, state.archivedIds],
     );
     const pinSection =
         journalPins && tab === "active" && (!chatsOn || chatTab === "all")
@@ -2327,6 +2353,75 @@ function ConversationListView({
             </div>
         ) : null;
 
+    // `fromTabBar`: the phone tab bar, as opposed to the rail.
+    const selectNav = (key: NavKey, fromTabBar = false): void => {
+        setAccountOpen(false);
+        closeConversationMenu();
+        if (key === "conversations") {
+            client.closeTrackerView();
+            client.closeOpsView();
+            // In the new frame, where the list and the open chat stack, Chats lands on the list:
+            // a chat left open (the Coordinator's, say) would otherwise keep the list covered.
+            // Side by side (760 and up) the rail leaves the open chat where it is.
+            if (
+                shellLook === "new" &&
+                state.selectedConversationId &&
+                (fromTabBar || windowAtMost(SHELL_STACKED_MAX, false))
+            )
+                client.clearSelection();
+        } else if (key === "ops") {
+            if (!state.opsView?.open) client.openOpsView();
+        }
+        // A rail tap always lands on the section's home, not a page left open inside it.
+        else
+            client.openTrackerView({
+                view: NAV_VIEW[key],
+                projectId: null,
+                missionId: null,
+                itemId: null,
+                memoryName: null,
+            });
+    };
+    const openCoordinatorNav = (): void => {
+        setAccountOpen(false);
+        closeConversationMenu();
+        void client.openCoordinator().then((opened) => {
+            // A new coordinator chat being assigned is the answer on its way: its own
+            // result (Settings back, or the chooser with the error) lands instead.
+            if (opened || coordinatorSheetRef.current?.kind === "assigning") return;
+            setCoordinatorSheet({ kind: "chooser", fromSettings: false });
+        });
+    };
+    const navCounts = { projects: projectsNeedsYouTotal, conversations: unreadTotal, decisions: needsYouTotal };
+    // The new frame's rail pins: the pins the chat list's Pinned section shows (shownPins, so an
+    // archived pin leaves the rail as it leaves that section), in the journal's order, or this
+    // browser's own while the journal has none. A pin whose chat is gone, or that this tab has not
+    // seen yet, stays in the list only: the list shows it as unavailable with nothing to open, so
+    // the rail, whose only action is to open the chat, leaves it out.
+    const railPins = useMemo((): RailPin[] => {
+        if (shellLook !== "new") return [];
+        const byId = new Map(state.conversations.map((conversation) => [conversation.id, conversation]));
+        const pins: Array<{ id: string; label: string; emoji: string }> = journalPins
+            ? [...shownPins]
+                  .filter((pin) => !pin.missing)
+                  .sort((a, b) => a.position - b.position)
+                  .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
+            : // This browser's pins in the order they were pinned (the set keeps it), not by recency.
+              [...state.pinnedIds]
+                  .filter((id) => !state.archivedIds.has(id))
+                  .flatMap((id) => {
+                      const conversation = byId.get(id);
+                      return conversation ? [{ id, label: conversation.title, emoji: "" }] : [];
+                  });
+        return pins.flatMap((pin) => {
+            const conversation = byId.get(pin.id);
+            return conversation ? [{ ...pin, unread: conversation.unread_count ?? 0 }] : [];
+        });
+    }, [shellLook, journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds]);
+    // The ring marks the chat on screen: not while Tracker or Ops covers it. (Settings is a sheet
+    // over the chat, which stays the one open.)
+    const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
+
     return (
         <div
             className={`mj_Sidebar_outerWrapper ${mainSurfaceOpen(state) ? "mj_Sidebar_mobileHidden" : ""}`}
@@ -2334,42 +2429,31 @@ function ConversationListView({
         >
             <NavRail
                 active={navActive}
-                counts={{ projects: projectsNeedsYouTotal, conversations: unreadTotal, decisions: needsYouTotal }}
-                onSelect={(key) => {
-                    setAccountOpen(false);
-                    closeConversationMenu();
-                    if (key === "conversations") {
-                        client.closeTrackerView();
-                        client.closeOpsView();
-                    } else if (key === "ops") {
-                        if (!state.opsView?.open) client.openOpsView();
-                    }
-                    // A rail tap always lands on the section's home, not a page left open inside it.
-                    else
-                        client.openTrackerView({
-                            view: NAV_VIEW[key],
-                            projectId: null,
-                            missionId: null,
-                            itemId: null,
-                            memoryName: null,
-                        });
-                }}
+                counts={navCounts}
+                labels={shellLook === "new" ? { conversations: "Chats" } : undefined}
+                pins={
+                    railPins.length > 0 ? (
+                        <RailPins
+                            pins={railPins}
+                            openId={railOpenId}
+                            onOpen={(id) => {
+                                setAccountOpen(false);
+                                closeConversationMenu();
+                                client.closeTrackerView();
+                                client.closeOpsView();
+                                void client.selectConversation(id);
+                            }}
+                        />
+                    ) : undefined
+                }
+                onSelect={(key) => selectNav(key)}
                 coordinator={{
                     selected:
                         !state.trackerView?.open &&
                         !!state.coordinatorConvoId &&
                         state.selectedConversationId === state.coordinatorConvoId,
                     unread: coordinatorConversation?.unread_count ?? 0,
-                    onOpen: () => {
-                        setAccountOpen(false);
-                        closeConversationMenu();
-                        void client.openCoordinator().then((opened) => {
-                            // A new coordinator chat being assigned is the answer on its way: its own
-                            // result (Settings back, or the chooser with the error) lands instead.
-                            if (opened || coordinatorSheetRef.current?.kind === "assigning") return;
-                            setCoordinatorSheet({ kind: "chooser", fromSettings: false });
-                        });
-                    },
+                    onOpen: openCoordinatorNav,
                 }}
                 footer={
                     // Mac: theme and account live in the Settings sheet; the rail foot keeps one
@@ -2404,6 +2488,21 @@ function ConversationListView({
                     </button>
                 }
             />
+            {shellLook === "new" && (
+                <ShellTabBar
+                    tab={shellTab(state)}
+                    visible={phoneWide && shellTabBarVisible(state)}
+                    counts={navCounts}
+                    coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
+                    coordinator
+                    onCoordinator={openCoordinatorNav}
+                    onSelect={(key) => selectNav(key, true)}
+                    onSettings={() => {
+                        setNewSessionOpen(false);
+                        setAccountOpen(true);
+                    }}
+                />
+            )}
             <nav className="mj_ConversationListPanel" aria-label="Room list" {...(chatsOn ? lookAttribute("new") : {})}>
                 <header
                     className="mj_ConversationListHeader"
@@ -2412,6 +2511,7 @@ function ConversationListView({
                 >
                     <h2 className="mj_ConversationListTitle">{chatsOn ? "Chats" : "Conversations"}</h2>
                     <div className="mj_ConversationListHeaderActions">
+                        {historyArrows && <HistoryArrows controls={historyArrows} />}
                         {tab !== "archived" && hasActiveUnread && (
                             <button
                                 className="mj_IconButton mj_MarkAllReadButton"
@@ -3081,6 +3181,7 @@ const ConversationList = React.memo(
     (previous, next) =>
         previous.client === next.client &&
         previous.width === next.width &&
+        previous.historyArrows === next.historyArrows &&
         sameStateExcept(previous.state, next.state, CONVERSATION_LIST_IGNORED_STATE),
 );
 
@@ -9263,6 +9364,15 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient):
 }
 
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
+    const shellLook = useLook("shell");
+    const shellHistory = useShellHistory(client, undefined, shellLook === "new");
+    const installedWindow = useMemo(() => isInstalledWindow(), []);
+    const { canBack, canForward, back, forward } = shellHistory;
+    const historyArrows = useMemo(
+        () => (shellLook === "new" && installedWindow ? { canBack, canForward, back, forward } : undefined),
+        [shellLook, installedWindow, canBack, canForward, back, forward],
+    );
+    const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize();
     const [dragActive, setDragActive] = useState(state.dragActive);
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
@@ -9372,9 +9482,47 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         return () => document.removeEventListener("keydown", onKey);
     }, [hasParent, parentId, client]);
 
-    useGoToNumberShortcut(client, true);
+    // The new frame binds its own keys (Alt+digit in a browser tab, the full set in the installed
+    // window); the current frame keeps today's.
+    const newShell = shellLook === "new";
+    useGoToNumberShortcut(client, !newShell);
     // Ctrl/⌘F finds in the conversation on screen; with none open the browser keeps the key.
-    useFindInChatShortcut(client, Boolean(state.selectedConversationId) && !state.trackerView?.open);
+    const chatOnScreen = Boolean(state.selectedConversationId) && !state.trackerView?.open && !state.opsView?.open;
+    useFindInChatShortcut(client, !newShell && Boolean(state.selectedConversationId) && !state.trackerView?.open);
+    const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
+    useShortcutCommand("showShortcuts", () => setShortcutSheetOpen(true));
+    const showDestination = (destination: ShellDestination): void => {
+        if (destination === "ops") {
+            if (!state.opsView?.open) client.openOpsView();
+            return;
+        }
+        if (destination === "chats") {
+            client.closeTrackerView();
+            client.closeOpsView();
+            return;
+        }
+        client.closeOpsView();
+        void showSection(
+            client,
+            destination === "forYou" ? "decisions" : destination === "coordinator" ? "coordinator" : destination,
+        );
+    };
+    useShellShortcuts(
+        {
+            destination: showDestination,
+            search: () => client.openSearch(),
+            gotoNumber: () => client.openGoToNumber(),
+            findInChat: chatOnScreen ? () => client.openChatSearch() : undefined,
+            searchAll: () => dispatchShortcutCommand("searchAllChats"),
+            newSession: () => dispatchShortcutCommand("newSession"),
+            jumpToMine: () => void client.jumpToLastOwnMessage(),
+            back: shellHistory.back,
+            forward: shellHistory.forward,
+            settings: () => dispatchShortcutCommand("openSettings"),
+            showShortcuts: () => setShortcutSheetOpen(true),
+        },
+        { enabled: newShell },
+    );
 
     const reloadDraft = useCallback(
         (conversationId: string) =>
@@ -9388,6 +9536,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useEffect(() => setPaletteOpen(false), [composerConvo]);
     useAppShortcuts(client, {
         enabled: true,
+        paletteOnly: newShell,
         onCommandPalette: composerConvo ? () => setPaletteOpen((open) => !open) : undefined,
     });
     // A pick replaces the draft with the command, ready for arguments, as the composer's own palette does.
@@ -9418,10 +9567,20 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         <ChatsLookContext.Provider value={chatsSkin}>
             <MarkdownPreviewContext.Provider value={markdownPreview.context}>
                 <TrackerLinkInfoContext.Provider value={trackerLinkInfo}>
-                    <div className="mj_App_wrapper">
+                    <div
+                        className="mj_App_wrapper"
+                        data-shell={shellLook === "new" ? "new" : undefined}
+                        data-tabbar={shellLook === "new" && shellTabBarVisible(state) ? "on" : undefined}
+                    >
                         <ConnectionBanner client={client} state={state} />
+                        {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                         <div ref={appContent} className="mj_App">
-                            <ConversationList client={client} state={state} width={leftPanel.width} />
+                            <ConversationList
+                                client={client}
+                                state={state}
+                                width={leftPanel.width}
+                                historyArrows={historyArrows}
+                            />
                             <div
                                 className="mj_ResizeHandle mj_ResizeHandle--horizontal"
                                 data-id="lp-resizer"
@@ -9435,7 +9594,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea)}
                                 className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
                             >
-                                {state.trackerView?.open ? (
+                                {addressNotFound ? (
+                                    <AddressNotFound onHome={() => client.openTrackerView({ view: "inbox" })} />
+                                ) : state.trackerView?.open ? (
                                     <TrackerPane client={client} state={state} />
                                 ) : state.opsView?.open ? (
                                     <OpsPane client={client} state={state} />

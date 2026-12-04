@@ -35,7 +35,7 @@ describe("design tokens", () => {
         expect(readFileSync("fixtures/index.tsx", "utf8")).toContain('import "../src/design/matron-tokens.css";');
     });
 
-    it('keeps the current look free of design tokens: --matron-* is used only under [data-look="new"]', () => {
+    it('keeps the current look free of design tokens: --matron-* is used only under [data-look="new"] or the new frame', () => {
         const sheets = (readdirSync("src/journal", { recursive: true }) as string[])
             .filter((name) => name.endsWith(".pcss"))
             .map((name) => `src/journal/${name}`);
@@ -46,7 +46,8 @@ describe("design tokens", () => {
                 if (!rule[2].includes("var(--matron-")) continue;
                 const selectors = rule[1].split(",").map((s) => s.trim());
                 for (const selector of selectors) {
-                    expect(`${path}: ${selector}`).toMatch(/\[data-look="new"\]/);
+                    // The new app frame has its own switch and marker (new/shell/shell.pcss).
+                    expect(`${path}: ${selector}`).toMatch(/\[data-look="new"\]|\[data-shell="new"\]/);
                 }
             }
         }

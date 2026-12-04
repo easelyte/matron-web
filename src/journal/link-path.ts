@@ -6,8 +6,9 @@ Please see LICENSE files in the repository root for full details.
 */
 
 // Shareable tracker links: `https://<journal>/u/<name>/<n>`. The journal serves this app's
-// index.html for `/u/*`, so the app reads the path once on load and opens what number `n` of user
-// `name` is (an item, mission, milestone or project) through the same lookup "go to number" uses.
+// index.html for `/u/*` and `/app/*` (the new app frame's addresses, new/shell/routes.ts), so the
+// app reads the path once on load and opens what number `n` of user `name` is (an item, mission,
+// milestone or project) through the same lookup "go to number" uses.
 
 export interface TrackerLinkPath {
     user: string;

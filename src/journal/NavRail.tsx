@@ -61,8 +61,14 @@ export function NavRail({
     onSelect,
     coordinator,
     footer,
+    labels,
+    pins,
 }: {
+    /** The new frame's pinned chats, under the Coordinator. */
+    pins?: React.ReactNode;
     active: NavKey;
+    /** Per-entry label overrides (the new frame calls Conversations "Chats"). */
+    labels?: Partial<Record<NavKey, string>>;
     counts: Partial<Record<NavKey, number>>;
     onSelect: (key: NavKey) => void;
     coordinator?: NavRailCoordinator;
@@ -93,7 +99,9 @@ export function NavRail({
                     </span>
                 </button>
             )}
-            {ENTRIES.map(({ key, label, Icon, countNoun }) => {
+            {pins}
+            {ENTRIES.map(({ key, label: defaultLabel, Icon, countNoun }) => {
+                const label = labels?.[key] ?? defaultLabel;
                 const count = counts[key] ?? 0;
                 // The Coordinator's conversation is under Conversations, but its own entry is current.
                 const selected = key === active && !(key === "conversations" && coordinator?.selected);

@@ -18,6 +18,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 
 import type { MatronJournalClient } from "../client";
 import { CloseIcon } from "../icons";
+import { chatOverlayQuery } from "../new/shell/shell-layout";
 import type { ChatTasksState, Conversation, TrackerItem, TrackerItemCreate } from "../types";
 import { chatTaskSections } from "./chat-tasks";
 import { itemOriginTitle, kindLabel } from "./format";
@@ -25,8 +26,9 @@ import { ItemRow } from "./ItemRow";
 
 const CREATABLE_KINDS: readonly TrackerItemCreate["kind"][] = ["task", "question", "decision"];
 const TASK_DRAG_TYPE = "application/x-matron-task";
-// Below this width the pane covers the chat (see tracker.pcss), so it takes focus like a sheet.
-const OVERLAY_QUERY = "(max-width: 700px)";
+// Below this width the pane covers the chat (see tracker.pcss, and shell.pcss in the new frame),
+// so it takes focus like a sheet.
+const overlay = (): boolean => window.matchMedia?.(chatOverlayQuery()).matches ?? false;
 
 export function ChatTasksPane({
     client,
@@ -48,7 +50,7 @@ export function ChatTasksPane({
     // Covering the chat, the pane takes focus on open and hands it back on close; beside the chat
     // it leaves focus where it was.
     useEffect(() => {
-        if (!window.matchMedia?.(OVERLAY_QUERY).matches) return;
+        if (!overlay()) return;
         const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         closeRef.current?.focus();
         const pane = paneRef.current;
@@ -160,7 +162,7 @@ export function ChatTasksPane({
             aria-label="Tasks and decisions"
             onKeyDown={(event) => {
                 if (event.key !== "Escape" || event.defaultPrevented) return;
-                if (!window.matchMedia?.(OVERLAY_QUERY).matches) return;
+                if (!overlay()) return;
                 event.preventDefault();
                 client.toggleChatTasks(false);
             }}

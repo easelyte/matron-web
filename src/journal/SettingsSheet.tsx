@@ -55,6 +55,7 @@ import {
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
 import { setLook, useLook } from "./look";
+import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
 import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
 import type { BoxDefaults, BoxDefaultsState, DefaultsState, Session, UserDefaultKey } from "./types";
@@ -791,6 +792,7 @@ export function SettingsSheet({
     const [developerView, setDeveloperView] = useShowTheWork();
     const plainTools = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
     const forYouLook = useLook("for-you");
+    const shellLook = useLook("shell");
     const chatsLook = useLook("chats");
     const sheetRef = useRef<HTMLDivElement>(null);
     // The latest onClose without re-running the focus effect when a caller passes a new function.
@@ -950,6 +952,25 @@ export function SettingsSheet({
                     </div>
                     <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
                         <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-look-shell">New app frame</span>
+                            <span id="mj-settings-look-shell-help" className="mj_SettingsSheet_help">
+                                Try the redesigned navigation on this device: the rail, the phone tab bar and the
+                                narrow-window layout.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting="look-shell"
+                            aria-checked={shellLook === "new"}
+                            aria-labelledby="mj-settings-look-shell"
+                            aria-describedby="mj-settings-look-shell-help"
+                            onClick={() => setLook("shell", shellLook === "new" ? "current" : "new")}
+                        />
+                    </div>
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
                             <span id="mj-settings-look-chats">New Chats look</span>
                             <span id="mj-settings-look-chats-help" className="mj_SettingsSheet_help">
                                 Try the redesigned chat list, chats and rooms on this device. The rest of the app stays
@@ -967,6 +988,24 @@ export function SettingsSheet({
                             onClick={() => setLook("chats", chatsLook === "new" ? "current" : "new")}
                         />
                     </div>
+                    {shellLook === "new" && (
+                        <div className="mj_SettingsSheet_row">
+                            <span>Keyboard shortcuts</span>
+                            <button
+                                type="button"
+                                className="mj_SettingsSheet_rowButton"
+                                data-setting="shortcuts"
+                                onClick={() => {
+                                    onClose();
+                                    // Next frame: once this sheet is gone and focus is back on its
+                                    // opener, so the list returns focus there, not to this button.
+                                    requestAnimationFrame(() => dispatchShortcutCommand("showShortcuts"));
+                                }}
+                            >
+                                Show…
+                            </button>
+                        </div>
+                    )}
                 </section>
                 <SecuritySettings client={client} onPasswordChanged={() => setDevicesRevision((n) => n + 1)} />
                 <DevicesSettings client={client} session={session} revision={devicesRevision} />
