@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
 import { splitLimitLines, type BoxLimitLine } from "../../ops/model";
+import { formatSampleAge, isSampleStale, sampleAgeMs } from "../../status";
 import type { BoxDefaults, BoxStatus, DeviceDTO } from "../../types";
 
 /** Bar and gauge colour: under 50 ok, 50 to 79 warn, 80 and over critical. */
@@ -40,8 +41,19 @@ export type BoxState = "online" | "asleep" | "offline";
 
 export interface Meter {
     key: string;
+    /** Short label in its account group: "Week", "Fable", "Weekly". */
     label: string;
+    /** Unambiguous on its own, for screen readers and the Near limit pill's title: "Claude Week". */
+    name: string;
     percent: number | null;
+}
+
+/** The meter that makes a box "Near limit": the fullest shown weekly line at or over NEAR_LIMIT. */
+export interface NearLimit {
+    /** "Week 92%": the pill's visible reason. */
+    text: string;
+    /** "Claude Week at 92%". */
+    title: string;
 }
 
 export interface UsageGroup {
@@ -60,7 +72,7 @@ export interface BoxRow {
     id: number;
     name: string;
     state: BoxState;
-    /** "Online · as of 4m ago", "Asleep", "Offline". */
+    /** "Online · as of 4m ago", "Asleep · last seen 3d ago", "Offline". */
     stateText: string;
     /** Live sessions; null when the box is not online or does not say. */
     live: number | null;
@@ -73,9 +85,19 @@ export interface BoxRow {
     ram: number | null;
     /** The report carries CPU and RAM (a bridge that predates vitals does not). */
     reportsVitals: boolean;
+    /**
+     * CPU and RAM were sampled longer ago than HOST_VITALS_STALE_MS: shown muted, not as live.
+     * `vitalsAge` is then "sampled 2h ago".
+     */
+    vitalsStale: boolean;
+    vitalsAge: string | null;
     disk: BoxDisk | null;
+    /** The disk reading is from the last report of a box that is not online: shown muted. */
+    diskStale: boolean;
+    /** "last reported 3d ago" (or "last reported" with no time) when `diskStale`. */
+    diskAge: string | null;
     usage: UsageGroup[];
-    nearLimit: boolean;
+    nearLimit: NearLimit | null;
     /** The box has sent a box report at all (only a Matron bridge does). */
     reported: boolean;
 }
@@ -117,15 +139,26 @@ function weekLabel(line: BoxLimitLine): string {
 function usageGroups(lines: BoxLimitLine[] | undefined): UsageGroup[] {
     const { claude, codex } = splitLimitLines(lines);
     const groups: UsageGroup[] = [];
-    const meters = (list: BoxLimitLine[]): Meter[] =>
-        list
-            .filter(isWeekLine)
-            .map((line) => ({ key: line.id, label: weekLabel(line), percent: percentOf(line.percent) }));
-    const claudeMeters = meters(claude);
-    const codexMeters = meters(codex);
+    const meters = (list: BoxLimitLine[], account: string): Meter[] =>
+        list.filter(isWeekLine).map((line) => {
+            const label = weekLabel(line);
+            return { key: line.id, label, name: `${account} ${label}`, percent: percentOf(line.percent) };
+        });
+    const claudeMeters = meters(claude, "Claude");
+    const codexMeters = meters(codex, "Codex");
     if (claudeMeters.length) groups.push({ account: "claude", label: "Claude", meters: claudeMeters });
     if (codexMeters.length) groups.push({ account: "codex", label: "Codex", meters: codexMeters });
     return groups;
+}
+
+/** Near limit from the meters the row shows, naming the fullest one; null when none is near. */
+export function nearLimitOf(groups: UsageGroup[]): NearLimit | null {
+    let top: Meter | null = null;
+    for (const group of groups)
+        for (const meter of group.meters)
+            if (meter.percent !== null && meter.percent >= NEAR_LIMIT && (top === null || meter.percent > top.percent!))
+                top = meter;
+    return top ? { text: `${top.label} ${top.percent}%`, title: `${top.name} at ${top.percent}%` } : null;
 }
 
 export function diskOf(disk: BoxStatus["disk"]): BoxDisk | null {
@@ -133,8 +166,9 @@ export function diskOf(disk: BoxStatus["disk"]): BoxDisk | null {
     const free = Math.min(Math.max(disk.free_bytes, 0), disk.total_bytes);
     return {
         usedPercent: percentOf(((disk.total_bytes - free) / disk.total_bytes) * 100),
-        free: formatBytes(free),
-        total: formatBytes(disk.total_bytes),
+        // The values are 1024-based: name them GiB, not GB.
+        free: formatBytes(free, { iec: true }),
+        total: formatBytes(disk.total_bytes, { iec: true }),
     };
 }
 
@@ -147,6 +181,10 @@ function reportedAt(status: BoxStatus | undefined): number | null {
     return times.length ? Math.max(...times) : null;
 }
 
+function validTime(t: number | null | undefined): t is number {
+    return typeof t === "number" && Number.isFinite(t) && t > 0;
+}
+
 export function boxRow(
     device: DeviceDTO,
     status: BoxStatus | undefined,
@@ -155,17 +193,32 @@ export function boxRow(
 ): BoxRow {
     const state: BoxState = device.connected ? "online" : status ? "asleep" : "offline";
     const asOf = reportedAt(status);
+    // An asleep box's age: when the journal last saw it, else its last report.
+    const lastSeen = validTime(device.last_seen_at)
+        ? device.last_seen_at
+        : validTime(status?.reported_at)
+          ? status.reported_at
+          : null;
     const stateText =
         state === "online"
             ? asOf !== null
                 ? `Online · as of ${formatRelative(asOf, now)}`
                 : "Online"
             : state === "asleep"
-              ? "Asleep"
+              ? lastSeen !== null
+                  ? `Asleep · last seen ${formatRelative(lastSeen, now)}`
+                  : "Asleep"
               : "Offline";
     const live = state === "online" && status?.activity ? Math.max(0, Math.round(status.activity.live_sessions)) : null;
     const up = state === "online";
-    const lines = status?.limits?.lines;
+    const usage = up ? usageGroups(status?.limits?.lines) : [];
+    // CPU and RAM age by their own sample time, not the report's: an idle box re-sends an old
+    // reading.
+    const sampledAt = status?.vitals?.sampled_at_ms;
+    const vitalsStale = up && status?.vitals !== undefined && isSampleStale(sampledAt, now);
+    const disk = diskOf(status?.disk);
+    const diskStale = !up && disk !== null;
+    const reportTime = validTime(status?.reported_at) ? status.reported_at : null;
     return {
         id: device.device_id,
         name: device.name?.trim() || `Box ${device.device_id}`,
@@ -177,9 +230,17 @@ export function boxRow(
         cpu: up ? percentOf(status?.vitals?.cpu_pct) : null,
         ram: up ? percentOf(status?.vitals?.ram_pct) : null,
         reportsVitals: status?.vitals !== undefined,
-        disk: diskOf(status?.disk),
-        usage: up ? usageGroups(lines) : [],
-        nearLimit: up && (lines ?? []).some((line) => (percentOf(line.percent) ?? 0) >= NEAR_LIMIT),
+        vitalsStale,
+        vitalsAge: vitalsStale ? `sampled ${formatSampleAge(sampleAgeMs(sampledAt, now) ?? 0)}` : null,
+        disk,
+        diskStale,
+        diskAge: diskStale
+            ? reportTime !== null
+                ? `last reported ${formatRelative(reportTime, now)}`
+                : "last reported"
+            : null,
+        usage,
+        nearLimit: nearLimitOf(usage),
         reported: status !== undefined,
     };
 }
@@ -192,25 +253,38 @@ export function foldText(row: BoxRow): string {
 
 /** Gauge sub-line under each vital. */
 export function gaugeSub(kind: "cpu" | "ram" | "disk", row: BoxRow): string {
-    if (kind === "disk") return row.disk ? `${row.disk.free} free` : "no reading";
+    if (kind === "disk") return row.disk ? (row.diskAge ?? `${row.disk.free} free`) : "no reading";
     if (row.state !== "online") return row.state === "asleep" ? "asleep" : "offline";
     if (!row.reportsVitals) return "not reported";
+    if (row.vitalsAge) return row.vitalsAge;
     return kind === "cpu" ? "busy now" : "in use";
+}
+
+/** The reading is old: shown muted, without its threshold colour. */
+export function vitalStale(kind: "cpu" | "ram" | "disk", row: BoxRow): boolean {
+    return kind === "disk" ? row.diskStale : row.vitalsStale;
 }
 
 export const VITAL_LABEL = { cpu: "CPU", ram: "RAM", disk: "Disk" } as const;
 
-/** Gauge aria-label: "CPU 34%", "RAM not available". */
-export function gaugeLabel(kind: "cpu" | "ram" | "disk", percent: number | null): string {
-    return `${VITAL_LABEL[kind]} ${percent === null ? "not available" : `${percent}%`}`;
+/** Gauge aria-label: "CPU 34%", "RAM not available", "CPU 34%, sampled 2h ago". */
+export function gaugeLabel(kind: "cpu" | "ram" | "disk", percent: number | null, age?: string | null): string {
+    const value = `${VITAL_LABEL[kind]} ${percent === null ? "not available" : `${percent}%`}`;
+    return percent !== null && age ? `${value}, ${age}` : value;
 }
 
-/** Rows in roster order, for every agent device the journal lists. */
+/** What a row's rendering depends on, so an unchanged row is not re-rendered on each tick. */
+export function rowSignature(row: BoxRow): string {
+    return JSON.stringify(row);
+}
+
+/** Rows in roster order, near-limit boxes first (stable), for every agent device the journal lists. */
 export function boxRows(
     devices: DeviceDTO[],
     statusOf: (device: DeviceDTO) => BoxStatus | undefined,
     defaultsOf: (id: number) => BoxDefaults | undefined,
     now: number,
 ): BoxRow[] {
-    return devices.map((device) => boxRow(device, statusOf(device), defaultsOf(device.device_id), now));
+    const rows = devices.map((device) => boxRow(device, statusOf(device), defaultsOf(device.device_id), now));
+    return rows.sort((a, b) => Number(b.nearLimit !== null) - Number(a.nearLimit !== null));
 }

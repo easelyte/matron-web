@@ -19,12 +19,11 @@ Please see LICENSE files in the repository root for full details.
  * store churn for a page nobody may open) except the live box reports, which the client keeps.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { CheckIcon, CloseIcon } from "../icons";
 import { useLook } from "../look";
-import { BoxesMount } from "../new/boxes/BoxesMount";
 import { normalizePercent, resetDisplay, usageLevel } from "../status";
 import type { ClientState, DeviceDTO } from "../types";
 import {
@@ -242,7 +241,15 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                     <OpsSummary agents={agents} live={state.boxStatuses} sections={sections} target={target} />
 
                     {boxesLook === "new" ? (
-                        <BoxesMount devices={devices} error={devicesError} state={state} now={now} />
+                        <Suspense
+                            fallback={
+                                <OpsSectionFrame title="Boxes" spec="ops.boxes">
+                                    <OpsNote>Loading boxes…</OpsNote>
+                                </OpsSectionFrame>
+                            }
+                        >
+                            <BoxesMount devices={devices} error={devicesError} state={state} now={now} />
+                        </Suspense>
                     ) : (
                         <OpsSectionFrame title="Boxes" meta={devices ? `${agents.length}` : undefined} spec="ops.boxes">
                             {devicesError ? (
@@ -336,6 +343,27 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
 }
 
 // ───────────────────────── frame + states ─────────────────────────
+
+/**
+ * The Boxes screen in the new look, in its own chunk: fetched only when `look.boxes` is `new`, so
+ * the current look never downloads it. A failed fetch shows a note in its place, not a broken page.
+ */
+const BoxesMount = React.lazy(() =>
+    import(/* webpackChunkName: "boxes-new" */ "../new/boxes/BoxesMount").then(
+        (module) => ({ default: module.BoxesMount }),
+        () => ({
+            default: function BoxesLoadFailed(): React.ReactElement {
+                return (
+                    <OpsSectionFrame title="Boxes" spec="ops.boxes">
+                        <OpsNote tone="error">
+                            Couldn't load the Boxes screen. Check your connection and reload.
+                        </OpsNote>
+                    </OpsSectionFrame>
+                );
+            },
+        }),
+    ),
+);
 
 function OpsSectionFrame({
     title,

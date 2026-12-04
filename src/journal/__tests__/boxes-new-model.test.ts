@@ -5,11 +5,25 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { boxRow, defaultLabel, diskOf, foldText, gaugeLabel, gaugeSub, levelOf, percentOf } from "../new/boxes/model";
+import {
+    boxRow,
+    boxRows,
+    defaultLabel,
+    diskOf,
+    foldText,
+    gaugeLabel,
+    gaugeSub,
+    levelOf,
+    nearLimitOf,
+    percentOf,
+    vitalStale,
+} from "../new/boxes/model";
+import { HOST_VITALS_STALE_MS } from "../status";
 import type { BoxStatus, DeviceDTO } from "../types";
 
 const NOW = 1_800_000_000_000;
 const GB = 1024 ** 3;
+const H = 3_600_000;
 
 const device = (over: Partial<DeviceDTO> = {}): DeviceDTO => ({
     device_id: 1,
@@ -67,28 +81,31 @@ describe("boxRow", () => {
         expect(row.cpu).toBe(34);
         expect(row.ram).toBe(62);
         expect(row.reportsVitals).toBe(true);
-        expect(row.disk).toEqual({ usedPercent: 91, free: "42 GB", total: "466 GB" });
+        expect(row.disk).toEqual({ usedPercent: 91, free: "42 GiB", total: "466 GiB" });
         expect(row.usage).toEqual([
             {
                 account: "claude",
                 label: "Claude",
                 meters: [
-                    { key: "week_all", label: "Week", percent: 62 },
-                    { key: "week_fable", label: "Fable", percent: 18 },
+                    { key: "week_all", label: "Week", name: "Claude Week", percent: 62 },
+                    { key: "week_fable", label: "Fable", name: "Claude Fable", percent: 18 },
                 ],
             },
             {
                 account: "codex",
                 label: "Codex",
-                meters: [{ key: "codex:codex:secondary", label: "Weekly", percent: 6 }],
+                meters: [{ key: "codex:codex:secondary", label: "Weekly", name: "Codex Weekly", percent: 6 }],
             },
         ]);
-        // Any limit line at 80% or more, the 5-hour one included.
-        expect(row.nearLimit).toBe(true);
+        // The Codex 5-hour line is at 90%, but the row shows weekly lines only: not near limit.
+        expect(row.nearLimit).toBeNull();
+        expect(row.vitalsStale).toBe(false);
+        expect(row.vitalsAge).toBeNull();
+        expect(row.diskStale).toBe(false);
         expect(foldText(row)).toBe("3 live · Claude Opus");
         expect(gaugeSub("cpu", row)).toBe("busy now");
         expect(gaugeSub("ram", row)).toBe("in use");
-        expect(gaugeSub("disk", row)).toBe("42 GB free");
+        expect(gaugeSub("disk", row)).toBe("42 GiB free");
     });
 
     it("leaves CPU and RAM empty for a box that does not report vitals", () => {
@@ -101,18 +118,59 @@ describe("boxRow", () => {
         expect(row.stateText).toBe("Online · as of 5m ago");
     });
 
-    it("an asleep box keeps its disk but has no CPU, RAM, sessions or usage", () => {
+    it("an asleep box keeps its disk, muted and aged, but has no CPU, RAM, sessions or usage", () => {
         const row = boxRow(device({ connected: false }), status(), undefined, NOW);
         expect(row.state).toBe("asleep");
-        expect(row.stateText).toBe("Asleep");
+        // No last_seen_at: the age comes from the last report.
+        expect(row.stateText).toBe("Asleep · last seen 5m ago");
+        expect(row.diskStale).toBe(true);
+        expect(row.diskAge).toBe("last reported 5m ago");
+        expect(vitalStale("disk", row)).toBe(true);
+        expect(gaugeSub("disk", row)).toBe("last reported 5m ago");
         expect(row.cpu).toBeNull();
         expect(row.ram).toBeNull();
         expect(row.live).toBeNull();
         expect(row.sessionsText).toBe("—");
         expect(row.usage).toEqual([]);
-        expect(row.nearLimit).toBe(false);
-        expect(row.disk?.free).toBe("42 GB");
+        expect(row.nearLimit).toBeNull();
+        expect(row.disk?.free).toBe("42 GiB");
         expect(gaugeSub("cpu", row)).toBe("asleep");
+    });
+
+    it("an asleep box's age prefers the journal's last-seen time", () => {
+        const row = boxRow(device({ connected: false, last_seen_at: NOW - 3 * 24 * H }), status(), undefined, NOW);
+        expect(row.stateText).toBe("Asleep · last seen 3d ago");
+        expect(row.diskAge).toBe("last reported 5m ago");
+    });
+
+    it("CPU and RAM sampled past the stale threshold are kept but marked stale with their age", () => {
+        const sampled = NOW - 2 * H;
+        const row = boxRow(
+            device(),
+            status({ reported_at: NOW - 30_000, vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: sampled } }),
+            undefined,
+            NOW,
+        );
+        expect(row.cpu).toBe(34);
+        expect(row.vitalsStale).toBe(true);
+        expect(row.vitalsAge).toBe("sampled 2h ago");
+        expect(vitalStale("cpu", row)).toBe(true);
+        expect(vitalStale("disk", row)).toBe(false);
+        expect(gaugeSub("cpu", row)).toBe("sampled 2h ago");
+        expect(gaugeSub("ram", row)).toBe("sampled 2h ago");
+        // A fresh full report does not make an old CPU reading live.
+        expect(row.stateText).toBe("Online · as of just now");
+    });
+
+    it("vitals right at the threshold are still live", () => {
+        const row = boxRow(
+            device(),
+            status({ vitals: { cpu_pct: 1, ram_pct: 2, sampled_at_ms: NOW - HOST_VITALS_STALE_MS } }),
+            undefined,
+            NOW,
+        );
+        expect(row.vitalsStale).toBe(false);
+        expect(gaugeSub("cpu", row)).toBe("busy now");
     });
 
     it("a disconnected agent with no box report is offline", () => {
@@ -147,12 +205,78 @@ describe("boxRow", () => {
     });
 });
 
+describe("near limit", () => {
+    const withLines = (lines: { id: string; label: string; percent: number }[]): BoxStatus =>
+        status({ limits: { as_of: NOW, lines } });
+
+    it("names the fullest shown weekly meter", () => {
+        const row = boxRow(
+            device(),
+            withLines([
+                { id: "week_all", label: "Week (all models)", percent: 85 },
+                { id: "week_fable", label: "Week (Fable)", percent: 92 },
+                { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 88 },
+            ]),
+            undefined,
+            NOW,
+        );
+        expect(row.nearLimit).toEqual({ text: "Fable 92%", title: "Claude Fable at 92%" });
+    });
+
+    it("ignores 5-hour and session lines, which the row does not show", () => {
+        const row = boxRow(
+            device(),
+            withLines([
+                { id: "session", label: "Session", percent: 99 },
+                { id: "codex:codex:primary", label: "Codex · 5-hour", percent: 95 },
+                { id: "week_all", label: "Week (all models)", percent: 10 },
+            ]),
+            undefined,
+            NOW,
+        );
+        expect(row.nearLimit).toBeNull();
+    });
+
+    it("starts at 80%", () => {
+        const group = (percent: number) => [
+            {
+                account: "claude" as const,
+                label: "Claude",
+                meters: [{ key: "w", label: "Week", name: "Claude Week", percent }],
+            },
+        ];
+        expect(nearLimitOf(group(79))).toBeNull();
+        expect(nearLimitOf(group(80))?.text).toBe("Week 80%");
+    });
+
+    it("sorts near-limit boxes first and keeps the roster order otherwise", () => {
+        const near = withLines([{ id: "week_all", label: "Week (all models)", percent: 90 }]);
+        const calm = withLines([{ id: "week_all", label: "Week (all models)", percent: 10 }]);
+        const devices = [1, 2, 3, 4, 5].map((id) => device({ device_id: id, name: `box-${id}` }));
+        const statuses: Record<number, BoxStatus> = { 1: calm, 2: near, 3: calm, 4: near, 5: calm };
+        const rows = boxRows(
+            devices,
+            (d) => statuses[d.device_id],
+            () => undefined,
+            NOW,
+        );
+        expect(rows.map((r) => r.id)).toEqual([2, 4, 1, 3, 5]);
+    });
+});
+
 describe("disk maths", () => {
     it("derives used percent and formats free and total", () => {
         expect(diskOf({ free_bytes: 25 * GB, total_bytes: 100 * GB })).toEqual({
             usedPercent: 75,
-            free: "25 GB",
-            total: "100 GB",
+            free: "25 GiB",
+            total: "100 GiB",
+        });
+    });
+
+    it("names its 1024-based sizes GiB", () => {
+        expect(diskOf({ free_bytes: 3.4 * GB, total_bytes: 2048 * GB })).toMatchObject({
+            free: "3.4 GiB",
+            total: "2.0 TiB",
         });
     });
 
@@ -174,5 +298,7 @@ describe("labels", () => {
     it("gives gauges a spoken value", () => {
         expect(gaugeLabel("cpu", 34)).toBe("CPU 34%");
         expect(gaugeLabel("ram", null)).toBe("RAM not available");
+        expect(gaugeLabel("cpu", 34, "sampled 2h ago")).toBe("CPU 34%, sampled 2h ago");
+        expect(gaugeLabel("cpu", null, "sampled 2h ago")).toBe("CPU not available");
     });
 });

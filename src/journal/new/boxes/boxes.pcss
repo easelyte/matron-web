@@ -16,6 +16,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bx-row-label: 44px;
     --mn-pending-bx-letter-spacing: 0.05em;
     --mn-pending-bx-track-mix: 12%;
+    --mn-pending-bx-sr-only: 1px;
+    --mn-pending-bx-stale-mix: 55%;
     /* Fluid table sizes: tight at the 960px fold, roomier on wide containers. */
     --mn-pending-bx-col-gap: clamp(24px, calc(24px + (100cqw - 960px) * 0.12), 88px);
     --mn-pending-bx-col-gap-tight: clamp(24px, calc(24px + (100cqw - 960px) * 0.02), 32px);
@@ -61,6 +63,15 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxNa {
     color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_BxSrOnly {
+    position: absolute;
+    width: var(--mn-pending-bx-sr-only);
+    height: var(--mn-pending-bx-sr-only);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 /* ---------- Box name ---------- */
@@ -135,9 +146,19 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BxLevel_na .mn_BxMeter_pct,
-[data-look="new"] .mn_BxLevel_na .mn_BxCellMeter_head b {
+[data-look="new"] .mn_BxLevel_na .mn_BxCellMeter_head b,
+[data-look="new"] .mn_BxLevel_stale .mn_BxMeter_pct,
+[data-look="new"] .mn_BxLevel_stale .mn_BxCellMeter_head b,
+[data-look="new"] .mn_BxGauge.mn_BxLevel_stale .mn_BxGauge_ring b {
     color: var(--matron-text-tertiary);
     font-weight: normal;
+}
+
+/* Under a meter grid: why its muted bars are muted ("CPU and RAM sampled 2h ago"). */
+[data-look="new"] .mn_BxMeters_note {
+    grid-column: 1 / -1;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
 }
 
 [data-look="new"] .mn_BxBar {
@@ -165,6 +186,16 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxLevel_critical {
     --mn-bx-level: var(--matron-usage-critical);
+}
+
+/* An old reading: its value, without the threshold colour that would make it look live. */
+[data-look="new"] .mn_BxLevel_stale {
+    --mn-bx-level: color-mix(in srgb, var(--matron-text-tertiary) var(--mn-pending-bx-stale-mix), transparent);
+}
+
+[data-look="new"] .mn_BxNearLimit {
+    display: inline-flex;
+    flex: none;
 }
 
 [data-look="new"] .mn_BxUsage {
@@ -243,23 +274,12 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* ---------- Narrow rows ---------- */
+/* ---------- Narrow rows (under 560px: BoxesScreen measures and renders these instead) ---------- */
 
 [data-look="new"] .mn_BxPhone {
-    display: none;
     margin: 0;
     padding: 0;
     list-style: none;
-}
-
-@container boxes (max-width: 559.9px) {
-    [data-look="new"] .mn_BxTable {
-        display: none;
-    }
-
-    [data-look="new"] .mn_BxPhone {
-        display: block;
-    }
 }
 
 [data-look="new"] .mn_BxPhoneRow {
@@ -291,6 +311,11 @@ Please see LICENSE files in the repository root for full details.
     column-gap: var(--matron-space-5);
     row-gap: var(--matron-space-4);
     padding: var(--matron-space-3) 0;
+}
+
+[data-look="new"] .mn_BxPhoneRow_note {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
 }
 
 [data-look="new"] .mn_BxGrid_key {

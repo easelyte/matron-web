@@ -8,19 +8,26 @@ Please see LICENSE files in the repository root for full details.
 /* Number and time formatting for the Ops page. Pure; `now` is always passed in so tests and the
    shared minute clock agree. */
 
+// Both lists name 1024-based steps; the first is the Ops page's long-standing (SI-looking) one.
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
+const IEC_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
 
-/** 1024-based, one decimal under 10 of a unit, none above: "812 MB", "3.4 GB", "92 GB". */
-export function formatBytes(bytes: number): string {
+/**
+ * 1024-based, one decimal under 10 of a unit, none above: "812 MB", "3.4 GB", "92 GB". The
+ * default names keep the Ops page's historical "GB" for 1024-based values; `iec` names them
+ * correctly ("92 GiB").
+ */
+export function formatBytes(bytes: number, { iec = false }: { iec?: boolean } = {}): string {
     if (!Number.isFinite(bytes) || bytes < 0) return "—";
+    const units = iec ? IEC_UNITS : UNITS;
     let value = bytes;
     let unit = 0;
-    while (value >= 1024 && unit < UNITS.length - 1) {
+    while (value >= 1024 && unit < units.length - 1) {
         value /= 1024;
         unit += 1;
     }
     const digits = unit === 0 || value >= 10 ? 0 : 1;
-    return `${value.toFixed(digits)} ${UNITS[unit]}`;
+    return `${value.toFixed(digits)} ${units[unit]}`;
 }
 
 /** Compact counts: 950, 12.4k, 3.1M, 1.2B. */
