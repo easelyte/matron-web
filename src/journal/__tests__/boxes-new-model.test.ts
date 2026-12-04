@@ -16,6 +16,8 @@ import {
     levelOf,
     nearLimitOf,
     percentOf,
+    SPARE_LIMITS_MAX_AGE_MS,
+    spareOf,
     vitalStale,
 } from "../new/boxes/model";
 import { HOST_VITALS_STALE_MS } from "../status";
@@ -300,5 +302,182 @@ describe("labels", () => {
         expect(gaugeLabel("ram", null)).toBe("RAM not available");
         expect(gaugeLabel("cpu", 34, "sampled 2h ago")).toBe("CPU 34%, sampled 2h ago");
         expect(gaugeLabel("cpu", null, "sampled 2h ago")).toBe("CPU not available");
+    });
+});
+
+describe("most spare", () => {
+    const D = 24 * H;
+    const iso = (ms: number): string => new Date(ms).toISOString();
+    const week = (
+        percent: number,
+        resetIn: number,
+        email?: string,
+        codex?: { percent: number; resetIn: number },
+        asOf = NOW,
+    ) =>
+        status({
+            limits: {
+                as_of: asOf,
+                lines: [
+                    { id: "week_all", label: "Week (all models)", percent, resets_at: iso(NOW + resetIn) },
+                    ...(codex
+                        ? [
+                              {
+                                  id: "codex:codex:secondary",
+                                  label: "Codex · Weekly",
+                                  percent: codex.percent,
+                                  resets_at: iso(NOW + codex.resetIn),
+                              },
+                          ]
+                        : []),
+                ],
+            },
+            ...(email ? { account: { email } } : {}),
+        });
+    const rowsOf = (statuses: Record<number, BoxStatus | undefined>, offline: number[] = []) =>
+        boxRows(
+            Object.keys(statuses).map((id) =>
+                device({ device_id: Number(id), name: `box-${id}`, connected: !offline.includes(Number(id)) }),
+            ),
+            (d) => statuses[d.device_id],
+            () => undefined,
+            NOW,
+        );
+    const spare = (rows: ReturnType<typeof rowsOf>) => rows.filter((r) => r.mostSpare).map((r) => r.id);
+
+    it("reads each account's all-models weekly meter, left per remaining day", () => {
+        const [claude, codex] = spareOf(7, week(40, 3 * D, "Alice@Example.com", { percent: 10, resetIn: 12 * H }), NOW);
+        expect(claude).toMatchObject({ account: "claude:alice@example.com", name: "Claude Week", left: 60, days: 3 });
+        expect(claude.perDay).toBeCloseTo(20);
+        // A part day counts as a whole one, so a reset in an hour does not rank as infinite spare.
+        expect(codex).toMatchObject({ account: "codex:box:7", name: "Codex Weekly", left: 90, perDay: 90 });
+    });
+
+    it("skips lines without a future reset, and per-model weeks", () => {
+        const s = status({
+            limits: {
+                as_of: NOW,
+                lines: [
+                    { id: "week_all", label: "Week (all models)", percent: 10 },
+                    { id: "week_fable", label: "Week (Fable)", percent: 1, resets_at: iso(NOW + D) },
+                    { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 5, resets_at: iso(NOW - H) },
+                ],
+            },
+        });
+        expect(spareOf(1, s, NOW)).toEqual([]);
+        expect(spareOf(1, undefined, NOW)).toEqual([]);
+    });
+
+    it("marks the box whose account has the most left per day, not the most left", () => {
+        // box-1: 70% left over 7 days = 10/day. box-2: 40% left over 2 days = 20/day.
+        const rows = rowsOf({ 1: week(30, 7 * D, "alice@example.com"), 2: week(60, 2 * D, "bob@example.com") });
+        expect(spare(rows)).toEqual([2]);
+        expect(rows.find((r) => r.id === 2)?.mostSpare?.title).toBe(
+            "Claude Week: 40% left, resets in 2d, about 20% a day",
+        );
+    });
+
+    it("marks every box on the winning login", () => {
+        const rows = rowsOf({
+            1: week(10, 5 * D, "alice@example.com"),
+            2: week(10, 5 * D, "alice@example.com"),
+            3: week(70, 5 * D, "bob@example.com"),
+        });
+        expect(spare(rows)).toEqual([1, 2]);
+    });
+
+    it("needs two accounts, an online box and no Near limit", () => {
+        // One login on every box: nothing to compare.
+        expect(spare(rowsOf({ 1: week(10, D, "alice@example.com"), 2: week(20, D, "alice@example.com") }))).toEqual([]);
+        // The roomier account's box is asleep: it does not compete.
+        expect(spare(rowsOf({ 1: week(10, D, "alice@example.com"), 2: week(50, D, "bob@example.com") }, [1]))).toEqual(
+            [],
+        );
+        // A Near limit box (its Codex at 90%) never gets the pill, even with Claude room to spare.
+        const rows = rowsOf({
+            1: week(5, D, "alice@example.com", { percent: 90, resetIn: D }),
+            2: week(50, D, "bob@example.com"),
+            3: week(60, D, "carol@example.com"),
+        });
+        expect(spare(rows)).toEqual([2]);
+    });
+
+    it("ignores limits older than six hours", () => {
+        expect(SPARE_LIMITS_MAX_AGE_MS).toBe(6 * H);
+        expect(spareOf(1, week(10, D, "alice@example.com", undefined, NOW - 6 * H), NOW)).toHaveLength(1);
+        expect(spareOf(1, week(10, D, "alice@example.com", undefined, NOW - 6 * H - 1), NOW)).toEqual([]);
+        // The roomiest account's reading is a day old: it does not compete, and two fresh ones remain.
+        const rows = rowsOf({
+            1: week(0, D, "alice@example.com", undefined, NOW - 24 * H),
+            2: week(50, D, "bob@example.com"),
+            3: week(60, D, "carol@example.com"),
+        });
+        expect(spare(rows)).toEqual([2]);
+        // With only one fresh account left, there is nothing to compare.
+        expect(
+            spare(
+                rowsOf({
+                    1: week(0, D, "alice@example.com", undefined, NOW - 24 * H),
+                    2: week(50, D, "bob@example.com"),
+                }),
+            ),
+        ).toEqual([]);
+    });
+
+    it("uses each account's newest report, not its roomiest", () => {
+        // alice: box-1 read 0% used an hour ago, box-2 read 90% used just now. bob: 50%.
+        const rows = rowsOf({
+            1: week(0, D, "alice@example.com", undefined, NOW - H),
+            2: week(90, D, "alice@example.com"),
+            3: week(50, D, "bob@example.com"),
+        });
+        expect(spare(rows)).toEqual([3]);
+    });
+
+    it("counts accounts before leaving out Near limit boxes", () => {
+        // Two Claude accounts report; alice's box is Near limit (Codex at 90%), so bob wins
+        // although he is the only account left to mark.
+        const rows = rowsOf({
+            1: week(5, D, "alice@example.com", { percent: 90, resetIn: D }),
+            2: week(50, D, "bob@example.com"),
+        });
+        expect(spare(rows)).toEqual([2]);
+    });
+
+    it("ranks Claude against Claude and Codex against Codex, one winner each", () => {
+        // Codex lines carry no login: each box is its own Codex account.
+        const rows = rowsOf({
+            1: week(10, D, "alice@example.com", { percent: 70, resetIn: D }),
+            2: week(60, D, "bob@example.com", { percent: 10, resetIn: D }),
+        });
+        const marked = rows.filter((r) => r.mostSpare);
+        expect(marked.map((r) => [r.id, r.mostSpare!.title])).toEqual([
+            [1, "Claude Week: 90% left, resets in 1d, about 90% a day"],
+            [2, "Codex Weekly: 90% left, resets in 1d, about 90% a day"],
+        ]);
+        // A Codex reading does not let a single Claude account be "most".
+        expect(
+            spare(
+                rowsOf({
+                    1: week(10, D, "alice@example.com", { percent: 70, resetIn: D }),
+                    2: week(60, D, "alice@example.com"),
+                }),
+            ),
+        ).toEqual([]);
+    });
+
+    it("names both when one box wins for both agents", () => {
+        const rows = rowsOf({
+            1: week(10, D, "alice@example.com", { percent: 10, resetIn: D }),
+            2: week(60, D, "bob@example.com", { percent: 60, resetIn: D }),
+        });
+        expect(rows.find((r) => r.id === 1)?.mostSpare?.title).toBe(
+            "Claude Week: 90% left, resets in 1d, about 90% a day; Codex Weekly: 90% left, resets in 1d, about 90% a day",
+        );
+        expect(spare(rows)).toEqual([1]);
+    });
+
+    it("does not set it on a row built alone", () => {
+        expect(boxRow(device(), week(10, D, "alice@example.com"), undefined, NOW).mostSpare).toBeUndefined();
     });
 });

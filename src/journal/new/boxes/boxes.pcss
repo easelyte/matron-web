@@ -18,6 +18,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bx-track-mix: 12%;
     --mn-pending-bx-sr-only: 1px;
     --mn-pending-bx-stale-mix: 55%;
+    --mn-pending-bx-hist-chart: 80px;
+    --mn-pending-bx-hist-avg: 120px;
+    --mn-pending-bx-hist-name: 0.3fr;
     /* Fluid table sizes: tight at the 960px fold, roomier on wide containers. */
     --mn-pending-bx-col-gap: clamp(24px, calc(24px + (100cqw - 960px) * 0.12), 88px);
     --mn-pending-bx-col-gap-tight: clamp(24px, calc(24px + (100cqw - 960px) * 0.02), 32px);
@@ -213,6 +216,17 @@ Please see LICENSE files in the repository root for full details.
     text-transform: uppercase;
 }
 
+[data-look="new"] .mn_BxWake {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BxWake_failed {
+    color: var(--matron-status-failed);
+}
+
 /* ---------- Table ---------- */
 
 [data-look="new"] .mn_BxTable {
@@ -239,6 +253,10 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxTable tr > :last-child {
     width: 100%;
     padding-right: 0;
+}
+
+[data-look="new"] .mn_BxTable .mn_BxCell_actions {
+    text-align: right;
 }
 
 [data-look="new"] .mn_BxTable thead th {
@@ -516,4 +534,173 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxDot_online {
     background: var(--matron-status-done);
+}
+
+/* ---------- Tabs: Now | Usage history ---------- */
+
+[data-look="new"] .mn_BxTabs {
+    display: inline-flex;
+    align-self: flex-start;
+    gap: var(--matron-space-1);
+    padding: var(--matron-space-1);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_BxTab {
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-5);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: none;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BxTab_on {
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_BxTab:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-status-working);
+    outline-offset: var(--matron-space-1);
+}
+
+/* ---------- Usage history ---------- */
+
+[data-look="new"] .mn_BxHist {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_BxHist_rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_BxHist_row {
+    display: grid;
+    grid-template-columns: minmax(0, var(--mn-pending-bx-hist-name)) minmax(0, 1fr) var(--mn-pending-bx-hist-avg);
+    column-gap: var(--matron-space-7);
+    align-items: center;
+    padding: var(--matron-space-6) 0 var(--matron-space-7);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    --mn-bx-hist: var(--matron-usage-ok);
+    --mn-bx-hist-avg: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_BxHist_high {
+    --mn-bx-hist: var(--matron-usage-warn);
+    --mn-bx-hist-avg: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_BxHist_name {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_BxHist_title {
+    overflow: hidden;
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_BxHist_bars,
+[data-look="new"] .mn_BxHist_axis {
+    display: grid;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    column-gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_BxHist_bars {
+    align-items: end;
+    height: var(--mn-pending-bx-hist-chart);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_BxHist_bar {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+}
+
+[data-look="new"] .mn_BxHist_bar i {
+    display: block;
+    width: 100%;
+    min-height: var(--matron-space-2);
+    border-radius: var(--matron-space-2) var(--matron-space-2) 0 0;
+    background: var(--mn-bx-hist);
+}
+
+/* The week in progress: used so far as an outline, not a fill, and a line at the share of the week
+   gone by. */
+[data-look="new"] .mn_BxHist_bar_now {
+    position: relative;
+}
+
+[data-look="new"] .mn_BxHist_bar_now i {
+    background: none;
+    box-shadow: inset 0 0 0 var(--matron-space-1) var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_BxHist_elapsed {
+    position: absolute;
+    right: calc(-1 * var(--matron-space-1));
+    left: calc(-1 * var(--matron-space-1));
+    height: var(--matron-space-1);
+    background: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_BxHist_axis_now {
+    text-align: center;
+}
+
+[data-look="new"] .mn_BxHist_waste {
+    color: var(--mn-bx-hist-avg);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_BxHist_axis {
+    margin-top: var(--matron-space-2);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_BxHist_avg {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+[data-look="new"] .mn_BxHist_avg b {
+    color: var(--mn-bx-hist-avg);
+    font-size: var(--matron-type-root-title);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mn-pending-weight-bold);
+}
+
+/* Narrow: name and average on one line, the chart full width under them. */
+@container boxes (max-width: 559.9px) {
+    [data-look="new"] .mn_BxHist_row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_BxHist_chart {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
 }

@@ -12,13 +12,15 @@ Please see LICENSE files in the repository root for full details.
  * them. Wide containers get the table; under 960px Sessions and Default fold into the Box cell;
  * under 560px (measured with a ResizeObserver, so only one layout is in the DOM) two-line rows
  * with a meter grid instead. Old readings (CPU and RAM past HOST_VITALS_STALE_MS, an asleep
- * box's disk) show muted with their age, never in a threshold colour.
+ * box's disk) show muted with their age, never in a threshold colour. An asleep box has a Wake
+ * button (one request: the journal boots a box a request is aimed at); "Most spare" marks the box
+ * whose account has the most weekly allowance left per remaining day.
  */
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { lookAttribute } from "../../look";
-import { BoxChip, StatusPill } from "../primitives/primitives";
+import { BoxChip, PillButton, StatusPill } from "../primitives/primitives";
 import {
     type BoxRow,
     type UsageGroup,
@@ -30,6 +32,8 @@ import {
     VITAL_LABEL,
     vitalStale,
 } from "./model";
+import { historyRows, type UsageHistory as UsageHistoryData } from "./history";
+import { type HistoryState, UsageHistory } from "./UsageHistory";
 import "./boxes.pcss";
 
 export interface BoxesScreenProps {
@@ -38,6 +42,97 @@ export interface BoxesScreenProps {
     notice?: { text: string; tone?: "quiet" | "error" };
     /** Open this box's detail first (fixtures, tests). */
     initialSelectedId?: number | null;
+    /**
+     * Wake an asleep box: one request, which the journal refuses while it boots the box. Resolves
+     * "up" (it was already awake), "booting" (the wake is under way) or "failed". Absent: no Wake
+     * button.
+     */
+    onWake?: (id: number) => Promise<WakeOutcome>;
+    /**
+     * The page's clock, so a wake that never comes is given up on without a timer of its own, and
+     * the roster is re-read on its ticks while a wake is pending.
+     */
+    now?: number;
+    /**
+     * Re-read the roster (GET /devices). Called on each tick of `now` while a wake is pending, so
+     * the box shows up online at the next tick rather than at the page's slower roster poll.
+     */
+    onRefresh?: () => void;
+    /**
+     * Read the usage history (GET /usage/history) each time the Usage history tab is opened (the
+     * loader may answer from a recent cache); `fresh` on Try again, to bypass it. "unsupported" for
+     * a journal without it. Absent: no tabs.
+     */
+    loadHistory?: (options?: { fresh?: boolean }) => Promise<UsageHistoryData | "unsupported">;
+    /** Open on this tab (fixtures, tests). */
+    initialTab?: "now" | "history";
+}
+
+export type WakeOutcome = "up" | "booting" | "failed";
+
+type Tab = "now" | "history";
+
+/** The usage history as read: the data, not yet laid out (see HistoryState). */
+type HistoryRead =
+    | { phase: "loading"; data?: UsageHistoryData }
+    | { phase: "ok"; data: UsageHistoryData }
+    | { phase: "error"; message: string; retry: boolean; data?: UsageHistoryData };
+const TABS: ReadonlyArray<readonly [Tab, string]> = [
+    ["now", "Now"],
+    ["history", "Usage history"],
+];
+
+/** A Wake press, until the box shows up online. */
+interface Waking {
+    phase: "waking" | "failed";
+    since: number;
+}
+
+/** After this long without the box coming online, a wake reads as failed (a cold boot is minutes). */
+export const WAKE_GIVE_UP_MS = 5 * 60_000;
+
+/**
+ * sessionStorage key prefix for a pending wake's start time, one key per box id, so a page reload
+ * keeps saying "Waking…" until the box comes online or WAKE_GIVE_UP_MS passes.
+ */
+export const WAKE_STORAGE_PREFIX = "matron.boxes.wake.";
+
+function wakeStorage(): Storage | null {
+    try {
+        return typeof window === "undefined" ? null : window.sessionStorage;
+    } catch {
+        return null;
+    }
+}
+
+/** Pending wakes kept in this tab's sessionStorage; an expired or unreadable one is dropped. */
+function storedWakes(now: number): Record<number, Waking> {
+    const storage = wakeStorage();
+    const wakes: Record<number, Waking> = {};
+    if (!storage) return wakes;
+    try {
+        for (const key of Object.keys(storage)) {
+            if (!key.startsWith(WAKE_STORAGE_PREFIX)) continue;
+            const id = Number(key.slice(WAKE_STORAGE_PREFIX.length));
+            const since = Number(storage.getItem(key));
+            if (Number.isSafeInteger(id) && Number.isFinite(since) && since <= now && now - since < WAKE_GIVE_UP_MS)
+                wakes[id] = { phase: "waking", since };
+            else storage.removeItem(key);
+        }
+    } catch {
+        // Storage that refuses access: the wakes live in memory only.
+    }
+    return wakes;
+}
+
+function storeWake(id: number, since: number | null): void {
+    try {
+        const storage = wakeStorage();
+        if (since === null) storage?.removeItem(`${WAKE_STORAGE_PREFIX}${id}`);
+        else storage?.setItem(`${WAKE_STORAGE_PREFIX}${id}`, String(since));
+    } catch {
+        // Full or refused storage: the wake still shows until this page is reloaded.
+    }
 }
 
 type Vital = "cpu" | "ram" | "disk";
@@ -166,6 +261,13 @@ function NearLimit({ row }: { row: BoxRow }): React.ReactElement | null {
                 Near limit · {row.nearLimit.text}
             </StatusPill>
         </span>
+    ) : row.mostSpare ? (
+        <span className="mn_BxNearLimit mn_BxMostSpare" title={row.mostSpare.title}>
+            <StatusPill tone="done" icon={false}>
+                Most spare
+            </StatusPill>
+            <span className="mn_BxSrOnly">{row.mostSpare.title}</span>
+        </span>
     ) : null;
 }
 
@@ -173,11 +275,56 @@ function stateLine(row: BoxRow): string {
     return [row.stateText, row.disk ? `${row.disk.free} free` : null].filter(Boolean).join(" · ");
 }
 
+/* ---------- Wake ---------- */
+
+/** "waking", "failed" or null (not being woken); a wake past WAKE_GIVE_UP_MS has failed. */
+function wakePhase(waking: Waking | undefined, now: number): Waking["phase"] | null {
+    if (!waking) return null;
+    return waking.phase === "waking" && now - waking.since >= WAKE_GIVE_UP_MS ? "failed" : waking.phase;
+}
+
+/** Wake, then "Waking…" until the box is online; "Didn't wake" and Wake again if it never does. */
+function WakeControl({
+    row,
+    phase,
+    onWake,
+    variant = "outline",
+}: {
+    row: BoxRow;
+    phase: Waking["phase"] | null;
+    onWake: (id: number) => void;
+    variant?: "filled" | "outline";
+}): React.ReactElement {
+    return (
+        <span className="mn_BxWake">
+            {phase === "waking" ? (
+                <span className="mn_BxSub" role="status">
+                    Waking… (up to 5 min)
+                </span>
+            ) : (
+                <>
+                    {phase === "failed" ? (
+                        <span className="mn_BxSub mn_BxWake_failed" role="status">
+                            Didn't wake
+                        </span>
+                    ) : null}
+                    <PillButton variant={variant} aria-label={`Wake ${row.name}`} onClick={() => onWake(row.id)}>
+                        {phase === "failed" ? "Try again" : "Wake"}
+                    </PillButton>
+                </>
+            )}
+        </span>
+    );
+}
+
 /* ---------- Rows: re-rendered only when what they show changes ---------- */
 
 interface RowProps {
     row: BoxRow;
     onOpen: (id: number) => void;
+    /** Present when the row can be woken (asleep, and the screen has onWake). */
+    onWake?: (id: number) => void;
+    wake?: Waking["phase"] | null;
 }
 
 // The mount rebuilds every row object on each clock tick; compare what the row shows instead.
@@ -192,12 +339,17 @@ function signatureOf(row: BoxRow): string {
 }
 
 function sameRow(a: RowProps, b: RowProps): boolean {
-    return a.onOpen === b.onOpen && (a.row === b.row || signatureOf(a.row) === signatureOf(b.row));
+    return (
+        a.onOpen === b.onOpen &&
+        a.onWake === b.onWake &&
+        a.wake === b.wake &&
+        (a.row === b.row || signatureOf(a.row) === signatureOf(b.row))
+    );
 }
 
 /* ---------- List: table ---------- */
 
-const TableRow = React.memo(function TableRow({ row, onOpen }: RowProps): React.ReactElement {
+const TableRow = React.memo(function TableRow({ row, onOpen, onWake, wake }: RowProps): React.ReactElement {
     const fold = foldText(row);
     return (
         <tr data-box-row={row.id}>
@@ -215,11 +367,20 @@ const TableRow = React.memo(function TableRow({ row, onOpen }: RowProps): React.
             <td>
                 <UsageGroups groups={row.usage} />
             </td>
+            <td className="mn_BxCell_actions">
+                {onWake ? <WakeControl row={row} phase={wake ?? null} onWake={onWake} /> : null}
+            </td>
         </tr>
     );
 }, sameRow);
 
-function BoxesTable({ rows, onOpen }: { rows: BoxRow[]; onOpen: (id: number) => void }): React.ReactElement {
+interface ListProps {
+    rows: BoxRow[];
+    onOpen: (id: number) => void;
+    wakeProps: (row: BoxRow) => Pick<RowProps, "onWake" | "wake">;
+}
+
+function BoxesTable({ rows, onOpen, wakeProps }: ListProps): React.ReactElement {
     return (
         <table className="mn_BxTable">
             <thead>
@@ -233,11 +394,14 @@ function BoxesTable({ rows, onOpen }: { rows: BoxRow[]; onOpen: (id: number) => 
                     </th>
                     <th scope="col">Vitals</th>
                     <th scope="col">Usage</th>
+                    <th scope="col" className="mn_BxCell_actions">
+                        <span className="mn_BxSrOnly">Actions</span>
+                    </th>
                 </tr>
             </thead>
             <tbody>
                 {rows.map((row) => (
-                    <TableRow key={row.id} row={row} onOpen={onOpen} />
+                    <TableRow key={row.id} row={row} onOpen={onOpen} {...wakeProps(row)} />
                 ))}
             </tbody>
         </table>
@@ -258,7 +422,7 @@ function Cell({ label, name, percent, stale }: MeterProps): React.ReactElement {
     );
 }
 
-const PhoneRow = React.memo(function PhoneRow({ row, onOpen }: RowProps): React.ReactElement {
+const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: RowProps): React.ReactElement {
     const short =
         row.state === "online" ? row.stateText.replace(/^Online · as of /, "").replace(/^Online$/, "") : row.stateText;
     const right = [row.live ? `${row.live} live` : null, row.disk ? `${row.disk.free} free` : null]
@@ -274,6 +438,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen }: RowProps): React.
                 {short ? <span className="mn_BxSub">· {short}</span> : null}
                 <span className="mn_BxSpacer" />
                 {right ? <span className="mn_BxSub">{right}</span> : null}
+                {onWake ? <WakeControl row={row} phase={wake ?? null} onWake={onWake} /> : null}
             </div>
             {row.reported ? (
                 <div className="mn_BxGrid">
@@ -365,7 +530,12 @@ export function Gauge({
     );
 }
 
-function BoxDetail({ row, onBack }: { row: BoxRow; onBack: () => void }): React.ReactElement {
+function BoxDetail({
+    row,
+    onBack,
+    onWake,
+    wake,
+}: { row: BoxRow; onBack: () => void } & Pick<RowProps, "onWake" | "wake">): React.ReactElement {
     const back = useRef<HTMLButtonElement>(null);
     useEffect(() => back.current?.focus(), []);
     const disk = row.disk?.usedPercent ?? null;
@@ -436,6 +606,14 @@ function BoxDetail({ row, onBack }: { row: BoxRow; onBack: () => void }): React.
                                 : "—"}
                         </dd>
                     </div>
+                    {onWake ? (
+                        <div className="mn_BxRow">
+                            <dt>Wake it to see live CPU and RAM</dt>
+                            <dd>
+                                <WakeControl row={row} phase={wake ?? null} onWake={onWake} variant="filled" />
+                            </dd>
+                        </div>
+                    ) : null}
                     {row.state === "online" ? (
                         <div className="mn_BxRow mn_BxRow_usage">
                             <dt>Account usage</dt>
@@ -470,8 +648,141 @@ function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
     return narrow;
 }
 
-export function BoxesScreen({ rows, notice, initialSelectedId = null }: BoxesScreenProps): React.ReactElement {
+export function BoxesScreen({
+    rows,
+    notice,
+    initialSelectedId = null,
+    onWake,
+    now,
+    onRefresh,
+    loadHistory,
+    initialTab = "now",
+}: BoxesScreenProps): React.ReactElement {
     const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
+    const [wakes, setWakes] = useState<Record<number, Waking>>(() => (onWake ? storedWakes(Date.now()) : {}));
+    const clock = now ?? Date.now();
+    // A box that came online is no longer being woken: forget its press.
+    useEffect(() => {
+        const online = rows.filter((row) => row.state === "online" && wakes[row.id]).map((row) => row.id);
+        if (!online.length) return;
+        for (const id of online) storeWake(id, null);
+        setWakes((current) => {
+            const next = { ...current };
+            for (const id of online) delete next[id];
+            return next;
+        });
+    }, [rows, wakes]);
+    // While a wake is pending, re-read the roster on each tick of the page's clock (no timer of
+    // its own); once none is, the page's own poll is enough.
+    const wakesRef = useRef(wakes);
+    wakesRef.current = wakes;
+    const rowsRef = useRef(rows);
+    rowsRef.current = rows;
+    const refreshRef = useRef(onRefresh);
+    refreshRef.current = onRefresh;
+    useEffect(() => {
+        if (now === undefined) return;
+        const pending = rowsRef.current.some(
+            (row) => row.state === "asleep" && wakePhase(wakesRef.current[row.id], now) === "waking",
+        );
+        if (pending) refreshRef.current?.();
+    }, [now]);
+    const mounted = useRef(true);
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+    const wake = useCallback(
+        (id: number): void => {
+            if (!onWake) return;
+            const since = Date.now();
+            storeWake(id, since);
+            setWakes((current) => ({ ...current, [id]: { phase: "waking", since } }));
+            void onWake(id)
+                .catch((): WakeOutcome => "failed")
+                .then((outcome) => {
+                    if (outcome !== "failed") return;
+                    storeWake(id, null);
+                    if (!mounted.current) return;
+                    setWakes((current) => ({ ...current, [id]: { phase: "failed", since: Date.now() } }));
+                });
+        },
+        [onWake],
+    );
+    const [tab, setTab] = useState<Tab>(loadHistory ? initialTab : "now");
+    // The last answer is kept as data, and laid out against the page clock at render, so the week in
+    // progress's elapsed line keeps moving.
+    const [historyRead, setHistory] = useState<HistoryRead>({ phase: "loading" });
+    const historyRequest = useRef(0);
+    const readHistory = useCallback(
+        (fresh = false): void => {
+            if (!loadHistory) return;
+            const request = ++historyRequest.current;
+            setHistory((current) => ({ phase: "loading", data: current.data }));
+            loadHistory(fresh ? { fresh: true } : undefined).then(
+                (data) => {
+                    if (!mounted.current || request !== historyRequest.current) return;
+                    setHistory(
+                        data === "unsupported"
+                            ? { phase: "error", retry: false, message: "This journal does not keep usage history." }
+                            : { phase: "ok", data },
+                    );
+                },
+                (error: unknown) => {
+                    if (!mounted.current || request !== historyRequest.current) return;
+                    const reason = error instanceof Error && error.message ? `: ${error.message}` : ".";
+                    setHistory((current) => ({
+                        phase: "error",
+                        retry: true,
+                        message: `Couldn't load the usage history${reason}`,
+                        data: current.data,
+                    }));
+                },
+            );
+        },
+        [loadHistory],
+    );
+    const retryHistory = useCallback(() => readHistory(true), [readHistory]);
+    const historyData = historyRead.data;
+    const historyLaidOut = useMemo(
+        () => (historyData ? historyRows(historyData, clock) : undefined),
+        [historyData, clock],
+    );
+    const history: HistoryState =
+        historyRead.phase === "ok"
+            ? { phase: "ok", rows: historyLaidOut ?? [] }
+            : historyRead.phase === "error"
+              ? { phase: "error", message: historyRead.message, retry: historyRead.retry, rows: historyLaidOut }
+              : { phase: "loading", rows: historyLaidOut };
+    // One read each time the tab is opened (a user action): no polling.
+    useEffect(() => {
+        if (tab === "history") readHistory();
+    }, [tab, readHistory]);
+    const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+    // Arrow keys, Home and End move between the tabs and select (automatic activation).
+    const onTabKey = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
+        const at = TABS.findIndex(([value]) => value === tab);
+        const to =
+            event.key === "ArrowRight"
+                ? (at + 1) % TABS.length
+                : event.key === "ArrowLeft"
+                  ? (at - 1 + TABS.length) % TABS.length
+                  : event.key === "Home"
+                    ? 0
+                    : event.key === "End"
+                      ? TABS.length - 1
+                      : null;
+        if (to === null) return;
+        event.preventDefault();
+        const value = TABS[to][0];
+        setTab(value);
+        tabRefs.current[value]?.focus();
+    };
+
+    const wakeProps = (row: BoxRow): Pick<RowProps, "onWake" | "wake"> =>
+        onWake && row.state === "asleep" ? { onWake: wake, wake: wakePhase(wakes[row.id], clock) } : {};
     const selected = selectedId === null ? undefined : rows.find((row) => row.id === selectedId);
     const hostRef = useRef<HTMLElement>(null);
     const narrow = useNarrow(hostRef);
@@ -484,6 +795,8 @@ export function BoxesScreen({ rows, notice, initialSelectedId = null }: BoxesScr
         returnTo.current = null;
         listRef.current?.querySelector<HTMLButtonElement>(`[data-box="${id}"]`)?.focus();
     }, [selected]);
+
+    const tabbed = !!loadHistory && !selected;
 
     const back = (): void => {
         returnTo.current = selectedId;
@@ -516,20 +829,56 @@ export function BoxesScreen({ rows, notice, initialSelectedId = null }: BoxesScr
                         {notice.text}
                     </p>
                 ) : null}
-                {selected ? (
-                    <BoxDetail key={selected.id} row={selected} onBack={back} />
+                {tabbed ? (
+                    <div className="mn_BxTabs" role="tablist" aria-label="Boxes view">
+                        {TABS.map(([value, label]) => (
+                            <button
+                                key={value}
+                                ref={(element) => {
+                                    tabRefs.current[value] = element;
+                                }}
+                                type="button"
+                                role="tab"
+                                id={`mn-boxes-tab-${value}`}
+                                aria-selected={tab === value}
+                                aria-controls={`mn-boxes-panel-${value}`}
+                                tabIndex={tab === value ? 0 : -1}
+                                className={`mn_BxTab${tab === value ? " mn_BxTab_on" : ""}`}
+                                onClick={() => setTab(value)}
+                                onKeyDown={onTabKey}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+                {tab === "history" && !selected ? (
+                    <div role="tabpanel" id="mn-boxes-panel-history" aria-labelledby="mn-boxes-tab-history">
+                        <UsageHistory state={history} onRetry={retryHistory} />
+                    </div>
+                ) : selected ? (
+                    <BoxDetail key={selected.id} row={selected} onBack={back} {...wakeProps(selected)} />
                 ) : rows.length ? (
-                    <div className="mn_BxList" ref={listRef}>
+                    <div
+                        className="mn_BxList"
+                        ref={listRef}
+                        {...(tabbed
+                            ? { role: "tabpanel", id: "mn-boxes-panel-now", "aria-labelledby": "mn-boxes-tab-now" }
+                            : {})}
+                    >
                         {narrow ? (
                             <ul className="mn_BxPhone" aria-label="Boxes">
                                 {rows.map((row) => (
-                                    <PhoneRow key={row.id} row={row} onOpen={setSelectedId} />
+                                    <PhoneRow key={row.id} row={row} onOpen={setSelectedId} {...wakeProps(row)} />
                                 ))}
                             </ul>
                         ) : (
-                            <BoxesTable rows={rows} onOpen={setSelectedId} />
+                            <BoxesTable rows={rows} onOpen={setSelectedId} wakeProps={wakeProps} />
                         )}
                     </div>
+                ) : tabbed ? (
+                    // No boxes (the notice above says why): an empty panel, so the Now tab controls one.
+                    <div role="tabpanel" id="mn-boxes-panel-now" aria-labelledby="mn-boxes-tab-now" />
                 ) : null}
             </div>
         </section>

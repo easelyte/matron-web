@@ -43,7 +43,7 @@ import type {
 import { SHOW_THE_WORK_KEY } from "../src/journal/show-the-work";
 import { v6Fixture, type V6Scenario } from "./v6-thread";
 import { ROOM_TITLE, roomFixture } from "./room";
-import { opsDevices, opsMetrics, opsReply, type OpsFixtureMode } from "./ops";
+import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "./ops";
 import { parseMetrics, sectionStateFromReply, type OpsSection } from "../src/journal/ops/model";
 import { REAL_STATUS, subagentFixture, type SubagentScenario } from "./subagents";
 import "../src/design/matron-tokens.css";
@@ -2288,6 +2288,9 @@ let opsMode: OpsFixtureMode | null = null;
     id,
     section,
 ) => sectionStateFromReply(section, await opsReply(opsMode ?? "ok", id, section));
+// Boxes: the usage history, and a Wake that finds the box booting.
+(client as unknown as { usageHistory: () => Promise<unknown> }).usageHistory = async () => opsUsageHistory();
+(client as unknown as { probeAgent: () => Promise<unknown> }).probeAgent = async () => "booting";
 // The offer carries the agent switch and the model / effort pickers; `?newSessionAgents=1`
 // offers Claude only (no switch), as a box without Codex does.
 (client as unknown as { newSessionOffer: () => Promise<unknown> }).newSessionOffer = async () => ({
