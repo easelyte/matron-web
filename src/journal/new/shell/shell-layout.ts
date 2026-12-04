@@ -1,0 +1,105 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The new app frame's layout rules that need state rather than CSS (design shell spec, SH-5 and
+ * SH-15). The width steps themselves are container queries in shell.pcss:
+ *
+ *   900 and up   full rail with labels          list and detail side by side
+ *   760 to 899   icons-only rail                list and detail side by side
+ *   600 to 759   icons-only rail                list and detail stacked
+ *   under 600    the phone tab bar, no rail     list and detail stacked
+ */
+
+import { useSyncExternalStore } from "react";
+
+import { getLook } from "../../look";
+import type { ClientState } from "../../types";
+
+/** The rail's width in the new frame, in CSS px (SH-1). */
+export const SHELL_RAIL_WIDTH = 64;
+
+/** The widest window on which the list and the opened page stack (shell.pcss, the 759 step). */
+export const SHELL_STACKED_MAX = 759;
+/** The widest window on which the phone tab bar replaces the rail (shell.pcss, the 599 step). */
+export const SHELL_PHONE_MAX = 599;
+/** The current frame's phone line (mobile.pcss and friends). */
+const CURRENT_PHONE_MAX = 700;
+
+/**
+ * The media query for "the chat's side panes cover the chat": the phone line in the current
+ * frame, the stacked step in the new one. Read at query time, so a look switch applies at once.
+ */
+export function chatOverlayQuery(): string {
+    return `(max-width: ${getLook("shell") === "new" ? SHELL_STACKED_MAX : CURRENT_PHONE_MAX}px)`;
+}
+
+/** Whether the window is at most `maxWidth` wide; `fallback` where matchMedia is missing. */
+export function windowAtMost(maxWidth: number, fallback: boolean): boolean {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return fallback;
+    return window.matchMedia(`(max-width: ${maxWidth}px)`)?.matches ?? fallback;
+}
+
+/**
+ * `windowAtMost`, kept current as the window resizes. Without matchMedia (a test DOM) it says
+ * true: the stylesheet still decides what shows, and nothing is closed on a guess.
+ */
+export function useWindowAtMost(maxWidth: number): boolean {
+    return useSyncExternalStore(
+        (onChange) => {
+            if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+            const query = window.matchMedia(`(max-width: ${maxWidth}px)`);
+            if (typeof query?.addEventListener !== "function") return () => {};
+            query.addEventListener("change", onChange);
+            return () => query.removeEventListener("change", onChange);
+        },
+        () => windowAtMost(maxWidth, true),
+        () => true,
+    );
+}
+
+export type ShellTab = "coordinator" | "for-you" | "chats" | "search" | "more";
+
+function coordinatorOnScreen(state: ClientState): boolean {
+    return (
+        !state.trackerView?.open &&
+        !state.opsView?.open &&
+        !!state.coordinatorConvoId &&
+        state.selectedConversationId === state.coordinatorConvoId
+    );
+}
+
+/** The tab a phone's tab bar marks as selected. */
+export function shellTab(state: ClientState): ShellTab {
+    if (coordinatorOnScreen(state)) return "coordinator";
+    if (state.trackerView?.open) {
+        if (state.trackerView.view === "inbox") return "for-you";
+        return state.trackerView.view === "search" ? "search" : "more";
+    }
+    if (state.opsView?.open) return "more";
+    return "chats";
+}
+
+/**
+ * Whether the phone tab bar shows (SH-5): on the tab roots and list pages, and on the
+ * Coordinator, whose message field sits above it. It hides on a chat, an item, a mission,
+ * a project and a memory, where the page's own Back leads out.
+ */
+export function shellTabBarVisible(state: ClientState): boolean {
+    if (coordinatorOnScreen(state)) return true;
+    const tracker = state.trackerView;
+    if (tracker?.open) {
+        return (
+            !tracker.selectedItemId &&
+            !tracker.selectedMissionId &&
+            !tracker.selectedProjectId &&
+            !tracker.selectedMemoryName
+        );
+    }
+    if (state.opsView?.open) return true;
+    return !state.selectedConversationId;
+}

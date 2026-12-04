@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
+import { chatOverlayQuery } from "./new/shell/shell-layout";
 
 type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").SettingsSheet>;
 type AcceptInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").AcceptInviteSheet>;
@@ -29,9 +30,6 @@ type OpsPaneProps = ComponentProps<typeof import("./ops/OpsPane").OpsPane>;
 type TwoFactorSignInProps = ComponentProps<typeof import("./TwoFactor").TwoFactorSignIn>;
 type ForgotPasswordFormProps = ComponentProps<typeof import("./PasswordReset").ForgotPasswordForm>;
 type ResetPasswordPageProps = ComponentProps<typeof import("./PasswordReset").ResetPasswordPage>;
-
-/** Same as the tasks pane's own: below this width it covers the chat. */
-const CHAT_TASKS_OVERLAY_QUERY = "(max-width: 700px)";
 
 const LOAD_FAILED = "Couldn't load this. Check your connection and try again.";
 
@@ -143,7 +141,8 @@ export const ChatTasksPane = deferred<ChatTasksPaneProps>(
  */
 export function ChatTasksFrame({ close, failed }: { close: () => void; failed: boolean }): React.ReactElement {
     // Beside the chat the pane is not modal; covering it (a narrow window) it is.
-    const [overlay] = useState(() => window.matchMedia?.(CHAT_TASKS_OVERLAY_QUERY).matches ?? false);
+    // The tasks pane's own width line (chatOverlayQuery): below it the pane covers the chat.
+    const [overlay] = useState(() => window.matchMedia?.(chatOverlayQuery()).matches ?? false);
     useModalKeys(close, overlay);
     return (
         <aside className="mj_ChatTasks" aria-label="Tasks and decisions" aria-busy={!failed}>

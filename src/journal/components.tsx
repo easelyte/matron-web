@@ -174,6 +174,16 @@ import { createLongPressController, type LongPressController } from "./longPress
 import { MarkdownBody, markdownToPlainText } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
+import { useLook } from "./look";
+import {
+    SHELL_PHONE_MAX,
+    SHELL_STACKED_MAX,
+    shellTab,
+    shellTabBarVisible,
+    useWindowAtMost,
+    windowAtMost,
+} from "./new/shell/shell-layout";
+import { ShellTabBar } from "./new/shell/ShellTabBar";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -1597,6 +1607,8 @@ function ConversationListView({
     const [tab, setTab] = useState<"active" | "favorites" | "archived">("active");
     const [accountOpen, setAccountOpen] = useState(false);
     const [newSessionOpen, setNewSessionOpen] = useState(false);
+    const shellLook = useLook("shell");
+    const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
     // The Coordinator's sheets (chooser, its new chat, Routines), one at a time. Opened from
     // Settings, they take its place and give it back when they close, as the Mac's sit over it.
     // "assigning": the new chat exists and PUT /coordinator is in flight; nothing shows.
@@ -2143,6 +2155,47 @@ function ConversationListView({
             </div>
         ) : null;
 
+    // `fromTabBar`: the phone tab bar, as opposed to the rail.
+    const selectNav = (key: NavKey, fromTabBar = false): void => {
+        setAccountOpen(false);
+        closeConversationMenu();
+        if (key === "conversations") {
+            client.closeTrackerView();
+            client.closeOpsView();
+            // In the new frame, where the list and the open chat stack, Chats lands on the list:
+            // a chat left open (the Coordinator's, say) would otherwise keep the list covered.
+            // Side by side (760 and up) the rail leaves the open chat where it is.
+            if (
+                shellLook === "new" &&
+                state.selectedConversationId &&
+                (fromTabBar || windowAtMost(SHELL_STACKED_MAX, false))
+            )
+                client.clearSelection();
+        } else if (key === "ops") {
+            if (!state.opsView?.open) client.openOpsView();
+        }
+        // A rail tap always lands on the section's home, not a page left open inside it.
+        else
+            client.openTrackerView({
+                view: NAV_VIEW[key],
+                projectId: null,
+                missionId: null,
+                itemId: null,
+                memoryName: null,
+            });
+    };
+    const openCoordinatorNav = (): void => {
+        setAccountOpen(false);
+        closeConversationMenu();
+        void client.openCoordinator().then((opened) => {
+            // A new coordinator chat being assigned is the answer on its way: its own
+            // result (Settings back, or the chooser with the error) lands instead.
+            if (opened || coordinatorSheetRef.current?.kind === "assigning") return;
+            setCoordinatorSheet({ kind: "chooser", fromSettings: false });
+        });
+    };
+    const navCounts = { projects: projectsNeedsYouTotal, conversations: unreadTotal, decisions: needsYouTotal };
+
     return (
         <div
             className={`mj_Sidebar_outerWrapper ${mainSurfaceOpen(state) ? "mj_Sidebar_mobileHidden" : ""}`}
@@ -2150,42 +2203,16 @@ function ConversationListView({
         >
             <NavRail
                 active={navActive}
-                counts={{ projects: projectsNeedsYouTotal, conversations: unreadTotal, decisions: needsYouTotal }}
-                onSelect={(key) => {
-                    setAccountOpen(false);
-                    closeConversationMenu();
-                    if (key === "conversations") {
-                        client.closeTrackerView();
-                        client.closeOpsView();
-                    } else if (key === "ops") {
-                        if (!state.opsView?.open) client.openOpsView();
-                    }
-                    // A rail tap always lands on the section's home, not a page left open inside it.
-                    else
-                        client.openTrackerView({
-                            view: NAV_VIEW[key],
-                            projectId: null,
-                            missionId: null,
-                            itemId: null,
-                            memoryName: null,
-                        });
-                }}
+                counts={navCounts}
+                labels={shellLook === "new" ? { conversations: "Chats" } : undefined}
+                onSelect={(key) => selectNav(key)}
                 coordinator={{
                     selected:
                         !state.trackerView?.open &&
                         !!state.coordinatorConvoId &&
                         state.selectedConversationId === state.coordinatorConvoId,
                     unread: coordinatorConversation?.unread_count ?? 0,
-                    onOpen: () => {
-                        setAccountOpen(false);
-                        closeConversationMenu();
-                        void client.openCoordinator().then((opened) => {
-                            // A new coordinator chat being assigned is the answer on its way: its own
-                            // result (Settings back, or the chooser with the error) lands instead.
-                            if (opened || coordinatorSheetRef.current?.kind === "assigning") return;
-                            setCoordinatorSheet({ kind: "chooser", fromSettings: false });
-                        });
-                    },
+                    onOpen: openCoordinatorNav,
                 }}
                 footer={
                     // Mac: theme and account live in the Settings sheet; the rail foot keeps one
@@ -2220,6 +2247,21 @@ function ConversationListView({
                     </button>
                 }
             />
+            {shellLook === "new" && (
+                <ShellTabBar
+                    tab={shellTab(state)}
+                    visible={phoneWide && shellTabBarVisible(state)}
+                    counts={navCounts}
+                    coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
+                    coordinator
+                    onCoordinator={openCoordinatorNav}
+                    onSelect={(key) => selectNav(key, true)}
+                    onSettings={() => {
+                        setNewSessionOpen(false);
+                        setAccountOpen(true);
+                    }}
+                />
+            )}
             <nav className="mj_ConversationListPanel" aria-label="Room list">
                 <header
                     className="mj_ConversationListHeader"
@@ -8877,6 +8919,7 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient):
 }
 
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
+    const shellLook = useLook("shell");
     const leftPanel = useLeftPanelResize();
     const [dragActive, setDragActive] = useState(state.dragActive);
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
@@ -9029,7 +9072,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     return (
         <MarkdownPreviewContext.Provider value={markdownPreview.context}>
             <TrackerLinkInfoContext.Provider value={trackerLinkInfo}>
-                <div className="mj_App_wrapper">
+                <div
+                    className="mj_App_wrapper"
+                    data-shell={shellLook === "new" ? "new" : undefined}
+                    data-tabbar={shellLook === "new" && shellTabBarVisible(state) ? "on" : undefined}
+                >
                     <ConnectionBanner client={client} state={state} />
                     <div ref={appContent} className="mj_App">
                         <ConversationList client={client} state={state} width={leftPanel.width} />

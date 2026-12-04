@@ -1,0 +1,401 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The new app frame behind the `shell` look switch: the wrapper's markers, the rail's names, the
+ * phone tab bar with its More sheet, and the stylesheet's width steps. The current frame must
+ * stay as it is while the switch is off.
+ */
+
+import { readFileSync } from "node:fs";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { TextEncoder as NodeTextEncoder } from "node:util";
+
+import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
+import { MatronApp } from "../components";
+import { setLook } from "../look";
+import { chatOverlayQuery, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
+import type { ClientState, Conversation, Session, TrackerViewState } from "../types";
+import { trackerItem } from "./tracker-fixtures";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+const SESSION: Session = {
+    serverUrl: "https://journal.example",
+    token: "t",
+    deviceId: 1,
+    userId: 2,
+    username: "alice",
+};
+
+const convo = (id: string, over: Partial<Conversation> = {}): Conversation => ({
+    id,
+    title: `Chat ${id}`,
+    session_state: "idle",
+    last_seq: 5,
+    unread_count: 0,
+    snippet: "",
+    created_at: 1,
+    read_up_to_seq: 5,
+    ...over,
+});
+
+function signedInClient(conversations: Conversation[], over: Partial<ClientState> = {}): MatronJournalClient {
+    const client = new MatronJournalClient();
+    (client as unknown as { state: ClientState }).state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations,
+        selectedConversationId: undefined,
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+        archivedIds: new Set(),
+        pinnedIds: pinnedStore.read(SESSION).ids,
+        favoriteIds: favoriteStore.read(SESSION).ids,
+        unreadOverrideIds: unreadStore.read(SESSION).ids,
+        ...over,
+    };
+    return client;
+}
+
+let root: Root;
+let container: HTMLDivElement;
+
+beforeAll(() => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    Object.defineProperty(globalThis, "TextEncoder", { value: NodeTextEncoder, configurable: true });
+});
+
+beforeEach(() => {
+    localStorage.clear();
+    archiveStore.read(SESSION);
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    setLook("shell", "current");
+});
+
+async function render(client: MatronJournalClient): Promise<void> {
+    await act(async () => root.render(<MatronApp client={client} />));
+}
+
+/** A window `width` wide, as matchMedia's max-width queries see it; resize() fires their changes. */
+function mockWindowWidth(width: number): { resize: (next: number) => void; restore: () => void } {
+    const real = window.matchMedia;
+    let current = width;
+    const listeners = new Set<() => void>();
+    window.matchMedia = ((query: string) => {
+        const max = Number(/max-width: (\d+)px/.exec(query)?.[1] ?? Infinity);
+        return {
+            matches: current <= max,
+            media: query,
+            addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+            removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+        };
+    }) as unknown as typeof window.matchMedia;
+    return {
+        resize: (next) => {
+            current = next;
+            for (const listener of [...listeners]) listener();
+        },
+        restore: () => {
+            window.matchMedia = real;
+        },
+    };
+}
+
+const wrapper = (): HTMLElement => container.querySelector<HTMLElement>(".mj_App_wrapper")!;
+const tabBar = (): HTMLElement | null => container.querySelector('[data-testid="shell-tab-bar"]');
+const tab = (key: string): HTMLButtonElement => tabBar()!.querySelector<HTMLButtonElement>(`[data-tab="${key}"]`)!;
+
+describe("the app frame look switch", () => {
+    it("leaves the current frame unmarked and without a tab bar", async () => {
+        await render(signedInClient([convo("c1")]));
+        expect(wrapper().hasAttribute("data-shell")).toBe(false);
+        expect(tabBar()).toBeNull();
+        expect(container.querySelector('button[data-nav="conversations"]')!.textContent).toBe("Conversations");
+    });
+
+    it("marks the wrapper, renames Conversations to Chats and adds the tab bar when on", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        expect(wrapper().dataset.shell).toBe("new");
+        expect(wrapper().dataset.tabbar).toBe("on");
+        expect(container.querySelector('[data-testid="nav-rail"] button[data-nav="conversations"]')!.textContent).toBe(
+            "Chats",
+        );
+        expect([...tabBar()!.querySelectorAll("[data-tab]")].map((b) => b.getAttribute("data-tab"))).toEqual([
+            "coordinator",
+            "for-you",
+            "chats",
+            "more",
+        ]);
+        expect(tab("chats").getAttribute("aria-current")).toBe("page");
+    });
+
+    it("hides the tab bar on an open chat and shows it on the list", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+        expect(wrapper().dataset.tabbar).toBeUndefined();
+    });
+});
+
+describe("the phone tab bar", () => {
+    it("switches destinations and badges For you and Chats with their counts", async () => {
+        setLook("shell", "new");
+        const client = signedInClient([convo("c1", { unread_count: 2, read_up_to_seq: 3 })], {
+            inboxItems: [trackerItem({ num: 7, state: "open", awaiting: "user" })],
+        });
+        await render(client);
+        expect(tab("chats").getAttribute("aria-label")).toBe("Chats, 2 unread");
+        expect(tab("for-you").getAttribute("aria-label")).toBe("For you, 1 need you");
+        await act(async () => tab("for-you").click());
+        expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "inbox" });
+        expect(tab("for-you").getAttribute("aria-current")).toBe("page");
+        await act(async () => tab("chats").click());
+        expect(client.getSnapshot().trackerView?.open).toBeFalsy();
+    });
+
+    it("opens More with the other destinations and Settings, and closes on Escape", async () => {
+        setLook("shell", "new");
+        const client = signedInClient([convo("c1")]);
+        await render(client);
+        await act(async () => tab("more").click());
+        const sheet = (): HTMLElement | null => container.querySelector(".mn_ShellMore");
+        expect([...sheet()!.querySelectorAll("[data-nav]")].map((b) => b.getAttribute("data-nav"))).toEqual([
+            "projects",
+            "memories",
+            "ops",
+            "settings",
+        ]);
+        expect(document.activeElement).toBe(sheet()!.querySelector("button"));
+        await act(async () => {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        });
+        expect(sheet()).toBeNull();
+        expect(document.activeElement).toBe(tab("more"));
+        await act(async () => tab("more").click());
+        await act(async () => sheet()!.querySelector<HTMLButtonElement>('[data-nav="memories"]')!.click());
+        expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "memories" });
+        expect(sheet()).toBeNull();
+        expect(tab("more").getAttribute("aria-current")).toBe("page");
+    });
+
+    it("opens Search from its circle, which then is the current one", async () => {
+        setLook("shell", "new");
+        const client = signedInClient([convo("c1")]);
+        await render(client);
+        const search = (): HTMLButtonElement => tabBar()!.querySelector<HTMLButtonElement>(".mn_ShellSearch")!;
+        await act(async () => search().click());
+        expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "search" });
+        expect(search().getAttribute("aria-current")).toBe("page");
+        expect(tabBar()!.querySelectorAll('[data-tab][aria-current="page"]')).toHaveLength(0);
+    });
+
+    it("lands Chats on the list after the Coordinator, directly or by way of For you", async () => {
+        setLook("shell", "new");
+        const coordinatorOpen = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+        const client = signedInClient([convo("c1"), convo("coord")], coordinatorOpen);
+        await render(client);
+        expect(tab("coordinator").getAttribute("aria-current")).toBe("page");
+        await act(async () => tab("chats").click());
+        expect(client.getSnapshot().selectedConversationId).toBeUndefined();
+        expect(tab("chats").getAttribute("aria-current")).toBe("page");
+        expect(wrapper().dataset.tabbar).toBe("on");
+
+        await act(async () => root.unmount());
+        root = createRoot(container);
+        const again = signedInClient([convo("c1"), convo("coord")], coordinatorOpen);
+        await render(again);
+        await act(async () => tab("for-you").click());
+        await act(async () => tab("chats").click());
+        expect(again.getSnapshot().trackerView?.open).toBeFalsy();
+        expect(again.getSnapshot().selectedConversationId).toBeUndefined();
+        expect(tab("chats").getAttribute("aria-current")).toBe("page");
+    });
+
+    it("traps Tab inside More", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        await act(async () => tab("more").click());
+        const rows = [...container.querySelectorAll<HTMLButtonElement>(".mn_ShellMore button")];
+        expect(document.activeElement).toBe(rows[0]);
+        rows[rows.length - 1].focus();
+        const tabKey = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+        act(() => {
+            document.dispatchEvent(tabKey);
+        });
+        expect(tabKey.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(rows[0]);
+    });
+
+    describe("on a window that changes width", () => {
+        let window_: ReturnType<typeof mockWindowWidth>;
+        afterEach(() => window_.restore());
+
+        it("closes More, and stops taking Escape, when the window grows past the tab bar", async () => {
+            window_ = mockWindowWidth(390);
+            setLook("shell", "new");
+            await render(signedInClient([convo("c1")]));
+            await act(async () => tab("more").click());
+            expect(container.querySelector(".mn_ShellMore")).not.toBeNull();
+            act(() => window_.resize(800));
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+            expect(tab("more").getAttribute("aria-expanded")).toBe("false");
+            const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+            act(() => {
+                document.dispatchEvent(escape);
+            });
+            expect(escape.defaultPrevented).toBe(false);
+            // Back to phone width the sheet stays closed until asked for.
+            act(() => window_.resize(390));
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        });
+
+        it("closes More when its page drops the tab bar", async () => {
+            window_ = mockWindowWidth(390);
+            setLook("shell", "new");
+            const client = signedInClient([convo("c1")]);
+            await render(client);
+            await act(async () => tab("more").click());
+            await act(async () => {
+                (client as unknown as { patch: (update: Partial<ClientState>) => void }).patch({
+                    selectedConversationId: "c1",
+                });
+            });
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        });
+
+        const railChats = (): HTMLButtonElement =>
+            container.querySelector<HTMLButtonElement>('[data-testid="nav-rail"] button[data-nav="conversations"]')!;
+
+        it("lands the rail's Chats on the list where the list and the chat stack", async () => {
+            window_ = mockWindowWidth(700);
+            setLook("shell", "new");
+            const client = signedInClient([convo("c1")], { selectedConversationId: "c1" });
+            await render(client);
+            await act(async () => railChats().click());
+            expect(client.getSnapshot().selectedConversationId).toBeUndefined();
+        });
+
+        it("keeps the open chat beside the list on a wide window, and in the current frame", async () => {
+            window_ = mockWindowWidth(1200);
+            setLook("shell", "new");
+            const client = signedInClient([convo("c1")], { selectedConversationId: "c1" });
+            await render(client);
+            await act(async () => railChats().click());
+            expect(client.getSnapshot().selectedConversationId).toBe("c1");
+
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            window_.resize(390);
+            setLook("shell", "current");
+            const current = signedInClient([convo("c1")], { selectedConversationId: "c1" });
+            await render(current);
+            await act(async () => railChats().click());
+            expect(current.getSnapshot().selectedConversationId).toBe("c1");
+        });
+    });
+});
+
+describe("shell layout rules", () => {
+    const base = signedInClient([convo("c1"), convo("coord")]).getSnapshot();
+    const tracker = (over: Partial<TrackerViewState>): Partial<ClientState> => ({
+        trackerView: { open: true, view: "inbox", ...over } as TrackerViewState,
+    });
+    const at = (over: Partial<ClientState>): ClientState => ({ ...base, ...over });
+
+    it("shows the tab bar on roots and lists, and on the Coordinator", () => {
+        expect(shellTabBarVisible(at({}))).toBe(true);
+        expect(shellTabBarVisible(at(tracker({})))).toBe(true);
+        expect(shellTabBarVisible(at(tracker({ view: "missions" })))).toBe(true);
+        expect(shellTabBarVisible(at({ coordinatorConvoId: "coord", selectedConversationId: "coord" }))).toBe(true);
+    });
+
+    it("hides it on a chat, an item, a mission, a project and a memory", () => {
+        expect(shellTabBarVisible(at({ selectedConversationId: "c1" }))).toBe(false);
+        expect(shellTabBarVisible(at(tracker({ selectedItemId: 4 })))).toBe(false);
+        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedMissionId: 4 })))).toBe(false);
+        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedProjectId: 4 })))).toBe(false);
+        expect(shellTabBarVisible(at(tracker({ view: "memories", selectedMemoryName: "m" })))).toBe(false);
+    });
+
+    it("picks the selected tab", () => {
+        expect(shellTab(at({}))).toBe("chats");
+        expect(shellTab(at(tracker({})))).toBe("for-you");
+        expect(shellTab(at(tracker({ view: "memories" })))).toBe("more");
+        expect(shellTab(at(tracker({ view: "search" })))).toBe("search");
+        expect(shellTab(at({ coordinatorConvoId: "coord", selectedConversationId: "coord" }))).toBe("coordinator");
+    });
+});
+
+describe("the chat's covering panes", () => {
+    it("cover the chat from the phone line, or from the stacked step in the new frame", () => {
+        expect(chatOverlayQuery()).toBe("(max-width: 700px)");
+        setLook("shell", "new");
+        expect(chatOverlayQuery()).toBe("(max-width: 759px)");
+    });
+});
+
+describe("the frame's stylesheet", () => {
+    const path = "src/journal/new/shell/shell.pcss";
+    const css = readFileSync(path, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/@container[^{]*\{/g, "@container {");
+    const raw = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+    it("scopes every rule under the new frame", () => {
+        for (const rule of css.matchAll(/([^{}@]+)\{[^{}]*\}/g)) {
+            for (const selector of rule[1].split(",")) expect(`${selector.trim()}`).toContain('[data-shell="new"]');
+        }
+    });
+
+    it("uses tokens only outside the pending-token block", () => {
+        const body = css.replace(/^\[data-shell="new"\] \{[^}]*--mn-pending-[^}]*\}/m, "");
+        expect(body).not.toMatch(/(?<![\w-])\d*\.?\d+(?:px|rem|em|ms|s|vh|vw)\b/);
+        expect(body).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/);
+    });
+
+    it("has the four width steps on the app's own width", () => {
+        const steps = [...raw.matchAll(/@container shell \(max-width: (\d+)px\)/g)].map((m) => Number(m[1]));
+        expect(steps).toEqual([899, 759, 599]);
+    });
+
+    const selectorsHiding = (): string[] =>
+        [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)]
+            .filter((rule) => /display:\s*none/.test(rule[2]))
+            .flatMap((rule) => rule[1].split(",").map((selector) => selector.replace(/\s+/g, " ").trim()));
+
+    it("hides only the tracker's own switch and title under the tab bar, never the Ops header", () => {
+        const ops = readFileSync("src/journal/ops/OpsPane.tsx", "utf8");
+        expect(ops).toContain('className="mj_TrackerPane_top mj_OpsPane_top"');
+        for (const selector of selectorsHiding().filter((s) => s.includes("mj_TrackerPane_top"))) {
+            expect(selector).toContain(":not(.mj_OpsPane_top)");
+        }
+        // The spinner is never hidden, and the bar only goes when it has no spinner in it.
+        expect(selectorsHiding().filter((s) => /mj_TrackerPane_spinner(?!\))/.test(s))).toEqual([]);
+    });
+
+    it("never hides a live voice note's bar along with the stacked chat", () => {
+        const chat = selectorsHiding().filter((s) => s.includes(".mj_Chat_mobileHidden"));
+        expect(chat.length).toBeGreaterThan(0);
+        for (const selector of chat) {
+            // Either the stacked chat without a voice note, or the voice note's column minus its bar.
+            expect(selector).toMatch(/:not\(\.mj_ChatView_wrapper_voiceNote\)$|> :not\(\.mj_VoiceNoteBar\)$/);
+        }
+        const stacked = raw.slice(raw.indexOf("(max-width: 759px)"), raw.indexOf("(max-width: 599px)"));
+        expect(stacked).toContain(".mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {");
+    });
+});
