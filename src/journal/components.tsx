@@ -192,8 +192,10 @@ import { useLook } from "./look";
 import {
     SHELL_PHONE_MAX,
     SHELL_STACKED_MAX,
+    shellChatListShown,
     shellTab,
     shellTabBarVisible,
+    useFocusPageWhenChatListHides,
     useShellSteps,
     useWindowAtMost,
     windowAtMost,
@@ -1637,6 +1639,8 @@ function ConversationListView({
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
+    const listPanelRef = useRef<HTMLElement>(null);
+    useFocusPageWhenChatListHides(listPanelRef, shellLook !== "new" || shellChatListShown(state));
     // The Coordinator's sheets (chooser, its new chat, Routines), one at a time. Opened from
     // Settings, they take its place and give it back when they close, as the Mac's sit over it.
     // "assigning": the new chat exists and PUT /coordinator is in flight; nothing shows.
@@ -2361,7 +2365,7 @@ function ConversationListView({
                     }}
                 />
             )}
-            <nav className="mj_ConversationListPanel" aria-label="Room list">
+            <nav ref={listPanelRef} className="mj_ConversationListPanel" aria-label="Room list">
                 <header
                     className="mj_ConversationListHeader"
                     aria-label="Room options"
@@ -9248,6 +9252,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     className="mj_App_wrapper"
                     data-shell={shellLook === "new" ? "new" : undefined}
                     data-tabbar={shellLook === "new" && shellTabBarVisible(state) ? "on" : undefined}
+                    data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                 >
                     <ConnectionBanner client={client} state={state} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}

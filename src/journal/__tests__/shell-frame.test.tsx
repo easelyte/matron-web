@@ -19,7 +19,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { setLook } from "../look";
-import { chatOverlayQuery, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
+import { chatOverlayQuery, shellChatListShown, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
 import type { ClientState, Conversation, Session, TrackerViewState } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
@@ -152,6 +152,120 @@ describe("the app frame look switch", () => {
         setLook("shell", "new");
         await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
         expect(wrapper().dataset.tabbar).toBeUndefined();
+    });
+});
+
+describe("the Chats list column", () => {
+    const forYouItem = { trackerView: { open: true, view: "inbox", selectedItemId: 7 } as TrackerViewState };
+    const projects = { trackerView: { open: true, view: "missions" } as TrackerViewState };
+    const ops = { opsView: { open: true } as ClientState["opsView"] };
+    const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+
+    it("is marked hidden on For you, Projects and Ops, keeping the rail and the tab bar host", async () => {
+        setLook("shell", "new");
+        for (const over of [forYouItem, projects, ops]) {
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await render(signedInClient([convo("c1")], over));
+            expect(wrapper().dataset.chatList).toBe("hidden");
+            expect(container.querySelector(".mj_Sidebar_outerWrapper [data-testid='nav-rail']")).not.toBeNull();
+            expect(container.querySelector(".mj_Sidebar_outerWrapper .mn_ShellTabBarHost")).not.toBeNull();
+        }
+    });
+
+    it("shows on Chats, an open chat and the Coordinator", async () => {
+        setLook("shell", "new");
+        for (const over of [{}, { selectedConversationId: "c1" }, coordinator]) {
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await render(signedInClient([convo("c1"), convo("coord")], over));
+            expect(wrapper().dataset.chatList).toBeUndefined();
+            expect(container.querySelector(".mj_ConversationListPanel")).not.toBeNull();
+        }
+    });
+
+    it("is left alone in the current frame", async () => {
+        await render(signedInClient([convo("c1")], forYouItem));
+        expect(wrapper().hasAttribute("data-chat-list")).toBe(false);
+    });
+
+    it("follows the destination", () => {
+        const base = signedInClient([convo("c1"), convo("coord")]).getSnapshot();
+        expect(shellChatListShown({ ...base })).toBe(true);
+        expect(shellChatListShown({ ...base, ...coordinator })).toBe(true);
+        expect(shellChatListShown({ ...base, ...forYouItem })).toBe(false);
+        expect(shellChatListShown({ ...base, ...projects })).toBe(false);
+        expect(shellChatListShown({ ...base, ...ops })).toBe(false);
+    });
+});
+
+describe("leaving Chats for a page that hides the list", () => {
+    const rail = (key: string): HTMLButtonElement =>
+        container.querySelector<HTMLButtonElement>(`[data-testid="nav-rail"] button[data-nav="${key}"]`)!;
+    const listWidth = (): string =>
+        container
+            .querySelector<HTMLElement>(".mj_Sidebar_outerWrapper")!
+            .style.getPropertyValue("--mj-left-panel-width");
+
+    it("moves focus from inside the list to the new page's heading", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        const search = container.querySelector<HTMLInputElement>(".mj_ConversationListPanel input")!;
+        search.focus();
+        expect(document.activeElement).toBe(search);
+        await act(async () => rail("decisions").click());
+        expect(wrapper().dataset.chatList).toBe("hidden");
+        const heading = container.querySelector<HTMLElement>(".mj_ChatView_wrapper h1")!;
+        expect(heading).not.toBeNull();
+        expect(document.activeElement).toBe(heading);
+        expect(heading.tabIndex).toBe(-1);
+    });
+
+    it("leaves focus that was outside the list where it is", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        rail("projects").focus();
+        await act(async () => rail("projects").click());
+        expect(wrapper().dataset.chatList).toBe("hidden");
+        expect(document.activeElement).toBe(rail("projects"));
+    });
+
+    it("leaves focus alone in the current frame, where the list stays", async () => {
+        await render(signedInClient([convo("c1")]));
+        const search = container.querySelector<HTMLInputElement>(".mj_ConversationListPanel input")!;
+        search.focus();
+        await act(async () => rail("decisions").click());
+        expect(document.activeElement).toBe(search);
+    });
+
+    it("keeps the dragged list width through a Projects round trip", async () => {
+        setLook("shell", "new");
+        const widthGetter = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+        try {
+            await render(signedInClient([convo("c1")]));
+            const resizer = container.querySelector<HTMLElement>('[data-id="lp-resizer"]')!;
+            await act(async () => {
+                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+                // The list starts past the rail: 372 is 300 of list (the default is 350).
+                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 372 }));
+                window.dispatchEvent(new MouseEvent("pointerup"));
+            });
+            expect(listWidth()).toBe("300px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
+            await act(async () => rail("projects").click());
+            expect(wrapper().dataset.chatList).toBe("hidden");
+            await act(async () => rail("conversations").click());
+            expect(wrapper().dataset.chatList).toBeUndefined();
+            expect(listWidth()).toBe("300px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
+            // A fresh load still reads the dragged width.
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await render(signedInClient([convo("c1")]));
+            expect(listWidth()).toBe("300px");
+        } finally {
+            widthGetter.mockRestore();
+        }
     });
 });
 
@@ -491,6 +605,29 @@ describe("the frame's stylesheet", () => {
         }
         // The spinner is never hidden, and the bar only goes when it has no spinner in it.
         expect(selectorsHiding().filter((s) => /mj_TrackerPane_spinner(?!\))/.test(s))).toEqual([]);
+    });
+
+    it("hides the Chats list column and its resizer off Chats at every width, keeping the rail", () => {
+        const hidden = selectorsHiding().filter((s) => s.includes('[data-chat-list="hidden"]'));
+        expect(hidden).toEqual([
+            '[data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper > .mj_ConversationListPanel',
+            '[data-shell="new"][data-chat-list="hidden"] .mj_App > .mj_ResizeHandle[data-id="lp-resizer"]',
+        ]);
+        // Outside every width step, and never on the sidebar itself (the rail and the tab bar host).
+        const firstStep = raw.indexOf("@container shell");
+        expect(raw.indexOf('[data-chat-list="hidden"]')).toBeLessThan(firstStep);
+        expect(raw.lastIndexOf('[data-chat-list="hidden"]')).toBeLessThan(firstStep);
+        expect(
+            selectorsHiding().filter((s) => /mj_Sidebar_outerWrapper$|mj_NavRail$|mn_ShellTabBarHost$/.test(s)),
+        ).toEqual(['[data-shell="new"] .mn_ShellTabBarHost', '[data-shell="new"] .mj_NavRail']);
+    });
+
+    it("pads the rail's labels inside the rail and ends them with an ellipsis", () => {
+        const label = /\[data-shell="new"\] \.mj_NavRail_label \{([^}]*)\}/.exec(css)![1];
+        expect(label).toMatch(/padding: 0 var\(--matron-space-\d\)/);
+        expect(label).toContain("box-sizing: border-box");
+        const base = readFileSync("src/journal/shell.pcss", "utf8");
+        expect(/\.mj_NavRail_label \{([^}]*)\}/.exec(base)![1]).toContain("text-overflow: ellipsis");
     });
 
     it("never hides a live voice note's bar along with the stacked chat", () => {
