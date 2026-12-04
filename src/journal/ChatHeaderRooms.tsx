@@ -218,9 +218,9 @@ export function RoomsControl({
                 className={`mj_RoomsControl_trigger${glyph ? " mj_IconButton mn_RoomsTrigger" : ""}`}
                 aria-label={roomsAccessibilityLabel(rooms.length)}
                 title="Agent chat rooms this conversation is in"
-                aria-haspopup="menu"
-                aria-expanded={open}
-                onClick={() => setOpen((current) => !current)}
+                aria-haspopup={glyph ? undefined : "menu"}
+                aria-expanded={glyph ? undefined : open}
+                onClick={() => (glyph ? client.showRooms() : setOpen((current) => !current))}
             >
                 {glyph ? (
                     <>
@@ -233,11 +233,10 @@ export function RoomsControl({
                     label
                 )}
             </button>
-            {open && (
+            {!glyph && open && (
                 <div
                     ref={panelRef}
                     className="mj_HeaderMenu mj_RoomsMenu"
-                    data-look={glyph ? "new" : undefined}
                     role="menu"
                     aria-label="Agent chat rooms"
                     onKeyDown={(event) => onMenuKeyDown(event, close, openerRef)}

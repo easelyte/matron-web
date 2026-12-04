@@ -492,6 +492,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const rooms = header().querySelector(".mj_RoomsControl_trigger")!;
         expect(rooms.textContent).toBe("1");
         expect(rooms.textContent).not.toContain("Rooms");
+        expect(rooms.getAttribute("aria-haspopup")).toBeNull();
+        await act(async () => (rooms as HTMLButtonElement).click());
+        expect(container.querySelector(".mj_RoomsMenu")).toBeNull();
+        expect(container.querySelector('[data-tab="rooms"]')?.getAttribute("aria-pressed")).toBe("true");
+        expect(container.querySelector(".mn_ChatRow")?.textContent).toContain("Planning room");
     });
 
     it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {

@@ -637,7 +637,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (max-width: 599px) {
-    [data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list):is(
+    [data-look="new"]:not(.mn_Menu_opaque):is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list):is(
             .mn_Menu,
             .mj_ConversationMenu,
             .mj_EventRowMenu,
@@ -667,7 +667,7 @@ Please see LICENSE files in the repository root for full details.
             calc(var(--mn-menu-sheet-bottom) + env(safe-area-inset-bottom));
     }
 
-    [data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
+    [data-look="new"]:not(.mn_Menu_opaque):is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
         :is(
             .mn_Menu_item,
             .mj_ConversationMenu_item,

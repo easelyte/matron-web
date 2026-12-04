@@ -1744,6 +1744,12 @@ function ConversationListView({
     const chatsSkin = useContext(ChatsLookContext);
     const [chatTab, setChatTab] = useState<ChatTab>("all");
     const [boxFilter, setBoxFilter] = useState<number | null>(null);
+    useEffect(() => {
+        if (!state.roomsListRequest) return;
+        setChatTab("rooms");
+        setBoxFilter(null);
+        setQuery("");
+    }, [state.roomsListRequest]);
     const [pinsExpanded, setPinsExpanded] = useState(false);
     const tab: "active" | "favorites" | "archived" = chatsOn
         ? chatTab === "archived"
@@ -4409,7 +4415,7 @@ export function MissionChip({
             </button>
             {open && (
                 <div
-                    className="mj_HeaderMenu mj_MissionMenu"
+                    className="mj_HeaderMenu mj_MissionMenu mn_Menu_opaque"
                     data-look={newLook ? "new" : undefined}
                     role="menu"
                     aria-label="Missions"
@@ -8564,7 +8570,7 @@ function Timeline({
             )}
             {menu.state && (
                 <div
-                    className="mj_HeaderMenu mj_EventRowMenu"
+                    className="mj_HeaderMenu mj_EventRowMenu mn_Menu_opaque"
                     data-look={chatsSkin ? "new" : undefined}
                     role="menu"
                     ref={menu.menuRef}

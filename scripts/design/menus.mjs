@@ -4,9 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* Shared menu geometry and colours. Message, rooms, mission history, item detail and model chooser
- * have no matching drawing: use the ordinary/anchored variant. Rooms is not exposed
- * in the phone header. Grouped room and mission choices retain their multi-line content.
+/* Shared menu geometry and colours. Message copy/source, mission history, item detail, move/filer row and model chooser
+ * have no matching drawing: use the opaque web variant at every width. Rooms opens
+ * the Chats Rooms tab instead of a menu. Mission history retains its multi-line content.
+ * Unpin uses the destructive colour.
  * Glass compares tint, blur and saturation; the optional SVG refraction is not implemented.
  * Run after build:design; --proto <file> --write refreshes the reference.
  */
@@ -29,18 +30,18 @@ const looks =
 const cases = [
     ["chat-row", "chats&list=1", ".mn_ChatRow", "right", "rowctx"],
     ["chat-dots", "chats&list=1", ".mj_ConversationMenu_trigger", "keyboard", "rowctx"],
-    ["message", "chats", ".mj_EventTile", "right-last", "rowctx"],
+    ["message", "chats", ".mj_EventTile", "right-last", "opaque"],
     ["header", "chats", ".mj_HeaderOverflowTrigger", "click", "rowctx"],
     ["coordinator", "chats&coordinator=1", ".mj_HeaderOverflowTrigger", "click", "coordmenu"],
-    ["rooms", "chats", ".mj_RoomsControl_trigger", "click", "rowctx"],
     ["notify", "channels", ".mj_NotifyBell_trigger", "click", "notify"],
     ["for-you", "for-you", ".mn_FyRow", "right", "fyrow"],
     ["for-you-closable", "for-you", ".mn_FyRow", "right-second", "fyrow-closable"],
     ["project", "project", '[aria-label="Project actions"]', "click", "projmenu"],
     ["mission", "mission", '[aria-label="Mission actions"]', "click", "missmenu"],
-    ["mission-chip", "chats&status=1", ".mj_MissionChip_trigger", "click", "rowctx"],
-    ["model", "chats&list=1", ".mn_Ns_model", "click", "rowctx"],
-    ["tracker-item", "for-you&state=detail-question", '[aria-label="Item actions"]', "click", "rowctx"],
+    ["mission-chip", "chats&status=1", ".mj_MissionChip_trigger", "click", "opaque"],
+    ["model", "chats&list=1", ".mn_Ns_model", "click", "opaque"],
+    ["move-row", "project", ".mj_ProjectMission", "right", "opaque"],
+    ["tracker-item", "for-you&state=detail-question", '[aria-label="Item actions"]', "click", "opaque"],
 ];
 const measurements = {
     surface: [
@@ -236,14 +237,22 @@ try {
             }
             if (write) continue;
             for (const [name, screen, trigger, action, variant] of cases) {
-                if (name === "rooms" && platform === "iphone") continue;
                 let context;
                 try {
                     const opened = await openPage(fixtureBrowser, {
                         viewport,
                         theme,
                         now: "2026-06-10T10:42:00Z",
-                        url: base + "/?screen=" + screen + "&theme=" + theme + "&platform=" + platform + "&" + looks,
+                        url:
+                            base +
+                            "/?screen=" +
+                            screen +
+                            "&theme=" +
+                            theme +
+                            "&platform=" +
+                            platform +
+                            "&" +
+                            (name === "move-row" ? looks.replace("look.projects=new", "look.projects=current") : looks),
                     });
                     context = opened.context;
                     const page = opened.page;
@@ -296,17 +305,19 @@ try {
                     }
                     if (!actual || actual.surface.width === 0)
                         throw new Error("Menu did not stay mounted for measurement");
-                    const expected = structuredClone(reference[key][variant]);
-                    // These fixtures have no destructive action, while room and mission
+                    const expected = structuredClone(
+                        variant === "opaque" ? reference["web-" + theme].rowctx : reference[key][variant],
+                    );
+                    // These fixtures have no destructive action, while mission
                     // history rows contain richer content instead of a single icon and label.
-                    if (["header", "message", "model", "rooms", "mission-chip"].includes(name))
+                    if (["header", "message", "model", "mission-chip", "move-row"].includes(name))
                         expected.destructive = null;
-                    if (["model", "rooms", "mission-chip", "tracker-item"].includes(name)) expected.separator = null;
-                    if (name === "tracker-item") {
+                    if (["model", "mission-chip", "tracker-item", "move-row"].includes(name)) expected.separator = null;
+                    if (name === "tracker-item" || name === "move-row") {
                         delete expected.icon;
                         delete expected.row.gap;
                     }
-                    if (["rooms", "mission-chip"].includes(name)) {
+                    if (name === "mission-chip") {
                         delete expected.icon;
                         delete expected.row.height;
                         delete expected.row.gap;
@@ -321,7 +332,7 @@ try {
                         const baseline = {
                             ...expected.row,
                             colour: item.danger
-                                ? reference[key].rowctx.destructive.colour
+                                ? (expected.destructive?.colour ?? reference[key].rowctx.destructive.colour)
                                 : reference[key].rowctx.row.colour,
                         };
                         const result = compareMeasures(
