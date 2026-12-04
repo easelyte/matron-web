@@ -223,6 +223,21 @@ describe("new-look styles", () => {
         }
     });
 
+    it("define every pending token as a value, never as a reference to itself", () => {
+        // A custom property that refers to itself is invalid at computed-value time, so every
+        // rule that reads it falls back (disabled controls rendered at full opacity).
+        const decls = [...css(SHEETS[0]).matchAll(/(--mn-pending-[\w-]+)\s*:\s*([^;]+);/g)];
+        expect(decls.length).toBeGreaterThan(0);
+        for (const [, name, value] of decls) expect(`${name}: ${value}`).not.toContain(`var(${name})`);
+    });
+
+    it("dim disabled controls below full opacity", () => {
+        const match = css(SHEETS[0]).match(/--mn-pending-disabled-opacity\s*:\s*([^;]+);/);
+        const opacity = Number(match?.[1].trim());
+        expect(opacity).toBeGreaterThan(0);
+        expect(opacity).toBeLessThan(1);
+    });
+
     it("use tokens only: no literal lengths or colours outside the pending-token block", () => {
         for (const path of SHEETS) {
             const body = css(path).replace(/^\[data-look="new"\][^{]*\{[^}]*--mn-pending-[^}]*\}/m, "");
