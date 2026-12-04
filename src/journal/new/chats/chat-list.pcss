@@ -442,8 +442,48 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-title);
     }
 
+    /* The large title's own line height: the 24 row line cut its descenders. */
     [data-look="new"] .mj_ConversationListTitle {
         font-size: var(--matron-type-root-title);
         font-weight: var(--mn-pending-weight-bold);
+        line-height: normal;
+    }
+
+    /* Touch targets: a box chip and "More pinned" keep their size and take taps across a 44 band
+       around them (the scrolling filter strip gains that room inside itself: a scroller clips what
+       reaches past it); a box chip is at least 44 wide. */
+    [data-look="new"] .mn_BoxFilter {
+        padding-block: calc((var(--matron-height-glass) - var(--matron-height-pill)) / 2);
+    }
+
+    [data-look="new"] .mn_BoxFilter_chip {
+        min-width: var(--matron-height-glass);
+        min-height: var(--matron-height-pill);
+    }
+
+    /* A tab is at least 44 square, its label and count centred as one baseline-aligned line. */
+    [data-look="new"] .mn_ChatTabs_tab {
+        min-width: var(--matron-height-glass);
+        justify-content: center;
+        min-height: var(--matron-height-glass);
+        flex-wrap: wrap;
+        align-content: center;
+        padding-block: 0;
+    }
+
+    [data-look="new"] .mn_BoxFilter_chip,
+    [data-look="new"] .mn_ChatList_morePins {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_BoxFilter_chip::after,
+    [data-look="new"] .mn_ChatList_morePins::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: max(100%, var(--matron-height-glass));
+        translate: 0 -50%;
     }
 }

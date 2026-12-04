@@ -1,0 +1,222 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Sign-in and the welcome screen in the new look (SignInScreen.tsx). Every rule is scoped under
+   [data-look="new"], so none of it reaches the current look. One centred card on the page
+   surface; the Forgot password? and two-factor steps (PasswordReset.tsx, TwoFactor.tsx) keep
+   their markup and are restyled inside the card by the rules at the end. The page, the card and
+   its head are in signin-frame.pcss, which ships in the first download so the frame can show
+   while this chunk loads. Values are design tokens; the few the design has no token for yet are
+   in the next block. */
+
+[data-look="new"].mn_SignInPage,
+[data-look="new"].mn_Welcome {
+    --mn-pending-si-welcome-logo: 72px;
+    --mn-pending-si-error-tint: 10%;
+    --mn-pending-si-focus-ring: 3px;
+    --mn-pending-si-focus-mix: 28%;
+}
+
+[data-look="new"] .mn_SignIn_note {
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    overflow-wrap: anywhere;
+}
+
+/* ---------- Form ---------- */
+
+[data-look="new"] .mn_SignIn_form,
+[data-look="new"] .mn_SignIn_step .mj_LoginForm {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_SignIn_field,
+[data-look="new"] .mn_SignIn_step .mj_LoginField {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_SignIn_label,
+[data-look="new"] .mn_SignIn_step .mj_LoginField_label {
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_SignIn_input,
+[data-look="new"] .mn_SignIn_step .mj_LoginField input {
+    width: 100%;
+    height: var(--matron-height-field);
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-field);
+    outline: 0;
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_SignIn_input::placeholder,
+[data-look="new"] .mn_SignIn_step .mj_LoginField input::placeholder {
+    color: var(--matron-text-tertiary);
+    opacity: 1;
+}
+
+[data-look="new"] .mn_SignIn_input:focus-visible,
+[data-look="new"] .mn_SignIn_step .mj_LoginField input:focus-visible {
+    border-color: var(--matron-accent-fill);
+    box-shadow: 0 0 0 var(--mn-pending-si-focus-ring)
+        color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-si-focus-mix), transparent);
+}
+
+[data-look="new"] .mn_SignIn_error,
+[data-look="new"] .mn_SignIn_step .mj_Login_error {
+    padding: var(--matron-space-4) var(--matron-space-6);
+    border-radius: var(--matron-radius-row);
+    background: color-mix(
+        in srgb,
+        var(--matron-status-failed) var(--mn-pending-si-error-tint),
+        var(--matron-surface-card)
+    );
+    color: var(--matron-status-failed);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    overflow-wrap: anywhere;
+}
+
+/* ---------- Buttons: one filled, the rest plain ---------- */
+
+[data-look="new"] .mn_SignIn_actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--matron-space-4);
+    margin-top: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_SignIn_submit,
+[data-look="new"] .mn_SignIn_step .mj_LoginSubmit,
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_done {
+    width: 100%;
+    height: var(--matron-height-field);
+    margin: 0;
+    border: 0;
+    border-radius: var(--mn-pending-radius-field);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-semibold);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_SignIn_submit:disabled,
+[data-look="new"] .mn_SignIn_step .mj_LoginSubmit:disabled,
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_done:disabled {
+    cursor: default;
+    opacity: var(--mn-pending-disabled-opacity);
+}
+
+[data-look="new"] .mn_SignIn_plain,
+[data-look="new"] .mn_SignIn_step .mj_TwoFactorStep_back {
+    align-self: center;
+    margin: 0;
+    padding: var(--matron-space-2) var(--matron-space-4);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: none;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_SignIn_plain:hover,
+[data-look="new"] .mn_SignIn_step .mj_TwoFactorStep_back:hover {
+    text-decoration: underline;
+}
+
+[data-look="new"] .mn_SignIn_submit:focus-visible,
+[data-look="new"] .mn_SignIn_plain:focus-visible,
+[data-look="new"] .mn_SignIn_step button:focus-visible,
+[data-look="new"] .mn_SignIn_privacy:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-status-working);
+    outline-offset: var(--matron-space-1);
+}
+
+/* ---------- The Forgot password? and two-factor steps ---------- */
+
+[data-look="new"] .mn_SignIn_step {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_SignIn_step .mj_TwoFactorStep_text {
+    margin: 0;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_SignIn_step .mj_TwoFactorStep_hint {
+    margin: calc(-1 * var(--matron-space-3)) 0 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+/* ---------- Below the card ---------- */
+
+[data-look="new"] .mn_SignIn_privacy {
+    align-self: center;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* ---------- Welcome (signed in, no chat open) ---------- */
+
+[data-look="new"].mn_Welcome {
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_Welcome_card {
+    width: min(var(--mn-pending-si-card-width), 100%);
+    box-sizing: border-box;
+    align-items: center;
+    text-align: center;
+}
+
+[data-look="new"] .mn_Welcome_logo {
+    width: var(--mn-pending-si-welcome-logo);
+    height: var(--mn-pending-si-welcome-logo);
+}

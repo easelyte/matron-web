@@ -289,7 +289,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* Under 600 the field is the phone's one search field: the 44 glass capsule, on every screen that
-   uses it. Inside the new app frame the frame's own width decides (the `shell` container, the
+   uses it, with 16 text (iOS zooms into a field under 16 when it takes focus). Inside the new app frame the frame's own width decides (the `shell` container, the
    same phone step as shell.pcss); outside it (the current frame), the window's width does.
    (Container and media conditions cannot read custom properties, so the width is written here.) */
 @container shell (max-width: 599px) {
@@ -307,7 +307,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_input {
-        font-size: var(--matron-type-row-title);
+        font-size: var(--matron-type-bar);
     }
 }
 
@@ -326,7 +326,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"]:not([data-shell="new"] *) .mn_SearchCapsule_field .mn_SearchCapsule_input {
-        font-size: var(--matron-type-row-title);
+        font-size: var(--matron-type-bar);
     }
 }
 
@@ -528,6 +528,13 @@ Please see LICENSE files in the repository root for full details.
     justify-content: flex-end;
     padding: 0 var(--matron-space-7);
     pointer-events: none;
+}
+
+/* Clear of the composer and the phone tab bar, so nothing it covers is a control. */
+[data-look="new"].mn_ToastRegion_bottom {
+    top: auto;
+    bottom: calc(var(--matron-height-tab) + 2 * var(--matron-space-7) + env(safe-area-inset-bottom));
+    justify-content: center;
 }
 
 [data-look="new"] .mn_Toast {

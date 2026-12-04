@@ -14,8 +14,10 @@ Please see LICENSE files in the repository root for full details.
  * switches between siblings when there are several.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { ChatsLookContext } from "./chats-look";
+import { lookAttribute } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ChevronLeftIcon, CloseIcon } from "./icons";
 import { buildMediaCorpus, MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "./media-viewer";
@@ -128,6 +130,7 @@ export function SubChatPane({
     /** The rows to show, read-only: the chat's own filtering and folding of the transcript. */
     transcript: (events: JournalEvent[], client: MatronJournalClient) => SubChatRow[];
 }): React.ReactElement {
+    const chatsSkin = useContext(ChatsLookContext);
     const covering = paneCoversChat(area);
     const child = conversations.find((conversation) => conversation.id === childId);
     const siblings = useMemo(() => childrenOf(conversations, parentId), [conversations, parentId]);
@@ -290,6 +293,7 @@ export function SubChatPane({
                 </div>
             )}
             <aside
+                {...(chatsSkin ? lookAttribute("new") : {})}
                 ref={asideRef}
                 className={`mj_SubChatPane${covering ? " mj_SubChatPane_covering" : ""}`}
                 style={style}

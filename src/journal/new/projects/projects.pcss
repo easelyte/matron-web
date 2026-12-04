@@ -488,3 +488,46 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxFold {
     align-self: flex-start;
 }
+
+/* ---------- Phone widths: 44 tap areas ---------- */
+
+/* Under 600 the sidebar is the page: its rows, the week disclosures and Back take a 44 tap area,
+   and a week's projects stay indented to the week's label. The view switch and the "Also moved"
+   link keep their look with an invisible 44 hit area centred on them. */
+@container projects (max-width: 599px) {
+    [data-look="new"] .mn_PxNav,
+    [data-look="new"] .mn_PxSideProject,
+    [data-look="new"] .mn_PxBack {
+        min-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_PxDisc {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_PxSideProject {
+        padding-left: calc(var(--matron-height-glass) + var(--matron-space-1) + var(--matron-space-4));
+    }
+
+    [data-look="new"] .mn_PxMain .mn_Seg_item,
+    [data-look="new"] .mn_PxAlso {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_PxMain .mn_Seg_item::before,
+    [data-look="new"] .mn_PxAlso::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        content: "";
+        translate: -50% -50%;
+    }
+
+    /* 16 or more, or iOS zooms the page when the filter takes focus. */
+    [data-look="new"] .mn_PxFilter_field .mj_SearchField_input {
+        font-size: var(--matron-type-bar);
+    }
+}

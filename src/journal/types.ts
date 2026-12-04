@@ -221,6 +221,9 @@ export interface Conversation {
     last_ts?: number;
     read_up_to_seq: number;
     agent_kind?: string | null; // which backend runs this conversation ('claude' | 'codex'); null/undefined = unknown, no marker
+    /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
+     *  Set once by the journal at creation. Absent from journals without the field. */
+    kind?: string | null;
     /** Rolling bullet digest maintained by the owning bridge, stored as the raw
         "• a\n• b" text the bridge published. Absent against a server that does not send the
         field; "" when the server knows the field but the bridge never wrote a digest. Parsed

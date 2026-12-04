@@ -8,7 +8,8 @@ Please see LICENSE files in the repository root for full details.
 /*
  * Which markup the item detail draws. `current` everywhere today. The new For you provides `new`
  * around the detail it shows, which adds the parts its design needs (the field table, author
- * avatars, the reply placeholder naming the agent); the detail's behaviour is the same in both.
+ * avatars, the reply placeholder naming the agent) and sends its reply on Enter as the chat composer
+ * does; the current look sends on Cmd/Ctrl+Enter. Otherwise the detail behaves the same in both.
  */
 
 import { createContext, useContext } from "react";

@@ -282,3 +282,29 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-row-title);
     }
 }
+
+/* Touch targets on a phone: each filter chip keeps its height and takes taps across 44 (the strip
+   gains the room inside itself, so its scrolling does not clip the hit area), and is at least 44
+   wide. */
+@container mnsearch (max-width: 599px) {
+    [data-look="new"] .mn_Search_chips {
+        padding-block: calc((var(--matron-height-glass) - var(--mn-pending-chip-height)) / 2);
+        margin-block: calc((var(--mn-pending-chip-height) - var(--matron-height-glass)) / 2);
+    }
+
+    [data-look="new"] .mn_Search_chip {
+        position: relative;
+        min-width: var(--matron-height-glass);
+        justify-content: center;
+    }
+
+    [data-look="new"] .mn_Search_chip::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: max(100%, var(--matron-height-glass));
+        translate: 0 -50%;
+    }
+}

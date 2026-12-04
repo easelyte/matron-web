@@ -41,6 +41,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bar-control: 26px;
     --mn-pending-bar-control-phone: 30px;
     --mn-pending-field-line: 16px;
+    --mn-pending-field-line-phone: 20px;
     --mn-pending-pill-radius: 10px;
     --mn-pending-pill-pad-left: 9px;
     --mn-pending-pill-pad-right: 11px;
@@ -612,8 +613,12 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
 }
 
-[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_chevron {
+/* Only the turn's own toggle leads with its chevron; step rows are a grid that keeps it last. */
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle .mj_TurnCard_chevron {
     order: -1;
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_chevron {
     width: var(--matron-type-meta);
     height: var(--matron-type-meta);
     color: var(--matron-text-tertiary);
@@ -1031,10 +1036,22 @@ Please see LICENSE files in the repository root for full details.
         border-radius: var(--matron-radius-glass);
     }
 
+    /* 36 cells in the 44 capsule (SH-7), each taking taps across the capsule's full height. */
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
-        width: var(--matron-height-control);
-        min-width: var(--matron-height-control);
+        position: relative;
+        width: var(--matron-height-send);
+        min-width: var(--matron-height-send);
         height: var(--matron-height-control);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: var(--matron-height-glass);
+        translate: 0 -50%;
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton svg {
@@ -1053,10 +1070,45 @@ Please see LICENSE files in the repository root for full details.
 /* A phone-size window (under 600px, where the app shows its tab bar): the bar is a glass capsule
    16px in from the edges. A narrow chat pane in a wider window keeps the desktop bar. */
 @media (max-width: 599px) {
+    /* It floats clear of the home indicator: the frame leaves the bottom inset to the composer
+       (mobile.pcss), and the capsule has no background below it to run under there. */
     [data-look="new"] .mj_Composer_wrapper {
         width: auto;
-        margin: 0 var(--matron-space-7) var(--mn-pending-cap-gap);
+        margin: 0 var(--matron-space-7) calc(var(--mn-pending-cap-gap) + env(safe-area-inset-bottom, 0px));
         padding: var(--matron-space-2) var(--mn-pending-bar-pad-x);
+    }
+
+    /* The message field's text is 16: iOS zooms into a field under 16 when it takes focus. Its
+       line grows to match, still centred in the 44px field. */
+    [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input {
+        padding: calc((var(--matron-height-glass) - var(--mn-pending-field-line-phone)) / 2) var(--matron-space-6);
+        font-size: var(--matron-type-bar);
+        line-height: var(--mn-pending-field-line-phone);
+    }
+
+    /* A file chip is a 44 row, so each one in a list of files takes its own taps. */
+    [data-look="new"] .mj_File {
+        min-height: var(--matron-height-glass);
+    }
+
+    /* Touch targets: the title's details trigger, the steps toggle and the bar's attach and voice
+       buttons keep their size and take taps across a 44 square around them (Stop has its own). */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleDisclosure,
+    [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle,
+    [data-look="new"] .mj_ComposerControl {
+        position: relative;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleDisclosure::after,
+    [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle::after,
+    [data-look="new"] .mj_ComposerControl::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
     }
 
     [data-look="new"] .mj_ComposerControl {

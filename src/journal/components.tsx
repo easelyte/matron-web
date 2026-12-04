@@ -98,7 +98,10 @@ import {
     ChannelsMount,
     ChannelChatHeader,
     NewSessionSheetNew,
+    NewSignInScreen,
+    NewWelcomeScreen,
 } from "./deferred-ui";
+import type { SignInView } from "./new/signin/types";
 import {
     FOCUS_HIGHLIGHT_MS,
     focusScrollTop,
@@ -570,6 +573,7 @@ function LoginScreen({
     }, [forgotEnabled, initialForgot]);
     const canSubmit = !busy && effectiveServer.trim() !== "" && username.trim() !== "" && password !== "";
     const brand = state.config.brand || "Matron";
+    const look = useLook("signin");
 
     const submit = async (event: FormEvent): Promise<void> => {
         event.preventDefault();
@@ -591,45 +595,86 @@ function LoginScreen({
         }
     };
 
+    const step =
+        forgot && !challenge ? (
+            <ForgotPasswordForm
+                client={client}
+                server={effectiveServer}
+                initialIdentifier={username.trim()}
+                onBack={() => setForgot(false)}
+            />
+        ) : challenge ? (
+            <TwoFactorSignIn
+                client={client}
+                challenge={challenge}
+                onBack={(message) => {
+                    setChallenge(undefined);
+                    setError(message);
+                }}
+            />
+        ) : null;
+
+    const view: SignInView = {
+        brand,
+        logo: matronLogo,
+        fixedServer: Boolean(fixedServer),
+        autoFocus: !fieldHasFocus(),
+        serverNote: fixedServer ? `Signing in to ${hostLabel(fixedServer)}` : undefined,
+        server,
+        onServer: setServer,
+        username,
+        onUsername: setUsername,
+        password,
+        onPassword: setPassword,
+        busy,
+        canSubmit,
+        error,
+        forgotEnabled,
+        onForgot: () => {
+            setError(undefined);
+            setForgot(true);
+        },
+        onSubmit: (event) => void submit(event),
+        step,
+        privacyPolicyUrl: state.config.privacy_policy_url,
+    };
+
+    // The new look's code is in its own chunk; if it cannot be fetched, the current form shows.
+    if (look === "new") return <NewSignInScreen view={view} currentLook={<CurrentLoginView view={view} />} />;
+    return <CurrentLoginView view={view} />;
+}
+
+/** A text field already has focus: a screen that mounts now must not take it away. */
+function fieldHasFocus(): boolean {
+    const active = document.activeElement;
+    return active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement;
+}
+
+/** The sign-in screen in the current look. */
+function CurrentLoginView({ view }: { view: SignInView }): React.ReactElement {
     return (
         <div className="mj_Login">
             <main className="mj_Login_column">
-                <img className="mj_Login_logo" src={matronLogo} alt={brand} />
-                <h1 className="mj_Login_title">Sign in to {brand}</h1>
-                {fixedServer && <p className="mj_LoginServerNote">Signing in to {hostLabel(fixedServer)}</p>}
-                {forgot && !challenge ? (
-                    <ForgotPasswordForm
-                        client={client}
-                        server={effectiveServer}
-                        initialIdentifier={username.trim()}
-                        onBack={() => setForgot(false)}
-                    />
-                ) : challenge ? (
-                    <TwoFactorSignIn
-                        client={client}
-                        challenge={challenge}
-                        onBack={(message) => {
-                            setChallenge(undefined);
-                            setError(message);
-                        }}
-                    />
-                ) : (
-                    <form className="mj_LoginForm" onSubmit={(event) => void submit(event)}>
-                        {!fixedServer && (
+                <img className="mj_Login_logo" src={view.logo} alt={view.brand} />
+                <h1 className="mj_Login_title">Sign in to {view.brand}</h1>
+                {view.serverNote && <p className="mj_LoginServerNote">{view.serverNote}</p>}
+                {view.step ?? (
+                    <form className="mj_LoginForm" onSubmit={view.onSubmit}>
+                        {!view.fixedServer && (
                             <label className="mj_LoginField" htmlFor="mj_LoginForm_server">
                                 <span className="mj_LoginField_label">Server</span>
                                 <input
                                     id="mj_LoginForm_server"
                                     type="text"
                                     inputMode="url"
-                                    value={server}
-                                    onChange={(event) => setServer(event.target.value)}
+                                    value={view.server}
+                                    onChange={(event) => view.onServer(event.target.value)}
                                     placeholder="https://your-server.example.com"
                                     autoComplete="url"
                                     autoCorrect="off"
                                     autoCapitalize="none"
                                     required
-                                    autoFocus
+                                    autoFocus={view.autoFocus}
                                 />
                             </label>
                         )}
@@ -638,14 +683,14 @@ function LoginScreen({
                             <input
                                 id="mj_LoginForm_username"
                                 type="text"
-                                value={username}
-                                onChange={(event) => setUsername(event.target.value)}
+                                value={view.username}
+                                onChange={(event) => view.onUsername(event.target.value)}
                                 placeholder="alice"
                                 autoComplete="username"
                                 autoCorrect="off"
                                 autoCapitalize="none"
                                 required
-                                autoFocus={Boolean(fixedServer)}
+                                autoFocus={view.autoFocus && view.fixedServer}
                             />
                         </label>
                         <label className="mj_LoginField" htmlFor="mj_LoginForm_password">
@@ -653,47 +698,57 @@ function LoginScreen({
                             <input
                                 id="mj_LoginForm_password"
                                 type="password"
-                                value={password}
-                                onChange={(event) => setPassword(event.target.value)}
+                                value={view.password}
+                                onChange={(event) => view.onPassword(event.target.value)}
                                 autoComplete="current-password"
                                 required
                             />
                         </label>
-                        {forgotEnabled && (
+                        {view.forgotEnabled && (
                             <button
                                 type="button"
                                 className="mj_LoginForgot"
                                 data-action="forgot-password"
-                                onClick={() => {
-                                    setError(undefined);
-                                    setForgot(true);
-                                }}
+                                onClick={view.onForgot}
                             >
                                 Forgot password?
                             </button>
                         )}
-                        {error && (
+                        {view.error && (
                             <div className="mj_Error mj_Login_error" role="alert">
-                                {error}
+                                {view.error}
                             </div>
                         )}
-                        <button className="mj_LoginSubmit" type="submit" disabled={!canSubmit}>
-                            {busy ? "Signing in…" : "Sign in"}
+                        <button className="mj_LoginSubmit" type="submit" disabled={!view.canSubmit}>
+                            {view.busy ? "Signing in…" : "Sign in"}
                         </button>
                     </form>
                 )}
-                {state.config.privacy_policy_url && (
-                    <a
-                        className="mj_PrivacyLink"
-                        href={state.config.privacy_policy_url}
-                        target="_blank"
-                        rel="noreferrer"
-                    >
+                {view.privacyPolicyUrl && (
+                    <a className="mj_PrivacyLink" href={view.privacyPolicyUrl} target="_blank" rel="noreferrer">
                         Privacy policy
                     </a>
                 )}
             </main>
         </div>
+    );
+}
+
+/** The signed-in first screen, before any chat is open: the logo and "Welcome to {brand}". */
+function WelcomeScreen({ brand }: { brand: string }): React.ReactElement {
+    const look = useLook("signin");
+    const current = <CurrentWelcome brand={brand} />;
+    return look === "new" ? <NewWelcomeScreen brand={brand} logo={matronLogo} currentLook={current} /> : current;
+}
+
+function CurrentWelcome({ brand }: { brand: string }): React.ReactElement {
+    return (
+        <main className="mj_HomePage mj_HomePage_default">
+            <div className="mj_HomePage_default_wrapper">
+                <img src={matronLogo} alt={brand} />
+                <h1>Welcome to {brand}</h1>
+            </div>
+        </main>
     );
 }
 
@@ -9163,6 +9218,7 @@ function EventSourceSheet({
     opener: HTMLElement | null;
     onClose: () => void;
 }): React.ReactElement {
+    const chatsSkin = useContext(ChatsLookContext);
     const sheetRef = useRef<HTMLDivElement>(null);
     const doneRef = useRef<HTMLButtonElement>(null);
 
@@ -9208,21 +9264,26 @@ function EventSourceSheet({
     const byteSize = typeof Blob === "function" ? new Blob([json]).size : json.length;
     return (
         <div
-            className="mj_EventSource_scrim"
+            className={`mj_EventSource_scrim${chatsSkin ? " mn_Sheet_scrim" : ""}`}
+            {...(chatsSkin ? lookAttribute("new") : {})}
             role="dialog"
             aria-modal="true"
             aria-label="Event source"
             onClick={onClose}
         >
-            <div ref={sheetRef} className="mj_EventSource" onClick={(clickEvent) => clickEvent.stopPropagation()}>
-                <header className="mj_EventSource_header">
+            <div
+                ref={sheetRef}
+                className={`mj_EventSource${chatsSkin ? " mn_Sheet" : ""}`}
+                onClick={(clickEvent) => clickEvent.stopPropagation()}
+            >
+                <header className={`mj_EventSource_header${chatsSkin ? " mn_Sheet_header" : ""}`}>
                     <CodeBracketsIcon className="mj_EventSource_headerIcon" aria-hidden />
-                    <h2>Event source</h2>
+                    <h2 className={chatsSkin ? "mn_Sheet_title" : undefined}>Event source</h2>
                     <span className="mj_EventSource_typeChip">{event.type}</span>
                     <span className="mj_EventSource_headerSpacer" />
                     <button
                         type="button"
-                        className="mj_EventSource_close"
+                        className={`mj_EventSource_close${chatsSkin ? " mn_Sheet_close" : ""}`}
                         aria-label="Close"
                         title="Close"
                         onClick={onClose}
@@ -9230,7 +9291,7 @@ function EventSourceSheet({
                         <CloseIcon aria-hidden />
                     </button>
                 </header>
-                <div className="mj_EventSource_body">
+                <div className={`mj_EventSource_body${chatsSkin ? " mn_Sheet_body" : ""}`}>
                     {/* §10.8: lift the scalar fields the operator scans for OUT of the blob into a
                         labelled meta grid, so reading JSON to find a timestamp isn't the task. */}
                     <div className="mj_EventSource_meta">
@@ -9258,7 +9319,7 @@ function EventSourceSheet({
                     </div>
                     <pre className="mj_EventSource_json">{json}</pre>
                 </div>
-                <div className="mj_EventSource_footer">
+                <div className={`mj_EventSource_footer${chatsSkin ? " mn_Sheet_footer" : ""}`}>
                     <span className="mj_EventSource_note">Read-only · {byteSize} bytes</span>
                     <button type="button" className="mj_Btn mj_EventSource_secondary" onClick={onClose}>
                         Close
@@ -9877,7 +9938,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     }
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                 >
-                    <ConnectionBanner client={client} state={state} />
+                    <ConnectionBanner client={client} state={state} skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
                         <ConversationList client={client} state={state} width={leftPanel.width} />
@@ -9905,12 +9966,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             ) : state.selectedConversationId ? (
                                 chatView
                             ) : (
-                                <main className="mj_HomePage mj_HomePage_default">
-                                    <div className="mj_HomePage_default_wrapper">
-                                        <img src={matronLogo} alt={state.config.brand || "Matron"} />
-                                        <h1>Welcome to {state.config.brand || "Matron"}</h1>
-                                    </div>
-                                </main>
+                                <WelcomeScreen brand={state.config.brand || "Matron"} />
                             )}
                             <VoiceNoteBar client={client} onOpen={openVoiceNoteTarget} />
                         </div>

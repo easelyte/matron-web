@@ -530,6 +530,11 @@ function storedSession(): Session | undefined {
     }
 }
 
+/** A signed-in session is saved on this device (it may still turn out to have expired). */
+export function hasStoredSession(): boolean {
+    return storedSession() !== undefined;
+}
+
 function selectedConversationStorageKey(session: Session): string {
     return `${SELECTED_CONVERSATION_KEY_PREFIX}:${encodeURIComponent(session.serverUrl)}:${session.userId}`;
 }

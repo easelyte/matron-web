@@ -157,6 +157,23 @@ export function chatsDemoEvents(): JournalEvent[] {
             "agent:ash",
             10,
         ),
+        ev(
+            "file",
+            { blob_ref: "fixture-wakeup-runs.md", name: "wakeup-runs.md", content_type: "text/markdown", size: 2400 },
+            "agent:ash",
+            9,
+        ),
+        ev(
+            "file",
+            {
+                blob_ref: "fixture-wide-timeline.svg",
+                name: "timeline-wide.svg",
+                content_type: "image/svg+xml",
+                size: 5200,
+            },
+            "agent:ash",
+            9,
+        ),
         ev("text", { body: "Nice. Does the running ring respect reduced motion?" }, "user:alice", 3),
         ev(
             "text",

@@ -7,8 +7,9 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The new look's item detail keeps one set of answers live: the newest set, while it is
- * unanswered. Every other set stays where it was posed as a record, its chosen answer filled and
- * the rest disabled. The current look is unchanged: every set stays tappable while the item is open.
+ * unanswered. An earlier set that was answered stays where it was posed as a record, its chosen
+ * answer filled and the rest disabled; one that was never answered shows only a note that a newer
+ * question replaced it. The current look is unchanged: every set stays tappable while the item is open.
  */
 
 import { act } from "react";
@@ -107,15 +108,60 @@ describe("the new look's item detail keeps one set of answers live", () => {
         ]);
     });
 
-    it("leaves an earlier set that was never answered disabled, with nothing filled", async () => {
+    it("replaces an earlier set that was never answered with a note, and no buttons", async () => {
         await mount("new", openQuestion(), [followUp()]);
-        const [itemSet] = container.querySelectorAll(".mj_TrackerActions");
-        expect(sets()[0]).toEqual([
-            ["Keep it", false, false],
-            ["Split it", false, false],
+        // Exactly one set of buttons, and it is the follow-up's.
+        expect(sets()).toEqual([
+            [
+                ["Now", true, false],
+                ["Later", true, false],
+            ],
         ]);
-        expect(itemSet.classList.contains("mj_TrackerActions_record")).toBe(true);
-        expect(sets()[1].every(([, enabled]) => enabled)).toBe(true);
+        const [live] = container.querySelectorAll(".mj_TrackerActions");
+        const comments = container.querySelectorAll(".mj_TrackerComment");
+        expect(comments[comments.length - 1].contains(live)).toBe(true);
+        // The item's own set is gone: no buttons for it anywhere, a note where it was posed.
+        expect(container.querySelector(".mj_TrackerItemActions")).toBeNull();
+        const note = container.querySelector(".mj_TrackerActions_replaced")!;
+        expect(note.textContent).toBe("Replaced by a newer question");
+        expect(note.classList.contains("mj_TrackerActions_superseded")).toBe(true);
+        expect(container.querySelector(".mj_TrackerThread")!.contains(note)).toBe(false);
+        expect(note.querySelector("button")).toBeNull();
+    });
+
+    it("keeps an earlier answered item set where it was posed, not at the foot", async () => {
+        await mount("new", openQuestion({ chosen_action: "Keep it", chosen_actions: ["Keep it"] }), [followUp()]);
+        const itemSet = container.querySelector(".mj_TrackerItemActions")!;
+        // The new look moves the item's own live set to the foot; a superseded one is marked so it
+        // stays under the body.
+        expect(itemSet.classList.contains("mj_TrackerActions_superseded")).toBe(true);
+        expect(container.querySelector(".mj_TrackerActions_replaced")).toBeNull();
+    });
+
+    it("replaces an earlier comment's unanswered set with a note inside that comment", async () => {
+        await mount("new", openQuestion({ actions: [] }), [
+            trackerComment({ id: "ic_q1", author: "agent", body: "First?", actions: ["Yes", "No"] }),
+            followUp(),
+        ]);
+        const comments = container.querySelectorAll(".mj_TrackerComment");
+        expect(comments[0].querySelector(".mj_TrackerActions")).toBeNull();
+        expect(comments[0].querySelector(".mj_TrackerActions_replaced")?.textContent).toBe(
+            "Replaced by a newer question",
+        );
+        expect(sets()).toEqual([
+            [
+                ["Now", true, false],
+                ["Later", true, false],
+            ],
+        ]);
+        expect(comments[1].querySelector(".mj_TrackerActions_replaced")).toBeNull();
+    });
+
+    it("does not mark the item's own set superseded while it is the newest", async () => {
+        await mount("new", openQuestion(), []);
+        const itemSet = container.querySelector(".mj_TrackerItemActions")!;
+        expect(itemSet.classList.contains("mj_TrackerActions_superseded")).toBe(false);
+        expect(container.querySelector(".mj_TrackerActions_replaced")).toBeNull();
     });
 
     it("has no live set once the newest one is answered", async () => {
@@ -125,9 +171,12 @@ describe("the new look's item detail keeps one set of answers live", () => {
                 .flat()
                 .some(([, enabled]) => enabled),
         ).toBe(false);
-        expect(sets()[1]).toEqual([
-            ["Now", false, false],
-            ["Later", false, true],
+        // The item's unanswered set was replaced, so the answered follow-up is the only row.
+        expect(sets()).toEqual([
+            [
+                ["Now", false, false],
+                ["Later", false, true],
+            ],
         ]);
     });
 

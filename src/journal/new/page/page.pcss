@@ -626,3 +626,62 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-type-title);
     color: var(--matron-text-tertiary);
 }
+
+/* ---------- Phone widths: 44 tap areas ---------- */
+
+/* Under 600 every control takes a 44 tap area. Rows, Back and the project chip grow to it; a small
+   control keeps its look and gets an invisible hit area of 44 centred on it (::before, which the
+   switch's knob leaves free). */
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_Back,
+    [data-look="new"] .mn_ProjectChip,
+    [data-look="new"] .mn_ConvoRow,
+    [data-look="new"] .mn_MilestoneRow,
+    [data-look="new"] .mn_MiniRow {
+        min-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_IconButton {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_PageTop .mn_IconButton {
+        margin-inline-end: calc((var(--matron-height-glass) - var(--matron-height-button)) / -2);
+    }
+
+    /* Room for the buttons' hit areas below the card's last row. */
+    [data-look="new"] .mn_CardActions {
+        margin-top: var(--matron-space-6);
+    }
+
+    [data-look="new"] .mn_Seg_item,
+    [data-look="new"] .mn_TextButton,
+    [data-look="new"] .mn_Switch,
+    [data-look="new"] .mn_Fold_summary,
+    [data-look="new"] .mn_Page .mn_PillButton {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_Seg_item::before,
+    [data-look="new"] .mn_TextButton::before,
+    [data-look="new"] .mn_Switch::before,
+    [data-look="new"] .mn_Fold_summary::before,
+    [data-look="new"] .mn_Page .mn_PillButton::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        content: "";
+        translate: -50% -50%;
+    }
+}
+
+/* The mission and project sheets' fields under 600: 16 or more, or iOS zooms the page when one
+   takes focus. The sheets are portalled out of the page, so the window's width decides. */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_Field_input {
+        font-size: var(--matron-type-bar);
+    }
+}

@@ -24,6 +24,11 @@ import React, { useState } from "react";
 import { JournalApiError } from "./api";
 import { newPasswordProblem } from "./password-rules";
 import { errorMessage, type MatronJournalClient } from "./client";
+import { NewSignInScreen, RESET_TITLE } from "./deferred-ui";
+import { useLook } from "./look";
+import type { SignInView } from "./new/signin/types";
+
+const ignore = (): void => undefined;
 
 export { FORGOT_CHECK_DEBOUNCE_MS, resetTakenLinkForTests, takeResetLink } from "./reset-link";
 
@@ -140,6 +145,7 @@ export function ResetPasswordPage({
     onLeave: (next: "sign-in" | "forgot") => void;
 }): React.ReactElement {
     const [phase, setPhase] = useState<"form" | "done" | "invalid">(token ? "form" : "invalid");
+    const look = useLook("signin");
     const [next, setNext] = useState("");
     const [confirm, setConfirm] = useState("");
     const [busy, setBusy] = useState(false);
@@ -176,82 +182,110 @@ export function ResetPasswordPage({
         setBusy(false);
     };
 
-    return (
+    // The page may mount while a field elsewhere has focus (its code arrives late): leave it there.
+    const active = document.activeElement;
+    const autoFocus = !(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement);
+    const body = (
+        <>
+            {phase === "form" && (
+                <form className="mj_LoginForm" onSubmit={(e) => void submit(e)}>
+                    <label className="mj_LoginField" htmlFor="mj_ResetPassword_new">
+                        <span className="mj_LoginField_label">New password</span>
+                        <input
+                            id="mj_ResetPassword_new"
+                            type="password"
+                            value={next}
+                            onChange={(event) => setNext(event.target.value)}
+                            autoComplete="new-password"
+                            autoFocus={autoFocus}
+                            required
+                        />
+                    </label>
+                    <label className="mj_LoginField" htmlFor="mj_ResetPassword_confirm">
+                        <span className="mj_LoginField_label">Confirm new password</span>
+                        <input
+                            id="mj_ResetPassword_confirm"
+                            type="password"
+                            value={confirm}
+                            onChange={(event) => setConfirm(event.target.value)}
+                            autoComplete="new-password"
+                            required
+                        />
+                    </label>
+                    {error && (
+                        <div className="mj_Error mj_Login_error" role="alert">
+                            {error}
+                        </div>
+                    )}
+                    <button className="mj_LoginSubmit" type="submit" disabled={busy || !next || !confirm}>
+                        {busy ? "Resetting…" : "Reset password"}
+                    </button>
+                </form>
+            )}
+            {phase === "done" && (
+                <div className="mj_LoginForm mj_TwoFactorStep">
+                    <p className="mj_TwoFactorStep_text" role="status">
+                        {PASSWORD_RESET_DONE}
+                    </p>
+                    <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("sign-in")}>
+                        Sign in
+                    </button>
+                </div>
+            )}
+            {phase === "invalid" && (
+                <div className="mj_LoginForm mj_TwoFactorStep">
+                    <p className="mj_TwoFactorStep_text" role="alert">
+                        {RESET_LINK_INVALID}
+                    </p>
+                    {signedIn ? (
+                        <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("sign-in")}>
+                            Back to {brand}
+                        </button>
+                    ) : (
+                        <>
+                            <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("forgot")}>
+                                Forgot password?
+                            </button>
+                            <button className="mj_TwoFactorStep_back" type="button" onClick={() => onLeave("sign-in")}>
+                                Back to sign in
+                            </button>
+                        </>
+                    )}
+                </div>
+            )}
+        </>
+    );
+    const current = (
         <div className="mj_Login" data-reset-password={phase}>
             <main className="mj_Login_column">
                 <img className="mj_Login_logo" src={logo} alt={brand} />
-                <h1 className="mj_Login_title">Reset your password</h1>
-                {phase === "form" && (
-                    <form className="mj_LoginForm" onSubmit={(e) => void submit(e)}>
-                        <label className="mj_LoginField" htmlFor="mj_ResetPassword_new">
-                            <span className="mj_LoginField_label">New password</span>
-                            <input
-                                id="mj_ResetPassword_new"
-                                type="password"
-                                value={next}
-                                onChange={(event) => setNext(event.target.value)}
-                                autoComplete="new-password"
-                                autoFocus
-                                required
-                            />
-                        </label>
-                        <label className="mj_LoginField" htmlFor="mj_ResetPassword_confirm">
-                            <span className="mj_LoginField_label">Confirm new password</span>
-                            <input
-                                id="mj_ResetPassword_confirm"
-                                type="password"
-                                value={confirm}
-                                onChange={(event) => setConfirm(event.target.value)}
-                                autoComplete="new-password"
-                                required
-                            />
-                        </label>
-                        {error && (
-                            <div className="mj_Error mj_Login_error" role="alert">
-                                {error}
-                            </div>
-                        )}
-                        <button className="mj_LoginSubmit" type="submit" disabled={busy || !next || !confirm}>
-                            {busy ? "Resetting…" : "Reset password"}
-                        </button>
-                    </form>
-                )}
-                {phase === "done" && (
-                    <div className="mj_LoginForm mj_TwoFactorStep">
-                        <p className="mj_TwoFactorStep_text" role="status">
-                            {PASSWORD_RESET_DONE}
-                        </p>
-                        <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("sign-in")}>
-                            Sign in
-                        </button>
-                    </div>
-                )}
-                {phase === "invalid" && (
-                    <div className="mj_LoginForm mj_TwoFactorStep">
-                        <p className="mj_TwoFactorStep_text" role="alert">
-                            {RESET_LINK_INVALID}
-                        </p>
-                        {signedIn ? (
-                            <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("sign-in")}>
-                                Back to {brand}
-                            </button>
-                        ) : (
-                            <>
-                                <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("forgot")}>
-                                    Forgot password?
-                                </button>
-                                <button
-                                    className="mj_TwoFactorStep_back"
-                                    type="button"
-                                    onClick={() => onLeave("sign-in")}
-                                >
-                                    Back to sign in
-                                </button>
-                            </>
-                        )}
-                    </div>
-                )}
+                <h1 className="mj_Login_title">{RESET_TITLE}</h1>
+                {body}
             </main>
         </div>
     );
+    if (look !== "new") return current;
+    // The new look: the sign-in card (signin-new chunk) with this page's title, and its steps in
+    // place of the sign-in form. Until the chunk arrives the card's frame shows; if it is late or
+    // fails, the current page shows instead.
+    const view: SignInView = {
+        title: RESET_TITLE,
+        brand,
+        logo,
+        fixedServer: true,
+        autoFocus: false,
+        server,
+        onServer: ignore,
+        username: "",
+        onUsername: ignore,
+        password: "",
+        onPassword: ignore,
+        busy,
+        canSubmit: false,
+        forgotEnabled: false,
+        onForgot: ignore,
+        onSubmit: ignore,
+        step: <div data-reset-password={phase}>{body}</div>,
+    };
+    return <NewSignInScreen view={view} currentLook={current} />;
 }

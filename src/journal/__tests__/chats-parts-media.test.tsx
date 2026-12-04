@@ -1,0 +1,135 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { loadChatsSkin } from "../chats-look";
+import { MatronJournalClient } from "../client";
+import { MatronApp } from "../components";
+import { reloadLooks, setLook } from "../look";
+import { mediaPartsEvents } from "../new/chats/parts-fixtures-media";
+import type { ClientState, Conversation } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const parent: Conversation = {
+    id: "chat",
+    title: "Notes",
+    agent_device_id: 7,
+    session_state: "running",
+    last_seq: 5,
+    unread_count: 0,
+    snippet: "",
+    created_at: 1,
+    read_up_to_seq: 5,
+};
+const child: Conversation = {
+    ...parent,
+    id: "child",
+    title: "Review the notes",
+    parent_convo_id: parent.id,
+};
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+    jest.restoreAllMocks();
+});
+
+async function render(newLook: boolean, selected = parent.id): Promise<MatronJournalClient> {
+    if (newLook) {
+        setLook("chats", "new");
+        await loadChatsSkin();
+    }
+    const client = new MatronJournalClient();
+    const events = mediaPartsEvents(1782000000000, selected);
+    (client as unknown as { state: ClientState }).state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: { serverUrl: "https://example.com", token: "t", deviceId: 1, userId: 2, username: "alice" },
+        conversations: [parent, child],
+        selectedConversationId: selected,
+        agents: [{ device_id: 7, name: "box-a" }],
+        events,
+        pendingMessages: [],
+        connection: "online",
+    };
+    jest.spyOn(client, "mediaUrl").mockResolvedValue("blob:fixture");
+    jest.spyOn(client, "conversationEvents").mockResolvedValue(mediaPartsEvents(1782000000000, child.id));
+    await act(async () => root.render(<MatronApp client={client} />));
+    return client;
+}
+
+it("loads media styles only with the Chats skin", () => {
+    expect(readFileSync(join(__dirname, "../new/chats/skin.ts"), "utf8")).toContain('import "./media-parts.pcss";');
+});
+
+it.each([false, true])("renders the media fixtures and scopes the source sheet (new=%s)", async (newLook) => {
+    await render(newLook);
+    expect(container.querySelector('.mj_MediaExpired[role="img"]')?.textContent).toContain("Image expired");
+    expect(container.querySelector('.mj_File_expired[role="group"]')?.textContent).toContain("notes.pdf");
+    expect(container.querySelector('audio[aria-label="Play voice.wav"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Play recording.wav"]')).not.toBeNull();
+
+    const row = container.querySelector('[data-event-id="1"]')!;
+    await act(async () => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    const source = [...container.querySelectorAll<HTMLButtonElement>('.mj_EventRowMenu [role="menuitem"]')].find(
+        (button) => button.textContent === "View source",
+    )!;
+    await act(async () => source.click());
+    const sheet = container.querySelector('[role="dialog"][aria-label="Event source"]')!;
+    expect(sheet.getAttribute("data-look")).toBe(newLook ? "new" : null);
+    expect(sheet.className).toBe(newLook ? "mj_EventSource_scrim mn_Sheet_scrim" : "mj_EventSource_scrim");
+    for (const [selector, primitive] of [
+        [".mj_EventSource", "mn_Sheet"],
+        [".mj_EventSource_header", "mn_Sheet_header"],
+        ["h2", "mn_Sheet_title"],
+        [".mj_EventSource_close", "mn_Sheet_close"],
+        [".mj_EventSource_body", "mn_Sheet_body"],
+        [".mj_EventSource_footer", "mn_Sheet_footer"],
+    ]) {
+        expect(sheet.querySelector(selector)?.classList.contains(primitive)).toBe(newLook);
+    }
+    expect(document.activeElement?.textContent).toBe("Copy JSON");
+});
+
+it.each([false, true])("scopes the sibling subagent pane (new=%s)", async (newLook) => {
+    await render(newLook);
+    const card = container.querySelector<HTMLButtonElement>(
+        '.mj_SubtaskCard[aria-label="Open subagent Review the notes, running"]',
+    )!;
+    await act(async () => card.click());
+    const pane = container.querySelector("aside.mj_SubChatPane")!;
+    expect(pane.getAttribute("data-look")).toBe(newLook ? "new" : null);
+    expect(pane.closest(".mj_ChatView_body")).toBeNull();
+    expect(pane.querySelector(".mj_SubChatPane_titleText")?.textContent).toBe(child.title);
+    expect(pane.querySelector('[aria-label="Subagent transcript"]')).not.toBeNull();
+});
+
+it.each([false, true])("retains the standalone child header (new=%s)", async (newLook) => {
+    await render(newLook, child.id);
+    const header = container.querySelector(".mj_SubChatHeader")!;
+    expect(header.querySelector(".mj_HeaderSubagentBadge")?.textContent).toBe("subagent");
+    expect(header.querySelector(".mj_HeaderParentName")?.textContent).toBe(parent.title);
+    expect(header.closest(".mj_ChatView_body")?.getAttribute("data-look")).toBe(newLook ? "new" : null);
+});

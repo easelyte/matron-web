@@ -33,6 +33,7 @@ import { useFocusTrap } from "../../use-focus-trap";
 import type { ShellTab } from "./shell-layout";
 
 import "./shell.pcss";
+import "./shell-phone.pcss";
 
 type IconComponent = (props: React.SVGProps<SVGSVGElement>) => React.ReactElement;
 
