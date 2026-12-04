@@ -300,6 +300,11 @@ Please see LICENSE files in the repository root for full details.
         padding-inline-start: var(--mn-pending-back-room);
     }
 
+    /* A root page (the Coordinator) has no Back: no room kept for one. */
+    [data-shell="new"] .mj_ChatView_body:not([data-look="new"]) > .mj_ChatHeader:not(:has(> .mj_BackButton)) {
+        padding-inline-start: var(--mj-space-3x);
+    }
+
     /* The phone layout's rules (700 and under) that a stacked frame needs at every stacked
        width, so 700 to 759 works as a phone does. Cosmetic ones stay at 700. */
 

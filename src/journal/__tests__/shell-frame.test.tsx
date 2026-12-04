@@ -185,6 +185,23 @@ describe("the Chats list column", () => {
         }
     });
 
+    it("drops Back on the Coordinator, a root page, in the new frame only", async () => {
+        const back = (): Element | null => container.querySelector(".mj_ChatHeader .mj_BackButton");
+        for (const [shell, over, shown] of [
+            ["new", coordinator, false],
+            ["new", { selectedConversationId: "c1" }, true],
+            ["new", pinned, true],
+            ["current", coordinator, true],
+        ] as const) {
+            setLook("shell", shell);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            window.history.replaceState(null, "", "/");
+            await render(signedInClient([convo("c1"), convo("coord")], over));
+            expect(back() !== null).toBe(shown);
+        }
+    });
+
     it("is left alone in the current frame", async () => {
         await render(signedInClient([convo("c1")], forYouItem));
         expect(wrapper().hasAttribute("data-chat-list")).toBe(false);
