@@ -235,6 +235,39 @@ describe("new-look style rules", () => {
     });
 });
 
+describe("the new look's item detail header on a phone", () => {
+    it("keeps the kind word in its own span, read out but hidden at phone width", () => {
+        setLook("for-you", "new");
+        const client = new MatronJournalClient();
+        const opened = fixtureTrackerItem(ITEMS, 106)!;
+        Object.assign(client.getSnapshot(), {
+            inboxItems: [opened.item],
+            trackerView: { view: "inbox", selectedItemId: 106 },
+            trackerItem: { item: opened.item, comments: opened.comments },
+        });
+        jest.spyOn(client, "loadInbox").mockResolvedValue(undefined as never);
+        jest.spyOn(client, "loadItem").mockResolvedValue(undefined as never);
+        act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
+        const head = container.querySelector(".mn_FyDetail .mj_TrackerItemHead_kind")!;
+        expect(head.textContent).toBe("#106 · Question");
+        expect(head.querySelector(".mj_TrackerItemHead_kindWord")?.textContent).toBe(" · Question");
+
+        let hidden = false;
+        postcss.parse(readFileSync(`${NEW_DIR}/for-you/item-detail.pcss`, "utf8")).walkAtRules("container", (at) => {
+            if (!/fy \(max-width: 700px\)/.test(at.params)) return;
+            at.walkRules((rule) => {
+                if (!rule.selectors.some((sel) => sel.endsWith(".mn_FyDetail .mj_TrackerItemHead_kindWord"))) return;
+                const decls = Object.fromEntries(
+                    rule.nodes.flatMap((n) => (n.type === "decl" ? [[n.prop, n.value]] : [])),
+                );
+                hidden =
+                    decls.position === "absolute" && decls["clip-path"] === "inset(50%)" && decls.display !== "none";
+            });
+        });
+        expect(hidden).toBe(true);
+    });
+});
+
 describe("the new look's item detail order", () => {
     it("places every block of the detail with an order of its own, so none jumps above the title", () => {
         setLook("for-you", "new");
