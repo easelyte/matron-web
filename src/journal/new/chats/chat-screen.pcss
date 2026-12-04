@@ -1091,6 +1091,7 @@ Please see LICENSE files in the repository root for full details.
     background: none;
     animation: none;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(n + 2):not(.mn_ActivityText) {
@@ -1279,7 +1280,7 @@ Please see LICENSE files in the repository root for full details.
 
     /* Back and the controls are glass, like the message bar. */
     [data-look="new"] .mj_ChatHeader .mj_BackButton,
-    [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
         box-shadow:
             inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
@@ -1287,6 +1288,22 @@ Please see LICENSE files in the repository root for full details.
             var(--matron-shadow-glass);
         -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
         backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    /* Keep the glass on its own layer: filtering the controls themselves traps their
+       menus behind the transcript and makes the fixed usage sheet relative to the capsule. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+        position: relative;
+        z-index: 4;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        pointer-events: none;
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
