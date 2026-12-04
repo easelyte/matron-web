@@ -56,7 +56,7 @@ export function timelinePartsEvents(now: number, convoId: string): JournalEvent[
             topic: "Review examples",
             from_name: "alice",
             target_name: "box-a",
-            workdir: "~/work/example",
+            workdir: "~/example",
             agent: "codex",
         }),
         event("spawn_outcome", { request_id: "example-earlier-spawn", outcome: "started", room_id: "example-child" }),
