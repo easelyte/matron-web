@@ -346,7 +346,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
-import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
+import { type ChatTab, isRoomConversation, onTab, foldPins, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -1452,8 +1452,8 @@ interface ConversationRowProps {
     needsYou: number;
     isNew: boolean;
     timestamp: string;
-    /** The render clock, for the new look's relative row time. */
-    now?: number;
+    /** The displayed age, rather than a changing clock that invalidates every memoised row. */
+    age?: string;
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
@@ -1477,7 +1477,7 @@ const ConversationRow = React.memo(function ConversationRow({
     needsYou,
     isNew,
     timestamp,
-    now,
+    age,
     collapsedCount,
     collapsedUnread,
     agents,
@@ -1502,7 +1502,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 isNew={isNew}
                 timestamp={timestamp}
                 lastTs={conversation.last_ts ?? conversation.created_at}
-                now={now}
+                age={age}
                 collapsedCount={collapsedCount}
                 collapsedUnread={collapsedUnread}
                 preview={preview}
@@ -2286,7 +2286,7 @@ function ConversationListView({
                 needsYou={needsYou}
                 isNew={isNew}
                 timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
-                now={renderNow}
+                age={chatsOn ? relativeAge(renderNow - (conversation.last_ts ?? conversation.created_at)) : undefined}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
