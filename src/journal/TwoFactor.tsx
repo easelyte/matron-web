@@ -28,6 +28,7 @@ import { AccountEmailRow } from "./AccountEmail";
 import { ChangePassword } from "./ChangePassword";
 import { copyText } from "./clipboard";
 import { DeviceSheet, QrCode } from "./DevicesSettings";
+import { useNewSettings } from "./look";
 import type { TwoFactorSetup, TwoFactorStatus } from "./types";
 
 /** Fewer recovery codes than this left, and Settings suggests making a new set. */
@@ -432,6 +433,9 @@ export function SecuritySettings({
     const [dialog, setDialog] = useState<SecurityDialog>();
     const [policyBusy, setPolicyBusy] = useState(false);
     const mounted = useRef(true);
+    // The new Settings look: outline buttons, and the two-factor actions as a row of the card.
+    const fresh = useNewSettings();
+    const rowButton = fresh ? "mj_SettingsSheet_rowButton" : undefined;
 
     const refresh = useCallback(async (): Promise<void> => {
         try {
@@ -517,7 +521,7 @@ export function SecuritySettings({
                             {!status.enabled && status.available && (
                                 <button
                                     type="button"
-                                    className="mj_SettingsSheet_clear"
+                                    className={rowButton ?? "mj_SettingsSheet_clear"}
                                     data-action="two-factor-setup"
                                     onClick={() => setDialog("setup")}
                                 >
@@ -531,20 +535,27 @@ export function SecuritySettings({
                             </p>
                         )}
                         {status.enabled && (
-                            <div className="mj_DevicesList_footer">
+                            <div className={fresh ? "mj_SettingsSheet_row mn_SetActions" : "mj_DevicesList_footer"}>
                                 <button
                                     type="button"
+                                    className={rowButton}
                                     data-action="two-factor-recovery"
                                     onClick={() => setDialog("recovery")}
                                 >
                                     New Recovery Codes…
                                 </button>
-                                <button type="button" data-action="two-factor-move" onClick={() => setDialog("move")}>
+                                <button
+                                    type="button"
+                                    className={rowButton}
+                                    data-action="two-factor-move"
+                                    onClick={() => setDialog("move")}
+                                >
                                     Change App…
                                 </button>
                                 {!status.required && (
                                     <button
                                         type="button"
+                                        className={rowButton && `${rowButton} mj_SettingsSheet_rowButton_critical`}
                                         data-action="two-factor-disable"
                                         onClick={() => setDialog("disable")}
                                     >

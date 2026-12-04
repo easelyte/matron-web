@@ -19,6 +19,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-set-switch-knob: 13px;
     --mn-set-switch-inset: 2px;
     --mn-set-label-tracking: 0.06em;
+    --mn-set-row-text-min: 12em;
+    --mn-set-segments: 3;
 
     container: settings / inline-size;
     display: flex;
@@ -559,4 +561,240 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_SetPane h3:focus {
     outline: none;
+}
+
+/* ---------- Security, Devices, Notifications and Coordinator rows ----------
+   The sections swap a few class names in the new look (useNewSettings): their buttons become
+   row buttons, and a few blocks get a hook (mn_SetActions, mn_SetDevices, mn_SetFooter,
+   mn_SetSegments, mn_SetNote). Everything they do and say stays the same. */
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton {
+    flex: none;
+    cursor: pointer;
+    font-weight: var(--mn-pending-weight-medium);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton:hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rowButton:focus-visible,
+[data-look="new"] .mn_Settings .mn_SetPlain:focus-visible,
+[data-look="new"] .mn_Settings .mj_SettingsSheet_select:focus-visible {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rowActions {
+    gap: var(--matron-space-2);
+}
+
+/* A value under a row's label (the account's email address). */
+[data-look="new"] .mn_Settings .mj_AccountEmail_value {
+    color: var(--matron-text-secondary);
+}
+
+/* Notes and warnings inside a card are rows of their own. */
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rows > p {
+    margin: 0;
+    padding: var(--matron-space-3) var(--matron-space-6);
+    box-shadow: inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rows > p + .mj_SettingsSheet_row,
+[data-look="new"] .mn_Settings .mj_SettingsSheet_rows > p + .mn_SetActions {
+    box-shadow: inset 0 var(--matron-border-hair) 0 var(--matron-line-default);
+}
+
+/* The approval-key notes: quieter than the rows they lock, Retry at the row's end. */
+[data-look="new"] .mn_Settings .mn_SetNote {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_Settings .mn_SetNote.mj_SettingsSheet_lockNote_retry {
+    gap: var(--matron-space-5);
+}
+
+/* Two-factor's actions: a row of buttons at the end of the card. */
+[data-look="new"] .mn_Settings .mn_SetActions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--matron-space-2);
+}
+
+/* Narrow: the buttons share the row's width rather than leaving a ragged end. */
+@container settings (max-width: 599.9px) {
+    [data-look="new"] .mn_Settings .mn_SetActions > button {
+        flex: 1 1 auto;
+    }
+}
+
+/* ---------- Devices ---------- */
+
+[data-look="new"] .mn_Settings .mn_SetDevices {
+    margin: 0;
+}
+
+/* The actions stay at the row's end while they fit, and move under the name when they don't. */
+[data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_row {
+    flex-wrap: wrap;
+    row-gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_text {
+    flex: 1 1 var(--mn-set-row-text-min);
+    gap: var(--matron-space-1);
+}
+
+[data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_name {
+    gap: var(--matron-space-3);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_self {
+    padding: 0 var(--matron-space-3);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-selected);
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-medium);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_caption {
+    color: var(--matron-text-tertiary);
+    font-family: inherit;
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_Settings .mn_SetDevices .mj_DevicesList_actions {
+    margin-inline-start: auto;
+    gap: var(--matron-space-2);
+}
+
+/* Refresh, plain at the start; Link a Device and Add Agent as row buttons at the end. */
+[data-look="new"] .mn_Settings .mn_SetFooter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_Settings .mn_SetPlain {
+    height: var(--matron-height-button);
+    margin-inline-end: auto;
+    padding: 0 var(--matron-space-2);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: transparent;
+    color: var(--matron-accent-fill);
+    cursor: pointer;
+    font: inherit;
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+/* ---------- Notifications ---------- */
+
+/* A second heading inside a group (Notify me about, Events) sits apart from what is above it. */
+[data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_groupTitle:not(:first-child) {
+    margin-top: var(--matron-space-4);
+}
+
+/* The mode as a segmented control. The radio buttons stay (hidden, still focusable and checked
+   by the keyboard); each title is a segment, and the chosen mode's description shows below. */
+[data-look="new"] .mn_Settings .mn_SetSegments {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--mn-set-segments), minmax(0, 1fr));
+    row-gap: var(--matron-space-3);
+    padding: var(--matron-space-4) var(--matron-space-6);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments label,
+[data-look="new"] .mn_Settings .mn_SetSegments .mj_SettingsSheet_switchText {
+    display: contents;
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments input {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--matron-border-hair);
+    height: var(--matron-border-hair);
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments .mj_SettingsSheet_switchText > :first-child {
+    position: relative;
+    z-index: 0;
+    display: flex;
+    grid-row: 1;
+    min-height: var(--matron-height-button);
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    padding: var(--matron-space-1) var(--matron-space-3);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-meta);
+    text-align: center;
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments label:first-child .mj_SettingsSheet_switchText > :first-child {
+    border-start-start-radius: var(--mn-pending-radius-button);
+    border-end-start-radius: var(--mn-pending-radius-button);
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments label:last-child .mj_SettingsSheet_switchText > :first-child {
+    border-start-end-radius: var(--mn-pending-radius-button);
+    border-end-end-radius: var(--mn-pending-radius-button);
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments input:checked + .mj_SettingsSheet_switchText > :first-child {
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments input:checked + .mj_SettingsSheet_switchText > :first-child::before {
+    position: absolute;
+    z-index: -1;
+    inset: var(--matron-space-1);
+    border-radius: calc(var(--mn-pending-radius-button) - var(--matron-space-1));
+    background: var(--matron-surface-card);
+    box-shadow: 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    content: "";
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments input:focus-visible + .mj_SettingsSheet_switchText > :first-child {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-space-1));
+}
+
+[data-look="new"] .mn_Settings .mn_SetSegments .mj_SettingsSheet_switchText > .mj_SettingsSheet_help {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"]
+    .mn_Settings
+    .mn_SetSegments
+    input:not(:checked)
+    + .mj_SettingsSheet_switchText
+    > .mj_SettingsSheet_help {
+    display: none;
 }

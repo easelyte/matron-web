@@ -20,6 +20,7 @@ import React, { useRef, useState } from "react";
 import { JournalApiError, knownErrorMessage } from "./api";
 import type { MatronJournalClient } from "./client";
 import { DeviceSheet } from "./DevicesSettings";
+import { useNewSettings } from "./look";
 import { lockedOutMessage, passwordProblem } from "./password-rules";
 
 export { passwordProblem } from "./password-rules";
@@ -55,6 +56,7 @@ export function ChangePassword({
     const [sheet, setSheet] = useState<number>();
     const opened = useRef(0);
     const [done, setDone] = useState<string>();
+    const fresh = useNewSettings();
 
     return (
         <>
@@ -71,7 +73,7 @@ export function ChangePassword({
                 </span>
                 <button
                     type="button"
-                    className="mj_SettingsSheet_clear"
+                    className={fresh ? "mj_SettingsSheet_rowButton" : "mj_SettingsSheet_clear"}
                     data-action="change-password"
                     onClick={() => {
                         setDone(undefined);

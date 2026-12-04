@@ -43,6 +43,7 @@ import {
     sortDevices,
     tagCharFromDraft,
 } from "./devices";
+import { useNewSettings } from "./look";
 import { SheetHead } from "./PinDialogs";
 import type { DeviceDTO, Session } from "./types";
 
@@ -999,6 +1000,9 @@ export function DevicesSettings({
     const [dialog, setDialog] = useState<DeviceDialog>();
     const mounted = useMounted();
     const loadSeq = useRef(0);
+    // The new Settings look: outline row buttons, rows that wrap their actions when narrow.
+    const fresh = useNewSettings();
+    const rowButton = fresh ? "mj_SettingsSheet_rowButton" : undefined;
 
     const refresh = useCallback(async (): Promise<void> => {
         const seq = ++loadSeq.current;
@@ -1031,7 +1035,7 @@ export function DevicesSettings({
                 Devices
             </h3>
             {devices && devices.length > 0 && (
-                <ul className="mj_SettingsSheet_rows mj_DevicesList">
+                <ul className={`mj_SettingsSheet_rows mj_DevicesList${fresh ? " mn_SetDevices" : ""}`}>
                     {devices.map((device) => (
                         <li
                             key={device.device_id}
@@ -1050,6 +1054,7 @@ export function DevicesSettings({
                                 {device.kind === "agent" && (
                                     <button
                                         type="button"
+                                        className={rowButton}
                                         data-device-action="tag"
                                         title="Choose the character shown before this machine's chat titles"
                                         onClick={() => setDialog({ kind: "tag", device })}
@@ -1059,6 +1064,7 @@ export function DevicesSettings({
                                 )}
                                 <button
                                     type="button"
+                                    className={rowButton}
                                     data-device-action="rename"
                                     onClick={() => setDialog({ kind: "rename", device })}
                                 >
@@ -1067,7 +1073,11 @@ export function DevicesSettings({
                                 <button
                                     type="button"
                                     data-device-action="revoke"
-                                    className="mj_DevicesList_revoke"
+                                    className={
+                                        rowButton
+                                            ? `${rowButton} mj_SettingsSheet_rowButton_critical`
+                                            : "mj_DevicesList_revoke"
+                                    }
                                     onClick={() => setDialog({ kind: "revoke", device })}
                                 >
                                     {device.is_self ? "Sign Out…" : "Revoke…"}
@@ -1087,14 +1097,29 @@ export function DevicesSettings({
                     {error}
                 </p>
             )}
-            <div className="mj_DevicesList_footer">
-                <button type="button" data-action="devices-refresh" onClick={() => void refresh()}>
+            <div className={fresh ? "mn_SetFooter" : "mj_DevicesList_footer"}>
+                <button
+                    type="button"
+                    className={fresh ? "mn_SetPlain" : undefined}
+                    data-action="devices-refresh"
+                    onClick={() => void refresh()}
+                >
                     Refresh
                 </button>
-                <button type="button" data-action="link-device" onClick={() => setDialog({ kind: "link" })}>
+                <button
+                    type="button"
+                    className={rowButton}
+                    data-action="link-device"
+                    onClick={() => setDialog({ kind: "link" })}
+                >
                     Link a Device…
                 </button>
-                <button type="button" data-action="add-agent" onClick={() => setDialog({ kind: "add-agent" })}>
+                <button
+                    type="button"
+                    className={rowButton}
+                    data-action="add-agent"
+                    onClick={() => setDialog({ kind: "add-agent" })}
+                >
                     Add Agent…
                 </button>
             </div>
