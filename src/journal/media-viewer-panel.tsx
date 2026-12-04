@@ -7,8 +7,9 @@ Please see LICENSE files in the repository root for full details.
 
 // The media viewer's overlay (see ./media-viewer for the decision table and the shared model).
 // Its own chunk: it loads the first time a viewer opens.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
+import { ChatsLookContext } from "./chats-look";
 import type { MatronJournalClient } from "./client";
 import {
     AudioFileIcon,
@@ -18,17 +19,20 @@ import {
     DownloadIcon,
     FileIcon,
     FitIcon,
+    ImageFileIcon,
     PdfFileIcon,
     ResetIcon,
     VideoFileIcon,
     ZoomInIcon,
     ZoomOutIcon,
 } from "./icons";
+import { lookAttribute } from "./look";
 import type { LoadedPdf } from "./pdf-render";
 import {
     errorText,
     formatMediaSize,
     type MediaItem,
+    type MediaRenderKind,
     mediaTypeLabel,
     useObjectUrl,
     useRenderableObjectUrl,
@@ -42,6 +46,16 @@ export interface ZoomApi {
 }
 
 const ZOOM_STEP = 1.25;
+
+/** The glyph on the new look's file tile, by how the viewer draws the file. */
+const KIND_ICONS: Record<MediaRenderKind, typeof FileIcon> = {
+    raster: ImageFileIcon,
+    svg: ImageFileIcon,
+    pdf: PdfFileIcon,
+    video: VideoFileIcon,
+    audio: AudioFileIcon,
+    download: FileIcon,
+};
 
 interface ZoomState {
     scale: number; // 1 = fit-to-stage
@@ -670,6 +684,7 @@ export function MediaViewer({
         const found = items.findIndex((item) => item.mediaId === initialMediaId);
         return found === -1 ? 0 : found;
     });
+    const chatsSkin = useContext(ChatsLookContext);
     const cardRef = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
     const liveRef = useRef<HTMLDivElement>(null);
@@ -771,6 +786,86 @@ export function MediaViewer({
     const label = item.caption || item.filename || "Media viewer";
     const size = formatMediaSize(item.size);
     const meta = [mediaTypeLabel(item), size].filter(Boolean).join(" · ");
+
+    const body = (
+        <MediaBody
+            key={item.mediaId}
+            client={client}
+            item={item}
+            registerZoom={registerZoom}
+            registerPage={registerPage}
+            announce={announce}
+        />
+    );
+    const closeButton = (
+        <button ref={closeRef} type="button" className="mj_MediaViewer_close" aria-label="Close" onClick={onClose}>
+            <CloseIcon aria-hidden />
+        </button>
+    );
+    const strip =
+        items.length > 1 ? <ThumbStrip client={client} items={items} activeIndex={safeIndex} onSelect={goTo} /> : null;
+    const live = <div ref={liveRef} className="mj_MediaViewer_live" aria-live="polite" aria-atomic="true" />;
+
+    // The new look: the file fills the pane on a sunken ground under one toolbar that carries the
+    // file's name and type, the file-to-file stepper, Download and a round Close.
+    if (chatsSkin) {
+        const KindIcon = KIND_ICONS[item.kind];
+        return (
+            <div
+                className="mj_MediaViewer_scrim mn_MediaViewer"
+                {...lookAttribute("new")}
+                role="dialog"
+                aria-modal="true"
+                aria-label={label}
+            >
+                <div ref={cardRef} className="mj_MediaViewer">
+                    <header className="mj_MediaViewer_header">
+                        <span className="mn_MediaViewer_tile" aria-hidden>
+                            <KindIcon />
+                        </span>
+                        <span className="mn_MediaViewer_title">
+                            <span className="mj_MediaViewer_name" title={item.filename}>
+                                {item.filename || item.caption || "Media"}
+                            </span>
+                            {meta && <span className="mj_MediaViewer_meta">{meta}</span>}
+                        </span>
+                        <span className="mj_MediaViewer_headerSpacer" />
+                        {items.length > 1 && (
+                            <span className="mn_MediaViewer_stepper">
+                                <button
+                                    type="button"
+                                    className="mn_MediaViewer_step"
+                                    aria-label="Previous file"
+                                    disabled={safeIndex === 0}
+                                    onClick={() => goTo(safeIndex - 1)}
+                                >
+                                    <ChevronLeftIcon aria-hidden />
+                                </button>
+                                <span className="mj_MediaViewer_count">
+                                    File {safeIndex + 1} of {items.length}
+                                </span>
+                                <button
+                                    type="button"
+                                    className="mn_MediaViewer_step"
+                                    aria-label="Next file"
+                                    disabled={safeIndex === items.length - 1}
+                                    onClick={() => goTo(safeIndex + 1)}
+                                >
+                                    <ChevronRightIcon aria-hidden />
+                                </button>
+                            </span>
+                        )}
+                        {!item.expired && <DownloadLink client={client} item={item} />}
+                        {closeButton}
+                    </header>
+                    <div className="mj_MediaViewer_main">{body}</div>
+                    {item.caption && <div className="mj_MediaViewer_caption">{item.caption}</div>}
+                    {strip}
+                    {live}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="mj_MediaViewer_scrim" role="dialog" aria-modal="true" aria-label={label} onClick={onClose}>
