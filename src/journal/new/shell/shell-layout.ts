@@ -121,21 +121,16 @@ export function shellTab(state: ClientState): ShellTab {
 }
 
 /**
- * Whether the phone tab bar shows (SH-5): on the tab roots and list pages, and on the
- * Coordinator, whose message field sits above it. It hides on a chat, an item, a mission,
- * a project, a memory and the new-memory form (an empty memory name), where the page's own Back
- * leads out.
+ * Whether the phone tab bar shows (SH-5): on the tab roots and list pages (a mission and a project
+ * among them), and on the Coordinator, whose message field sits above it. It hides on a chat, an
+ * item, a memory and the new-memory form (an empty memory name), where the page's own Back leads
+ * out.
  */
 export function shellTabBarVisible(state: ClientState): boolean {
     if (coordinatorOnScreen(state)) return true;
     const tracker = state.trackerView;
     if (tracker?.open) {
-        return (
-            !tracker.selectedItemId &&
-            !tracker.selectedMissionId &&
-            !tracker.selectedProjectId &&
-            tracker.selectedMemoryName === undefined
-        );
+        return !tracker.selectedItemId && tracker.selectedMemoryName === undefined;
     }
     if (state.opsView?.open) return true;
     // Channels shows the bar on its list; an open channel is a pushed page, like a chat.

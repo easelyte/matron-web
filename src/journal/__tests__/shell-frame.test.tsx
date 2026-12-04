@@ -546,8 +546,9 @@ describe("shell layout rules", () => {
     it("hides it on a chat, an item, a mission, a project and a memory", () => {
         expect(shellTabBarVisible(at({ selectedConversationId: "c1" }))).toBe(false);
         expect(shellTabBarVisible(at(tracker({ selectedItemId: 4 })))).toBe(false);
-        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedMissionId: 4 })))).toBe(false);
-        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedProjectId: 4 })))).toBe(false);
+        // A mission and a project are list pages: the tab bar stays (SH-5).
+        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedMissionId: 4 })))).toBe(true);
+        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedProjectId: 4 })))).toBe(true);
         expect(shellTabBarVisible(at(tracker({ view: "memories", selectedMemoryName: "m" })))).toBe(false);
         // The new-memory form is a pushed page too: its name is empty, not absent.
         expect(shellTabBarVisible(at(tracker({ view: "memories", selectedMemoryName: "" })))).toBe(false);
