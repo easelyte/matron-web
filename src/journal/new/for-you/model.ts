@@ -235,6 +235,19 @@ function liveAnswers(
     };
 }
 
+/**
+ * Whether the item's row can show an answer button (`rowButton`): an open question or decision
+ * that waits on the user. Only then does the newest set of answers matter, so only then is the
+ * item's thread worth loading. An approval answers from its own consent labels, a notice from Seen.
+ */
+export function rowOffersItemAnswers(
+    item: Pick<TrackerItem, "kind" | "state" | "awaiting" | "labels" | "consent">,
+): boolean {
+    if (item.state !== "open" || item.awaiting !== "user") return false;
+    if (item.kind !== "question" && item.kind !== "decision") return false;
+    return !item.consent && !item.labels.includes(CONSENT_LABEL);
+}
+
 export function fromTrackerItem(
     item: TrackerItem,
     names: { box?: (deviceId: number) => string | undefined; mission?: (num: number) => string | undefined } = {},

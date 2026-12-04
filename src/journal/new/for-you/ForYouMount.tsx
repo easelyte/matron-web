@@ -16,7 +16,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { MatronJournalClient } from "../../client";
 import { copyText } from "../../clipboard";
 import type { ClientState, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
-import { fromTrackerItem, type ForYouItem, type ForYouTab } from "./model";
+import { fromTrackerItem, rowOffersItemAnswers, type ForYouItem, type ForYouTab } from "./model";
 import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
 
 export function itemLink(serverUrl: string, user: string, num: number): string {
@@ -38,7 +38,7 @@ function useRowThreads(
     client: MatronJournalClient,
     state: ClientState,
     inbox: TrackerItem[] | undefined,
-): (item: TrackerItem) => readonly TrackerComment[] | null {
+): (item: TrackerItem) => readonly TrackerComment[] | null | undefined {
     const [loaded, setLoaded] = useState<ReadonlyMap<string, { key: string; comments: TrackerComment[] }>>(
         () => new Map(),
     );
@@ -60,7 +60,7 @@ function useRowThreads(
     }, []);
     useEffect(() => {
         for (const item of inbox ?? []) {
-            if (item.comment_count === 0 || item.state !== "open") continue;
+            if (item.comment_count === 0 || !rowOffersItemAnswers(item)) continue;
             const key = threadKey(item);
             if (loaded.get(item.id)?.key === key || requested.current.get(item.id) === key) continue;
             requested.current.set(item.id, key);
@@ -79,6 +79,8 @@ function useRowThreads(
     return useCallback(
         (item: TrackerItem) => {
             if (item.comment_count === 0) return [];
+            // No button on this row whatever the thread says: its own set stands, nothing is fetched.
+            if (!rowOffersItemAnswers(item)) return undefined;
             const own = detailThread(item);
             if (own) return own;
             const entry = loaded.get(item.id);

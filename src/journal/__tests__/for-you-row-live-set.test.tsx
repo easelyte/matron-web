@@ -128,4 +128,22 @@ describe("the mounted For you list follows the thread live", () => {
         await act(async () => render(client, [question({ comment_count: 3, last_comment_at: 30, updated_at: 30 })]));
         expect(buttons()).toEqual([]);
     });
+
+    it("loads no thread for an item that cannot show a button", async () => {
+        const readItem = jest.fn(async () => ({ item: question(), comments: [] }));
+        const client = { readItem, answerConsentItem: jest.fn(), openTrackerItem: jest.fn() };
+        container = document.createElement("div");
+        document.body.append(container);
+        root = createRoot(container);
+        await act(async () =>
+            render(client, [
+                question({ id: "it_a", num: 2, awaiting: "agent" }),
+                question({ id: "it_n", num: 3, kind: "notice" }),
+            ]),
+        );
+        expect(readItem).not.toHaveBeenCalled();
+        await act(async () => render(client, [question({ id: "it_u", num: 4 })]));
+        expect(readItem).toHaveBeenCalledTimes(1);
+        expect(readItem).toHaveBeenCalledWith(4);
+    });
 });
