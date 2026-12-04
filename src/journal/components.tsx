@@ -2261,20 +2261,25 @@ function ConversationListView({
     const railOpenId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
     // The new frame's rail tooltips carry each destination's key, as the shortcut list shows it:
     // Alt (Option) digits in a browser tab, ⌘ / Ctrl digits and ⌘, for Settings in the installed window.
-    const shellKeys = shellLook === "new" ? { installed: isInstalledWindow(), mac: isMacPlatform() } : undefined;
-    const railShortcuts =
-        shellKeys &&
-        Object.fromEntries(
-            RAIL_DESTINATIONS.map(([nav, destination]) => [
-                nav,
-                {
-                    label: destinationShortcutLabel(destination, shellKeys),
-                    aria: destinationAriaKeyShortcut(destination, shellKeys),
-                },
-            ]),
-        );
-    const settingsKey =
-        shellKeys?.installed === true ? ` (${formatShortcut({ mod: "primary", key: "," }, shellKeys.mac)})` : "";
+    // Whether this is the installed window, and the platform, don't change while the page is up.
+    const installedWindow = useMemo(() => isInstalledWindow(), []);
+    const mac = useMemo(() => isMacPlatform(), []);
+    const { railShortcuts, settingsKey } = useMemo(() => {
+        if (shellLook !== "new") return { railShortcuts: undefined, settingsKey: "" };
+        const shellKeys = { installed: installedWindow, mac };
+        return {
+            railShortcuts: Object.fromEntries(
+                RAIL_DESTINATIONS.map(([nav, destination]) => [
+                    nav,
+                    {
+                        label: destinationShortcutLabel(destination, shellKeys),
+                        aria: destinationAriaKeyShortcut(destination, shellKeys),
+                    },
+                ]),
+            ),
+            settingsKey: installedWindow ? ` (${formatShortcut({ mod: "primary", key: "," }, mac)})` : "",
+        };
+    }, [shellLook, installedWindow, mac]);
 
     return (
         <div

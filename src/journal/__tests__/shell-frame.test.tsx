@@ -340,6 +340,15 @@ describe("the rail's shortcut tooltips", () => {
             coordinatorConvoId: "coord",
         });
 
+    /** The tooltip of an entry with a shortcut: an aria-hidden layer, so the button has no title. */
+    const tip = (nav: string): string | null => {
+        const button = railEntry(nav);
+        const layer = button.querySelector(".mj_NavRail_tip");
+        expect(button.hasAttribute("title")).toBe(false);
+        expect(layer?.getAttribute("aria-hidden")).toBe("true");
+        return layer?.getAttribute("title") ?? null;
+    };
+
     it("leaves the current frame's tooltips as they were", async () => {
         platform("Linux x86_64");
         await render(coordinated());
@@ -347,6 +356,7 @@ describe("the rail's shortcut tooltips", () => {
         expect(railEntry("decisions").title).toBe("For you");
         expect(railEntry("conversations").title).toBe("Conversations");
         expect(railEntry("decisions").hasAttribute("aria-keyshortcuts")).toBe(false);
+        expect(railEntry("decisions").querySelector(".mj_NavRail_tip")).toBeNull();
         expect(railEntry("search").title).toBe("Search (Ctrl+K)");
         expect(settings().title).toBe("Settings · connected");
     });
@@ -355,14 +365,17 @@ describe("the rail's shortcut tooltips", () => {
         platform("Linux x86_64");
         setLook("shell", "new");
         await render(coordinated());
-        expect(railEntry("coordinator").title).toBe("Coordinator (Alt+1)");
-        expect(railEntry("projects").title).toBe("Projects (Alt+2)");
-        expect(railEntry("decisions").title).toBe("For you (Alt+3)");
-        expect(railEntry("conversations").title).toBe("Chats (Alt+4)");
-        expect(railEntry("memories").title).toBe("Memories (Alt+5)");
-        expect(railEntry("ops").title).toBe("Ops (Alt+6)");
+        expect(tip("coordinator")).toBe("Coordinator (Alt+1)");
+        expect(tip("projects")).toBe("Projects (Alt+2)");
+        expect(tip("decisions")).toBe("For you (Alt+3)");
+        expect(tip("conversations")).toBe("Chats (Alt+4)");
+        expect(tip("memories")).toBe("Memories (Alt+5)");
+        expect(tip("ops")).toBe("Ops (Alt+6)");
         expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Alt+3");
         expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 2 unread");
+        // The key reaches assistive tech once: not in the name, and no title to become a description.
+        expect(railEntry("coordinator").getAttribute("aria-label")).toBe("Coordinator");
+        expect(railEntry("coordinator").getAttribute("aria-keyshortcuts")).toBe("Alt+1");
         expect(railEntry("search").title).toBe("Search (Ctrl+K)");
         // The browser keeps Ctrl+, in a tab.
         expect(settings().title).toBe("Settings · connected");
@@ -372,7 +385,7 @@ describe("the rail's shortcut tooltips", () => {
         platform("MacIntel");
         setLook("shell", "new");
         await render(coordinated());
-        expect(railEntry("decisions").title).toBe("For you (⌥3)");
+        expect(tip("decisions")).toBe("For you (⌥3)");
         expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Alt+3");
         expect(railEntry("search").title).toBe("Search (⌘K)");
         expect(settings().title).toBe("Settings · connected");
@@ -383,8 +396,8 @@ describe("the rail's shortcut tooltips", () => {
         installedWindow();
         setLook("shell", "new");
         await render(coordinated());
-        expect(railEntry("coordinator").title).toBe("Coordinator (Ctrl+1)");
-        expect(railEntry("decisions").title).toBe("For you (Ctrl+3)");
+        expect(tip("coordinator")).toBe("Coordinator (Ctrl+1)");
+        expect(tip("decisions")).toBe("For you (Ctrl+3)");
         expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Control+3");
         expect(railEntry("search").title).toBe("Search (Ctrl+K)");
         expect(settings().title).toBe("Settings (Ctrl+,) · connected");
@@ -396,7 +409,7 @@ describe("the rail's shortcut tooltips", () => {
         installedWindow();
         setLook("shell", "new");
         await render(coordinated());
-        expect(railEntry("decisions").title).toBe("For you (⌘3)");
+        expect(tip("decisions")).toBe("For you (⌘3)");
         expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Meta+3");
         expect(settings().title).toBe("Settings (⌘,) · connected");
     });
