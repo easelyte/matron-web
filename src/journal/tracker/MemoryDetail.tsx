@@ -21,66 +21,40 @@ import React, { useState } from "react";
 import { MarkdownBody } from "../markdown";
 
 import type { MatronJournalClient } from "../client";
-import { type Memory, type MemoryType, type MemoryWrite, utf8Length } from "../types";
+import type { Memory, MemoryType } from "../types";
 import { formatRelativeTime } from "./format";
 import {
-    INVALID_PLACE_ERROR,
-    isValidScopeName,
-    joinScope,
+    CHANGED_SINCE_OPENED,
+    DELETED_ELSEWHERE,
+    EVERY_SESSION_FOOTER,
+    MEMORY_DESCRIPTION_MAX,
+    RESTORED_DRAFT,
+    MEMORY_TYPES,
+    SOME_SESSIONS_FOOTER,
+    useMemoryDraft,
+} from "./memory-draft";
+import {
     memoryScope,
     SCOPE_COORDINATOR,
-    SCOPE_GLOBAL,
     scopeContains,
-    scopeError,
     scopeLabel,
-    scopeParts,
     scopePart,
     scopeSummary,
-    type ScopeKind,
     type ScopeSuggestions,
 } from "./memory-scope";
 import { memoryTypeLabel } from "./MemoriesList";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 
-export const MEMORY_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-export const MEMORY_DESCRIPTION_MAX = 200;
-export const MEMORY_BODY_MAX_BYTES = 8192;
-const MEMORY_TYPES: MemoryType[] = ["feedback", "user", "project", "reference"];
-
-export const EVERY_SESSION_FOOTER = "Every agent session sees this memory.";
-export const SOME_SESSIONS_FOOTER =
-    "Only sessions in these places see it: the Coordinator, sessions working in a repo, or sessions on a box.";
-export const NO_PLACES_ERROR = "Add at least one place, or choose Every session.";
-
-/** The scope the "Who it's for" controls describe, or null when "Only some sessions" has no places. */
-export function draftScope(someSessions: boolean, places: readonly string[]): string | null {
-    if (!someSessions) return SCOPE_GLOBAL;
-    return places.length === 0 ? null : joinScope(places);
-}
-
-/** The first validation failure for a memory form, or null when the fields are acceptable. */
-export function memoryFormError(fields: {
-    name: string;
-    description: string;
-    body: string;
-    scope?: string | null;
-}): string | null {
-    if (!MEMORY_NAME_RE.test(fields.name)) {
-        return "Name must be lowercase letters, digits and dashes (up to 64), starting with a letter or digit.";
-    }
-    const description = fields.description.trim();
-    if (!description) return "Description is required.";
-    if (description.length > MEMORY_DESCRIPTION_MAX) {
-        return `Description must be at most ${MEMORY_DESCRIPTION_MAX} characters.`;
-    }
-    if (/[\r\n\u2028\u2029]/.test(description)) return "Description must be a single line.";
-    if (utf8Length(fields.body) > MEMORY_BODY_MAX_BYTES) {
-        return "Body must be at most 8 KB.";
-    }
-    if (fields.scope === null) return NO_PLACES_ERROR;
-    if (fields.scope !== undefined) return scopeError(fields.scope);
-    return null;
-}
+export {
+    draftScope,
+    EVERY_SESSION_FOOTER,
+    MEMORY_BODY_MAX_BYTES,
+    MEMORY_DESCRIPTION_MAX,
+    MEMORY_NAME_RE,
+    memoryFormError,
+    NO_PLACES_ERROR,
+    SOME_SESSIONS_FOOTER,
+} from "./memory-draft";
 
 const NO_SUGGESTIONS: ScopeSuggestions = { box: [], repo: [] };
 
@@ -89,6 +63,7 @@ export function MemoryDetail({
     client,
     onBack,
     suggestions = NO_SUGGESTIONS,
+    gone = false,
 }: {
     /** The memory being edited, or null for the new-memory form. */
     memory: Memory | null;
@@ -96,89 +71,66 @@ export function MemoryDetail({
     onBack: () => void;
     /** Box and repo names the Add a place menu offers. */
     suggestions?: ScopeSuggestions;
+    /** The memory is no longer in the list (deleted elsewhere while open): the form stays. */
+    gone?: boolean;
 }): React.ReactElement {
-    const [name, setName] = useState(memory?.name ?? "");
-    const [type, setType] = useState<MemoryType>(memory?.type ?? "feedback");
-    const [description, setDescription] = useState(memory?.description ?? "");
-    const [body, setBody] = useState(memory?.body ?? "");
-    const [busy, setBusy] = useState(false);
-    const [confirmingDelete, setConfirmingDelete] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [notesMode, setNotesMode] = useState<"edit" | "preview">("edit");
-    // The scope the editor opened with: a save sends `scope` only when the picks differ from it.
-    const [openedScope] = useState(() => memoryScope(memory));
-    const [someSessions, setSomeSessions] = useState(() => openedScope !== SCOPE_GLOBAL);
-    const [places, setPlaces] = useState<string[]>(() => (openedScope === SCOPE_GLOBAL ? [] : scopeParts(openedScope)));
-    const [typing, setTyping] = useState<ScopeKind | null>(null);
-    const [typedName, setTypedName] = useState("");
-
+    const draft = useMemoryDraft(memory, client, { gone });
     const isNew = memory === null;
+    const {
+        name,
+        setName,
+        type,
+        setType,
+        description,
+        setDescription,
+        body,
+        setBody,
+        busy,
+        error,
+        someSessions,
+        setSomeSessions,
+        places,
+        typing,
+        setTyping,
+        typedName,
+        setTypedName,
+        typedPart,
+        addTyped,
+        pick,
+    } = draft;
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [confirmingLeave, setConfirmingLeave] = useState(false);
+    const [notesMode, setNotesMode] = useState<"edit" | "preview">("edit");
+
+    // Back asks first while there are unsaved edits.
+    const back = (): void => {
+        if (draft.dirty) setConfirmingLeave(true);
+        else onBack();
+    };
 
     const save = async (): Promise<void> => {
-        // A name still in the "Type a … name" field counts as added: Save must not drop it. The name is
-        // checked on its own first, since a comma in it would read as more places once joined into the
-        // scope; a repeated one is refused by the scope rules.
-        const pending = someSessions && typing ? typedName.trim() : "";
-        const typed = pending ? scopePart(typing!, pending) : null;
-        const chosen = typed ? [...places, typed] : places;
-        const scope = draftScope(someSessions, chosen);
-        const problem =
-            pending && !isValidScopeName(pending)
-                ? INVALID_PLACE_ERROR
-                : memoryFormError({ name, description, body, scope });
-        if (problem) {
-            setError(problem);
-            return;
-        }
-        // PUT is an upsert: a new-memory form must not silently replace a memory (an agent's, say)
-        // that already has this name. Check the loaded list; the editor for it is one tap away.
-        if (isNew && (client.getSnapshot().memories ?? []).some((existing) => existing.name === name)) {
-            setError(`A memory named "${name}" already exists — open it from the list to change it.`);
-            return;
-        }
-        setError(null);
-        setBusy(true);
-        const write: MemoryWrite = { description: description.trim(), body, type };
-        if (scope !== null && scope !== openedScope) write.scope = scope;
-        const ok = await client.saveMemory(name, write);
-        setBusy(false);
-        if (ok) {
+        if (await draft.save()) {
             if (isNew) client.openTrackerMemory(name);
             else onBack();
         }
     };
 
-    const typedPart = typing && isValidScopeName(typedName.trim()) ? scopePart(typing, typedName.trim()) : null;
-
-    const addTyped = (): void => {
-        if (busy || !typedPart || scopeContains(places, typedPart)) return;
-        setPlaces([...places, typedPart]);
-        setTyping(null);
-    };
-
-    // The Add a place menu: a place goes straight into the list; "Type a … name" opens a field.
-    const pick = (value: string): void => {
-        if (value === "type:box" || value === "type:repo") {
-            setTypedName("");
-            setTyping(value === "type:box" ? "box" : "repo");
-        } else if (value && !scopeContains(places, value)) {
-            setPlaces([...places, value]);
+    const overwrite = async (): Promise<void> => {
+        if (await draft.overwrite()) {
+            if (isNew) client.openTrackerMemory(name);
+            else onBack();
         }
     };
 
     const remove = async (): Promise<void> => {
-        if (!memory) return;
-        setBusy(true);
-        const ok = await client.deleteMemory(memory.name);
-        setBusy(false);
-        if (ok) onBack();
+        if (await draft.remove()) onBack();
         else setConfirmingDelete(false);
     };
 
     return (
         <div className="mj_TrackerDetail mj_TrackerMemoryForm">
             <div className="mj_TrackerDetail_head">
-                <button type="button" className="mj_TrackerTextButton" onClick={onBack}>
+                <button type="button" className="mj_TrackerTextButton" onClick={back}>
                     ‹ Memories
                 </button>
                 <TrackerHeadArrows />
@@ -196,6 +148,71 @@ export function MemoryDetail({
                         </p>
                     ) : null}
                 </header>
+
+                {confirmingLeave ? (
+                    <div className="mj_TrackerConfirm" role="alertdialog" aria-label="Discard changes?">
+                        <p className="mj_TrackerConfirm_title">Discard changes? Your edits are not saved.</p>
+                        <div className="mj_TrackerConfirm_actions">
+                            <button
+                                type="button"
+                                className="mj_TrackerTextButton"
+                                data-action="keep-editing"
+                                onClick={() => setConfirmingLeave(false)}
+                            >
+                                Keep editing
+                            </button>
+                            <button
+                                type="button"
+                                className="mj_TrackerButton mj_TrackerButton_danger"
+                                data-action="discard"
+                                onClick={() => {
+                                    draft.discard();
+                                    onBack();
+                                }}
+                            >
+                                Discard
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
+                {draft.restored ? (
+                    <div className="mj_TrackerStaleNotice" role="status" data-notice="restored">
+                        {RESTORED_DRAFT}{" "}
+                        <button type="button" className="mj_TrackerTextButton" onClick={draft.discardRestored}>
+                            Discard them
+                        </button>
+                    </div>
+                ) : null}
+                {draft.gone ? (
+                    <div className="mj_TrackerStaleNotice" role="status" data-notice="gone">
+                        {DELETED_ELSEWHERE}
+                    </div>
+                ) : null}
+                {draft.conflict ? (
+                    <div className="mj_TrackerConfirm" role="alert" data-notice="conflict">
+                        <p className="mj_TrackerConfirm_title">{CHANGED_SINCE_OPENED}</p>
+                        <div className="mj_TrackerConfirm_actions">
+                            <button
+                                type="button"
+                                className="mj_TrackerTextButton"
+                                data-action="reload"
+                                disabled={busy}
+                                onClick={draft.reload}
+                            >
+                                Reload
+                            </button>
+                            <button
+                                type="button"
+                                className="mj_TrackerButton"
+                                data-action="overwrite"
+                                disabled={busy}
+                                onClick={() => void overwrite()}
+                            >
+                                Overwrite
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
 
                 <section className="mj_TrackerSection">
                     {isNew ? (
@@ -262,7 +279,7 @@ export function MemoryDetail({
                                                     aria-label={`Remove ${scopeLabel(place)}`}
                                                     title="Remove"
                                                     disabled={busy}
-                                                    onClick={() => setPlaces(places.filter((p) => p !== place))}
+                                                    onClick={() => draft.removePlace(place)}
                                                 >
                                                     Remove
                                                 </button>

@@ -14,6 +14,7 @@ import { createRoot } from "react-dom/client";
 import type { MatronJournalClient } from "../client";
 import { MemoriesList } from "../tracker/MemoriesList";
 import { memoryFormError, MemoryDetail } from "../tracker/MemoryDetail";
+import { clearMemoryDrafts } from "../tracker/memory-draft";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState, Memory } from "../types";
 
@@ -71,6 +72,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+    clearMemoryDrafts();
     document.body.innerHTML = "";
 });
 

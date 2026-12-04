@@ -14,14 +14,14 @@ Please see LICENSE files in the repository root for full details.
  * all fetching + mutation lives on the client.
  */
 
-import React, { useEffect, useRef } from "react";
+import React, { lazy, Suspense, useEffect, useRef } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
-import type { ClientState } from "../types";
+import type { ClientState, Memory } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
 import { ItemsInbox } from "./ItemsInbox";
@@ -33,6 +33,9 @@ import { MissionsList } from "./MissionsList";
 import { ProjectPage } from "./ProjectPage";
 import { ProjectsDashboard } from "./ProjectsDashboard";
 import { SearchPage } from "./SearchPage";
+
+// The new Memories screen loads only when its look is on, so the current look never fetches it.
+const MemoriesMount = lazy(() => import("../new/memories/MemoriesMount"));
 
 export function TrackerPane({
     client,
@@ -49,6 +52,10 @@ export function TrackerPane({
     const briefingOpen = state.trackerView?.briefingOpen === true;
     // For you in the new look replaces the inbox list (and shows the opened item beside it).
     const forYouLook = useLook("for-you");
+    // The open memory as last seen in the list, for an editor whose memory is deleted elsewhere.
+    const lastMemory = useRef<Memory | null>(null);
+    // Memories in the new look replaces the whole Memories view: the list, the open memory and its editor.
+    const memoriesLook = useLook("memories");
 
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
@@ -252,12 +259,18 @@ export function TrackerPane({
         // loaded, else the list. A name that is no longer in the list (deleted elsewhere) falls back
         // to the list rather than an editor bound to a stale record.
         if (view === "memories" && selectedMemoryName !== undefined && state.memories !== undefined) {
-            const memory = selectedMemoryName === "" ? null : state.memories.find((m) => m.name === selectedMemoryName);
+            const found = selectedMemoryName === "" ? null : state.memories.find((m) => m.name === selectedMemoryName);
+            // Deleted elsewhere while its editor is open: the editor stays, saying so, so no edit is
+            // lost (a save creates it again).
+            const kept = lastMemory.current?.name === selectedMemoryName ? lastMemory.current : undefined;
+            const memory = found === undefined ? kept : found;
+            if (found) lastMemory.current = found;
             if (memory !== undefined) {
                 return (
                     <MemoryDetail
                         key={selectedMemoryName}
                         memory={memory}
+                        gone={found === undefined}
                         client={client}
                         onBack={() => client.closeTrackerMemory()}
                         suggestions={scopeSuggestions(
@@ -541,7 +554,19 @@ export function TrackerPane({
                 </div>
             ) : null}
 
-            {forYouLook === "new" && view === "inbox" && selectedProjectId == null ? (
+            {memoriesLook === "new" && view === "memories" ? (
+                <div className="mj_TrackerPane_body" data-look="new">
+                    <Suspense
+                        fallback={
+                            <div className="mj_TrackerEmpty" role="status">
+                                <p className="mj_TrackerEmpty_title">Loading…</p>
+                            </div>
+                        }
+                    >
+                        <MemoriesMount client={client} state={state} />
+                    </Suspense>
+                </div>
+            ) : forYouLook === "new" && view === "inbox" && selectedProjectId == null ? (
                 <div className="mj_TrackerPane_body" data-look="new">
                     <ForYouMount
                         client={client}

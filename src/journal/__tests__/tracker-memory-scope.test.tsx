@@ -12,6 +12,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
+import { clearMemoryDrafts } from "../tracker/memory-draft";
 import { MemoriesList } from "../tracker/MemoriesList";
 import { draftScope, memoryFormError, MemoryDetail } from "../tracker/MemoryDetail";
 import {
@@ -47,7 +48,9 @@ function fakeClient(): MatronJournalClient {
         saveMemory: jest.fn().mockResolvedValue(true),
         deleteMemory: jest.fn().mockResolvedValue(true),
         openTrackerMemory: jest.fn(),
-        getSnapshot: jest.fn().mockReturnValue({ memories: [] }),
+        loadMemories: jest.fn().mockResolvedValue(undefined),
+        // No list loaded: a save has nothing to check a newer version against.
+        getSnapshot: jest.fn().mockReturnValue({ memories: undefined }),
     } as unknown as MatronJournalClient;
 }
 
@@ -82,6 +85,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+    clearMemoryDrafts();
     document.body.innerHTML = "";
 });
 

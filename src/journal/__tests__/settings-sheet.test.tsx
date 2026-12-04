@@ -153,6 +153,23 @@ describe("Settings sheet (Mac grouped form)", () => {
         expect(localStorage.getItem("matron-look.for-you")).toBeNull();
     });
 
+    it("turns the new Memories look on and off from Appearance, saved for the next load", async () => {
+        reloadLooks({ fresh: true });
+        await openSettings();
+        const toggle = (): HTMLButtonElement =>
+            sheet()!.querySelector<HTMLButtonElement>('button[data-setting="look-memories"]')!;
+        const row = toggle().closest(".mj_SettingsSheet_row")!;
+        expect(row.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
+        expect(row.textContent).toContain("New Memories look");
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        await act(async () => toggle().click());
+        expect(getLook("memories")).toBe("new");
+        expect(localStorage.getItem("matron-look.memories")).toBe("new");
+        await act(async () => toggle().click());
+        expect(getLook("memories")).toBe("current");
+        expect(localStorage.getItem("matron-look.memories")).toBeNull();
+    });
+
     it("signs out from the sheet and closes on Escape", async () => {
         const client = signedInClient();
         const logout = jest.spyOn(client, "logout").mockResolvedValue(undefined);

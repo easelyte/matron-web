@@ -1,0 +1,832 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Memories in the new look (MemoriesScreen.tsx). Every rule is scoped under [data-look="new"];
+   values are design tokens, and the few the design has no token for yet are in the next block. */
+
+[data-look="new"].mn_MemoriesHost {
+    --mn-pending-mem-header-top: 18px;
+    --mn-pending-mem-row-pad-x: 18px;
+    --mn-pending-mem-pill-height: 22px;
+    --mn-pending-mem-pill-radius: 11px;
+    --mn-pending-mem-tab-height: 37.2px;
+    --mn-pending-mem-tab-underline: 2px;
+    --mn-pending-mem-letter-caps: 0.05em;
+    --mn-pending-mem-tint: 9%;
+    --mn-pending-mem-accent-tint: 13%;
+    --mn-pending-mem-confirm-tint: 8%;
+    --mn-pending-mem-hover-mix: 50%;
+    --mn-pending-mem-facts-label: 76px;
+    --mn-pending-mem-empty-top: 48px;
+    --mn-pending-mem-notes-height: 180px;
+    --mn-pending-mem-narrow-title: 26px;
+}
+
+/* ---------- Layout ---------- */
+
+/* The tracker pane's body hosts the screen; the list and the detail scroll on their own. */
+[data-look="new"].mj_TrackerPane_body:has(> .mn_MemoriesHost) {
+    overflow: hidden;
+}
+
+[data-look="new"].mn_MemoriesHost {
+    container: mem / inline-size;
+    height: 100%;
+    min-height: 0;
+}
+
+[data-look="new"] .mn_Memories {
+    display: grid;
+    grid-template-columns: var(--mn-mem-list-width, var(--matron-width-list)) auto minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_MemList {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+[data-look="new"] .mn_MemScroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+[data-look="new"] .mn_MemDivider {
+    width: var(--matron-border-hair);
+    padding: 0 var(--matron-space-1);
+    background: var(--matron-line-default);
+    background-clip: content-box;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+[data-look="new"] .mn_MemDetail {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_MemDetail_none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    margin: 0;
+    color: var(--matron-text-secondary);
+}
+
+/* ---------- Header and search ---------- */
+
+[data-look="new"] .mn_MemHeader {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--mn-pending-mem-header-top) var(--mn-pending-mem-header-top) var(--matron-space-4);
+}
+
+[data-look="new"] .mn_MemHeader_title {
+    margin: 0;
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_MemHeader_count {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-body);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_MemNew {
+    margin-left: auto;
+}
+
+[data-look="new"] .mn_MemBarCapsule {
+    display: none;
+    align-items: center;
+    margin-left: auto;
+    padding: 0 var(--matron-space-2);
+    height: var(--matron-height-glass);
+}
+
+[data-look="new"] .mn_MemBarCapsule_button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-page);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MemBarCapsule_button:disabled {
+    opacity: var(--mn-pending-disabled-opacity);
+    cursor: default;
+}
+
+[data-look="new"] .mn_MemSearch {
+    flex: none;
+    padding: 0 var(--matron-space-7) var(--matron-space-4);
+}
+
+[data-look="new"] .mn_MemSearch .mn_SearchCapsule_cancel {
+    display: none;
+}
+
+/* ---------- Scope tabs and the type filter ---------- */
+
+[data-look="new"] .mn_MemTabs {
+    display: flex;
+    flex: none;
+    gap: var(--matron-space-1);
+    padding: 0 var(--matron-space-4);
+    overflow-x: auto;
+    box-shadow: inset 0 calc(-1 * var(--matron-border-hair)) 0 var(--matron-line-default);
+    scrollbar-width: none;
+}
+
+[data-look="new"] .mn_MemTab {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-2);
+    height: var(--mn-pending-mem-tab-height);
+    margin: 0;
+    padding: 0 var(--matron-space-4);
+    border: 0;
+    border-bottom: var(--mn-pending-mem-tab-underline) solid transparent;
+    background: transparent;
+    color: var(--matron-text-tertiary);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MemTab_selected {
+    border-bottom-color: var(--matron-accent-fill);
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_MemTab_count {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_MemTab_selected .mn_MemTab_count {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_MemTypes {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-1);
+    padding: var(--matron-space-4) var(--matron-space-7);
+    overflow-x: auto;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    scrollbar-width: none;
+}
+
+[data-look="new"] .mn_MemTypes_label {
+    margin-right: var(--matron-space-4);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_MemType {
+    flex: none;
+    padding: var(--matron-space-1) var(--matron-space-4);
+    border: 0;
+    border-radius: var(--matron-radius-card);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MemType:hover:not(.mn_MemType_on) {
+    background: var(--matron-line-default);
+}
+
+[data-look="new"] .mn_MemType_on {
+    background: var(--matron-text-primary);
+    color: var(--matron-surface-page);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* ---------- Sections and rows ---------- */
+
+[data-look="new"] .mn_MemSection_head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+    margin: 0;
+    padding: var(--matron-space-7) var(--matron-space-7) var(--matron-space-3);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_MemSection_label {
+    color: var(--matron-text-tertiary);
+    letter-spacing: var(--mn-pending-mem-letter-caps);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_MemSection_count {
+    color: var(--matron-text-tertiary);
+    font-weight: var(--mn-pending-weight-medium);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_MemRows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_MemRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--matron-space-1) var(--matron-space-6);
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: var(--matron-space-5) var(--mn-pending-mem-row-pad-x);
+    border: 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MemRow:hover:not(.mn_MemRow_selected) {
+    background: color-mix(in srgb, var(--matron-surface-selected) var(--mn-pending-mem-hover-mix), transparent);
+}
+
+[data-look="new"] .mn_MemRow_selected {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_MemRow_title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_MemRow_time {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_MemRow_meta {
+    display: flex;
+    grid-column: 1 / 3;
+    align-items: center;
+    gap: var(--matron-space-4);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_MemRow_name,
+[data-look="new"] .mn_MemView_name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--matron-text-tertiary);
+    font-family: var(--mj-font-family-mono);
+    font-size: var(--matron-type-label);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* ---------- Pills ---------- */
+
+[data-look="new"] .mn_MemPill {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    min-height: var(--mn-pending-mem-pill-height);
+    padding: var(--matron-space-1) var(--matron-space-4);
+    border-radius: var(--mn-pending-mem-pill-radius);
+    background: color-mix(in srgb, var(--matron-text-tertiary) var(--mn-pending-mem-tint), transparent);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_MemPill_accent {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-mem-accent-tint), transparent);
+    color: var(--matron-accent-fill);
+}
+
+/* ---------- Buttons ---------- */
+
+[data-look="new"] .mn_MemButton {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-2);
+    box-sizing: border-box;
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MemButton:disabled,
+[data-look="new"] .mn_MemButton[aria-disabled="true"],
+[data-look="new"] .mn_MemBarCapsule_button[aria-disabled="true"] {
+    opacity: var(--mn-pending-disabled-opacity);
+    cursor: default;
+}
+
+[data-look="new"] .mn_MemButton_primary {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mn_MemButton_quiet {
+    border-color: transparent;
+    background: transparent;
+}
+
+[data-look="new"] .mn_MemButton_danger {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_MemButton_dangerFill {
+    border-color: var(--matron-status-failed);
+    background: var(--matron-status-failed);
+    color: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_MemLink {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-weight: var(--mn-pending-weight-semibold);
+    cursor: pointer;
+}
+
+/* ---------- Empty and notices ---------- */
+
+[data-look="new"] .mn_MemEmpty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--matron-space-2);
+    padding: var(--mn-pending-mem-empty-top) var(--matron-space-7) var(--matron-space-7);
+    text-align: center;
+}
+
+[data-look="new"] .mn_MemEmpty_title {
+    margin: 0;
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_MemEmpty_body {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_MemNotice_inline {
+    margin: var(--matron-space-6) 0 0;
+}
+
+[data-look="new"] .mn_MemNotice {
+    margin: var(--matron-space-4) var(--matron-space-7);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* ---------- Detail: view ---------- */
+
+/* The bar with the back circle shows on narrow layouts only. */
+[data-look="new"] .mn_MemBar {
+    display: none;
+    align-items: center;
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-2);
+}
+
+[data-look="new"] .mn_MemBar_back {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    padding: 0;
+    border-radius: 50%;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-page);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MemBar_title {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_MemView,
+[data-look="new"] .mn_MemEditor {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+}
+
+[data-look="new"] .mn_MemView_scroll {
+    padding: var(--mn-pending-mem-header-top) var(--matron-space-7) var(--matron-space-7);
+}
+
+[data-look="new"] .mn_MemView_head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-3);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_MemView_actions {
+    display: inline-flex;
+    gap: var(--matron-space-4);
+    margin-left: auto;
+}
+
+[data-look="new"] .mn_MemView_title {
+    margin: var(--matron-space-6) 0 var(--matron-space-2);
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-item-title);
+}
+
+[data-look="new"] .mn_MemView_name {
+    margin: 0 0 var(--matron-space-7);
+    font-size: var(--matron-type-meta);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_MemView_body {
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_MemView_empty {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_MemFacts {
+    display: grid;
+    grid-template-columns: var(--mn-pending-mem-facts-label) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--matron-space-2) var(--matron-space-6);
+    margin: var(--mn-pending-mem-header-top) 0 0;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_MemFacts dt {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-medium);
+    letter-spacing: var(--mn-pending-mem-letter-caps);
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_MemFacts dd {
+    margin: 0;
+}
+
+[data-look="new"] .mn_MemConfirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-4);
+    margin: var(--matron-space-6) 0 0;
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-status-failed);
+    border-radius: var(--matron-radius-card);
+    background: color-mix(in srgb, var(--matron-status-failed) var(--mn-pending-mem-confirm-tint), transparent);
+}
+
+[data-look="new"] .mn_MemConfirm_text {
+    flex: 1;
+    margin: 0;
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_MemConfirm_actions {
+    display: inline-flex;
+    gap: var(--matron-space-4);
+}
+
+/* ---------- Detail: editor ---------- */
+
+[data-look="new"] .mn_MemEditor_title {
+    margin: 0 0 var(--matron-space-6);
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_MemField {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+    margin: 0 0 var(--matron-space-7);
+}
+
+[data-look="new"] .mn_MemField_row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_MemField_label {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-medium);
+    letter-spacing: var(--mn-pending-mem-letter-caps);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_MemField_help {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_MemField_count {
+    align-self: flex-end;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_MemInput {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--matron-height-control);
+    padding: var(--matron-space-3) var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_MemInput:focus {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-border-hair));
+}
+
+[data-look="new"] .mn_MemInput_mono,
+[data-look="new"] .mn_MemTextarea {
+    font-family: var(--mj-font-family-mono);
+}
+
+[data-look="new"] .mn_MemTextarea {
+    min-height: var(--mn-pending-mem-notes-height);
+    resize: vertical;
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_MemPreview {
+    min-height: var(--mn-pending-mem-notes-height);
+    padding: var(--matron-space-3) var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-button);
+}
+
+[data-look="new"] .mn_MemSegment {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-1);
+    align-self: flex-start;
+    padding: var(--matron-space-1);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_MemSegment button {
+    min-height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-5);
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MemSegment button[aria-pressed="true"],
+[data-look="new"] .mn_MemSegment button[aria-checked="true"] {
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+    box-shadow: var(--matron-shadow-glass);
+}
+
+[data-look="new"] .mn_MemSegment button:disabled,
+[data-look="new"] .mn_MemSegment button[aria-disabled="true"],
+[data-look="new"] .mn_MemInput[aria-disabled="true"] {
+    opacity: var(--mn-pending-disabled-opacity);
+    cursor: default;
+}
+
+[data-look="new"] .mn_MemSegment_small {
+    align-self: auto;
+}
+
+[data-look="new"] .mn_MemPlaces {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mn_MemPlace_remove {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--matron-text-tertiary);
+    font: inherit;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MemTyped {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_MemAddPlace {
+    align-self: flex-start;
+    width: auto;
+}
+
+[data-look="new"] .mn_MemError:focus,
+[data-look="new"] .mn_MemConfirm:focus {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mn_MemError {
+    margin: 0 0 var(--matron-space-6);
+    color: var(--matron-status-failed);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_MemEditor_actions {
+    display: flex;
+    gap: var(--matron-space-4);
+}
+
+/* ---------- Narrow ---------- */
+
+/* Narrow: the list alone, or the open memory in its place. (Container conditions cannot read
+   custom properties, so the width is written here.) */
+@container mem (max-width: 700px) {
+    [data-look="new"] .mn_Memories {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    [data-look="new"] .mn_MemDivider,
+    [data-look="new"] .mn_MemNew,
+    [data-look="new"] .mn_MemView_actions {
+        display: none;
+    }
+
+    [data-look="new"] .mn_Memories:not([data-has-detail]) .mn_MemDetail,
+    [data-look="new"] .mn_Memories[data-has-detail] .mn_MemList {
+        display: none;
+    }
+
+    [data-look="new"] .mn_MemDetail {
+        background: var(--matron-surface-page);
+    }
+
+    /* One bar row: the inline-large title, its count, and a search + plus glass capsule. */
+    [data-look="new"] .mn_MemHeader {
+        padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-4);
+    }
+
+    [data-look="new"] .mn_MemHeader_title {
+        font-size: var(--mn-pending-mem-narrow-title);
+        font-weight: var(--mn-pending-weight-bold);
+    }
+
+    [data-look="new"] .mn_MemBarCapsule,
+    [data-look="new"] .mn_MemBar {
+        display: flex;
+    }
+
+    /* The field opens under the bar, as a glass capsule with Cancel. */
+    [data-look="new"] .mn_MemSearch:not([data-open]) {
+        display: none;
+    }
+
+    [data-look="new"] .mn_MemSearch .mn_SearchCapsule_box {
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: var(--matron-radius-glass);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
+            var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"] .mn_MemSearch .mn_SearchCapsule_input {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_MemSearch .mn_SearchCapsule_cancel {
+        display: inline-flex;
+        border: 0;
+        background: none;
+        color: var(--matron-accent-fill);
+        font-size: var(--matron-type-body);
+        font-weight: var(--mn-pending-weight-semibold);
+    }
+
+    [data-look="new"] .mn_MemTab {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_MemRow_selected {
+        background: transparent;
+    }
+
+    [data-look="new"] .mn_MemView_scroll {
+        padding-top: var(--matron-space-4);
+    }
+
+    /* The full title stays in the content; the bar says "Memory". */
+    [data-look="new"] .mn_MemEditor_title {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    @container mem (max-width: 700px) {
+        [data-look="new"] .mn_MemSearch .mn_SearchCapsule_box {
+            background: var(--matron-surface-raised);
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+        }
+    }
+}
