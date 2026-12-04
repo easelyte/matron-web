@@ -370,8 +370,12 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-medium);
 }
 
-/* The first option is the recommended one until the user has chosen; then the choice is filled. */
-[data-look="new"] .mn_FyDetail .mj_TrackerItemActions:not(:has(.mj_TrackerAction_chosen)) .mj_TrackerAction:first-child,
+/* The first option is the recommended one until the user has chosen; then the choice is filled.
+   An earlier set kept as a record fills only its chosen answer. */
+[data-look="new"]
+    .mn_FyDetail
+    .mj_TrackerItemActions:not(.mj_TrackerActions_record):not(:has(.mj_TrackerAction_chosen))
+    .mj_TrackerAction:first-child,
 [data-look="new"] .mn_FyDetail .mj_TrackerAction_chosen {
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
