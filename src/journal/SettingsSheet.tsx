@@ -55,6 +55,7 @@ import {
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
 import { setLook, useLook } from "./look";
+import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
 import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
 import type { BoxDefaults, BoxDefaultsState, DefaultsState, Session, UserDefaultKey } from "./types";
@@ -967,6 +968,22 @@ export function SettingsSheet({
                             onClick={() => setLook("shell", shellLook === "new" ? "current" : "new")}
                         />
                     </div>
+                    {shellLook === "new" && (
+                        <div className="mj_SettingsSheet_row">
+                            <span>Keyboard shortcuts</span>
+                            <button
+                                type="button"
+                                className="mj_SettingsSheet_rowButton"
+                                data-setting="shortcuts"
+                                onClick={() => {
+                                    onClose();
+                                    dispatchShortcutCommand("showShortcuts");
+                                }}
+                            >
+                                Show…
+                            </button>
+                        </div>
+                    )}
                 </section>
                 <SecuritySettings client={client} onPasswordChanged={() => setDevicesRevision((n) => n + 1)} />
                 <DevicesSettings client={client} session={session} revision={devicesRevision} />
