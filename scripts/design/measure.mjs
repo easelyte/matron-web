@@ -147,6 +147,17 @@ function readState(ctx) {
                 .filter(([s]) => q(s, meta))
                 .map(([, n]) => n);
             put("FY-9", "meta.items", items.join("|"));
+            // The mission chip (rev 2): on the meta line, a fixed gap after the last meta part.
+            const chip = q(".mn_FyRow_mission", meta);
+            const before = [...meta.children].filter((el) => el !== chip && box(el).width > 0).pop();
+            if (chip && before) {
+                const cb = box(chip);
+                const pb = box(before);
+                put("FY-9", "chip.gap-after-meta", px(cb.left - pb.right));
+                put("FY-9", "chip.same-line", Math.abs(cb.top + cb.height / 2 - (pb.top + pb.height / 2)) <= 1);
+                put("FY-9", "chip.size", px(cs(chip).fontSize));
+                put("FY-9", "chip.colour", colour(cs(chip).color));
+            }
             const btn = buttonsIn(r)[0];
             if (btn) {
                 const bb = box(btn);
