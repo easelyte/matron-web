@@ -153,6 +153,10 @@ import {
     type JournalUser,
     type AccountEmail,
     utf8Length,
+    type TimelineFinishedPage,
+    type TimelineListRow,
+    type TimelineWeek,
+    type TimelineWeekSummary,
 } from "./types";
 
 /**
@@ -5422,6 +5426,32 @@ export class MatronJournalClient {
         }
         await Promise.all([this.loadProjects(), this.state.missions ? this.loadMissions() : undefined]);
         return null;
+    }
+
+    /** The projects timeline (Projects in the new look). Each read throws when signed out or on a
+     *  failed request; the screen that asked shows the failure and offers a retry. */
+    public async fetchTimelineWeeks(
+        before?: string | null,
+    ): Promise<{ weeks: TimelineWeekSummary[]; next_before: string | null }> {
+        return this.timelineApi().timelineWeeks(before);
+    }
+
+    public async fetchTimelineWeek(week: string): Promise<TimelineWeek> {
+        return this.timelineApi().timelineWeek(week);
+    }
+
+    public async fetchTimelineList(kind: "quiet" | "long"): Promise<{ total: number; rows: TimelineListRow[] }> {
+        return this.timelineApi().timelineList(kind);
+    }
+
+    public async fetchTimelineFinished(before?: string | null): Promise<TimelineFinishedPage> {
+        return this.timelineApi().timelineFinished(before);
+    }
+
+    private timelineApi(): JournalApi {
+        const api = this.api;
+        if (!api) throw new Error("Not signed in.");
+        return api;
     }
 
     /**

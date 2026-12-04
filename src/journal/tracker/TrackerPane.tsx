@@ -24,6 +24,7 @@ import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import { MissionMount } from "../new/mission/MissionMount";
 import { ProjectMount } from "../new/project/ProjectMount";
+import { ProjectsMount } from "../deferred-ui";
 import type { ClientState, Memory } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
@@ -178,6 +179,13 @@ export function TrackerPane({
         selectedProjectId != null &&
         !state.projectsUnsupported &&
         state.trackerProject?.project.num === selectedProjectId;
+
+    const newProjectsShown =
+        projectsLook === "new" &&
+        view === "missions" &&
+        selectedMissionId == null &&
+        selectedProjectId == null &&
+        !state.projectsUnsupported;
 
     const body = ((): React.ReactElement => {
         if (newSearch) return <NewSearchScreen client={client} state={state} />;
@@ -433,6 +441,18 @@ export function TrackerPane({
                     <LatestBriefingCard client={client} briefing={state.briefing} />
                 </div>
             ) : null;
+        // Projects in the new look: the weekly timeline, which loads on its own. All projects in it
+        // uses the projects list as far as loaded.
+        if (newProjectsShown) {
+            return (
+                <ProjectsMount
+                    client={client}
+                    projects={state.projects ?? []}
+                    missions={state.missions ?? []}
+                    header={briefingCard(false)}
+                />
+            );
+        }
         if (list.loaded === undefined) {
             return (
                 <>
@@ -632,7 +652,7 @@ export function TrackerPane({
             ) : (
                 <div
                     className="mj_TrackerPane_body"
-                    {...(newMissionShown || newProjectShown ? { "data-look": "new" } : {})}
+                    {...(newMissionShown || newProjectShown || newProjectsShown ? { "data-look": "new" } : {})}
                 >
                     {body}
                 </div>

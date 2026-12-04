@@ -1,0 +1,637 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Projects in the new look: a weekly timeline. Presentational: ProjectsMount loads the timeline and
+ * wires the taps.
+ *
+ * A sidebar lists the weeks (each opens to the projects that moved in it), "Earlier weeks", then
+ * All projects and the "Worth a look" lists (Went quiet, Open a long time, Finished). The main pane
+ * shows the chosen page: a week's story cards (Tiles or List) with "Also moved", or a list. All
+ * projects keeps the dashboard's filter, New project, missions not in a project, the quiet fold
+ * and closed projects. Wide: sidebar and main side by side. Narrow (a container query): one at a
+ * time, the main pane with a Back link.
+ */
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+
+import { ChevronLeftIcon, ChevronRightIcon, ProjectsIcon } from "../../icons";
+import { SearchField } from "../../search-field";
+import { isQuietMission, missionLastActivity, openMissionCount } from "../../tracker/ProjectsDashboard";
+import { filterProjects, filterTerms, missionMatches } from "../../tracker/projectsFilter";
+import type {
+    Mission,
+    Project,
+    TimelineFinishedPage,
+    TimelineListRow,
+    TimelineStory,
+    TimelineWeek,
+    TimelineWeekSummary,
+} from "../../types";
+import { useLazyMediaUrl } from "../page/lazy-media";
+import { NeedsYouPill } from "../page/parts";
+import { PillButton } from "../primitives/primitives";
+import {
+    finishedAgo,
+    isPicture,
+    movedAgo,
+    openFor,
+    pageTitle,
+    quietFor,
+    samePage,
+    weekLabel,
+    weekRange,
+    type ProjectsPage,
+    type ProjectsView,
+} from "./model";
+import "./projects.pcss";
+
+/** A load: undefined while in flight, "error" when it failed, else the data. */
+export type Loaded<T> = T | "error" | undefined;
+
+export interface ProjectsScreenProps {
+    now: number;
+    weeks: Loaded<TimelineWeekSummary[]>;
+    /** Older weeks exist past the loaded ones. */
+    moreWeeks?: boolean;
+    onMoreWeeks?: () => void;
+    /** Each week's page, by week key, as far as loaded. */
+    weekPages: Record<string, Loaded<TimelineWeek>>;
+    onLoadWeek: (week: string) => void;
+    onForgetWeek?: (week: string) => void;
+    quiet: Loaded<{ total: number; rows: TimelineListRow[] }>;
+    long: Loaded<{ total: number; rows: TimelineListRow[] }>;
+    finished: Loaded<TimelineFinishedPage>;
+    onMoreFinished?: () => void;
+    onRetry: () => void;
+    /** Every project and loaded mission, for All projects and the needs-you counts. */
+    projects: Project[];
+    missions: Mission[];
+    page: ProjectsPage;
+    onPage: (page: ProjectsPage) => void;
+    initialView?: ProjectsView;
+    view?: ProjectsView;
+    onView?: (view: ProjectsView) => void;
+    query?: string;
+    onQuery?: (query: string) => void;
+    openWeeks?: ReadonlySet<string>;
+    onOpenWeeks?: (weeks: ReadonlySet<string>) => void;
+    moreWeeksLoading?: boolean;
+    moreWeeksError?: boolean;
+    onOpenProject: (num: number) => void;
+    onOpenMission: (num: number) => void;
+    /** "New project": opens its sheet. Without it, no button. */
+    onNewProject?: () => void;
+    /** A story picture's URL. */
+    mediaUrl?: (blobId: string) => Promise<string>;
+    /** Heads All projects (the Coordinator's latest briefing). */
+    allHeader?: React.ReactNode;
+}
+
+function Media({
+    story,
+    mediaUrl,
+}: {
+    story: TimelineStory;
+    mediaUrl?: (blobId: string) => Promise<string>;
+}): React.ReactElement {
+    const art = useRef<HTMLSpanElement>(null);
+    const media = story.media;
+    const picture = media && isPicture(media.content_type);
+    const src = useLazyMediaUrl(art, media && picture ? media.blob_id : null, mediaUrl);
+    return (
+        <span ref={art} className={`mn_PxArt${src ? "" : " mn_PxArt_empty"}`} aria-hidden="true">
+            {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <ProjectsIcon />}
+            {media && !picture && media.name ? <span className="mn_PxArt_name">{media.name}</span> : null}
+        </span>
+    );
+}
+
+function Marks({ story }: { story: TimelineStory }): React.ReactElement | null {
+    const { for_you: forYou, done, next } = story.marks;
+    if (!forYou && !done && !next) return null;
+    return (
+        <span className="mn_PxMarks">
+            {forYou ? (
+                <span className="mn_PxMark mn_PxMark_you">
+                    <span className="mn_Dot mn_Dot_waiting" aria-hidden="true" />
+                    {forYou} for you
+                </span>
+            ) : null}
+            {done ? <span className="mn_PxMark mn_PxMark_done">✓ {done} done</span> : null}
+            {next ? <span className="mn_PxMark mn_PxMark_next">› Next</span> : null}
+        </span>
+    );
+}
+
+function StoryCard({
+    story,
+    view,
+    mediaUrl,
+    onOpen,
+}: {
+    story: TimelineStory;
+    view: ProjectsView;
+    mediaUrl?: (blobId: string) => Promise<string>;
+    onOpen: (num: number) => void;
+}): React.ReactElement {
+    const title = story.title?.trim() || story.project.title;
+    return (
+        <button
+            type="button"
+            className={view === "tiles" ? "mn_PxCard" : "mn_PxRow"}
+            onClick={() => onOpen(story.project.num)}
+        >
+            <Media story={story} mediaUrl={mediaUrl} />
+            <span className="mn_PxCard_body">
+                <span className="mn_PxCard_title">{title}</span>
+                {story.title?.trim() && story.title.trim() !== story.project.title ? (
+                    <span className="mn_PxCard_project">{story.project.title}</span>
+                ) : null}
+                {story.sentence ? <span className="mn_PxCard_text">{story.sentence}</span> : null}
+                <Marks story={story} />
+            </span>
+        </button>
+    );
+}
+
+function Status({ loaded, onRetry }: { loaded: "error" | undefined; onRetry: () => void }): React.ReactElement {
+    return loaded === "error" ? (
+        <div className="mn_PxStatus" role="status">
+            <p>Couldn't load this page.</p>
+            <button type="button" className="mn_TextButton" onClick={onRetry}>
+                Try again
+            </button>
+        </div>
+    ) : (
+        <div className="mn_PxStatus" role="status">
+            <p>Loading…</p>
+        </div>
+    );
+}
+
+function FlatRow({
+    title,
+    note,
+    trailing,
+    onOpen,
+}: {
+    title: string;
+    note?: string | null;
+    trailing?: React.ReactNode;
+    onOpen: () => void;
+}): React.ReactElement {
+    return (
+        <button type="button" className="mn_PxFlat" onClick={onOpen}>
+            <span className="mn_PxFlat_title">{title}</span>
+            {trailing}
+            {note ? <span className="mn_PxFlat_note">{note}</span> : null}
+        </button>
+    );
+}
+
+function AllProjects({
+    projects,
+    missions,
+    now,
+    header,
+    query: controlledQuery,
+    onQuery,
+    onOpenProject,
+    onOpenMission,
+    onNewProject,
+}: {
+    projects: Project[];
+    missions: Mission[];
+    now: number;
+    header?: React.ReactNode;
+    query?: string;
+    onQuery?: (query: string) => void;
+    onOpenProject: (num: number) => void;
+    onOpenMission: (num: number) => void;
+    onNewProject?: () => void;
+}): React.ReactElement {
+    const [localQuery, setLocalQuery] = useState("");
+    const query = controlledQuery ?? localQuery;
+    const setQuery = controlledQuery === undefined ? setLocalQuery : onQuery;
+    const [showQuiet, setShowQuiet] = useState(false);
+    const [showClosed, setShowClosed] = useState(false);
+    const terms = filterTerms(query);
+    const filtering = terms.length > 0;
+    const allOpen = projects.filter((project) => project.state === "open");
+    const open = filterProjects(terms, allOpen, missions).sort(
+        (a, b) => b.project.last_activity_at - a.project.last_activity_at,
+    );
+    const closed = filterProjects(
+        terms,
+        projects.filter((project) => project.state !== "open" && project.merged_into_num == null),
+        missions,
+    );
+    const loose = missions.filter((m) => m.state === "open" && !m.project_id && missionMatches(terms, m));
+    const active = loose.filter((m) => !isQuietMission(m, now));
+    const quiet = loose
+        .filter((m) => isQuietMission(m, now))
+        .sort((a, b) => missionLastActivity(b) - missionLastActivity(a));
+    const projectRow = (project: Project, matched?: string): React.ReactElement => (
+        <FlatRow
+            key={project.id}
+            title={project.title}
+            note={project.state === "open" ? movedAgo(project.last_activity_at, now) : "Closed"}
+            trailing={
+                <>
+                    {matched ? <span className="mn_PxFlat_match">Mission: {matched}</span> : null}
+                    <NeedsYouPill count={project.needs_you} />
+                    {project.state === "open" ? (
+                        <span className="mn_PxFlat_count">{openMissionCount(project)} open</span>
+                    ) : null}
+                </>
+            }
+            onOpen={() => onOpenProject(project.num)}
+        />
+    );
+    const missionRow = (mission: Mission): React.ReactElement => (
+        <FlatRow
+            key={mission.id}
+            title={`#${mission.num} ${mission.title}`}
+            note={movedAgo(missionLastActivity(mission), now)}
+            trailing={<NeedsYouPill count={mission.needs_you} />}
+            onOpen={() => onOpenMission(mission.num)}
+        />
+    );
+    return (
+        <>
+            {header}
+            <div className="mn_PxFilter">
+                <SearchField
+                    className="mn_PxFilter_field"
+                    label="Filter projects"
+                    placeholder="Filter projects"
+                    value={query}
+                    onChange={(value) => setQuery?.(value)}
+                />
+                {filtering ? (
+                    <span className="mn_PxFilter_count" role="status">
+                        {open.length} of {allOpen.length}
+                    </span>
+                ) : null}
+                {onNewProject ? (
+                    <PillButton variant="outline" onClick={onNewProject}>
+                        New project
+                    </PillButton>
+                ) : null}
+            </div>
+            {filtering && open.length === 0 && closed.length === 0 && loose.length === 0 ? (
+                <div className="mn_PxStatus">
+                    <p>No projects match “{query.trim()}”</p>
+                </div>
+            ) : null}
+            <div className="mn_PxList">
+                {open.map(({ project, matchedMission }) => projectRow(project, matchedMission))}
+            </div>
+            {active.length > 0 ? (
+                <>
+                    <h3 className="mn_Section mn_PxSection">Missions not in a project</h3>
+                    <div className="mn_PxList">{active.map(missionRow)}</div>
+                </>
+            ) : null}
+            {quiet.length > 0 ? (
+                <>
+                    <button
+                        type="button"
+                        className="mn_TextButton mn_PxFold"
+                        aria-expanded={showQuiet || filtering}
+                        onClick={() => setShowQuiet((value) => !value)}
+                    >
+                        Quiet for over a week ({quiet.length})
+                    </button>
+                    {showQuiet || filtering ? <div className="mn_PxList">{quiet.map(missionRow)}</div> : null}
+                </>
+            ) : null}
+            {closed.length > 0 ? (
+                <>
+                    <button
+                        type="button"
+                        className="mn_TextButton mn_PxFold"
+                        aria-expanded={showClosed || filtering}
+                        onClick={() => setShowClosed((value) => !value)}
+                    >
+                        {showClosed ? "Hide closed" : `Closed (${closed.length})`}
+                    </button>
+                    {showClosed || filtering ? (
+                        <div className="mn_PxList">{closed.map(({ project }) => projectRow(project))}</div>
+                    ) : null}
+                </>
+            ) : null}
+        </>
+    );
+}
+
+export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
+    const {
+        now,
+        weeks,
+        moreWeeks,
+        onMoreWeeks,
+        weekPages,
+        onLoadWeek,
+        onForgetWeek,
+        quiet,
+        long,
+        finished,
+        onMoreFinished,
+        onRetry,
+        projects,
+        missions,
+        page,
+        onPage,
+        initialView = "tiles",
+        onOpenProject,
+        onOpenMission,
+        onNewProject,
+        mediaUrl,
+        allHeader,
+    } = props;
+    const [localView, setLocalView] = useState<ProjectsView>(initialView);
+    const view = props.view ?? localView;
+    const setView = props.view === undefined ? setLocalView : props.onView;
+    // Narrow: the sidebar until a page is chosen, then the page with Back.
+    const [mainShown, setMainShown] = useState(false);
+    const weekList = Array.isArray(weeks) ? weeks : [];
+    const [localOpen, setLocalOpen] = useState<ReadonlySet<string>>(() => new Set());
+    const open = props.openWeeks ?? localOpen;
+    const setOpen = props.openWeeks === undefined ? setLocalOpen : props.onOpenWeeks;
+    // The week on screen starts open in the sidebar.
+    const shownWeek = page.kind === "week" ? page.week : undefined;
+    const isOpen = (week: string): boolean => open.has(week) || (!open.has(`-${week}`) && week === shownWeek);
+    const toggle = (week: string): void => {
+        const now = isOpen(week);
+        const next = new Set(open);
+        next.delete(week);
+        next.delete(`-${week}`);
+        next.add(now ? `-${week}` : week);
+        setOpen?.(next);
+        if (now && week !== shownWeek) onForgetWeek?.(week);
+    };
+    // Open weeks and the shown week load; a week the user collapses drops its page.
+    useEffect(() => {
+        const wanted = new Set([...open].filter((week) => !week.startsWith("-")));
+        if (shownWeek) wanted.add(shownWeek);
+        for (const week of wanted) {
+            if (weekPages[week] === undefined) onLoadWeek(week);
+        }
+    }, [open, shownWeek, weekPages, onLoadWeek]);
+
+    const needs = useMemo(() => new Map(projects.map((project) => [project.num, project.needs_you])), [projects]);
+
+    const go = (next: ProjectsPage): void => {
+        onPage(next);
+        setMainShown(true);
+    };
+
+    const navRow = (target: ProjectsPage, label: string, count?: number | null, icon?: React.ReactNode) => (
+        <button
+            type="button"
+            className={`mn_PxNav${samePage(page, target) ? " mn_PxNav_on" : ""}`}
+            aria-current={samePage(page, target) ? "page" : undefined}
+            onClick={() => go(target)}
+        >
+            {icon ? <span className="mn_PxNav_icon">{icon}</span> : null}
+            <span className="mn_PxNav_label">{label}</span>
+            {count != null ? <span className="mn_PxNav_count">{count}</span> : null}
+        </button>
+    );
+
+    const openProjects = projects.filter((project) => project.state === "open").length;
+    const sidebar = (
+        <nav className="mn_PxSide" aria-label="Projects">
+            <h2 className="mn_PxSide_title">Projects</h2>
+            {weeks === undefined || weeks === "error" ? <Status loaded={weeks} onRetry={onRetry} /> : null}
+            {weekList.map((week) => {
+                const expanded = isOpen(week.week);
+                const data = expanded ? weekPages[week.week] : undefined;
+                const seen = new Set<number>();
+                const rows =
+                    data && data !== "error"
+                        ? [...data.stories.flatMap((story) => [story.project, ...story.projects]), ...data.also].filter(
+                              (project) => !seen.has(project.num) && seen.add(project.num),
+                          )
+                        : undefined;
+                return (
+                    <div key={week.week} className="mn_PxWeek">
+                        <div className="mn_PxWeek_row">
+                            {week.moved > 0 ? (
+                                <button
+                                    type="button"
+                                    className={`mn_PxDisc${expanded ? " mn_PxDisc_open" : ""}`}
+                                    aria-label={`${expanded ? "Hide" : "Show"} the projects that moved`}
+                                    aria-expanded={expanded}
+                                    onClick={() => toggle(week.week)}
+                                >
+                                    <ChevronRightIcon aria-hidden="true" />
+                                </button>
+                            ) : (
+                                <span className="mn_PxDisc mn_PxDisc_none" />
+                            )}
+                            {navRow({ kind: "week", week: week.week }, weekLabel(week, now))}
+                        </div>
+                        {expanded && rows ? (
+                            <div className="mn_PxWeek_projects">
+                                {rows.map((row) => (
+                                    <button
+                                        key={row.num}
+                                        type="button"
+                                        className="mn_PxSideProject"
+                                        onClick={() => onOpenProject(row.num)}
+                                    >
+                                        <span className="mn_PxSideProject_title">{row.title}</span>
+                                        {needs.get(row.num) ? (
+                                            <span className="mn_PxSideProject_need" title="Needs you">
+                                                {needs.get(row.num)}
+                                            </span>
+                                        ) : null}
+                                    </button>
+                                ))}
+                            </div>
+                        ) : null}
+                    </div>
+                );
+            })}
+            {moreWeeks && onMoreWeeks ? (
+                <>
+                    {props.moreWeeksError ? <p role="status">Couldn't load earlier weeks.</p> : null}
+                    <button
+                        type="button"
+                        className="mn_PxNav mn_PxNav_more"
+                        onClick={onMoreWeeks}
+                        disabled={props.moreWeeksLoading}
+                    >
+                        <span className="mn_PxNav_label">
+                            {props.moreWeeksLoading
+                                ? "Loading…"
+                                : props.moreWeeksError
+                                  ? "Try again"
+                                  : "Earlier weeks ›"}
+                        </span>
+                    </button>
+                </>
+            ) : null}
+            <div className="mn_PxSide_gap" />
+            {navRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
+            <h3 className="mn_Section mn_PxSide_caption">Worth a look</h3>
+            {navRow({ kind: "quiet" }, "Went quiet", quiet && quiet !== "error" ? quiet.total : null)}
+            {navRow({ kind: "long" }, "Open a long time", long && long !== "error" ? long.total : null)}
+            {navRow({ kind: "finished" }, "Finished")}
+        </nav>
+    );
+
+    const week = page.kind === "week" ? weekList.find((w) => w.week === page.week) : undefined;
+    const weekData = page.kind === "week" ? weekPages[page.week] : undefined;
+    const viewSwitch = (
+        <div className="mn_Seg" role="tablist" aria-label="Show as">
+            {(["tiles", "list"] as const).map((id) => (
+                <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === id}
+                    className={`mn_Seg_item${view === id ? " mn_Seg_item_on" : ""}`}
+                    onClick={() => setView?.(id)}
+                >
+                    {id === "tiles" ? "Tiles" : "List"}
+                </button>
+            ))}
+        </div>
+    );
+
+    const listRows = (
+        loaded: Loaded<{ total: number; rows: TimelineListRow[] }>,
+        note: (row: TimelineListRow) => string | null,
+    ): React.ReactElement =>
+        loaded === undefined || loaded === "error" ? (
+            <Status loaded={loaded} onRetry={onRetry} />
+        ) : loaded.rows.length === 0 ? (
+            <div className="mn_PxStatus">
+                <p>Nothing here.</p>
+            </div>
+        ) : (
+            <div className="mn_PxList">
+                {loaded.rows.map((row) => (
+                    <FlatRow
+                        key={row.project.id}
+                        title={row.project.title}
+                        note={note(row)}
+                        trailing={<NeedsYouPill count={needs.get(row.project.num) ?? 0} />}
+                        onOpen={() => onOpenProject(row.project.num)}
+                    />
+                ))}
+                {loaded.total > loaded.rows.length ? (
+                    <p className="mn_Empty">
+                        Showing {loaded.rows.length} of {loaded.total}.
+                    </p>
+                ) : null}
+            </div>
+        );
+
+    let body: React.ReactNode;
+    if (page.kind === "week") {
+        if (weekData === undefined || weekData === "error")
+            body = <Status loaded={weekData} onRetry={() => onLoadWeek(page.week)} />;
+        else if (weekData.stories.length === 0 && weekData.also.length === 0)
+            body = (
+                <div className="mn_PxStatus mn_PxEmpty">
+                    <b>Nothing moved</b>
+                    <p>No project had news this week.</p>
+                </div>
+            );
+        else
+            body = (
+                <>
+                    {weekData.lede ? <p className="mn_PxLede">{weekData.lede}</p> : null}
+                    <div className={view === "tiles" ? "mn_PxGrid" : "mn_PxList"}>
+                        {weekData.stories.map((story) => (
+                            <StoryCard
+                                key={story.project.id}
+                                story={story}
+                                view={view}
+                                mediaUrl={mediaUrl}
+                                onOpen={onOpenProject}
+                            />
+                        ))}
+                    </div>
+                    {weekData.also.length > 0 ? (
+                        <button type="button" className="mn_PxAlso" onClick={() => go({ kind: "all" })}>
+                            Also moved: {weekData.also.map((p) => p.title).join(", ")} ›
+                        </button>
+                    ) : null}
+                </>
+            );
+    } else if (page.kind === "all") {
+        body = (
+            <AllProjects
+                projects={projects}
+                missions={missions}
+                now={now}
+                header={allHeader}
+                query={props.query}
+                onQuery={props.onQuery}
+                onOpenProject={onOpenProject}
+                onOpenMission={onOpenMission}
+                onNewProject={onNewProject}
+            />
+        );
+    } else if (page.kind === "quiet") {
+        body = listRows(quiet, (row) => quietFor(row.last_moved_at, now));
+    } else if (page.kind === "long") {
+        body = listRows(long, (row) => openFor(row.created_at, now));
+    } else {
+        body =
+            finished === undefined || finished === "error" ? (
+                <Status loaded={finished} onRetry={onRetry} />
+            ) : finished.rows.length === 0 ? (
+                <div className="mn_PxStatus">
+                    <p>Nothing finished yet.</p>
+                </div>
+            ) : (
+                <div className="mn_PxList">
+                    {finished.rows.map((row) => (
+                        <FlatRow
+                            key={row.project.id}
+                            title={row.project.title}
+                            note={finishedAgo(row.finished_at, now)}
+                            onOpen={() => onOpenProject(row.project.num)}
+                        />
+                    ))}
+                    {finished.next_before && onMoreFinished ? (
+                        <button type="button" className="mn_TextButton" onClick={onMoreFinished}>
+                            Show more
+                        </button>
+                    ) : null}
+                </div>
+            );
+    }
+
+    return (
+        <div className="mn_PxHost" data-main={mainShown ? "true" : "false"}>
+            <div className="mn_Px">
+                {sidebar}
+                <section className="mn_PxMain" aria-label={pageTitle(page, week, now)}>
+                    <button type="button" className="mn_Back mn_PxBack" onClick={() => setMainShown(false)}>
+                        <ChevronLeftIcon aria-hidden="true" />
+                        Back
+                    </button>
+                    <header className="mn_PxHead">
+                        <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>
+                        {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
+                        <span className="mn_Spacer" />
+                        {page.kind === "week" ? viewSwitch : null}
+                    </header>
+                    {body}
+                </section>
+            </div>
+        </div>
+    );
+}

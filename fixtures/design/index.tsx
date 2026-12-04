@@ -15,6 +15,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?gallery=1&theme=light                                 one entry per shared component
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
  *   ?screen=project&look.projects=new                      the project page, likewise
+ *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
  *                                                          fixture (no design frames yet)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
@@ -47,6 +48,7 @@ import {
 } from "../../src/journal/new/for-you/fixtures";
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
 import { projectFixture } from "../../src/journal/new/project/fixtures";
+import { timelineFixture } from "../../src/journal/new/projects/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -295,7 +297,7 @@ function fixturePins(conversations: Conversation[], now: number): ClientState["j
 }
 
 /** The mission or project page from its own fixture: the design repository has no frames for them yet. */
-function mountMission(screen: "mission" | "project"): void {
+function mountMission(screen: "mission" | "project" | "projects"): void {
     const now = Date.now();
     const { detail, others } = missionFixture(now);
     const project = projectFixture(now);
@@ -313,9 +315,21 @@ function mountMission(screen: "mission" | "project"): void {
     };
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = [];
-    tracker.missions = screen === "project" ? project.missions : [];
-    tracker.projects = others;
-    if (screen === "project") {
+    tracker.missions = screen === "mission" ? [] : project.missions;
+    tracker.projects = screen === "projects" ? project.projects : others;
+    if (screen === "projects") {
+        const timeline = timelineFixture(now);
+        const timelineStub = client as unknown as Record<string, unknown>;
+        timelineStub.fetchTimelineWeeks = async () => ({ weeks: timeline.weeks, next_before: null });
+        timelineStub.fetchTimelineWeek = async (week: string) => {
+            const page = timeline.pages[week];
+            if (!page) throw new Error("no such week");
+            return page;
+        };
+        timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
+        timelineStub.fetchTimelineFinished = async () => timeline.finished;
+        tracker.trackerView = { open: true, view: "missions" };
+    } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
     } else {
@@ -330,7 +344,7 @@ function mountMission(screen: "mission" | "project"): void {
 
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
-    if (screen === "mission" || screen === "project") return mountMission(screen);
+    if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),

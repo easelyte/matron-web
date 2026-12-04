@@ -410,3 +410,10 @@ export const NewSearchScreen = deferred<SearchMountProps>(
         ),
     false,
 );
+
+/** The opt-in timeline is fetched only when the new Projects look is opened. */
+export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projects/ProjectsMount").ProjectsMount>>(
+    () => import("./new/projects/ProjectsMount").then((module) => module.ProjectsMount),
+    (_props, failed) => <p role="status">{failed ? LOAD_FAILED : "Loading…"}</p>,
+    false,
+);

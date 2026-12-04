@@ -1484,6 +1484,71 @@ export interface ProjectDetail {
     merged_from?: { id: string; num: number };
 }
 
+/** A project as the projects timeline names it. */
+export interface TimelineProjectRef {
+    id: string;
+    num: number;
+    title: string;
+}
+
+/** `GET /timeline/weeks`: one week of the list, newest first. `end` is the next week's start. */
+export interface TimelineWeekSummary {
+    week: string;
+    start: number;
+    end: number;
+    /** The week in one sentence: the Coordinator's lede, else the projects that moved. */
+    sentence: string;
+    /** How many projects moved that week. */
+    moved: number;
+    written: boolean;
+}
+
+/** A picture or video that stands for a story. */
+export interface TimelineMedia {
+    blob_id: string;
+    content_type: string | null;
+    name: string | null;
+}
+
+/** One story card on a week's page. */
+export interface TimelineStory {
+    /** The Coordinator's headline; null on a week it has not written. */
+    title: string | null;
+    project: TimelineProjectRef;
+    projects: TimelineProjectRef[];
+    sentence: string | null;
+    next: string | null;
+    needs_you: Array<{ id: string; num: number; title: string; done?: boolean }>;
+    media: TimelineMedia | null;
+    marks: { for_you: number; done: number; next: boolean };
+}
+
+/** `GET /timeline/weeks/:week`: the week's stories and the other projects that moved. */
+export interface TimelineWeek {
+    week: string;
+    start: number;
+    end: number;
+    final: boolean;
+    lede: string | null;
+    stories: TimelineStory[];
+    also: Array<TimelineProjectRef & { moved: number }>;
+}
+
+/** A row of "Went quiet" or "Open a long time". */
+export interface TimelineListRow {
+    project: TimelineProjectRef;
+    last_moved_at: number | null;
+    created_at?: number;
+    note?: string | null;
+    weekly?: number[];
+}
+
+/** `GET /timeline/finished`: projects with no open mission, or closed, newest finish first. */
+export interface TimelineFinishedPage {
+    rows: Array<{ project: TimelineProjectRef; finished_at: number }>;
+    next_before: string | null;
+}
+
 /** One mission a conversation has touched (`GET /conversations/:id/missions`): the mission row
  *  with the link's own fields beside it. */
 export interface ConversationMissionLink extends Mission {
