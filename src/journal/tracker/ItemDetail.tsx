@@ -210,7 +210,11 @@ function CommentActions({
     const gated = actions.filter((label) => needsApprovalKey(item, label, comment));
     return (
         <>
-            <div className="mj_TrackerActions" role="group" aria-label="Quick replies">
+            <div
+                className={`mj_TrackerActions${readOnly ? " mj_TrackerActions_record" : ""}`}
+                role="group"
+                aria-label="Quick replies"
+            >
                 {actions.map((label) => {
                     const chosen = comment.chosen_action === label;
                     const keyed = gated.includes(label);
@@ -247,12 +251,15 @@ function ItemActions({
     actions,
     chosen,
     disabled,
+    readOnly = false,
     onTap,
 }: {
     item: Pick<TrackerItem, "step_up" | "consent">;
     actions: string[];
     chosen: string | null;
     disabled: boolean;
+    /** Shown as a record (the new look's earlier sets): nothing can be tapped and no key note. */
+    readOnly?: boolean;
     onTap: (label: string) => void;
 }): React.ReactElement | null {
     if (actions.length === 0) return null;
@@ -261,7 +268,11 @@ function ItemActions({
     const gated = actions.filter((label) => needsApprovalKey(item, label));
     return (
         <>
-            <div className="mj_TrackerActions mj_TrackerItemActions" role="group" aria-label="Quick replies">
+            <div
+                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}`}
+                role="group"
+                aria-label="Quick replies"
+            >
                 {actions.map((label) => {
                     const isChosen = label === chosen;
                     const keyed = gated.includes(label);
@@ -271,7 +282,7 @@ function ItemActions({
                             type="button"
                             className={`mj_TrackerAction${isChosen ? " mj_TrackerAction_chosen" : ""}`}
                             aria-pressed={isChosen}
-                            disabled={disabled || keyed}
+                            disabled={disabled || readOnly || keyed}
                             title={keyed ? APPROVE_ON_DEVICE : undefined}
                             onClick={isChosen ? undefined : () => onTap(label)}
                         >
@@ -280,7 +291,7 @@ function ItemActions({
                     );
                 })}
             </div>
-            {gated.length > 0 ? (
+            {gated.length > 0 && !readOnly ? (
                 <p className="mj_TrackerActions_keyNote">{approvalKeyNote(gated.length === actions.length)}</p>
             ) : null}
         </>
@@ -1252,6 +1263,20 @@ export function ItemDetail({
         [sendingAction?.itemId === item.id ? sendingAction.label : null, item.chosen_action].find(
             (label): label is string => !!label && offeredActions.includes(label),
         ) ?? null;
+    // The new look keeps one set of answers live: the newest set (the item's own, then each
+    // comment that offers some, oldest first), and only while it is unanswered. Every other set
+    // stays where it was posed as a record. The current look leaves every set live while open.
+    const answeredSet = (set: { chosen_action?: string | null; chosen_actions?: string[] }): boolean =>
+        !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
+    const newestSet: string | null =
+        [...thread].reverse().find((comment) => (comment.actions?.length ?? 0) > 0)?.id ??
+        (offeredActions.length > 0 ? item.id : null);
+    const newestAnswered =
+        newestSet === item.id
+            ? !!chosenAction || (item.chosen_actions?.length ?? 0) > 0
+            : answeredSet(thread.find((comment) => comment.id === newestSet) ?? {});
+    const liveSet = variant === "new" && newestAnswered ? null : newestSet;
+    const isRecord = (setId: string): boolean => variant === "new" && setId !== liveSet;
     const tapItemAction = async (label: string): Promise<void> => {
         if (busy || !offeredActions.includes(label) || label === chosenAction) return;
         let slot = itemTapKeyRef.current;
@@ -1607,7 +1632,8 @@ export function ItemDetail({
                         className="mj_TrackerItemActions"
                         actions={offeredActions}
                         chosen={chosenLabels(item, offeredActions)}
-                        disabled={busy}
+                        disabled={busy || isRecord(item.id)}
+                        readOnly={isRecord(item.id)}
                         onSend={(selected) => void postSelection(item.id, selected)}
                     />
                 ) : (
@@ -1616,6 +1642,7 @@ export function ItemDetail({
                         actions={offeredActions}
                         chosen={chosenAction}
                         disabled={busy}
+                        readOnly={isRecord(item.id)}
                         onTap={(label) => void tapItemAction(label)}
                     />
                 )}
@@ -1632,7 +1659,7 @@ export function ItemDetail({
                                 onOpenConvo={openConvo}
                                 onTrackerLink={onTrackerLink}
                                 actionsDisabled={busy}
-                                actionsReadOnly={item.state === "closed"}
+                                actionsReadOnly={item.state === "closed" || isRecord(comment.id)}
                                 onTap={tap}
                                 onSendSelection={sendSelection}
                             />
