@@ -530,6 +530,13 @@ Please see LICENSE files in the repository root for full details.
     pointer-events: none;
 }
 
+/* Clear of the composer and the phone tab bar, so nothing it covers is a control. */
+[data-look="new"].mn_ToastRegion_bottom {
+    top: auto;
+    bottom: calc(var(--matron-height-tab) + 2 * var(--matron-space-7) + env(safe-area-inset-bottom));
+    justify-content: center;
+}
+
 [data-look="new"] .mn_Toast {
     display: flex;
     align-items: center;
