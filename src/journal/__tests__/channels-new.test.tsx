@@ -35,6 +35,12 @@ describe("channels model", () => {
         expect(isChannel({ id: "box-a-room", title: "alice \u2194 bob" })).toBe(false);
         expect(isChannel({ id: "box-a-coordinator" }, "box-a-coordinator")).toBe(false);
         expect(isChannel({ id: "box-a-alerts" }, "box-a-coordinator")).toBe(true);
+        // A bridge's control conversation is not a channel.
+        expect(isChannel({ id: "bridge-box-a" })).toBe(false);
+        // The journal's kind, when present, decides: either way, and over the id rule.
+        expect(isChannel({ id: "box-a-alerts", kind: null })).toBe(false);
+        expect(isChannel({ id: "00000000-0000-4000-8000-000000000009", kind: "channel" })).toBe(true);
+        expect(isChannel({ id: "box-a-alerts", kind: "channel" }, "box-a-alerts")).toBe(false);
         expect(isChannel({ id: "box-a-alerts", agent_kind: null, parent_convo_id: null })).toBe(true);
     });
 

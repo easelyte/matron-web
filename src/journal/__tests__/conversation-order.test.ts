@@ -92,6 +92,28 @@ describe("conversation list ordering by last message time", () => {
         expect(row.auto_title).toBe("[ab] the topic");
     });
 
+    it("keeps a convo_meta's kind, and leaves it alone when a meta omits it", async () => {
+        const db = await openDb();
+        await db.applyJournal(
+            evt({
+                seq: 1,
+                convo_id: "box-a-alerts",
+                ts: 1000,
+                type: "convo_meta",
+                payload: { title: "Alerts", kind: "channel" },
+            }),
+        );
+        expect((await db.conversations())[0].kind).toBe("channel");
+        await db.applyJournal(
+            evt({ seq: 2, convo_id: "box-a-alerts", ts: 2000, type: "convo_meta", payload: { title: "x" } }),
+        );
+        expect((await db.conversations())[0].kind).toBe("channel");
+        await db.applyJournal(
+            evt({ seq: 3, convo_id: "c-b", ts: 3000, type: "convo_meta", payload: { title: "b", kind: null } }),
+        );
+        expect((await db.conversations()).find((row) => row.id === "c-b")?.kind).toBeNull();
+    });
+
     it("keeps ordering stable when a non-message frame hits a conversation tied on last_ts", async () => {
         const db = await openDb();
         // Two conversations whose newest messages share a millisecond (last_ts tie).

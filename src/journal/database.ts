@@ -175,6 +175,12 @@ async function applyEventToConversation(
         if (typeof event.payload.agent_kind === "string" && event.payload.agent_kind) {
             conversation.agent_kind = event.payload.agent_kind;
         }
+        // kind is fixed at creation; a meta that carries it says what the journal decided, and
+        // one without it (an older journal, a membership-only meta) leaves the row as it is.
+        if ("kind" in event.payload) {
+            const kind = event.payload.kind;
+            conversation.kind = typeof kind === "string" && kind ? kind : null;
+        }
         // The pinned digest rides convo_meta so the summary surface refreshes live
         // instead of only at /snapshot. The always-both-keys guarantee holds
         // only for bridge-originated convo_upsert frames — server-authored convo_meta
