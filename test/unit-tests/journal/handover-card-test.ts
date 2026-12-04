@@ -268,8 +268,8 @@ describe("hand-over card", () => {
         );
         expect(boxes(container).map((box) => box.checked)).toEqual([true, true]);
         expect(container.textContent).toContain("palette.png");
-        expect(container.textContent).toContain("#12 · 2 KB");
-        expect(container.textContent).toContain("3.0 MB");
+        expect(container.textContent).toContain("#12 · 2 KiB");
+        expect(container.textContent).toContain("3.0 MiB");
         expect(button(container, "Approve")).toBeDefined();
         expect(button(container, "Decline")).toBeDefined();
         expect(container.querySelector(".mj_HandoverHint")?.textContent).toBe(HANDOVER_REPLY_HINT);

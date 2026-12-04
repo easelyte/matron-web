@@ -7,9 +7,9 @@ Please see LICENSE files in the repository root for full details.
 
 // Display helpers for file previews.
 
-const UNITS = ["B", "KB", "MB", "GB", "TB"];
+const UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
 
-/** Human-readable byte size. 0 → "0 B"; keeps one decimal above KB (e.g. "1.4 MB"). */
+/** Human-readable byte size. 0 → "0 B"; keeps one decimal above KiB (e.g. "1.4 MiB"). */
 export function humanizeSize(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
     let value = bytes;

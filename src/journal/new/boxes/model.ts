@@ -166,9 +166,8 @@ export function diskOf(disk: BoxStatus["disk"]): BoxDisk | null {
     const free = Math.min(Math.max(disk.free_bytes, 0), disk.total_bytes);
     return {
         usedPercent: percentOf(((disk.total_bytes - free) / disk.total_bytes) * 100),
-        // The values are 1024-based: name them GiB, not GB.
-        free: formatBytes(free, { iec: true }),
-        total: formatBytes(disk.total_bytes, { iec: true }),
+        free: formatBytes(free),
+        total: formatBytes(disk.total_bytes),
     };
 }
 
