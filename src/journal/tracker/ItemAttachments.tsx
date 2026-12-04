@@ -30,6 +30,9 @@ import {
     type TrackerItem,
     type TrackerLinkHandler,
 } from "../types";
+import { useLook } from "../look";
+import { fileChipAttrs } from "../new/file-preview/open";
+import { fileBadge } from "../new/file-preview/place";
 import { humanizeSize, splitFilenameForMiddleTruncation } from "./format";
 import { splitInlineAttachments } from "./inline-attachments";
 
@@ -95,6 +98,10 @@ export function buildTrackerMediaCorpus(item: TrackerItem, comments: readonly Tr
  * The name-and-size chip a non-image attachment renders as. A markdown file up to 2 MB is a button
  * that opens the side preview panel (where it can also be downloaded) when the app provides one.
  * Other renderable media opens the lightbox; remaining files download under their own names.
+ *
+ * Every chip carries the file's data attributes, which the new file preview (`look.files`) reads
+ * to open the file in its panel first. With that look on the chip is also a card: the type badge
+ * and the size over the name.
  */
 export function AttachmentChip({
     client,
@@ -105,13 +112,38 @@ export function AttachmentChip({
 }): React.ReactElement {
     const markdownPreview = useMarkdownPreview();
     const viewer = useMediaViewer();
+    // With the file preview on, a file is a card (its styles come with the preview's chunk).
+    const previewing = useLook("files") === "new";
+    const card = previewing;
+    const cardAttrs = card ? { "data-look": "new" } : {};
+    const cardClass = card ? " mj_TrackerAttachmentChip_card" : "";
     const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
+    const attrs = (download?: boolean): Record<string, string | undefined> =>
+        fileChipAttrs(attachment.blob_ref, attachment.name, attachment.mime, attachment.size, download);
+    const content = (sizeText: string, icon?: React.ReactNode): React.ReactNode =>
+        card ? (
+            <>
+                <span className="mj_TrackerAttachmentChip_meta">
+                    <span className="mj_TrackerAttachmentChip_badge">{fileBadge(attachment.name || "")}</span>
+                    <span className="mj_TrackerAttachmentChip_size">{sizeText}</span>
+                </span>
+                <span className="mj_TrackerAttachmentChip_name">{attachment.name}</span>
+            </>
+        ) : (
+            <>
+                {icon}
+                {attachment.name}
+                <span className="mj_TrackerAttachmentChip_size">{sizeText}</span>
+            </>
+        );
     if (markdownPreview && isPreviewableMarkdown(attachment)) {
         return (
             <button
                 type="button"
-                className="mj_TrackerAttachmentChip mj_TrackerAttachmentChip_preview"
+                className={`mj_TrackerAttachmentChip mj_TrackerAttachmentChip_preview${cardClass}`}
                 aria-label={`Preview ${attachment.name}`}
+                {...attrs()}
+                {...cardAttrs}
                 onClick={() =>
                     markdownPreview.openMarkdownPreview({
                         blobRef: attachment.blob_ref,
@@ -120,8 +152,7 @@ export function AttachmentChip({
                     })
                 }
             >
-                {attachment.name}
-                <span className="mj_TrackerAttachmentChip_size">{humanizeSize(attachment.size)}</span>
+                {content(humanizeSize(attachment.size))}
             </button>
         );
     }
@@ -129,12 +160,13 @@ export function AttachmentChip({
         return (
             <button
                 type="button"
-                className="mj_TrackerAttachmentChip mj_TrackerAttachmentChip_preview"
+                className={`mj_TrackerAttachmentChip mj_TrackerAttachmentChip_preview${cardClass}`}
                 aria-label={`Preview ${attachment.name}`}
+                {...attrs()}
+                {...cardAttrs}
                 onClick={(event) => viewer.openViewer(attachment.blob_ref, event.currentTarget)}
             >
-                {attachment.name}
-                <span className="mj_TrackerAttachmentChip_size">{humanizeSize(attachment.size)}</span>
+                {content(humanizeSize(attachment.size))}
             </button>
         );
     }
@@ -151,28 +183,29 @@ export function AttachmentChip({
         return (
             <button
                 type="button"
-                className="mj_TrackerAttachmentChip mj_TrackerAttachmentChip_download"
-                aria-label={`Download ${attachment.name || "attachment"}`}
-                title={`Download ${attachment.name || "attachment"}`}
+                className={`mj_TrackerAttachmentChip mj_TrackerAttachmentChip_download${cardClass}`}
+                // With the new file preview on, a tap previews first (its panel has Download).
+                aria-label={`${previewing ? "Preview" : "Download"} ${attachment.name || "attachment"}`}
+                title={previewing ? undefined : `Download ${attachment.name || "attachment"}`}
                 disabled={state === "loading"}
+                {...attrs(true)}
+                {...cardAttrs}
                 onClick={() => void download()}
             >
-                <DownloadIcon className="mj_TrackerAttachmentChip_icon" aria-hidden />
-                {attachment.name}
-                <span className="mj_TrackerAttachmentChip_size">
-                    {state === "loading"
+                {content(
+                    state === "loading"
                         ? "Preparing download…"
                         : state === "failed"
                           ? "Couldn't download, try again"
-                          : humanizeSize(attachment.size)}
-                </span>
+                          : humanizeSize(attachment.size),
+                    <DownloadIcon className="mj_TrackerAttachmentChip_icon" aria-hidden />,
+                )}
             </button>
         );
     }
     return (
-        <span className="mj_TrackerAttachmentChip">
-            {attachment.name}
-            <span className="mj_TrackerAttachmentChip_size">{humanizeSize(attachment.size)}</span>
+        <span className={`mj_TrackerAttachmentChip${cardClass}`} {...cardAttrs}>
+            {content(humanizeSize(attachment.size))}
         </span>
     );
 }

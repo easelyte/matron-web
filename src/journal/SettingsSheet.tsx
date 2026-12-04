@@ -856,6 +856,11 @@ export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; h
         label: "New Chats look",
         help: "Try the redesigned chat list, chats and rooms on this device. The rest of the app stays as it is.",
     },
+    {
+        screen: "files",
+        label: "New file preview",
+        help: "A file you tap in a chat or an item opens in a preview beside it, with Open for the full viewer.",
+    },
 ];
 
 function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {

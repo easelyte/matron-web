@@ -1,0 +1,519 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { ChatsLookContext } from "../chats-look";
+import type { MatronJournalClient } from "../client";
+import { EventContent } from "../components";
+import { reloadLooks, setLook } from "../look";
+import { makeFilePreviewHost } from "../new/file-preview/host";
+import * as chatsSkin from "../new/chats/skin";
+import { makeFilePreviewPanel, parseTable } from "../new/file-preview/FilePreviewPanel";
+import { previewParts } from "../new/file-preview/parts";
+import {
+    fileChipAttrs,
+    filePreviewViewKey,
+    type FilePreviewRequest,
+    type FileLinkIntercept,
+} from "../new/file-preview/open";
+import { fileBadge, fileKindLabel, placePreview, previewRoom } from "../new/file-preview/place";
+import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
+import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
+import { AttachmentChip } from "../tracker/ItemAttachments";
+import type { TrackerAttachment } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const zip: TrackerAttachment = { blob_ref: "zz1", mime: "application/zip", name: "logs.zip", size: 2048 };
+
+let root: Root | undefined;
+let container: HTMLDivElement | undefined;
+
+async function mount(element: React.ReactElement): Promise<HTMLDivElement> {
+    container = document.createElement("div");
+    document.body.append(container);
+    await act(async () => {
+        root = createRoot(container!);
+        root.render(element);
+    });
+    return container;
+}
+
+function narrowWindow(narrow: boolean): void {
+    Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string) => ({
+            matches: narrow && query.includes("max-width: 759px"),
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }),
+    });
+}
+
+afterEach(async () => {
+    await act(async () => root?.unmount());
+    container?.remove();
+    document.body.innerHTML = "";
+    jest.restoreAllMocks();
+    delete (window as { matchMedia?: unknown }).matchMedia;
+    delete (globalThis as { fetch?: unknown }).fetch;
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+});
+
+describe("where the file preview goes", () => {
+    const split = splitMinimum(5);
+
+    it("lies over the item where squeezing would take it under 416 beside a 280 list", () => {
+        // A 1280 window less a 422 sidebar leaves 858: the item would get under 416.
+        expect(placePreview({ windowWidth: 1280, room: 858, hostMin: split, preferred: 380 })).toEqual({
+            mode: "over",
+            width: 380,
+        });
+    });
+
+    it("squeezes where the list at 280, the item at 416 and the panel at 320 all fit", () => {
+        expect(placePreview({ windowWidth: 1100, room: 1036, hostMin: split, preferred: 380 })).toEqual({
+            mode: "squeeze",
+            width: 1036 - split,
+        });
+        expect(placePreview({ windowWidth: 1600, room: 1536, hostMin: split, preferred: 380 })).toEqual({
+            mode: "squeeze",
+            width: 380,
+        });
+    });
+
+    it("always lies over the item from 760 to 899 wide", () => {
+        expect(placePreview({ windowWidth: 850, room: 2000, hostMin: SPLIT_DETAIL_MIN, preferred: 380 }).mode).toBe(
+            "over",
+        );
+    });
+
+    it("measures the room without a side pane beside the chat (1400 wide)", () => {
+        const row = document.createElement("div");
+        const host = document.createElement("div");
+        const pane = document.createElement("aside");
+        const panel = document.createElement("aside");
+        row.append(host, pane, panel);
+        document.body.append(row);
+        const rects = new Map<Element, Partial<DOMRect>>([
+            [row, { right: 1400, width: 1400 }],
+            [host, { left: 64, width: 556 }],
+            [pane, { width: 400 }],
+            [panel, { width: 380 }],
+        ]);
+        jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            return { left: 0, right: 0, width: 0, ...rects.get(this) } as DOMRect;
+        });
+        const room = previewRoom(row, host, panel);
+        expect(room).toBe(1400 - 64 - 400);
+        // Beside a 400 side pane the chat still keeps 416 once the panel squeezes it.
+        const placed = placePreview({ windowWidth: 1400, room, hostMin: SPLIT_DETAIL_MIN, preferred: 380 });
+        expect(room - placed.width).toBeGreaterThanOrEqual(SPLIT_DETAIL_MIN);
+    });
+
+    it("keeps the width between 320 and 520", () => {
+        expect(placePreview({ windowWidth: 1600, room: 1536, hostMin: split, preferred: 900 }).width).toBe(520);
+        expect(placePreview({ windowWidth: 1000, room: 900, hostMin: split, preferred: 100 }).width).toBe(320);
+    });
+});
+
+describe("file preview header words", () => {
+    it("names the kind and the type badge", () => {
+        expect(fileKindLabel("notes.md", "")).toBe("Markdown");
+        expect(fileKindLabel("benchmark.csv", "text/csv")).toBe("Table");
+        expect(fileKindLabel("chart.png", "image/png")).toBe("Image");
+        expect(fileKindLabel("deploy.ts", "")).toBe("Code");
+        expect(fileKindLabel("blob", "application/octet-stream")).toBe("File");
+        expect(fileBadge("chart.png")).toBe("PNG");
+        expect(fileBadge("README")).toBe("FILE");
+    });
+
+    it("reads a table's first rows, quotes and all", () => {
+        expect(parseTable('a,b\n1,"x, y"\n2,"say ""hi"""\n3,z\n', ",", 3)).toEqual([
+            ["a", "b"],
+            ["1", "x, y"],
+            ["2", 'say "hi"'],
+        ]);
+    });
+});
+
+describe("a file chip with the new file preview", () => {
+    const FILE_ATTRS = ["data-file-ref", "data-file-name", "data-file-type", "data-file-size", "data-file-action"];
+
+    type Where = "view" | "outside" | "dialog";
+
+    async function scene(
+        onOwnAction: () => void,
+        where: Where = "view",
+        rootProps: { othersOpen?: boolean; viewKey?: string } = {},
+        content?: (client: MatronJournalClient) => React.ReactElement,
+    ): Promise<{
+        chip: HTMLButtonElement;
+        intercept: { current?: FileLinkIntercept };
+        rerender: (props: { othersOpen?: boolean; viewKey?: string }) => Promise<void>;
+    }> {
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(
+            async () => ({ ok: true, text: async () => "x" }) as Response,
+        );
+        const client = {
+            mediaUrl: jest.fn(async (id: string) => `blob:test/${id}`),
+            filesApi: () => undefined,
+            isMediaExpired: () => false,
+        } as unknown as MatronJournalClient;
+        const intercept: { current?: FileLinkIntercept } = {};
+        const row = React.createRef<HTMLDivElement>();
+        const host = React.createRef<HTMLDivElement>();
+        const chip = content ? (
+            content(client)
+        ) : (
+            <button
+                type="button"
+                {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048, true)}
+                onClick={onOwnAction}
+            >
+                logs.zip
+            </button>
+        );
+        function Scene({ othersOpen = false, viewKey = "a" }: { othersOpen?: boolean; viewKey?: string }) {
+            return (
+                <div ref={row}>
+                    <div ref={host}>
+                        {where === "view" ? chip : null}
+                        {where === "dialog" ? (
+                            <div role="dialog" aria-modal="true">
+                                {chip}
+                            </div>
+                        ) : null}
+                    </div>
+                    {where === "outside" ? <div className="mj_MediaBrowser_scrim">{chip}</div> : null}
+                    <FilePreviewRoot
+                        client={client}
+                        parts={previewParts}
+                        row={row}
+                        host={host}
+                        split={false}
+                        intercept={intercept as { current: FileLinkIntercept | undefined }}
+                        othersOpen={othersOpen}
+                        closeOthers={() => undefined}
+                        viewKey={viewKey}
+                    />
+                </div>
+            );
+        }
+        const view = await mount(<Scene {...rootProps} />);
+        return {
+            chip: view.querySelector<HTMLButtonElement>("[data-file-ref]")!,
+            intercept,
+            rerender: async (props) => {
+                await act(async () => root!.render(<Scene {...props} />));
+            },
+        };
+    }
+
+    it("takes only a chip in the view beside it, never one in a sheet or a dialog", async () => {
+        for (const where of ["outside", "dialog"] as const) {
+            const own = jest.fn();
+            const { chip } = await scene(own, where);
+            await act(async () => chip.click());
+            expect(own).toHaveBeenCalledTimes(1);
+            expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+            await act(async () => root?.unmount());
+            container?.remove();
+        }
+    });
+
+    it("closes when the view changes (a chat to Ops) or another panel opens in its place", async () => {
+        expect(filePreviewViewKey(["c1", undefined], false)).not.toBe(filePreviewViewKey(["c1", undefined], true));
+        const { chip, rerender } = await scene(jest.fn());
+        await act(async () => chip.click());
+        expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
+        await rerender({ viewKey: filePreviewViewKey(["c1"], true) });
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+        await act(async () => chip.click());
+        expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
+        await rerender({ viewKey: filePreviewViewKey(["c1"], true), othersOpen: true });
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+
+    it("marks a chip with its file and nothing more", async () => {
+        const view = await mount(
+            <AttachmentChip client={{ mediaUrl: jest.fn() } as unknown as MatronJournalClient} attachment={zip} />,
+        );
+        const chip = view.querySelector<HTMLButtonElement>("button.mj_TrackerAttachmentChip_download")!;
+        expect(FILE_ATTRS.map((name) => chip.getAttribute(name))).toEqual([
+            "zz1",
+            "logs.zip",
+            "application/zip",
+            "2048",
+            "download",
+        ]);
+        expect(chip.getAttribute("aria-label")).toBe("Download logs.zip");
+    });
+
+    it("with the look on, a download-only chip is named for what a tap does", async () => {
+        setLook("files", "new");
+        const view = await mount(
+            <AttachmentChip client={{ mediaUrl: jest.fn() } as unknown as MatronJournalClient} attachment={zip} />,
+        );
+        const chip = view.querySelector<HTMLButtonElement>("button.mj_TrackerAttachmentChip_download")!;
+        expect(chip.getAttribute("aria-label")).toBe("Preview logs.zip");
+        expect(chip.getAttribute("data-file-action")).toBe("download");
+    });
+
+    it("when the preview's code cannot be fetched, a tap does the chip's own action", async () => {
+        const FailingHost = makeFilePreviewHost(() => Promise.reject(new Error("offline")));
+        const own = jest.fn();
+        const view = await mount(
+            <>
+                <button type="button" {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048)} onClick={own}>
+                    logs.zip
+                </button>
+                <FailingHost
+                    client={{ mediaUrl: jest.fn() } as unknown as MatronJournalClient}
+                    row={{ current: null }}
+                    host={{ current: null }}
+                    split={false}
+                    intercept={{ current: undefined }}
+                    othersOpen={false}
+                    closeOthers={() => undefined}
+                    viewKey="a"
+                />
+            </>,
+        );
+        // Let the failed load settle.
+        await act(async () => undefined);
+        await act(async () => view.querySelector("button")!.click());
+        expect(own).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+
+    it("with the look off, the chip does what it does today", async () => {
+        const own = jest.fn();
+        const view = await mount(
+            <button type="button" {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048)} onClick={own}>
+                logs.zip
+            </button>,
+        );
+        await act(async () => view.querySelector("button")!.click());
+        expect(own).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+
+    it("with the look on, a tap opens the preview, and Download saves the file", async () => {
+        const own = jest.fn();
+        const clicked = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+        const { chip } = await scene(own);
+        await act(async () => chip.click());
+        expect(own).not.toHaveBeenCalled();
+        const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
+        const open = aside.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!;
+        expect(open.textContent).toBe("Download");
+        await act(async () => open.click());
+        expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
+    it("in the new Chats look, a chat's file chip opens the preview through the same listener", async () => {
+        const event = {
+            seq: 1,
+            convo_id: "c1",
+            ts: 0,
+            sender: "agent",
+            type: "file",
+            payload: { blob_ref: "zz1", name: "logs.zip", content_type: "application/zip", size: 2048 },
+        };
+        const chatChip = (client: MatronJournalClient): React.ReactElement => (
+            <ChatsLookContext.Provider value={chatsSkin}>
+                <EventContent client={client} event={event} answeredPromptReplies={new Map()} />
+            </ChatsLookContext.Provider>
+        );
+        const { chip } = await scene(jest.fn(), "view", {}, chatChip);
+        expect(chip.getAttribute("data-file-ref")).toBe("zz1");
+        expect(chip.getAttribute("data-file-name")).toBe("logs.zip");
+        await act(async () => chip.click());
+        const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+        expect(aside).not.toBeNull();
+        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
+    });
+
+    it("under 760 wide, a tap does the chip's own action with no preview step", async () => {
+        narrowWindow(true);
+        const own = jest.fn();
+        const { chip } = await scene(own);
+        await act(async () => chip.click());
+        expect(own).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+
+    it("previews a file link, and Open goes on to today's file viewer", async () => {
+        const { intercept } = await scene(jest.fn());
+        const showViewer = jest.fn();
+        const opener = document.createElement("a");
+        let taken = false;
+        await act(async () => {
+            taken = intercept.current!({ path: "/w/README.md", opener }, showViewer);
+        });
+        expect(taken).toBe(true);
+        const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("README.md");
+        await act(async () => aside.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!.click());
+        expect(showViewer).toHaveBeenCalledWith(expect.objectContaining({ path: "/w/README.md" }));
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+});
+
+describe("the file preview panel", () => {
+    const FilePreviewPanel = makeFilePreviewPanel(previewParts);
+    const markdown = (blobRef: string, name: string): FilePreviewRequest => ({
+        source: { kind: "blob", blobRef, name, mime: "text/markdown", size: 4096 },
+        open: jest.fn(),
+    });
+
+    async function panel(request: FilePreviewRequest, onClose = jest.fn()): Promise<HTMLElement> {
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(
+            async () => ({ ok: true, text: async () => "# Notes\n\nHello" }) as Response,
+        );
+        const client = { mediaUrl: async (id: string) => `blob:test/${id}`, filesApi: () => undefined };
+        const opener = document.createElement("button");
+        document.body.append(opener);
+        const row = document.createElement("div");
+        const host = document.createElement("div");
+        row.append(host);
+        document.body.append(row);
+        const props = {
+            client: client as unknown as MatronJournalClient,
+            opener,
+            onClose,
+            row,
+            host,
+            split: true,
+        };
+        await mount(<FilePreviewPanel {...props} request={request} />);
+        // Let the text load.
+        await act(async () => undefined);
+        return document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+    }
+
+    it("is a complementary region with the badge, name, kind and size, Open and close", async () => {
+        const request = markdown("md1", "notes.md");
+        const aside = await panel(request);
+        expect(aside.getAttribute("aria-label")).toBe("File preview");
+        expect(aside.getAttribute("data-look")).toBe("new");
+        expect(aside.querySelector(".mn_FilePreview_badge")!.textContent).toBe("MD");
+        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("notes.md");
+        expect(aside.querySelector(".mn_FilePreview_kind")!.textContent).toBe("Markdown · 4 KiB");
+        expect(aside.querySelector(".mn_FilePreview_body h1")?.textContent).toBe("Notes");
+        expect(document.activeElement).toBe(aside.querySelector(".mn_FilePreview_close"));
+        await act(async () => aside.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!.click());
+        expect(request.open).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes on Esc, but not while typing in a field", async () => {
+        const onClose = jest.fn();
+        await panel(markdown("md1", "notes.md"), onClose);
+        const field = document.createElement("textarea");
+        document.body.append(field);
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        expect(onClose).not.toHaveBeenCalled();
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("resizes from its grip with the arrow keys, between 320 and 520", async () => {
+        const aside = await panel(markdown("md1", "notes.md"));
+        const grip = aside.querySelector<HTMLElement>(".mn_FilePreview_grip")!;
+        expect(grip.getAttribute("aria-valuenow")).toBe("380");
+        await act(async () => grip.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+        expect(grip.getAttribute("aria-valuenow")).toBe("520");
+        await act(async () => grip.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
+        expect(grip.getAttribute("aria-valuenow")).toBe("320");
+    });
+});
+
+describe("the file preview panel follows the page", () => {
+    const FilePreviewPanel = makeFilePreviewPanel(previewParts);
+
+    async function open(source: FilePreviewRequest["source"], onClose = jest.fn()): Promise<HTMLElement> {
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(
+            async () => ({ ok: true, text: async () => "# A" }) as Response,
+        );
+        const client = { mediaUrl: async (id: string) => `blob:test/${id}`, filesApi: () => undefined };
+        const opener = document.createElement("button");
+        opener.setAttribute("data-file-ref", "md1");
+        const row = document.createElement("div");
+        const host = document.createElement("div");
+        host.tabIndex = -1;
+        host.append(opener);
+        row.append(host);
+        document.body.append(row);
+        await mount(
+            <FilePreviewPanel
+                client={client as unknown as MatronJournalClient}
+                request={{ source, open: jest.fn() }}
+                opener={opener}
+                onClose={onClose}
+                row={row}
+                host={host}
+                split={false}
+            />,
+        );
+        await act(async () => undefined);
+        return document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+    }
+
+    const notes = { kind: "blob" as const, blobRef: "md1", name: "notes.md", mime: "text/markdown", size: 4096 };
+
+    it("closes when the window narrows under 760", async () => {
+        const onClose = jest.fn();
+        await open(notes, onClose);
+        narrowWindow(true);
+        await act(async () => {
+            window.dispatchEvent(new Event("resize"));
+            await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        });
+        expect(onClose).toHaveBeenCalled();
+    });
+
+    it("takes Esc ahead of the chat's own Esc (back to the parent chat)", async () => {
+        const onClose = jest.fn();
+        await open(notes, onClose);
+        const parent = jest.fn((event: KeyboardEvent) => {
+            if (!event.defaultPrevented) parentWent();
+        });
+        const parentWent = jest.fn();
+        document.addEventListener("keydown", parent);
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        document.removeEventListener("keydown", parent);
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(parentWent).not.toHaveBeenCalled();
+    });
+
+    it("reads nothing for a text file over the inline limit", async () => {
+        const aside = await open({ ...notes, size: 50_000_000 });
+        expect(aside.querySelector(".mn_FilePreview_body")!.textContent).toContain("too large to preview here");
+        expect((globalThis as unknown as { fetch: jest.Mock }).fetch).not.toHaveBeenCalled();
+    });
+
+    it("returns focus to the same file's chip when the opener is gone", async () => {
+        await open(notes);
+        const host = document.querySelector<HTMLElement>("[data-file-ref]")!.parentElement!;
+        host.querySelector("[data-file-ref]")!.remove();
+        const again = document.createElement("button");
+        again.setAttribute("data-file-ref", "md1");
+        host.append(again);
+        (document.activeElement as HTMLElement | null)?.blur();
+        await act(async () => root!.unmount());
+        root = undefined;
+        expect(document.activeElement).toBe(again);
+    });
+});
