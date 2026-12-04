@@ -516,7 +516,7 @@ function blankState(): ClientState {
 // How long Sign out waits for the journal to revoke this device before signing out locally anyway.
 const SIGN_OUT_REVOKE_TIMEOUT_MS = 3000;
 
-function storedSession(): Session | undefined {
+export function storedSession(): Session | undefined {
     try {
         const parsed = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as Partial<Session> | null;
         if (

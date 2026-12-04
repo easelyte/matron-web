@@ -24,6 +24,7 @@ import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, ProjectsIcon, Se
 import { lookAttribute } from "../../look";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { ShellHistoryArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
+import { usePersistedSplit } from "../../use-persisted-split";
 import { SPLIT_LIST_MIN, splitListWidth } from "../shell/split";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import {
@@ -241,8 +242,6 @@ export function ForYouScreen({
     const [openedFromButton, setOpenedFromButton] = useState(false);
     const deferredQuery = useDeferredValue(query);
     const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
-    const [listWidth, setListWidth] = useState(LIST_DEFAULT);
-    const drag = useRef<{ startX: number; startWidth: number } | null>(null);
     // The split's room (the screen less the divider), measured as it resizes; the list shows
     // narrower than chosen where the detail would otherwise go under 416.
     const screenRef = useRef<HTMLDivElement>(null);
@@ -260,13 +259,19 @@ export function ForYouScreen({
             setStacked(width > 0 && width <= STACKED_MAX);
         };
         measure();
-        if (typeof ResizeObserver !== "function") return undefined;
-        const observer = new ResizeObserver(measure);
-        observer.observe(screen);
-        return () => observer.disconnect();
+        window.addEventListener("resize", measure);
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
+        observer?.observe(screen);
+        return () => {
+            window.removeEventListener("resize", measure);
+            observer?.disconnect();
+        };
     }, []);
     // Only what is shown is narrowed; the stored choice is never overwritten by the room.
-    const shownWidth = room === null ? listWidth : splitListWidth(room, listWidth);
+    const split = usePersistedSplit("matron-list-width.for-you", LIST_DEFAULT, (width) =>
+        Math.min(LIST_MAX, Math.max(LIST_MIN, width)),
+    );
+    const shownWidth = room === null ? split.width : splitListWidth(room, split.width);
     const searchBox = useRef<HTMLDivElement>(null);
     // The field is always mounted (CSS hides it on narrow layouts), so autoFocus would never fire on
     // the phone's button: focus it when the button opens it.
@@ -421,21 +426,9 @@ export function ForYouScreen({
                         if (!step) return;
                         event.preventDefault();
                         // From the stored choice: only the shown width is narrowed by the room.
-                        setListWidth((width) => Math.min(LIST_MAX, Math.max(LIST_MIN, width + step)));
+                        split.resize(split.width + step);
                     }}
-                    onPointerDown={(event) => {
-                        drag.current = { startX: event.clientX, startWidth: listWidth };
-                        event.currentTarget.setPointerCapture?.(event.pointerId);
-                    }}
-                    onPointerMove={(event) => {
-                        if (!drag.current) return;
-                        const width = drag.current.startWidth + event.clientX - drag.current.startX;
-                        setListWidth(Math.min(LIST_MAX, Math.max(LIST_MIN, width)));
-                    }}
-                    onPointerUp={() => {
-                        drag.current = null;
-                    }}
-                    onDoubleClick={() => setListWidth(LIST_DEFAULT)}
+                    {...split.handle}
                 />
                 <section className="mn_FyDetail" aria-label="Item">
                     {detail ? (

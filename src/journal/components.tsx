@@ -343,6 +343,8 @@ import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/m
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
+import { readSplit, usePersistedSplit } from "./use-persisted-split";
+
 const NAV_VIEW = { search: "search", projects: "missions", decisions: "inbox", memories: "memories" } as const;
 const NAV_KEY_FOR_VIEW: Record<"missions" | "inbox" | "memories" | "search", NavKey> = {
     missions: "projects",
@@ -351,8 +353,6 @@ const NAV_KEY_FOR_VIEW: Record<"missions" | "inbox" | "memories" | "search", Nav
     search: "search",
 };
 const LEFT_PANEL_SIZE_KEY = "matron_sidebar_width";
-// The key earlier versions stored the width under; moved to the current key on first read.
-const LEGACY_LEFT_PANEL_SIZE_KEY = "mx_lhs_size";
 const LEFT_PANEL_DEFAULT_WIDTH = 350;
 /** The new Chats look's list column starts wider, as its design draws it. A width the user set
  *  by dragging is kept either way. */
@@ -368,7 +368,7 @@ const SHELL_LEFT_PANEL_DEFAULT_WIDTH = 435;
  */
 export function clampLeftPanelWidth(width: number, containerWidth: number, newShell = false): number {
     if (newShell) return splitListWidth(containerWidth, width);
-    return Math.min(Math.max(width, LEFT_PANEL_MIN_WIDTH), Math.max(LEFT_PANEL_MIN_WIDTH, containerWidth / 2));
+    return Math.max(LEFT_PANEL_MIN_WIDTH, Math.min(width, containerWidth / 2));
 }
 
 /** The rail beside the list: the new frame's, or the current frame's. */
@@ -376,107 +376,23 @@ const railWidth = (newShell: boolean): number => (newShell ? SHELL_RAIL_WIDTH : 
 
 /** The list's width on load: the stored one, else the frame's default (`defaultWidth` in the current frame). */
 export function initialLeftPanelWidth(newShell = false, defaultWidth = LEFT_PANEL_DEFAULT_WIDTH): number {
-    let storedWidth = Number.NaN;
-    try {
-        const legacy = window.localStorage.getItem(LEGACY_LEFT_PANEL_SIZE_KEY);
-        if (legacy !== null) {
-            if (window.localStorage.getItem(LEFT_PANEL_SIZE_KEY) === null) {
-                window.localStorage.setItem(LEFT_PANEL_SIZE_KEY, legacy);
-            }
-            window.localStorage.removeItem(LEGACY_LEFT_PANEL_SIZE_KEY);
-        }
-        storedWidth = Number.parseInt(window.localStorage.getItem(LEFT_PANEL_SIZE_KEY) ?? "", 10);
-    } catch {
-        // Storage can be unavailable; the default width remains usable.
-    }
     return clampLeftPanelWidth(
-        Number.isFinite(storedWidth) && storedWidth >= LEFT_PANEL_MIN_WIDTH
-            ? storedWidth
-            : newShell
-              ? SHELL_LEFT_PANEL_DEFAULT_WIDTH
-              : defaultWidth,
-        // The stored width is the list's; the fixed nav rail sits beside it.
+        readSplit(LEFT_PANEL_SIZE_KEY)[1] ?? (newShell ? SHELL_LEFT_PANEL_DEFAULT_WIDTH : defaultWidth),
         document.documentElement.clientWidth - railWidth(newShell),
         newShell,
     );
 }
-
-function useLeftPanelResize(
-    newShell: boolean,
-    defaultWidth: number,
-): {
-    width: number;
-    onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
-} {
-    const [width, setWidth] = useState(() => initialLeftPanelWidth(newShell, defaultWidth));
-    const widthRef = useRef(width);
-    const stopDraggingRef = useRef<() => void>(() => undefined);
-    const newShellRef = useRef(newShell);
-
-    // The frame's look switched: its own default, rail and clamp apply.
-    useEffect(() => {
-        if (newShellRef.current === newShell) return;
-        newShellRef.current = newShell;
-        const nextWidth = initialLeftPanelWidth(newShell, defaultWidth);
-        widthRef.current = nextWidth;
-        setWidth(nextWidth);
-    }, [newShell, defaultWidth]);
-
-    useEffect(() => {
-        const clampToWindow = (): void => {
-            const nextWidth = clampLeftPanelWidth(
-                widthRef.current,
-                document.documentElement.clientWidth - railWidth(newShellRef.current),
-                newShellRef.current,
-            );
-            widthRef.current = nextWidth;
-            setWidth(nextWidth);
-        };
-        window.addEventListener("resize", clampToWindow);
-        return () => {
-            window.removeEventListener("resize", clampToWindow);
-            stopDraggingRef.current();
-        };
-    }, []);
-
-    const onPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>): void => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-
-        const container = event.currentTarget.parentElement;
-        if (!container) return;
-        const containerLeft = container.getBoundingClientRect().left;
-
-        const stopDragging = (): void => {
-            window.removeEventListener("pointermove", onPointerMove);
-            window.removeEventListener("pointerup", stopDragging);
-            window.removeEventListener("pointercancel", stopDragging);
-            try {
-                window.localStorage.setItem(LEFT_PANEL_SIZE_KEY, String(Math.round(widthRef.current)));
-            } catch {
-                // Resizing remains available for the current session without persistence.
-            }
-            stopDraggingRef.current = () => undefined;
-        };
-        const onPointerMove = (moveEvent: PointerEvent): void => {
-            const rail = railWidth(newShellRef.current);
-            const nextWidth = clampLeftPanelWidth(
-                moveEvent.clientX - containerLeft - rail,
-                container.clientWidth - rail,
-                newShellRef.current,
-            );
-            widthRef.current = nextWidth;
-            setWidth(nextWidth);
-        };
-
-        stopDraggingRef.current();
-        stopDraggingRef.current = stopDragging;
-        window.addEventListener("pointermove", onPointerMove);
-        window.addEventListener("pointerup", stopDragging);
-        window.addEventListener("pointercancel", stopDragging);
-    }, []);
-
-    return { width, onPointerDown };
+function useLeftPanelResize(newShell: boolean, defaultWidth: number) {
+    const room = useSyncExternalStore(
+        (measure) => {
+            window.addEventListener("resize", measure);
+            return () => window.removeEventListener("resize", measure);
+        },
+        () => document.documentElement.clientWidth,
+    );
+    return usePersistedSplit(LEFT_PANEL_SIZE_KEY, newShell ? SHELL_LEFT_PANEL_DEFAULT_WIDTH : defaultWidth, (width) =>
+        clampLeftPanelWidth(width, room - railWidth(newShell), newShell),
+    );
 }
 
 /** A group break inside a menu (before Archive, Sign out, View source): one full-bleed hairline. */
@@ -10157,7 +10073,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         <div
                             className="mj_ResizeHandle mj_ResizeHandle--horizontal"
                             data-id="lp-resizer"
-                            onPointerDown={leftPanel.onPointerDown}
+                            {...leftPanel.handle}
                         >
                             <div />
                         </div>
