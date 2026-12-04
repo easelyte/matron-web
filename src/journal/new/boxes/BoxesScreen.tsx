@@ -166,6 +166,13 @@ function NearLimit({ row }: { row: BoxRow }): React.ReactElement | null {
                 Near limit · {row.nearLimit.text}
             </StatusPill>
         </span>
+    ) : row.mostSpare ? (
+        <span className="mn_BxNearLimit mn_BxMostSpare" title={row.mostSpare.title}>
+            <StatusPill tone="done" icon={false}>
+                Most spare
+            </StatusPill>
+            <span className="mn_BxSrOnly">{row.mostSpare.title}</span>
+        </span>
     ) : null;
 }
 

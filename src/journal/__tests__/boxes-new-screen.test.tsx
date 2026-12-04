@@ -130,6 +130,16 @@ it("renders one table row per box, with headers and the state lines", () => {
     expect(bodyRows[0].querySelector("button")!.textContent).toBe("box-a");
 });
 
+it("shows Most spare as a done pill whose reason is said and shown on hover", () => {
+    const spare = { ...rows[2], mostSpare: { title: "Claude Week: 70% left, resets in 2d, about 35% a day" } };
+    act(() => root.render(<BoxesScreen rows={[rows[0], rows[1], spare]} />));
+    const pill = table().querySelector<HTMLElement>("[data-box-row='3'] .mn_BxMostSpare")!;
+    expect(pill.title).toBe("Claude Week: 70% left, resets in 2d, about 35% a day");
+    expect(pill.querySelector(".mn_StatusPill_done")!.textContent).toBe("Most spare");
+    expect(pill.querySelector(".mn_BxSrOnly")!.textContent).toBe(pill.title);
+    expect(table().querySelectorAll(".mn_BxMostSpare")).toHaveLength(1);
+});
+
 it("opens a box's detail with three labelled gauges and goes back", () => {
     act(() => root.render(<BoxesScreen rows={rows} />));
     const link = table().querySelector<HTMLButtonElement>("[data-box='1']")!;

@@ -100,6 +100,17 @@ export interface BoxRow {
     nearLimit: NearLimit | null;
     /** The box has sent a box report at all (only a Matron bridge does). */
     reported: boolean;
+    /**
+     * Set by `boxRows` on the box(es) whose account has the most weekly allowance left per day
+     * until its reset; absent or null otherwise (and on a row built alone by `boxRow`).
+     */
+    mostSpare?: MostSpare | null;
+}
+
+/** The "Most spare" pill: which weekly meter makes it, and by how much. */
+export interface MostSpare {
+    /** "Claude Week: 78% left, resets in 6d, about 13% a day". */
+    title: string;
 }
 
 const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex" };
@@ -277,6 +288,86 @@ export function rowSignature(row: BoxRow): string {
     return JSON.stringify(row);
 }
 
+const DAY_MS = 86_400_000;
+
+/** One account's spare weekly allowance, as one box's report shows it. */
+export interface AccountSpare {
+    /** Boxes on one login are one account: "claude:alice@example.com"; else per box. */
+    account: string;
+    /** "Claude Week", "Codex Weekly". */
+    name: string;
+    /** Percent of the week's allowance still left. */
+    left: number;
+    /** Time to the reset, in days (fractional). */
+    days: number;
+    /** `left` spread over the days to the reset, counting a part day as one: the ranking key. */
+    perDay: number;
+}
+
+/** "6d", "5h", "under 1h". */
+function untilText(ms: number): string {
+    if (ms >= DAY_MS) return `${Math.round(ms / DAY_MS)}d`;
+    if (ms >= 3_600_000) return `${Math.round(ms / 3_600_000)}h`;
+    return "under 1h";
+}
+
+function isAllModelsWeek(line: BoxLimitLine): boolean {
+    if (line.id === "week_all") return true;
+    const id = line.id.replace(/^codex:(codex:)?/, "");
+    return line.id.startsWith("codex:") && (id === "secondary" || /· Weekly$/.test(line.label));
+}
+
+/**
+ * Each account's all-models weekly meter (Claude Week, Codex Weekly) that has a reset time still
+ * ahead: what is left and how much of it there is per remaining day. Empty without a report.
+ */
+export function spareOf(deviceId: number, status: BoxStatus | undefined, now: number): AccountSpare[] {
+    const email = status?.account?.email?.trim().toLowerCase();
+    const spares: AccountSpare[] = [];
+    for (const line of status?.limits?.lines ?? []) {
+        if (!isAllModelsWeek(line)) continue;
+        const percent = percentOf(line.percent);
+        const reset = typeof line.resets_at === "string" ? Date.parse(line.resets_at) : Number.NaN;
+        if (percent === null || !Number.isFinite(reset) || reset <= now) continue;
+        const codex = line.id.startsWith("codex:");
+        const left = 100 - percent;
+        const days = (reset - now) / DAY_MS;
+        spares.push({
+            // Codex reports no login: each box is its own Codex account (as the journal files it).
+            account: codex ? `codex:box:${deviceId}` : email ? `claude:${email}` : `claude:box:${deviceId}`,
+            name: codex ? "Codex Weekly" : "Claude Week",
+            left,
+            days,
+            perDay: left / Math.max(1, days),
+        });
+    }
+    return spares;
+}
+
+/**
+ * Marks "Most spare" on the online box(es) of the account with the most weekly allowance left per
+ * remaining day. Only when at least two accounts have a reading (one account is not "most"), and
+ * never on a Near limit box. `spares` is keyed by box id (see `spareOf`). Returns new row objects.
+ */
+export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]>): BoxRow[] {
+    const candidates = rows.filter((row) => row.state === "online" && row.nearLimit === null);
+    let best: AccountSpare | null = null;
+    const accounts = new Set<string>();
+    for (const row of candidates)
+        for (const spare of spares.get(row.id) ?? []) {
+            accounts.add(spare.account);
+            if (best === null || spare.perDay > best.perDay) best = spare;
+        }
+    if (best === null || accounts.size < 2) return rows;
+    const top = best;
+    const title = `${top.name}: ${top.left}% left, resets in ${untilText(top.days * DAY_MS)}, about ${Math.round(top.perDay)}% a day`;
+    return rows.map((row) =>
+        candidates.includes(row) && (spares.get(row.id) ?? []).some((spare) => spare.account === top.account)
+            ? { ...row, mostSpare: { title } }
+            : row,
+    );
+}
+
 /** Rows in roster order, near-limit boxes first (stable), for every agent device the journal lists. */
 export function boxRows(
     devices: DeviceDTO[],
@@ -284,6 +375,11 @@ export function boxRows(
     defaultsOf: (id: number) => BoxDefaults | undefined,
     now: number,
 ): BoxRow[] {
-    const rows = devices.map((device) => boxRow(device, statusOf(device), defaultsOf(device.device_id), now));
-    return rows.sort((a, b) => Number(b.nearLimit !== null) - Number(a.nearLimit !== null));
+    const spares = new Map<number, AccountSpare[]>();
+    const rows = devices.map((device) => {
+        const status = statusOf(device);
+        spares.set(device.device_id, spareOf(device.device_id, status, now));
+        return boxRow(device, status, defaultsOf(device.device_id), now);
+    });
+    return withMostSpare(rows, spares).sort((a, b) => Number(b.nearLimit !== null) - Number(a.nearLimit !== null));
 }
