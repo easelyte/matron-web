@@ -168,7 +168,7 @@ export const PAGES = {
         wait: ".mj_TrackerPane_body",
         tabBar: true,
     },
-    project: { params: "screen=project", wait: ".mj_ProjectPage", tabBar: true },
+    project: { params: "screen=project", wait: ".mn_ProjectHost", tabBar: true },
     // Boxes on Ops, from the fixtures app's made-up fleet: the list, Usage history, one box.
     boxes: {
         params: "screen=for-you&state=list&view=list&ops=fleet",
@@ -198,11 +198,11 @@ export const PAGES = {
         wait: ".mn_BoxesHost",
         tabBar: true,
     },
-    // The New Chat sheet, from the Chats header's New session.
+    // The New Chat sheet, from the Chats header's New chat (+).
     newsession: {
         params: "screen=chats&list=1",
         go: async (page) => {
-            await page.getByRole("button", { name: "New session" }).first().click();
+            await page.getByRole("button", { name: "New chat" }).first().click();
             await page.locator(".mn_Ns").first().waitFor();
             await page.waitForLoadState("networkidle");
         },
@@ -378,8 +378,28 @@ export async function audit(page, insets) {
                 };
                 const width = span(-1, 0) + span(1, 0) + 1;
                 const height = span(0, -1) + span(0, 1) + 1;
+                // A control drawn over the element's scrolling strip (a chip strip's scroll arrow):
+                // the part of the element under it is scrolled past, as at the strip's edge.
+                const strip = (() => {
+                    for (let a = target.parentElement; a; a = a.parentElement) {
+                        const o = getComputedStyle(a).overflowX;
+                        if (o === "auto" || o === "scroll") return a;
+                    }
+                    return null;
+                })();
+                const underStripControl = (dx) => {
+                    if (!strip?.parentElement) return false;
+                    const hit = document.elementFromPoint(cx + dx * (span(dx, 0) + 1), cy);
+                    if (!hit || strip.contains(hit) || !strip.parentElement.contains(hit)) return false;
+                    const hb = hit.getBoundingClientRect();
+                    return dx > 0 ? b.right > hb.left : b.left < hb.right;
+                };
                 // Partly scrolled out of its strip: only the part on screen can be measured.
-                const wide = width >= TAP - 1 || box.right - box.left < b.width - 1;
+                const wide =
+                    width >= TAP - 1 ||
+                    box.right - box.left < b.width - 1 ||
+                    underStripControl(-1) ||
+                    underStripControl(1);
                 // Partly under a bar or a sheet's footer (scrolled there): measured once scrolled clear.
                 const edge = (y) => {
                     const hit = document.elementFromPoint(cx, y);
