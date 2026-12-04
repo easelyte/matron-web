@@ -148,6 +148,7 @@ function fleetDevices(): unknown[] {
             device_id: 33,
             name: "box-c",
             connected: false,
+            wakeable: true,
             last_seen_at: NOW - 6 * H,
             status: { ...fleetStatus("alice@example.com", 20, 4 * D), reported_at: NOW - 6 * H },
             defaults: { agent: "codex", model: null, effort: null },

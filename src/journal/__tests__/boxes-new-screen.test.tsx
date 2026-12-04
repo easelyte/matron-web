@@ -53,6 +53,7 @@ const boxB: DeviceDTO = {
     kind: "agent",
     name: "box-b",
     connected: false,
+    wakeable: true,
     is_self: false,
     status: { reported_at: NOW - 3_600_000, disk: { free_bytes: 50 * GB, total_bytes: 200 * GB } },
 };
@@ -194,6 +195,13 @@ it("an asleep box's detail has no account usage and says why CPU and RAM are emp
 describe("wake", () => {
     const button = (name: string): HTMLButtonElement | undefined =>
         [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === name);
+
+    it("has no Wake button on an asleep box the journal doesn't mark wakeable", () => {
+        const unwakeable = boxRow({ ...boxB, wakeable: undefined }, boxB.status, undefined, NOW);
+        expect(unwakeable.state).toBe("asleep");
+        act(() => root.render(<BoxesScreen rows={[rows[0], unwakeable, rows[2]]} onWake={jest.fn()} now={NOW} />));
+        expect(button("Wake")).toBeUndefined();
+    });
 
     it("has no Wake button without onWake, and none on an online box", () => {
         act(() => root.render(<BoxesScreen rows={rows} />));
