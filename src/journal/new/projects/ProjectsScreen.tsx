@@ -13,13 +13,14 @@ Please see LICENSE files in the repository root for full details.
  * All projects and the "Worth a look" lists (Went quiet, Open a long time, Finished). The main pane
  * shows the chosen page: a week's story cards (Tiles or List) with "Also moved", or a list. All
  * projects keeps the dashboard's filter, New project, missions not in a project, the quiet fold
- * and closed projects. Wide: sidebar and main side by side. Narrow (a container query): one at a
- * time, the main pane with a Back link.
+ * and closed projects. Wide: sidebar and main side by side. Narrow (the screen under 760px wide):
+ * the current week's page with a bar (back, "Projects" and its count, a page picker that offers the
+ * sidebar's pages) and the Worth a look rows under the week.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronLeftIcon, ChevronRightIcon, ProjectsIcon } from "../../icons";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, ProjectsIcon } from "../../icons";
 import { SearchField } from "../../search-field";
 import { isQuietMission, missionLastActivity, openMissionCount } from "../../tracker/ProjectsDashboard";
 import { filterProjects, filterTerms, missionMatches } from "../../tracker/projectsFilter";
@@ -90,7 +91,44 @@ export interface ProjectsScreenProps {
     mediaUrl?: (blobId: string) => Promise<string>;
     /** Heads All projects (the Coordinator's latest briefing). */
     allHeader?: React.ReactNode;
+    /** Forces the narrow (phone) layout on or off; by default it follows the screen's width. */
+    narrow?: boolean;
+    /** The narrow bar's ‹ button. Without it, no button. */
+    onBack?: () => void;
 }
+
+const NARROW_PX = 760;
+
+const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8 } as const;
+const ClockIcon = (): React.ReactElement => (
+    <svg {...iconProps} aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+    </svg>
+);
+const HourglassIcon = (): React.ReactElement => (
+    <svg {...iconProps} aria-hidden="true">
+        <path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" />
+    </svg>
+);
+const CheckMarkIcon = (): React.ReactElement => (
+    <svg {...iconProps} aria-hidden="true">
+        <path d="m5 12 4 4 10-10" />
+    </svg>
+);
+const TilesIcon = (): React.ReactElement => (
+    <svg {...iconProps} aria-hidden="true">
+        <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </svg>
+);
+const ListIcon = (): React.ReactElement => (
+    <svg {...iconProps} strokeLinecap="round" aria-hidden="true">
+        <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+    </svg>
+);
 
 function Media({
     story,
@@ -358,8 +396,28 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const [localView, setLocalView] = useState<ProjectsView>(initialView);
     const view = props.view ?? localView;
     const setView = props.view === undefined ? setLocalView : props.onView;
-    // Narrow: the sidebar until a page is chosen, then the page with Back.
-    const [mainShown, setMainShown] = useState(false);
+    const host = useRef<HTMLDivElement>(null);
+    const [measured, setMeasured] = useState(false);
+    useLayoutEffect(() => {
+        const el = host.current;
+        if (!el || props.narrow !== undefined) return;
+        const measure = (): void => setMeasured(el.clientWidth > 0 && el.clientWidth < NARROW_PX);
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const watch = new ResizeObserver(measure);
+        watch.observe(el);
+        return () => watch.disconnect();
+    }, [props.narrow]);
+    const narrow = props.narrow ?? measured;
+    const [picking, setPicking] = useState(false);
+    useEffect(() => {
+        if (!picking) return;
+        const onKey = (event: KeyboardEvent): void => {
+            if (event.key === "Escape") setPicking(false);
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [picking]);
     const weekList = Array.isArray(weeks) ? weeks : [];
     const [localOpen, setLocalOpen] = useState<ReadonlySet<string>>(() => new Set());
     const open = props.openWeeks ?? localOpen;
@@ -389,7 +447,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
 
     const go = (next: ProjectsPage): void => {
         onPage(next);
-        setMainShown(true);
+        setPicking(false);
     };
 
     const navRow = (target: ProjectsPage, label: string, count?: number | null, icon?: React.ReactNode) => (
@@ -406,11 +464,17 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     );
 
     const openProjects = projects.filter((project) => project.state === "open").length;
-    const sidebar = (
-        <nav className="mn_PxSide" aria-label="Projects">
-            <h2 className="mn_PxSide_title">Projects</h2>
+    // The pages, as the sidebar lists them (with each week's projects) and as the narrow picker does.
+    const pages = (wide: boolean): React.ReactElement => (
+        <>
             {weeks === undefined || weeks === "error" ? <Status loaded={weeks} onRetry={onRetry} /> : null}
             {weekList.map((week) => {
+                if (!wide)
+                    return (
+                        <React.Fragment key={week.week}>
+                            {navRow({ kind: "week", week: week.week }, weekLabel(week, now))}
+                        </React.Fragment>
+                    );
                 const expanded = isOpen(week.week);
                 const data = expanded ? weekPages[week.week] : undefined;
                 const seen = new Set<number>();
@@ -470,21 +534,29 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                         disabled={props.moreWeeksLoading}
                     >
                         <span className="mn_PxNav_label">
-                            {props.moreWeeksLoading
-                                ? "Loading…"
-                                : props.moreWeeksError
-                                  ? "Try again"
-                                  : "Earlier weeks ›"}
+                            {props.moreWeeksLoading ? "Loading…" : props.moreWeeksError ? "Try again" : "Earlier weeks"}
                         </span>
+                        {props.moreWeeksLoading ? null : <ChevronRightIcon aria-hidden="true" />}
                     </button>
                 </>
             ) : null}
             <div className="mn_PxSide_gap" />
             {navRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
             <h3 className="mn_Section mn_PxSide_caption">Worth a look</h3>
-            {navRow({ kind: "quiet" }, "Went quiet", quiet && quiet !== "error" ? quiet.total : null)}
-            {navRow({ kind: "long" }, "Open a long time", long && long !== "error" ? long.total : null)}
-            {navRow({ kind: "finished" }, "Finished")}
+            {navRow({ kind: "quiet" }, "Went quiet", quiet && quiet !== "error" ? quiet.total : null, <ClockIcon />)}
+            {navRow(
+                { kind: "long" },
+                "Open a long time",
+                long && long !== "error" ? long.total : null,
+                <HourglassIcon />,
+            )}
+            {navRow({ kind: "finished" }, "Finished", null, <CheckMarkIcon />)}
+        </>
+    );
+    const sidebar = (
+        <nav className="mn_PxSide" aria-label="Projects">
+            <h2 className="mn_PxSide_title">Projects</h2>
+            {pages(true)}
         </nav>
     );
 
@@ -501,7 +573,8 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     className={`mn_Seg_item${view === id ? " mn_Seg_item_on" : ""}`}
                     onClick={() => setView?.(id)}
                 >
-                    {id === "tiles" ? "Tiles" : "List"}
+                    {id === "tiles" ? <TilesIcon /> : <ListIcon />}
+                    <span className="mn_PxSeg_label">{id === "tiles" ? "Tiles" : "List"}</span>
                 </button>
             ))}
         </div>
@@ -564,7 +637,8 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     </div>
                     {weekData.also.length > 0 ? (
                         <button type="button" className="mn_PxAlso" onClick={() => go({ kind: "all" })}>
-                            Also moved: {weekData.also.map((p) => p.title).join(", ")} ›
+                            Also moved: {weekData.also.map((p) => p.title).join(", ")}
+                            <ChevronRightIcon aria-hidden="true" />
                         </button>
                     ) : null}
                 </>
@@ -614,24 +688,89 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
             );
     }
 
+    const footRow = (target: ProjectsPage, label: string, count: number | null, icon: React.ReactNode) => (
+        <button key={target.kind} type="button" className="mn_PxFoot_row" onClick={() => go(target)}>
+            <span className="mn_PxFoot_icon">{icon}</span>
+            <span className="mn_PxNav_label">{label}</span>
+            {count != null ? <span className="mn_PxNav_count">{count}</span> : null}
+            <ChevronRightIcon aria-hidden="true" />
+        </button>
+    );
+    const quietTotal = quiet && quiet !== "error" ? quiet.total : null;
+    const longTotal = long && long !== "error" ? long.total : null;
+    const pickerLabel = page.kind === "week" && week ? weekLabel(week, now) : pageTitle(page, week, now);
+
     return (
-        <div className="mn_PxHost" data-main={mainShown ? "true" : "false"}>
-            <div className="mn_Px">
-                {sidebar}
-                <section className="mn_PxMain" aria-label={pageTitle(page, week, now)}>
-                    <button type="button" className="mn_Back mn_PxBack" onClick={() => setMainShown(false)}>
-                        <ChevronLeftIcon aria-hidden="true" />
-                        Back
+        <div ref={host} className="mn_PxHost" data-narrow={narrow ? "true" : "false"}>
+            {narrow ? (
+                <div className="mn_PxBar">
+                    {props.onBack ? (
+                        <button type="button" className="mn_PxBar_back" aria-label="Back" onClick={props.onBack}>
+                            <ChevronLeftIcon aria-hidden="true" />
+                        </button>
+                    ) : null}
+                    <h1 className="mn_PxBar_title">Projects</h1>
+                    <span className="mn_PxBar_count">{openProjects}</span>
+                    <span className="mn_Spacer" />
+                    <button
+                        type="button"
+                        className="mn_PxBar_pick"
+                        aria-haspopup="dialog"
+                        aria-expanded={picking}
+                        aria-label="Choose a page"
+                        onClick={() => setPicking(true)}
+                    >
+                        {pickerLabel}
+                        <ChevronDownIcon aria-hidden="true" />
                     </button>
+                </div>
+            ) : null}
+            <div className="mn_Px">
+                {narrow ? null : sidebar}
+                <section className="mn_PxMain" aria-label={pageTitle(page, week, now)}>
                     <header className="mn_PxHead">
-                        <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>
+                        {narrow ? null : <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>}
                         {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
                         <span className="mn_Spacer" />
                         {page.kind === "week" ? viewSwitch : null}
                     </header>
                     {body}
+                    {narrow && page.kind === "week" ? (
+                        <div className="mn_PxFoot">
+                            {footRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
+                            <h3 className="mn_Section mn_PxSide_caption">Worth a look</h3>
+                            {footRow({ kind: "quiet" }, "Went quiet", quietTotal, <ClockIcon />)}
+                            {footRow({ kind: "long" }, "Open a long time", longTotal, <HourglassIcon />)}
+                            {footRow({ kind: "finished" }, "Finished", null, <CheckMarkIcon />)}
+                        </div>
+                    ) : null}
                 </section>
             </div>
+            {narrow && picking ? (
+                <div className="mn_PxSheet_scrim" onClick={() => setPicking(false)}>
+                    <nav
+                        className="mn_PxSheet"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Projects"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="mn_PxSheet_head">
+                            <h2 className="mn_PxSide_title">Projects</h2>
+                            <span className="mn_Spacer" />
+                            <button
+                                type="button"
+                                className="mn_IconButton"
+                                aria-label="Close"
+                                onClick={() => setPicking(false)}
+                            >
+                                <CloseIcon aria-hidden="true" />
+                            </button>
+                        </div>
+                        {pages(false)}
+                    </nav>
+                </div>
+            ) : null}
         </div>
     );
 }

@@ -362,6 +362,7 @@ export function ProjectsMount({
                 onNewProject={() => setCreating(true)}
                 mediaUrl={mediaUrl}
                 allHeader={header}
+                onBack={() => client.closeTrackerView()}
             />
             {creating ? (
                 <NewProjectSheet

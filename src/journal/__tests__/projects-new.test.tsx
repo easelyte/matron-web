@@ -343,14 +343,43 @@ describe("ProjectsScreen", () => {
         expect(onNewProject).toHaveBeenCalled();
     });
 
-    it("shows the main pane with Back after a page is picked (the narrow layout's switch)", () => {
-        render();
-        const host = container.querySelector(".mn_PxHost")!;
-        expect(host.getAttribute("data-main")).toBe("false");
-        act(() => buttonByText("Went quiet", ".mn_PxNav").click());
-        expect(host.getAttribute("data-main")).toBe("true");
-        act(() => (container.querySelector(".mn_PxBack") as HTMLButtonElement).click());
-        expect(host.getAttribute("data-main")).toBe("false");
+    it("narrow: opens on the current week's page, with no sidebar", () => {
+        render({ narrow: true });
+        expect(container.querySelector(".mn_PxSide")).toBeNull();
+        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-narrow")).toBe("true");
+        expect(container.querySelector(".mn_PxBar_title")!.textContent).toBe("Projects");
+        expect(container.querySelector(".mn_PxBar_count")!.textContent).toBe("3");
+        expect(container.querySelector(".mn_PxBar_pick")!.textContent).toBe("This week");
+        expect(container.querySelector(".mn_PxCard")).not.toBeNull();
+        expect(container.querySelector(".mn_PxFoot")!.textContent).toContain("Went quiet");
+    });
+
+    it("narrow: the picker offers the sidebar's pages and opens one", () => {
+        const props = render({ narrow: true });
+        expect(container.querySelector(".mn_PxSheet")).toBeNull();
+        act(() => (container.querySelector(".mn_PxBar_pick") as HTMLButtonElement).click());
+        const sheet = container.querySelector(".mn_PxSheet")!;
+        const labels = [...sheet.querySelectorAll(".mn_PxNav_label")].map((el) => el.textContent);
+        expect(labels).toEqual(expect.arrayContaining(["This week", "Last week", "All projects", "Went quiet"]));
+        expect(labels).toEqual(expect.arrayContaining(["Open a long time", "Finished"]));
+        act(() => buttonByText("Went quiet", ".mn_PxSheet .mn_PxNav").click());
+        expect(props.onPage).toHaveBeenCalledWith({ kind: "quiet" });
+        expect(container.querySelector(".mn_PxSheet")).toBeNull();
+    });
+
+    it("narrow: the back button calls onBack, and is absent without it", () => {
+        const onBack = jest.fn();
+        render({ narrow: true, onBack });
+        act(() => (container.querySelector(".mn_PxBar_back") as HTMLButtonElement).click());
+        expect(onBack).toHaveBeenCalled();
+        render({ narrow: true });
+        expect(container.querySelector(".mn_PxBar_back")).toBeNull();
+    });
+
+    it("narrow: names the page in the picker and shows the foot rows only on a week", () => {
+        render({ narrow: true, page: { kind: "long" } });
+        expect(container.querySelector(".mn_PxBar_pick")!.textContent).toBe("Open a long time");
+        expect(container.querySelector(".mn_PxFoot")).toBeNull();
     });
 });
 
