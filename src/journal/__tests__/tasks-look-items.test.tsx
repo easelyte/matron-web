@@ -12,10 +12,13 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
+import { ShellHistoryContext, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import { makeTasksLook } from "../tasks-look";
 import { LatestBriefingCard } from "../tracker/BriefingCard";
 import { DetailVariantContext, type DetailVariant } from "../tracker/detail-variant";
 import { AttachmentChip } from "../tracker/ItemAttachments";
+import { ItemDetail } from "../tracker/ItemDetail";
+import { ItemSkin } from "../tracker/ItemSkin";
 import { ItemRow } from "../tracker/ItemRow";
 import { ItemsInbox } from "../tracker/ItemsInbox";
 import { TrackerPane } from "../tracker/TrackerPane";
@@ -159,6 +162,63 @@ describe("the item detail outside For you", () => {
         await act(async () => undefined);
         expect(element.querySelector(".mn_FyDetail .mj_TrackerDetail")).not.toBeNull();
         expect(element.querySelector(".mn_ItemSkin")).toBeNull();
+    });
+});
+
+describe("the tasks look's detail drops three parts For you's detail keeps", () => {
+    const controls = { canBack: true, canForward: true, back: jest.fn(), forward: jest.fn() };
+    // A question opened from another chat, on a phone, where the detail's head carries the arrows.
+    const question = trackerItem({ num: 8, kind: "question", awaiting: "user", origin_convo_id: "c9" });
+    const onPhone = (element: React.ReactElement): React.ReactElement => (
+        <ShellHistoryContext.Provider value={{ controls, slot: "tracker", phone: true }}>
+            <TrackerHeadHost>{element}</TrackerHeadHost>
+        </ShellHistoryContext.Provider>
+    );
+    const parts = (element: HTMLElement): Record<string, boolean> => ({
+        kindWord: element.querySelector(".mj_TrackerItemHead_kindWord") !== null,
+        arrows: element.querySelector(".mj_TrackerDetail_head .mn_ShellHistory") !== null,
+        origin: [...element.querySelectorAll(".mj_TrackerFields dt")].some((dt) => dt.textContent === "Origin"),
+    });
+
+    it("keeps the kind word, the arrows and the origin row in For you's detail", async () => {
+        const element = await mount(
+            onPhone(
+                within(
+                    "new",
+                    <div className="mn_FyDetail">
+                        <ItemDetail item={question} comments={[]} client={client()} onBack={() => undefined} />
+                    </div>,
+                ),
+            ),
+        );
+        expect(parts(element)).toEqual({ kindWord: true, arrows: true, origin: true });
+    });
+
+    it("has none of them with look.tasks on, in the tracker and in the item skin", async () => {
+        setLook("tasks", "new");
+        const state = {
+            trackerView: { open: true, view: "inbox", selectedItemId: 8 },
+            trackerItem: { item: question, comments: [] },
+            inboxItems: [],
+            agents: [],
+            conversations: [],
+        } as unknown as ClientState;
+        const pane = await mount(onPhone(<TrackerPane client={client()} state={state} />));
+        await act(async () => undefined);
+        expect(pane.querySelector(".mn_ItemSkin .mj_TrackerDetail")).not.toBeNull();
+        expect(parts(pane)).toEqual({ kindWord: false, arrows: false, origin: false });
+        await act(async () => root?.unmount());
+        const skin = await mount(
+            onPhone(
+                within(
+                    "new",
+                    <ItemSkin>
+                        <ItemDetail item={question} comments={[]} client={client()} onBack={() => undefined} />
+                    </ItemSkin>,
+                ),
+            ),
+        );
+        expect(parts(skin)).toEqual({ kindWord: false, arrows: false, origin: false });
     });
 });
 
