@@ -19,7 +19,13 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { setLook } from "../look";
-import { chatOverlayQuery, shellChatListShown, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
+import {
+    chatOverlayQuery,
+    openShellMore,
+    shellChatListShown,
+    shellTab,
+    shellTabBarVisible,
+} from "../new/shell/shell-layout";
 import type { ClientState, Conversation, Session, TrackerViewState } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
@@ -398,6 +404,22 @@ describe("the phone tab bar", () => {
     describe("on a window that changes width", () => {
         let window_: ReturnType<typeof mockWindowWidth>;
         afterEach(() => window_.restore());
+
+        it("opens More for another screen only while the tab bar shows", async () => {
+            window_ = mockWindowWidth(390);
+            setLook("shell", "new");
+            await render(signedInClient([convo("c1")]));
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+            let opened = false;
+            act(() => {
+                opened = openShellMore();
+            });
+            expect(opened).toBe(true);
+            expect(container.querySelector(".mn_ShellMore")).not.toBeNull();
+            act(() => window_.resize(800));
+            expect(openShellMore()).toBe(false);
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        });
 
         it("closes More, and stops taking Escape, when the window grows past the tab bar", async () => {
             window_ = mockWindowWidth(390);
