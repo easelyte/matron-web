@@ -831,7 +831,10 @@ export class DesktopNotifier {
             }
         }
         this.open.clear();
-        if (this.env.document && this.baseTitle !== undefined) this.env.document.title = this.baseTitle;
+        // Only the count comes off: the title may name a screen the new app frame wrote after this
+        // notifier started, which that frame puts back itself when it stops.
+        const doc = this.env.document;
+        if (doc && this.baseTitle !== undefined) doc.title = doc.title.replace(TITLE_COUNT, "") || this.baseTitle;
         this.lastBadge = -1;
         if (this.expiryTimer !== undefined) clearTimeout(this.expiryTimer);
         this.expiryTimer = undefined;
@@ -887,7 +890,9 @@ export class DesktopNotifier {
                 : 0;
         const doc = this.env.document;
         if (doc && this.baseTitle !== undefined) {
-            const title = titleWithUnread(this.baseTitle, count);
+            // The new app frame names the screen in the title ("For you — Matron"); the count
+            // goes in front of whatever the title is, so both survive.
+            const title = titleWithUnread(doc.title || this.baseTitle, count);
             if (doc.title !== title) doc.title = title;
         }
         if (count === this.lastBadge) return;
