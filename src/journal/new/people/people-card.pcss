@@ -8,31 +8,32 @@ Please see LICENSE files in the repository root for full details.
 /* Person-to-person cards in a chat or room (people-card.tsx, invite-ask.tsx) in the new Chats
    look. Loaded with the Chats skin; the chat body carries data-look="new". The card keeps the
    skin's card frame (no coloured stripe, a light heading bar) and reads like the design's consent
-   card: the kind in small capitals, the ask as the card's title, labelled detail rows, then one
-   filled answer, an outlined second one and a plain link to the item. Values without a token yet
+   card in a chat, as the chat and spawn cards do (timeline-parts.pcss): the kind as the heading,
+   the ask as the card's title, labelled detail rows, then one filled answer, an outlined second
+   one and a plain link to the item. Values without a token yet
    are --mn-people-* properties, declared on the card. */
 
 [data-look="new"] .mj_PeopleCard {
     --mn-people-detail-label: 64px;
-    --mn-people-radius-button: 8px;
     --mn-people-weight-medium: 500;
     --mn-people-weight-semibold: 600;
-    --mn-people-label-tracking: 0.06em;
     --mn-people-disabled-opacity: 0.45;
-    gap: var(--matron-space-5);
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-6) var(--matron-space-7);
     color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mj_PeopleCard .mj_PromptLabel {
-    color: var(--matron-text-secondary);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
     font-weight: var(--mn-people-weight-semibold);
-    letter-spacing: var(--mn-people-label-tracking);
-    text-transform: uppercase;
+    letter-spacing: normal;
+    text-transform: none;
 }
 
 [data-look="new"] .mj_PeopleCard .mj_PromptTime {
     color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
+    font-size: var(--matron-type-meta);
 }
 
 [data-look="new"] .mj_PeopleCard .mj_PromptGlyph {
@@ -92,11 +93,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_PeopleCard .mj_PromptOptions button {
-    min-height: 0;
-    height: var(--matron-height-pill);
-    padding: 0 var(--matron-space-5);
+    min-height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-people-radius-button);
+    border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     font: inherit;
@@ -147,7 +147,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_PeopleCard .mj_PeopleCard_footer {
-    min-height: var(--matron-height-pill);
+    min-height: var(--matron-height-button);
     justify-content: flex-start;
 }
 
@@ -163,10 +163,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_PeopleCard .mj_InviteLink .mj_UploadConfirm_actions button {
-    height: var(--matron-height-pill);
-    padding: 0 var(--matron-space-5);
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-people-radius-button);
+    border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
     font: inherit;
