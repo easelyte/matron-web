@@ -278,7 +278,17 @@ function parseBoxLimits(raw: unknown): BoxStatus["limits"] | undefined {
         return [parsed];
     });
     if (lines.length === 0) return undefined;
-    return { as_of: raw.as_of, lines };
+    // Per-provider read times (newer bridges): each dropped on its own when malformed.
+    const claude = parseProviderAsOf(raw.claude);
+    const codex = parseProviderAsOf(raw.codex);
+    return { as_of: raw.as_of, lines, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}) };
+}
+
+function parseProviderAsOf(raw: unknown): { as_of: number } | undefined {
+    if (!isObject(raw) || typeof raw.as_of !== "number" || !Number.isFinite(raw.as_of) || raw.as_of <= 0) {
+        return undefined;
+    }
+    return { as_of: raw.as_of };
 }
 
 function parseBoxDisk(raw: unknown): BoxStatus["disk"] | undefined {
@@ -295,9 +305,29 @@ function parseBoxVitals(raw: unknown): BoxStatus["vitals"] | undefined {
     return { cpu_pct: cpu, ram_pct: ram, sampled_at_ms: at };
 }
 
+// The journal caps `org_id` at 128 characters and the Codex identity fields at 254.
+const ORG_ID_MAX = 128;
+const CODEX_ACCOUNT_FIELD_MAX = 254;
+
+function boundedString(raw: unknown, max: number): string | undefined {
+    return typeof raw === "string" && raw.length > 0 && raw.length <= max ? raw : undefined;
+}
+
 function parseBoxAccount(raw: unknown): BoxStatus["account"] | undefined {
     if (!isObject(raw) || typeof raw.email !== "string" || !raw.email) return undefined;
-    return { email: raw.email };
+    // A malformed organisation is dropped alone; the login still counts.
+    const orgId = boundedString(raw.org_id, ORG_ID_MAX);
+    return { email: raw.email, ...(orgId ? { org_id: orgId } : {}) };
+}
+
+// The Codex login: each field checked on its own; without an id or an email it names nothing.
+function parseCodexAccount(raw: unknown): BoxStatus["codex_account"] | undefined {
+    if (!isObject(raw)) return undefined;
+    const id = boundedString(raw.id, CODEX_ACCOUNT_FIELD_MAX);
+    const email = boundedString(raw.email, CODEX_ACCOUNT_FIELD_MAX);
+    const plan = boundedString(raw.plan, CODEX_ACCOUNT_FIELD_MAX);
+    if (!id && !email) return undefined;
+    return { ...(id ? { id } : {}), ...(email ? { email } : {}), ...(plan ? { plan } : {}) };
 }
 
 // A box's capacity report — GET /devices `status`, or a live `box_status` frame (whose extra
@@ -310,6 +340,7 @@ export function parseBoxStatus(raw: unknown): BoxStatus | undefined {
     const limits = parseBoxLimits(raw.limits);
     const disk = parseBoxDisk(raw.disk);
     const account = parseBoxAccount(raw.account);
+    const codexAccount = parseCodexAccount(raw.codex_account);
     const vitals = parseBoxVitals(raw.vitals);
     return {
         reported_at: raw.reported_at,
@@ -317,6 +348,7 @@ export function parseBoxStatus(raw: unknown): BoxStatus | undefined {
         ...(limits ? { limits } : {}),
         ...(disk ? { disk } : {}),
         ...(account ? { account } : {}),
+        ...(codexAccount ? { codex_account: codexAccount } : {}),
         ...(vitals ? { vitals } : {}),
     };
 }

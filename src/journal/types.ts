@@ -110,8 +110,13 @@ export interface BoxStatus {
         last_hour: Array<{ path: string; sessions: number }>;
     };
     limits?: {
+        /** Deprecated: the older of the per-provider times below. Read those first. */
         as_of: number;
         lines: BoxStatusLimitLine[];
+        /** When the Claude lines were read (epoch ms); absent from older bridges and journals. */
+        claude?: { as_of: number };
+        /** When the Codex lines (`codex:` ids) were read (epoch ms); absent from older bridges and journals. */
+        codex?: { as_of: number };
     };
     disk?: {
         free_bytes: number;
@@ -119,7 +124,15 @@ export interface BoxStatus {
     };
     account?: {
         email: string;
+        /** The Claude login's organisation; optional. */
+        org_id?: string;
     };
+    /**
+     * The Codex login the Codex lines were read under: `id` is the account the allowance belongs
+     * to (boxes sharing it are one Codex account), `email` and `plan` are for display. Each field
+     * is optional; at least `id` or `email` is present.
+     */
+    codex_account?: { id?: string; email?: string; plan?: string };
     // Host CPU/RAM, refreshed by small vitals-only reports between full ones.
     vitals?: { cpu_pct: number; ram_pct: number; sampled_at_ms: number };
 }
@@ -493,6 +506,7 @@ export interface JournalBoxStatusFrame {
     limits?: unknown;
     disk?: unknown;
     account?: unknown;
+    codex_account?: unknown;
     vitals?: unknown;
 }
 

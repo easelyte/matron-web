@@ -2365,7 +2365,8 @@ let opsMode: OpsFixtureMode | null = null;
     section,
 ) => sectionStateFromReply(section, await opsReply(opsMode ?? "ok", id, section));
 // Boxes: the usage history, and a Wake that finds the box booting.
-(client as unknown as { usageHistory: () => Promise<unknown> }).usageHistory = async () => opsUsageHistory();
+(client as unknown as { usageHistory: () => Promise<unknown> }).usageHistory = async () =>
+    opsUsageHistory(opsMode ?? "fleet");
 (client as unknown as { probeAgent: () => Promise<unknown> }).probeAgent = async () => "booting";
 // The offer carries the agent switch and the model / effort pickers; `?newSessionAgents=1`
 // offers Claude only (no switch), as a box without Codex does.

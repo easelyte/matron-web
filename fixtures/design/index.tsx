@@ -364,7 +364,7 @@ function stubClient(client: MatronJournalClient): void {
             });
         stub.opsSnapshot = async (id: number, section: OpsSection) =>
             sectionStateFromReply(section, await opsReply(opsMode, id, section));
-        stub.usageHistory = async () => opsUsageHistory();
+        stub.usageHistory = async () => opsUsageHistory(opsMode);
         stub.probeAgent = async () => "booting";
     } else {
         // The boxes the page's own agents run on, all online (the New Chat sheet's box picker).
