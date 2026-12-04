@@ -175,7 +175,14 @@ import { MarkdownBody, markdownToPlainText } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { useLook } from "./look";
-import { shellTab, shellTabBarVisible } from "./new/shell/shell-layout";
+import {
+    SHELL_PHONE_MAX,
+    SHELL_STACKED_MAX,
+    shellTab,
+    shellTabBarVisible,
+    useWindowAtMost,
+    windowAtMost,
+} from "./new/shell/shell-layout";
 import { ShellTabBar } from "./new/shell/ShellTabBar";
 import {
     EMPTY_ITEM_CARD_FOLD,
@@ -1601,6 +1608,7 @@ function ConversationListView({
     const [accountOpen, setAccountOpen] = useState(false);
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
+    const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
     // The Coordinator's sheets (chooser, its new chat, Routines), one at a time. Opened from
     // Settings, they take its place and give it back when they close, as the Mac's sit over it.
     // "assigning": the new chat exists and PUT /coordinator is in flight; nothing shows.
@@ -2147,12 +2155,22 @@ function ConversationListView({
             </div>
         ) : null;
 
-    const selectNav = (key: NavKey): void => {
+    // `fromTabBar`: the phone tab bar, as opposed to the rail.
+    const selectNav = (key: NavKey, fromTabBar = false): void => {
         setAccountOpen(false);
         closeConversationMenu();
         if (key === "conversations") {
             client.closeTrackerView();
             client.closeOpsView();
+            // In the new frame, where the list and the open chat stack, Chats lands on the list:
+            // a chat left open (the Coordinator's, say) would otherwise keep the list covered.
+            // Side by side (760 and up) the rail leaves the open chat where it is.
+            if (
+                shellLook === "new" &&
+                state.selectedConversationId &&
+                (fromTabBar || windowAtMost(SHELL_STACKED_MAX, false))
+            )
+                client.clearSelection();
         } else if (key === "ops") {
             if (!state.opsView?.open) client.openOpsView();
         }
@@ -2187,7 +2205,7 @@ function ConversationListView({
                 active={navActive}
                 counts={navCounts}
                 labels={shellLook === "new" ? { conversations: "Chats" } : undefined}
-                onSelect={selectNav}
+                onSelect={(key) => selectNav(key)}
                 coordinator={{
                     selected:
                         !state.trackerView?.open &&
@@ -2232,11 +2250,12 @@ function ConversationListView({
             {shellLook === "new" && (
                 <ShellTabBar
                     tab={shellTab(state)}
+                    visible={phoneWide && shellTabBarVisible(state)}
                     counts={navCounts}
                     coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
                     coordinator
                     onCoordinator={openCoordinatorNav}
-                    onSelect={selectNav}
+                    onSelect={(key) => selectNav(key, true)}
                     onSettings={() => {
                         setNewSessionOpen(false);
                         setAccountOpen(true);

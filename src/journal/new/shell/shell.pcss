@@ -26,6 +26,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-sheet-max: 70vh;
     /* The chat's back button and the header room it needs, as the phone layout has them. */
     --mn-pending-back-room: 46px;
+    /* The room a live voice note's bar, pinned along the bottom, takes from the list above it. */
+    --mn-pending-voice-bar-room: 72px;
 
     container: shell / inline-size;
 }
@@ -136,9 +138,10 @@ Please see LICENSE files in the repository root for full details.
         width: auto;
     }
 
+    /* A live voice note's bar is the exception: it stays, pinned along the bottom (below). */
     [data-shell="new"] .mj_Sidebar_mobileHidden > .mj_ConversationListPanel,
     [data-shell="new"] .mj_ResizeHandle,
-    [data-shell="new"] .mj_Chat_mobileHidden {
+    [data-shell="new"] .mj_Chat_mobileHidden:not(.mj_ChatView_wrapper_voiceNote) {
         display: none;
     }
 
@@ -152,16 +155,108 @@ Please see LICENSE files in the repository root for full details.
     [data-shell="new"] .mj_ChatHeader {
         padding-inline-start: var(--mn-pending-back-room);
     }
+
+    /* The phone layout's rules (700 and under) that a stacked frame needs at every stacked
+       width, so 700 to 759 works as a phone does. Cosmetic ones stay at 700. */
+
+    /* Back on the list a live voice note's bar stays, pinned along the bottom of the window. */
+    [data-shell="new"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {
+        display: flex;
+        position: fixed;
+        z-index: 10;
+        right: 0;
+        bottom: 0;
+        left: 0;
+    }
+
+    [data-shell="new"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote > :not(.mj_VoiceNoteBar) {
+        display: none;
+    }
+
+    [data-shell="new"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote > .mj_VoiceNoteBar {
+        padding-bottom: calc(var(--matron-space-4) + env(safe-area-inset-bottom, 0));
+    }
+
+    [data-shell="new"] .mj_App:has(> .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote) > .mj_Sidebar_outerWrapper {
+        box-sizing: border-box;
+        padding-bottom: calc(var(--mn-pending-voice-bar-room) + env(safe-area-inset-bottom, 0));
+    }
+
+    /* The chat's side panes cover it rather than squeezing it (chatOverlayQuery says the same). */
+    [data-shell="new"] .mj_ChatTasks,
+    [data-shell="new"] .mj_MdPreview {
+        position: fixed;
+        z-index: 40;
+        inset: 0;
+        width: 100%;
+        min-width: 0;
+        border-left: 0;
+    }
+
+    /* Tap targets: the touch height for every control on the scale and the icon controls. */
+    [data-shell="new"] .mj_App {
+        --mj-control-h: var(--matron-height-glass);
+        --mj-control-h-lg: var(--matron-height-glass);
+    }
+
+    [data-shell="new"] .mj_IconButton,
+    [data-shell="new"] .mj_TrackerComposer_send,
+    [data-shell="new"] .mj_FilesAction {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
+
+    [data-shell="new"] .mj_TrackerBack,
+    [data-shell="new"] .mj_OpsDisclosure_toggle {
+        min-width: var(--matron-height-glass);
+        min-height: var(--matron-height-glass);
+    }
+
+    /* The rail (or the tab bar) is the tracker's way in; the chat header drops its shortcut. */
+    [data-shell="new"] .mj_HeaderNavButton {
+        display: none;
+    }
+
+    /* The tracker header's tabs may shrink rather than push the close button out. */
+    [data-shell="new"] .mj_TrackerPane_top {
+        padding: 0 var(--matron-space-4);
+    }
+
+    [data-shell="new"] .mj_TrackerViewSwitch {
+        flex: 0 1 auto;
+        min-width: 0;
+    }
 }
 
 /* ---------- Under 600: the phone tab bar replaces the rail (SH-5, SH-15) ---------- */
 
 @container shell (max-width: 599px) {
-    /* The tab bar and More replace the rail and the tracker's own Projects / For you / Memories
-       header, so a phone shows one header, not two. */
-    [data-shell="new"] .mj_NavRail,
-    [data-shell="new"] .mj_TrackerPane_top {
+    [data-shell="new"] .mj_NavRail {
         display: none;
+    }
+
+    /* The tab bar and More replace the tracker's own Projects / For you / Memories switch and its
+       title, so a phone shows one header, not two. The Ops header (box, Updated, Refresh) stays,
+       as does the loading spinner. The close button goes where the tab bar is the way out; on a
+       page without the tab bar it stays, unless the page has its own Back (its detail head). */
+    [data-shell="new"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerViewSwitch,
+    [data-shell="new"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_title,
+    [data-shell="new"][data-tabbar="on"] .mj_TrackerPane_top:not(.mj_OpsPane_top) .mj_TrackerPane_close,
+    [data-shell="new"] .mj_TrackerPane:has(.mj_TrackerDetail_head) .mj_TrackerPane_close {
+        display: none;
+    }
+
+    /* With nothing left in it, the bar itself goes. */
+    [data-shell="new"][data-tabbar="on"] .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)),
+    [data-shell="new"]
+        .mj_TrackerPane:has(.mj_TrackerDetail_head)
+        > .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)) {
+        display: none;
+    }
+
+    /* A live voice note's bar sits above the tab bar, not under it. */
+    [data-shell="new"][data-tabbar="on"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {
+        bottom: calc(var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0));
     }
 
     /* With a page open the sidebar shows nothing but the tab bar, which is fixed to the window. */

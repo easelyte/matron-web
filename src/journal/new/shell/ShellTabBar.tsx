@@ -10,7 +10,8 @@ Please see LICENSE files in the repository root for full details.
  * the rail: a floating glass capsule with Coordinator, For you, Chats and More, and a detached
  * Search circle at its end. More opens a sheet with the other destinations, carrying the same
  * counts as their rail tiles (SH-4). The parent owns the routing; this component only reports
- * taps. CSS shows it only under 600 wide; shell-layout.ts says on which pages.
+ * taps. CSS shows it only under 600 wide; shell-layout.ts says on which pages. The parent also
+ * says whether it shows right now (`visible`), so More closes when the bar goes away.
  */
 
 import React, { useEffect, useRef, useState } from "react";
@@ -27,6 +28,7 @@ import {
     SearchIcon,
     SettingsIcon,
 } from "../../icons";
+import { useFocusTrap } from "../../use-focus-trap";
 import type { ShellTab } from "./shell-layout";
 
 import "./shell.pcss";
@@ -35,6 +37,8 @@ type IconComponent = (props: React.SVGProps<SVGSVGElement>) => React.ReactElemen
 
 export interface ShellTabBarProps {
     tab: ShellTab;
+    /** Whether the bar is on screen: its page shows it and the window is phone-wide. */
+    visible: boolean;
     counts: Partial<Record<NavKey, number>>;
     coordinatorUnread: number;
     /** Whether the Coordinator tab is offered (the rail's rule: only with a Coordinator chat or chooser). */
@@ -63,8 +67,20 @@ const MORE_ROWS: ReadonlyArray<{ key: NavKey; label: string; Icon: IconComponent
     { key: "ops", label: "Ops", Icon: PulseIcon, noun: "" },
 ];
 
+/** More's sheet: modal while open, so Tab stays inside it (focus goes to its first row). */
+function MoreSheet({ children }: { children: React.ReactNode }): React.ReactElement {
+    const sheet = useRef<HTMLDivElement>(null);
+    useFocusTrap(sheet);
+    return (
+        <div ref={sheet} className="mn_ShellMore" role="dialog" aria-modal="true" aria-label="More">
+            {children}
+        </div>
+    );
+}
+
 export function ShellTabBar({
     tab,
+    visible,
     counts,
     coordinatorUnread,
     coordinator,
@@ -74,12 +90,16 @@ export function ShellTabBar({
 }: ShellTabBarProps): React.ReactElement {
     const [moreOpen, setMoreOpen] = useState(false);
     const moreButton = useRef<HTMLButtonElement>(null);
-    const sheet = useRef<HTMLDivElement>(null);
     const moreCount = MORE_ROWS.reduce((sum, row) => sum + (counts[row.key] ?? 0), 0);
 
+    // A hidden bar (a wider window, or a page without it) takes its sheet with it.
     useEffect(() => {
-        if (!moreOpen) return;
-        sheet.current?.querySelector<HTMLElement>("button")?.focus();
+        if (!visible) setMoreOpen(false);
+    }, [visible]);
+    const sheetOpen = moreOpen && visible;
+
+    useEffect(() => {
+        if (!sheetOpen) return;
         const onKey = (event: KeyboardEvent): void => {
             if (event.key !== "Escape") return;
             event.preventDefault();
@@ -88,7 +108,7 @@ export function ShellTabBar({
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [moreOpen]);
+    }, [sheetOpen]);
 
     const choose = (run: () => void): void => {
         setMoreOpen(false);
@@ -149,7 +169,7 @@ export function ShellTabBar({
                     aria-current={tab === "more" ? "page" : undefined}
                     aria-label={named("More", moreCount, "need you")}
                     aria-haspopup="dialog"
-                    aria-expanded={moreOpen}
+                    aria-expanded={sheetOpen}
                     onClick={() => setMoreOpen((open) => !open)}
                 >
                     <span className="mn_ShellTab_icon" aria-hidden="true">
@@ -165,14 +185,15 @@ export function ShellTabBar({
                 type="button"
                 className="mn_ShellSearch"
                 aria-label="Search"
+                aria-current={tab === "search" ? "page" : undefined}
                 onClick={() => choose(() => onSelect("search"))}
             >
                 <SearchIcon aria-hidden="true" />
             </button>
-            {moreOpen && (
+            {sheetOpen && (
                 <>
                     <div className="mn_ShellMore_scrim" aria-hidden="true" onClick={() => setMoreOpen(false)} />
-                    <div ref={sheet} className="mn_ShellMore" role="dialog" aria-modal="true" aria-label="More">
+                    <MoreSheet>
                         {MORE_ROWS.map(({ key, label, Icon, noun }) => {
                             const count = counts[key] ?? 0;
                             return (
@@ -199,7 +220,7 @@ export function ShellTabBar({
                             <SettingsIcon aria-hidden="true" />
                             <span className="mn_ShellMore_label">Settings</span>
                         </button>
-                    </div>
+                    </MoreSheet>
                 </>
             )}
         </div>
