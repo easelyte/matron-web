@@ -77,6 +77,8 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-3);
     margin: var(--matron-space-3) var(--matron-space-3) 0 0;
     padding: 0 var(--matron-space-5);
+    /* Room for the corner badges, so they never sit on the name. */
+    padding-inline-end: calc(var(--matron-space-3) + var(--mn-pending-attachment-action));
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-card);
@@ -111,6 +113,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_ChatView_body .mj_StagedAttachment_failed {
+    padding-inline-end: calc(var(--matron-space-7) + var(--mn-pending-attachment-action));
     border-color: var(--matron-status-failed);
 }
 

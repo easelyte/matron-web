@@ -501,8 +501,12 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
 }
 
-[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_chevron {
+/* Only the turn's own toggle leads with its chevron; step rows are a grid that keeps it last. */
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle .mj_TurnCard_chevron {
     order: -1;
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_chevron {
     width: var(--matron-type-meta);
     height: var(--matron-type-meta);
     color: var(--matron-text-tertiary);
