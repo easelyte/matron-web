@@ -1034,9 +1034,9 @@ export function DevicesSettings({
             <h3 id="mj-settings-devices" className="mj_SettingsSheet_groupTitle">
                 Devices
             </h3>
-            {devices && devices.length > 0 && (
+            {((devices && devices.length > 0) || fresh) && (
                 <ul className={`mj_SettingsSheet_rows mj_DevicesList${fresh ? " mn_SetDevices" : ""}`}>
-                    {devices.map((device) => (
+                    {devices?.map((device) => (
                         <li
                             key={device.device_id}
                             className="mj_SettingsSheet_row mj_DevicesList_row"
@@ -1085,6 +1085,36 @@ export function DevicesSettings({
                             </span>
                         </li>
                     ))}
+                    {fresh && (
+                        // The new look lists the pairing flows as rows, as the design does.
+                        <>
+                            <li className="mj_SettingsSheet_row" data-row="link-device">
+                                <span className="mj_SettingsSheet_switchText">
+                                    <span>Link a Device</span>
+                                    <span className="mj_SettingsSheet_help">Shows a QR code to scan</span>
+                                </span>
+                                <button
+                                    type="button"
+                                    className={rowButton}
+                                    data-action="link-device"
+                                    onClick={() => setDialog({ kind: "link" })}
+                                >
+                                    Link
+                                </button>
+                            </li>
+                            <li className="mj_SettingsSheet_row" data-row="add-agent">
+                                <span>Add Agent</span>
+                                <button
+                                    type="button"
+                                    className={rowButton}
+                                    data-action="add-agent"
+                                    onClick={() => setDialog({ kind: "add-agent" })}
+                                >
+                                    Add
+                                </button>
+                            </li>
+                        </>
+                    )}
                 </ul>
             )}
             {devices && devices.length === 0 && !loading && !error && (
@@ -1097,32 +1127,30 @@ export function DevicesSettings({
                     {error}
                 </p>
             )}
-            <div className={fresh ? "mn_SetFooter" : "mj_DevicesList_footer"}>
-                <button
-                    type="button"
-                    className={fresh ? "mn_SetPlain" : undefined}
-                    data-action="devices-refresh"
-                    onClick={() => void refresh()}
-                >
-                    Refresh
-                </button>
-                <button
-                    type="button"
-                    className={rowButton}
-                    data-action="link-device"
-                    onClick={() => setDialog({ kind: "link" })}
-                >
-                    Link a Device…
-                </button>
-                <button
-                    type="button"
-                    className={rowButton}
-                    data-action="add-agent"
-                    onClick={() => setDialog({ kind: "add-agent" })}
-                >
-                    Add Agent…
-                </button>
-            </div>
+            {fresh ? (
+                <div className="mn_SetFooter">
+                    <button
+                        type="button"
+                        className="mn_SetPlain"
+                        data-action="devices-refresh"
+                        onClick={() => void refresh()}
+                    >
+                        Refresh
+                    </button>
+                </div>
+            ) : (
+                <div className="mj_DevicesList_footer">
+                    <button type="button" data-action="devices-refresh" onClick={() => void refresh()}>
+                        Refresh
+                    </button>
+                    <button type="button" data-action="link-device" onClick={() => setDialog({ kind: "link" })}>
+                        Link a Device…
+                    </button>
+                    <button type="button" data-action="add-agent" onClick={() => setDialog({ kind: "add-agent" })}>
+                        Add Agent…
+                    </button>
+                </div>
+            )}
             {dialog?.kind === "rename" && (
                 <RenameSheet client={client} device={dialog.device} onDone={() => void refresh()} onClose={close} />
             )}

@@ -421,10 +421,13 @@ type SecurityDialog = "setup" | "move" | "recovery" | "disable";
 export function SecuritySettings({
     client,
     onPasswordChanged,
+    children,
 }: {
     client: MatronJournalClient;
     /** After a password change, with how many other devices it signed out. */
     onPasswordChanged?: (signedOut: number) => void;
+    /** More rows after these (the new look's Account group: user, server, device, connection). */
+    children?: React.ReactNode;
 }): React.ReactElement | null {
     const [status, setStatus] = useState<TwoFactorStatus>();
     const [admin, setAdmin] = useState(false);
@@ -467,7 +470,8 @@ export function SecuritySettings({
 
     // Nothing until the first answer, so the two-factor rows never flash up and go. A journal
     // without /2fa still has Password.
-    if (!missing && !status && !error) return null;
+    // The new look's Account group holds these rows with its own, so it shows at once.
+    if (!fresh && !missing && !status && !error) return null;
 
     const setRequired = async (required: boolean): Promise<void> => {
         setPolicyBusy(true);
@@ -495,9 +499,12 @@ export function SecuritySettings({
             : undefined;
 
     return (
-        <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-security">
-            <h3 id="mj-settings-security" className="mj_SettingsSheet_groupTitle">
-                Security
+        <section
+            className="mj_SettingsSheet_group"
+            aria-labelledby={fresh ? "mj-settings-account" : "mj-settings-security"}
+        >
+            <h3 id={fresh ? "mj-settings-account" : "mj-settings-security"} className="mj_SettingsSheet_groupTitle">
+                {fresh ? "Account" : "Security"}
             </h3>
             <div className="mj_SettingsSheet_rows">
                 <AccountEmailRow client={client} />
@@ -509,7 +516,7 @@ export function SecuritySettings({
                             data-two-factor={status.enabled ? "on" : "off"}
                         >
                             <span className="mj_SettingsSheet_switchText">
-                                <span>Two-factor sign-in</span>
+                                <span>{fresh ? "Two-factor authentication" : "Two-factor sign-in"}</span>
                                 <span className="mj_SettingsSheet_help">
                                     {status.enabled
                                         ? `On since ${since} · ${status.recovery_codes_left} recovery ${status.recovery_codes_left === 1 ? "code" : "codes"} left`
@@ -528,6 +535,7 @@ export function SecuritySettings({
                                     Set Up…
                                 </button>
                             )}
+                            {fresh && status.enabled && <span className="mn_SetValue">On</span>}
                         </div>
                         {status.enabled && status.recovery_codes_left < RECOVERY_CODES_LOW && (
                             <p className="mj_SettingsSheet_error" data-two-factor-low>
@@ -593,6 +601,7 @@ export function SecuritySettings({
                         )}
                     </>
                 )}
+                {children}
             </div>
             {error && (
                 <p className="mj_SettingsSheet_error" role="alert">

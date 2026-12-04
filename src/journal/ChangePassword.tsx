@@ -62,7 +62,7 @@ export function ChangePassword({
         <>
             <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow" data-change-password>
                 <span className="mj_SettingsSheet_switchText">
-                    <span>Password</span>
+                    <span>{fresh ? "Change password" : "Password"}</span>
                     {done ? (
                         <span className="mj_SettingsSheet_help mj_ChangePassword_done" role="status">
                             {done}
@@ -80,7 +80,7 @@ export function ChangePassword({
                         setSheet(++opened.current);
                     }}
                 >
-                    Change Password…
+                    {fresh ? "Change" : "Change Password…"}
                 </button>
             </div>
             {sheet !== undefined && (
