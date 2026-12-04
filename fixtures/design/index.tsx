@@ -49,6 +49,8 @@ import {
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
+    ITEM_REF_TITLES,
+    itemRefsEvent,
     chatsDemoHeaderData,
     chatsDemoItems,
 } from "./chats-demo";
@@ -485,6 +487,10 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    stub.trackerLinkInfo = async (_user: string | null, num: number) => {
+        const title = ITEM_REF_TITLES[num];
+        return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
+    };
     // The Media, files and links sheet reads the open chat's events.
     stub.conversationEvents = async () => client.getSnapshot().events;
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
@@ -557,7 +563,7 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
     const now = CHATS_DEMO_NOW;
     if (parts === "timeline")
         return {
-            events: timelinePartsEvents(now, convoId),
+            events: [...timelinePartsEvents(now, convoId), itemRefsEvent(convoId)],
             toolStreams: { [timelinePartsToolStream.messageRef]: timelinePartsToolStream },
             sessionStatus: { context: timelinePartsContext },
         };
