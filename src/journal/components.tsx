@@ -5642,7 +5642,11 @@ function ToolOutput({
     // With "Plain tool cards" on, a recognised, harmless command reads as a sentence ("Ran the
     // tests"); the exact command stays in the tooltip and the opened card. Anything else keeps the
     // Mac ToolCallCard form: the command's first token bold, its arguments smaller and grey.
-    const plainOn = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
+    // The new Settings look has no switch for it, so there the stored setting is ignored: nobody
+    // can be left with a setting they can't turn off.
+    const plainStored = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
+    const settingsLook = useLook("settings");
+    const plainOn = plainStored && settingsLook !== "new";
     const sentence = plainOn && payload.command ? describeCommand(command) : null;
     const [commandName, ...commandRest] =
         sentence !== null ? [sentence] : command === "Tool output" ? [command] : command.split(/\s+/);
