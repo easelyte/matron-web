@@ -35,8 +35,16 @@ Please see LICENSE files in the repository root for full details.
     /* The rail labels' tracking: slightly tight, so "Coordinator" fits inside the rail's label
        padding even in a wide fallback face. */
     --mn-pending-rail-label-tracking: -0.04em;
+    /* The glass tint per theme, as the primitives have it: the frame's glass (tab bar, search
+       circle, the Chats header capsule) sits outside [data-look="new"]. The system-dark case is
+       in shell-phone.pcss, since this file takes container queries only. */
+    --mn-shell-glass-tint: var(--matron-glass-tint-light);
 
     container: shell / inline-size;
+}
+
+:root[data-theme="dark"] [data-shell="new"] {
+    --mn-shell-glass-tint: var(--matron-glass-tint-dark);
 }
 
 /* ---------- Rail (SH-1, SH-2, SH-4) ---------- */
@@ -426,7 +434,7 @@ Please see LICENSE files in the repository root for full details.
         gap: 0;
         border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
         border-radius: var(--matron-radius-glass);
-        background: color-mix(in srgb, var(--matron-surface-card) var(--matron-glass-tint-light), transparent);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-shell-glass-tint), transparent);
         box-shadow: var(--matron-shadow-glass);
         -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
         backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
@@ -522,7 +530,7 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_ShellSearch {
     height: var(--mn-pending-tab-bar);
     border: 0;
-    background: color-mix(in srgb, var(--matron-surface-raised) var(--matron-glass-tint-light), transparent);
+    background: color-mix(in srgb, var(--matron-surface-raised) var(--mn-shell-glass-tint), transparent);
     box-shadow: var(--matron-shadow-glass);
     backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
 }

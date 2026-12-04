@@ -11,6 +11,13 @@ Please see LICENSE files in the repository root for full details.
    so only where the new frame is on. Media conditions cannot read custom properties, so the
    phone step, under 600, is written here. */
 
+/* The frame's glass tint follows the system's dark theme too (the explicit theme is in shell.pcss). */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-shell="new"] {
+        --mn-shell-glass-tint: var(--matron-glass-tint-dark);
+    }
+}
+
 /* The frame pads itself by the safe-area insets (mobile.pcss); on a phone those bands, under the
    status bar and the home indicator, take the page's colour so the page runs edge to edge (SH-13).
    A media query: a container query cannot style the container itself. */
