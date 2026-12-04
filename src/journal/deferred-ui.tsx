@@ -33,6 +33,7 @@ type TwoFactorSignInProps = ComponentProps<typeof import("./TwoFactor").TwoFacto
 type ForgotPasswordFormProps = ComponentProps<typeof import("./PasswordReset").ForgotPasswordForm>;
 type ResetPasswordPageProps = ComponentProps<typeof import("./PasswordReset").ResetPasswordPage>;
 type ShortcutSheetProps = ComponentProps<typeof import("./new/shell/ShortcutSheet").ShortcutSheet>;
+type SearchMountProps = ComponentProps<typeof import("./new/search/SearchMount").SearchMount>;
 
 const LOAD_FAILED = "Couldn't load this. Check your connection and try again.";
 
@@ -390,3 +391,22 @@ export function preloadShellChunks(): Promise<void> {
     );
 }
 void preloadShellChunks();
+
+/**
+ * Search in the new look. Its chunk (and its styles) load only when the look is switched on, so
+ * it stays out of the idle preload; until then the page says it is loading.
+ */
+export const NewSearchScreen = deferred<SearchMountProps>(
+    () => import("./new/search/SearchMount").then((module) => module.SearchMount),
+    (_props, failed) =>
+        failed ? (
+            <div className="mj_TrackerEmpty" role="alert">
+                <p className="mj_TrackerEmpty_title">{LOAD_FAILED}</p>
+            </div>
+        ) : (
+            <div className="mj_TrackerEmpty" role="status">
+                <p className="mj_TrackerEmpty_title">Loading…</p>
+            </div>
+        ),
+    false,
+);

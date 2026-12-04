@@ -170,6 +170,23 @@ describe("Settings sheet (Mac grouped form)", () => {
         expect(localStorage.getItem("matron-look.memories")).toBeNull();
     });
 
+    it("turns the new Search look on and off from Appearance", async () => {
+        reloadLooks({ fresh: true });
+        await openSettings();
+        const toggle = (): HTMLButtonElement =>
+            sheet()!.querySelector<HTMLButtonElement>('button[data-setting="look-search"]')!;
+        const row = toggle().closest(".mj_SettingsSheet_row")!;
+        expect(row.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
+        expect(row.textContent).toContain("New Search look");
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        await act(async () => toggle().click());
+        expect(getLook("search")).toBe("new");
+        expect(localStorage.getItem("matron-look.search")).toBe("new");
+        await act(async () => toggle().click());
+        expect(getLook("search")).toBe("current");
+        expect(localStorage.getItem("matron-look.search")).toBeNull();
+    });
+
     it("signs out from the sheet and closes on Escape", async () => {
         const client = signedInClient();
         const logout = jest.spyOn(client, "logout").mockResolvedValue(undefined);

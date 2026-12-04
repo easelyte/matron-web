@@ -17,6 +17,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { lazy, Suspense, useEffect, useRef } from "react";
 
 import type { MatronJournalClient } from "../client";
+import { NewSearchScreen } from "../deferred-ui";
 import { CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
@@ -56,6 +57,8 @@ export function TrackerPane({
     const lastMemory = useRef<Memory | null>(null);
     // Memories in the new look replaces the whole Memories view: the list, the open memory and its editor.
     const memoriesLook = useLook("memories");
+    // Search in the new look replaces the Search page; its code loads only when it is switched on.
+    const newSearch = useLook("search") === "new" && view === "search";
 
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
@@ -158,6 +161,7 @@ export function TrackerPane({
         client.moveTrackerMission(missionId, projectId);
 
     const body = ((): React.ReactElement => {
+        if (newSearch) return <NewSearchScreen client={client} state={state} />;
         if (view === "search") return <SearchPage client={client} state={state} />;
         // Render a cached detail ONLY when it belongs to the current selection. A detail loaded for
         // a previously selected row is cleared to null on selection change (openTracker*), but the
@@ -578,6 +582,10 @@ export function TrackerPane({
                                 : null
                         }
                     />
+                </div>
+            ) : newSearch ? (
+                <div className="mj_TrackerPane_body" data-look="new">
+                    {body}
                 </div>
             ) : (
                 <div className="mj_TrackerPane_body">{body}</div>
