@@ -26,6 +26,7 @@ export function ConnectionToast({
     return (
         <Toast
             tone={connection === "offline" ? "failed" : "working"}
+            placement="bottom"
             action={{ label: "Reconnect", onSelect: onReconnect }}
         >
             <span title={error}>{connection === "offline" ? "Offline" : "Reconnecting…"}</span>

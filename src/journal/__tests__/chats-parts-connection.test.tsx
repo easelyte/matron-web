@@ -47,6 +47,8 @@ describe("connection warning in the new Chats look", () => {
         expect(toast).not.toBeNull();
         expect(toast!.getAttribute("role")).toBe("alert");
         expect(toast!.closest("[data-look='new']")).not.toBeNull();
+        // At the bottom, so it never covers the chat header's buttons.
+        expect(toast!.closest(".mn_ToastRegion_bottom")).not.toBeNull();
         expect(toast!.textContent).toContain("Offline");
         expect(document.querySelector(".mj_ConnectionBanner")).toBeNull();
         act(() => (toast!.querySelector(".mn_Toast_action") as HTMLButtonElement).click());

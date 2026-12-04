@@ -373,7 +373,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
 
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
  *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
- *  with every timeline card, media part or composer extra instead. */
+ *  with every timeline card, media part or composer extra instead; &connection=offline shows the
+ *  connection warning. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -398,6 +399,7 @@ function mountChats(): void {
         journalPins: CHATS_DEMO_PINS,
         inboxItems: chatsDemoItems(),
         ...chatsPartsState(params.get("parts"), selected),
+        ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
     };
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");

@@ -458,13 +458,16 @@ export function Toast({
     tone = "working",
     action,
     onDismiss,
+    placement = "top",
 }: Children & {
     tone?: StatusTone;
     action?: { label: string; onSelect: () => void };
     onDismiss?: () => void;
+    /** "bottom" centres it above the composer and tab bar, for a toast that can stay up a while. */
+    placement?: "top" | "bottom";
 }): React.ReactElement {
     return createPortal(
-        <div {...NEW_LOOK} className="mn_ToastRegion">
+        <div {...NEW_LOOK} className={cx("mn_ToastRegion", placement === "bottom" && "mn_ToastRegion_bottom")}>
             <div
                 className={cx("mn_Toast mn_Glass mn_Glass_capsule", `mn_Toast_${tone}`)}
                 role={tone === "failed" ? "alert" : "status"}
