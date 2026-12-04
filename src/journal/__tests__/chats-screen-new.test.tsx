@@ -507,3 +507,75 @@ describe("new chat screen: message bar styles", () => {
         );
     });
 });
+
+describe("new chat screen: the activity pill", () => {
+    const turnEvents = (messages: number): JournalEvent[] => {
+        const events: JournalEvent[] = [
+            { seq: 1, convo_id: "c1", ts: T, sender: "user:alice", type: "text", payload: { body: "Ship it." } },
+        ];
+        for (let index = 0; index < messages; index += 1) {
+            const at = events.length;
+            events.push(
+                {
+                    seq: at + 1,
+                    convo_id: "c1",
+                    ts: T + (at + 1) * 1000,
+                    sender: "agent:claude",
+                    type: "tool_output",
+                    payload: { command: `pnpm test --shard ${index + 1}`, exit_code: 0, snippet: "ok" },
+                },
+                {
+                    seq: at + 2,
+                    convo_id: "c1",
+                    ts: T + (at + 2) * 1000,
+                    sender: "agent:claude",
+                    type: "text",
+                    payload: { body: `Message ${index + 1} of the turn.`, from: "assistant", model: "claude-opus-4" },
+                },
+            );
+        }
+        return events;
+    };
+
+    it("keeps the pill after the newest message while a turn streams three messages", async () => {
+        const client = await render({
+            events: turnEvents(1),
+            conversations: [{ ...CONVERSATION, last_seq: 3, read_up_to_seq: 3 }],
+        });
+        await lookOn();
+        for (const count of [2, 3]) {
+            const events = turnEvents(count);
+            await act(async () =>
+                patchState(client, {
+                    events,
+                    conversations: [{ ...CONVERSATION, last_seq: events.length, read_up_to_seq: events.length }],
+                }),
+            );
+        }
+
+        const pill = container.querySelector<HTMLElement>('[data-spec="chat.activity"]');
+        expect(pill).not.toBeNull();
+        const list = pill!.parentElement!;
+        // The pill is the list's last item, after the newest message.
+        expect(list.lastElementChild).toBe(pill);
+        const last = [...list.querySelectorAll("li")].filter((item) =>
+            item.textContent?.includes("Message 3 of the turn."),
+        );
+        expect(last.length).toBeGreaterThan(0);
+        expect(last[last.length - 1]!.compareDocumentPosition(pill!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(pill!.textContent).toMatch(/^(Working…|Thinking…|Running)/);
+        // The turn's card no longer carries a "Working…" line where the turn began.
+        const card = container.querySelector(".mj_TurnCard");
+        expect(card).not.toBeNull();
+        expect(card!.textContent).not.toMatch(/Working…/);
+    });
+
+    it("leaves the pill out once the agent stops", async () => {
+        await render({
+            events: turnEvents(3),
+            conversations: [{ ...CONVERSATION, session_state: "idle", last_seq: 7, read_up_to_seq: 7 }],
+        });
+        await lookOn();
+        expect(container.querySelector('[data-spec="chat.activity"]')).toBeNull();
+    });
+});
