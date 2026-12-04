@@ -12,7 +12,7 @@ import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
-import { agentName, modelEffortLine, onOpenFile, setOnOpenFile, stepsSummary } from "../new/chats/screen-model";
+import { agentName, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
 import type { Step } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
@@ -202,15 +202,6 @@ describe("chat screen rules", () => {
                 { kind: "narration", text: "Looking." },
             ]),
         ).toBe("Ran 2 commands · Changed 2 files · Read 1 file");
-    });
-
-    it("keeps one file opener at a time", () => {
-        expect(onOpenFile()).toBeUndefined();
-        const first = jest.fn();
-        const remove = setOnOpenFile(first);
-        expect(onOpenFile()).toBe(first);
-        remove();
-        expect(onOpenFile()).toBeUndefined();
     });
 });
 

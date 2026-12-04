@@ -5703,8 +5703,6 @@ function AuthenticatedMedia({
     const [expired, setExpired] = useState(() => client.isMediaExpired(mediaId));
     const viewer = useMediaViewer();
     const markdownPreview = useMarkdownPreview();
-    // The new Chats look's hook for a file preview surface: when one is registered, a file chip opens it.
-    const openFile = useContext(ChatsLookContext)?.onOpenFile();
     // Marks the file chip for the new file preview (look.files); nothing reads it with the look off.
     const fileAttrs = fileChipAttrs(mediaId, filename, contentType, size);
     const downloadAttrs = fileChipAttrs(mediaId, filename, contentType, size, true);
@@ -5784,21 +5782,6 @@ function AuthenticatedMedia({
     const sizeTag = sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>;
     const KindIcon = FILE_KIND_ICON[fileKindFromMime(contentType)];
     const fileLabel = filename || "Download attachment";
-    if (openFile) {
-        return (
-            <>
-                <button
-                    className="mj_File mj_File_preview"
-                    onClick={() => openFile({ mediaId, name: filename, contentType, size })}
-                    aria-label={`Open ${fileLabel}`}
-                >
-                    <KindIcon className="mj_FileIcon" />
-                    <span className="mj_FileName">{fileLabel}</span>
-                </button>
-                {sizeTag}
-            </>
-        );
-    }
     // Markdown up to 2 MB opens in the side preview panel (which offers Download); larger files
     // keep the download chip.
     if (markdownPreview && isPreviewableMarkdown({ mime: contentType, name: filename, size })) {

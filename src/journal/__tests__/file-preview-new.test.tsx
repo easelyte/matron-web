@@ -8,9 +8,12 @@ Please see LICENSE files in the repository root for full details.
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { ChatsLookContext } from "../chats-look";
 import type { MatronJournalClient } from "../client";
+import { EventContent } from "../components";
 import { reloadLooks, setLook } from "../look";
 import { makeFilePreviewHost } from "../new/file-preview/host";
+import * as chatsSkin from "../new/chats/skin";
 import { makeFilePreviewPanel, parseTable } from "../new/file-preview/FilePreviewPanel";
 import { previewParts } from "../new/file-preview/parts";
 import {
@@ -24,6 +27,8 @@ import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
 import { AttachmentChip } from "../tracker/ItemAttachments";
 import type { TrackerAttachment } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -151,6 +156,7 @@ describe("a file chip with the new file preview", () => {
         onOwnAction: () => void,
         where: Where = "view",
         rootProps: { othersOpen?: boolean; viewKey?: string } = {},
+        content?: (client: MatronJournalClient) => React.ReactElement,
     ): Promise<{
         chip: HTMLButtonElement;
         intercept: { current?: FileLinkIntercept };
@@ -162,11 +168,14 @@ describe("a file chip with the new file preview", () => {
         const client = {
             mediaUrl: jest.fn(async (id: string) => `blob:test/${id}`),
             filesApi: () => undefined,
+            isMediaExpired: () => false,
         } as unknown as MatronJournalClient;
         const intercept: { current?: FileLinkIntercept } = {};
         const row = React.createRef<HTMLDivElement>();
         const host = React.createRef<HTMLDivElement>();
-        const chip = (
+        const chip = content ? (
+            content(client)
+        ) : (
             <button
                 type="button"
                 {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048, true)}
@@ -203,7 +212,7 @@ describe("a file chip with the new file preview", () => {
         }
         const view = await mount(<Scene {...rootProps} />);
         return {
-            chip: view.querySelector("button")!,
+            chip: view.querySelector<HTMLButtonElement>("[data-file-ref]")!,
             intercept,
             rerender: async (props) => {
                 await act(async () => root!.render(<Scene {...props} />));
@@ -312,6 +321,29 @@ describe("a file chip with the new file preview", () => {
         expect(open.textContent).toBe("Download");
         await act(async () => open.click());
         expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
+    it("in the new Chats look, a chat's file chip opens the preview through the same listener", async () => {
+        const event = {
+            seq: 1,
+            convo_id: "c1",
+            ts: 0,
+            sender: "agent",
+            type: "file",
+            payload: { blob_ref: "zz1", name: "logs.zip", content_type: "application/zip", size: 2048 },
+        };
+        const chatChip = (client: MatronJournalClient): React.ReactElement => (
+            <ChatsLookContext.Provider value={chatsSkin}>
+                <EventContent client={client} event={event} answeredPromptReplies={new Map()} />
+            </ChatsLookContext.Provider>
+        );
+        const { chip } = await scene(jest.fn(), "view", {}, chatChip);
+        expect(chip.getAttribute("data-file-ref")).toBe("zz1");
+        expect(chip.getAttribute("data-file-name")).toBe("logs.zip");
+        await act(async () => chip.click());
+        const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+        expect(aside).not.toBeNull();
+        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
     });
 
     it("under 760 wide, a tap does the chip's own action with no preview step", async () => {

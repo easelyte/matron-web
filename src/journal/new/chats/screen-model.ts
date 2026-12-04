@@ -73,31 +73,3 @@ export function stepsSummary(items: readonly TurnItem[]): string {
     ].filter((part): part is string => Boolean(part));
     return parts.join(" · ");
 }
-
-/** A file chip's attachment, as a file preview surface needs it. */
-export interface ChatFile {
-    mediaId: string;
-    name?: string;
-    contentType?: string;
-    size?: number;
-}
-
-export type OpenFile = (file: ChatFile) => void;
-
-let openFileHandler: OpenFile | undefined;
-
-/**
- * Registers what a file chip in the chat opens (a preview panel). Returns the call that removes
- * it. With nothing registered a chip keeps its current behaviour (preview or download).
- */
-export function setOnOpenFile(handler: OpenFile | undefined): () => void {
-    openFileHandler = handler;
-    return () => {
-        if (openFileHandler === handler) openFileHandler = undefined;
-    };
-}
-
-/** The registered file opener, if any. */
-export function onOpenFile(): OpenFile | undefined {
-    return openFileHandler;
-}
