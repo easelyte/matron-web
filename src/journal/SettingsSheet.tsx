@@ -866,6 +866,11 @@ export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; h
         label: "Channels",
         help: "Give alerts and digests from your agents' scripts their own Channels page, beside Chats, on this device. Needs the new app frame.",
     },
+    {
+        screen: "signin",
+        label: "New sign-in look",
+        help: "Try the redesigned sign-in and welcome screens on this device. The choice stays after you sign out.",
+    },
 ];
 
 function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {

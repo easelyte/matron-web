@@ -1,0 +1,100 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The new sign-in look's page, card and head (logo and title). Unlike signin.pcss this is in the
+   first download: the frame (deferred-ui.tsx) shows it while the signin-new chunk loads, and the
+   full screen reuses it, so the card does not move when the form arrives. Scoped under
+   [data-look="new"]; values are tokens, or the --mn-pending-* properties in the next block. */
+
+[data-look="new"].mn_SignInPage,
+[data-look="new"].mn_Welcome {
+    --mn-pending-si-card-width: 400px;
+    --mn-pending-si-card-pad: 28px;
+    --mn-pending-si-logo: 48px;
+}
+
+/* ---------- Page ---------- */
+
+[data-look="new"].mn_SignInPage {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    justify-content: center;
+    /* A short window (landscape phone, keyboard open) scrolls the card instead of clipping it. */
+    overflow: auto;
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_SignIn,
+[data-look="new"] .mn_SignIn_card,
+[data-look="new"] .mn_SignIn_head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_SignIn {
+    width: min(var(--mn-pending-si-card-width), 100%);
+    margin: auto;
+}
+
+/* ---------- Card ---------- */
+
+[data-look="new"] .mn_SignIn_card {
+    padding: var(--mn-pending-si-card-pad);
+    border-radius: var(--matron-radius-sheet);
+    background: var(--matron-surface-card);
+    box-shadow:
+        inset 0 0 0 var(--matron-border-hair) var(--matron-line-default),
+        var(--matron-shadow-glass);
+}
+
+[data-look="new"] .mn_SignIn_head {
+    align-items: center;
+    gap: var(--matron-space-4);
+    text-align: center;
+}
+
+[data-look="new"] .mn_SignIn_logo {
+    width: var(--mn-pending-si-logo);
+    height: var(--mn-pending-si-logo);
+    margin-bottom: var(--matron-space-2);
+}
+
+/* The line-art mark is dark: white on a dark card, as in the current look. theme.ts always sets
+   data-theme on the root, so no prefers-color-scheme copy is needed. */
+:root[data-theme="dark"] [data-look="new"] .mn_SignIn_logo {
+    filter: brightness(0) invert(1);
+}
+
+[data-look="new"] .mn_SignIn_title {
+    margin: 0;
+    font-size: var(--matron-type-page);
+    font-weight: 600;
+    line-height: var(--matron-line-item-title);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_SignIn_loading {
+    margin: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+@media (max-width: 480px) {
+    [data-look="new"] .mn_SignIn_card {
+        padding: var(--matron-space-7);
+    }
+
+    [data-look="new"].mn_SignInPage {
+        padding: var(--matron-space-6);
+    }
+}

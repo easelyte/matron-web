@@ -35,6 +35,7 @@ export const LOOK_SCREENS = [
     "chats",
     "files",
     "channels",
+    "signin",
 ] as const;
 export const LOOK_VALUES = ["current", "new"] as const;
 export const DEFAULT_LOOK: Look = "current";
