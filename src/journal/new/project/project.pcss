@@ -394,3 +394,11 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-field);
     resize: none;
 }
+
+/* Phone widths: the folds' headers take a 44 tap area, as the shared rows do (../page/page.pcss). */
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_PjFold_summary {
+        min-height: var(--matron-height-glass);
+        box-sizing: border-box;
+    }
+}
