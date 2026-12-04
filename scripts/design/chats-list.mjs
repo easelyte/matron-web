@@ -25,6 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { OUT, openPage, serve } from "./lib.mjs";
+import { compareMeasures, readParts } from "./parts-lib.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -216,79 +217,6 @@ export const DARK_MEASURES = {
     newButton: [["background", "colour"]],
 };
 
-/** In-page: measure every part. The column's left edge is the origin for offsets. */
-function readColumn({ parts, measures, side, phone }) {
-    const pick = (spec) => {
-        const sel = phone && spec[`${side}Phone`] ? spec[`${side}Phone`] : spec[side];
-        if (!sel) return null;
-        return (
-            [...document.querySelectorAll(sel)].find((el) => {
-                const r = el.getBoundingClientRect();
-                return r.width > 0 && r.height > 0;
-            }) ?? null
-        );
-    };
-    const round = (v) => Math.round(v * 10) / 10;
-    // Any CSS colour (rgb(), color(srgb …), a name) as [r, g, b, alpha 0-255], through a canvas.
-    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
-    const colour = (css) => {
-        ctx.clearRect(0, 0, 1, 1);
-        ctx.fillStyle = css;
-        ctx.fillRect(0, 0, 1, 1);
-        return [...ctx.getImageData(0, 0, 1, 1).data];
-    };
-    const column = pick(parts.column);
-    const origin = column ? column.getBoundingClientRect() : { x: 0, right: innerWidth };
-    const out = {};
-    for (const [part, spec] of Object.entries(parts)) {
-        const el = pick(spec);
-        if (!el) {
-            if (measures[part]) out[part] = null;
-            continue;
-        }
-        const r = el.getBoundingClientRect();
-        const cs = getComputedStyle(el);
-        const next = el.nextElementSibling;
-        const prev = el.previousElementSibling;
-        const read = {
-            left: () => round(r.x - origin.x),
-            right: () => round(origin.right - r.right),
-            width: () => round(r.width),
-            height: () => round(r.height),
-            fontSize: () => round(parseFloat(cs.fontSize)),
-            fontWeight: () => Number(cs.fontWeight),
-            lineHeight: () => (cs.lineHeight === "normal" ? "normal" : round(parseFloat(cs.lineHeight))),
-            letterSpacing: () => (cs.letterSpacing === "normal" ? 0 : round(parseFloat(cs.letterSpacing))),
-            borderRadius: () => round(parseFloat(cs.borderTopLeftRadius)),
-            gapNext: () => (next ? round(next.getBoundingClientRect().x - r.right) : null),
-            gapAbove: () => (prev ? round(r.y - prev.getBoundingClientRect().bottom) : null),
-            paddingLeft: () => round(parseFloat(cs.paddingLeft)),
-            borderWidth: () => round(parseFloat(cs.borderTopWidth)),
-            borderBottomWidth: () => round(parseFloat(cs.borderBottomWidth)),
-            background: () => colour(cs.backgroundColor),
-            colour: () => colour(cs.color),
-            borderBottomColour: () => colour(cs.borderBottomColor),
-            insetRing: () => /inset/.test(cs.boxShadow),
-            // Offsets, blur and spread of each shadow layer; the colours are not compared.
-            shadow: () => (cs.boxShadow === "none" ? "none" : (cs.boxShadow.match(/-?[\d.]+px/g) ?? []).join(" ")),
-            relativeTime: () => /^(now|\d+[smhdw])$/.test(el.textContent.trim()),
-            // Rooms and Archived always show their count; Needs you only above zero, which
-            // depends on the data, so it is not compared.
-            counts: () =>
-                [...el.children]
-                    .filter((tab) => /^(Rooms|Archived)/.test(tab.textContent.trim()))
-                    .map(
-                        (tab) =>
-                            `${tab.textContent.trim().replace(/[\d\s]+$/, "")}:${/\d/.test(tab.textContent) ? "count" : "none"}`,
-                    )
-                    .join(","),
-        };
-        if (!measures[part]) continue;
-        out[part] = Object.fromEntries(measures[part].map(([name]) => [name, read[name]()]));
-    }
-    return out;
-}
-
 async function measure(browser, url, platform, side) {
     const { viewport, theme = "light" } = PLATFORMS[platform];
     const opened =
@@ -302,7 +230,8 @@ async function measure(browser, url, platform, side) {
               })();
     const { context, page } = opened;
     await page.waitForTimeout(1200);
-    const values = await page.evaluate(readColumn, {
+    const values = await page.evaluate(readParts, {
+        origin: "column",
         parts: PARTS,
         measures: measuresFor(platform),
         side,
@@ -317,28 +246,11 @@ function measuresFor(platform) {
     return PLATFORMS[platform].colours ? DARK_MEASURES : MEASURES;
 }
 
-/** A colour matches when every channel is within 4 of the prototype's. */
-const COLOUR_TOLERANCE = 4;
-
 function compare(app, reference, platform) {
-    const rows = [];
-    for (const [part, list] of Object.entries(measuresFor(platform))) {
-        for (const [name, tolerance] of list) {
-            const want = reference[part]?.[name];
-            const got = app[part]?.[name];
-            if (want === undefined || want === null) continue;
-            const off =
-                got === undefined || got === null
-                    ? true
-                    : tolerance === "colour"
-                      ? want.some((channel, i) => Math.abs(channel - got[i]) > COLOUR_TOLERANCE)
-                      : typeof want === "number" && typeof got === "number"
-                        ? Math.abs(got - want) > tolerance
-                        : got !== want;
-            const show = (v) => (Array.isArray(v) ? `rgba(${v.join(",")})` : v);
-            rows.push({ measure: `${part}.${name}`, prototype: show(want), app: show(got ?? "missing"), off });
-        }
-    }
+    const { rows, missing } = compareMeasures(app, reference, measuresFor(platform));
+    // A part the app lacks counts as a difference here: the column has every part.
+    for (const { part, where } of missing)
+        if (where === "app") rows.push({ measure: part, prototype: "present", app: "missing", off: true });
     return rows;
 }
 

@@ -198,6 +198,7 @@ import { createLongPressController, type LongPressController } from "./longPress
 import { MarkdownBody, markdownToPlainText } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
+import { UpdatePrompt } from "./update-check";
 import { isChannel } from "./channels";
 import { useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
@@ -2399,46 +2400,18 @@ function ConversationListView({
             </div>
         ) : null;
 
-    // The last chat on screen that is not the Coordinator: where the rail's Chats returns to.
-    const lastChatIdRef = useRef<string | undefined>(undefined);
-    if (state.selectedConversationId && state.selectedConversationId !== state.coordinatorConvoId) {
-        const open = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
-        if (open && inChats(open)) lastChatIdRef.current = open.id;
-    }
     // `fromTabBar`: the phone tab bar, as opposed to the rail.
     const selectNav = (key: NavKey, fromTabBar = false): void => {
         setAccountOpen(false);
         closeConversationMenu();
         if (key === "conversations") {
-            client.closeTrackerView();
-            client.closeOpsView();
-            client.closeChannelsView();
-            // A channel belongs to Channels: Chats does not keep it open.
-            const selected = state.conversations.find(
-                (conversation) => conversation.id === state.selectedConversationId,
-            );
-            if (selected && !inChats(selected)) client.clearSelection();
-            // In the new frame, where the list and the open chat stack, Chats lands on the list:
-            // a chat left open (the Coordinator's, say) would otherwise keep the list covered.
-            // Side by side (760 and up) the rail leaves the open chat where it is.
-            if (
-                shellLook === "new" &&
-                state.selectedConversationId &&
-                (fromTabBar || windowAtMost(SHELL_STACKED_MAX, false))
-            )
-                client.clearSelection();
-            // The Coordinator is its own destination, full width with no list: leaving it for Chats
-            // reopens the last chat (the list alone when there is none) at every width, as the
-            // open Coordinator would otherwise stay on screen.
-            else if (
-                shellLook === "new" &&
-                state.coordinatorConvoId &&
-                state.selectedConversationId === state.coordinatorConvoId
-            ) {
-                const last = lastChatIdRef.current;
-                if (last && state.conversations.some((conversation) => conversation.id === last))
-                    void client.selectConversation(last);
-                else client.clearSelection();
+            // The new frame: the chat list, never the Coordinator (client.showChats). Where the
+            // list and the open chat stack it lands on the list alone.
+            if (shellLook === "new") client.showChats(fromTabBar || windowAtMost(SHELL_STACKED_MAX, false));
+            else {
+                client.closeTrackerView();
+                client.closeOpsView();
+                client.closeChannelsView();
             }
         } else if (key === "ops") {
             if (!state.opsView?.open) client.openOpsView();
@@ -5642,7 +5615,11 @@ function ToolOutput({
     // With "Plain tool cards" on, a recognised, harmless command reads as a sentence ("Ran the
     // tests"); the exact command stays in the tooltip and the opened card. Anything else keeps the
     // Mac ToolCallCard form: the command's first token bold, its arguments smaller and grey.
-    const plainOn = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
+    // The new Settings look has no switch for it, so there the stored setting is ignored: nobody
+    // can be left with a setting they can't turn off.
+    const plainStored = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
+    const settingsLook = useLook("settings");
+    const plainOn = plainStored && settingsLook !== "new";
     const sentence = plainOn && payload.command ? describeCommand(command) : null;
     const [commandName, ...commandRest] =
         sentence !== null ? [sentence] : command === "Tool output" ? [command] : command.split(/\s+/);
@@ -9812,8 +9789,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             return;
         }
         if (destination === "chats") {
-            client.closeTrackerView();
-            client.closeOpsView();
+            // As the rail's Chats: the list, never the Coordinator.
+            client.showChats(windowAtMost(SHELL_STACKED_MAX, false));
             return;
         }
         client.closeOpsView();
@@ -10018,6 +9995,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-tasks={tasksLook ? "new" : undefined}
                 >
                     <ConnectionBanner client={client} state={state} skin={chatsSkin} />
+                    <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
                         <ConversationList client={client} state={state} width={leftPanel.width} />

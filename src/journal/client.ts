@@ -34,6 +34,7 @@ import {
     spawnConsentRowsIn,
 } from "./coordinator-consent";
 import { channelsDestination, isChannel } from "./channels";
+import { getLook } from "./look";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
 import {
@@ -181,6 +182,10 @@ export interface HeldSignIn {
 const SESSION_KEY = "matron_journal_session_v1";
 const LAST_SERVER_KEY = "matron_journal_last_server";
 const SELECTED_CONVERSATION_KEY_PREFIX = "matron_journal_selected_conversation_v1";
+// The chats this window opened, newest first: where the new frame's Chats returns to. Per window
+// (sessionStorage), so a reload keeps it and another window keeps its own.
+const RECENT_CHATS_KEY_PREFIX = "matron_journal_recent_chats_v1";
+const RECENT_CHATS_MAX = 8;
 const HISTORY_PAGE_SIZE = 80;
 // A subagent card's one-off tail fetch: the server's page cap, and how long a card waits for it.
 const CONVERSATION_TAIL_SIZE = 200;
@@ -564,6 +569,7 @@ function firstSelectableConversation(
     preferredId: string | undefined,
     archivedIds: Set<string>,
     collapsedParentIds: ReadonlySet<string>,
+    fallbackToFirst: boolean,
 ): Conversation | undefined {
     // auto-selection uses the SAME canonical predicate as rendering — a child that
     // is not a top-level sidebar row (hidden done child, or a nested child) must never be
@@ -573,7 +579,37 @@ function firstSelectableConversation(
     const selectable = (conversation: Conversation): boolean =>
         !archivedIds.has(conversation.id) && rendersAsTopLevelRow(conversation, index);
     const preferred = conversations.find((conversation) => conversation.id === preferredId && selectable(conversation));
-    return preferred ?? conversations.find(selectable);
+    return preferred ?? (fallbackToFirst ? conversations.find(selectable) : undefined);
+}
+
+/**
+ * Whether startup and a resync open the first chat when the one that was open is gone or none
+ * was. The current frame does. The new frame keeps the list alone: Chats with no chat open is a
+ * place of its own there, and the first chat is often the Coordinator, which takes the window.
+ */
+function opensFirstChat(): boolean {
+    return getLook("shell") !== "new";
+}
+
+function recentChatsStorageKey(session: Session): string {
+    return `${RECENT_CHATS_KEY_PREFIX}:${encodeURIComponent(session.serverUrl)}:${session.userId}`;
+}
+
+function storedRecentChats(session: Session): string[] {
+    try {
+        const parsed: unknown = JSON.parse(sessionStorage.getItem(recentChatsStorageKey(session)) ?? "[]");
+        return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+    } catch {
+        return [];
+    }
+}
+
+function storeRecentChats(session: Session, ids: string[]): void {
+    try {
+        sessionStorage.setItem(recentChatsStorageKey(session), JSON.stringify(ids));
+    } catch {
+        // Optional: without storage, Chats lands on the list alone after a reload.
+    }
 }
 
 function storeSelectedConversation(session: Session, conversationId: string | undefined): void {
@@ -1502,6 +1538,7 @@ export class MatronJournalClient {
         // Opening a conversation, by any route, ends its "New" marker.
         this.clearNewMark(conversationId);
         storeSelectedConversation(this.state.session, conversationId);
+        this.rememberChat(this.state.session, conversationId);
         // Selecting a conversation closes the Tracker pane, so it drops the cached item detail the
         // same way closeTrackerView does.
         if (this.state.trackerView) {
@@ -1555,6 +1592,58 @@ export class MatronJournalClient {
         if (conversation?.unread_count) this.scheduleRead(conversationId, conversation.last_seq, 0);
 
         await history;
+    }
+
+    /**
+     * Every conversation opened goes on this window's recent list. Which of them was the
+     * Coordinator is decided when the list is read (lastChat): hello_ok can name the Coordinator
+     * after a reload has already reopened it.
+     */
+    private rememberChat(session: Session, conversationId: string): void {
+        const recent = storedRecentChats(session);
+        if (recent[0] === conversationId) return;
+        storeRecentChats(
+            session,
+            [conversationId, ...recent.filter((id) => id !== conversationId)].slice(0, RECENT_CHATS_MAX),
+        );
+    }
+
+    /**
+     * The chat the new frame's Chats returns to: the one this window opened last that is still
+     * listed and belongs under Chats (not the Coordinator, not a channel). Undefined for none.
+     */
+    public lastChat(): string | undefined {
+        const { session, conversations, coordinatorConvoId } = this.state;
+        if (!session) return undefined;
+        return storedRecentChats(session).find(
+            (id) =>
+                id !== coordinatorConvoId &&
+                !this.opensUnderChannels(id) &&
+                conversations.some((conversation) => conversation.id === id),
+        );
+    }
+
+    /**
+     * The new frame's Chats destination (the rail, the tab bar, its key): the chat list, never the
+     * Coordinator. `listAlone` (stacked widths, the tab bar) lands on the list with nothing open.
+     * Side by side, an open chat stays beside the list; a channel closes, as it belongs to
+     * Channels; the Coordinator, which takes the full width, gives way to the last chat (lastChat)
+     * or the list alone.
+     */
+    public showChats(listAlone: boolean): void {
+        this.closeTrackerView();
+        this.closeOpsView();
+        this.closeChannelsView();
+        const selected = this.state.selectedConversationId;
+        if (!selected) return;
+        if (listAlone || this.opensUnderChannels(selected)) {
+            this.clearSelection();
+            return;
+        }
+        if (selected !== this.state.coordinatorConvoId) return;
+        const last = this.lastChat();
+        if (last) void this.selectConversation(last);
+        else this.clearSelection();
     }
 
     public clearSelection(): void {
@@ -5050,8 +5139,18 @@ export class MatronJournalClient {
      * "Already answered", decided on the card, on another device or by the Coordinator) refetches
      * the inbox so the stale row leaves, and then shows the journal's own sentence in the banner.
      */
-    public async answerConsentItem(num: number, label: string, idempotencyKey: string): Promise<boolean> {
-        const outcome = await this.postTrackerComment(num, { action: label, body: label }, idempotencyKey);
+    public async answerConsentItem(
+        num: number,
+        label: string,
+        idempotencyKey: string,
+        replyTo?: string,
+    ): Promise<boolean> {
+        // `replyTo` is the follow-up comment whose buttons were tapped; absent for the item's own.
+        const outcome = await this.postTrackerComment(
+            num,
+            replyTo ? { action: label, reply_to: replyTo } : { action: label, body: label },
+            idempotencyKey,
+        );
         if (outcome.ok) return true;
         if (outcome.reason === undefined) return false;
         if (this.inboxTracked()) await this.loadInbox();
@@ -5816,6 +5915,7 @@ export class MatronJournalClient {
             storedConversationId,
             archivedIds,
             collapsedSubagentParentIds,
+            opensFirstChat(),
         );
         this.state = {
             ...blankState(),
@@ -6379,6 +6479,7 @@ export class MatronJournalClient {
             previousSelection,
             archivedIds,
             collapsedSubagentParentIds,
+            opensFirstChat(),
         );
         this.applyJournalPins(pinsFromContainer(snapshot));
         this.patch({

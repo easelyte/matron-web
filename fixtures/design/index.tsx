@@ -430,7 +430,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
-    if (screen === "projects") {
+    {
+        // The Projects sidebar stands beside the mission and project pages too.
         const timeline = timelineFixture(now);
         const timelineStub = client as unknown as Record<string, unknown>;
         timelineStub.fetchTimelineWeeks = async () => ({ weeks: timeline.weeks, next_before: null });
@@ -441,6 +442,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         };
         timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
         timelineStub.fetchTimelineFinished = async () => timeline.finished;
+    }
+    if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };

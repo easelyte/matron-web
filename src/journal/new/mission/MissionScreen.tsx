@@ -513,12 +513,12 @@ export function MissionScreen({
             {canClose || canMove ? (
                 <div className="mn_CardActions">
                     {canClose ? (
-                        <PillButton variant="outline" onClick={() => setSheet("close")}>
+                        <PillButton variant="outline" className="mn_PillButton_quiet" onClick={() => setSheet("close")}>
                             Close mission…
                         </PillButton>
                     ) : null}
                     {canMove ? (
-                        <PillButton variant="outline" className="mn_PillButton_quiet" onClick={() => setSheet("move")}>
+                        <PillButton variant="outline" className="mn_PillButton_ghost" onClick={() => setSheet("move")}>
                             Move to project…
                         </PillButton>
                     ) : null}
@@ -556,12 +556,27 @@ export function MissionScreen({
     return (
         <div className="mn_PageHost mn_MissionHost">
             <div className="mn_Page">
-                <div className="mn_PageTop">
+                <div className="mn_PageHead">
                     <button type="button" className="mn_Back" onClick={onBack}>
                         <ChevronLeftIcon aria-hidden="true" />
-                        Back
+                        <span className="mn_Back_label">Back</span>
                     </button>
-                    <span className="mn_Spacer" />
+                    {project ? (
+                        <button
+                            type="button"
+                            className="mn_ProjectChip"
+                            title="Open project"
+                            onClick={() => onOpenProject?.(project.num)}
+                        >
+                            <ProjectsIcon aria-hidden="true" />
+                            <span>{project.title}</span>
+                        </button>
+                    ) : null}
+                    {project ? (
+                        <span className="mn_Sep" aria-hidden="true">
+                            ·
+                        </span>
+                    ) : null}
                     {menuItems.length > 0 ? (
                         <button
                             type="button"
@@ -577,37 +592,16 @@ export function MissionScreen({
                         </button>
                     ) : null}
                     <TrackerHeadArrows />
+                    <span className="mn_Break mn_Break_top" aria-hidden="true" />
+                    <span className="mn_Num mn_MissionNum">#{mission.num}</span>
+                    <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
+                    {closed ? (
+                        <span className="mn_StateTag">{handedTo ? `Handed to ${handedTo}` : "Closed"}</span>
+                    ) : null}
+                    <NeedsYouPill count={columns.needsYou.length} />
+                    <span className="mn_Break mn_Break_tabs" aria-hidden="true" />
+                    {tabs}
                 </div>
-                <header className="mn_PageHead">
-                    <div className="mn_PageMeta">
-                        {project ? (
-                            <button
-                                type="button"
-                                className="mn_ProjectChip"
-                                title="Open project"
-                                onClick={() => onOpenProject?.(project.num)}
-                            >
-                                <ProjectsIcon aria-hidden="true" />
-                                <span>{project.title}</span>
-                            </button>
-                        ) : null}
-                        {project ? (
-                            <span className="mn_Sep" aria-hidden="true">
-                                ·
-                            </span>
-                        ) : null}
-                        <span className="mn_Num">#{mission.num}</span>
-                        {closed ? (
-                            <span className="mn_StateTag">{handedTo ? `Handed to ${handedTo}` : "Closed"}</span>
-                        ) : null}
-                        <span className="mn_Spacer" />
-                        <NeedsYouPill count={columns.needsYou.length} />
-                    </div>
-                    <div className="mn_PageTitleRow">
-                        <h1 className="mn_PageTitle">{missionLabel(mission)}</h1>
-                        {tabs}
-                    </div>
-                </header>
                 {tab === "board" ? (
                     <Board
                         detail={detail}

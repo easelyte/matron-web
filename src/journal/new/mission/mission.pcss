@@ -8,7 +8,15 @@ Please see LICENSE files in the repository root for full details.
 /* The mission page in the new look (MissionScreen.tsx): its card order on a narrow page, and the
    board. The frame, cards and rows are the shared page parts (../page/page.pcss). */
 
-/* One column (narrow): Needs you first, then Chats, Milestones, the tasks, About. */
+[data-look="new"] {
+    --mn-mission-seg-height: 22px;
+    --mn-mission-seg-radius: 7px;
+    --mn-mission-seg-pill: 999px;
+    --mn-mission-seg-phone-height: 36px;
+}
+
+/* One column (narrow): Needs you first, then Chats, Milestones, the tasks, About. On a phone Chats
+   comes before Needs you, and the tasks before Milestones. */
 [data-look="new"] .mn_MissionHost .mn_NeedsCard {
     order: 1;
 }
@@ -27,6 +35,178 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MissionHost .mn_AboutCard {
     order: 5;
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_MissionHost .mn_ChatsCard {
+        order: 1;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_NeedsCard {
+        order: 2;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_TasksCard {
+        order: 3;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_MilestonesCard {
+        order: 4;
+    }
+}
+
+/* ---------- Head ---------- */
+
+/* One compact line: "#num title", the Needs you chip, then the Overview | Board switch and the menu on
+   the right. The Back link and the project chip sit above it where no Projects column shows (under
+   760 wide). On a phone it is the glass back circle, the large title and the glass menu circle, then
+   a meta line (project chip, number, Needs you) and the full-width switch. The frame is the shared
+   page header (../page/page.pcss). */
+@container page (min-width: 600px) {
+    [data-look="new"] .mn_MissionHost .mn_PageTitle {
+        color: var(--matron-text-secondary);
+    }
+}
+
+[data-look="new"] .mn_MissionHost .mn_MissionNum {
+    font-size: var(--matron-type-row-title);
+    letter-spacing: -0.01em;
+}
+
+[data-look="new"] .mn_MissionHost .mn_Seg {
+    order: 8;
+    height: var(--mn-mission-seg-height);
+    margin-left: auto;
+    border-radius: var(--mn-mission-seg-radius);
+}
+
+[data-look="new"] .mn_MissionHost .mn_Seg_item {
+    height: auto;
+    padding: var(--matron-space-1) var(--matron-space-5);
+    border-radius: calc(var(--mn-mission-seg-radius) - var(--matron-space-1));
+    font-size: var(--matron-type-meta);
+    line-height: 1;
+}
+
+[data-look="new"] .mn_MissionHost .mn_IconButton {
+    order: 9;
+}
+
+[data-look="new"] .mn_MissionHost .mn_ShellHistory {
+    order: 10;
+}
+
+/* The mission page's inset is the design's 16, two less than the project page's. */
+@container page (min-width: 600px) {
+    [data-look="new"] .mn_PageHost.mn_MissionHost .mn_Page {
+        padding-inline: var(--matron-space-7);
+    }
+}
+
+/* Open tasks rows: the design's 8 above and below, one meta line each. */
+[data-look="new"] .mn_PageHost.mn_MissionHost .mn_MiniRow {
+    padding-block: var(--matron-space-4);
+    line-height: var(--matron-line-meta);
+}
+
+/* The phone switch's chosen tab: the card colour at the glass tint in light, a light wash in dark. */
+[data-look="new"] .mn_MissionHost {
+    --mn-mission-seg-on: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+}
+
+:root[data-theme="dark"] [data-look="new"] .mn_MissionHost {
+    --mn-mission-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"] .mn_MissionHost {
+        --mn-mission-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+    }
+}
+
+/* Back and the project chip sit on their own line above the head, except beside the Projects
+   column (data-side="on", ProjectsScreen), which makes them redundant. */
+[data-look="new"] .mn_MissionHost .mn_PageHead > .mn_Break_top {
+    display: block;
+    order: 3;
+}
+
+[data-look="new"] [data-side="on"] .mn_MissionHost .mn_Back,
+[data-look="new"] [data-side="on"] .mn_MissionHost .mn_ProjectChip,
+[data-look="new"] [data-side="on"] .mn_MissionHost .mn_PageHead > .mn_Break_top {
+    display: none;
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_MissionHost .mn_IconButton {
+        order: 3;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_ShellHistory {
+        order: 4;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_Break_top {
+        display: block;
+        order: 5;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_ProjectChip {
+        order: 6;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_Sep {
+        display: inline;
+        order: 7;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_MissionNum {
+        order: 8;
+        margin-left: calc(var(--matron-space-2) * -1);
+        font-size: inherit;
+        letter-spacing: normal;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_StateTag {
+        order: 9;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_NeedPill {
+        order: 10;
+        margin-left: auto;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_Break_tabs {
+        display: block;
+        order: 11;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_Seg {
+        order: 12;
+        flex: 1 1 100%;
+        margin-bottom: var(--matron-space-2);
+        color: var(--matron-text-primary);
+        border-radius: var(--mn-mission-seg-pill);
+        background: color-mix(in srgb, var(--matron-text-primary) 7%, transparent);
+        height: var(--mn-mission-seg-phone-height);
+        margin-left: 0;
+        padding: var(--matron-space-1);
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_Seg_item {
+        padding: 0;
+        border-radius: var(--mn-mission-seg-pill);
+        font-size: var(--matron-type-body);
+    }
+
+    /* The chosen tab is a glass capsule, as the phone's other glass controls. */
+    [data-look="new"] .mn_MissionHost .mn_Seg_item_on {
+        background: var(--mn-mission-seg-on);
+        box-shadow:
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            var(--matron-shadow-float);
+    }
 }
 
 /* ---------- Board ---------- */
