@@ -89,14 +89,17 @@ export function RailPins({
         // The spacer only takes what is left over, so it is free room too.
         const counted = (child: Element): boolean => child !== node && !child.classList.contains("mj_NavRail_spacer");
         const measure = (): void => {
-            const tile = Number.parseFloat(getComputedStyle(node).getPropertyValue("--mn-pin-tile")) || 52;
+            const tile = Number.parseFloat(getComputedStyle(node).getPropertyValue("--mn-pin-tile")) || 64;
             let others = 0;
             for (const child of rail.children) {
                 if (counted(child)) others += (child as HTMLElement).offsetHeight;
             }
             const style = getComputedStyle(rail);
             const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
-            const free = rail.clientHeight - padding - others;
+            // The pins' own block may carry more than its tiles (the hairlines around them).
+            let tiles = 0;
+            for (const child of node.children) tiles += (child as HTMLElement).offsetHeight;
+            const free = rail.clientHeight - padding - others - (node.offsetHeight - tiles);
             setSlots(Math.max(0, Math.floor(free / tile)));
         };
         const resizes = new ResizeObserver(measure);
@@ -241,7 +244,7 @@ export function RailPins({
                             +{folded.length}
                         </span>
                         <span className="mj_NavRail_label" aria-hidden="true">
-                            More
+                            Pinned
                         </span>
                     </button>
                     {popover && (

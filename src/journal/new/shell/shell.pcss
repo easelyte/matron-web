@@ -17,10 +17,29 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] {
     --mn-pending-rail: 64px;
-    --mn-pending-rail-tile: 52px;
+    /* The rail's tiles, as the design prototype draws them: a destination tile is 56 from one
+       to the next (52.65 of tile and 3 apart there), an avatar tile (the Coordinator, a pin,
+       "+N") 64, the Coordinator's own 60. The glyph sits 5 down, the label 8 under it. */
+    --mn-pending-rail-tile: 56px;
+    --mn-pending-rail-pin-tile: 64px;
+    --mn-pending-rail-coordinator-tile: 60px;
+    --mn-pending-rail-tile-top: 5px;
+    --mn-pending-rail-label-gap: 3px;
+    --mn-pending-rail-avatar-gap: 5px;
     --mn-pending-rail-shape-w: 40px;
     --mn-pending-rail-shape-h: 32px;
-    --mn-pending-pin-avatar: 32px;
+    --mn-pending-rail-glyph-stroke: 1.5px;
+    --mn-pending-rail-label-line: 1.15;
+    --mn-pending-rail-rule: 30px;
+    --mn-pending-hairline: 1px;
+    --mn-pending-rail-fade: 0.12s;
+    /* Hover is a light tint of the active shape, pressed a stronger one; on the active shape
+       hover lightens it and pressed darkens it. */
+    --mn-pending-rail-hover: color-mix(in srgb, var(--matron-accent-fill) 14%, transparent);
+    --mn-pending-rail-press: color-mix(in srgb, var(--matron-accent-fill) 26%, transparent);
+    --mn-pending-rail-on-hover: color-mix(in srgb, var(--matron-accent-fill) 88%, white);
+    --mn-pending-rail-on-press: color-mix(in srgb, var(--matron-accent-fill) 82%, black);
+    --mn-pending-pin-avatar: var(--matron-height-send);
     --mn-pending-pin-popover: 220px;
     --mn-pending-pin-popover-max: 100vh;
     --mn-pending-tab-bar: 62px;
@@ -32,13 +51,13 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-back-room: 46px;
     /* The room a live voice note's bar, pinned along the bottom, takes from the list above it. */
     --mn-pending-voice-bar-room: 72px;
-    /* The rail labels' tracking: slightly tight, so "Coordinator" fits inside the rail's label
-       padding even in a wide fallback face. */
-    --mn-pending-rail-label-tracking: -0.04em;
     /* The glass tint per theme, as the primitives have it: the frame's glass (tab bar, search
        circle, the Chats header capsule) sits outside [data-look="new"]. The system-dark case is
        in shell-phone.pcss, since this file takes container queries only. */
     --mn-shell-glass-tint: var(--matron-glass-tint-light);
+    /* The rail labels' tracking, the prototype's: "Coordinator" still fits the 64 tile in the
+       widest fallback face measured (DejaVu Sans, 63.6). */
+    --mn-pending-rail-label-tracking: -0.01em;
 
     container: shell / inline-size;
 }
@@ -47,20 +66,31 @@ Please see LICENSE files in the repository root for full details.
     --mn-shell-glass-tint: var(--matron-glass-tint-dark);
 }
 
-/* ---------- Rail (SH-1, SH-2, SH-4) ---------- */
+/* ---------- Rail (SH-1, SH-2, SH-4, SH-12) ---------- */
 
+/* The rail is its own sunken column with a hairline at its edge, as in the design prototype; it
+   stays 64 wide (the prototype draws 76) because the SH-15 width steps count on 64. */
 [data-shell="new"] .mj_NavRail {
+    --mn-rail-bg: var(--matron-surface-sunken);
+
     width: var(--mn-pending-rail);
     flex: 0 0 var(--mn-pending-rail);
     gap: 0;
-    padding-top: var(--matron-space-4);
+    padding-top: calc(var(--matron-space-6) + var(--matron-space-1));
+    background: var(--mn-rail-bg);
+    box-shadow: inset calc(-1 * var(--mn-pending-hairline)) 0 0 var(--matron-line-default);
 }
 
 [data-shell="new"] .mj_NavRail_entry {
     width: var(--mn-pending-rail);
     height: var(--mn-pending-rail-tile);
-    gap: var(--matron-space-1);
+    flex: none;
+    justify-content: flex-start;
+    gap: var(--mn-pending-rail-label-gap);
+    box-sizing: border-box;
+    padding: var(--mn-pending-rail-tile-top) 0 0;
     border-radius: 0;
+    outline: none;
     color: var(--matron-text-secondary);
 }
 
@@ -76,16 +106,38 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
 }
 
+/* The shape: one geometry in every state (default, hover, pressed, active, focus), so nothing
+   moves. Destinations are rounded squares; avatars (the Coordinator, pins) are circles. */
+[data-shell="new"] .mj_NavRail_icon,
+[data-shell="new"] .mn_RailPin_avatar {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+}
+
 [data-shell="new"] .mj_NavRail_icon {
     width: var(--mn-pending-rail-shape-w);
     height: var(--mn-pending-rail-shape-h);
-    flex: none;
-    justify-content: center;
     border-radius: var(--matron-radius-row);
 }
 
-[data-shell="new"] .mj_NavRail_entry:hover .mj_NavRail_icon {
-    background: var(--matron-surface-selected);
+[data-shell="new"] .mj_NavRail_icon svg {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
+    stroke-width: var(--mn-pending-rail-glyph-stroke);
+}
+
+[data-shell="new"] .mj_NavRail_entry:hover .mj_NavRail_icon,
+[data-shell="new"] .mn_RailPin:hover .mn_RailPin_avatar {
+    background: var(--mn-pending-rail-hover);
+    color: var(--matron-accent-fill);
+}
+
+[data-shell="new"] .mj_NavRail_entry:active .mj_NavRail_icon,
+[data-shell="new"] .mn_RailPin:active .mn_RailPin_avatar {
+    background: var(--mn-pending-rail-press);
 }
 
 [data-shell="new"] .mj_NavRail_entry[aria-current="page"] .mj_NavRail_icon {
@@ -93,44 +145,133 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-on);
 }
 
+[data-shell="new"] .mj_NavRail_entry[aria-current="page"]:hover .mj_NavRail_icon {
+    background: var(--mn-pending-rail-on-hover);
+}
+
+[data-shell="new"] .mj_NavRail_entry[aria-current="page"]:active .mj_NavRail_icon {
+    background: var(--mn-pending-rail-on-press);
+}
+
+/* Keyboard focus: a 2 accent ring outside the shape, clear of it by 1 in the rail's colour. */
+[data-shell="new"] .mj_NavRail_entry:focus-visible .mj_NavRail_icon,
+[data-shell="new"] .mn_RailPin:focus-visible .mn_RailPin_avatar {
+    box-shadow:
+        0 0 0 var(--mn-pending-hairline) var(--mn-rail-bg),
+        0 0 0 calc(var(--mn-pending-hairline) + var(--matron-space-1)) var(--matron-accent-fill);
+}
+
+/* The Coordinator is an avatar: a circle on the card surface with an accent glyph. */
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] {
+    height: var(--mn-pending-rail-coordinator-tile);
+    padding-top: var(--matron-space-1);
+    gap: var(--mn-pending-rail-avatar-gap);
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_icon {
+    width: var(--mn-pending-pin-avatar);
+    height: var(--mn-pending-pin-avatar);
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--mn-pending-hairline) var(--matron-line-default);
+    color: var(--matron-accent-fill);
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"]:hover .mj_NavRail_icon {
+    background: var(--mn-pending-rail-hover);
+    box-shadow: none;
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"]:active .mj_NavRail_icon {
+    background: var(--mn-pending-rail-press);
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"][aria-current="page"] .mj_NavRail_icon {
+    background: var(--matron-accent-fill);
+    box-shadow: none;
+    color: var(--matron-accent-on);
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"][aria-current="page"]:hover .mj_NavRail_icon {
+    background: var(--mn-pending-rail-on-hover);
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"][aria-current="page"]:active .mj_NavRail_icon {
+    background: var(--mn-pending-rail-on-press);
+}
+
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"]:focus-visible .mj_NavRail_icon {
+    box-shadow:
+        0 0 0 var(--mn-pending-hairline) var(--mn-rail-bg),
+        0 0 0 calc(var(--mn-pending-hairline) + var(--matron-space-1)) var(--matron-accent-fill);
+}
+
+/* Labels: one weight in every state, only the colour changes (primary on hover and active). */
 [data-shell="new"] .mj_NavRail_label {
     box-sizing: border-box;
     max-width: var(--mn-pending-rail);
-    padding: 0 var(--matron-space-1);
+    padding: 0;
+    color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
-    font-weight: 400;
+    font-weight: 500;
+    line-height: var(--mn-pending-rail-label-line);
     letter-spacing: var(--mn-pending-rail-label-tracking);
 }
 
-[data-shell="new"] .mj_NavRail_entry[aria-current="page"] .mj_NavRail_label {
-    color: var(--matron-text-primary);
-    font-weight: 500;
+@media (prefers-reduced-motion: no-preference) {
+    [data-shell="new"] .mj_NavRail_icon,
+    [data-shell="new"] .mn_RailPin_avatar,
+    [data-shell="new"] .mj_NavRail_label {
+        transition:
+            background-color var(--mn-pending-rail-fade),
+            color var(--mn-pending-rail-fade);
+    }
 }
 
-/* One badge for every count on an icon: amber for needs you, accent for unread. */
+[data-shell="new"] .mj_NavRail_entry:hover .mj_NavRail_label,
+[data-shell="new"] .mj_NavRail_entry[aria-current="page"] .mj_NavRail_label {
+    color: var(--matron-text-primary);
+}
+
+/* One badge for every count on an icon (SH-4): 17 high, its centre 2 right of and 1.5 above the
+   glyph's top-right corner. Amber for needs you, accent for unread; the ring is the rail's own
+   colour, so it reads as a cut-out. */
 [data-shell="new"] .mj_NavRail_badge,
 [data-shell="new"] .mn_ShellBadge {
     position: absolute;
-    top: calc(var(--matron-height-badge) / -2 + var(--matron-badge-offset-y));
-    right: calc(var(--matron-height-badge) / -2 - var(--matron-badge-offset-x));
+    top: calc(50% - var(--matron-height-tab-icon) / 2 - var(--matron-badge-offset-y));
+    left: calc(50% + var(--matron-height-tab-icon) / 2 + var(--matron-badge-offset-x));
+    /* Its own width: anchored near the icon's edge, it would otherwise shrink to the room left. */
+    width: max-content;
     min-width: var(--matron-height-badge);
     height: var(--matron-height-badge);
     box-sizing: border-box;
     padding: 0 var(--matron-badge-pad-x);
     border-radius: calc(var(--matron-height-badge) / 2);
-    background: var(--matron-badge-needs-you);
-    box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-surface-page);
-    color: var(--matron-accent-on);
+    background: color-mix(in srgb, var(--matron-badge-needs-you) 95%, var(--matron-surface-card));
+    box-shadow: 0 0 0 var(--matron-badge-ring) var(--mn-rail-bg, var(--matron-surface-page));
+    color: var(--matron-surface-page);
     font-size: var(--matron-type-label);
     font-weight: 600;
     line-height: var(--matron-height-badge);
     text-align: center;
+    white-space: nowrap;
+    transform: translate(-50%, -50%);
 }
 
 [data-shell="new"] .mj_NavRail_entry[data-nav="conversations"] .mj_NavRail_badge,
+[data-shell="new"] .mj_NavRail_entry[data-nav="channels"] .mj_NavRail_badge,
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge,
 [data-shell="new"] .mn_ShellBadge_unread {
-    background: var(--matron-accent-fill);
+    background: color-mix(in srgb, var(--matron-accent-fill) 95%, var(--matron-surface-card));
+    color: var(--matron-accent-on);
+}
+
+/* On an avatar the badge sits on the rim at 45 degrees, top right for unread. */
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge,
+[data-shell="new"] .mn_RailPin_avatar .mn_ShellBadge {
+    top: calc(50% - var(--mn-pending-pin-avatar) * 0.3536 - var(--matron-badge-offset-y));
+    left: calc(50% + var(--mn-pending-pin-avatar) * 0.3536 + var(--matron-badge-offset-x));
 }
 
 /* The rail fits the window: pins fold first (RailPins), and it scrolls only as a last resort. */
@@ -140,41 +281,66 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Pinned chats (SH-2, SH-3) ---------- */
 
+/* Hairlines above and below the pins, set apart from the Coordinator and the destinations.
+   RailPins counts them out of the room the pin tiles get. */
 [data-shell="new"] .mn_RailPins {
-    --mn-pin-tile: var(--mn-pending-rail-tile);
+    --mn-pin-tile: var(--mn-pending-rail-pin-tile);
 
     display: flex;
     flex: none;
     flex-direction: column;
 }
 
+[data-shell="new"] .mn_RailPins::before,
+[data-shell="new"] .mn_RailPins::after {
+    width: var(--mn-pending-rail-rule);
+    height: var(--mn-pending-hairline);
+    flex: none;
+    margin: var(--matron-space-4) auto;
+    background: var(--matron-line-default);
+    content: "";
+}
+
+[data-shell="new"] .mn_RailPin {
+    height: var(--mn-pending-rail-pin-tile);
+    padding-top: var(--matron-space-3);
+    gap: var(--mn-pending-rail-avatar-gap);
+}
+
 [data-shell="new"] .mn_RailPin_avatar {
-    position: relative;
-    display: flex;
     width: var(--mn-pending-pin-avatar);
     height: var(--mn-pending-pin-avatar);
-    flex: none;
-    align-items: center;
-    justify-content: center;
     border-radius: 50%;
-    background: var(--matron-surface-selected);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--mn-pending-hairline) var(--matron-line-default);
     color: var(--matron-text-primary);
-    font-size: var(--matron-type-meta);
+    font-size: var(--matron-type-body);
     font-weight: 600;
 }
 
-/* An open chat that is also pinned: a ring on its avatar, while the Chats tile stays current. */
-[data-shell="new"] .mn_RailPin[data-open="true"] .mn_RailPin_avatar {
-    box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-accent-fill);
+/* "+N": a rounded square on the sunken surface. */
+[data-shell="new"] .mn_RailPins_more .mn_RailPin_avatar {
+    border-radius: var(--matron-radius-sheet);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
 }
 
 [data-shell="new"] .mn_RailPin:hover .mn_RailPin_avatar {
-    background: var(--matron-surface-sunken);
+    box-shadow: none;
 }
 
-[data-shell="new"] .mn_RailPin_avatar .mn_ShellBadge {
-    top: calc(var(--matron-height-badge) / -4);
-    right: calc(var(--matron-height-badge) / -4);
+[data-shell="new"] .mn_RailPin:hover .mj_NavRail_label {
+    color: var(--matron-text-primary);
+}
+
+/* An open chat that is also pinned: a 2 accent ring on its avatar, clear of it by 2 in the rail's
+   colour, while the Chats tile stays current. Folded into "+N", the "+N" tile carries it. */
+[data-shell="new"] .mn_RailPin[data-open="true"] .mn_RailPin_avatar,
+[data-shell="new"] .mn_RailPin[data-open="true"]:hover .mn_RailPin_avatar {
+    box-shadow:
+        0 0 0 var(--matron-space-1) var(--mn-rail-bg),
+        0 0 0 var(--matron-space-2) var(--matron-accent-fill);
 }
 
 [data-shell="new"] .mn_RailPins_moreHost {
@@ -661,6 +827,7 @@ Please see LICENSE files in the repository root for full details.
 /* In a More row the count sits at the row's end, not on a glyph corner. */
 [data-shell="new"] .mn_ShellMore_row .mn_ShellBadge {
     position: static;
+    transform: none;
 }
 
 /* ---------- Installed window: Back and Forward (SH-8) ---------- */

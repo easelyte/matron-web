@@ -666,9 +666,10 @@ describe("the frame's stylesheet", () => {
         ]);
     });
 
-    it("pads the rail's labels inside the rail and ends them with an ellipsis", () => {
+    it("keeps the rail's labels inside the tile and ends them with an ellipsis", () => {
         const label = /\[data-shell="new"\] \.mj_NavRail_label \{([^}]*)\}/.exec(css)![1];
-        expect(label).toMatch(/padding: 0 var\(--matron-space-\d\)/);
+        expect(label).toContain("max-width: var(--mn-pending-rail)");
+        expect(label).toContain("padding: 0;");
         expect(label).toContain("box-sizing: border-box");
         const base = readFileSync("src/journal/shell.pcss", "utf8");
         expect(/\.mj_NavRail_label \{([^}]*)\}/.exec(base)![1]).toContain("text-overflow: ellipsis");

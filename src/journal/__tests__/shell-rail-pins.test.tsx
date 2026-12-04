@@ -360,7 +360,8 @@ describe("the +N menu", () => {
 });
 
 describe("folding for height", () => {
-    const TILE = 52;
+    // The pin tile's height when the stylesheet is not loaded (RailPins' fallback for --mn-pin-tile).
+    const TILE = 64;
     const heights = new WeakMap<Element, number>();
     let railHeight = 0;
     const observers = new Set<{ targets: Set<Element>; callback: () => void }>();
@@ -427,6 +428,18 @@ describe("folding for height", () => {
         const other = rail.querySelector<HTMLElement>('button[data-nav="conversations"]')!;
         heights.set(other, 2 * TILE);
         await resized(other);
+        expect(shownPins()).toEqual(["a", "b"]);
+    });
+
+    it("counts the pins block's own hairlines out of the room its tiles get", async () => {
+        const rail = await fourPins();
+        const host = rail.querySelector<HTMLElement>('[data-testid="rail-pins"]')!;
+        railHeight = 4 * TILE;
+        await resized(rail);
+        expect(shownPins()).toEqual(["a", "b", "c", "d"]);
+        // The block is its tiles plus two hairlines with their margins (34 in the stylesheet).
+        heights.set(host, 34);
+        await resized(rail);
         expect(shownPins()).toEqual(["a", "b"]);
     });
 
