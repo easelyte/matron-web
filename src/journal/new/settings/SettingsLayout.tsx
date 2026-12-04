@@ -1,0 +1,185 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Settings in the new look. The sheet keeps the current look's sections and their logic
+ * (SettingsSheet.tsx builds them); this lays them out. Loaded only in the new look.
+ *
+ * Wide: a side list of groups and the chosen group beside it. Narrow (a container query, so
+ * nothing measures the window): the list of groups alone, and a group in its place once opened,
+ * with a back button; focus moves to the group's heading on open and back to its list entry.
+ *
+ * Only one group is mounted at a time, so a group loads its data when it is opened. A search that
+ * matches one group shows it; one that matches several lists them to open, rather than mounting
+ * (and loading) them all at once.
+ *
+ * The open group is remembered for the page load, so Settings reopens where it was left, e.g.
+ * after choosing a Coordinator conversation from it.
+ */
+
+import React, { useDeferredValue, useEffect, useRef, useState } from "react";
+
+import { ChevronLeftIcon, ChevronRightIcon } from "../../icons";
+import { SearchCapsule } from "../primitives/primitives";
+import { FIRST_GROUP, matchGroups, SETTINGS_GROUPS, type SettingsGroupKey } from "./groups";
+import "./settings.pcss";
+
+let lastGroup: SettingsGroupKey | undefined;
+
+/** Forget the remembered group (tests; a new page load starts fresh anyway). */
+export function resetSettingsGroup(): void {
+    lastGroup = undefined;
+}
+
+/** Whether an element is laid out (the narrow layout hides the side list or the pane). */
+function shown(element: HTMLElement | null): boolean {
+    return !!element && element.getClientRects().length > 0;
+}
+
+export function SettingsLayout({
+    groups,
+    initialGroup,
+    onClose,
+    onSignOut,
+}: {
+    groups: Record<SettingsGroupKey, React.ReactNode>;
+    initialGroup?: SettingsGroupKey;
+    onClose: () => void;
+    onSignOut: () => void;
+}): React.ReactElement {
+    const [selected, setSelectedState] = useState<SettingsGroupKey>(initialGroup ?? lastGroup ?? FIRST_GROUP);
+    const setSelected = (key: SettingsGroupKey): void => {
+        lastGroup = key;
+        setSelectedState(key);
+    };
+    // Narrow only: whether a group is open in place of the list.
+    const [opened, setOpened] = useState(false);
+    const [query, setQuery] = useState("");
+    // Typing stays responsive: the result list follows at React's pace, with no timer.
+    const deferredQuery = useDeferredValue(query);
+
+    const searching = deferredQuery.trim() !== "";
+    const matches = matchGroups(deferredQuery);
+    const single = searching && matches.length === 1 ? matches[0] : undefined;
+    const current = searching ? single : SETTINGS_GROUPS.find((group) => group.key === selected);
+
+    const pane = useRef<HTMLDivElement>(null);
+    const nav = useRef<HTMLUListElement>(null);
+    // Where focus goes after the next render: the open group's heading, or a list entry.
+    const focusNext = useRef<{ to: "pane" } | { to: "nav"; key: SettingsGroupKey } | null>(null);
+    useEffect(() => {
+        const next = focusNext.current;
+        focusNext.current = null;
+        if (!next) return;
+        if (next.to === "nav") {
+            nav.current?.querySelector<HTMLElement>(`[data-group="${next.key}"]`)?.focus();
+            return;
+        }
+        // Only when the list gave way to the group (narrow); a wide list keeps focus on its entry.
+        if (shown(nav.current)) return;
+        const heading = pane.current?.querySelector<HTMLElement>("h3, .mn_SetEmpty_title");
+        if (!heading) return;
+        heading.tabIndex = -1;
+        heading.focus();
+    });
+
+    const open = (key: SettingsGroupKey): void => {
+        setSelected(key);
+        setOpened(true);
+        setQuery("");
+        focusNext.current = { to: "pane" };
+    };
+
+    return (
+        <div className="mn_Settings" data-page={opened || searching ? "group" : "list"}>
+            <header className="mn_SetHead">
+                <h2 id="mj-settings-title" className="mn_SetHead_title">
+                    Settings
+                </h2>
+                <span className="mn_SetHead_sub">Account, notifications, devices and people</span>
+                <span className="mn_SetHead_space" />
+                <button type="button" className="mn_SetButton mn_SetDone" onClick={onClose}>
+                    Done
+                </button>
+            </header>
+            <div className="mn_SetGrid">
+                <nav className="mn_SetNav" aria-label="Settings groups">
+                    <div className="mn_SetSearch">
+                        <SearchCapsule value={query} onChange={setQuery} placeholder="Search settings" />
+                    </div>
+                    <ul ref={nav} className="mn_SetNav_list">
+                        {matches.map((group) => (
+                            <li key={group.key}>
+                                <button
+                                    type="button"
+                                    className="mn_SetNav_item"
+                                    data-group={group.key}
+                                    aria-current={!searching && group.key === selected ? "page" : undefined}
+                                    onClick={() => open(group.key)}
+                                >
+                                    <span className="mn_SetNav_label">{group.label}</span>
+                                    <ChevronRightIcon className="mn_SetNav_chevron" aria-hidden="true" />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    <button
+                        type="button"
+                        className="mn_SetButton mn_SetSignOut"
+                        data-action="sign-out"
+                        onClick={onSignOut}
+                    >
+                        Sign out
+                    </button>
+                </nav>
+                <div ref={pane} className="mn_SetPane">
+                    <button
+                        type="button"
+                        className="mn_SetBack"
+                        onClick={() => {
+                            setOpened(false);
+                            setQuery("");
+                            focusNext.current = { to: "nav", key: selected };
+                        }}
+                    >
+                        <ChevronLeftIcon aria-hidden="true" />
+                        Settings
+                    </button>
+                    {current ? (
+                        <div key={current.key} className="mn_SetGroupWrap">
+                            <div className="mn_SetGroup" data-group={current.key}>
+                                {groups[current.key]}
+                            </div>
+                            <p className="mn_SetEmpty">
+                                <span className="mn_SetEmpty_title">{current.label}</span>
+                                Nothing to set here on this server.
+                            </p>
+                        </div>
+                    ) : matches.length === 0 ? (
+                        <p className="mn_SetEmpty_none">No settings match.</p>
+                    ) : (
+                        <ul className="mn_SetResults" aria-label="Matching groups">
+                            {matches.map((group) => (
+                                <li key={group.key}>
+                                    <button
+                                        type="button"
+                                        className="mn_SetResult"
+                                        data-result={group.key}
+                                        onClick={() => open(group.key)}
+                                    >
+                                        <span className="mn_SetNav_label">{group.label}</span>
+                                        <ChevronRightIcon className="mn_SetResult_chevron" aria-hidden="true" />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}

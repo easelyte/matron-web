@@ -32,7 +32,7 @@ Please see LICENSE files in the repository root for full details.
  * Turning them on asks the browser for permission, so it must happen on the click itself.
  */
 
-import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "./client";
 import { UsersSettings } from "./AccountEmail";
@@ -52,14 +52,22 @@ import {
     type NotifyDeviceLevel,
     type NotifyMode,
 } from "./notifications";
+import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
-import { setLook, useLook } from "./look";
+import { lookAttribute, type LookScreen, setLook, useLook } from "./look";
+import type { SettingsGroupKey } from "./new/settings/groups";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
 import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
 import type { BoxDefaults, BoxDefaultsState, DefaultsState, Session, UserDefaultKey } from "./types";
 import { AUTO_ARCHIVE_CHOICES, autoArchiveLabel } from "./server-archive";
+
+// The new look's layout and styles load only when that look is on, so the default look's chunks
+// do not carry them.
+const SettingsLayout = lazy(() =>
+    import("./new/settings/SettingsLayout").then((module) => ({ default: module.SettingsLayout })),
+);
 
 const APPEARANCE: ReadonlyArray<{ value: "system" | "light" | "dark"; label: string; pref: ThemePref }> = [
     { value: "system", label: "System", pref: null },
@@ -366,9 +374,24 @@ function CoordinatorSettings({
         () => client.getSnapshot().userSettings,
     )?.auto_approve_coordinator_spawns;
     const autoSpawnsError = useSyncExternalStore(client.subscribe, () => client.getSnapshot().spawnApprovalError);
+    // The Coordinator and its approval switches stay disabled until the approval-key state is
+    // known to be open: a change sent unsigned to an account with a key is refused anyway.
+    const keyLock = useSyncExternalStore(client.subscribe, () => client.getSnapshot().approvalKeyLock);
+    const keysError = useSyncExternalStore(client.subscribe, () => client.getSnapshot().approvalKeysError);
+    const locked = keyLock !== false;
     const [saveError, setSaveError] = useState<string>();
 
-    useEffect(() => void client.loadCoordinatorConsent(), [client]);
+    useEffect(() => {
+        void client.loadCoordinatorConsent();
+        void client.loadApprovalKeys();
+        // A key enrolled or revoked on another device meanwhile: read it again when the page is
+        // shown again, rather than on a timer.
+        const onVisible = (): void => {
+            if (document.visibilityState === "visible") void client.loadApprovalKeys();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => document.removeEventListener("visibilitychange", onVisible);
+    }, [client]);
 
     const enabled = state?.enabled;
     const transfers = transferState?.enabled;
@@ -400,6 +423,7 @@ function CoordinatorSettings({
                                         <button
                                             type="button"
                                             className="mj_SettingsSheet_rowButton"
+                                            disabled={locked}
                                             onClick={onChooseCoordinator}
                                         >
                                             Change…
@@ -408,6 +432,7 @@ function CoordinatorSettings({
                                     <button
                                         type="button"
                                         className="mj_SettingsSheet_rowButton mj_SettingsSheet_rowButton_critical"
+                                        disabled={locked}
                                         onClick={() => void clear()}
                                     >
                                         Clear
@@ -421,6 +446,7 @@ function CoordinatorSettings({
                                     <button
                                         type="button"
                                         className="mj_SettingsSheet_rowButton"
+                                        disabled={locked}
                                         onClick={onChooseCoordinator}
                                     >
                                         Choose…
@@ -445,6 +471,7 @@ function CoordinatorSettings({
                             role="switch"
                             className="mj_SettingsSheet_switch"
                             data-setting="coordinator-consent"
+                            disabled={locked}
                             aria-checked={enabled}
                             aria-labelledby="mj-settings-coordinator-consent"
                             aria-describedby="mj-settings-coordinator-consent-help"
@@ -468,6 +495,7 @@ function CoordinatorSettings({
                             role="switch"
                             className="mj_SettingsSheet_switch"
                             data-setting="coordinator-transfer-consent"
+                            disabled={locked}
                             aria-checked={transfers}
                             aria-labelledby="mj-settings-coordinator-transfers"
                             aria-describedby="mj-settings-coordinator-transfers-help"
@@ -492,6 +520,31 @@ function CoordinatorSettings({
                         />
                     </div>
                 )}
+                {keyLock === true ? (
+                    <p className="mj_SettingsSheet_help mj_SettingsSheet_lockNote" data-setting="approval-lock">
+                        {COORDINATOR_LOCKED}
+                    </p>
+                ) : keyLock === undefined && keysError ? (
+                    <p
+                        className="mj_SettingsSheet_help mj_SettingsSheet_lockNote mj_SettingsSheet_lockNote_retry"
+                        data-setting="approval-lock"
+                        role="alert"
+                    >
+                        <span>{keysError}</span>
+                        <button
+                            type="button"
+                            className="mj_SettingsSheet_rowButton"
+                            data-setting="approval-keys-retry"
+                            onClick={() => void client.loadApprovalKeys()}
+                        >
+                            Retry
+                        </button>
+                    </p>
+                ) : keyLock === undefined ? (
+                    <p className="mj_SettingsSheet_help mj_SettingsSheet_lockNote" data-setting="approval-lock">
+                        Checking…
+                    </p>
+                ) : null}
                 {onOpenRoutines && (
                     <div className="mj_SettingsSheet_row">
                         <span>Routines</span>
@@ -750,6 +803,59 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
     );
 }
 
+// One switch per screen that has a new look (look.ts), each for this device only.
+export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; help: string }> = [
+    {
+        screen: "for-you",
+        label: "New For you look",
+        help: "Try the redesigned For you list on this device. The rest of the app stays as it is.",
+    },
+    {
+        screen: "shell",
+        label: "New app frame",
+        help: "Try the redesigned navigation on this device: the rail, the phone tab bar and the narrow-window layout.",
+    },
+    {
+        screen: "settings",
+        label: "New Settings look",
+        help: "Try the redesigned Settings on this device: groups in a side list, with search.",
+    },
+];
+
+function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {
+    const look = useLook(screen);
+    return (
+        <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+            <span className="mj_SettingsSheet_switchText">
+                <span id={`mj-settings-look-${screen}`}>{label}</span>
+                <span id={`mj-settings-look-${screen}-help`} className="mj_SettingsSheet_help">
+                    {help}
+                </span>
+            </span>
+            <button
+                type="button"
+                role="switch"
+                className="mj_SettingsSheet_switch"
+                data-setting={`look-${screen}`}
+                aria-checked={look === "new"}
+                aria-labelledby={`mj-settings-look-${screen}`}
+                aria-describedby={`mj-settings-look-${screen}-help`}
+                onClick={() => setLook(screen, look === "new" ? "current" : "new")}
+            />
+        </div>
+    );
+}
+
+export function LookSwitches(): React.ReactElement {
+    return (
+        <>
+            {LOOK_SWITCHES.map((entry) => (
+                <LookSwitch key={entry.screen} {...entry} />
+            ))}
+        </>
+    );
+}
+
 export function SettingsSheet({
     client,
     session,
@@ -791,8 +897,8 @@ export function SettingsSheet({
     const preference = useSyncExternalStore(subscribe, getSnapshot);
     const [developerView, setDeveloperView] = useShowTheWork();
     const plainTools = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
-    const forYouLook = useLook("for-you");
     const shellLook = useLook("shell");
+    const settingsLook = useLook("settings");
     const sheetRef = useRef<HTMLDivElement>(null);
     // The latest onClose without re-running the focus effect when a caller passes a new function.
     const onCloseRef = useRef(onClose);
@@ -847,32 +953,9 @@ export function SettingsSheet({
     const connectionLabel =
         connection === "online" ? "Connected" : connection === "connecting" ? "Connecting…" : "Offline";
 
-    return (
-        <div
-            className="mj_SettingsScrim"
-            // Close only on a press that began on the scrim, so a text-selection drag out of the
-            // sheet does not dismiss it.
-            onPointerDown={(event) => {
-                pressStartedOnScrim.current = event.target === event.currentTarget;
-            }}
-            onClick={(event) => {
-                if (event.target === event.currentTarget && pressStartedOnScrim.current) onClose();
-            }}
-        >
-            <div
-                ref={sheetRef}
-                className="mj_SettingsSheet"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="mj-settings-title"
-                tabIndex={-1}
-            >
-                <header className="mj_SettingsSheet_head">
-                    <h2 id="mj-settings-title">Settings</h2>
-                    <button type="button" className="mj_SettingsSheet_done" onClick={onClose}>
-                        Done
-                    </button>
-                </header>
+    const groups: Record<SettingsGroupKey, React.ReactNode> = {
+        account: (
+            <>
                 <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-account">
                     <h3 id="mj-settings-account" className="mj_SettingsSheet_groupTitle">
                         Account
@@ -896,6 +979,10 @@ export function SettingsSheet({
                         </div>
                     </dl>
                 </section>
+            </>
+        ),
+        appearance: (
+            <>
                 <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-appearance">
                     <h3 id="mj-settings-appearance" className="mj_SettingsSheet_groupTitle">
                         Appearance
@@ -931,43 +1018,7 @@ export function SettingsSheet({
                             onClick={() => setPlainToolCards(!plainTools)}
                         />
                     </div>
-                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                        <span className="mj_SettingsSheet_switchText">
-                            <span id="mj-settings-look-for-you">New For you look</span>
-                            <span id="mj-settings-look-for-you-help" className="mj_SettingsSheet_help">
-                                Try the redesigned For you list on this device. The rest of the app stays as it is.
-                            </span>
-                        </span>
-                        <button
-                            type="button"
-                            role="switch"
-                            className="mj_SettingsSheet_switch"
-                            data-setting="look-for-you"
-                            aria-checked={forYouLook === "new"}
-                            aria-labelledby="mj-settings-look-for-you"
-                            aria-describedby="mj-settings-look-for-you-help"
-                            onClick={() => setLook("for-you", forYouLook === "new" ? "current" : "new")}
-                        />
-                    </div>
-                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                        <span className="mj_SettingsSheet_switchText">
-                            <span id="mj-settings-look-shell">New app frame</span>
-                            <span id="mj-settings-look-shell-help" className="mj_SettingsSheet_help">
-                                Try the redesigned navigation on this device: the rail, the phone tab bar and the
-                                narrow-window layout.
-                            </span>
-                        </span>
-                        <button
-                            type="button"
-                            role="switch"
-                            className="mj_SettingsSheet_switch"
-                            data-setting="look-shell"
-                            aria-checked={shellLook === "new"}
-                            aria-labelledby="mj-settings-look-shell"
-                            aria-describedby="mj-settings-look-shell-help"
-                            onClick={() => setLook("shell", shellLook === "new" ? "current" : "new")}
-                        />
-                    </div>
+                    <LookSwitches />
                     {shellLook === "new" && (
                         <div className="mj_SettingsSheet_row">
                             <span>Keyboard shortcuts</span>
@@ -987,11 +1038,35 @@ export function SettingsSheet({
                         </div>
                     )}
                 </section>
+            </>
+        ),
+        security: (
+            <>
                 <SecuritySettings client={client} onPasswordChanged={() => setDevicesRevision((n) => n + 1)} />
+            </>
+        ),
+        devices: (
+            <>
                 <DevicesSettings client={client} session={session} revision={devicesRevision} />
+            </>
+        ),
+        people: (
+            <>
                 <PeopleSettings client={client} session={session} />
+            </>
+        ),
+        users: (
+            <>
                 <UsersSettings client={client} />
+            </>
+        ),
+        notifications: (
+            <>
                 <DesktopNotifications client={client} />
+            </>
+        ),
+        developer: (
+            <>
                 <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-developer">
                     <h3 id="mj-settings-developer" className="mj_SettingsSheet_groupTitle">
                         Developer
@@ -1017,86 +1092,157 @@ export function SettingsSheet({
                         </div>
                     </div>
                 </section>
+            </>
+        ),
+        newChats: (
+            <>
                 <NewChatDefaults client={client} />
+            </>
+        ),
+        boxes: (
+            <>
                 <BoxesDefaults client={client} />
+            </>
+        ),
+        coordinator: (
+            <>
                 <CoordinatorSettings
                     client={client}
                     onChooseCoordinator={onChooseCoordinator}
                     onOpenRoutines={onOpenRoutines}
                 />
-                {notices !== undefined && onNoticesChange ? (
-                    <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-foryou">
-                        <h3 id="mj-settings-foryou" className="mj_SettingsSheet_groupTitle">
-                            For you
-                        </h3>
-                        <div className="mj_SettingsSheet_rows">
-                            <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                                <span className="mj_SettingsSheet_switchText">
-                                    <span id="mj-settings-notices">Send things I need to read to For you</span>
-                                    <span id="mj-settings-notices-help" className="mj_SettingsSheet_help">
-                                        Agents file things you should read as items with a Seen button, instead of
-                                        leaving them in chat.
-                                    </span>
+            </>
+        ),
+        forYou:
+            notices !== undefined && onNoticesChange ? (
+                <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-foryou">
+                    <h3 id="mj-settings-foryou" className="mj_SettingsSheet_groupTitle">
+                        For you
+                    </h3>
+                    <div className="mj_SettingsSheet_rows">
+                        <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                            <span className="mj_SettingsSheet_switchText">
+                                <span id="mj-settings-notices">Send things I need to read to For you</span>
+                                <span id="mj-settings-notices-help" className="mj_SettingsSheet_help">
+                                    Agents file things you should read as items with a Seen button, instead of leaving
+                                    them in chat.
                                 </span>
-                                <button
-                                    type="button"
-                                    role="switch"
-                                    className="mj_SettingsSheet_switch"
-                                    data-setting="notices"
-                                    aria-checked={notices}
-                                    aria-labelledby="mj-settings-notices"
-                                    aria-describedby="mj-settings-notices-help"
-                                    onClick={() => onNoticesChange(!notices)}
-                                />
-                            </div>
+                            </span>
+                            <button
+                                type="button"
+                                role="switch"
+                                className="mj_SettingsSheet_switch"
+                                data-setting="notices"
+                                aria-checked={notices}
+                                aria-labelledby="mj-settings-notices"
+                                aria-describedby="mj-settings-notices-help"
+                                onClick={() => onNoticesChange(!notices)}
+                            />
                         </div>
-                        {noticesError ? (
-                            <p className="mj_SettingsSheet_error" role="alert">
-                                Couldn't save: {noticesError}
-                            </p>
-                        ) : null}
-                    </section>
-                ) : null}
-                {autoArchiveDays !== undefined && onAutoArchiveChange ? (
-                    <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-archive">
-                        <h3 id="mj-settings-archive" className="mj_SettingsSheet_groupTitle">
-                            Archive
-                        </h3>
-                        <div className="mj_SettingsSheet_rows">
-                            <label className="mj_SettingsSheet_row">
-                                <span>Archive idle chats</span>
-                                <select
-                                    className="mj_SettingsSheet_select"
-                                    data-setting="auto_archive_days"
-                                    aria-describedby="mj-settings-archive-help"
-                                    value={autoArchiveDays}
-                                    onChange={(event) => onAutoArchiveChange(Number(event.target.value))}
-                                >
-                                    {(AUTO_ARCHIVE_CHOICES.includes(autoArchiveDays)
-                                        ? AUTO_ARCHIVE_CHOICES
-                                        : [...AUTO_ARCHIVE_CHOICES, autoArchiveDays].sort((a, b) => a - b)
-                                    ).map((days) => (
-                                        <option key={days} value={days}>
-                                            {autoArchiveLabel(days)}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                        </div>
-                        <p id="mj-settings-archive-help" className="mj_SettingsSheet_help">
-                            Chats with no activity move to Archived. Pinned chats, running sessions and chats with open
-                            missions or items stay. A new message brings a chat back.
+                    </div>
+                    {noticesError ? (
+                        <p className="mj_SettingsSheet_error" role="alert">
+                            Couldn't save: {noticesError}
                         </p>
-                        {autoArchiveError ? (
-                            <p className="mj_SettingsSheet_error" role="alert">
-                                Couldn't save: {autoArchiveError}
-                            </p>
-                        ) : null}
-                    </section>
-                ) : null}
-                <button type="button" className="mj_SettingsSheet_signOut" data-action="sign-out" onClick={onSignOut}>
-                    Sign out
-                </button>
+                    ) : null}
+                </section>
+            ) : null,
+        archive:
+            autoArchiveDays !== undefined && onAutoArchiveChange ? (
+                <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-archive">
+                    <h3 id="mj-settings-archive" className="mj_SettingsSheet_groupTitle">
+                        Archive
+                    </h3>
+                    <div className="mj_SettingsSheet_rows">
+                        <label className="mj_SettingsSheet_row">
+                            <span>Archive idle chats</span>
+                            <select
+                                className="mj_SettingsSheet_select"
+                                data-setting="auto_archive_days"
+                                aria-describedby="mj-settings-archive-help"
+                                value={autoArchiveDays}
+                                onChange={(event) => onAutoArchiveChange(Number(event.target.value))}
+                            >
+                                {(AUTO_ARCHIVE_CHOICES.includes(autoArchiveDays)
+                                    ? AUTO_ARCHIVE_CHOICES
+                                    : [...AUTO_ARCHIVE_CHOICES, autoArchiveDays].sort((a, b) => a - b)
+                                ).map((days) => (
+                                    <option key={days} value={days}>
+                                        {autoArchiveLabel(days)}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    </div>
+                    <p id="mj-settings-archive-help" className="mj_SettingsSheet_help">
+                        Chats with no activity move to Archived. Pinned chats, running sessions and chats with open
+                        missions or items stay. A new message brings a chat back.
+                    </p>
+                    {autoArchiveError ? (
+                        <p className="mj_SettingsSheet_error" role="alert">
+                            Couldn't save: {autoArchiveError}
+                        </p>
+                    ) : null}
+                </section>
+            ) : null,
+    };
+
+    return (
+        <div
+            className="mj_SettingsScrim"
+            // Close only on a press that began on the scrim, so a text-selection drag out of the
+            // sheet does not dismiss it.
+            onPointerDown={(event) => {
+                pressStartedOnScrim.current = event.target === event.currentTarget;
+            }}
+            onClick={(event) => {
+                if (event.target === event.currentTarget && pressStartedOnScrim.current) onClose();
+            }}
+        >
+            <div
+                ref={sheetRef}
+                className={settingsLook === "new" ? "mj_SettingsSheet mn_SettingsSheet" : "mj_SettingsSheet"}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="mj-settings-title"
+                tabIndex={-1}
+                {...(settingsLook === "new" ? lookAttribute("new") : {})}
+            >
+                {settingsLook === "new" ? (
+                    <Suspense fallback={null}>
+                        <SettingsLayout groups={groups} onClose={onClose} onSignOut={onSignOut} />
+                    </Suspense>
+                ) : (
+                    <>
+                        <header className="mj_SettingsSheet_head">
+                            <h2 id="mj-settings-title">Settings</h2>
+                            <button type="button" className="mj_SettingsSheet_done" onClick={onClose}>
+                                Done
+                            </button>
+                        </header>
+                        {groups.account}
+                        {groups.appearance}
+                        {groups.security}
+                        {groups.devices}
+                        {groups.people}
+                        {groups.users}
+                        {groups.notifications}
+                        {groups.developer}
+                        {groups.newChats}
+                        {groups.boxes}
+                        {groups.coordinator}
+                        {groups.forYou}
+                        {groups.archive}
+                        <button
+                            type="button"
+                            className="mj_SettingsSheet_signOut"
+                            data-action="sign-out"
+                            onClick={onSignOut}
+                        >
+                            Sign out
+                        </button>
+                    </>
+                )}
             </div>
         </div>
     );

@@ -51,7 +51,8 @@ function signedInClient(api: ApiMock, over: Partial<ClientState> = {}): MatronJo
         unreadOverrideIds: unreadStore.read(SESSION).ids,
         ...over,
     };
-    internals.api = api;
+    // An account without approval keys, so Settings' Coordinator rows are editable.
+    internals.api = { approvalKeys: jest.fn().mockResolvedValue({ enabled: true, keys: [] }), ...api };
     return client;
 }
 
