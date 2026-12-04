@@ -1069,6 +1069,9 @@ export interface Memory {
     description: string;
     /** Markdown, ≤8192 bytes, may be empty. */
     body: string;
+    /** Which sessions see it: `global`, `coordinator`, `repo:<name>`, `box:<name>`, or a
+     *  comma-separated list of up to 8 of these. Absent on journals that predate scopes = global. */
+    scope?: string;
     origin_convo_id: string | null;
     origin_device_id: number | null;
     origin_private?: boolean;
@@ -1078,11 +1081,13 @@ export interface Memory {
     updated_at: number;
 }
 
-/** PUT /memories/:name body. Omitted `body` clears the stored body; omitted `type` keeps it. */
+/** PUT /memories/:name body. Omitted `body` clears the stored body; omitted `type` and `scope`
+ *  keep the stored ones (a new memory without a scope is global). */
 export interface MemoryWrite {
     description: string;
     body?: string;
     type?: MemoryType;
+    scope?: string;
 }
 
 /** `notice` is an FYI the user reads but does not decide: filed awaiting the user with a "Seen"

@@ -26,6 +26,7 @@ import { ItemDetail } from "./ItemDetail";
 import { ItemsInbox } from "./ItemsInbox";
 import { MemoriesList } from "./MemoriesList";
 import { MemoryDetail } from "./MemoryDetail";
+import { scopeSuggestions } from "./memory-scope";
 import { MissionDetail } from "./MissionDetail";
 import { MissionsList } from "./MissionsList";
 import { ProjectPage } from "./ProjectPage";
@@ -258,6 +259,10 @@ export function TrackerPane({
                         memory={memory}
                         client={client}
                         onBack={() => client.closeTrackerMemory()}
+                        suggestions={scopeSuggestions(
+                            state.memories,
+                            (state.agents ?? []).map((agent) => agent.name),
+                        )}
                     />
                 );
             }
