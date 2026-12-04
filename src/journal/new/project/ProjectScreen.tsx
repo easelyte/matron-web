@@ -42,6 +42,7 @@ import {
     type ActivityEvent,
 } from "../../tracker/projectActivity";
 import { mergeTargets } from "../../tracker/ProjectFiling";
+import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import { Card, dismissUnlessBusy, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
 import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { addableMissions, decisionWord, feedDot, fileBadge, missionDot, NEEDS_SHOWN } from "./model";
@@ -730,6 +731,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                             <KebabIcon />
                         </button>
                     ) : null}
+                    <TrackerHeadArrows />
                 </div>
                 <header className="mn_PageHead">
                     <div className="mn_PageTitleRow">

@@ -12,6 +12,7 @@ import { MatronJournalClient } from "../client";
 import { reloadLooks, setLook } from "../look";
 import { projectFixture } from "../new/project/fixtures";
 import { addableMissions, decisionWord, fileBadge, missionDot } from "../new/project/model";
+import { ShellHistoryContext, TrackerHeadHost } from "../new/shell/HistoryArrows";
 import { ProjectScreen, type ProjectScreenProps } from "../new/project/ProjectScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState } from "../types";
@@ -468,6 +469,27 @@ describe("client project actions", () => {
         api.closeProject.mockRejectedValue(new Error("open missions"));
         expect(await client.closeTrackerProject("pj_1", "x")).toMatch(/open missions/);
     });
+});
+
+it("carries the installed window's Back and Forward in its head on a phone", () => {
+    const fixture = projectFixture(NOW);
+    const controls = { canBack: true, canForward: false, back: jest.fn(), forward: jest.fn() };
+    act(() =>
+        root.render(
+            <ShellHistoryContext.Provider value={{ controls, slot: "tracker", phone: true }}>
+                <TrackerHeadHost>
+                    <ProjectScreen
+                        detail={fixture.detail}
+                        now={NOW}
+                        onBack={jest.fn()}
+                        onOpenMission={jest.fn()}
+                        onOpenItem={jest.fn()}
+                    />
+                </TrackerHeadHost>
+            </ShellHistoryContext.Provider>,
+        ),
+    );
+    expect(document.querySelector(".mn_PageTop .mn_ShellHistory")).not.toBeNull();
 });
 
 describe("TrackerPane with look.projects", () => {
