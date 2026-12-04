@@ -161,6 +161,12 @@ import {
     PinIcon,
     SettingsIcon,
     BoxesIcon,
+    ChannelLinesIcon,
+    ChatBubbleIcon,
+    InboxTrayIcon,
+    LensIcon,
+    LayersIcon,
+    MemoryMarkIcon,
     CoordinatorIcon,
     GearIcon,
     StarFilledIcon,
@@ -1749,7 +1755,16 @@ const CHANNELS_ENTRY: ReadonlyArray<NavKey> = ["channels"];
 /** The rail's entries and the shell destination each one's digit key reaches. */
 /** The new frame's rail: Conversations is Chats, and Ops is Boxes (the Ops page's boxes). */
 const NEW_RAIL_LABELS: Partial<Record<NavKey, string>> = { conversations: "Chats", ops: "Boxes" };
-const NEW_RAIL_ICONS = { coordinator: CoordinatorIcon, ops: BoxesIcon };
+const NEW_RAIL_ICONS = {
+    coordinator: CoordinatorIcon,
+    projects: LayersIcon,
+    decisions: InboxTrayIcon,
+    conversations: ChatBubbleIcon,
+    search: LensIcon,
+    channels: ChannelLinesIcon,
+    memories: MemoryMarkIcon,
+    ops: BoxesIcon,
+};
 
 const RAIL_DESTINATIONS: ReadonlyArray<[NavKey | "coordinator", ShellDestination]> = [
     ["coordinator", "coordinator"],

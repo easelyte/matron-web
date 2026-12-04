@@ -120,6 +120,7 @@ export function NavRail({
     const coordinatorHint = entryHint("Coordinator", shortcuts?.coordinator);
     const CoordinatorGlyph = icons?.coordinator ?? PersonCheckIcon;
     const coordinatorNeeds = coordinator?.needsYou ?? 0;
+    const SearchGlyph = icons?.search ?? SearchIcon;
     return (
         <nav className="mj_NavRail" aria-label="Sections" data-testid="nav-rail">
             {coordinator && (
@@ -199,7 +200,7 @@ export function NavRail({
                 onClick={() => onSelect("search")}
             >
                 <span className="mj_NavRail_icon" aria-hidden="true">
-                    <SearchIcon />
+                    <SearchGlyph />
                 </span>
                 <span className="mj_NavRail_label" aria-hidden="true">
                     Search

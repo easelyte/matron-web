@@ -44,6 +44,7 @@ import { MatronJournalClient } from "../../src/journal/client";
 import {
     CHATS_DEMO_AGENTS,
     CHATS_DEMO_CONVERSATIONS,
+    CHATS_DEMO_COORDINATOR,
     CHATS_DEMO_NOW,
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
@@ -508,7 +509,7 @@ function mountChats(): void {
         journalPins: CHATS_DEMO_PINS,
         inboxItems: chatsDemoItems(),
         ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED ? chatsDemoHeaderData() : {}),
-        ...(params.has("coordinator") ? { coordinatorConvoId: selected } : {}),
+        coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),

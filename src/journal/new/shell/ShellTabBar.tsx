@@ -18,15 +18,15 @@ import React, { useEffect, useRef, useState } from "react";
 
 import type { NavKey } from "../../NavRail";
 import {
-    BellIcon,
-    ConversationsIcon,
-    DecisionsIcon,
+    ChannelLinesIcon,
+    ChatBubbleIcon,
+    InboxTrayIcon,
+    LensIcon,
     KebabIcon,
-    MemoriesIcon,
+    LayersIcon,
+    MemoryMarkIcon,
     PersonCheckIcon,
-    ProjectsIcon,
     BoxesIcon,
-    SearchIcon,
     SettingsIcon,
 } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
@@ -68,11 +68,17 @@ function named(label: string, count: number, noun: string): string {
 type MoreRow = { key: NavKey; label: string; Icon: IconComponent; noun: string; tone: "needs-you" | "unread" };
 
 /** Channels' row, after Projects: its badge counts unread posts, which More's own badge leaves out. */
-const CHANNELS_ROW: MoreRow = { key: "channels", label: "Channels", Icon: BellIcon, noun: "unread", tone: "unread" };
+const CHANNELS_ROW: MoreRow = {
+    key: "channels",
+    label: "Channels",
+    Icon: ChannelLinesIcon,
+    noun: "unread",
+    tone: "unread",
+};
 
 const MORE_ROWS: ReadonlyArray<MoreRow> = [
-    { key: "projects", label: "Projects", Icon: ProjectsIcon, noun: "need you", tone: "needs-you" },
-    { key: "memories", label: "Memories", Icon: MemoriesIcon, noun: "need you", tone: "needs-you" },
+    { key: "projects", label: "Projects", Icon: LayersIcon, noun: "need you", tone: "needs-you" },
+    { key: "memories", label: "Memories", Icon: MemoryMarkIcon, noun: "need you", tone: "needs-you" },
     { key: "ops", label: "Boxes", Icon: BoxesIcon, noun: "", tone: "needs-you" },
 ];
 
@@ -174,10 +180,10 @@ export function ShellTabBar({
                         "unread",
                         () => choose(onCoordinator),
                     )}
-                {tabButton("for-you", "For you", DecisionsIcon, counts.decisions ?? 0, "need you", "needs-you", () =>
+                {tabButton("for-you", "For you", InboxTrayIcon, counts.decisions ?? 0, "need you", "needs-you", () =>
                     choose(() => onSelect("decisions")),
                 )}
-                {tabButton("chats", "Chats", ConversationsIcon, counts.conversations ?? 0, "unread", "unread", () =>
+                {tabButton("chats", "Chats", ChatBubbleIcon, counts.conversations ?? 0, "unread", "unread", () =>
                     choose(() => onSelect("conversations")),
                 )}
                 <button
@@ -211,7 +217,7 @@ export function ShellTabBar({
                 aria-current={tab === "search" ? "page" : undefined}
                 onClick={() => choose(() => onSelect("search"))}
             >
-                <SearchIcon aria-hidden="true" />
+                <LensIcon aria-hidden="true" />
             </button>
             {sheetOpen && (
                 <>

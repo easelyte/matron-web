@@ -24,15 +24,30 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail-icons: 76px;
     --mn-pending-rail-tile-w: 64px;
     --mn-pending-rail-label-max: 68px;
-    /* The rail's tiles, as the design prototype draws them: a destination tile is 56 from one
-       to the next (52.65 of tile and 3 apart there), an avatar tile (the Coordinator, a pin,
-       "+N") 64, the Coordinator's own 60. The glyph sits 5 down, the label 8 under it. */
-    --mn-pending-rail-tile: 56px;
-    --mn-pending-rail-pin-tile: 64px;
-    --mn-pending-rail-coordinator-tile: 60px;
-    --mn-pending-rail-tile-top: 5px;
+    /* The rail's tiles, as the design prototype draws them. A destination tile is 52.65 tall
+       (its shape 2 down, the label 3 under the shape, 3 under the label) and 3 from the next;
+       an avatar tile (the Coordinator, a pin, "+N") 57.65 (its circle 2 down, the label 4 under
+       it) and a pin 7 from the next. Icons only, the label and the room above it go: 37 and 39.
+       Hairlines set the pins apart: 10 above each, 12 under the first and 11 under the second. */
+    --mn-pending-rail-tile: 52.65px;
+    --mn-pending-rail-tile-gap: 3px;
+    --mn-pending-rail-tile-short: 37px;
+    --mn-pending-rail-avatar-tile: 57.65px;
+    --mn-pending-rail-avatar-tile-short: 39px;
+    --mn-pending-rail-pin-gap: 7px;
+    --mn-pending-rail-tile-top: 2px;
     --mn-pending-rail-label-gap: 3px;
-    --mn-pending-rail-avatar-gap: 5px;
+    --mn-pending-rail-avatar-top: 2px;
+    --mn-pending-rail-avatar-gap: 4px;
+    /* Where the prototype centres a count badge: 10.5 above a destination's shape centre (2 right
+       of its glyph's corner); on an avatar 13.5 above its centre and 15 to either side. */
+    --mn-pending-rail-badge-up: 10.5px;
+    --mn-pending-rail-avatar-badge-up: 13.5px;
+    --mn-pending-rail-avatar-badge-side: 15px;
+    --mn-pending-rail-rule-above: 10px;
+    --mn-pending-rail-rule-below: 12px;
+    --mn-pending-rail-rule-below-nav: 11px;
+    --mn-pending-rail-foot: 10px;
     --mn-pending-rail-shape-w: 40px;
     --mn-pending-rail-shape-h: 32px;
     --mn-pending-rail-glyph-stroke: 1.5px;
@@ -44,7 +59,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail-dot: 7px;
     /* The running ring on a pin, as the prototype's rail draws it. */
     --mn-pending-rail-run-gap: 12%;
-    --mn-pending-rail-run-width: 1px;
+    --mn-pending-rail-run-width: 1.5px;
     --mn-pending-rail-run-spin: 3.2s;
     /* Hover is a light tint of the active shape, pressed a stronger one; on the active shape
        hover lightens it and pressed darkens it. */
@@ -68,6 +83,9 @@ Please see LICENSE files in the repository root for full details.
        circle, the Chats header capsule) sits outside [data-look="new"]. The system-dark case is
        in shell-phone.pcss, since this file takes container queries only. */
     --mn-shell-glass-tint: var(--matron-glass-tint-light);
+    /* The glyph on the rail's active shape: white in light, the page colour in dark, as the
+       prototype has it. The system-dark case is in shell-phone.pcss. */
+    --mn-rail-on-glyph: var(--matron-accent-on);
     /* The rail labels' tracking, the prototype's: "Coordinator" still fits the 64 tile in the
        widest fallback face measured (DejaVu Sans, 63.6). */
     --mn-pending-rail-label-tracking: -0.01em;
@@ -77,6 +95,7 @@ Please see LICENSE files in the repository root for full details.
 
 :root[data-theme="dark"] [data-shell="new"] {
     --mn-shell-glass-tint: var(--matron-glass-tint-dark);
+    --mn-rail-on-glyph: var(--matron-surface-page);
 }
 
 /* ---------- Rail (SH-1, SH-2, SH-4, SH-12) ---------- */
@@ -97,6 +116,7 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail_entry {
     width: var(--mn-pending-rail-tile-w);
     height: var(--mn-pending-rail-tile);
+    margin-top: var(--mn-pending-rail-tile-gap);
     flex: none;
     justify-content: flex-start;
     gap: var(--mn-pending-rail-label-gap);
@@ -155,7 +175,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] .mj_NavRail_entry[aria-current="page"] .mj_NavRail_icon {
     background: var(--matron-accent-fill);
-    color: var(--matron-accent-on);
+    color: var(--mn-rail-on-glyph);
 }
 
 [data-shell="new"] .mj_NavRail_entry[aria-current="page"]:hover .mj_NavRail_icon {
@@ -176,8 +196,9 @@ Please see LICENSE files in the repository root for full details.
 
 /* The Coordinator is an avatar: a circle on the card surface with an accent glyph. */
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] {
-    height: var(--mn-pending-rail-coordinator-tile);
-    padding-top: var(--matron-space-1);
+    height: var(--mn-pending-rail-avatar-tile);
+    margin-top: 0;
+    padding-top: var(--mn-pending-rail-avatar-top);
     gap: var(--mn-pending-rail-avatar-gap);
 }
 
@@ -202,7 +223,7 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"][aria-current="page"] .mj_NavRail_icon {
     background: var(--matron-accent-fill);
     box-shadow: none;
-    color: var(--matron-accent-on);
+    color: var(--mn-rail-on-glyph);
 }
 
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"][aria-current="page"]:hover .mj_NavRail_icon {
@@ -276,13 +297,13 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-/* One badge for every count on an icon (SH-4): 17 high, its centre 2 right of and 1.5 above the
-   glyph's top-right corner. Amber for needs you, accent for unread; the ring is the rail's own
+/* One badge for every count on an icon (SH-4): 17 high, its centre 2 right of the glyph's
+   top-right corner and just under its top, as the prototype's rail places it. Amber for needs you, accent for unread; the ring is the rail's own
    colour, so it reads as a cut-out. */
 [data-shell="new"] .mj_NavRail_badge,
 [data-shell="new"] .mn_ShellBadge {
     position: absolute;
-    top: calc(50% - var(--matron-height-tab-icon) / 2 - var(--matron-badge-offset-y));
+    top: calc(50% - var(--mn-pending-rail-badge-up));
     left: calc(50% + var(--matron-height-tab-icon) / 2 + var(--matron-badge-offset-x));
     /* Its own width: anchored near the icon's edge, it would otherwise shrink to the room left. */
     width: max-content;
@@ -291,7 +312,7 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     padding: 0 var(--matron-badge-pad-x);
     border-radius: calc(var(--matron-height-badge) / 2);
-    background: color-mix(in srgb, var(--matron-badge-needs-you) 95%, var(--matron-surface-card));
+    background: var(--matron-badge-needs-you);
     box-shadow: 0 0 0 var(--matron-badge-ring) var(--mn-rail-bg, var(--matron-surface-page));
     color: var(--matron-surface-page);
     font-size: var(--matron-type-label);
@@ -310,18 +331,24 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-on);
 }
 
-/* On an avatar the badges sit on the rim at 45 degrees: unread top right, needs you top left. */
+/* On an avatar the badges sit on its upper rim: unread top right, needs you top left. */
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge,
 [data-shell="new"] .mn_RailPin_avatar .mn_ShellBadge {
-    top: calc(50% - var(--mn-pending-pin-avatar) * 0.3536 - var(--matron-badge-offset-y));
-    left: calc(50% + var(--mn-pending-pin-avatar) * 0.3536 + var(--matron-badge-offset-x));
+    top: calc(50% - var(--mn-pending-rail-avatar-badge-up));
+    left: calc(50% + var(--mn-pending-rail-avatar-badge-side));
 }
 
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_badge_needs,
 [data-shell="new"] .mn_RailPin_avatar .mn_RailPin_needs {
-    left: calc(50% - var(--mn-pending-pin-avatar) * 0.3536 - var(--matron-badge-offset-x));
-    background: color-mix(in srgb, var(--matron-badge-needs-you) 95%, var(--matron-surface-card));
+    left: calc(50% - var(--mn-pending-rail-avatar-badge-side));
+    background: var(--matron-badge-needs-you);
     color: var(--matron-surface-page);
+}
+
+/* Search and Settings at the foot, 3 apart like the destinations, 10 clear of the window's edge. */
+[data-shell="new"] .mj_NavRail_footer {
+    gap: 0;
+    padding-bottom: var(--mn-pending-rail-foot);
 }
 
 /* The rail fits the window: pins fold first (RailPins), and it scrolls only as a last resort. */
@@ -334,7 +361,9 @@ Please see LICENSE files in the repository root for full details.
 /* Hairlines above and below the pins, set apart from the Coordinator and the destinations.
    RailPins counts them out of the room the pin tiles get. */
 [data-shell="new"] .mn_RailPins {
-    --mn-pin-tile: var(--mn-pending-rail-pin-tile);
+    /* A pin's tile and the gap between pins, read by RailPins to fold for height. */
+    --mn-pin-tile: var(--mn-pending-rail-avatar-tile);
+    --mn-pin-gap: var(--mn-pending-rail-pin-gap);
 
     display: flex;
     flex: none;
@@ -346,15 +375,24 @@ Please see LICENSE files in the repository root for full details.
     width: var(--mn-pending-rail-rule);
     height: var(--mn-pending-hairline);
     flex: none;
-    margin: var(--matron-space-4) auto;
+    margin: var(--mn-pending-rail-rule-above) auto var(--mn-pending-rail-rule-below);
     background: var(--matron-line-default);
     content: "";
 }
 
+[data-shell="new"] .mn_RailPins::after {
+    margin-bottom: calc(var(--mn-pending-rail-rule-below-nav) - var(--mn-pending-rail-tile-gap));
+}
+
 [data-shell="new"] .mn_RailPin {
-    height: var(--mn-pending-rail-pin-tile);
-    padding-top: var(--matron-space-3);
+    height: var(--mn-pending-rail-avatar-tile);
+    margin-top: 0;
+    padding-top: var(--mn-pending-rail-avatar-top);
     gap: var(--mn-pending-rail-avatar-gap);
+}
+
+[data-shell="new"] .mn_RailPins > * + * {
+    margin-top: var(--mn-pending-rail-pin-gap);
 }
 
 [data-shell="new"] .mn_RailPin_avatar {
@@ -508,6 +546,19 @@ Please see LICENSE files in the repository root for full details.
 
     [data-shell="new"] .mj_NavRail_label {
         display: none;
+    }
+
+    [data-shell="new"] .mj_NavRail_entry {
+        height: var(--mn-pending-rail-tile-short);
+    }
+
+    [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"],
+    [data-shell="new"] .mn_RailPin {
+        height: var(--mn-pending-rail-avatar-tile-short);
+    }
+
+    [data-shell="new"] .mn_RailPins {
+        --mn-pin-tile: var(--mn-pending-rail-avatar-tile-short);
     }
 }
 

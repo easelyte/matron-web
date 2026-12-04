@@ -96,19 +96,31 @@ export function RailPins({
         if (!node || !rail || typeof ResizeObserver === "undefined") return undefined;
         // The spacer only takes what is left over, so it is free room too.
         const counted = (child: Element): boolean => child !== node && !child.classList.contains("mj_NavRail_spacer");
+        // A child's height with the room around it (the tiles are set apart by margins).
+        const outer = (child: Element): number => {
+            const style = getComputedStyle(child);
+            return (
+                (child as HTMLElement).offsetHeight +
+                (Number.parseFloat(style.marginTop) || 0) +
+                (Number.parseFloat(style.marginBottom) || 0)
+            );
+        };
         const measure = (): void => {
-            const tile = Number.parseFloat(getComputedStyle(node).getPropertyValue("--mn-pin-tile")) || 64;
+            // One pin's share of the rail: its tile and the gap to the next (the first has no gap).
+            const own = getComputedStyle(node);
+            const gap = Number.parseFloat(own.getPropertyValue("--mn-pin-gap")) || 0;
+            const tile = (Number.parseFloat(own.getPropertyValue("--mn-pin-tile")) || 64) + gap;
             let others = 0;
             for (const child of rail.children) {
-                if (counted(child)) others += (child as HTMLElement).offsetHeight;
+                if (counted(child)) others += outer(child);
             }
             const style = getComputedStyle(rail);
             const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
             // The pins' own block may carry more than its tiles (the hairlines around them).
             let tiles = 0;
-            for (const child of node.children) tiles += (child as HTMLElement).offsetHeight;
-            const free = rail.clientHeight - padding - others - (node.offsetHeight - tiles);
-            setSlots(Math.max(0, Math.floor(free / tile)));
+            for (const child of node.children) tiles += outer(child);
+            const free = rail.clientHeight - padding - others - (outer(node) - tiles);
+            setSlots(Math.max(0, Math.floor((free + gap) / tile)));
         };
         const resizes = new ResizeObserver(measure);
         const observeAll = (): void => {

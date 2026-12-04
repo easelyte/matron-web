@@ -112,6 +112,66 @@ export function BoxesIcon(props: IconProps): React.ReactElement {
     );
 }
 
+/** The new frame's Projects: stacked layers, the design prototype's mark. */
+export function LayersIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon {...props}>
+            <path d="M12 4l8 4-8 4-8-4z" />
+            <path d="M4 12l8 4 8-4" />
+            <path d="M4 16l8 4 8-4" />
+        </Icon>
+    );
+}
+
+/** The new frame's For you: an inbox tray, the design prototype's mark. */
+export function InboxTrayIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon viewBox="0 0.05 24 24" {...props}>
+            <path d="M4 13l2.4-7.2a1 1 0 0 1 .95-.7h9.3a1 1 0 0 1 .95.7L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
+            <path d="M4 13h4.6l1.1 2.2h4.6l1.1-2.2H20" />
+        </Icon>
+    );
+}
+
+/** The new frame's Channels: three lines and a dot, the design prototype's mark. */
+export function ChannelLinesIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon viewBox="0 0.8 24 24" {...props}>
+            <path d="M4 7h16M4 12h16M4 17h10" />
+            <circle cx="18" cy="17" r="1.6" fill="currentColor" stroke="none" />
+        </Icon>
+    );
+}
+
+/** The new frame's Memories: two halves of a brain, the design prototype's mark. */
+export function MemoryMarkIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon viewBox="0 0.169 24 24" {...props}>
+            <path d="M9 5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.3A3.2 3.2 0 0 0 9 18.5V5zM15 5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.3 3.2 3.2 0 0 1-4.5 5.2V5z" />
+            <path d="M9 11h2M15 11h-2" />
+        </Icon>
+    );
+}
+
+/** The new frame's Chats: one speech bubble, the design prototype's mark. */
+export function ChatBubbleIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon viewBox="-0.004 -0.5 24 24" {...props}>
+            <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z" />
+        </Icon>
+    );
+}
+
+/** The new frame's Search: a lens, the design prototype's mark. */
+export function LensIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon viewBox="0.5 0.5 24 24" {...props}>
+            <circle cx="11" cy="11" r="6" />
+            <path d="M15.5 15.5L20 20" />
+        </Icon>
+    );
+}
+
 /** The new frame's Settings tile: a gear. */
 export function GearIcon(props: IconProps): React.ReactElement {
     return (

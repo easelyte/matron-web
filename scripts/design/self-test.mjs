@@ -171,12 +171,12 @@ const pinFacts = (shown, more) => ({
     navLabels: { total: 6, shown: 6 },
     pins: { shown, more, labels: shown + (more ? 1 : 0), tiles: shown + (more ? 1 : 0) },
 });
-expect("pin check passes 4 and +4 at 830 tall", pinProblems(830, pinFacts(4, "+4")).length === 0);
-expect("pin check fails 3 pins at 830 tall", pinProblems(830, pinFacts(3, "+5")).length > 0);
-expect("pin check fails 4 pins at 460 tall", pinProblems(460, pinFacts(4, "+4")).length > 0);
+expect("pin check passes 3 and +5 at 830 tall", pinProblems(830, pinFacts(3, "+5")).length === 0);
+expect("pin check fails 4 pins at 830 tall", pinProblems(830, pinFacts(4, "+4")).length > 0);
+expect("pin check fails 3 pins at 460 tall", pinProblems(460, pinFacts(3, "+5")).length > 0);
 expect(
     "pin check fails a hidden pin label",
-    pinProblems(830, { ...pinFacts(4, "+4"), pins: { shown: 4, more: "+4", labels: 4, tiles: 5 } }).length > 0,
+    pinProblems(830, { ...pinFacts(3, "+5"), pins: { shown: 3, more: "+5", labels: 3, tiles: 4 } }).length > 0,
 );
 expect(
     "pin sweep fails a taller window with fewer pins",

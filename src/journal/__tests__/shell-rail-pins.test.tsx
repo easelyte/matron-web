@@ -564,3 +564,35 @@ describe("the Coordinator's avatar", () => {
         expect(tile?.querySelector(".mj_NavRail_badge_needs") ?? null).toBeNull();
     });
 });
+
+describe("the rail's glyphs", () => {
+    /** The first path each destination's glyph draws, by its data-nav. */
+    const firstPaths = (): Record<string, string | null> =>
+        Object.fromEntries(
+            [...container.querySelectorAll<HTMLElement>('[data-testid="nav-rail"] .mj_NavRail_entry[data-nav]')].map(
+                (entry) => [
+                    entry.dataset.nav!,
+                    entry
+                        .querySelector(".mj_NavRail_icon > svg path, .mj_NavRail_icon > svg circle")
+                        ?.getAttribute("d") ?? null,
+                ],
+            ),
+        );
+
+    it("are the prototype's marks in the new frame", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("a")]));
+        const paths = firstPaths();
+        expect(paths.projects).toBe("M12 4l8 4-8 4-8-4z");
+        expect(paths.decisions).toMatch(/^M4 13l2\.4-7\.2/);
+        expect(paths.conversations).toMatch(/^M5 6\.5A2\.5/);
+        expect(paths.memories).toMatch(/^M9 5a3 3 0 0 0-3 3/);
+    });
+
+    it("stay the current frame's in the current frame", async () => {
+        await render(signedInClient([convo("a")]));
+        const paths = firstPaths();
+        expect(paths.projects).not.toBe("M12 4l8 4-8 4-8-4z");
+        expect(paths.decisions ?? "").not.toMatch(/^M4 13l2\.4-7\.2/);
+    });
+});

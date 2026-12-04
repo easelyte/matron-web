@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  *
  * and, at every width, the Chats list column on the Chats screen and nowhere else. It does so
  * for three pages (For you with nothing open, the Chats list, one opened item), plus pinned chats
- * on the rail: 8 pins at 1280x830 show 4 and "+4" (no count cap: they fold for height only), at 1280x460 fewer, labels kept, and a sweep
+ * on the rail: 8 pins at 1280x830 show 3 and "+5" (no count cap: they fold for height only), at 1280x460 fewer, labels kept, and a sweep
  * from 400 to 1000 tall where a taller window never shows fewer pins. Every shot must also keep
  * inside the window's width, raise no page error and send nothing past the local server.
  *
@@ -142,9 +142,9 @@ export function layoutProblems(pageName, width, f) {
 }
 
 /** Pins shown at 1280x830 with 8 pinned: as many as fit, the rest in "+N" (there is no count cap). */
-const TALL_SHOWN = 4;
+const TALL_SHOWN = 3;
 
-/** Pins at a given height: 830 tall shows 4 and "+4"; shorter shows fewer; labels stay. */
+/** Pins at a given height: 830 tall shows 3 and "+5"; shorter shows fewer; labels stay. */
 export function pinProblems(height, f, { tall = 830 } = {}) {
     const p = [];
     if (!f.pins) return ["no rail pins"];
