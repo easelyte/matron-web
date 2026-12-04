@@ -28,11 +28,13 @@ export type DeferredComponent<P> = ((props: P) => React.ReactElement) & {
 /**
  * A component whose code loads on demand. `fallback` renders in its place while the chunk is in
  * flight, and again with `failed` set if it could not be fetched (offline), so a sheet still has
- * its frame and a way to close.
+ * its frame and a way to close. Pass false for idlePreload when the chunk is opt-in (only a look
+ * switch shows it): it is then fetched on first use, not by every session at idle.
  */
 export function deferred<P extends object>(
     load: () => Promise<ComponentType<P>>,
     fallback: (props: P, failed: boolean) => ReactNode,
+    idlePreload = true,
 ): DeferredComponent<P> {
     let loaded: ComponentType<P> | undefined;
     let pending: Promise<ComponentType<P>> | undefined;
@@ -61,7 +63,7 @@ export function deferred<P extends object>(
         );
     }
     Deferred.preload = preload;
-    registry.push(Deferred as DeferredComponent<unknown>);
+    if (idlePreload) registry.push(Deferred as DeferredComponent<unknown>);
     return Deferred;
 }
 

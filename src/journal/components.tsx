@@ -93,6 +93,8 @@ import {
     ForgotPasswordForm,
     ResetPasswordPage,
     ShortcutSheet,
+    ShellTabBar,
+    RailPins,
 } from "./deferred-ui";
 import {
     FOCUS_HIGHLIGHT_MS,
@@ -200,8 +202,7 @@ import {
     useWindowAtMost,
     windowAtMost,
 } from "./new/shell/shell-layout";
-import { ShellTabBar } from "./new/shell/ShellTabBar";
-import { RailPins, type RailPin } from "./new/shell/RailPins";
+import type { RailPin } from "./new/shell/RailPins";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
 import { isInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
