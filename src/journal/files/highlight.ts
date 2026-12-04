@@ -1,0 +1,91 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Standalone code highlighter for the Files pane's CodePreview — reuses the EXISTING highlight.js
+ * dependency and the SAME curated language subset the message renderer uses (markdown.tsx), so a
+ * highlighted file looks identical to a highlighted fenced block. Emits `hljs-*` classes that
+ * journal.pcss themes for both light and dark; no new stylesheet.
+ *
+ * We highlight the raw file directly instead of wrapping it in a markdown fence: a file whose
+ * bytes contain a ``` fence would break out of the wrapper and mis-render. Direct highlight also
+ * lets us pick the language from the file extension deterministically.
+ */
+
+import { extensionOf } from "./format";
+
+// Above this size, syntax highlighting is skipped (plain escaped text) — mirrors markdown.tsx's
+// per-block guard so a large file never wedges the main thread tokenising. (The inline-render
+// ceiling that switches to download-only for BOTH markdown and code lives in ./limits as
+// INLINE_TEXT_MAX — this is only the highlight-skip threshold, which is lower.)
+export const CODE_HIGHLIGHT_MAX = 120_000;
+
+// Extension → curated hljs language. Only languages in the curated set above; everything else
+// falls through to highlightAuto (which scans the registered subset), then to plain escaped text.
+const EXT_LANGUAGE: Record<string, string> = {
+    sh: "bash",
+    bash: "bash",
+    zsh: "bash",
+    js: "javascript",
+    jsx: "javascript",
+    mjs: "javascript",
+    cjs: "javascript",
+    ts: "typescript",
+    tsx: "typescript",
+    py: "python",
+    json: "json",
+    diff: "diff",
+    patch: "diff",
+    yaml: "yaml",
+    yml: "yaml",
+    css: "css",
+    pcss: "css",
+    scss: "css",
+    html: "xml",
+    xml: "xml",
+    svg: "xml",
+    go: "go",
+    rs: "rust",
+    sql: "sql",
+    md: "markdown",
+    markdown: "markdown",
+};
+
+export function languageForFilename(name: string): string | undefined {
+    return EXT_LANGUAGE[extensionOf(name)];
+}
+
+export function escapeHtml(text: string): string {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export interface HighlightResult {
+    /** HTML with hljs spans (or escaped plain text when highlighting is skipped/failed). */
+    html: string;
+    /** The language actually used, or undefined when rendered as plain text. */
+    language?: string;
+    /** True when highlighting was skipped due to size (CODE_HIGHLIGHT_MAX). */
+    skipped: boolean;
+}
+
+/**
+ * Highlight a whole file. Deterministic language from the extension when known; else highlightAuto
+ * over the curated subset; else plain escaped text. Never throws: a tokeniser failure degrades to
+ * escaped text so the viewer always renders. The engine loads on first use, so highlight.js stays
+ * out of the first download.
+ */
+export async function highlightFile(filename: string, code: string): Promise<HighlightResult> {
+    if (code.length > CODE_HIGHLIGHT_MAX) {
+        return { html: escapeHtml(code), skipped: true };
+    }
+    try {
+        const { highlightWithHljs } = await import("./highlight-engine");
+        return { ...highlightWithHljs(languageForFilename(filename), code), skipped: false };
+    } catch {
+        return { html: escapeHtml(code), skipped: false };
+    }
+}

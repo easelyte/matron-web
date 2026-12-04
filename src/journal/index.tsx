@@ -16,8 +16,12 @@ import { MatronJournalClient } from "./client";
 import { MatronApp } from "./components";
 import "../design/matron-tokens.css";
 import "./shell.pcss";
+import "./controls.pcss";
 import "./journal.pcss";
 import "./tracker.pcss";
+import "./ops.pcss";
+import "./subagents.pcss";
+import "./mobile.pcss";
 import "./coordinator.pcss";
 
 const container = document.getElementById("matron");

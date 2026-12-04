@@ -85,6 +85,7 @@ import {
     ChatTasksPane,
     CoordinatorChooserSheet,
     MintedInviteSheet,
+    OpsPane,
     RoutinesSheet,
     SettingsSheet,
     TrackerPane,
@@ -105,6 +106,7 @@ import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
     ArchiveIcon,
+    ComposeIcon,
     ArrowUpToLineIcon,
     CheckIcon,
     ChevronDownIcon,
@@ -115,12 +117,11 @@ import {
     CloseIcon,
     CodeBracketsIcon,
     CompactIcon,
-    ComposeIcon,
     ArchiveFileIcon,
     AudioFileIcon,
     FileEditIcon,
-    FailedIcon,
     FileIcon,
+    FailedIcon,
     ImageFileIcon,
     InactiveIcon,
     InterruptedIcon,
@@ -135,7 +136,6 @@ import {
     MarkUnreadIcon,
     OpenAIMark,
     PinIcon,
-    SearchIcon,
     SettingsIcon,
     StarFilledIcon,
     StarIcon,
@@ -150,6 +150,7 @@ import {
     ProjectsIcon,
     PromptGlyph,
 } from "./icons";
+import { SearchField } from "./search-field";
 import { NAV_RAIL_WIDTH, NavRail, type NavKey } from "./NavRail";
 import { isAgentRoomTitle, needsYouByConversation, projectsNeedsYou } from "./needs-you";
 import {
@@ -169,7 +170,10 @@ import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
 import { preloadDeferredUi } from "./lazy";
 import { createLongPressController, type LongPressController } from "./longPress";
+
 import { MarkdownBody, markdownToPlainText } from "./markdown";
+import { snippetText } from "./plain-text";
+import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -189,6 +193,7 @@ import {
     useMarkdownPreview,
     useMarkdownPreviewPanel,
 } from "./markdown-preview";
+import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 import { browserRestartCommand, browserToolsState } from "./browser-tools";
 import { MediaBrowserSheet } from "./media-browser";
@@ -222,13 +227,23 @@ import {
     makeRecentFoldersStore,
     recentFolderArgument,
 } from "./slash-palette";
+import { conversationSummary } from "./summary";
+import { useShowTheWork } from "./show-the-work";
+import { assembleTurns, isOperatorEvent, liveTurnOf, type Turn, threadRows, type ThreadRow } from "./turn-assembly";
+import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-card";
+import { V6Icon } from "./v6-icons";
+import { applyPaneBand } from "./pane-width";
+import { BoxUsage, NewSessionSheet as OneTapNewSessionSheet } from "./new-session-ui";
+import { type Step, stepSentence, stepsOf } from "./turn-grouping";
+import { helperForStep, helpersByTurn, SubagentCard } from "./subagent-card";
+import { HeadlineList } from "./headline-list";
+import { previewLine } from "./activity-text";
 import {
     compactTokens,
     formatSampleAge,
     isSampleStale,
     modelLine,
     normalizePercent,
-    resetCountdown,
     resetDisplay,
     sampleAgeMs,
     usageAccessibleLabel,
@@ -240,7 +255,6 @@ import {
 import {
     asNumber,
     asString,
-    type BoxStatus,
     buildSidebarIndex,
     childrenByParent,
     childrenOf,
@@ -257,9 +271,9 @@ import {
     displaySender,
     eventSnippet,
     type EventPayload,
+    hasSubagentChildRows,
     type FileKind,
     fileKindFromMime,
-    hasSubagentChildRows,
     IMAGE_FRAME_MAX_HEIGHT_PX,
     imageFrameStyle,
     isNearBottom,
@@ -393,6 +407,11 @@ function useLeftPanelResize(): {
     }, []);
 
     return { width, onPointerDown };
+}
+
+/** A group break inside a menu (before Archive, Sign out, View source): one full-bleed hairline. */
+export function MenuSeparator(): React.ReactElement {
+    return <div className="mj_MenuSeparator" role="separator" />;
 }
 
 // EXPORTED: the render callsite uses it, and unit tests import it directly to inject `now`.
@@ -753,53 +772,6 @@ function agentStatus(agent: DeviceDTO, wake?: RowWake): string {
     if (agent.last_seen_at === undefined) return "Offline · last seen unknown";
     const timestamp = agent.last_seen_at < 1_000_000_000_000 ? agent.last_seen_at * 1000 : agent.last_seen_at;
     return `Offline · last seen ${new Date(timestamp).toLocaleString()}`;
-}
-
-// df -h style size for the disk line: "53G", "1.8T". One decimal below 10, whole numbers above.
-function formatDiskSize(bytes: number): string {
-    const units = ["B", "K", "M", "G", "T", "P"];
-    let value = bytes;
-    let unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-        value /= 1024;
-        unit += 1;
-    }
-    const text = unit > 0 && value < 10 ? value.toFixed(1).replace(/\.0$/, "") : String(Math.round(value));
-    return `${text}${units[unit]}`;
-}
-
-// The box's last capacity report under its name: one line per limit (with its reset when the
-// bridge sent one), live sessions, disk, then how old the numbers are. No status → nothing.
-function BoxUsage({ status, now }: { status: BoxStatus | undefined; now: number }): React.ReactElement | null {
-    if (!status) return null;
-    const lines: string[] = [];
-    for (const line of status.limits?.lines ?? []) {
-        const reset = resetDisplay(line.resets_at, line.resets, now);
-        const countdown = resetCountdown(line.resets_at, now);
-        const usage = `${line.label} ${Math.round(line.percent)}%`;
-        lines.push(reset ? `${usage} · resets ${reset}${countdown ? ` · ${countdown}` : ""}` : usage);
-    }
-    if (status.activity) {
-        const count = status.activity.live_sessions;
-        lines.push(`${count} live session${count === 1 ? "" : "s"}`);
-    }
-    if (status.disk) {
-        const { free_bytes: free, total_bytes: total } = status.disk;
-        const freePercent = Math.round((free / total) * 100);
-        lines.push(`${formatDiskSize(free)} free of ${formatDiskSize(total)} (${freePercent}% free)`);
-    }
-    return (
-        <span className="mj_NewSessionSheet_usage">
-            {lines.map((line, index) => (
-                <span key={index} className="mj_NewSessionSheet_usageLine">
-                    {line}
-                </span>
-            ))}
-            <span className="mj_NewSessionSheet_usageAsOf">
-                as of {formatSampleAge(Math.max(0, now - status.reported_at))}
-            </span>
-        </span>
-    );
 }
 
 /** "New coordinator chat…" starts the session on this model, as on the Mac. */
@@ -1272,6 +1244,13 @@ export function NewSessionSheet({
     );
 }
 
+export function markForKind(kind: string | null | undefined, className?: string): React.ReactElement | null {
+    const classes = [className, kind === "codex" ? "mj_OpenAIMark" : "mj_AnthropicMark"].filter(Boolean).join(" ");
+    if (kind === "codex") return <OpenAIMark className={classes} />;
+    if (kind === "claude") return <AnthropicMark className={classes} />;
+    return null;
+}
+
 function WorkerMark({
     conversation,
     className,
@@ -1279,10 +1258,7 @@ function WorkerMark({
     conversation: Conversation;
     className: string;
 }): React.ReactElement | null {
-    const kind = workerKind(conversation);
-    if (kind === "codex") return <OpenAIMark className={`${className} mj_OpenAIMark`} />;
-    if (kind === "claude") return <AnthropicMark className={`${className} mj_AnthropicMark`} />;
-    return null;
+    return markForKind(workerKind(conversation), className);
 }
 
 type OutcomeClassification = "running" | "completed" | "interrupted" | "failed" | "inactive";
@@ -1323,6 +1299,31 @@ function OutcomeGlyph({
         return <CheckIcon className={`${className} mj_CompletedGlyph`} aria-hidden="true" />;
     }
     return <InactiveIcon className={`${className} mj_InactiveOutcomeGlyph`} />;
+}
+
+/**
+ * A subagent row's status glyph, one per state in the v6 language: the turn card's spinner while
+ * running, a check once completed, a cross when it failed, an amber dot when interrupted, a
+ * muted dot when the state is unknown.
+ */
+function SubRowStatus({ conversation }: { conversation: Conversation }): React.ReactElement {
+    const classification = classifyOutcome(conversation);
+    return (
+        <span
+            className={`mj_ConversationListSubStatus mj_ConversationListSubStatus_${classification}`}
+            aria-hidden="true"
+        >
+            {classification === "running" ? (
+                <span className="mj_TurnCard_spinner" />
+            ) : classification === "completed" ? (
+                <V6Icon name="check" />
+            ) : classification === "failed" ? (
+                <V6Icon name="x" />
+            ) : (
+                <span className="mj_ConversationListSubStatus_dot" />
+            )}
+        </span>
+    );
 }
 
 // Debounce keystrokes before firing a message-content search request.
@@ -1405,6 +1406,10 @@ interface ConversationRowActions {
 interface ConversationRowProps {
     conversation: Conversation;
     isSubagent: boolean;
+    /** The last subagent row under its parent: the tree connector ends there. */
+    isLastSubagent: boolean;
+    /** The row's one-line preview (Developer view: the snippet's words; otherwise the activity). */
+    preview: string;
     /** A journal pin row: the pin's glyph + label lead, the conversation's title goes secondary. */
     pin?: ConvoPin;
     selected: boolean;
@@ -1427,6 +1432,8 @@ interface ConversationRowProps {
 const ConversationRow = React.memo(function ConversationRow({
     conversation,
     isSubagent,
+    isLastSubagent,
+    preview,
     pin,
     selected,
     unread,
@@ -1447,7 +1454,11 @@ const ConversationRow = React.memo(function ConversationRow({
     return (
         <div className="mj_ConversationListItem_wrapper" role="listitem">
             <button
-                className={`mj_ConversationListItem${selected ? " mj_ConversationListItem_selected" : ""}${isSubagent ? " mj_ConversationListItem_sub" : ""}`}
+                className={`mj_ConversationListItem${selected ? " mj_ConversationListItem_selected" : ""}${
+                    isSubagent
+                        ? ` mj_ConversationListItem_sub${isLastSubagent ? " mj_ConversationListItem_subLast" : ""}`
+                        : ""
+                }`}
                 type="button"
                 aria-current={selected ? "page" : undefined}
                 aria-label={`Open ${isSubagent ? "subagent" : "room"} ${name}${outcomeStatus ? `, ${outcomeStatus}` : ""}, last activity ${timestamp}${isNew ? ", new session" : ""}${
@@ -1464,21 +1475,12 @@ const ConversationRow = React.memo(function ConversationRow({
                 onPointerUp={actions.pointerUp}
                 onPointerCancel={actions.pointerCancel}
             >
-                {/* §118 leading-glyph precedence. Subagent rows identify the worker and its
-                    live/terminal outcome. Parent rows keep the shipped pin-or-status behaviour
-                    (star renders separately before the meta). */}
+                {/* §118 leading-glyph precedence. Subagent rows show one status glyph (the v6
+                    spinner while running, a check once done) on a tree connector from the
+                    parent. Parent rows keep the shipped pin-or-status behaviour (star renders
+                    separately before the meta). */}
                 {isSubagent ? (
-                    <span className="mj_ConversationListWorkerGlyphs" aria-hidden="true">
-                        <WorkerMark
-                            conversation={conversation}
-                            className="mj_WorkerMark mj_ConversationListWorkerMark"
-                        />
-                        <OutcomeGlyph
-                            conversation={conversation}
-                            className="mj_ConversationListOutcomeGlyph"
-                            spinnerClassName="mj_ConversationListSubSpinner"
-                        />
-                    </span>
+                    <SubRowStatus conversation={conversation} />
                 ) : pin ? (
                     <span className="mj_ConversationListPinGlyph mj_PinGlyph" aria-hidden="true">
                         {pinGlyph(pin)}
@@ -1497,17 +1499,9 @@ const ConversationRow = React.memo(function ConversationRow({
                 )}
                 <span className={`mj_ConversationListText${unread ? " mj_ConversationListText_unread" : ""}`}>
                     <span className="mj_ConversationListName" title={name} data-testid="conversation-name">
-                        {isSubagent && (
-                            <span className="mj_ConversationListSubArrow" aria-hidden="true">
-                                ↳{" "}
-                            </span>
-                        )}
                         {pin ? pin.label : <TaggedTitle conversation={conversation} agents={agents} />}
                     </span>
-                    <span
-                        className="mj_ConversationListMeta"
-                        title={pin ? displayTitle(conversation) : conversation.snippet}
-                    >
+                    <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
                         {pin ? (
                             <>
                                 <span className="mj_ConversationListSnippet">
@@ -1516,9 +1510,13 @@ const ConversationRow = React.memo(function ConversationRow({
                                 <span className="mj_ConversationListDot"> · </span>
                             </>
                         ) : (
-                            conversation.snippet && (
+                            preview && (
                                 <>
-                                    <span className="mj_ConversationListSnippet">{conversation.snippet}</span>
+                                    <span
+                                        className={`mj_ConversationListSnippet${isSubagent ? " mj_ConversationListPreview" : ""}`}
+                                    >
+                                        {preview}
+                                    </span>
                                     <span className="mj_ConversationListDot"> · </span>
                                 </>
                             )
@@ -1594,6 +1592,7 @@ function ConversationListView({
     state: ClientState;
     width: number;
 }): React.ReactElement {
+    const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
     const [tab, setTab] = useState<"active" | "favorites" | "archived">("active");
     const [accountOpen, setAccountOpen] = useState(false);
@@ -1737,14 +1736,6 @@ function ConversationListView({
         });
     }, []);
 
-    // Cancel a pending focus-restore rAF on unmount so it can't fire against a torn-down tree.
-    useEffect(
-        () => () => {
-            if (restoreFocusFrameRef.current != null) cancelAnimationFrame(restoreFocusFrameRef.current);
-        },
-        [],
-    );
-
     const cancelLongPress = useCallback((): void => {
         longPressControllerRef.current?.onPointerCancel();
         longPressTargetRef.current = undefined;
@@ -1766,6 +1757,7 @@ function ConversationListView({
         () => () => {
             longPressControllerRef.current?.onPointerCancel();
             longPressScrollCleanupRef.current();
+            if (restoreFocusFrameRef.current != null) cancelAnimationFrame(restoreFocusFrameRef.current);
         },
         [],
     );
@@ -1965,7 +1957,9 @@ function ConversationListView({
     // a row marked unread by hand counts once, like its own badge dot).
     const navActive: NavKey = state.trackerView?.open
         ? NAV_KEY_FOR_VIEW[state.trackerView.view ?? "inbox"]
-        : "conversations";
+        : state.opsView?.open
+          ? "ops"
+          : "conversations";
     const unreadTotal = countUnread(state.conversations, state.archivedIds, state.unreadOverrideIds);
     // The For you badge: open items awaiting the user, the inbox's own "Needs you" filter.
     const needsYouTotal = (state.inboxItems ?? []).filter(needsUser).length;
@@ -2031,15 +2025,22 @@ function ConversationListView({
                           !journalPinnedIds.has(child.id) &&
                           childSidebarPlacement(child, sidebarIndex) === "nested",
                   )
-                  .map((child) => renderConversation(child, true));
+                  .map((child, index, list) => renderConversation(child, true, index === list.length - 1));
     const renderConversation = (
         conversation: ClientState["conversations"][number],
         isSubagent = false,
+        isLastSubagent = false,
         // A journal pin row: the pin's glyph + label lead, the conversation's title goes secondary.
         pin?: ConvoPin,
     ): React.ReactElement => {
         const selected = state.selectedConversationId === conversation.id;
         const overrideUnread = state.unreadOverrideIds.has(conversation.id) && conversation.unread_count === 0;
+        // Developer view off: the preview never shows a command line or markdown source — a tool
+        // call reads as its activity ("Reading paths.py…"), anything else as one line of prose.
+        // Developer view on keeps the snippet's words, with only the markdown dropped.
+        const preview = developerView
+            ? snippetText(conversation.snippet)
+            : previewLine({ ...conversation, worker: workerKind(conversation) });
         // Items this conversation raised that wait on the user, and the "New" marker on a session
         // that arrived unasked and has not been opened (a room's title, or a child's parent link,
         // can land after the mark).
@@ -2094,6 +2095,8 @@ function ConversationListView({
                 timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
+                isLastSubagent={isLastSubagent}
+                preview={preview}
                 agents={state.agents}
                 actions={rowActions}
             />
@@ -2142,12 +2145,7 @@ function ConversationListView({
 
     return (
         <div
-            className={`mj_Sidebar_outerWrapper ${
-                // At the phone breakpoint the main region owns the whole width whenever it has a
-                // surface to show: a selected conversation OR the open tracker pane (mirrors the
-                // mj_Chat_mobileHidden test on the main region, so the two never both render).
-                state.trackerView?.open || state.selectedConversationId ? "mj_Sidebar_mobileHidden" : ""
-            }`}
+            className={`mj_Sidebar_outerWrapper ${mainSurfaceOpen(state) ? "mj_Sidebar_mobileHidden" : ""}`}
             style={{ "--mj-left-panel-width": `${width}px` } as React.CSSProperties}
         >
             <NavRail
@@ -2156,7 +2154,12 @@ function ConversationListView({
                 onSelect={(key) => {
                     setAccountOpen(false);
                     closeConversationMenu();
-                    if (key === "conversations") client.closeTrackerView();
+                    if (key === "conversations") {
+                        client.closeTrackerView();
+                        client.closeOpsView();
+                    } else if (key === "ops") {
+                        if (!state.opsView?.open) client.openOpsView();
+                    }
                     // A rail tap always lands on the section's home, not a page left open inside it.
                     else
                         client.openTrackerView({
@@ -2237,7 +2240,7 @@ function ConversationListView({
                         )}
                         {/* Mac: New Chat is the toolbar's square.and.pencil glyph, not a button row. */}
                         <button
-                            className="mj_IconButton"
+                            className="mj_IconButton mj_HeaderNavButton mj_IconButton_badged"
                             type="button"
                             aria-label="New session"
                             title={`New session (${shortcutLabel("n")}) — runs /start`}
@@ -2263,7 +2266,7 @@ function ConversationListView({
                             key={key}
                             type="button"
                             data-tab={key}
-                            className={`mj_ConversationListTab${tab === key ? " mj_ConversationListTab_active" : ""}`}
+                            className={`mj_Seg_item mj_ConversationListTab${tab === key ? " mj_Seg_item_on mj_ConversationListTab_active" : ""}`}
                             aria-pressed={tab === key}
                             aria-label={key === "favorites" ? "Favorites" : undefined}
                             onClick={(event) => {
@@ -2276,25 +2279,17 @@ function ConversationListView({
                     ))}
                 </div>
                 <div data-testid="conversation-search" className="mj_ConversationSearch" role="search">
-                    <label
-                        className="mj_ConversationSearch_inputWrapper mj_noTextInput"
-                        htmlFor="conversation-search-input"
-                    >
-                        <SearchIcon aria-hidden />
-                        <input
-                            id="conversation-search-input"
-                            className="mj_ConversationSearch_input"
-                            type="search"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            placeholder="Search"
-                            aria-label="Search"
-                            autoComplete="off"
-                            // Server rejects message-search queries over 256 chars; cap the shared
-                            // box so a giant paste can't produce a misleading "unavailable" state.
-                            maxLength={256}
-                        />
-                    </label>
+                    <SearchField
+                        id="conversation-search-input"
+                        className="mj_SearchField_subtle mj_ConversationSearch_field"
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Search"
+                        label="Search"
+                        // Server rejects message-search queries over 256 chars; cap the shared
+                        // box so a giant paste can't produce a misleading "unavailable" state.
+                        maxLength={256}
+                    />
                 </div>
                 {state.preferencesUnavailable && (
                     <div className="mj_ConnectionError" role="status">
@@ -2346,7 +2341,7 @@ function ConversationListView({
                                 {pinSection.flatMap(({ pin, conversation }) =>
                                     conversation
                                         ? [
-                                              renderConversation(conversation, false, pin),
+                                              renderConversation(conversation, false, false, pin),
                                               renderSuccessorHint(pin),
                                               ...nestedChildRows(conversation),
                                           ].filter((row): row is React.ReactElement => row !== null)
@@ -2428,7 +2423,7 @@ function ConversationListView({
                     onClose={closeSettings}
                 />
             )}
-            {newSessionOpen && <NewSessionSheet client={client} onClose={() => setNewSessionOpen(false)} />}
+            {newSessionOpen && <OneTapNewSessionSheet client={client} onClose={() => setNewSessionOpen(false)} />}
             {coordinatorSheet?.kind === "chooser" && (
                 <CoordinatorChooserSheet
                     client={client}
@@ -2743,6 +2738,37 @@ function ConversationListView({
     );
 }
 
+/**
+ * Click-to-toggle for a popover trigger that also works for touch. On iOS a tap on the trigger of
+ * an open popover first moves focus out of the panel (the blur handler closes it) and only then
+ * clicks, so a plain `setOpen(!open)` read "closed" and reopened it. The open state is captured at
+ * press time instead and the click toggles from that. Keyboard activation has no press, so it
+ * toggles from the current state.
+ */
+export function usePressToggle(
+    open: boolean,
+    setOpen: (next: boolean) => void,
+): {
+    onPointerDown: () => void;
+    onKeyDown: () => void;
+    onClick: () => void;
+} {
+    const openAtPress = useRef<boolean | null>(null);
+    return {
+        onPointerDown: () => {
+            openAtPress.current = open;
+        },
+        onKeyDown: () => {
+            openAtPress.current = null;
+        },
+        onClick: () => {
+            const wasOpen = openAtPress.current ?? open;
+            openAtPress.current = null;
+            setOpen(!wasOpen);
+        },
+    };
+}
+
 // State the conversation list never reads. The open conversation's streams, activity, header
 // and events change many times a second while an agent works; re-rendering every sidebar row for
 // each of those frames kept the main thread busy with nothing on the list changing.
@@ -2832,6 +2858,8 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
         const observer = new ResizeObserver((entries) => {
             const entry = entries[0];
             latestWidth = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+            // v6: the same observer drives the chat-pane breakpoints (data-pane).
+            applyPaneBand(bodyEl, latestWidth);
             if (frame != null) return;
             frame = requestAnimationFrame(() => {
                 frame = null;
@@ -2984,11 +3012,7 @@ export function UsageCluster({
                     return (
                         <div
                             className={`mj_UsageRow${stale ? " mj_UsageRow_stale" : ""}`}
-                            // Stable machine id (`session`, `host_cpu`, …) keeps a row bound to
-                            // its meter across reorders and staleness re-renders. Fall back to
-                            // label:index for id-less frames (older bridge / cached), which stays
-                            // duplicate-safe when two meters share a label.
-                            key={limit.id ?? `${limit.label}:${index}`}
+                            key={index}
                             title={title || undefined}
                         >
                             {/* Visible label is the short tag; the accessible name keeps the
@@ -3065,6 +3089,22 @@ function HeaderDisclosure({
         setPinned(false);
     }, []);
     useDismissablePopover(open, close, { openerRef, panelRef });
+    // Tapping the trigger again closes it (and focus returns to the trigger, not <body>).
+    const toggle = usePressToggle(pinned, (next) => {
+        if (next) {
+            setPinned(true);
+        } else {
+            close();
+            openerRef.current?.focus();
+        }
+    });
+    // Hover-open is for a mouse only. A touch tap also fires compatibility mouse events, which
+    // hover-opened the panel underneath the pinned one, so a second tap unpinned it and it stayed
+    // open. The pointer type is known (pointerenter / pointerdown) before those mouse events fire.
+    const lastPointerRef = useRef<string | null>(null);
+    const notePointer = (event: React.PointerEvent): void => {
+        lastPointerRef.current = event.pointerType;
+    };
     // Move focus into the panel ONLY for click/keyboard activation — never on hover.
     useLayoutEffect(() => {
         if (pinned) panelRef.current?.focus();
@@ -3082,7 +3122,11 @@ function HeaderDisclosure({
     return (
         <div
             className={className}
-            onMouseEnter={() => setHoverOpen(true)}
+            onPointerEnter={notePointer}
+            onPointerDown={notePointer}
+            onMouseEnter={() => {
+                if (lastPointerRef.current === null || lastPointerRef.current === "mouse") setHoverOpen(true);
+            }}
             onMouseLeave={() => setHoverOpen(false)}
             onBlur={(event) => {
                 // Focus left the whole disclosure (tabbed away) → unpin + close.
@@ -3097,7 +3141,9 @@ function HeaderDisclosure({
                 aria-label={label}
                 aria-expanded={open}
                 aria-controls={popoverId}
-                onClick={() => setPinned((value) => !value)}
+                onPointerDown={toggle.onPointerDown}
+                onKeyDown={toggle.onKeyDown}
+                onClick={toggle.onClick}
             >
                 {trigger}
             </button>
@@ -3177,7 +3223,7 @@ export function HeaderShell({
     // Collapsed usage keeps two rows — ctx + the 5h (Session) limit — since the header
     // band has the height for two and one bar reads as too little (operator's call).
     // Pin BOTH by stable id, NOT by grid position: host cpu/ram now sort to limits[0]
-    // (host-vitals-first), so a positional pick would collapse to cpu/ram. Match the
+    // so a positional pick would collapse to cpu/ram. Match the
     // short-tag heuristic as a fallback for older/cached frames that lack ids.
     const ctxMeter = limits?.find((meter) => meter.id === "context" || (!meter.id && usageShortLabel(meter) === "ctx"));
     const sessionMeter = limits?.find(
@@ -3313,15 +3359,20 @@ function HeaderOverflowMenu({
     const [open, setOpen] = useState(false);
     const openerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
-    // Pending rAF id for the post-action focus restore; cancelled before re-scheduling and on
-    // unmount so a stale callback can never fire against a torn-down tree (mirrors the sidebar
-    // menu's restoreFocusAfterMenuAction).
     const restoreFrameRef = useRef<number | undefined>(undefined);
     const close = useCallback(() => setOpen(false), []);
     useDismissablePopover(open, close, { openerRef, panelRef });
+    const toggle = usePressToggle(open, (next) => {
+        setOpen(next);
+        if (!next) openerRef.current?.focus();
+    });
     useLayoutEffect(() => {
         if (open) panelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
     }, [open]);
+    // Cancel any pending focus-restore frame on unmount so a leaked callback
+    // can't fire after this menu is gone and steal focus (upstream's guard,
+    // lost on a prior fork-sync — the act() rAF below had regressed to a bare,
+    // uncancellable frame).
     useEffect(
         () => () => {
             if (restoreFrameRef.current != null) cancelAnimationFrame(restoreFrameRef.current);
@@ -3352,7 +3403,8 @@ function HeaderOverflowMenu({
         // Defer past the re-render: a non-navigating action (pin/favorite/read) keeps the
         // opener mounted → restore focus to it; archiving the selected conversation clears
         // selection and unmounts this whole header, so skip rather than focus a dead node.
-        // Cancel any still-pending restore first so a leaked callback can't fire on a later tick.
+        // Cancel any in-flight frame before scheduling a new one and clear the ref when it
+        // runs, so rapid actions can't leave a stale callback to fire after unmount.
         if (restoreFrameRef.current != null) cancelAnimationFrame(restoreFrameRef.current);
         restoreFrameRef.current = requestAnimationFrame(() => {
             restoreFrameRef.current = undefined;
@@ -3381,7 +3433,9 @@ function HeaderOverflowMenu({
                 aria-label="Conversation actions"
                 aria-haspopup="menu"
                 aria-expanded={open}
-                onClick={() => setOpen((current) => !current)}
+                onPointerDown={toggle.onPointerDown}
+                onKeyDown={toggle.onKeyDown}
+                onClick={toggle.onClick}
             >
                 <KebabIcon aria-hidden />
             </button>
@@ -3541,6 +3595,146 @@ function HeaderOverflowMenu({
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />
             )}
         </div>
+    );
+}
+
+// Backstop for the compact in-flight pulse. Compaction emits no incremental
+// progress signal, so the pulse is cleared by the post-compact status frame (context
+// tokens drop below the pre-send baseline). This timeout is the fallback for when that
+// never arrives — e.g. snap-compact declines because pressure is <50%, or already
+// compacted this session — so the indeterminate state can never stick on forever.
+const COMPACT_PULSE_TIMEOUT_MS = 180_000;
+
+// The header Compact pill. Sends /snap-compact — the guided safe-compact flow that
+// pre-checks pressure and assembles preserve instructions — rather than a raw /compact,
+// and shows an INDETERMINATE "Compacting…" pulse while the compaction is in flight (NOT a
+// percentage fill; /compact reports no incremental progress). The pulse clears when the
+// next status frame reports fewer context tokens than the pre-send baseline, or on the
+// timeout backstop above.
+function CompactButton({
+    client,
+    contextTokens,
+    iconOnly = false,
+}: {
+    client: MatronJournalClient;
+    contextTokens: number;
+    /** Too narrow for the label: the header folds the pill to its icon. */
+    iconOnly?: boolean;
+}): React.ReactElement {
+    const [compacting, setCompacting] = useState(false);
+    const baselineRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        if (!compacting) return;
+        // Compaction landed: the fresh status frame reports a smaller context than the
+        // token count captured at send time → clear the pulse.
+        if (baselineRef.current != null && contextTokens < baselineRef.current) {
+            setCompacting(false);
+            return;
+        }
+        const timeout = window.setTimeout(() => setCompacting(false), COMPACT_PULSE_TIMEOUT_MS);
+        return () => window.clearTimeout(timeout);
+    }, [compacting, contextTokens]);
+
+    const onClick = useCallback(() => {
+        baselineRef.current = contextTokens;
+        setCompacting(true);
+        void client.sendMessage("/snap-compact").catch((error) => {
+            console.warn("Snap-compact command failed to send:", error);
+            setCompacting(false);
+        });
+    }, [client, contextTokens]);
+
+    return (
+        <button
+            className={`mj_CompactButton${compacting ? " mj_CompactButton_compacting" : ""}${iconOnly ? " mj_CompactButton_iconOnly" : ""}`}
+            type="button"
+            aria-label="Compact conversation"
+            aria-busy={compacting}
+            title="Compact the conversation — sends /snap-compact"
+            disabled={compacting}
+            onClick={onClick}
+        >
+            <CompactIcon aria-hidden />
+            {!iconOnly && <span>{compacting ? "Compacting…" : "Compact"}</span>}
+        </button>
+    );
+}
+
+// True when a limit carries any reset timestamp the countdown can render.
+function hasResetTime(limit: NonNullable<SessionStatus["limits"]>[number]): boolean {
+    return limit.resets_at_ms != null || limit.resets_at != null || Boolean(limit.resets);
+}
+
+// The usage-window limit whose reset time the header countdown tracks: the
+// 5-hour session window first, falling back to the soonest listed rate limit that carries
+// a reset (excluding the synthetic context bar and the host cpu/ram meters, which have no
+// meaningful reset). Reuses the reset data already flowing to the pressure bars — no new
+// data source or request.
+function pickResetLimit(
+    limits: NonNullable<SessionStatus["limits"]>,
+): NonNullable<SessionStatus["limits"]>[number] | undefined {
+    const session = limits.find((limit) => limit.id === "session" && hasResetTime(limit));
+    if (session) return session;
+    return limits.find(
+        (limit) => limit.id !== "context" && limit.id !== "host_cpu" && limit.id !== "host_ram" && hasResetTime(limit),
+    );
+}
+
+// The weekly usage-window limit whose reset the header shows alongside the 5-hour one:
+// week_all ("weekly, all models") first, else the soonest listed week_<slug> that carries a
+// reset. Same data as the pressure bars — no new source or request.
+function pickWeekResetLimit(
+    limits: NonNullable<SessionStatus["limits"]>,
+): NonNullable<SessionStatus["limits"]>[number] | undefined {
+    const all = limits.find((limit) => limit.id === "week_all" && hasResetTime(limit));
+    if (all) return all;
+    return limits.find((limit) => typeof limit.id === "string" && /^week_/.test(limit.id) && hasResetTime(limit));
+}
+
+// The 5-hour session limit specifically (strict — no fallback), so its countdown is never
+// mislabelled as "5h" when the frame only carries other windows.
+function pick5hResetLimit(
+    limits: NonNullable<SessionStatus["limits"]>,
+): NonNullable<SessionStatus["limits"]>[number] | undefined {
+    return limits.find((limit) => limit.id === "session" && hasResetTime(limit));
+}
+
+// Header subtitle countdown that replaces the workdir path: shows BOTH usage
+// windows when present — "resets 5h 3h05 / wk Wed 5pm" — the 5-hour session limit and the
+// weekly (all-models) limit. Shows a single segment when only one window carries a reset,
+// and falls back to the prior soonest-reset chip for frames with neither (a bare rate
+// limit). Renders nothing when no usage-window reset is available. Same reset data as the
+// pressure bars — no new source.
+function LimitsResetIndicator({ limits }: { limits: SessionStatus["limits"] }): React.ReactElement | null {
+    const now = useMinuteClock();
+    const fiveHLimit = limits ? pick5hResetLimit(limits) : undefined;
+    const weekLimit = limits ? pickWeekResetLimit(limits) : undefined;
+    const fiveH = fiveHLimit ? resetDisplay(fiveHLimit.resets_at, fiveHLimit.resets, now, fiveHLimit.resets_at_ms) : "";
+    const week = weekLimit ? resetDisplay(weekLimit.resets_at, weekLimit.resets, now, weekLimit.resets_at_ms) : "";
+    if (fiveH || week) {
+        // Compact: bare values, no inline "5h"/"wk" labels — the short countdown reads as the
+        // 5-hour window and the weekday/absolute token as the weekly one. The tooltip carries
+        // the semantics. Order is always 5h then weekly.
+        const value = [fiveH, week].filter(Boolean).join(" / ");
+        return (
+            <span className="mj_HeaderLimitsReset" title="Usage-window limits reset — 5-hour / weekly">
+                {`resets ${value}`}
+            </span>
+        );
+    }
+    // Neither the 5h nor a weekly window is in this frame — preserve the prior single chip
+    // (the soonest listed reset, e.g. a bare model/fbl rate limit).
+    const fallback = limits ? pickResetLimit(limits) : undefined;
+    const value = fallback ? resetDisplay(fallback.resets_at, fallback.resets, now, fallback.resets_at_ms) : "";
+    if (!value) return null;
+    // resetDisplay yields a relative token ("3h05", "45m") or an absolute one ("Wed 5pm",
+    // "now"); only the relative digit-leading form reads well with the "in" preposition.
+    const label = /^\d/.test(value) ? `limits reset in ${value}` : `limits reset ${value}`;
+    return (
+        <span className="mj_HeaderLimitsReset" title="Usage-window limits reset">
+            {label}
+        </span>
     );
 }
 
@@ -3777,7 +3971,7 @@ function ChatHeader({
             subtitle={
                 <>
                     {status?.model && <span className="mj_HeaderModel">{modelLine(status.model, status.effort)}</span>}
-                    {status?.workdir && <span className="mj_HeaderWorkdir">{status.workdir}</span>}
+                    <LimitsResetIndicator limits={limits} />
                     {/* The account the session runs under, after its workdir, as on the Mac. */}
                     {status?.email && <span className="mj_HeaderEmail">{status.email}</span>}
                     {runState && <span className={`mj_HeaderState mj_HeaderState_${runState}`}>{runState}</span>}
@@ -3804,20 +3998,7 @@ function ChatHeader({
             }
             rightControls={
                 status?.context && (
-                    <button
-                        className={`mj_CompactButton${controlsFolded ? " mj_CompactButton_iconOnly" : ""}`}
-                        type="button"
-                        aria-label="Compact conversation"
-                        title="Compact the conversation — sends /compact"
-                        onClick={() =>
-                            void client
-                                .sendMessage("/compact")
-                                .catch((error) => console.warn("Compact command failed to send:", error))
-                        }
-                    >
-                        <CompactIcon aria-hidden />
-                        {!controlsFolded && <span>Compact</span>}
-                    </button>
+                    <CompactButton client={client} contextTokens={status.context.tokens} iconOnly={controlsFolded} />
                 )
             }
             persistentControls={
@@ -4655,13 +4836,31 @@ function agentChatOutcomeText(
 function SpawnOutcomeRow({ client, event }: { client: MatronJournalClient; event: JournalEvent }): React.ReactElement {
     const kind = spawnOutcomeKind(event.payload);
     const roomId = asString(event.payload.room_id);
+    // Surface C (design 2026-08): read as a STRUCTURAL event, not a normal message — a coloured
+    // kind-rail + an uppercase "Subagent" eyebrow + the child's worker mark when known. The
+    // emoji-prefixed snippet stays as the accessible row text (byte-exact with the server).
+    // Worker kind is derived from the CHILD conversation (where agent_kind actually lands via
+    // convo_meta), not from the spawn_outcome payload — that contract carries no agent_kind, so
+    // reading it there would render no mark for every real event.
+    const childId = asString(event.payload.child_convo_id) || roomId;
+    const childConversation = childId
+        ? client.getSnapshot().conversations.find((conversation) => conversation.id === childId)
+        : undefined;
+    const childKind = childConversation ? workerKind(childConversation) : null;
+    const workerMark = markForKind(childKind, "mj_SpawnOutcomeRow_kindMark");
+    const eyebrow = childKind === "claude" || childKind === "codex" ? `Subagent · ${childKind}` : "Subagent";
     return (
         <div className={`mj_SpawnOutcomeRow mj_SpawnOutcomeRow_${kind}`}>
-            <span className="mj_SpawnOutcomeStatus">{spawnOutcomeSnippet(event.payload)}</span>
+            <span className="mj_SpawnOutcomeRow_rail" aria-hidden />
+            {workerMark}
+            <div className="mj_SpawnOutcomeRow_text">
+                <span className="mj_SpawnOutcomeRow_eyebrow">{eyebrow}</span>
+                <span className="mj_SpawnOutcomeStatus">{spawnOutcomeSnippet(event.payload)}</span>
+            </div>
             {kind === "started" && roomId && (
                 <button
                     type="button"
-                    className="mj_SpawnOpenButton"
+                    className="mj_Btn mj_Btn_primary mj_SpawnOpenButton"
                     onClick={() => void client.selectConversation(roomId, { suppressNotFound: true })}
                 >
                     Open
@@ -4706,7 +4905,16 @@ function SystemNoticeRow({
     );
 }
 
-function ToolOutput({ client, event }: { client: MatronJournalClient; event: JournalEvent }): React.ReactElement {
+function ToolOutput({
+    client,
+    event,
+    defaultOpen = false,
+}: {
+    client: MatronJournalClient;
+    event: JournalEvent;
+    /** Deep detail inside the turn card opens the card expanded. */
+    defaultOpen?: boolean;
+}): React.ReactElement {
     const payload = event.payload;
     const command = asString(payload.command).trim() || asString(payload.tool_name).trim() || "Tool output";
     const exitCode = typeof payload.exit_code === "number" ? payload.exit_code : undefined;
@@ -4743,7 +4951,7 @@ function ToolOutput({ client, event }: { client: MatronJournalClient; event: Jou
     };
 
     return (
-        <details className={`mj_ToolCard ${failed ? "mj_ToolCard_failed" : ""}`}>
+        <details className={`mj_ToolCard ${failed ? "mj_ToolCard_failed" : ""}`} open={defaultOpen || undefined}>
             <summary title={command} aria-label={`${command}, ${failed ? `failed, ${outcome}` : outcome}`}>
                 <ChevronDownIcon className="mj_ToolCard_chevron" aria-hidden="true" />
                 {/* Mac: a green check or a red octagon says how it went; no exit badge, no time here. */}
@@ -4782,7 +4990,7 @@ function ToolOutput({ client, event }: { client: MatronJournalClient; event: Jou
     );
 }
 
-// Pick a file-tile glyph from the coarse MIME bucket. Generic sheet is the fallback.
+// §6: pick a file-tile glyph from the coarse MIME bucket. Generic sheet is the fallback.
 const FILE_KIND_ICON: Record<FileKind, (props: React.SVGProps<SVGSVGElement>) => React.ReactElement> = {
     image: ImageFileIcon,
     pdf: PdfFileIcon,
@@ -5035,9 +5243,6 @@ function AuthenticatedMedia({
             <figure className="mj_Image" style={figureStyle}>
                 <div className={`mj_ImageFrame${dims ? " mj_ImageFrame_sized" : ""}`} style={frameStyle}>
                     {url ? (
-                        // onError collapses the reserved frame (figure → mj_Error) when the blob decodes
-                        // to a broken image, so a corrupt image doesn't hold the full reserved box around
-                        // a broken glyph — matching the pre-reserve fluid behaviour.
                         <img
                             src={url}
                             alt={caption || "Shared image"}
@@ -5162,7 +5367,7 @@ let _viewerExpDecodeWarned = false;
 // The bound is applied to the RAW viewerUrl string FIRST — before new URL() — so an
 // oversized durable event is rejected pre-parse (P8 Guard Boundary Inputs). Note the
 // residual: parseDiffPayload's own new URL(payload.viewer_url) at components.tsx:1305
-// (pre-existing code, unchanged here) already parses the full string before this
+// already parses the full string before this
 // runs, so this bound protects only the work THIS function adds, not that prior parse.
 const MAX_VIEWER_TOKEN_LEN = 16384;
 
@@ -5294,6 +5499,7 @@ export function DiffCard({ data }: { data: DiffCardData }): React.ReactElement {
                 {expandable && (
                     <button
                         type="button"
+                        className="mj_DiffCard_chevron"
                         aria-expanded={expanded}
                         aria-label={expanded ? "Collapse diff" : "Expand diff"}
                         onClick={toggleExpanded}
@@ -5647,6 +5853,7 @@ export function EventContent({
                     image
                     caption={asString(event.payload.caption)}
                     dims={parseMediaDims(event.payload.dims)}
+                    contentType={asString(event.payload.content_type) || undefined}
                 />
             ) : (
                 <div className="mj_Muted">Image unavailable</div>
@@ -5711,6 +5918,7 @@ function EventRow({
     resolvedAction,
     continuation = false,
     lastInSection = true,
+    searchHighlighted = false,
     inRoom = false,
     rowHandlers,
 }: {
@@ -5725,6 +5933,7 @@ function EventRow({
     resolvedAction: (itemId: string) => ReleasedAction | undefined;
     continuation?: boolean;
     lastInSection?: boolean;
+    searchHighlighted?: boolean;
     /** The conversation has another person in it: headers say which side wrote each message. */
     inRoom?: boolean;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
@@ -5737,7 +5946,7 @@ function EventRow({
     return (
         <li
             ref={liRef}
-            className={`mj_EventTile${continuation ? " mj_EventTile_continuation" : ""}${lastInSection ? " mj_EventTile_lastInSection" : ""}${noticeRow ? " mj_EventTile_systemNotice" : ""}`}
+            className={`mj_EventTile${continuation ? " mj_EventTile_continuation" : ""}${lastInSection ? " mj_EventTile_lastInSection" : ""}${noticeRow ? " mj_EventTile_systemNotice" : ""}${searchHighlighted ? " mj_EventRow_searchHighlighted" : ""}`}
             tabIndex={-1}
             aria-live="polite"
             aria-atomic="true"
@@ -5795,6 +6004,405 @@ function EventRow({
                     </div>
                 </div>
             </div>
+        </li>
+    );
+}
+
+/**
+ * The step an activity detail names (the bridge's ephemeral "tool" activity): a Bash command
+ * from Claude, or one of Codex's tool indicators. Drives the live line when no tool stream is
+ * open for the running step.
+ */
+export function activityStep(detail: string, id = "activity"): Step | null {
+    const text = detail.trim();
+    if (!text) return null;
+    const make = (tool: string, input: Step["input"]): Step => ({ kind: "step", id, tool, input, status: "running" });
+    let match: RegExpExecArray | null;
+    if ((match = /^🔧\s*`?([\s\S]*?)`?$/u.exec(text))) return make("Bash", { command: match[1] });
+    if ((match = /^📖\s*(.+)$/u.exec(text))) return make("Read", { path: match[1] });
+    if ((match = /^✏️?\s*(?:(?:Editing|Writing|Creating)\s+)?(.+)$/u.exec(text)))
+        return make("apply_patch", { path: match[1].split(", ")[0] });
+    if ((match = /^🔍\s*(.+)$/u.exec(text))) return make("Grep", { pattern: match[1] });
+    if ((match = /^🌐\s*(.+)$/u.exec(text)))
+        return make(/^https?:/.test(match[1]) ? "WebFetch" : "WebSearch", { url: match[1] });
+    if ((match = /^🔀\s*Subtask:\s*(.+)$/u.exec(text))) return make("Task", { description: match[1] });
+    if (/^\p{Extended_Pictographic}/u.test(text)) return make("tool", {});
+    return make("Bash", { command: text });
+}
+
+/** First sentence of the agent's narration, trimmed to 90 characters (GENERATIVE-SYSTEM §2). */
+export function narrationLiveLine(text: string): string {
+    const flat = text.replace(/\s+/g, " ").trim();
+    const sentence = /^(.+?[.!?…])(\s|$)/.exec(flat)?.[1] ?? flat;
+    return sentence.length > 90 ? `${sentence.slice(0, 89).trimEnd()}…` : sentence;
+}
+
+/** Is this prompt / permission request still waiting on the operator? */
+function isUnansweredAsk(
+    event: JournalEvent,
+    answeredPromptReplies: ReadonlyMap<string, { choice?: string }>,
+    spawnOutcomes: ReadonlyMap<string, EventPayload>,
+): boolean {
+    if (event.type !== "prompt" && event.type !== "permission_request") return false;
+    if (asString(event.payload.kind) === "queued_release") return false;
+    if (answeredPromptReplies.has(`${event.convo_id}:${event.seq}`)) return false;
+    if (asString(event.payload.kind) === "agent_spawn") {
+        const requestId = asString(event.payload.request_id);
+        return Boolean(requestId) && !spawnOutcomes.has(requestId);
+    }
+    return true;
+}
+
+/** A turn block that keeps the per-event row menu (Copy / View source) and search anchor. */
+function TurnBlock({
+    event,
+    rowHandlers,
+    highlighted,
+    live = true,
+    children,
+}: {
+    event: JournalEvent;
+    rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
+    highlighted: boolean;
+    /** Announce new content politely; off where the child is already an alert. */
+    live?: boolean;
+    children: React.ReactNode;
+}): React.ReactElement {
+    const ref = useRef<HTMLDivElement>(null);
+    const handlers = rowHandlers(event, () => ref.current);
+    return (
+        <div
+            ref={ref}
+            className={`mj_TurnBlock${highlighted ? " mj_EventRow_searchHighlighted" : ""}`}
+            data-event-id={event.seq}
+            aria-live={live ? "polite" : undefined}
+            aria-atomic={live ? "true" : undefined}
+            {...handlers}
+        >
+            {children}
+        </div>
+    );
+}
+
+export interface TurnLive {
+    mode: TurnCardMode;
+    running?: Step | null;
+    liveText?: string;
+    runningSince?: number;
+}
+
+const NO_HELPERS: readonly Conversation[] = [];
+
+/** A helper thread's newest turns (with steps) whose headlines open expanded. */
+export const EXPANDED_HELPER_TURNS = 3;
+
+/** Developer view: a helper's card in the flat timeline, after the event it started at. */
+function DevHelperRow({ client, child }: { client: MatronJournalClient; child: Conversation }): React.ReactElement {
+    return (
+        <li className="mj_EventTile mj_EventTile_lastInSection mj_HelperTile" data-layout="bubble" data-self="false">
+            <div className="mj_EventTile_line">
+                <div className="mj_TextBody mj_EventTile_content">
+                    <SubagentCard
+                        child={child}
+                        kind={workerKind(child)}
+                        source={client}
+                        onOpen={(id) => void client.selectConversation(id, { suppressNotFound: true })}
+                        renderDetail={() => null}
+                        renderMarkdown={(text, key) => (
+                            <MarkdownBody
+                                text={text}
+                                label={key}
+                                onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
+                            />
+                        )}
+                        developerView
+                    />
+                </div>
+            </div>
+        </li>
+    );
+}
+
+/**
+ * Deep detail of a step the bridge reported as a text line (a subagent's Read / Grep / Bash
+ * indicator, a Codex generic item): its sentence, then — as for every deep detail in the v6
+ * card, the one place monospace appears — the command, path or pattern it ran on.
+ */
+function StepSentenceDetail({ step }: { step: Step }): React.ReactElement {
+    const target =
+        step.input.command ||
+        step.input.path ||
+        step.input.pattern ||
+        step.input.url ||
+        // A narration line that read as machine text (headlines.ts): its text, one click deep.
+        (step.id.startsWith("raw-") ? step.input.description : undefined);
+    return (
+        <div className="mj_TurnCard_detailText mj_StepDetail">
+            <p>{stepSentence(step)}</p>
+            {target && (
+                <div className="mj_StepDetail_target">
+                    <code>{target}</code>
+                </div>
+            )}
+        </div>
+    );
+}
+
+/**
+ * One agent tile per operator turn (Show the work OFF): the turn card when the turn
+ * has at least one step, then its break-throughs in the order they happened, then a
+ * turn-ending error, then the answer prose.
+ */
+function AgentTurnRow({
+    client,
+    turn,
+    live,
+    answeredPromptReplies,
+    spawnOutcomes,
+    agentChatResolutions,
+    coordinatorDecisions,
+    itemCards,
+    isReadOnly,
+    resolvedAction,
+    highlightedSeq,
+    rowHandlers,
+    inRoom = false,
+    helpers = NO_HELPERS,
+    helperThread = null,
+    expandHeadlines = false,
+}: {
+    client: MatronJournalClient;
+    turn: Turn;
+    live: TurnLive;
+    /** The conversation has another person in it (see SenderHeader). */
+    inRoom?: boolean;
+    /**
+     * Set inside a helper's own thread (a Claude subagent or a Codex run): the steps read as a
+     * list of headlines instead of one collapsed turn card. The value is the helper's worker.
+     */
+    helperThread?: { worker: "claude" | "codex" | null } | null;
+    /** In a helper thread: open the headlines with the work in view (the newest turns). */
+    expandHeadlines?: boolean;
+    /** Child conversations (subagents, Codex runs) this turn started — one card each. */
+    helpers?: readonly Conversation[];
+    answeredPromptReplies: ReadonlyMap<string, { choice?: string }>;
+    spawnOutcomes: ReadonlyMap<string, EventPayload>;
+    agentChatResolutions?: ReadonlyMap<string, AgentChatResolution>;
+    coordinatorDecisions?: ReadonlyMap<string, CoordinatorDecision>;
+    itemCards?: ItemCardFold;
+    isReadOnly: boolean;
+    resolvedAction: (itemId: string) => "send" | "cancel" | "expired" | undefined;
+    highlightedSeq?: number;
+    rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
+}): React.ReactElement {
+    const first = turn.events[0];
+    const openHelper = useCallback(
+        (id: string) => void client.selectConversation(id, { suppressNotFound: true }),
+        [client],
+    );
+    const hasCard = stepsOf(turn.items).length > 0 || Boolean(live.running);
+    // A reply the prompt card already shows (a picked option) is not repeated; a free-text
+    // reply the card cannot show stays visible, in order among the break-throughs.
+    const shownReplies = turn.replies.filter(
+        (event) => !asString(event.payload.choice) && !asString(event.payload.label) && asString(event.payload.text),
+    );
+    const breaks = [...turn.breaks, ...shownReplies].sort((left, right) => left.seq - right.seq);
+    const renderStepDetail = useCallback(
+        (step: Step): React.ReactNode => {
+            const source = step.source as JournalEvent | undefined;
+            // A narration line the headlines took for a command (headlines.ts): its own text.
+            if (!source) return step.id.startsWith("raw-") ? <StepSentenceDetail step={step} /> : null;
+            if (source.type === "tool_output") return <ToolOutput client={client} event={source} defaultOpen />;
+            if (source.type === "diff") return <DiffCard data={parseDiffPayload(source.payload)} />;
+            return <StepSentenceDetail step={step} />;
+        },
+        [client],
+    );
+    const renderMarkdown = useCallback(
+        (text: string, key: string) => (
+            <MarkdownBody text={text} label={key} onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)} />
+        ),
+        [client],
+    );
+    const renderDetail = useCallback(
+        (step: Step): React.ReactNode => {
+            // A helper step opens onto its helper: the same body as the helper's own card.
+            if (step.tool === "Task" || step.tool === "Agent") {
+                const helper = helperForStep(step, helpers);
+                if (helper) {
+                    return (
+                        <SubagentCard
+                            bodyOnly
+                            child={helper}
+                            kind={workerKind(helper)}
+                            source={client}
+                            onOpen={openHelper}
+                            renderDetail={renderStepDetail}
+                            renderMarkdown={renderMarkdown}
+                            developerView={false}
+                        />
+                    );
+                }
+            }
+            return renderStepDetail(step);
+        },
+        [client, helpers, openHelper, renderStepDetail, renderMarkdown],
+    );
+    const block = (event: JournalEvent): React.ReactElement => (
+        <TurnBlock key={event.seq} event={event} rowHandlers={rowHandlers} highlighted={highlightedSeq === event.seq}>
+            <EventContent
+                client={client}
+                event={event}
+                answeredPromptReplies={answeredPromptReplies}
+                spawnOutcomes={spawnOutcomes}
+                agentChatResolutions={agentChatResolutions}
+                coordinatorDecisions={coordinatorDecisions}
+                itemCards={itemCards}
+                isReadOnly={isReadOnly}
+                resolvedAction={resolvedAction}
+            />
+        </TurnBlock>
+    );
+    // A helper's own thread: a Claude helper publishes each call when it starts, so while it runs
+    // a trailing step (no answer after it) is the one running now. Codex publishes on completion.
+    const headlineRunning = useMemo((): Step | null => {
+        if (!helperThread || live.mode !== "running") return null;
+        if (live.running) return live.running;
+        const last = turn.items.at(-1);
+        if (helperThread.worker === "codex" || turn.answer.length || last?.kind !== "step") return null;
+        return { ...last, status: "running" };
+    }, [helperThread, live.mode, live.running, turn.items, turn.answer.length]);
+    const headlineItems = useMemo(
+        () =>
+            headlineRunning && !live.running && turn.items.at(-1)?.kind === "step"
+                ? turn.items.slice(0, -1)
+                : turn.items,
+        [headlineRunning, live.running, turn.items],
+    );
+    return (
+        <li
+            className={`mj_EventTile mj_EventTile_lastInSection mj_AgentTurn${helperThread ? " mj_AgentTurn_helper" : ""}${
+                highlightedSeq !== undefined &&
+                turn.events.some((event) => event.seq === highlightedSeq) &&
+                ![...turn.breaks, ...turn.answer, ...turn.errors].some((event) => event.seq === highlightedSeq)
+                    ? " mj_EventRow_searchHighlighted"
+                    : ""
+            }`}
+            tabIndex={-1}
+            data-layout="bubble"
+            data-self="false"
+            data-turn={turn.key}
+        >
+            {first && <SenderHeader client={client} event={first} inRoom={inRoom} />}
+            <div className="mj_EventTile_line">
+                <div className="mj_TextBody mj_EventTile_content">
+                    <div className="markdown-body mj_AgentTurn_blocks">
+                        {helperThread && (hasCard || live.mode === "running") ? (
+                            <HeadlineList
+                                items={headlineItems}
+                                running={headlineRunning}
+                                active={live.mode === "running"}
+                                liveText={live.liveText}
+                                runningSince={live.runningSince}
+                                renderDetail={renderDetail}
+                                expanded={expandHeadlines}
+                                persistKey={first?.convo_id}
+                                turnKey={turn.key}
+                            />
+                        ) : (
+                            hasCard && (
+                                <TurnCard
+                                    turnKey={turn.key}
+                                    items={turn.items}
+                                    mode={live.mode}
+                                    running={live.running}
+                                    liveText={live.liveText}
+                                    runningSince={live.runningSince}
+                                    durationMs={turn.endTs - turn.startTs}
+                                    renderDetail={renderDetail}
+                                    renderNarration={(text) => (
+                                        <MarkdownBody
+                                            text={text}
+                                            label={`narration-${turn.key}`}
+                                            onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
+                                        />
+                                    )}
+                                />
+                            )
+                        )}
+                        {/* A bridge "🔀 Subtask: …" line: upstream's card that opens the subagent beside
+                            the chat once it is known, the plain line until then. The card above holds
+                            the same line as a collapsed step; this is the row that opens the pane. */}
+                        {!helperThread &&
+                            turn.events.map((event) => {
+                                if (event.type !== "text" || isOperatorEvent(event)) return null;
+                                if (asString(event.payload.fallback_for)) return null;
+                                const body = asString(event.payload.body);
+                                const description = subtaskDescription(body);
+                                if (!description) return null;
+                                return (
+                                    <TurnBlock
+                                        key={`subtask-${event.seq}`}
+                                        event={event}
+                                        rowHandlers={rowHandlers}
+                                        highlighted={highlightedSeq === event.seq}
+                                    >
+                                        <SubtaskLine client={client} convoId={event.convo_id} description={description}>
+                                            <div className="mj_Markdown">
+                                                <MarkdownBody text={body} label={String(event.seq)} />
+                                            </div>
+                                        </SubtaskLine>
+                                    </TurnBlock>
+                                );
+                            })}
+                        {helpers.map((helper) => (
+                            <SubagentCard
+                                key={helper.id}
+                                child={helper}
+                                kind={workerKind(helper)}
+                                source={client}
+                                onOpen={openHelper}
+                                renderDetail={renderStepDetail}
+                                renderMarkdown={renderMarkdown}
+                                developerView={false}
+                            />
+                        ))}
+                        {breaks.map(block)}
+                        {turn.errors.map((event) => (
+                            <TurnBlock
+                                key={event.seq}
+                                event={event}
+                                rowHandlers={rowHandlers}
+                                highlighted={highlightedSeq === event.seq}
+                                live={false}
+                            >
+                                <TurnErrorRow
+                                    text={asString(event.payload.body)
+                                        .trim()
+                                        .replace(/^⚠️?\s*/u, "")
+                                        .replace(/^\[(.*)\]$/, "$1")}
+                                />
+                            </TurnBlock>
+                        ))}
+                        {turn.answer.map(block)}
+                    </div>
+                </div>
+            </div>
+        </li>
+    );
+}
+
+/** A bridge system notice (`.mj_SystemNotice`): one tertiary meta line, no avatar. */
+function TurnNoticeRow({ event, highlighted }: { event: JournalEvent; highlighted: boolean }): React.ReactElement {
+    const body = asString(event.payload.body);
+    return (
+        <li
+            className={`mj_SystemNotice${highlighted ? " mj_EventRow_searchHighlighted" : ""}`}
+            data-event-id={event.seq}
+            aria-live="polite"
+            title={body}
+        >
+            {noticeText(body)}
         </li>
     );
 }
@@ -6075,6 +6683,22 @@ function PendingAttachment({
     );
 }
 
+/** The operator message nearest the top of the scroll pane, and its offset from the top. */
+function operatorAnchor(node: HTMLElement | null): { seq: string; offset: number } | undefined {
+    if (!node) return undefined;
+    const paneTop = node.getBoundingClientRect().top;
+    let best: { seq: string; offset: number } | undefined;
+    for (const row of node.querySelectorAll<HTMLElement>('li[data-self="true"][data-event-id]')) {
+        const offset = row.getBoundingClientRect().top - paneTop;
+        const seq = row.dataset.eventId;
+        if (!seq) continue;
+        // The first row at or below the top edge wins; otherwise the last one above it.
+        if (offset >= 0) return { seq, offset };
+        best = { seq, offset };
+    }
+    return best;
+}
+
 /**
  * The floating "stop the current turn" control, top-trailing over the timeline. Shown while
  * the durable run-state says a turn is running; a tap sends the bridge's `!esc` interrupt —
@@ -6140,7 +6764,12 @@ function useMinDisplayDuration(active: boolean): boolean {
 type TimelineRow =
     | { key: string; kind: "divider"; timestamp: number }
     | { key: string; kind: "event"; event: JournalEvent; continuation: boolean; lastInSection: boolean }
-    | { key: string; kind: "pending"; message: ClientState["pendingMessages"][number] };
+    | { key: string; kind: "pending"; message: ClientState["pendingMessages"][number] }
+    // Show the work OFF: one agent tile per operator turn, and a bridge notice as a one-line row.
+    | { key: string; kind: "turn"; turn: Turn }
+    | { key: string; kind: "notice"; event: JournalEvent }
+    // Developer view: a helper's card, after the event it started at.
+    | { key: string; kind: "helper"; child: Conversation };
 
 /** Height assumed for a row that hasn't been on screen yet. */
 function estimateTimelineRow(key: string): number {
@@ -6185,6 +6814,17 @@ function Timeline({
         () => !(state.selectedConversationId && placesFor(client).has(state.selectedConversationId)),
     );
     const [sourceEvent, setSourceEvent] = useState<JournalEvent>();
+    const [showTheWork] = useShowTheWork();
+    const turnsRef = useRef<Turn[]>([]);
+    // Show the work toggled: re-render instantly, keeping the operator message nearest the top
+    // where it was (GENERATIVE-SYSTEM §7). Captured during render, while the DOM still shows the
+    // previous rendering; restored in the layout effect below.
+    const shownWorkRef = useRef(showTheWork);
+    const toggleAnchorRef = useRef<{ seq: string; offset: number } | undefined>(undefined);
+    if (shownWorkRef.current !== showTheWork) {
+        shownWorkRef.current = showTheWork;
+        toggleAnchorRef.current = operatorAnchor(scrollRef.current);
+    }
     const menu = useRowContextMenu<JournalEvent>();
     const sourceOpenerRef = useRef<HTMLElement | null>(null);
     // Media viewer: the corpus is every image/file event in this conversation;
@@ -6262,7 +6902,7 @@ function Timeline({
     );
     // One entry per element in the list: a day divider before the first row of each calendar day,
     // then the row. Windowing mounts a slice of these.
-    const rows = useMemo(() => {
+    const eventRows = useMemo(() => {
         const conversation = state.selectedConversationId ?? "";
         const out: TimelineRow[] = [];
         timeline.forEach((item, index) => {
@@ -6290,7 +6930,6 @@ function Timeline({
         });
         return out;
     }, [timeline, state.selectedConversationId]);
-    const rowKeys = useMemo(() => rows.map((row) => row.key), [rows]);
     const answeredPromptReplies = useMemo(() => {
         const replies = new Map<string, { choice?: string }>();
         for (const event of state.events) {
@@ -6328,6 +6967,210 @@ function Timeline({
         (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId),
         [releasedActions],
     );
+    const sessionRunning = client.selectedConversation()?.session_state === "running";
+    // Inside a helper's own thread the turn's steps read as headlines (AgentTurnRow).
+    const selectedForHeadlines = client.selectedConversation();
+    const helperWorker =
+        selectedForHeadlines && isSubChat(selectedForHeadlines) ? workerKind(selectedForHeadlines) : undefined;
+    const helperThread = useMemo(() => (helperWorker === undefined ? null : { worker: helperWorker }), [helperWorker]);
+    const sessionState = client.selectedConversation()?.session_state;
+
+    // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
+    const turns = useMemo(() => (showTheWork ? [] : assembleTurns(visibleEvents)), [showTheWork, visibleEvents]);
+    turnsRef.current = turns;
+    // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
+    // turn — or, with Developer view on, the event — they were started in.
+    const helperChildren = useMemo(
+        () => childrenOf(state.conversations, state.selectedConversationId),
+        [state.conversations, state.selectedConversationId],
+    );
+    const turnHelpers = useMemo(
+        () =>
+            showTheWork
+                ? new Map<string, Conversation[]>()
+                : helpersByTurn(turns, helperChildren, state.hasOlderHistory),
+        [showTheWork, turns, helperChildren, state.hasOlderHistory],
+    );
+    const eventHelpers = useMemo(() => {
+        const map = new Map<number, Conversation[]>();
+        if (!showTheWork || visibleEvents.length === 0) return map;
+        for (const child of helperChildren) {
+            let anchor: JournalEvent | undefined;
+            for (const event of visibleEvents) if (event.ts <= child.created_at) anchor = event;
+            if (!anchor) {
+                if (state.hasOlderHistory) continue;
+                anchor = visibleEvents[0];
+            }
+            map.set(anchor.seq, [...(map.get(anchor.seq) ?? []), child]);
+        }
+        return map;
+    }, [showTheWork, visibleEvents, helperChildren, state.hasOlderHistory]);
+    const lastTurn = liveTurnOf(turns);
+    // Inside a helper's thread the newest turns open with their work in view; older ones keep
+    // the compact list, which bounds the DOM on a long thread (EXPANDED_HELPER_TURNS).
+    const expandedHelperTurns = useMemo(
+        () =>
+            new Set(
+                helperThread
+                    ? turns
+                          .filter((turn) => stepsOf(turn.items).length > 0)
+                          .slice(-EXPANDED_HELPER_TURNS)
+                          .map((turn) => turn.key)
+                    : [],
+            ),
+        [helperThread, turns],
+    );
+    // First-seen time of each live step, so the elapsed counter and slow state survive re-renders.
+    const liveSeenRef = useRef(new Map<string, number>());
+    const liveStreams = useMemo(
+        () => (sessionRunning ? Object.values(state.toolStreams) : []),
+        [sessionRunning, state.toolStreams],
+    );
+    const activityDetail = sessionRunning && state.activity?.state === "tool" ? state.activity.detail || "" : "";
+    // The running step, stable across stream chunks (keyed on the stream, not its content).
+    const lastStream = liveStreams.at(-1);
+    const streamKey = lastStream
+        ? `${lastStream.messageRef}\u0000${lastStream.command ?? ""}\u0000${lastStream.tool ?? ""}`
+        : "";
+    const streamStep = useMemo((): Step | null => {
+        if (!streamKey) return null;
+        const [messageRef, command, tool] = streamKey.split("\u0000");
+        return {
+            kind: "step",
+            id: `live-${messageRef}`,
+            tool: tool && tool !== "Bash" && !command ? tool : "Bash",
+            input: { command: command || tool },
+            status: "running",
+        };
+    }, [streamKey]);
+    const activityRunning = useMemo(
+        () => (activityDetail ? activityStep(activityDetail, "live-activity") : null),
+        [activityDetail],
+    );
+    const lastTurnLive = useMemo((): TurnLive => {
+        if (!lastTurn) return { mode: "done" };
+        const lastStep = stepsOf(lastTurn.items).at(-1);
+        const waiting =
+            (sessionState === "running" || sessionState === "waiting") &&
+            lastTurn.breaks.some((event) => isUnansweredAsk(event, answeredPromptReplies, spawnOutcomes));
+        if (waiting) return { mode: "waiting" };
+        if (!sessionRunning) return { mode: lastStep?.status === "stopped" ? "stopped" : "done" };
+        const seen = liveSeenRef.current;
+        // Only the step running NOW keeps a clock: a repeat of the same command later starts fresh.
+        const since = (key: string): number => {
+            for (const known of [...seen.keys()]) if (known !== key) seen.delete(known);
+            const known = seen.get(key);
+            if (known !== undefined) return known;
+            const now = Date.now();
+            seen.set(key, now);
+            return now;
+        };
+        if (streamStep) {
+            return { mode: "running", running: streamStep, runningSince: since(`stream:${streamStep.id}`) };
+        }
+        if (activityRunning) {
+            return { mode: "running", running: activityRunning, runningSince: since(`activity:${activityDetail}`) };
+        }
+        seen.clear();
+        const thinking =
+            state.activity?.state === "thinking" && state.activity.detail
+                ? narrationLiveLine(state.activity.detail)
+                : undefined;
+        return { mode: "running", liveText: thinking ?? "Thinking…" };
+    }, [
+        lastTurn,
+        sessionState,
+        sessionRunning,
+        state.activity,
+        streamStep,
+        activityRunning,
+        activityDetail,
+        answeredPromptReplies,
+        spawnOutcomes,
+    ]);
+    const turnRows = useMemo(
+        () => threadRows(turns, { liveLastTurn: lastTurnLive.mode === "running" && Boolean(lastTurnLive.running) }),
+        [turns, lastTurnLive],
+    );
+    // Forget first-seen stamps once nothing is running, so a later step starts its own clock.
+    useEffect(() => {
+        if (!sessionRunning) liveSeenRef.current.clear();
+    }, [sessionRunning]);
+    // With Show the work OFF the card's live line replaces the typing indicator — except while
+    // the turn has no card yet (the agent is thinking before its first step).
+    const lastTurnHasCard =
+        lastTurn !== undefined && (stepsOf(lastTurn.items).length > 0 || Boolean(lastTurnLive.running));
+    const showActivityIndicator = showTheWork || !lastTurnHasCard;
+    // With Show the work OFF the list is one row per operator turn (plus notices and
+    // pending sends) in place of one row per event; the windowing below treats both the same.
+    const displayRows = useMemo((): TimelineRow[] => {
+        const conversation = state.selectedConversationId ?? "";
+        const out: TimelineRow[] = [];
+        if (showTheWork) {
+            if (eventHelpers.size === 0) return eventRows;
+            for (const row of eventRows) {
+                out.push(row);
+                if (row.kind !== "event") continue;
+                for (const child of eventHelpers.get(row.event.seq) ?? []) {
+                    out.push({ key: `${conversation}:h-${child.id}`, kind: "helper", child });
+                }
+            }
+            return out;
+        }
+        const rowTs = (candidate: ThreadRow | undefined): number | undefined =>
+            candidate === undefined
+                ? undefined
+                : candidate.kind === "turn"
+                  ? (candidate.turn.events[0]?.ts ?? candidate.turn.startTs)
+                  : candidate.event.ts;
+        const dayKeyOf = (timestamp: number): string => {
+            const day = new Date(timestamp);
+            return `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`;
+        };
+        let lastTs: number | undefined;
+        const divide = (timestamp: number): void => {
+            if (lastTs === undefined || !sameCalendarDay(timestamp, lastTs)) {
+                out.push({ key: `${conversation}:d-${dayKeyOf(timestamp)}`, kind: "divider", timestamp });
+            }
+        };
+        const sameSenderAs = (candidate: ThreadRow | undefined, row: ThreadRow): boolean =>
+            candidate !== undefined &&
+            candidate.kind === "operator" &&
+            row.kind === "operator" &&
+            candidate.event.sender === row.event.sender;
+        turnRows.forEach((row, index) => {
+            const ts = rowTs(row)!;
+            divide(ts);
+            const previous = turnRows[index - 1];
+            const next = turnRows[index + 1];
+            const newDay = lastTs === undefined || !sameCalendarDay(ts, lastTs);
+            if (row.kind === "turn") {
+                out.push({ key: `${conversation}:t-${row.turn.key}`, kind: "turn", turn: row.turn });
+                lastTs = row.turn.events.at(-1)?.ts ?? row.turn.endTs;
+                return;
+            }
+            lastTs = row.event.ts;
+            if (row.kind === "notice") {
+                out.push({ key: `${conversation}:e-${row.event.seq}`, kind: "notice", event: row.event });
+                return;
+            }
+            out.push({
+                key: `${conversation}:e-${row.event.seq}`,
+                kind: "event",
+                event: row.event,
+                continuation: sameSenderAs(previous, row) && !newDay,
+                lastInSection: !sameSenderAs(next, row),
+            });
+        });
+        for (const row of eventRows) {
+            if (row.kind !== "pending") continue;
+            divide(row.message.createdAt);
+            lastTs = row.message.createdAt;
+            out.push(row);
+        }
+        return out;
+    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId]);
+    const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const scrollToBottom = useCallback((): void => {
         const node = scrollRef.current;
         if (node) node.scrollTop = node.scrollHeight;
@@ -6456,7 +7299,18 @@ function Timeline({
         state.toolStreams,
         state.loadingHistory,
         isFollowingTail,
+        showTheWork,
     ]);
+
+    useLayoutEffect(() => {
+        const anchor = toggleAnchorRef.current;
+        toggleAnchorRef.current = undefined;
+        const node = scrollRef.current;
+        if (!anchor || !node || isFollowingTail) return;
+        const row = node.querySelector<HTMLElement>(`[data-event-id="${anchor.seq}"]`);
+        if (!row) return;
+        node.scrollTop += row.getBoundingClientRect().top - node.getBoundingClientRect().top - anchor.offset;
+    }, [showTheWork]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Declared after the scroll effects above, so it measures once they have placed the scroller.
     const windowed = useWindowedList({
@@ -6552,9 +7406,17 @@ function Timeline({
             visibleEvents.map((event) => event.seq),
             focusTarget.seq,
         );
-        const index = seq === undefined ? -1 : rowKeys.indexOf(`${state.selectedConversationId}:e-${seq}`);
+        let index = seq === undefined ? -1 : rowKeys.indexOf(`${state.selectedConversationId}:e-${seq}`);
+        // Show the work OFF: a step or a narration line lives inside its turn's tile.
+        const turnOfSeq =
+            seq === undefined || index >= 0
+                ? undefined
+                : turnsRef.current.find((candidate) => candidate.events.some((event) => event.seq === seq));
+        if (turnOfSeq) index = rowKeys.indexOf(`${state.selectedConversationId}:t-${turnOfSeq.key}`);
         if (index < 0) return;
-        const rowFor = (): HTMLElement | null => node.querySelector<HTMLElement>(`[data-event-id="${seq}"]`);
+        const rowFor = (): HTMLElement | null =>
+            node.querySelector<HTMLElement>(`[data-event-id="${seq}"]`) ??
+            (turnOfSeq ? node.querySelector<HTMLElement>(`li[data-turn="${turnOfSeq.key}"]`) : null);
         cancelPendingScrollFrame();
         historyScrollAnchor.current = undefined;
         historyScrollRestored.current = false;
@@ -6628,8 +7490,6 @@ function Timeline({
     // a stale "Thinking" or a dangling 'running' tool card until the next turn. Gate both
     // on the durable, replayed run-state: only render while the session is actually running; the
     // model reconcile (refreshConversations) prunes any tool card that lingers in the map.
-    const sessionRunning = client.selectedConversation()?.session_state === "running";
-
     const timelineMain = (
         <main className="mj_ChatView_timeline" data-testid="timeline">
             <div className="mj_ScreenReaderOnly" aria-live="polite" aria-atomic="true">
@@ -6654,7 +7514,7 @@ function Timeline({
                         ref={windowed.beforeRef}
                         style={{ height: windowed.range.before }}
                     />
-                    {rows.slice(windowed.range.start, windowed.range.end).map((row) => {
+                    {displayRows.slice(windowed.range.start, windowed.range.end).map((row) => {
                         if (row.kind === "divider") {
                             // A centred dated label flanked by hairline rules (§ upload-first ref).
                             return (
@@ -6664,6 +7524,43 @@ function Timeline({
                                     <span className="mj_DateDivider_rule" aria-hidden="true" />
                                 </li>
                             );
+                        }
+                        if (row.kind === "turn") {
+                            return (
+                                <AgentTurnRow
+                                    key={row.key}
+                                    client={client}
+                                    turn={row.turn}
+                                    live={
+                                        row.turn === lastTurn
+                                            ? lastTurnLive
+                                            : {
+                                                  mode:
+                                                      stepsOf(row.turn.items).at(-1)?.status === "stopped"
+                                                          ? "stopped"
+                                                          : "done",
+                                              }
+                                    }
+                                    answeredPromptReplies={answeredPromptReplies}
+                                    spawnOutcomes={spawnOutcomes}
+                                    agentChatResolutions={agentChatResolutions}
+                                    coordinatorDecisions={coordinatorDecisions}
+                                    itemCards={itemCards}
+                                    isReadOnly={isReadOnly}
+                                    resolvedAction={resolvedAction}
+                                    rowHandlers={menu.rowHandlers}
+                                    inRoom={roomWithPerson}
+                                    helpers={turnHelpers.get(row.turn.key)}
+                                    helperThread={helperThread}
+                                    expandHeadlines={expandedHelperTurns.has(row.turn.key)}
+                                />
+                            );
+                        }
+                        if (row.kind === "notice") {
+                            return <TurnNoticeRow key={row.key} event={row.event} highlighted={false} />;
+                        }
+                        if (row.kind === "helper") {
+                            return <DevHelperRow key={row.key} client={client} child={row.child} />;
                         }
                         if (row.kind === "event") {
                             return (
@@ -6739,10 +7636,11 @@ function Timeline({
                         </li>
                     ))}
                     {sessionRunning &&
+                        showTheWork &&
                         Object.values(state.toolStreams).map((stream) => (
                             <ToolStream key={stream.messageRef} stream={stream} />
                         ))}
-                    {state.activity && state.activity.state !== "idle" && sessionRunning && (
+                    {showActivityIndicator && state.activity && state.activity.state !== "idle" && sessionRunning && (
                         <li className="mj_TypingIndicator mj_Activity">
                             <span />
                             <span />
@@ -6823,6 +7721,7 @@ function Timeline({
                                 <MarkdownIcon aria-hidden />
                                 <span>Copy as Markdown</span>
                             </button>
+                            <MenuSeparator />
                         </>
                     )}
                     <button
@@ -7700,12 +8599,12 @@ function EventSourceSheet({
                 </div>
                 <div className="mj_EventSource_footer">
                     <span className="mj_EventSource_note">Read-only · {byteSize} bytes</span>
-                    <button type="button" className="mj_EventSource_secondary" onClick={onClose}>
+                    <button type="button" className="mj_Btn mj_EventSource_secondary" onClick={onClose}>
                         Close
                     </button>
                     <button
                         type="button"
-                        className="mj_EventSource_copy"
+                        className="mj_Btn mj_Btn_primary mj_EventSource_copy"
                         ref={doneRef}
                         onClick={() => void copyText(json)}
                     >
@@ -7818,6 +8717,108 @@ export function SubagentStrip({
     );
 }
 
+/**
+ * Surface A — the pinned conversation summary (design 2026-08). A running,
+ * server-generated digest rendered as a bullet list, pinned between the SubagentStrip
+ * and the Timeline. The bar IS the expand control; the body is aria-live="polite" so a
+ * server refresh is announced without stealing the operator's focus. The feed landed in
+ * Pinned summary: the owning bridge publishes its rolling digest to conversations.summary and
+ * the call site in SignedInApp parses it via `conversationSummary()`. A conversation with
+ * no digest passes null and this renders nothing at all.
+ *
+ */
+export type ConversationSummary = {
+    /** Condensed bullet lines (each rendered with a • marker). Server-clamped to 20. */
+    bullets: string[];
+    state?: "ready";
+    /** Epoch-ms of the last server refresh. The relative label is derived client-side
+        (repo wire convention: timestamps are epoch-ms, relative text is recomputed on the
+        client — a server-formatted "Nm ago" string would freeze when the feed does not
+        republish an unchanged summary every minute). */
+    updatedAtMs?: number;
+};
+
+/** Bullets longer than this clamp to 2 lines with an in-place Expand control. */
+const PINNED_SUMMARY_CLAMP_CHARS = 160;
+
+export function PinnedSummary({ summary }: { summary: ConversationSummary | null }): React.ReactElement | null {
+    const bodyId = useId();
+    const [collapsed, setCollapsed] = useState(false);
+    const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set<number>());
+    // Ticks once a minute so the "updated Nm ago" label advances on an idle page instead of
+    // freezing at render time (the label is derived client-side from updatedAtMs).
+    const now = useMinuteClock();
+    // Per-bullet Expand is keyed by array index, so a refresh that reorders bullets must clear
+    // it, or an unrelated new bullet inherits the old expansion. The call site additionally keys
+    // <PinnedSummary> by conversation id, so collapsed/expanded reset on a conversation switch.
+    const bulletsKey = JSON.stringify(summary?.bullets ?? []);
+    useEffect(() => {
+        setExpanded(new Set<number>());
+    }, [bulletsKey]);
+    if (!summary || summary.bullets.length === 0) {
+        return null;
+    }
+    const bullets = summary.bullets;
+    const lead = bullets[0] ?? "";
+    const toggleExpanded = (index: number): void => {
+        setExpanded((prev) => {
+            const next = new Set(prev);
+            if (next.has(index)) next.delete(index);
+            else next.add(index);
+            return next;
+        });
+    };
+    return (
+        <div className="mj_PinnedSummary" data-collapsed={collapsed ? "true" : "false"}>
+            <button
+                type="button"
+                className="mj_PinnedSummary_bar"
+                aria-expanded={!collapsed}
+                aria-controls={bodyId}
+                onClick={() => setCollapsed((value) => !value)}
+            >
+                <PinIcon className="mj_PinnedSummary_pin" aria-hidden />
+                <span className="mj_PinnedSummary_label">Summary</span>
+                <span className="mj_PinnedSummary_lead">{collapsed ? lead : ""}</span>
+                {summary.updatedAtMs !== undefined ? (
+                    <span className="mj_PinnedSummary_meta">updated {formatSampleAge(now - summary.updatedAtMs)}</span>
+                ) : null}
+                <ChevronDownIcon className="mj_PinnedSummary_chev" aria-hidden />
+            </button>
+            {!collapsed && (
+                <div className="mj_PinnedSummary_body" id={bodyId} aria-live="polite">
+                    <div className="mj_PinnedSummary_scroll">
+                        <ul className="mj_PinnedSummary_list">
+                            {bullets.map((text, index) => {
+                                const clampable = text.length > PINNED_SUMMARY_CLAMP_CHARS;
+                                const open = expanded.has(index);
+                                return (
+                                    <li key={index} className="mj_PinnedSummary_item">
+                                        <span
+                                            className={clampable && !open ? "mj_PinnedSummary_item_clamp" : undefined}
+                                        >
+                                            {text}
+                                        </span>
+                                        {clampable && (
+                                            <button
+                                                type="button"
+                                                className="mj_PinnedSummary_more"
+                                                onClick={() => toggleExpanded(index)}
+                                            >
+                                                {open ? "Show less" : "Expand"}
+                                            </button>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
 // The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
 // the same folding (answered prompts, released queue items, decided permissions, restated item
 // cards, spawn and chat-request outcomes).
@@ -7880,12 +8881,18 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [dragActive, setDragActive] = useState(state.dragActive);
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
-    // Meter count drives the usage collapse threshold: the synthetic ctx bar + each
-    // non-blank limit. >4 (host cpu/ram present) needs the wider pane before the 3-column
-    // grid renders inline instead of collapsing to the popover.
-    const meterCount =
-        (state.sessionStatus?.context ? 1 : 0) +
-        (state.sessionStatus?.limits?.filter((limit) => limit.label.trim()).length ?? 0);
+    // Meter count drives the usage collapse threshold: the synthetic ctx bar, each non-blank
+    // account limit, and the host cpu/ram meters. >4 (host cpu/ram present) needs the wider
+    // pane before the 3-column grid renders inline instead of collapsing to the popover.
+    // Derived from the SAME builder the headers render, and filtered by the same non-blank
+    // label rule UsageCluster applies, so the count cannot disagree with what is on screen —
+    // counting status.limits alone undercounts by two now that the host meters are
+    // synthesized from status.vitals rather than carried inside limits[].
+    const meterCount = buildUsageMeters(
+        state.sessionStatus,
+        state.sessionStatus?.limits?.filter((limit) => limit.label.trim()),
+        boxVitalsOf(state, client.selectedConversation()),
+    ).filter((meter) => meter.label.trim()).length;
     const collapse = useAdaptiveHeader(bodyEl, meterCount);
     // The command palette puts the caret back in the composer on screen after a pick.
     const appContent = useRef<HTMLDivElement>(null);
@@ -7912,18 +8919,36 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     // Markdown attachment preview: a side panel to the right of the conversation or item.
     const markdownPreview = useMarkdownPreviewPanel();
+    const fileViewer = useFileViewerPanel(markdownPreview.close);
+    const closeFileViewer = fileViewer.close;
+    useEffect(() => {
+        if (markdownPreview.target) closeFileViewer();
+    }, [markdownPreview.target, closeFileViewer]);
     // Every tracker link in markdown shows what its number points at (tracker-link-title.tsx).
     const trackerLinkInfo = useCallback<TrackerLinkInfo>((user, num) => client.trackerLinkInfo(user, num), [client]);
     const closeMarkdownPreview = markdownPreview.close;
+    // Compare with the initial view so a file deep link opened on mount stays open.
+    const previewView = [
+        state.selectedConversationId,
+        state.trackerView?.open,
+        state.trackerView?.view,
+        state.trackerView?.selectedItemId,
+    ];
+    const previousPreviewView = useRef(previewView);
     // It belongs to the view it was opened from: moving to another conversation or item closes it.
     useEffect(() => {
-        closeMarkdownPreview();
+        if (previewView.some((value, index) => value !== previousPreviewView.current[index])) {
+            closeMarkdownPreview();
+            closeFileViewer();
+        }
+        previousPreviewView.current = previewView;
     }, [
         state.selectedConversationId,
         state.trackerView?.open,
         state.trackerView?.view,
         state.trackerView?.selectedItemId,
         closeMarkdownPreview,
+        closeFileViewer,
     ]);
 
     const isFileDrag = (event: React.DragEvent): boolean => Array.from(event.dataTransfer.types).includes("Files");
@@ -8005,6 +9030,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         <MarkdownPreviewContext.Provider value={markdownPreview.context}>
             <TrackerLinkInfoContext.Provider value={trackerLinkInfo}>
                 <div className="mj_App_wrapper">
+                    <ConnectionBanner client={client} state={state} />
                     <div ref={appContent} className="mj_App">
                         <ConversationList client={client} state={state} width={leftPanel.width} />
                         <div
@@ -8018,10 +9044,12 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             ref={chatAreaRef}
                             // Covered by the subagent pane, the chat stays mounted but out of reach.
                             inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea)}
-                            className={`mj_ChatView_wrapper ${state.trackerView?.open || state.selectedConversationId ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
+                            className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
                         >
                             {state.trackerView?.open ? (
                                 <TrackerPane client={client} state={state} />
+                            ) : state.opsView?.open ? (
+                                <OpsPane client={client} state={state} />
                             ) : state.selectedConversationId ? (
                                 <div
                                     className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}`}
@@ -8071,6 +9099,17 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                             state={state}
                                             mode={childMode ? "child" : "parent"}
                                         />
+                                        {/* Pinned conversation summary, fed by the bridge's rolling digest. Renders
+                                            nothing when the conversation has no digest. The conversation-id key
+                                            remounts on a room switch so disclosure state never carries across. */}
+                                        <PinnedSummary
+                                            key={`summary:${state.selectedConversationId ?? "no-convo"}`}
+                                            summary={conversationSummary(
+                                                state.conversations.find(
+                                                    (conversation) => conversation.id === state.selectedConversationId,
+                                                ),
+                                            )}
+                                        />
                                         {state.chatSearch?.conversationId === state.selectedConversationId && (
                                             <FindInChatBar client={client} search={state.chatSearch} />
                                         )}
@@ -8119,6 +9158,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 convoId={sidePane.convoId}
                                 conversations={state.conversations}
                             />
+                        ) : null}
+                        {fileViewer.target ? (
+                            <FileViewerPanel client={client} target={fileViewer.target} onClose={fileViewer.close} />
                         ) : null}
                         {markdownPreview.target ? (
                             <MarkdownPreviewPanel

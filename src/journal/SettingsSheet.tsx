@@ -53,6 +53,7 @@ import {
     type NotifyMode,
 } from "./notifications";
 import { displayTitle } from "./SessionTag";
+import { useShowTheWork } from "./show-the-work";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
 import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
 import type { BoxDefaults, BoxDefaultsState, DefaultsState, Session, UserDefaultKey } from "./types";
@@ -355,6 +356,7 @@ function CoordinatorSettings({
     onOpenRoutines?: () => void;
 }): React.ReactElement | null {
     const state = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConsent);
+    const transferState = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorTransferConsent);
     const convoId = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConvoId);
     const conversations = useSyncExternalStore(client.subscribe, () => client.getSnapshot().conversations);
     const autoSpawns = useSyncExternalStore(
@@ -367,8 +369,9 @@ function CoordinatorSettings({
     useEffect(() => void client.loadCoordinatorConsent(), [client]);
 
     const enabled = state?.enabled;
+    const transfers = transferState?.enabled;
     const known = convoId !== undefined;
-    if (enabled === undefined && !known) return null;
+    if (enabled === undefined && transfers === undefined && !known) return null;
     const conversation = convoId ? conversations.find((candidate) => candidate.id === convoId) : undefined;
     const title = convoId ? (conversation ? displayTitle(conversation) : convoId) : undefined;
     const clear = async (): Promise<void> => {
@@ -447,6 +450,29 @@ function CoordinatorSettings({
                         />
                     </div>
                 )}
+                {transfers !== undefined && (
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-coordinator-transfers">
+                                Let the Coordinator approve file transfers
+                            </span>
+                            <span id="mj-settings-coordinator-transfers-help" className="mj_SettingsSheet_help">
+                                Files it had another session send. Flagged files, user-only boxes and its own sends stay
+                                yours.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting="coordinator-transfer-consent"
+                            aria-checked={transfers}
+                            aria-labelledby="mj-settings-coordinator-transfers"
+                            aria-describedby="mj-settings-coordinator-transfers-help"
+                            onClick={() => void client.setCoordinatorTransferConsent(!transfers)}
+                        />
+                    </div>
+                )}
                 {enabled !== undefined && autoSpawns !== undefined && (
                     <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
                         <span id="mj-settings-auto-spawns">Auto-approve spawns I ask for</span>
@@ -481,6 +507,11 @@ function CoordinatorSettings({
             {state?.error ? (
                 <p className="mj_SettingsSheet_error" role="alert">
                     Couldn't save: {state.error}
+                </p>
+            ) : null}
+            {transferState?.error ? (
+                <p className="mj_SettingsSheet_error" role="alert">
+                    Couldn't save: {transferState.error}
                 </p>
             ) : null}
             {autoSpawnsError ? (
@@ -756,6 +787,7 @@ export function SettingsSheet({
     onClose: () => void;
 }): React.ReactElement {
     const preference = useSyncExternalStore(subscribe, getSnapshot);
+    const [developerView, setDeveloperView] = useShowTheWork();
     const plainTools = useSyncExternalStore(subscribePlainToolCards, plainToolCards);
     const sheetRef = useRef<HTMLDivElement>(null);
     // The latest onClose without re-running the focus effect when a caller passes a new function.
@@ -901,6 +933,31 @@ export function SettingsSheet({
                 <PeopleSettings client={client} session={session} />
                 <UsersSettings client={client} />
                 <DesktopNotifications client={client} />
+                <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-developer">
+                    <h3 id="mj-settings-developer" className="mj_SettingsSheet_groupTitle">
+                        Developer
+                    </h3>
+                    <div className="mj_SettingsSheet_rows">
+                        <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                            <span className="mj_SettingsSheet_switchText">
+                                <span id="mj-settings-developer-view">Developer view</span>
+                                <span id="mj-settings-developer-view-help" className="mj_SettingsSheet_help">
+                                    Show each turn&apos;s tool calls, commands and helper activity inline.
+                                </span>
+                            </span>
+                            <button
+                                type="button"
+                                role="switch"
+                                className="mj_SettingsSheet_switch"
+                                data-setting="developer-view"
+                                aria-checked={developerView}
+                                aria-labelledby="mj-settings-developer-view"
+                                aria-describedby="mj-settings-developer-view-help"
+                                onClick={() => setDeveloperView(!developerView)}
+                            />
+                        </div>
+                    </div>
+                </section>
                 <NewChatDefaults client={client} />
                 <BoxesDefaults client={client} />
                 <CoordinatorSettings

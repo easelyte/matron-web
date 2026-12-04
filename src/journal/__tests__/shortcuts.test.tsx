@@ -342,7 +342,8 @@ describe("app shortcuts", () => {
         const client = signedInClient();
         await render(client);
         await press("n");
-        expect(document.querySelector('[aria-labelledby="mj-new-session-title"]')).not.toBeNull();
+        // The fork's one-tap sheet answers the shortcut; its title id is generated, so match the dialog.
+        expect(document.querySelector('[role="dialog"].mj_NewSessionSheet')).not.toBeNull();
     });
 
     it("⇧⌘F focuses the sidebar search on Conversations only", async () => {

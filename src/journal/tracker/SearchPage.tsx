@@ -18,7 +18,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { canOpen, NumberSearchResult, parseTrackerNumber } from "../goto-number";
-import { ConversationsIcon, DecisionsIcon, MemoriesIcon, ProjectsIcon, SearchIcon } from "../icons";
+import { SearchField } from "../search-field";
+import { ConversationsIcon, DecisionsIcon, MemoriesIcon, ProjectsIcon } from "../icons";
 import { renderSnippet } from "../snippet";
 import type { ClientState, Conversation, GlobalSearchChat, GlobalSearchKind, GlobalSearchResult } from "../types";
 import { TrackerGlyph } from "./glyphs";
@@ -124,31 +125,18 @@ export function SearchPage({ client, state }: { client: MatronJournalClient; sta
 
     return (
         <div className="mj_SearchPage">
-            <div className="mj_ConversationSearch mj_SearchPage_field" role="search">
-                <label className="mj_ConversationSearch_inputWrapper mj_noTextInput" htmlFor="global-search-input">
-                    <SearchIcon aria-hidden />
-                    <input
-                        ref={inputRef}
-                        id="global-search-input"
-                        data-testid="global-search"
-                        className="mj_ConversationSearch_input"
-                        type="search"
-                        value={query}
-                        onChange={(event) => client.setGlobalSearchQuery(event.target.value)}
-                        onKeyDown={(event) => {
-                            if (event.key === "Escape" && query) {
-                                event.stopPropagation();
-                                client.setGlobalSearchQuery("");
-                            } else if (event.key === "Enter") {
-                                void goToNumber(client, query);
-                            }
-                        }}
-                        placeholder="Search conversations, items, missions, memories…"
-                        aria-label="Search everything"
-                        autoComplete="off"
-                        maxLength={256}
-                    />
-                </label>
+            <div className="mj_SearchPage_field" role="search">
+                <SearchField
+                    inputRef={inputRef}
+                    id="global-search-input"
+                    testId="global-search"
+                    value={query}
+                    onChange={(next) => client.setGlobalSearchQuery(next)}
+                    onEnter={() => void goToNumber(client, query)}
+                    placeholder="Search conversations, items, missions, memories…"
+                    label="Search everything"
+                    maxLength={256}
+                />
             </div>
             <div className="mj_SearchPage_filters" role="tablist" aria-label="Show">
                 {FILTERS.map(({ key, label }) => (

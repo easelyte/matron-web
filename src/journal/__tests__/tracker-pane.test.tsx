@@ -32,6 +32,7 @@ interface FakeClient {
     openTrackerView: jest.Mock;
     openTrackerItem: jest.Mock;
     openTrackerMission: jest.Mock;
+    openTrackerLink: jest.Mock;
     loadMemories: jest.Mock;
     loadProjects: jest.Mock;
     loadProject: jest.Mock;
@@ -51,6 +52,7 @@ function fakeClient(): FakeClient {
         openTrackerView: jest.fn(),
         openTrackerItem: jest.fn(),
         openTrackerMission: jest.fn(),
+        openTrackerLink: jest.fn(),
         loadMemories: jest.fn().mockResolvedValue(undefined),
         loadProjects: jest.fn().mockResolvedValue(undefined),
         loadProject: jest.fn().mockResolvedValue(undefined),
@@ -789,7 +791,13 @@ describe("For you inbox origin notes", () => {
                             origin_convo_id: "c-old",
                             origin_convo_title: "Auth refactor",
                         }),
-                        trackerItem({ id: "it_d", num: 4, updated_at: 1, origin_convo_id: "c-gone" }),
+                        trackerItem({
+                            id: "it_d",
+                            num: 4,
+                            updated_at: 1,
+                            origin_convo_id: "c-gone",
+                            origin_convo_title: null,
+                        }),
                     ],
                 })}
             />,

@@ -495,12 +495,12 @@ export function TrackerPane({
                 </button>
                 <h1 className="mj_TrackerPane_title">{view === "search" ? "Search" : "Tracker"}</h1>
                 {view === "search" ? null : (
-                    <div className="mj_TrackerViewSwitch" role="tablist" aria-label="Tracker view">
+                    <div className="mj_Seg mj_TrackerViewSwitch" role="tablist" aria-label="Tracker view">
                         <button
                             type="button"
                             role="tab"
                             aria-selected={view === "missions"}
-                            className={`mj_TrackerViewSwitch_tab${view === "missions" ? " mj_TrackerViewSwitch_tab_active" : ""}`}
+                            className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "missions" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
                             onClick={() => switchView("missions")}
                         >
                             {state.projectsUnsupported ? "Missions" : "Projects"}
@@ -509,7 +509,7 @@ export function TrackerPane({
                             type="button"
                             role="tab"
                             aria-selected={view === "inbox"}
-                            className={`mj_TrackerViewSwitch_tab${view === "inbox" ? " mj_TrackerViewSwitch_tab_active" : ""}`}
+                            className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "inbox" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
                             onClick={() => switchView("inbox")}
                         >
                             For you
@@ -518,7 +518,7 @@ export function TrackerPane({
                             type="button"
                             role="tab"
                             aria-selected={view === "memories"}
-                            className={`mj_TrackerViewSwitch_tab${view === "memories" ? " mj_TrackerViewSwitch_tab_active" : ""}`}
+                            className={`mj_Seg_item mj_TrackerViewSwitch_tab${view === "memories" ? " mj_Seg_item_on mj_TrackerViewSwitch_tab_active" : ""}`}
                             onClick={() => switchView("memories")}
                         >
                             Memories

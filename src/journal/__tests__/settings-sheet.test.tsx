@@ -104,6 +104,7 @@ describe("Settings sheet (Mac grouped form)", () => {
             "Devices",
             "People",
             "Notifications",
+            "Developer",
             "New chats",
         ]);
         expect(dialog.querySelector('button[data-action="sign-out"]')?.textContent).toBe("Sign out");
@@ -463,7 +464,11 @@ describe("Settings sheet: Coordinator consent approval", () => {
     let root: Root;
     let container: HTMLDivElement;
 
-    type CoordinatorApi = { coordinator: jest.Mock; putCoordinatorConsent: jest.Mock };
+    type CoordinatorApi = {
+        coordinator: jest.Mock;
+        putCoordinatorConsent: jest.Mock;
+        putCoordinatorTransferConsent: jest.Mock;
+    };
 
     beforeAll(() => {
         (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -582,6 +587,72 @@ describe("Settings sheet: Coordinator consent approval", () => {
 
         expect(toggle()).toBeNull();
         expect(document.querySelector(".mj_SettingsSheet")?.textContent).not.toContain("Let the Coordinator approve");
+    });
+
+    const transferToggle = (): HTMLButtonElement | null =>
+        document.querySelector<HTMLButtonElement>(
+            '.mj_SettingsSheet button[data-setting="coordinator-transfer-consent"]',
+        );
+
+    it("shows the file-transfer switch right under the consent switch, from the same GET", async () => {
+        const coordinator = jest.fn().mockResolvedValue({ convo_id: "c9", consent: true, transfer_consent: false });
+        await openSettings(withApi({ coordinator }));
+
+        expect(coordinator).toHaveBeenCalledTimes(1);
+        expect(transferToggle()?.getAttribute("role")).toBe("switch");
+        expect(transferToggle()?.getAttribute("aria-checked")).toBe("false");
+        const row = transferToggle()!.closest(".mj_SettingsSheet_row")!;
+        expect(row.previousElementSibling).toBe(toggle()!.closest(".mj_SettingsSheet_row"));
+        expect(row.textContent).toContain("Let the Coordinator approve file transfers");
+        expect(row.textContent).toContain(
+            "Files it had another session send. Flagged files, user-only boxes and its own sends stay yours.",
+        );
+    });
+
+    it("saves a transfer flip with PUT {transfer_consent} only, leaving the other switch alone", async () => {
+        const putCoordinatorConsent = jest.fn();
+        const putCoordinatorTransferConsent = jest
+            .fn()
+            .mockResolvedValue({ convo_id: "c9", consent: true, transfer_consent: true });
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: "c9", consent: true, transfer_consent: false }),
+                putCoordinatorConsent,
+                putCoordinatorTransferConsent,
+            }),
+        );
+
+        await act(async () => transferToggle()!.click());
+        expect(putCoordinatorTransferConsent).toHaveBeenCalledWith(true);
+        expect(putCoordinatorConsent).not.toHaveBeenCalled();
+        expect(transferToggle()?.getAttribute("aria-checked")).toBe("true");
+        expect(toggle()?.getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("puts the transfer switch back with an error when its write fails", async () => {
+        const putCoordinatorTransferConsent = jest
+            .fn()
+            .mockRejectedValue(new JournalApiError("The journal refused the change.", 400));
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                putCoordinatorTransferConsent,
+            }),
+        );
+
+        await act(async () => transferToggle()!.click());
+        expect(transferToggle()?.getAttribute("aria-checked")).toBe("false");
+        expect(transferToggle()!.closest("section")!.querySelector('[role="alert"]')?.textContent).toBe(
+            "Couldn't save: The journal refused the change.",
+        );
+    });
+
+    it("hides only the transfer switch on a journal without transfer_consent", async () => {
+        await openSettings(withApi({ coordinator: jest.fn().mockResolvedValue({ convo_id: "c9", consent: true }) }));
+
+        expect(toggle()).not.toBeNull();
+        expect(transferToggle()).toBeNull();
+        expect(document.querySelector(".mj_SettingsSheet")?.textContent).not.toContain("file transfers");
     });
 
     it("hides the switch when GET /coordinator fails", async () => {
@@ -877,7 +948,17 @@ describe("Settings sheet: Boxes defaults", () => {
             [...document.querySelectorAll(".mj_SettingsSheet .mj_SettingsSheet_groupTitle")].map(
                 (el) => el.textContent,
             ),
-        ).toEqual(["Account", "Appearance", "Security", "Devices", "People", "Notifications", "New chats", "Boxes"]);
+        ).toEqual([
+            "Account",
+            "Appearance",
+            "Security",
+            "Devices",
+            "People",
+            "Notifications",
+            "Developer",
+            "New chats",
+            "Boxes",
+        ]);
         expect(box(10).querySelector(".mj_SettingsSheet_boxName")?.textContent).toBe("elm");
         expect(optionValues(10, "agent")).toEqual(["", "claude", "codex"]);
         expect([...field(10, "agent").options].map((option) => option.textContent)).toEqual([

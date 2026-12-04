@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../../../src/journal/show-the-work";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TextEncoder as NodeTextEncoder } from "node:util";
@@ -139,7 +140,44 @@ async function openMenu(container: HTMLElement): Promise<void> {
     });
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+    localStorage.clear();
+    // These suites pin the per-event thread (Show the work ON = the pre-v6 rendering). The v6
+    // default (OFF: one Under-the-hood card per turn) is covered in __tests__/turn-thread.test.tsx.
+    localStorage.setItem(SHOW_THE_WORK_KEY, "true");
+    resetShowTheWorkForTests();
+});
+
+describe("startup file deep link", () => {
+    it("stays open through renders and closes on a later conversation change", async () => {
+        (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+        const client = signedInClient();
+        jest.spyOn(client, "filesApi").mockReturnValue({
+            fileMeta: jest
+                .fn()
+                .mockResolvedValue({ kind: "file", mime: "text/markdown", isText: true, mtime: 1, size: 10 }),
+            textContent: jest.fn().mockResolvedValue("# Startup report"),
+            download: jest.fn(),
+        } as unknown as ReturnType<MatronJournalClient["filesApi"]>);
+        window.history.replaceState(null, "", "/#files=%2Fhome%2Fboot.md");
+        const rendered = await renderClient(client);
+        try {
+            expect(rendered.container.querySelector(".mj_FileViewer_preview h1")?.textContent).toBe("Startup report");
+            expect(window.location.hash).toBe("");
+
+            await act(async () => internals(client).patch({ connection: "connecting" }));
+            expect(rendered.container.querySelector(".mj_FileViewer_preview")).not.toBeNull();
+
+            await act(async () => internals(client).patch({ selectedConversationId: "c2" }));
+            expect(rendered.container.querySelector(".mj_FileViewer_preview")).toBeNull();
+        } finally {
+            await act(async () => rendered.root.unmount());
+            rendered.container.remove();
+            window.history.replaceState(null, "", "/");
+            jest.restoreAllMocks();
+        }
+    });
+});
 
 describe("browser tools header indicator", () => {
     let rendered: { container: HTMLDivElement; root: Root } | undefined;
@@ -211,6 +249,112 @@ describe("session-control banners", () => {
     });
 });
 
+describe("header compact + limits-reset (fork features)", () => {
+    let rendered: { container: HTMLDivElement; root: Root } | undefined;
+
+    beforeAll(() => {
+        (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    });
+
+    afterEach(async () => {
+        if (rendered) {
+            await act(async () => rendered?.root.unmount());
+            rendered.container.remove();
+            rendered = undefined;
+        }
+    });
+
+    it("compact button sends /snap-compact and shows an indeterminate in-flight pulse", async () => {
+        const client = signedInClient();
+        internals(client).state = {
+            ...client.getSnapshot(),
+            sessionStatus: { context: { tokens: 120_000, window: 200_000, pct: 60 } },
+        };
+        const sendMessage = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
+
+        rendered = await renderClient(client);
+
+        const compact = button(rendered.container, "Compact conversation");
+        expect(compact.textContent).toContain("Compact");
+        expect(compact.className).not.toContain("mj_CompactButton_compacting");
+
+        await act(async () => compact.click());
+
+        // Guided safe-compact flow, not a raw /compact.
+        expect(sendMessage).toHaveBeenCalledWith("/snap-compact");
+        // Indeterminate in-flight feedback — pulse class + busy state, no % fill. The mock
+        // resolve does not shrink context, so the pulse stays on (cleared only by a smaller
+        // post-compact context frame or the timeout backstop).
+        const busy = button(rendered.container, "Compact conversation");
+        expect(busy.className).toContain("mj_CompactButton_compacting");
+        expect(busy.getAttribute("aria-busy")).toBe("true");
+        expect(busy.disabled).toBe(true);
+        expect(busy.textContent).toContain("Compacting");
+    });
+
+    it("header shows the usage-window reset countdown instead of the workdir path", async () => {
+        const client = signedInClient();
+        internals(client).state = {
+            ...client.getSnapshot(),
+            sessionStatus: {
+                model: "claude-opus-4-8",
+                workdir: "/some/workspace/path",
+                limits: [
+                    {
+                        id: "session",
+                        label: "Session",
+                        percent: 20,
+                        resets_at_ms: Date.now() + 3 * 60 * 60_000,
+                    },
+                ],
+            },
+        };
+
+        rendered = await renderClient(client);
+
+        const reset = rendered.container.querySelector(".mj_HeaderLimitsReset");
+        // Only the 5-hour window is present → a single value, no "/" divider.
+        expect(reset?.textContent).toContain("resets");
+        expect(reset?.textContent).toMatch(/resets\s+\d+h\d\d/); // "resets 3h00"
+        expect(reset?.textContent).not.toContain("/");
+        // The old workdir segment is gone — path never rendered.
+        expect(rendered.container.querySelector(".mj_HeaderWorkdir")).toBeNull();
+        expect(rendered.container.textContent).not.toContain("/some/workspace/path");
+    });
+
+    it("header shows both the 5-hour and weekly reset windows when present", async () => {
+        const client = signedInClient();
+        internals(client).state = {
+            ...client.getSnapshot(),
+            sessionStatus: {
+                model: "claude-opus-4-8",
+                limits: [
+                    {
+                        id: "session",
+                        label: "Session",
+                        percent: 20,
+                        resets_at_ms: Date.now() + 3 * 60 * 60_000,
+                    },
+                    {
+                        id: "week_all",
+                        label: "Week (all)",
+                        percent: 40,
+                        resets_at_ms: Date.now() + 4 * 24 * 60 * 60_000,
+                    },
+                ],
+            },
+        };
+
+        rendered = await renderClient(client);
+
+        const reset = rendered.container.querySelector(".mj_HeaderLimitsReset");
+        // Both windows → "resets <5h token> / <weekly token>" (bare values, "/" divider).
+        expect(reset?.textContent).toContain("resets");
+        expect(reset?.textContent).toContain("/");
+        expect(reset?.textContent).toMatch(/resets\s+\d+h\d\d\s+\//); // 5h countdown leads
+    });
+});
+
 describe("usage limit accessibility", () => {
     let rendered: { container: HTMLDivElement; root: Root } | undefined;
 
@@ -267,7 +411,7 @@ describe("usage limit accessibility", () => {
         expect(meta?.querySelector(".mj_HeaderEmail")?.textContent).toBe("alice@example.com");
         // Order as on the Mac: workdir, then the account it runs under.
         const segments = [...(meta?.children ?? [])].map((element) => element.className.split(" ")[0]);
-        expect(segments.indexOf("mj_HeaderEmail")).toBe(segments.indexOf("mj_HeaderWorkdir") + 1);
+        expect(segments.indexOf("mj_HeaderEmail")).toBeGreaterThan(segments.indexOf("mj_HeaderModel"));
     });
 
     it("leaves the model alone when no effort level is known, and drops the email when absent", async () => {

@@ -47,8 +47,8 @@ textarea {
    components with their own :focus-visible (menus at offset −2px, etc.) are more specific
    and win, so no double ring; this only catches elements that had no explicit rule. */
 :focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 /* WebKit scrollbar boxes for legacy parity, SCOPED to the surfaces that intentionally show
@@ -77,7 +77,7 @@ textarea {
 .mj_EventSource_json::-webkit-scrollbar-thumb,
 .mj_EventSource_body::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
-    border-radius: 99px;
+    border-radius: var(--mj-radius-pill);
     background: var(--mj-scrollbar);
     background-clip: content-box;
 }
@@ -207,7 +207,7 @@ textarea {
 
 .mj_HeaderSubagentBadge {
     flex: 0 0 auto;
-    border-radius: 999px;
+    border-radius: var(--mj-radius-pill);
     background: var(--mj-color-bg-subtle-secondary);
     color: var(--mj-color-text-secondary);
     padding: 0 7px;
@@ -248,6 +248,24 @@ textarea {
     margin-inline: var(--mj-space-1x);
     color: var(--mj-color-text-tertiary);
     content: "·";
+}
+
+.mj_HeaderModel,
+.mj_HeaderContext,
+.mj_HeaderLimitsReset {
+    display: block;
+    overflow: hidden;
+    color: inherit;
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The subtitle's second segment is the usage-window reset countdown
+   ("limits reset in 3h05"), replacing the old workdir path. Flexible so it is the
+   first-to-truncate segment, keeping the short model + run-state legible when narrow. */
+.mj_HeaderLimitsReset {
+    flex: 1 1 auto;
 }
 
 .mj_HeaderModel,
@@ -297,7 +315,7 @@ textarea {
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 28px;
+    height: var(--mj-control-h-sm);
     padding: 0 10px;
     border: 1px solid var(--mj-color-border-strong);
     border-radius: var(--mj-radius-pill);
@@ -316,6 +334,15 @@ textarea {
 .mj_CompactButton:hover {
     background: var(--mj-state-hover);
     color: var(--mj-color-text-primary);
+}
+
+/* Indeterminate in-flight state. /compact emits no incremental progress, so
+   the pill pulses (opacity oscillation) until the post-compact status frame lands — never
+   a fake 0→100% fill. Disabled while compacting, so no hover affordance. */
+.mj_CompactButton_compacting {
+    color: var(--mj-color-text-primary);
+    cursor: default;
+    animation: mj-pulse 1.2s ease-in-out infinite;
 }
 
 /* 1px divider separating the usage grid from the Compact pill (mock). */
@@ -708,6 +735,17 @@ textarea {
     color: var(--mj-color-text-action-accent);
 }
 
+.mj_SubagentSwitcherButton:focus-visible {
+    border-radius: var(--mj-radius-xs);
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
+}
+
+.mj_SubagentSwitcherMenu button:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-field);
+}
+
 .mj_UsageCluster {
     display: flex;
     /* Content-width: 4 bars → 2 columns (~350px), 6 bars (host cpu/ram) → 3 columns
@@ -884,8 +922,8 @@ textarea {
 }
 
 .mj_UsageCluster_collapsed:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 .mj_UsagePopover {
@@ -929,8 +967,8 @@ textarea {
 }
 
 .mj_HeaderTitleDisclosure:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 .mj_HeaderTitleDisclosure svg {
@@ -1039,13 +1077,13 @@ textarea {
 
 .mj_BackButton {
     display: none;
-    width: 28px;
-    height: 28px;
+    width: var(--mj-control-h);
+    height: var(--mj-control-h);
     align-items: center;
     justify-content: center;
     padding: 4px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--mj-radius-md);
     background: transparent;
     color: var(--mj-color-icon-secondary);
 }
@@ -1082,9 +1120,9 @@ textarea {
 }
 
 .mj_HeaderMenu button {
-    min-height: 32px;
+    min-height: var(--mj-control-h);
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--mj-radius-md);
     background: var(--mj-color-bg-subtle-secondary);
     color: var(--mj-color-text-primary);
     cursor: pointer;
@@ -1152,6 +1190,8 @@ textarea {
     height: 12px;
 }
 
+/* §10.11: non-scrolling row — [pinned back chip] · [hairline] · [scrolling pill run].
+   Only .mj_SubagentStrip_run scrolls; the escape stays pinned. */
 .mj_SubagentStrip {
     display: flex;
     min-width: 0;
@@ -1160,7 +1200,7 @@ textarea {
     gap: 0;
     border-bottom: 1px solid var(--mj-color-border-disabled);
     background: var(--mj-color-bg-canvas-default);
-    padding: 7px 14px;
+    padding: 10px 14px 7px 14px;
 }
 
 /* The scrolling sibling run: pills flow horizontally and scroll; the label leads.
@@ -1183,7 +1223,7 @@ textarea {
 .mj_SubagentBack {
     display: inline-flex;
     max-width: 220px;
-    height: 26px;
+    height: var(--mj-control-h-sm);
     flex: 0 0 auto;
     align-items: center;
     gap: 6px;
@@ -1216,8 +1256,8 @@ textarea {
 }
 
 .mj_SubagentBack:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 /* Hairline separating the escape from the pill run (§10.7 — a hairline, not a gap). */
@@ -1246,7 +1286,7 @@ textarea {
 
 .mj_SubagentPill {
     display: inline-flex;
-    min-height: 28px;
+    min-height: var(--mj-control-h-sm);
     max-width: min(240px, 70vw);
     flex: 0 0 auto;
     align-items: center;
@@ -1254,7 +1294,7 @@ textarea {
     overflow: hidden;
     box-sizing: border-box;
     border: 1px solid var(--mj-color-border-disabled);
-    border-radius: 9999px;
+    border-radius: var(--mj-radius-pill);
     background: var(--mj-state-selected);
     color: var(--mj-color-text-primary);
     cursor: pointer;
@@ -1285,8 +1325,8 @@ textarea {
 }
 
 .mj_SubagentPill:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 .mj_SubagentPill_finished {
@@ -1326,6 +1366,154 @@ textarea {
     animation: mj-spin 0.8s linear infinite;
 }
 
+/* ============================================================================
+   Surface A — Pinned conversation summary (net-new, design 2026-08).
+   A collapsible digest strip pinned between the SubagentStrip and the Timeline.
+   The bar IS the expand control (aria-expanded/-controls); the body is
+   aria-live=polite so a server refresh is announced without stealing focus.
+   See GENERATIVE-SYSTEM.md · Surface A.
+   ============================================================================ */
+.mj_PinnedSummary {
+    margin: 8px 20px 12px 20px;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-lg);
+    background: var(--mj-summary-raise);
+    box-shadow: var(--mj-shadow-sm);
+    overflow: hidden;
+}
+
+.mj_PinnedSummary_bar {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    width: 100%;
+    border: 0;
+    background: transparent;
+    padding: 9px 12px;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+    transition: background var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_PinnedSummary_bar:hover {
+    background: var(--mj-state-hover);
+}
+
+.mj_PinnedSummary_bar:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+.mj_PinnedSummary_pin {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    color: var(--mj-color-text-action-accent);
+}
+
+.mj_PinnedSummary_label {
+    flex: 0 0 auto;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--mj-color-text-tertiary);
+}
+
+.mj_PinnedSummary_lead {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--mj-color-text-secondary);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.mj_PinnedSummary_meta {
+    flex: 0 0 auto;
+    color: var(--mj-color-text-tertiary);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.mj_PinnedSummary_chev {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    color: var(--mj-color-text-tertiary);
+    transition: transform var(--mj-dur-med) var(--mj-ease);
+}
+
+.mj_PinnedSummary[data-collapsed="true"] .mj_PinnedSummary_chev {
+    transform: rotate(-90deg);
+}
+
+.mj_PinnedSummary_body {
+    padding: 2px 14px 12px 32px;
+}
+
+.mj_PinnedSummary_list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.mj_PinnedSummary_item {
+    position: relative;
+    padding-left: 16px;
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--mj-color-text-primary);
+    text-wrap: pretty;
+}
+
+.mj_PinnedSummary_item::before {
+    content: "•";
+    position: absolute;
+    left: 2px;
+    top: 0;
+    color: var(--mj-color-text-action-accent);
+}
+
+/* A single over-long bullet clamps to 2 lines with an in-place Expand control. */
+.mj_PinnedSummary_item_clamp {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* The 20-bullet cap scrolls the body, not the strip — the timeline stays reachable. */
+.mj_PinnedSummary_scroll {
+    max-height: 214px;
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--mj-scrollbar) transparent;
+}
+
+.mj_PinnedSummary_more {
+    margin-top: 4px;
+    border: 0;
+    background: transparent;
+    color: var(--mj-color-text-action-accent);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 2px 0;
+    cursor: pointer;
+}
+
+.mj_PinnedSummary_more:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
 .mj_ConversationListItem_wrapper {
     position: relative;
     /* Rows scrolled out of view skip style, layout and paint, so a sidebar of a thousand
@@ -1346,13 +1534,13 @@ textarea {
     right: var(--mj-space-3x);
     display: inline-flex;
     width: 28px;
-    height: 28px;
+    height: var(--mj-control-h-sm);
     align-items: center;
     justify-content: center;
     padding: 0;
     transform: translateY(-50%);
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--mj-radius-md);
     background: var(--mj-color-bg-canvas-default);
     color: var(--mj-color-icon-secondary);
     cursor: pointer;
@@ -1363,18 +1551,21 @@ textarea {
 .mj_ConversationMenu_trigger:focus-visible {
     opacity: 1;
     pointer-events: auto;
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: -2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
 }
 
 .mj_ConversationMenu_trigger svg {
     width: 20px;
     height: 20px;
 }
+/* The trigger floats on an opaque chip over the row, so hover darkens the chip rather than
+   swapping it for a translucent layer the row's selected tint would show through. */
+.mj_ConversationMenu_trigger:hover {
+    background: var(--mj-color-bg-subtle-primary);
+}
 
 .mj_ConversationListTabs {
-    display: flex;
-    gap: var(--mj-space-1x);
     /* No top margin (the New session row provides the gap); 12px below = uniform gap. */
     margin: 0 var(--mj-space-3x) 12px;
     /* v4: segmented control on a subtle track; the active tab is a raised chip. */
@@ -1543,10 +1734,10 @@ textarea {
 .mj_ConversationMenu_item {
     display: grid;
     width: 100%;
-    grid-template-columns: 16px 1fr;
+    grid-template-columns: var(--mj-menu-icon) 1fr;
     align-items: center;
-    gap: 10px;
-    border-radius: 7px;
+    gap: var(--mj-menu-icon-gap);
+    border-radius: var(--mj-radius-md);
     padding: 7px 8px;
     text-align: left;
     font: 500 12.5px/16px var(--mj-font-family-ui);
@@ -1567,16 +1758,27 @@ textarea {
 }
 
 .mj_ConversationMenu_item:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: -2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
     background: var(--mj-color-bg-subtle-primary);
 }
 
 .mj_ConversationMenu_item svg {
-    width: 16px;
-    height: 16px;
+    width: var(--mj-menu-icon);
+    height: var(--mj-menu-icon);
     flex: 0 0 auto;
     color: var(--mj-color-icon-secondary);
+}
+
+/* A group break (Archive, Sign out, View source): its own full-bleed 1px hairline with equal
+   space above and below. It used to be a border-top on the last row, which drew the row's rounded
+   corners as a curved edge and made that row taller than the rest. The negative inline margin
+   runs it through the menu's own padding, edge to edge. */
+.mj_MenuSeparator {
+    flex: none;
+    height: 1px;
+    margin: 4px -4px;
+    background: var(--mj-color-border-subtle);
 }
 
 /* Archive/Unarchive is the destructive group — a hairline above it, not a gap. */
@@ -1643,8 +1845,37 @@ textarea {
 }
 
 .mj_JumpToBottom:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
+}
+
+.mj_JumpToLatest {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    bottom: var(--mj-space-4x);
+    transform: translateX(-50%);
+    padding: var(--mj-space-2x) var(--mj-space-3x);
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-bg-canvas-default);
+    box-shadow: 0 2px 8px rgb(15 23 42 / 18%);
+    color: var(--mj-color-text-action-accent);
+    cursor: pointer;
+    font: var(--mj-font-body-xs-semibold);
+}
+
+.mj_JumpToLatest:hover {
+    background: var(--mj-color-bg-subtle-primary);
+}
+
+.mj_JumpToLatest:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
+}
+
+.mj_EventRow_searchHighlighted {
+    background: var(--mj-color-bg-subtle-primary);
 }
 
 /* Find in chat: a strip over the timeline, under the header and subagent strip. */
@@ -1969,7 +2200,7 @@ textarea {
 }
 
 .mj_InlineCode {
-    border-radius: 4px;
+    border-radius: var(--mj-radius-xs);
     background: var(--mj-color-bg-subtle-secondary);
     padding: 1px var(--mj-space-1x);
     font-family: var(--mj-font-family-mono);
@@ -2051,8 +2282,8 @@ textarea {
 }
 
 .mj_CodeBlock_copy:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
-    outline-offset: 1px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-field);
 }
 
 .hljs {
@@ -2210,7 +2441,7 @@ textarea {
 
 .mj_EventSource_typeChip {
     flex: 0 0 auto;
-    border-radius: 999px;
+    border-radius: var(--mj-radius-pill);
     background: var(--mj-color-bg-subtle-secondary);
     color: var(--mj-color-text-secondary);
     padding: 1px 8px;
@@ -2224,12 +2455,12 @@ textarea {
 .mj_EventSource_close {
     display: inline-flex;
     width: 28px;
-    height: 28px;
+    height: var(--mj-control-h-sm);
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--mj-radius-sm);
     background: transparent;
     color: var(--mj-color-text-tertiary);
     cursor: pointer;
@@ -2362,8 +2593,8 @@ textarea {
 .mj_EventSource_secondary:focus-visible,
 .mj_EventSource_copy:focus-visible,
 .mj_EventSource_close:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 .mj_UploadConfirm_scrim {
@@ -2395,11 +2626,259 @@ textarea {
     padding: var(--mj-space-5x);
 }
 
+/* v4 upload-queue modal: min(440,94vw) · max-h 88vh · radius 14 · shadow-lg,
+   three-part flex — fixed header / scrolling body / fixed footer.
+   Scoped to the queue variant so the shared new-session + error cards keep their padding. */
+.mj_UploadConfirm_queue {
+    width: min(440px, 94vw);
+    max-height: 88vh;
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-popover);
+    box-shadow: var(--mj-shadow-lg);
+    padding: 0;
+}
+
+.mj_UploadConfirm_header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 14px 13px 16px;
+}
+
+/* Tray glyph immediately left of the "Send file" title (design *-upload-* statics). */
+.mj_UploadConfirm_uploadIcon {
+    width: 15px;
+    height: 15px;
+    flex: 0 0 auto;
+    color: var(--mj-color-icon-secondary);
+}
+
+/* Title sits at natural width so the "n of N" chip hugs it on the left; the spacer below
+   pushes the ✕ close to the right edge. */
+.mj_UploadConfirm_header .mj_UploadConfirm_title {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.mj_UploadConfirm_headerSpacer {
+    flex: 1;
+}
+
+/* ✕ close — a 28px ghost button on the header's right edge; dismisses the whole upload. */
+.mj_UploadConfirm_close {
+    display: inline-flex;
+    width: 28px;
+    height: var(--mj-control-h-sm);
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--mj-radius-sm);
+    background: transparent;
+    color: var(--mj-color-icon-tertiary);
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.mj_UploadConfirm_close:hover:not(:disabled) {
+    background: var(--mj-color-bg-subtle-primary);
+    color: var(--mj-color-text-primary);
+}
+
+.mj_UploadConfirm_close:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
+}
+
+.mj_UploadConfirm_close:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.mj_UploadConfirm_body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--mj-space-3x);
+    overflow-y: auto;
+    padding: 14px 16px;
+}
+
+.mj_UploadConfirm_footer {
+    flex: 0 0 auto;
+    padding: 11px 14px;
+}
+
 .mj_UploadConfirm_title {
     margin: 0;
     overflow-wrap: anywhere;
     /* v4 modal title: 600 14px/19px Inter. */
     font: 600 14px/19px var(--mj-font-family-ui);
+}
+
+/* "n of N" chip (multi-file). Borderless to match the design chip. */
+.mj_UploadConfirm_count {
+    flex: 0 0 auto;
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-bg-subtle-secondary);
+    color: var(--mj-color-text-secondary);
+    padding: 1px 9px;
+    font: 500 11px/16px var(--mj-font-family-mono);
+}
+
+/* File-info row under the preview: name (ellipsised) + size on the right. */
+.mj_UploadConfirm_fileName {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--mj-color-text-primary);
+    font: 500 12.5px/16px var(--mj-font-family-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Preview + file-info are one bordered card (design *-upload-* statics): the preview/
+   placeholder fills the top, a hairline divides it from the file-info row below. */
+.mj_UploadConfirm_previewCard {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-card);
+    background: var(--mj-color-bg-canvas-raised);
+}
+
+/* Non-image preview placeholder: diagonal hatch + centered mono "image preview" label. */
+.mj_UploadConfirm_previewPlaceholder {
+    display: flex;
+    height: 150px;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--mj-color-bg-canvas-raised);
+    background-image: repeating-linear-gradient(
+        45deg,
+        var(--mj-color-bg-canvas-raised) 0,
+        var(--mj-color-bg-canvas-raised) 4px,
+        var(--mj-color-bg-subtle-secondary) 4px,
+        var(--mj-color-bg-subtle-secondary) 8px
+    );
+}
+
+.mj_UploadConfirm_previewPlaceholder span {
+    color: var(--mj-color-text-tertiary);
+    font: 400 11px/16px var(--mj-font-family-mono);
+}
+
+/* 34px thumbnail strip (multi-file): active = 2px teal ring, inactive = 1px line on raised.
+   §10.1 — strips SCROLL, they don't wrap: overflow-x on a single nowrap row. */
+.mj_UploadConfirm_strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--mj-scrollbar) transparent;
+}
+
+.mj_UploadThumb {
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-sm);
+    background: var(--mj-color-bg-canvas-raised);
+    color: var(--mj-color-icon-secondary);
+}
+
+.mj_UploadThumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.mj_UploadThumb svg {
+    width: 16px;
+    height: 16px;
+}
+
+.mj_UploadThumb_active {
+    border: 2px solid var(--mj-color-text-action-accent);
+}
+
+.mj_UploadConfirm_more {
+    color: var(--mj-color-text-secondary);
+    font: 400 11px/16px var(--mj-font-family-ui);
+}
+
+/* Real image fills the top of the preview card; object-fit keeps aspect, letterboxed on
+   the raised card background (no own border/radius — the card clips it). */
+.mj_UploadConfirm_preview {
+    display: block;
+    width: 100%;
+    max-height: 50vh;
+    background: var(--mj-color-bg-canvas-raised);
+    object-fit: contain;
+}
+
+/* File-info row: a LIGHT bar under the preview (hairline top, panel bg) — doc icon +
+   ellipsised name + right-aligned mono size. NOT a heavy filled card. */
+.mj_UploadConfirm_fileMeta {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    border-top: 1px solid var(--mj-color-border-subtle);
+    background: var(--mj-color-bg-canvas-default);
+    padding: 9px 11px;
+}
+
+.mj_UploadConfirm_fileIcon {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+    color: var(--mj-color-text-action-accent);
+}
+
+.mj_UploadConfirm_fileMeta .mj_FileSize {
+    flex: 0 0 auto;
+    margin-left: 0;
+    color: var(--mj-color-text-tertiary);
+    font: 400 11px/16px var(--mj-font-family-mono);
+}
+
+.mj_UploadConfirm_caption {
+    min-height: 60px;
+    box-sizing: border-box;
+    border: 1px solid var(--mj-color-border-strong);
+    border-radius: var(--mj-radius-field);
+    background: var(--mj-color-bg-canvas-default);
+    padding: var(--mj-space-3x);
+    /* v4 modal caption input: body.sm 400 13.5/20. */
+    font: 400 13.5px/20px var(--mj-font-family-ui);
+    resize: vertical;
+}
+
+.mj_UploadConfirm_caption::placeholder {
+    color: var(--mj-color-text-tertiary);
+}
+
+/* v4 mock (upload-modal-mock.png): the upload caption stays NEUTRAL on focus — no teal.
+   It does not accent-tint or ring like the composer input. Because the dialog auto-focuses
+   this field on open AND text inputs match :focus-visible on every focus, a teal ring/border
+   would make every upload read "active/teal" against the mock's calm neutral. Instead focus
+   darkens the border (border-strong → interactive-primary): a visible, neutral focus
+   indicator for both pointer and keyboard (the text caret backs it up), no accent. */
+.mj_UploadConfirm_caption:focus,
+.mj_UploadConfirm_caption:focus-visible {
+    border-color: var(--mj-color-border-interactive-primary);
+    outline: none;
 }
 
 .mj_UploadConfirm_actions {
@@ -2858,9 +3337,9 @@ textarea {
 }
 
 .mj_AttachmentChip_actions button {
-    min-height: 28px;
+    min-height: var(--mj-control-h-sm);
     border: 1px solid var(--mj-color-border-interactive-secondary);
-    border-radius: 8px;
+    border-radius: var(--mj-radius-md);
     background: var(--mj-color-bg-canvas-default);
     color: var(--mj-color-text-primary);
     padding: var(--mj-space-1x) var(--mj-space-2x);
@@ -2872,8 +3351,8 @@ textarea {
 }
 
 .mj_AttachmentChip_actions button:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 li.mj_AttachmentChip_error {
@@ -2890,7 +3369,7 @@ li.mj_AttachmentChip_error {
 .mj_LoadHistory,
 .mj_TextButton {
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--mj-radius-md);
     background: var(--mj-color-bg-subtle-secondary);
     color: var(--mj-color-text-primary);
     cursor: pointer;
@@ -2975,7 +3454,7 @@ li.mj_AttachmentChip_error {
     overflow: auto;
     white-space: pre-wrap;
     word-break: break-word;
-    border-radius: 8px;
+    border-radius: var(--mj-radius-md);
     background: var(--mj-color-bg-subtle-secondary);
     padding: 10px 12px;
     font:
@@ -3218,13 +3697,69 @@ li.mj_AttachmentChip_error {
 
 /* Standalone timeline row for the durable spawn_outcome event once the card has scrolled
    away — a single status line, no card chrome. */
+/* Surface C restyle (design 2026-08): the durable spawn-outcome row reads as a STRUCTURAL
+   event, not a normal message — a coloured kind-rail (teal started / critical failed) +
+   an uppercase "Subagent · {kind}" eyebrow. Kept accessible text = spawnOutcomeSnippet. */
 .mj_SpawnOutcomeRow {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 10px;
+    margin: 6px 0;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-canvas-raised);
     color: var(--mj-color-text-secondary);
-    font: var(--mj-font-body-sm-regular);
+    padding: 8px 12px;
+    font-size: 13px;
+    line-height: 19px;
+}
+
+.mj_SpawnOutcomeRow_rail {
+    width: 3px;
+    align-self: stretch;
+    flex: 0 0 auto;
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-icon-secondary);
+}
+
+.mj_SpawnOutcomeRow_started .mj_SpawnOutcomeRow_rail {
+    background: var(--mj-color-text-action-accent);
+}
+
+.mj_SpawnOutcomeRow_failed .mj_SpawnOutcomeRow_rail {
+    background: var(--mj-color-text-critical-primary);
+}
+
+.mj_SpawnOutcomeRow_kindMark {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+}
+
+.mj_SpawnOutcomeRow_glyph {
+    width: 15px;
+    height: 15px;
+    flex: 0 0 auto;
+}
+
+.mj_SpawnOutcomeRow_text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.mj_SpawnOutcomeRow_text b {
+    color: var(--mj-color-text-primary);
+    font-weight: 600;
+}
+
+.mj_SpawnOutcomeRow_eyebrow {
+    display: block;
+    margin-bottom: 1px;
+    color: var(--mj-color-text-tertiary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
 }
 
 .mj_PromptHeader {
@@ -3287,7 +3822,7 @@ li.mj_AttachmentChip_error {
 .mj_PromptOptions button,
 .mj_PromptText button,
 .mj_PromptText input {
-    min-height: 30px;
+    min-height: var(--mj-control-h);
     box-sizing: border-box;
     border: 1px solid var(--mj-color-border-interactive-secondary);
     border-radius: var(--mj-radius-field);
@@ -3326,8 +3861,8 @@ li.mj_AttachmentChip_error {
 .mj_PromptOptions button:focus-visible,
 .mj_PromptText button:focus-visible,
 .mj_PromptText input:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 /* pick_many: options are toggles (a leading check box, ticked = accent), and the separate
@@ -3484,7 +4019,7 @@ li.mj_AttachmentChip_error {
     max-height: 360px;
     overflow: auto;
     box-sizing: border-box;
-    border-radius: 6px;
+    border-radius: var(--mj-radius-sm);
     background: var(--mj-color-bg-subtle-secondary);
     padding: var(--mj-space-3x);
     white-space: pre-wrap;
@@ -3588,9 +4123,9 @@ li.mj_AttachmentChip_error {
 }
 
 .mj_DiffCard_header > button:focus-visible {
-    border-radius: 4px;
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 1px;
+    border-radius: var(--mj-radius-xs);
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-field);
 }
 
 .mj_DiffCard_filename {
@@ -3614,9 +4149,9 @@ li.mj_AttachmentChip_error {
 }
 
 .mj_DiffCard_link:focus-visible {
-    border-radius: 2px;
-    outline: 2px solid var(--mj-color-border-interactive-primary);
-    outline-offset: 2px;
+    border-radius: var(--mj-radius-xs);
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 .mj_DiffCard_label {
@@ -3634,7 +4169,7 @@ li.mj_AttachmentChip_error {
 }
 
 .mj_DiffCard_badge {
-    border-radius: 999px;
+    border-radius: var(--mj-radius-pill);
     background: var(--mj-color-bg-subtle-primary);
     padding: 1px var(--mj-space-2x);
     font: var(--mj-font-body-xs-semibold);
@@ -3720,6 +4255,16 @@ li.mj_AttachmentChip_error {
     cursor: pointer;
     /* Inset to match the row text now that the body carries no horizontal padding. */
     padding: 2px var(--mj-space-3x);
+}
+
+/* De-chrome the collapse chevron (Dan 1ffe0d2): same reset as _more, inline-flex to center the icon. */
+.mj_DiffCard_chevron {
+    display: inline-flex;
+    align-items: center;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
 }
 
 .mj_ToolCommand {
@@ -3832,11 +4377,9 @@ button.mj_File {
 
 .mj_ImageFrame_sized {
     max-width: 100%;
-    /* Cap is the single JS source IMAGE_FRAME_MAX_HEIGHT_PX, emitted as this custom property on
-       the .mj_Image figure (see AuthenticatedMedia). Do not hardcode the number here. */
-    max-height: var(--mj-image-frame-max-height);
+    max-height: 520px;
     overflow: hidden;
-    border-radius: 6px;
+    border-radius: var(--mj-radius-sm);
 }
 
 .mj_ImageFrame_sized img {
@@ -3861,10 +4404,8 @@ button.mj_File {
 .mj_Image img {
     display: block;
     max-width: 100%;
-    /* Same single source as .mj_ImageFrame_sized — the --mj-image-frame-max-height custom property
-       emitted from IMAGE_FRAME_MAX_HEIGHT_PX on the parent .mj_Image figure. */
-    max-height: var(--mj-image-frame-max-height);
-    border-radius: 6px;
+    max-height: 520px;
+    border-radius: var(--mj-radius-sm);
 }
 
 .mj_Image figcaption {
@@ -3996,8 +4537,8 @@ button.mj_File {
 
 .mj_VoiceRecording_action {
     display: inline-flex;
-    width: 32px;
-    height: 32px;
+    width: var(--mj-control-h);
+    height: var(--mj-control-h);
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
@@ -4018,8 +4559,8 @@ button.mj_File {
 }
 
 .mj_VoiceRecording_action:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 .mj_VoiceRecording_action:disabled {
@@ -4245,8 +4786,8 @@ button.mj_File {
     flex: none;
     align-items: center;
     justify-content: center;
-    min-width: 32px;
-    min-height: 32px;
+    min-width: var(--mj-control-h);
+    min-height: var(--mj-control-h);
     padding: 0;
     border: none;
     background: none;
@@ -4305,7 +4846,18 @@ button.mj_File {
     }
 }
 
+/* Surface A pinned-summary refresh shimmer (a 2px accent sweep under the bar). */
+
 @media (prefers-reduced-motion: reduce) {
+    .mj_AttachmentChip_spinner,
+    .mj_Spinner,
+    .mj_VoiceRecording_dot,
+    .mj_VoiceRecording_waveformFallback,
+    .mj_HeaderStatusDot_running,
+    .mj_ConversationListStatus_running,
+    .mj_CompactButton_compacting {
+        animation: none;
+    }
     .mj_AttachmentChip_spinner,
     .mj_Spinner,
     .mj_VoiceRecording_dot,
@@ -4317,16 +4869,8 @@ button.mj_File {
 }
 
 @media (max-width: 700px) {
-    .mj_Sidebar_outerWrapper {
-        flex: 1 1 auto;
-        width: 100%;
-        max-width: none;
-    }
-
-    .mj_Sidebar_mobileHidden,
-    .mj_ResizeHandle,
-    .mj_Chat_mobileHidden {
-        display: none;
+    .mj_UsageCluster_collapsed .mj_UsageRow {
+        grid-template-columns: 24px 40px 32px;
     }
 
     /* Back on the conversation list the main column is hidden, but a live voice note's bar stays:
@@ -4353,30 +4897,6 @@ button.mj_File {
         box-sizing: border-box;
         padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
     }
-
-    .mj_BackButton {
-        display: inline-flex;
-        position: absolute;
-        z-index: 1;
-        left: var(--mj-space-2x);
-    }
-
-    .mj_ChatHeader {
-        gap: var(--mj-space-2x);
-        padding-inline: 42px var(--mj-space-2x);
-    }
-
-    .mj_PromptCard,
-    .mj_ToolCard,
-    .mj_ToolCard pre,
-    .mj_LiveTool pre,
-    .mj_CodeBlock,
-    .mj_DiffCard,
-    .mj_Unknown pre,
-    .mj_Image {
-        min-width: 0;
-        max-width: 76vw;
-    }
 }
 
 /* =====================================================================================
@@ -4393,8 +4913,8 @@ button.mj_File {
 }
 
 .mj_Image_zoomable:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 /* Renderable file chip that opens the viewer instead of downloading — same look as .mj_File
@@ -4508,6 +5028,17 @@ button.mj_File {
     opacity: 0.6;
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .mj_AttachmentChip_spinner,
+    .mj_Spinner,
+    .mj_VoiceRecording_dot,
+    .mj_VoiceRecording_waveformFallback,
+    .mj_HeaderStatusDot_running,
+    .mj_ConversationListStatus_running {
+        animation: none;
+    }
+}
+
 .mj_MediaViewer_download:focus-visible,
 .mj_MediaViewer_close:focus-visible,
 .mj_MediaViewer_nav:focus-visible,
@@ -4516,14 +5047,14 @@ button.mj_File {
 .mj_MediaViewer_pageThumb:focus-visible,
 .mj_MediaViewer_retry:focus-visible,
 .mj_MediaViewer_downloadBtn:focus-visible {
-    outline: 2px solid var(--mj-color-text-action-accent);
-    outline-offset: 2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
 }
 
 .mj_MediaViewer_close {
     display: inline-flex;
-    width: 30px;
-    height: 30px;
+    width: var(--mj-control-h);
+    height: var(--mj-control-h);
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
@@ -4559,8 +5090,8 @@ button.mj_File {
     top: 50%;
     z-index: 2;
     display: inline-flex;
-    width: 40px;
-    height: 40px;
+    width: var(--mj-control-h-lg);
+    height: var(--mj-control-h-lg);
     align-items: center;
     justify-content: center;
     transform: translateY(-50%);
@@ -4698,7 +5229,7 @@ button.mj_File {
 .mj_MediaViewer_zoomBtn {
     display: inline-flex;
     width: 28px;
-    height: 28px;
+    height: var(--mj-control-h-sm);
     align-items: center;
     justify-content: center;
     border: 0;
@@ -4930,19 +5461,49 @@ button.mj_File {
 }
 
 @media (max-width: 700px) {
-    .mj_MediaViewer_scrim {
-        padding: 0;
+    .mj_Sidebar_outerWrapper {
+        flex: 1 1 auto;
+        width: 100%;
+        max-width: none;
     }
 
-    .mj_MediaViewer {
-        width: 100vw;
-        height: 100vh;
-        border: 0;
-        border-radius: 0;
-    }
-
-    .mj_MediaViewer_meta {
+    .mj_Sidebar_mobileHidden,
+    .mj_ResizeHandle,
+    .mj_Chat_mobileHidden {
         display: none;
+    }
+
+    .mj_BackButton {
+        display: inline-flex;
+        position: absolute;
+        z-index: 1;
+        left: var(--mj-space-2x);
+    }
+
+    .mj_ChatHeader {
+        gap: var(--mj-space-2x);
+        padding-inline: 42px var(--mj-space-2x);
+    }
+
+    .mj_ChatView_body[data-layout="bubble"] {
+        --mj-message-list-padding: 2px;
+    }
+
+    .mj_EventTile[data-layout="bubble"] {
+        --mj-bubble-margin-inline-start: var(--mj-space-3x);
+        --mj-bubble-margin-inline-end: var(--mj-space-3x);
+    }
+
+    .mj_PromptCard,
+    .mj_ToolCard,
+    .mj_ToolCard pre,
+    .mj_LiveTool pre,
+    .mj_CodeBlock,
+    .mj_DiffCard,
+    .mj_Unknown pre,
+    .mj_Image {
+        min-width: 0;
+        max-width: 76vw;
     }
 }
 
@@ -5132,6 +5693,974 @@ button.mj_TrackerAttachmentChip_download:disabled {
         min-width: 0;
         border-left: 0;
     }
+}
+
+/* Fork-only rules. */
+.mj_EventSource_close:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
+}
+
+@media (max-width: 700px) {
+    .mj_MediaViewer_scrim {
+        padding: 0;
+    }
+
+    .mj_MediaViewer {
+        width: 100vw;
+        height: 100vh;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .mj_MediaViewer_meta {
+        display: none;
+    }
+}
+
+.mj_FilesPreview_truncated {
+    margin: 0;
+    padding: var(--mj-space-2x) var(--mj-space-3x);
+    border-top: 1px solid var(--mj-color-border-subtle);
+    color: var(--mj-color-text-tertiary);
+    font: var(--mj-font-body-xs-regular);
+}
+
+.mj_FileViewer_preview {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--mj-space-4x);
+    scrollbar-color: var(--mj-scrollbar) transparent;
+}
+
+/* Preview status placeholders (loading / error / empty) */
+.mj_FilesPreview_status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--mj-space-2x);
+    height: 100%;
+    min-height: 120px;
+    padding: var(--mj-space-4x);
+    text-align: center;
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-sm-regular);
+}
+
+.mj_FilesPreview_status_error {
+    color: var(--mj-color-text-critical-primary);
+}
+
+.mj_FilesPreview_spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--mj-color-border-interactive-secondary);
+    border-top-color: var(--mj-color-icon-accent-primary);
+    border-radius: 50%;
+    animation: mj_FilesSpin 0.7s linear infinite;
+}
+
+@keyframes mj_FilesSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Markdown / image / media previews */
+.mj_FilesMarkdown {
+    max-width: 78ch;
+    margin: 0 auto;
+}
+
+.mj_FilesImage {
+    display: flex;
+    justify-content: center;
+}
+
+.mj_FilesImage img {
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--mj-radius-md);
+}
+
+/* PDF preview: a scrollable column of pdf.js-painted canvases (never a document/plugin embed). */
+.mj_FilesPdf {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--mj-space-3x);
+}
+
+.mj_FilesPdf_pages {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--mj-space-3x);
+    width: 100%;
+}
+
+.mj_FilesPdf_page {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-md);
+    box-shadow: var(--mj-shadow-sm);
+}
+
+.mj_FilesMedia {
+    display: flex;
+    justify-content: center;
+}
+
+.mj_FilesMedia audio,
+.mj_FilesMedia video {
+    max-width: 100%;
+}
+
+/* Code preview — mirrors mj_CodeBlock so a file looks like a fenced block */
+.mj_FilesCode {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-lg);
+    background: var(--mj-color-bg-canvas-default);
+    overflow: hidden;
+}
+
+.mj_FilesCode_header {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    box-sizing: border-box;
+    padding: 6px var(--mj-space-3x);
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    background: var(--mj-color-bg-canvas-raised);
+}
+
+.mj_FilesCode_lang {
+    color: var(--mj-color-text-secondary);
+    font: 400 11px/16px var(--mj-font-family-mono);
+}
+
+.mj_FilesCode_pre {
+    margin: 0;
+    overflow: auto;
+    padding: var(--mj-space-3x);
+    font: 400 13px/20px var(--mj-font-family-mono);
+    scrollbar-color: var(--mj-scrollbar) transparent;
+}
+
+.mj_FilesCode_pre code {
+    white-space: pre;
+}
+
+/* Generic (unpreviewable) file card + download affordance */
+.mj_FilesGeneric {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--mj-space-2x);
+    height: 100%;
+    min-height: 160px;
+    padding: var(--mj-space-5x);
+    text-align: center;
+}
+
+.mj_FilesGeneric_icon {
+    width: 48px;
+    height: 48px;
+    color: var(--mj-color-icon-secondary);
+}
+
+.mj_FilesGeneric_name {
+    margin: 0;
+    color: var(--mj-color-text-primary);
+    font: var(--mj-font-body-sm-semibold);
+    word-break: break-all;
+}
+
+.mj_FilesGeneric_note {
+    margin: 0;
+    color: var(--mj-color-text-tertiary);
+    font: var(--mj-font-body-sm-regular);
+}
+
+.mj_FilesDownload {
+    margin-top: 0;
+}
+
+.mj_FilesDownload {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mj-space-1x);
+    margin-top: var(--mj-space-2x);
+    padding: var(--mj-space-2x) var(--mj-space-4x);
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-bg-accent);
+    color: var(--mj-color-text-on-accent);
+    cursor: pointer;
+    font: var(--mj-font-body-sm-semibold);
+}
+
+.mj_FilesDownload:hover:not(:disabled) {
+    background: var(--mj-color-bg-accent-emphasis);
+}
+
+.mj_FilesDownload:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.mj_FilesDownload svg {
+    width: var(--mj-icon-sm, 16px);
+    height: var(--mj-icon-sm, 16px);
+}
+
+.mj_FilesDownload_error {
+    margin: var(--mj-space-2x) 0 0;
+    color: var(--mj-color-text-critical-primary);
+    font: var(--mj-font-body-sm-regular);
+}
+
+/* Retry affordance on transient preview/list errors (timeout, network). */
+.mj_FilesRetry {
+    margin-top: var(--mj-space-2x);
+    padding: var(--mj-space-1x) var(--mj-space-3x);
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-pill);
+    background: transparent;
+    color: var(--mj-color-text-action-accent);
+    cursor: pointer;
+    font: var(--mj-font-body-sm-semibold);
+}
+
+.mj_FilesRetry:hover {
+    background: var(--mj-state-hover);
+}
+
+.mj_FilesRetry:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-field);
+}
+
+/* ─── Preview header: file name + meta, and ONE action cluster (Edit · Copy · Download) ─────────
+   Sticky to the top of the scrolling preview so Copy / Download stay reachable in a long file.
+   The preview drops its top padding while a header is present, so the header's natural position
+   IS the scrollport's top edge and `top: 0` holds in every engine (whether or not it deflates the
+   sticky rectangle by the scroll container's padding). The side margins cancel the preview's
+   horizontal padding so the bar spans edge to edge. */
+.mj_FileViewer_preview:has(> .mj_FilesPreview_header) {
+    padding-top: 0;
+}
+
+.mj_FilesPreview_header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-3x);
+    margin: 0 calc(-1 * var(--mj-space-4x)) var(--mj-space-3x);
+    padding: var(--mj-space-2x) var(--mj-space-4x);
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    background: var(--mj-color-bg-chat-canvas, var(--mj-color-bg-canvas-default));
+}
+
+.mj_FilesPreview_heading {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.mj_FilesPreview_name {
+    overflow: hidden;
+    color: var(--mj-color-text-primary);
+    font: var(--mj-font-body-sm-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_FilesPreview_meta {
+    overflow: hidden;
+    color: var(--mj-color-text-tertiary);
+    font: var(--mj-font-body-xs-regular);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_FilesPreview_actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--mj-space-1x);
+}
+
+/* Equal-size icon buttons. Secondary = quiet outline; primary (Download) = filled accent. */
+.mj_FilesAction {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--mj-control-h);
+    height: var(--mj-control-h);
+    padding: 0;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: transparent;
+    color: var(--mj-color-icon-secondary);
+    cursor: pointer;
+    transition:
+        background var(--mj-dur-fast) var(--mj-ease),
+        color var(--mj-dur-fast) var(--mj-ease),
+        border-color var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_FilesAction svg {
+    width: var(--mj-icon-md, 16px);
+    height: var(--mj-icon-md, 16px);
+}
+
+.mj_FilesAction:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--mj-state-hover);
+    color: var(--mj-color-text-primary);
+}
+
+.mj_FilesAction:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-field);
+}
+
+.mj_FilesAction:disabled,
+.mj_FilesAction[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.mj_FilesAction_done {
+    border-color: var(--mj-color-text-action-accent);
+    color: var(--mj-color-text-action-accent);
+}
+
+.mj_FilesAction_primary {
+    border-color: var(--mj-color-bg-accent);
+    background: var(--mj-color-bg-accent);
+    color: var(--mj-color-text-on-accent);
+}
+
+.mj_FilesAction_primary:hover:not(:disabled) {
+    border-color: var(--mj-color-bg-accent-emphasis);
+    background: var(--mj-color-bg-accent-emphasis);
+    color: var(--mj-color-text-on-accent);
+}
+
+/* Screen-reader-only live region for the "Copied" announcement. */
+.mj_FilesPreview_live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.mj_FilesPreview_actionError {
+    margin: 0 0 var(--mj-space-3x);
+    color: var(--mj-color-text-critical-primary);
+    font: var(--mj-font-body-sm-regular);
+    text-align: right;
+}
+
+/* Side by side, the list's breadcrumb bar and the preview's name bar share one height, so the two
+   hairlines under them run as a single line across the split (they sat 12px apart). */
+@media (min-width: 761px) {
+    .mj_FilesPreview_header {
+        min-height: var(--mj-subbar-h);
+        box-sizing: border-box;
+        padding-top: 0;
+        padding-bottom: 0;
+    }
+}
+
+/* Phone (operator call T4): one screen at a time. The list is full height; tapping a file pushes
+   its preview as its own screen, and the header's back button returns to the list. No empty
+   "Select a file" half. */
+
+/* ===========================================================================================
+   Redesign v6 — the turn card (docs/design/redesign-v6; was "Under the hood"). Show the work OFF renders one
+   agent tile per operator turn: the card, then break-throughs, then a turn-ending error, then
+   the answer prose. No height animation anywhere; the collapsed card is one row in every state.
+   =========================================================================================== */
+
+.mj_V6Icon {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* The agent tile's blocks share one constant gap (v5 §10). */
+.mj_AgentTurn_blocks {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mj-space-2x);
+    min-width: 0;
+}
+
+.mj_TurnBlock {
+    min-width: 0;
+}
+
+.mj_TurnCard {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-lg);
+    background: var(--mj-color-bg-canvas-raised);
+}
+
+.mj_TurnCard_row {
+    position: relative;
+}
+
+.mj_TurnCard_toggle {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto 13px;
+    align-items: center;
+    column-gap: var(--mj-space-2x);
+    width: 100%;
+    min-height: 36px;
+    padding: 9px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    text-align: left;
+    transition: background var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_TurnCard_toggle:hover {
+    background: var(--mj-state-hover);
+}
+
+.mj_TurnCard_toggle:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+    border-radius: var(--mj-radius-lg);
+}
+
+.mj_TurnCard.is-open .mj_TurnCard_row {
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+}
+
+.mj_TurnCard_glyph {
+    display: grid;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+    color: var(--mj-color-icon-secondary);
+}
+
+.mj_TurnCard_glyph > * {
+    grid-area: 1 / 1;
+}
+
+.mj_TurnCard_glyph .mj_V6Icon {
+    width: 14px;
+    height: 14px;
+}
+
+/* The spinner is excluded: this animation would otherwise replace its rotation. */
+.mj_TurnCard.is-resolved .mj_TurnCard_glyph > :not(.mj_TurnCard_spinner),
+.mj_TurnCard.is-resolved .mj_TurnCard_meta {
+    animation: mj-v6-fade-in var(--mj-resolve) var(--mj-ease);
+}
+
+.mj_TurnCard_dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+}
+
+.mj_TurnCard_dot_warn {
+    background: var(--mj-warn-dot);
+}
+
+.mj_TurnCard_dot_wait {
+    background: var(--mj-color-icon-accent-primary);
+}
+
+/* Running: a small rotating ring in place of the old pulsing dot (operator decision
+   2026-09-26, HANDOFF §7a). Muted track, accent arc; amber arc once the step runs slow. */
+.mj_TurnCard_spinner {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border: 2px solid var(--mj-color-border-strong);
+    border-top-color: var(--mj-color-icon-accent-primary);
+    border-radius: 50%;
+    animation: mj-spin 0.8s linear infinite;
+}
+
+.mj_TurnCard_slow .mj_TurnCard_row .mj_TurnCard_spinner {
+    border-top-color: var(--mj-warn-dot);
+}
+
+.mj_TurnCard_meta,
+.mj_TurnCard_statusRegion,
+.mj_TurnCard_metaVisible,
+.mj_TurnCard_elapsedWrap {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--mj-space-1x);
+}
+
+.mj_TurnCard_meta {
+    font: var(--mj-font-meta);
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_TurnCard_sep,
+.mj_TurnCard_elapsedWrap,
+.mj_TurnCard_count_meta,
+.mj_TurnCard_countLabel,
+.mj_TurnCard_elapsedTotal,
+.mj_TurnCard_stoppedLabel {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* Outgoing and incoming live lines share one grid cell: opacity only, the row never grows. */
+.mj_TurnCard_live {
+    display: grid;
+    min-width: 0;
+    flex: 0 1 auto;
+}
+
+.mj_TurnCard_liveText {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_TurnCard_liveText_entering {
+    animation: mj-v6-fade-in var(--mj-live-xfade) var(--mj-ease);
+}
+
+.mj_TurnCard_liveText_leaving {
+    animation: mj-v6-fade-out var(--mj-live-xfade) var(--mj-ease) forwards;
+}
+
+.mj_TurnCard_elapsed {
+    font-variant-numeric: tabular-nums;
+}
+
+.mj_TurnCard_waiting .mj_TurnCard_meta {
+    color: var(--mj-color-text-action-accent);
+}
+
+.mj_TurnCard_slow .mj_TurnCard_meta {
+    color: var(--mj-warn-ink);
+}
+
+.mj_TurnCard_stopSpace {
+    visibility: hidden;
+    font: var(--mj-font-label);
+}
+
+.mj_TurnCard_stopSpace:not(:empty) {
+    padding: 0 var(--mj-space-2x);
+}
+
+.mj_TurnCard_stop {
+    position: absolute;
+    top: 50%;
+    right: 29px;
+    z-index: 1;
+    transform: translateY(-50%);
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--mj-radius-sm);
+    background: transparent;
+    color: var(--mj-warn-ink);
+    font: var(--mj-font-label);
+}
+
+.mj_TurnCard_stop:hover {
+    background: var(--mj-warn-tint);
+}
+
+.mj_TurnCard_chevron {
+    width: 13px;
+    height: 13px;
+    color: var(--mj-color-text-tertiary);
+    transform: rotate(-90deg);
+    transition: transform var(--mj-card-expand) var(--mj-ease);
+}
+
+.mj_TurnCard.is-open .mj_TurnCard_row .mj_TurnCard_chevron,
+.mj_TurnCard_group.is-open > .mj_TurnCard_groupRow .mj_TurnCard_chevron {
+    transform: rotate(0deg);
+}
+
+.mj_TurnCard_body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 6px 8px;
+    background: var(--mj-color-bg-canvas-default);
+    animation: mj-v6-fade-in var(--mj-card-expand) var(--mj-ease);
+}
+
+.mj_TurnCard_label {
+    padding: 6px 6px 4px;
+    font: var(--mj-font-label-sm);
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_TurnCard_changed {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 6px;
+    padding: 2px 0 4px;
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+}
+
+.mj_TurnCard_file,
+.mj_TurnCard_groupRow,
+.mj_TurnCard_step {
+    display: grid;
+    width: 100%;
+    align-items: center;
+    column-gap: var(--mj-space-2x);
+    border: 0;
+    border-radius: var(--mj-radius-md);
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    text-align: left;
+    transition: background var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_TurnCard_file {
+    grid-template-columns: 16px minmax(0, 1fr) auto 12px;
+    padding: 6px;
+    font: var(--mj-font-body-sm-regular);
+}
+
+.mj_TurnCard_file:hover,
+.mj_TurnCard_groupRow:hover,
+.mj_TurnCard_step:hover:not(:disabled) {
+    background: var(--mj-state-hover);
+}
+
+.mj_TurnCard_file:focus-visible,
+.mj_TurnCard_groupRow:focus-visible,
+.mj_TurnCard_step:focus-visible,
+.mj_TurnCard_back:focus-visible,
+.mj_TurnCard_more:focus-visible,
+.mj_TurnCard_stop:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+.mj_TurnCard_name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_TurnCard_counts {
+    display: flex;
+    gap: 6px;
+    font: var(--mj-font-label-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.mj_TurnCard_add {
+    color: var(--mj-color-icon-accent-primary);
+}
+
+.mj_TurnCard_del {
+    color: var(--mj-color-text-critical-primary);
+}
+
+.mj_TurnCard_icon {
+    display: grid;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+    color: var(--mj-color-icon-secondary);
+}
+
+.mj_TurnCard_go {
+    width: 12px;
+    height: 12px;
+    color: var(--mj-color-icon-tertiary);
+}
+
+.mj_TurnCard_narration {
+    margin: 0;
+    padding: 8px 6px 4px 30px;
+    font: var(--mj-font-body);
+    color: var(--mj-color-text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.markdown-body .mj_TurnCard_narration,
+.mj_TurnCard_narration p {
+    margin: 0;
+}
+
+.mj_TurnCard_group {
+    display: flex;
+    flex-direction: column;
+}
+
+.mj_TurnCard_groupRow {
+    grid-template-columns: 16px minmax(0, 1fr) auto auto 13px;
+    padding: 6px;
+    font: var(--mj-font-body);
+}
+
+.mj_TurnCard_groupRow .mj_TurnCard_chevron {
+    transition-duration: var(--mj-group-expand);
+}
+
+/* Group sentences are prose: they wrap, never ellipsize. */
+.mj_TurnCard_sentence {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.mj_TurnCard_outcome {
+    color: var(--mj-color-text-secondary);
+}
+
+/* Recovered outcome text is amber and never red; red is only for a group whose last step failed. */
+.mj_TurnCard_group_recovered .mj_TurnCard_outcome,
+.mj_TurnCard_group_stopped .mj_TurnCard_outcome {
+    color: var(--mj-warn-ink);
+}
+
+.mj_TurnCard_group_failed .mj_TurnCard_outcome {
+    color: var(--mj-color-text-critical-primary);
+}
+
+.mj_TurnCard_group_running .mj_TurnCard_sentence {
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_TurnCard_status {
+    display: grid;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+}
+
+.mj_TurnCard_status .mj_V6Icon {
+    width: 14px;
+    height: 14px;
+}
+
+.mj_TurnCard_status_ok {
+    color: var(--mj-color-usage-low);
+}
+
+.mj_TurnCard_status_failed {
+    color: var(--mj-color-text-critical-primary);
+}
+
+.mj_TurnCard_count {
+    min-width: 48px;
+    font: var(--mj-font-meta);
+    color: var(--mj-color-text-secondary);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.mj_TurnCard_steps {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 4px;
+    padding: 0 0 0 24px;
+    list-style: none;
+}
+
+.markdown-body .mj_TurnCard_steps {
+    margin: 0 0 4px;
+    padding-left: 24px;
+}
+
+.mj_TurnCard_steps > li {
+    margin: 0;
+}
+
+.mj_TurnCard_virtualList {
+    margin: 0 0 4px 24px;
+}
+
+.mj_TurnCard_step {
+    grid-template-columns: minmax(0, 1fr) auto 12px;
+    padding: 4px 6px;
+    font: var(--mj-font-body-sm-regular);
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_TurnCard_step:disabled {
+    cursor: default;
+}
+
+.mj_TurnCard_step:hover:not(:disabled),
+.mj_TurnCard_step[aria-expanded="true"] {
+    color: var(--mj-color-text-primary);
+}
+
+.mj_TurnCard_step[aria-expanded="true"] .mj_TurnCard_go,
+.mj_TurnCard_file[aria-expanded="true"] .mj_TurnCard_go {
+    transform: rotate(90deg);
+}
+
+.mj_TurnCard_stepNote {
+    font: var(--mj-font-meta);
+    color: var(--mj-color-text-secondary);
+    white-space: nowrap;
+}
+
+.mj_TurnCard_stepNote_failed {
+    color: var(--mj-warn-ink);
+}
+
+.mj_TurnCard_more {
+    align-self: flex-start;
+    margin: 2px 0;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: var(--mj-radius-sm);
+    background: transparent;
+    color: var(--mj-color-text-action-accent);
+    font: var(--mj-font-label);
+}
+
+.mj_TurnCard_more:hover {
+    background: var(--mj-state-hover);
+}
+
+.mj_TurnCard_now {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--mj-space-2x);
+    padding: 6px;
+    font: var(--mj-font-body);
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_TurnCard_now .mj_TurnCard_glyph {
+    height: 21px;
+}
+
+/* Deep detail — the only level with monospace and exit codes. Opens in place, fades in. */
+.mj_TurnCard_deep {
+    overflow: hidden;
+    margin: 4px 0 8px;
+    border: 1px solid var(--mj-color-border-subtle);
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-canvas-default);
+    animation: mj-v6-fade-in var(--mj-deep-open) var(--mj-ease);
+}
+
+.mj_TurnCard_changed .mj_TurnCard_deep {
+    margin: 4px 0 6px 24px;
+}
+
+.mj_TurnCard_deepHead {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    padding: 4px 6px 4px 4px;
+    border-bottom: 1px solid var(--mj-color-border-subtle);
+    background: var(--mj-color-bg-canvas-raised);
+}
+
+.mj_TurnCard_back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mj-space-1x);
+    padding: 4px 8px 4px 4px;
+    border: 0;
+    border-radius: var(--mj-radius-sm);
+    background: transparent;
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-label);
+}
+
+.mj_TurnCard_back:hover {
+    background: var(--mj-state-hover);
+    color: var(--mj-color-text-primary);
+}
+
+.mj_TurnCard_back .mj_V6Icon {
+    width: 14px;
+    height: 14px;
+}
+
+.mj_TurnCard_deepMeta {
+    margin-left: auto;
+    font: var(--mj-font-meta);
+    color: var(--mj-color-text-secondary);
+    white-space: nowrap;
+}
+
+/* The panel owns the chrome; the reused cards drop their own border + radius (v5 §10.10). */
+.mj_TurnCard_deep .mj_DiffCard,
+.mj_TurnCard_deep .mj_ToolCard {
+    border: 0;
+    border-radius: 0;
+}
+
+/* The summary row already names the command; the deep panel shows its output directly. */
+.mj_TurnCard_deep .mj_ToolCommand {
+    display: none;
+}
+
+.mj_TurnCard_deep .mj_ToolCard + .mj_ToolCard {
+    border-top: 1px solid var(--mj-color-border-subtle);
+}
+
+.mj_TurnCard_detailText {
+    padding: var(--mj-space-3x);
+}
+
+/* Turn-ending error — breaks out of the card. */
+.mj_TurnError {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--mj-space-2x);
+    padding: 8px 12px;
+    border: 1px solid var(--mj-critical-border);
+    border-radius: var(--mj-radius-md);
+    background: linear-gradient(var(--mj-critical-tint), var(--mj-critical-tint)), var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-critical-primary);
+    font: var(--mj-font-body-sm-regular);
+}
+
+.mj_TurnError .mj_V6Icon {
+    margin-top: 2px;
 }
 
 /* — Subtask line: a bridge "Subtask" message drawn as a card that opens its subagent — */
@@ -5461,6 +6990,347 @@ button.mj_TrackerAttachmentChip_download:disabled {
     max-width: 100%;
     color: var(--mj-color-text-secondary);
     font: var(--mj-font-body-sm-regular);
+}
+
+@keyframes mj-v6-fade-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes mj-v6-fade-out {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mj_TurnCard_body,
+    .mj_TurnCard_deep,
+    .mj_TurnCard_liveText_entering,
+    .mj_TurnCard_liveText_leaving,
+    .mj_TurnCard.is-resolved .mj_TurnCard_glyph > :not(.mj_TurnCard_spinner),
+    .mj_TurnCard.is-resolved .mj_TurnCard_meta {
+        animation: none;
+    }
+
+    /* Reduced motion: the ring still turns, but slowly, so "working" stays legible. */
+    .mj_TurnCard_spinner {
+        animation-duration: 3s;
+    }
+
+    .mj_TurnCard_chevron {
+        transition: none;
+    }
+}
+
+.mj_ConversationMenu_item_switch,
+.mj_ConversationMenu_item_value {
+    grid-template-columns: var(--mj-menu-icon) minmax(0, 1fr) auto;
+}
+
+.mj_HeaderMenu .mj_MenuValue {
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-meta);
+}
+
+.mj_ConversationMenu_item[aria-disabled="true"] {
+    cursor: default;
+}
+
+/* Switch (.mj_Switch): 30×18 pill, thumb slides 12px. */
+.mj_Switch {
+    position: relative;
+    display: inline-block;
+    width: 30px;
+    height: 18px;
+    flex: none;
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-border-strong);
+    transition: background var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_Switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: var(--mj-shadow-sm);
+    transition: transform var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_Switch.is-on {
+    background: var(--mj-color-bg-accent);
+}
+
+.mj_Switch.is-on::after {
+    transform: translateX(12px);
+}
+
+.mj_Switch.is-disabled {
+    background: var(--mj-color-bg-subtle-secondary);
+}
+
+.mj_Switch.is-disabled::after {
+    background: var(--mj-color-border-strong);
+    box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mj_Switch,
+    .mj_Switch::after {
+        transition: none;
+    }
+}
+
+@container (min-width: 240px) {
+}
+
+@container (min-width: 300px) {
+}
+
+.mj_NewSessionSheet .mj_UploadConfirm_body {
+    gap: var(--mj-space-4x);
+}
+
+.mj_NewSessionSheet .mj_UploadConfirm_body > p {
+    margin: 0;
+}
+
+.mj_Field {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.mj_FieldLabel {
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-label-sm);
+}
+
+.mj_FieldHint {
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-meta);
+}
+
+.mj_FieldError {
+    margin: 0;
+    color: var(--mj-color-text-critical-primary);
+    font: var(--mj-font-meta);
+}
+
+.mj_FolderList {
+    display: flex;
+    max-height: 196px;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+}
+
+.mj_FolderOption {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--mj-radius-sm);
+    background: transparent;
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    font: var(--mj-font-body-sm-regular);
+    text-align: left;
+}
+
+.mj_FolderOption:hover {
+    background: var(--mj-state-hover);
+}
+
+.mj_FolderOption:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+.mj_FolderOption[aria-checked="true"] {
+    background: var(--mj-state-selected);
+}
+
+.mj_FolderOption_path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mj_Radio {
+    display: grid;
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    place-items: center;
+    border: 1.5px solid var(--mj-color-border-interactive-primary);
+    border-radius: 50%;
+}
+
+[aria-checked="true"] > .mj_Radio {
+    border-color: var(--mj-color-bg-accent);
+}
+
+[aria-checked="true"] > .mj_Radio::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--mj-color-bg-accent);
+}
+
+.mj_Tag {
+    padding: 1px 8px;
+    border-radius: var(--mj-radius-pill);
+    background: var(--mj-color-bg-subtle-secondary);
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-micro);
+}
+
+.mj_SwitchRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+}
+
+.mj_SwitchRow .mj_FieldHint {
+    grid-column: 1 / -1;
+}
+
+.mj_SwitchLabel {
+    color: var(--mj-color-text-primary);
+    font: var(--mj-font-label);
+}
+
+button.mj_SwitchButton {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--mj-radius-pill);
+    background: transparent;
+    cursor: pointer;
+}
+
+button.mj_SwitchButton:disabled {
+    cursor: default;
+}
+
+button.mj_SwitchButton:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
+}
+
+.mj_CheckRow {
+    display: flex;
+    align-items: center;
+    gap: var(--mj-space-2x);
+    color: var(--mj-color-text-primary);
+    cursor: pointer;
+    font: var(--mj-font-body-sm-regular);
+}
+
+.mj_CheckRow input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--mj-color-bg-accent);
+}
+
+.mj_BoxCaption {
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-meta);
+}
+
+/* Box usage under the chosen box in the New session sheet: the box's last capacity report —
+   limits with reset times, live sessions, disk — and an "as of" caption saying how old the
+   numbers are (ported from upstream's sheet onto the v6 sheet). */
+.mj_NewSessionSheet_usage {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 4px;
+    color: var(--mj-color-text-secondary);
+    font: 400 12px/16px var(--mj-font-family-ui);
+}
+
+.mj_NewSessionSheet_usageLine {
+    display: block;
+}
+
+.mj_NewSessionSheet_usageAsOf {
+    display: block;
+    color: var(--mj-color-text-tertiary);
+}
+
+/* ---- v6 chat-pane breakpoints (data-pane on .mj_ChatView_body, set by a ResizeObserver).
+   Order of sacrifice at narrow (GENERATIVE-SYSTEM §3): card row drops the total duration;
+   group rows drop the count column, then the step indent shrinks 24 → 12; the deep panel
+   pulls out to the card edge. Glyph, the live line / step summary, chevron and Stop are never
+   dropped (there is no title since 2026-09-26). ---- */
+[data-pane="narrow"] .mj_TurnCard_count,
+[data-pane="narrow"] .mj_TurnCard_elapsedTotal {
+    display: none;
+}
+
+[data-pane="narrow"] .mj_TurnCard_groupRow {
+    grid-template-columns: 16px minmax(0, 1fr) auto 13px;
+}
+
+[data-pane="narrow"] .mj_TurnCard_steps,
+[data-pane="narrow"] .markdown-body .mj_TurnCard_steps {
+    padding-left: 12px;
+}
+
+[data-pane="narrow"] .mj_TurnCard_virtualList {
+    margin-left: 12px;
+}
+
+[data-pane="narrow"] .mj_TurnCard_narration {
+    padding-left: 18px;
+}
+
+[data-pane="narrow"] .mj_TurnCard_changed .mj_TurnCard_deep {
+    margin-left: 0;
+}
+
+[data-pane="narrow"] .mj_TurnCard_steps .mj_TurnCard_deep {
+    margin-left: -12px;
+}
+
+/* Very tight panes: the stopped-state count and the done duration go too; the live line keeps
+   what is left. The done-state step count stays: it is the row's only label. */
+@container (max-width: 340px) {
+    .mj_TurnCard_count_meta,
+    .mj_TurnCard_elapsedTotal {
+        display: none;
+    }
+}
+
+.mj_TurnCard {
+    container-type: inline-size;
 }
 
 .mj_SystemNotice summary {

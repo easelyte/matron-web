@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
    cascade order is exactly what it was when this block sat at the end of journal.pcss. */
 
 /* ===== Tracker (missions + item inbox) ===== */
-/* A main-region pane in the established visual language (mirrors the Files pane). Composes the
+/* A main-region pane in the established visual language (matching the other panes). Composes the
    shared --mj tokens; adds ONE urgent semantic — orange "needs you" — and a purple decision accent, both
    authored in both themes here. Orange appears ONLY where it means "needs you". */
 :root {
@@ -107,32 +107,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 .mj_TrackerViewSwitch {
-    display: inline-flex;
     margin-left: auto;
-    padding: 2px;
-    gap: 2px;
-    border-radius: var(--mj-radius-pill);
-    background: var(--mj-color-bg-subtle-primary);
-}
-
-.mj_TrackerViewSwitch_tab {
-    border: 0;
-    background: transparent;
-    padding: var(--mj-space-1x) var(--mj-space-3x);
-    border-radius: var(--mj-radius-pill);
-    color: var(--mj-color-text-secondary);
-    font: var(--mj-font-body-sm-regular);
-    cursor: pointer;
-}
-.mj_TrackerViewSwitch_tab_active {
-    background: var(--mj-color-bg-canvas-default);
-    color: var(--mj-color-text-primary);
-    font-weight: 600;
-    box-shadow: var(--mj-shadow-sm);
-}
-.mj_TrackerViewSwitch_tab:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
-    outline-offset: 1px;
 }
 
 .mj_TrackerPane_spinner {
@@ -219,6 +194,9 @@ Please see LICENSE files in the repository root for full details.
     letter-spacing: 0.04em;
     cursor: pointer;
 }
+.mj_TrackerSection_toggle:hover {
+    color: var(--mj-color-text-secondary);
+}
 
 .mj_TrackerSection_chevron {
     display: inline-block;
@@ -264,8 +242,8 @@ Please see LICENSE files in the repository root for full details.
 }
 .mj_TrackerItemRow:focus-visible,
 .mj_TrackerMissionRow:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
-    outline-offset: -2px;
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
 }
 .mj_TrackerItemRow_needsyou {
     box-shadow: inset 3px 0 0 var(--mj-needsyou);
@@ -368,6 +346,13 @@ Please see LICENSE files in the repository root for full details.
 
 .mj_TrackerItemRow_origin {
     color: var(--mj-color-text-secondary);
+}
+
+/* The route-elsewhere chip is actionable, not informational — accent it so it reads apart from the
+ * muted "from «chat»" origin note. */
+.mj_TrackerItemRow_routeElsewhere {
+    color: var(--mj-color-text-action-accent);
+    font-weight: 600;
 }
 
 .mj_TrackerItemRow_missionChip {
@@ -561,28 +546,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 .mj_TrackerInboxToggle {
-    display: inline-flex;
     align-self: center;
     margin: var(--mj-space-2x) 0;
-    padding: 2px;
-    gap: 2px;
-    border-radius: var(--mj-radius-pill);
-    background: var(--mj-color-bg-subtle-primary);
-}
-.mj_TrackerToggleTab {
-    border: 0;
-    background: transparent;
-    padding: var(--mj-space-1x) var(--mj-space-4x);
-    border-radius: var(--mj-radius-pill);
-    color: var(--mj-color-text-secondary);
-    font: var(--mj-font-body-sm-regular);
-    cursor: pointer;
-}
-.mj_TrackerToggleTab_active {
-    background: var(--mj-color-bg-canvas-default);
-    color: var(--mj-color-text-primary);
-    font-weight: 600;
-    box-shadow: var(--mj-shadow-sm);
 }
 
 /* The Done tab's next page: a quiet full-width row under the list. */
@@ -625,6 +590,9 @@ Please see LICENSE files in the repository root for full details.
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    /* border-box: width 100% + the horizontal padding otherwise overflows the pane by 32px, which
+       clipped titles, comment bubbles and the close-mission field on a phone. */
+    box-sizing: border-box;
     width: 100%;
     /* Mac item thread: a 640pt reading column. */
     max-width: calc(640px + 2 * var(--mj-space-4x));
@@ -689,25 +657,13 @@ button.mj_TrackerCrumb:hover {
     font: var(--mj-font-body-sm-regular);
     cursor: pointer;
 }
+.mj_TrackerTextButton:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
 
 .mj_TrackerButton {
     align-self: flex-start;
-    border: 0;
-    border-radius: var(--mj-radius-md);
-    background: var(--mj-color-bg-accent);
-    color: var(--mj-color-text-on-accent);
-    padding: var(--mj-space-2x) var(--mj-space-4x);
-    font: var(--mj-font-body-sm-regular);
-    font-weight: 600;
-    cursor: pointer;
-}
-.mj_TrackerButton:disabled {
-    opacity: 0.5;
-    cursor: default;
-}
-.mj_TrackerButton_danger {
-    background: var(--mj-color-text-critical-primary);
-    color: #fff;
 }
 
 /* — Mission head — */
@@ -775,6 +731,16 @@ button.mj_TrackerCrumb:hover {
 
 .mj_TrackerProse > :last-child {
     margin-bottom: 0;
+}
+
+/* Links in item bodies, comments and notes take the accent, not the browser default blue
+   (.mj_Markdown a only covers prose that also carries mj_Markdown). */
+.mj_TrackerProse a {
+    color: var(--mj-color-text-action-accent);
+}
+
+.mj_TrackerProse a:hover {
+    text-decoration: underline;
 }
 .mj_TrackerCloseSummary {
     display: flex;
@@ -987,8 +953,7 @@ button.mj_TrackerCrumb:hover {
     padding-left: var(--mj-space-4x);
     padding-right: var(--mj-space-4x);
 }
-.mj_TrackerTextarea,
-.mj_TrackerComposer_input {
+.mj_TrackerTextarea {
     width: 100%;
     box-sizing: border-box;
     resize: vertical;
@@ -1000,9 +965,8 @@ button.mj_TrackerCrumb:hover {
     padding: var(--mj-space-2x) var(--mj-space-3x);
     font: var(--mj-font-body);
 }
-.mj_TrackerTextarea:focus-visible,
-.mj_TrackerComposer_input:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
+.mj_TrackerTextarea:focus-visible {
+    outline: var(--mj-focus-ring);
     outline-offset: 0;
 }
 .mj_TrackerConfirm {
@@ -1174,6 +1138,12 @@ button.mj_TrackerCrumb:hover {
     background: var(--mj-color-bg-subtle-secondary);
     color: var(--mj-color-text-secondary);
     font: var(--mj-font-meta);
+}
+.mj_TrackerLabel_routeElsewhere {
+    background: transparent;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    color: var(--mj-color-text-action-accent);
+    font-weight: 600;
 }
 .mj_TrackerLinkChip {
     padding: 1px var(--mj-space-2x);
@@ -1692,6 +1662,10 @@ button.mj_TrackerCrumb:hover {
 .mj_TrackerComposer_attach:disabled {
     opacity: 0.5;
 }
+/* No attach button on the left here, so the textarea gets the same inset the send button has. */
+.mj_TrackerComposer_row {
+    padding-left: var(--mj-space-2x);
+}
 .mj_TrackerComposer_input {
     /* The chat composer's field (unify step 4): white, radius 10, shadow, accent border on focus;
        one line that grows with its content up to eight. Box sizing, fill and ink come from the
@@ -1701,6 +1675,10 @@ button.mj_TrackerCrumb:hover {
     max-height: 144px;
     field-sizing: content;
     flex: 1 1 auto;
+    min-width: 0;
+    max-height: 160px;
+    resize: none;
+    color: var(--mj-color-text-primary);
     resize: none;
     border: 1px solid transparent;
     border-radius: var(--mj-radius-composer);
@@ -1745,7 +1723,6 @@ button.mj_TrackerCrumb:hover {
 }
 
 .mj_TrackerComposer_send:disabled {
-    opacity: 0.5;
     cursor: default;
 }
 
@@ -2101,16 +2078,9 @@ button.mj_TrackerCard {
     margin: 0 0 16px;
 }
 
-.mj_ProjectsFilter_input {
+.mj_ProjectsFilter_field {
     width: 100%;
     max-width: 360px;
-    box-sizing: border-box;
-    padding: 7px 10px;
-    border: 1px solid rgb(128 128 128 / 0.2);
-    border-radius: 9px;
-    background: var(--mj-color-bg-subtle-secondary);
-    color: var(--mj-color-text-primary);
-    font: inherit;
 }
 
 .mj_ProjectsFilter_count {
@@ -2915,6 +2885,78 @@ button.mj_TrackerCard {
     background: var(--mj-color-bg-accent-tint, var(--mj-color-bg-subtle-secondary));
     color: var(--mj-color-text-action-accent);
     font: var(--mj-font-body-xs-semibold, 600 12px/16px var(--mj-font-family-ui));
+}
+
+/* Fork-only rules. */
+
+/* Upstream rules the fork had moved or removed. */
+.mj_TrackerViewSwitch_tab {
+    border: 0;
+    background: transparent;
+    padding: var(--mj-space-1x) var(--mj-space-3x);
+    border-radius: var(--mj-radius-pill);
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-sm-regular);
+    cursor: pointer;
+}
+
+.mj_TrackerViewSwitch_tab_active {
+    background: var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-primary);
+    font-weight: 600;
+    box-shadow: var(--mj-shadow-sm);
+}
+
+.mj_TrackerViewSwitch_tab:focus-visible {
+    outline: 2px solid var(--mj-color-icon-accent-primary);
+    outline-offset: 1px;
+}
+
+.mj_TrackerToggleTab {
+    border: 0;
+    background: transparent;
+    padding: var(--mj-space-1x) var(--mj-space-4x);
+    border-radius: var(--mj-radius-pill);
+    color: var(--mj-color-text-secondary);
+    font: var(--mj-font-body-sm-regular);
+    cursor: pointer;
+}
+
+.mj_TrackerToggleTab_active {
+    background: var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-primary);
+    font-weight: 600;
+    box-shadow: var(--mj-shadow-sm);
+}
+
+.mj_TrackerButton:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.mj_TrackerButton_danger {
+    background: var(--mj-color-text-critical-primary);
+    color: #fff;
+}
+
+.mj_TrackerTextarea,
+.mj_TrackerComposer_input {
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+    min-height: 72px;
+    border: 1px solid var(--mj-color-border-interactive-secondary);
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-canvas-default);
+    color: var(--mj-color-text-primary);
+    padding: var(--mj-space-2x) var(--mj-space-3x);
+    font: var(--mj-font-body);
+}
+
+.mj_TrackerTextarea:focus-visible,
+.mj_TrackerComposer_input:focus-visible {
+    outline: 2px solid var(--mj-color-icon-accent-primary);
+    outline-offset: 0;
 }
 
 /* Coordinator / routine / consent-decision notices: the MissionNotice line, but not a button. */

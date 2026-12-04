@@ -9,6 +9,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toString } from "hast-util-to-string";
 
+import { FILE_VIEWER_OPEN } from "../../../src/journal/files-link";
 import { copyText } from "../../../src/journal/clipboard";
 import {
     HIGHLIGHT_MAX,
@@ -386,6 +387,120 @@ test("resets a tripped boundary when the same row receives new text", async () =
     expect(container.querySelector(".mj_MarkdownRaw")).toBeNull();
     expect(container.querySelector("strong")?.textContent).toBe("recovered");
     consoleError.mockRestore();
+});
+
+describe("Files deep links (#files=<abs>) open in the current window", () => {
+    const FILE = "/home/user/workspace/docs/plan.md";
+    const HREF = `${window.location.origin}/#files=${encodeURIComponent(FILE)}`;
+    let openedPaths: string[];
+    const onViewerOpen = (event: Event): void => {
+        openedPaths.push((event as CustomEvent<{ path: string }>).detail.path);
+    };
+
+    beforeEach(() => {
+        openedPaths = [];
+        window.addEventListener(FILE_VIEWER_OPEN, onViewerOpen);
+    });
+
+    afterEach(() => {
+        window.removeEventListener(FILE_VIEWER_OPEN, onViewerOpen);
+        window.history.replaceState(null, "", "/");
+    });
+
+    test("an absolute same-origin Files link renders without target=_blank", async () => {
+        const container = await renderMarkdown(`[plan](${HREF})`);
+        const link = container.querySelector("a");
+
+        expect(link?.getAttribute("href")).toBe(HREF);
+        expect(link?.hasAttribute("target")).toBe(false);
+    });
+
+    test("a plain click opens the viewer in-app without navigating or adding history", async () => {
+        const container = await renderMarkdown(`see ${HREF}`);
+        const link = container.querySelector("a")!;
+        const historyLength = window.history.length;
+        const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+
+        await act(async () => {
+            link.dispatchEvent(event);
+        });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(openedPaths).toEqual([FILE]);
+        expect(window.history.length).toBe(historyLength);
+    });
+
+    test.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }])(
+        "a modified or non-primary click (%o) keeps the browser default",
+        async (init) => {
+            const container = await renderMarkdown(`[plan](${HREF})`);
+            const link = container.querySelector("a")!;
+            const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init });
+            // Record whether the app claimed the click, then cancel jsdom's own fragment navigation
+            // (a real browser opens a new tab here) so its async hashchange cannot leak into a
+            // later test. Bound on the React root AFTER render, so it runs after React's handler
+            // on the same node (React's stopPropagation does not stop same-node listeners).
+            let claimedByApp: boolean | undefined;
+            container.addEventListener("click", (clickEvent) => {
+                claimedByApp = clickEvent.defaultPrevented;
+                clickEvent.preventDefault();
+            });
+
+            await act(async () => {
+                link.dispatchEvent(event);
+            });
+
+            expect(claimedByApp).toBe(false);
+            expect(openedPaths).toEqual([]);
+        },
+    );
+
+    test("a relative #files= link is handled in-app too", async () => {
+        const container = await renderMarkdown(`[plan](#files=${encodeURIComponent(FILE)})`);
+        const link = container.querySelector("a")!;
+        const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+
+        await act(async () => {
+            link.dispatchEvent(event);
+        });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(openedPaths).toEqual([FILE]);
+    });
+
+    test("a Files-shaped link on a foreign origin stays an external new-tab link", async () => {
+        const foreign = `https://elsewhere.example/#files=${encodeURIComponent(FILE)}`;
+        const container = await renderMarkdown(`[plan](${foreign})`);
+        const link = container.querySelector("a")!;
+        const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+        link.addEventListener("click", (clickEvent) => clickEvent.preventDefault()); // jsdom: no navigation
+
+        await act(async () => {
+            link.dispatchEvent(event);
+        });
+
+        expect(link.getAttribute("target")).toBe("_blank");
+        expect(openedPaths).toEqual([]);
+    });
+
+    test("a signed viewer link previews in-app and keeps its new-tab target for modified clicks", async () => {
+        const token = Buffer.from(JSON.stringify({ path: FILE })).toString("base64url") + ".sig";
+        const container = await renderMarkdown(`[plan](https://files.example/view?token=${token})`);
+        const link = container.querySelector("a")!;
+        expect(link.getAttribute("target")).toBe("_blank");
+        const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+        await act(async () => {
+            link.dispatchEvent(event);
+        });
+        expect(event.defaultPrevented).toBe(true);
+        expect(openedPaths).toEqual([FILE]);
+    });
+
+    test("an ordinary same-origin https link is unchanged (still a new tab)", async () => {
+        const container = await renderMarkdown(`[root](${window.location.origin}/#other)`);
+
+        expect(container.querySelector("a")?.getAttribute("target")).toBe("_blank");
+    });
 });
 
 describe("bare matron://item links", () => {

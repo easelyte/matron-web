@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../../../src/journal/client";
 import { MatronApp, NewSessionSheet } from "../../../src/journal/components";
+import { NewSessionSheet as OneTapNewSessionSheet } from "../../../src/journal/new-session-ui";
 import type {
     BoxStatus,
     ClientState,
@@ -701,6 +702,241 @@ describe("NewSessionSheet", () => {
             expect(rendered.container.textContent).toContain("Session 13% · resets 30m");
             expect(rendered.container.textContent).toContain("as of 5m ago");
         });
+    });
+});
+
+const OPTIONS = {
+    folders: [
+        { path: "/srv/project", last_used: 2 },
+        { path: "/home/user/workspace", last_used: 1 },
+    ],
+    models: [
+        { value: "opus", label: "Opus 4.5" },
+        { value: "sonnet", label: "Sonnet 4.5" },
+    ],
+    defaultModel: "opus",
+    agents: ["claude", "codex"] as Array<"claude" | "codex">,
+    defaultAgent: "claude" as const,
+};
+
+const byText = (container: HTMLElement, selector: string, text: string): HTMLElement =>
+    [...container.querySelectorAll<HTMLElement>(selector)].find((node) => node.textContent?.trim() === text)!;
+
+describe("New session options sheet", () => {
+    let rendered: { container: HTMLDivElement; root: Root } | undefined;
+
+    beforeAll(() => {
+        (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    });
+
+    beforeEach(() => localStorage.clear());
+
+    afterEach(async () => {
+        if (rendered) {
+            await act(async () => rendered?.root.unmount());
+            rendered.container.remove();
+            rendered = undefined;
+        }
+        jest.restoreAllMocks();
+    });
+
+    async function openSheet(client: MatronJournalClient, onClose = jest.fn()): Promise<HTMLElement> {
+        jest.spyOn(client, "listAgents").mockResolvedValue([AGENT_A]);
+        jest.spyOn(client, "sessionOptions").mockResolvedValue(OPTIONS);
+        rendered = await render(React.createElement(OneTapNewSessionSheet, { client, onClose }));
+        return rendered.container.querySelector<HTMLElement>('[role="dialog"]')!;
+    }
+
+    it("lays out folder · agent · model · browser · first task · remember · box, focused on the folder", async () => {
+        const dialog = await openSheet(new MatronJournalClient());
+        const labels = [...dialog.querySelectorAll(".mj_FieldLabel, .mj_SwitchLabel, .mj_CheckRow")].map((node) =>
+            node.textContent?.trim(),
+        );
+        expect(labels).toEqual([
+            "Folder",
+            "Agent",
+            "Model",
+            "Browser tools",
+            "First task (optional)",
+            "Remember as my defaults",
+        ]);
+        expect(dialog.querySelector(".mj_BoxCaption")?.textContent).toBe("On Box A");
+        const radios = [...dialog.querySelectorAll('.mj_FolderList [role="radio"]')].map((node) => node.textContent);
+        expect(radios).toEqual(["/srv/project", "/home/user/workspace", "Other folder…"]);
+        expect(document.activeElement?.textContent).toBe("/srv/project");
+        const model = dialog.querySelector<HTMLSelectElement>("select")!;
+        expect(model.value).toBe("opus");
+        expect(model.selectedOptions[0].textContent).toBe("Opus 4.5 (box default)");
+    });
+
+    it("disables the model and browser tools for Codex", async () => {
+        const dialog = await openSheet(new MatronJournalClient());
+        await act(async () => byText(dialog, '.mj_Segmented [role="radio"]', "Codex").click());
+        expect(dialog.querySelector<HTMLSelectElement>("select")!.disabled).toBe(true);
+        expect(dialog.textContent).toContain("Codex picks its own model");
+        expect(dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled).toBe(true);
+        expect(dialog.textContent).toContain("Not available for Codex sessions");
+    });
+
+    it("starts with the picks, sends the first task as a message and remembers the defaults", async () => {
+        const client = new MatronJournalClient();
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "created", convoId: "new" });
+        jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
+        const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
+        // The new conversation is known to the client, so the first task goes out at once.
+        jest.spyOn(client, "getSnapshot").mockReturnValue({
+            ...new MatronJournalClient().getSnapshot(),
+            conversations: [{ id: "new" } as never],
+        });
+        const onClose = jest.fn();
+        const dialog = await openSheet(client, onClose);
+        await act(async () => byText(dialog, '.mj_FolderList [role="radio"]', "/home/user/workspace").click());
+        await act(async () => {
+            const select = dialog.querySelector<HTMLSelectElement>("select")!;
+            select.value = "sonnet";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+        await act(async () => {
+            const task = dialog.querySelector<HTMLTextAreaElement>("textarea")!;
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+            setter.call(task, "Fix the flaky test.");
+            task.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => dialog.querySelector<HTMLInputElement>('.mj_CheckRow input[type="checkbox"]')!.click());
+        await act(async () => byText(dialog, "button", "Start session").click());
+        expect(start).toHaveBeenCalledWith(10, "/home/user/workspace", true, {
+            model: "sonnet",
+            agent: "claude",
+            idempotencyKey: expect.any(String),
+        });
+        expect(onClose).toHaveBeenCalled();
+        await act(async () => undefined);
+        expect(send).toHaveBeenCalledWith("Fix the flaky test.", "new");
+        expect(localStorage.getItem("matron.newSessionBox")).toBe("10");
+        expect(JSON.parse(localStorage.getItem("matron.newSessionDefaults.10")!)).toEqual({
+            folder: "/home/user/workspace",
+            model: "sonnet",
+            agent: "claude",
+        });
+    });
+
+    it("shows the bridge's bad-folder error on the Other folder field", async () => {
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "startSessionRpc").mockResolvedValue({
+            kind: "error",
+            code: "bad_workdir",
+            message: "That folder doesn’t exist on the box.",
+        });
+        const dialog = await openSheet(client);
+        await act(async () => byText(dialog, '.mj_FolderList [role="radio"]', "Other folder…").click());
+        const input = dialog.querySelector<HTMLInputElement>(".mj_TextInput")!;
+        await act(async () => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+            setter.call(input, "/opt/matron-wbe");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => byText(dialog, "button", "Start session").click());
+        const error = dialog.querySelector('.mj_FieldError[role="alert"]')!;
+        expect(error.textContent).toBe("That folder doesn’t exist on the box.");
+        expect(input.getAttribute("aria-describedby")).toBe(error.id);
+        expect(input.getAttribute("aria-invalid")).toBe("true");
+    });
+});
+
+// Box usage (ported from upstream's sheet): the v6 sheet renders the chosen box's last capacity
+// report — limits with reset times, live sessions, disk, and an "as of" caption — from the
+// roster's `status` or a newer live `box_status` frame.
+describe("New session sheet box usage", () => {
+    let rendered: { container: HTMLDivElement; root: Root } | undefined;
+
+    beforeAll(() => {
+        (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    });
+
+    beforeEach(() => localStorage.clear());
+
+    afterEach(async () => {
+        if (rendered) {
+            await act(async () => rendered?.root.unmount());
+            rendered.container.remove();
+            rendered = undefined;
+        }
+        jest.restoreAllMocks();
+    });
+
+    function statusFor(now: number): BoxStatus {
+        return {
+            reported_at: now - 5 * 60_000,
+            activity: { live_sessions: 5, last_hour: [] },
+            limits: {
+                as_of: now - 5 * 60_000,
+                lines: [
+                    {
+                        id: "session",
+                        label: "Session",
+                        percent: 13,
+                        resets: "Sep 28 at 1:10am (Europe/London)",
+                        resets_at: new Date(now + 30.5 * 60_000).toISOString(),
+                    },
+                    { id: "week_all", label: "Week (all models)", percent: 22 },
+                    { id: "week_fable", label: "Week (Fable)", percent: 24, resets: "Oct 1 at 1am" },
+                ],
+            },
+            disk: { free_bytes: 56_908_316_672, total_bytes: 1_979_120_929_996 },
+            account: { email: "alice@example.com" },
+        };
+    }
+
+    async function openSheet(client: MatronJournalClient, agent: DeviceDTO): Promise<HTMLElement> {
+        jest.spyOn(client, "listAgents").mockResolvedValue([agent]);
+        jest.spyOn(client, "sessionOptions").mockResolvedValue(OPTIONS);
+        rendered = await render(React.createElement(OneTapNewSessionSheet, { client, onClose: jest.fn() }));
+        return rendered.container.querySelector<HTMLElement>('[role="dialog"]')!;
+    }
+
+    const usageLines = (dialog: HTMLElement): Array<string | null> =>
+        [...dialog.querySelectorAll(".mj_NewSessionSheet_usageLine")].map((line) => line.textContent);
+
+    it("renders limits, reset times, live sessions, disk and an as-of caption under the box", async () => {
+        const dialog = await openSheet(new MatronJournalClient(), { ...AGENT_A, status: statusFor(Date.now()) });
+        expect(usageLines(dialog)).toEqual([
+            "Session 13% · resets 30m",
+            "Week (all models) 22%",
+            "Week (Fable) 24% · resets Oct 1 at 1am",
+            "5 live sessions",
+            "53G free of 1.8T (3% free)",
+        ]);
+        expect(dialog.querySelector(".mj_NewSessionSheet_usageAsOf")?.textContent).toBe("as of 5m ago");
+    });
+
+    it("shows nothing extra for a box with no status", async () => {
+        const dialog = await openSheet(new MatronJournalClient(), AGENT_A);
+        expect(dialog.querySelector(".mj_NewSessionSheet_usage")).toBeNull();
+    });
+
+    it("renders only the blocks a status carries", async () => {
+        const dialog = await openSheet(new MatronJournalClient(), {
+            ...AGENT_A,
+            status: { reported_at: Date.now() - 3 * 60 * 60_000, activity: { live_sessions: 1, last_hour: [] } },
+        });
+        expect(usageLines(dialog)).toEqual(["1 live session"]);
+        expect(dialog.querySelector(".mj_NewSessionSheet_usageAsOf")?.textContent).toBe("as of 3h ago");
+    });
+
+    it("updates the lines and the as-of caption when a live box_status frame lands", async () => {
+        const client = new MatronJournalClient();
+        const dialog = await openSheet(client, { ...AGENT_A, status: statusFor(Date.now()) });
+        await act(async () =>
+            internals(client).handleFrame({
+                kind: "box_status",
+                device_id: AGENT_A.device_id,
+                reported_at: Date.now(),
+                limits: { as_of: Date.now(), lines: [{ id: "session", label: "Session", percent: 14 }] },
+            } as unknown as ServerFrame),
+        );
+        expect(usageLines(dialog)).toEqual(["Session 14%"]);
+        expect(dialog.querySelector(".mj_NewSessionSheet_usageAsOf")?.textContent).toBe("as of just now");
     });
 });
 

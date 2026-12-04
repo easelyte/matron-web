@@ -13,6 +13,7 @@ import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "..
 import { MatronApp } from "../components";
 import { setPlainToolCards } from "../step-phrases";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
+import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../show-the-work";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
@@ -75,6 +76,9 @@ describe("tool card summary", () => {
 
     beforeEach(() => {
         localStorage.clear();
+        // Tool cards render inline only with Developer view on (the fork's default is off).
+        localStorage.setItem(SHOW_THE_WORK_KEY, "true");
+        resetShowTheWorkForTests();
         container = document.createElement("div");
         document.body.append(container);
         root = createRoot(container);

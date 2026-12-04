@@ -22,6 +22,7 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 
 import { copyText } from "./clipboard";
+import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "./files-link";
 import type { Highlighter } from "./highlighter";
 import { parseOwnTrackerUrl } from "./link-path";
 import { parseContactLink } from "./contact-link";
@@ -609,6 +610,20 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler): Comp
                                 linkText={hastText(node)}
                             />
                         )}
+                    </a>
+                );
+            }
+            // File links preview in place; modified clicks retain the original anchor behaviour.
+            const filePath = viewerFilePath(href);
+            if (filePath) {
+                return (
+                    <a
+                        {...props}
+                        href={href}
+                        {...(!filesDeepLinkHash(href) ? { target: "_blank", rel: "noopener noreferrer nofollow" } : {})}
+                        onClick={(clickEvent) => handleViewerLinkClick(clickEvent, filePath)}
+                    >
+                        {children}
                     </a>
                 );
             }

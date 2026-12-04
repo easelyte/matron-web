@@ -24,6 +24,7 @@ import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, bodyTooLongMessage } from ".
 import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } from "../client";
 import { copyText } from "../clipboard";
 import { stopSpawnedSession } from "../coordinator-consent";
+import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
 import { ChevronLeftIcon, ClipboardIcon, CloseIcon, KebabIcon, PlusCircleIcon, SendIcon } from "../icons";
 import { parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
@@ -51,12 +52,14 @@ import {
     approvalKeyNote,
     APPROVE_ON_DEVICE,
     isConsentItem,
+    isRouteElsewhere,
     itemStatusText,
     needsApprovalKey,
     kindLabel,
     needsUser,
     offeredItemActions,
     resolveActionLabel,
+    ROUTE_ELSEWHERE_LABEL,
     contributorWords,
     spawnConsentRequestId,
     statusRowText,
@@ -572,10 +575,11 @@ function CommentRow({
 /**
  * One `item.links[]` chip. The protocol lets a link carry any URL, including the in-app
  * `matron://` scheme, so this applies the SAME guard the markdown renderer does (parseTrackerHref):
- * a valid `matron://item/<N>` opens that item in-app, as does an https `/u/<name>/<n>` link to this
- * deployment (parseOwnTrackerUrl); other http(s) opens in a new tab; anything else
- * (an unknown scheme, a malformed item link, javascript:) renders as inert text — a custom or
- * unsafe scheme is never handed to the browser as a live href.
+ * a valid `matron://item/<N>` / `matron://mission/<N>` opens it in-app, as does an https
+ * `/u/<name>/<n>` link to this deployment (parseOwnTrackerUrl); a Files deep link opens the pane in
+ * this window; other http(s) opens in a new tab; anything else (an unknown scheme, a malformed
+ * tracker link, javascript:) renders as inert text — a custom or unsafe scheme is never handed to
+ * the browser as a live href.
  */
 function LinkChip({
     link,
@@ -610,6 +614,19 @@ function LinkChip({
                     event.preventDefault();
                     onTrackerLink(tracker.kind, tracker.num);
                 }}
+            >
+                {label}
+            </a>
+        );
+    }
+    const filePath = viewerFilePath(link.url);
+    if (filePath) {
+        return (
+            <a
+                className="mj_TrackerLinkChip"
+                href={link.url}
+                {...(!filesDeepLinkHash(link.url) ? { target: "_blank", rel: "noopener noreferrer nofollow" } : {})}
+                onClick={(clickEvent) => handleViewerLinkClick(clickEvent, filePath)}
             >
                 {label}
             </a>
@@ -1285,10 +1302,30 @@ export function ItemDetail({
     };
     const missionText = missionNum ? itemMissionText(missionNum, mission) : "";
 
+    // Set / clear the explicit "handle elsewhere" routing label. Distinct from the
+    // informational "opened from another chat" line: this is the operator saying the item belongs in
+    // a different session's context, not just noting where it came from.
+    const toggleRouteElsewhere = async (): Promise<void> => {
+        if (busy) return;
+        setMenuOpen(false);
+        setBusy(true);
+        try {
+            const labels = isRouteElsewhere(item)
+                ? item.labels.filter((label) => label !== ROUTE_ELSEWHERE_LABEL)
+                : [...item.labels, ROUTE_ELSEWHERE_LABEL];
+            await client.setItemLabels(item.num, labels);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     // A consent card closes when its request is decided and the journal refuses to reopen it (409),
     // so a closed one offers no Reopen.
     const canReopen = item.state === "closed" && !isConsentItem(item);
-    const showMenu = canReopen || resolutions.length > 0;
+    // Even an item with no close/reopen action can toggle the route-elsewhere routing label, but a
+    // spawn consent card is answered in place and routing it elsewhere makes no sense.
+    const canRoute = !isConsentItem(item);
+    const showMenu = canRoute || canReopen || resolutions.length > 0;
 
     // matron://item / matron://mission deep links inside the item body + comment threads open the
     // target tracker surface in-app (F6) — same handler the timeline uses.
@@ -1390,6 +1427,16 @@ export function ItemDetail({
                                         </button>
                                     ))
                                 )}
+                                {canRoute ? (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mj_TrackerMenu_item"
+                                        onClick={() => void toggleRouteElsewhere()}
+                                    >
+                                        {isRouteElsewhere(item) ? "Handle here" : "Route elsewhere"}
+                                    </button>
+                                ) : null}
                             </div>
                         ) : null}
                     </div>
@@ -1488,13 +1535,21 @@ export function ItemDetail({
 
                 <h1 className="mj_TrackerItemTitle">{item.title}</h1>
 
-                {item.labels.length > 0 ? (
+                {/* The route-elsewhere flag renders as its own actionable chip, not a raw label. */}
+                {isRouteElsewhere(item) ? (
                     <div className="mj_TrackerLabels">
-                        {item.labels.map((label) => (
-                            <span key={label} className="mj_TrackerLabel">
-                                {label}
-                            </span>
-                        ))}
+                        <span className="mj_TrackerLabel mj_TrackerLabel_routeElsewhere">↪ Handle elsewhere</span>
+                    </div>
+                ) : null}
+                {item.labels.some((label) => label !== ROUTE_ELSEWHERE_LABEL) ? (
+                    <div className="mj_TrackerLabels">
+                        {item.labels
+                            .filter((label) => label !== ROUTE_ELSEWHERE_LABEL)
+                            .map((label) => (
+                                <span key={label} className="mj_TrackerLabel">
+                                    {label}
+                                </span>
+                            ))}
                     </div>
                 ) : null}
 

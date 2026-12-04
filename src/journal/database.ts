@@ -16,6 +16,7 @@ import {
     type PendingMessage,
     type SnapshotResponse,
 } from "./types";
+import { eventToStep } from "./turn-assembly";
 
 const DATABASE_VERSION = 1;
 // Rows per expireToolLogs transaction (see there).
@@ -55,6 +56,12 @@ function hasValidSessionOutcome(value: unknown): value is Conversation["session_
 
 function validateSnapshotRows(snapshot: SnapshotResponse): void {
     if (!snapshot || !Array.isArray(snapshot.conversations)) throw new Error("malformed snapshot");
+    // the durable cursor is set to snapshot.seq (replaceWithSnapshot writes it to CURSOR_KEY),
+    // and the whole malformed-live-frame recovery depends on that cursor being clean. A snapshot
+    // whose own seq is not a usable cursor value (NaN / non-integer / negative) would re-poison the
+    // cursor at the exact boundary the resync exists to sanitize, so reject it before any
+    // destructive replace rather than write the poison and ack it to the server on reconnect.
+    if (!Number.isSafeInteger(snapshot.seq) || snapshot.seq < 0) throw new Error("malformed snapshot seq");
     for (const summary of snapshot.conversations) {
         if (!summary || typeof summary.id !== "string") throw new Error("malformed snapshot element");
         if (
@@ -113,6 +120,9 @@ function emptyConversation(id: string, timestamp: number): Conversation {
         parent_convo_id: null,
         last_ts: timestamp,
         read_up_to_seq: 0,
+        agent_kind: null,
+        summary: "",
+        summary_updated_at: 0,
     };
 }
 
@@ -127,6 +137,11 @@ async function applyEventToConversation(
     event: JournalEvent,
     eventStore: IDBObjectStore,
 ): Promise<void> {
+    // Diagnostic: a live append that is not newer than the conversation's newest seq means
+    // out-of-order delivery, which can hide a reply until the next repaint from history.
+    if (event.seq <= conversation.last_seq) {
+        console.debug("matron:seq-order", { convo: event.convo_id, seq: event.seq, lastSeq: conversation.last_seq });
+    }
     conversation.last_seq = Math.max(conversation.last_seq, event.seq);
     // last_ts (the conversation-list sort key and the "last activity" time)
     // advances ONLY on a MESSAGE event — see the message branch below. A
@@ -153,6 +168,34 @@ async function applyEventToConversation(
         if (typeof box === "number" && Number.isFinite(box)) conversation.agent_device_id = box;
         // Room membership: a present value replaces the stored one; an absent key keeps it.
         Object.assign(conversation, membershipFrom(event.payload));
+        // agent_kind rides convo_meta so a live-created codex/claude row is
+        // marked immediately. Mutable last-write-wins (a
+        // claude<->codex switch re-emits it); an omitted/blank value leaves
+        // the recorded kind untouched.
+        if (typeof event.payload.agent_kind === "string" && event.payload.agent_kind) {
+            conversation.agent_kind = event.payload.agent_kind;
+        }
+        // The pinned digest rides convo_meta so the summary surface refreshes live
+        // instead of only at /snapshot. The always-both-keys guarantee holds
+        // only for bridge-originated convo_upsert frames — server-authored convo_meta
+        // variants (a membership change, a spawn room) carry just what changed — so the
+        // presence guards are load-bearing, not defensive padding.
+        if (typeof event.payload.summary === "string") {
+            // Assign on ANY string including "", so a cleared digest clears the surface.
+            const changed = event.payload.summary !== conversation.summary;
+            conversation.summary = event.payload.summary;
+            const updatedAt = event.payload.summary_updated_at;
+            if (typeof updatedAt === "number" && Number.isFinite(updatedAt)) {
+                conversation.summary_updated_at = updatedAt;
+            } else if (changed) {
+                // New text arriving with no usable time (an intermediate server that
+                // learned `summary` but not `summary_updated_at`): 0 = unknown, which
+                // renders no age label. Keeping the previous stamp would date fresh
+                // content by the digest it replaced — exactly the lie this field exists
+                // to prevent. An unchanged summary keeps the stamp it already has.
+                conversation.summary_updated_at = 0;
+            }
+        }
     } else if (event.type === "session_status" && typeof event.payload.state === "string") {
         conversation.session_state = event.payload.state;
         if (hasValidSessionOutcome(event.payload.session_outcome)) {
@@ -163,6 +206,14 @@ async function applyEventToConversation(
         // message" line can never dangle out of sync with the row's slot.
         conversation.last_ts = Math.max(conversation.last_ts ?? 0, event.ts);
         conversation.snippet = eventSnippet(event.type, event.payload);
+        const step = event.sender.startsWith("user:") ? null : eventToStep(event);
+        if (step) {
+            // Capped: only a sentence is ever derived from it (the last argument of a read).
+            const input = Object.fromEntries(
+                Object.entries(step.input).map(([key, value]) => [key, String(value ?? "").slice(0, 300)]),
+            );
+            conversation.last_step = { tool: step.tool, input };
+        } else delete conversation.last_step;
         // A silent event is shown and never counted; the recount below leaves it out too.
         if (!event.sender.startsWith("user:") && !isSilentEvent(event)) conversation.unread_count += 1;
     } else if (event.type === "read_marker") {
@@ -345,11 +396,20 @@ export class JournalDatabase {
         validateSnapshotRows(snapshot);
         const transaction = this.database.transaction(["meta", "conversations", "events", "outbox"], "readwrite");
         const conversations = transaction.objectStore("conversations");
+        const existingRows = (await requestResult(conversations.getAll())) as Conversation[];
         const existingParents = new Map(
-            ((await requestResult(conversations.getAll())) as Conversation[]).map((conversation) => {
+            existingRows.map((conversation) => {
                 const parentId = coerceParentId(conversation.parent_convo_id);
                 return [conversation.id, parentId === conversation.id ? null : parentId] as const;
             }),
+        );
+        // The recorded last step survives a snapshot of the very state it was recorded in (same
+        // last_seq, snippet and last_ts). Anything newer drops it: the preview then reads the
+        // snippet, behind the raw-text guard.
+        const existingSteps = new Map(
+            existingRows
+                .filter((conversation) => conversation.last_step)
+                .map((conversation) => [conversation.id, conversation] as const),
         );
         conversations.clear();
         transaction.objectStore("events").clear();
@@ -359,14 +419,23 @@ export class JournalDatabase {
         for (const message of pendingMessages) {
             if (!validConversationIds.has(message.convoId)) outbox.delete(message.localId);
         }
-        for (const summary of snapshot.conversations) {
-            let incomingParent = coerceParentId(summary.parent_convo_id);
-            if (incomingParent === summary.id) incomingParent = null;
+        // `row`, not `summary`: rows themselves now carry a `summary` field (the pinned
+        // digest), and `summary.summary` would read as a typo.
+        for (const row of snapshot.conversations) {
+            let incomingParent = coerceParentId(row.parent_convo_id);
+            if (incomingParent === row.id) incomingParent = null;
+            const previous = existingSteps.get(row.id);
+            const keepStep =
+                previous &&
+                previous.last_seq === row.last_seq &&
+                previous.snippet === row.snippet &&
+                previous.last_ts === (row.last_ts ?? row.created_at);
             conversations.put({
-                ...summary,
-                parent_convo_id: existingParents.get(summary.id) ?? incomingParent ?? null,
-                last_ts: summary.last_ts ?? summary.created_at,
-                read_up_to_seq: summary.read_up_to_seq ?? (summary.unread_count === 0 ? summary.last_seq : 0),
+                ...row,
+                ...(keepStep ? { last_step: previous.last_step } : {}),
+                parent_convo_id: existingParents.get(row.id) ?? incomingParent ?? null,
+                last_ts: row.last_ts ?? row.created_at,
+                read_up_to_seq: row.read_up_to_seq ?? (row.unread_count === 0 ? row.last_seq : 0),
             } satisfies Conversation);
         }
         const meta = transaction.objectStore("meta");
@@ -487,6 +556,7 @@ export class JournalDatabase {
         for (const incomingEvent of incomingEvents) {
             const event = enforceToolLogTtl(incomingEvent);
             if (cursor !== undefined && event.seq <= cursor) {
+                console.debug("matron:seq-dropped", { convo: event.convo_id, seq: event.seq, cursor });
                 results.push(false);
                 continue;
             }

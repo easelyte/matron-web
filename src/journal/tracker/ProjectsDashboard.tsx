@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useState } from "react";
 
+import { SearchField } from "../search-field";
 import type { Mission, Project } from "../types";
 import { formatRelativeTime, oneLine, plural } from "./format";
 import { NewProjectSheet, useRowMove } from "./ProjectFiling";
@@ -203,21 +204,12 @@ export function ProjectsDashboard({
         <div className="mj_ProjectsDashboard">
             {header}
             <div className="mj_ProjectsFilter">
-                <input
-                    type="search"
-                    className="mj_ProjectsFilter_input"
+                <SearchField
+                    className="mj_ProjectsFilter_field"
+                    label="Filter projects"
                     placeholder="Filter projects"
-                    aria-label="Filter projects"
-                    autoComplete="off"
-                    spellCheck={false}
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                        if (event.key === "Escape" && query) {
-                            event.stopPropagation();
-                            setQuery("");
-                        }
-                    }}
+                    onChange={setQuery}
                 />
                 {filtering ? (
                     <span className="mj_ProjectsFilter_count" role="status">

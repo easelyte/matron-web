@@ -21,6 +21,36 @@ function jsonResponse(body: unknown, status = 200): Pick<Response, "status" | "h
     };
 }
 
+describe("JournalApi settings", () => {
+    beforeEach(() => {
+        globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+        fetchMock.mockReset();
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        delete (window as Window & { electron?: unknown }).electron;
+    });
+
+    it("reads the full settings view", async () => {
+        const view = { notices: true, auto_approve_coordinator_spawns: false };
+        fetchMock.mockResolvedValue(jsonResponse(view));
+        await expect(new JournalApi("https://journal.example", "token").settings()).resolves.toEqual(view);
+        expect(String(fetchMock.mock.calls[0][0])).toBe("https://journal.example/settings");
+        expect(fetchMock.mock.calls[0][1].method).toBe("GET");
+    });
+
+    it.each([true, false])("patches spawn auto-approval to %s and returns the full view", async (enabled) => {
+        const view = { notices: true, auto_approve_coordinator_spawns: enabled };
+        fetchMock.mockResolvedValue(jsonResponse(view));
+        await expect(
+            new JournalApi("https://journal.example", "token").patchSettings({
+                auto_approve_coordinator_spawns: enabled,
+            }),
+        ).resolves.toEqual(view);
+        expect(String(fetchMock.mock.calls[0][0])).toBe("https://journal.example/settings");
+        expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ auto_approve_coordinator_spawns: enabled });
+    });
+});
+
 describe("JournalApi uploadMedia", () => {
     beforeAll(() => {
         globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
@@ -533,6 +563,26 @@ describe("JournalApi answerAgentChat", () => {
     });
 });
 
+describe("JournalApi messages", () => {
+    beforeAll(() => {
+        globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+    });
+
+    beforeEach(() => {
+        fetchMock.mockReset();
+        fetchMock.mockResolvedValue(jsonResponse({ events: [] }));
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        delete (window as Window & { electron?: unknown }).electron;
+    });
+    it("requests messages before a sequence", async () => {
+        const api = new JournalApi("https://journal.example", "token");
+        await api.messages("convo-1", 900, 80);
+        expect(String(fetchMock.mock.calls[0][0])).toBe(
+            "https://journal.example/convo/convo-1/messages?limit=80&before_seq=900",
+        );
+    });
+});
+
 describe("JournalApi search", () => {
     beforeAll(() => {
         globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
@@ -921,6 +971,20 @@ describe("JournalApi box defaults", () => {
         expect(String(fetchMock.mock.calls[0][0])).toBe("https://journal.example/coordinator");
         expect(fetchMock.mock.calls[0][1]).toEqual(expect.objectContaining({ method: "PUT" }));
         expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ consent: false });
+    });
+
+    it("PUTs only {transfer_consent} to /coordinator, never consent or the conversation", async () => {
+        fetchMock.mockResolvedValue(jsonResponse({ convo_id: "c9", consent: true, transfer_consent: true }));
+        const api = new JournalApi("https://journal.example", "token");
+
+        await expect(api.putCoordinatorTransferConsent(true)).resolves.toEqual({
+            convo_id: "c9",
+            consent: true,
+            transfer_consent: true,
+        });
+        expect(String(fetchMock.mock.calls[0][0])).toBe("https://journal.example/coordinator");
+        expect(fetchMock.mock.calls[0][1]).toEqual(expect.objectContaining({ method: "PUT" }));
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ transfer_consent: true });
     });
 
     it.each([

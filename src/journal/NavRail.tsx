@@ -17,9 +17,17 @@ Please see LICENSE files in the repository root for full details.
 import React from "react";
 
 import { shortcutLabel } from "./shortcuts";
-import { ConversationsIcon, DecisionsIcon, MemoriesIcon, PersonCheckIcon, ProjectsIcon, SearchIcon } from "./icons";
+import {
+    ConversationsIcon,
+    DecisionsIcon,
+    MemoriesIcon,
+    PersonCheckIcon,
+    ProjectsIcon,
+    PulseIcon,
+    SearchIcon,
+} from "./icons";
 
-export type NavKey = "search" | "projects" | "decisions" | "conversations" | "memories";
+export type NavKey = "search" | "projects" | "decisions" | "conversations" | "memories" | "ops";
 
 /** Width of the rail in CSS px; the list panel's resizer subtracts it. */
 export const NAV_RAIL_WIDTH = 72;
@@ -36,6 +44,8 @@ const ENTRIES: ReadonlyArray<{
     { key: "decisions", label: "For you", Icon: DecisionsIcon, countNoun: "need you" },
     { key: "conversations", label: "Conversations", Icon: ConversationsIcon, countNoun: "unread" },
     { key: "memories", label: "Memories", Icon: MemoriesIcon, countNoun: "need you" },
+    // Host health and usage.
+    { key: "ops", label: "Ops", Icon: PulseIcon, countNoun: "" },
 ];
 
 /** The Coordinator entry: whether its conversation is on screen, its unread count, and the tap. */

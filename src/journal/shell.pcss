@@ -58,6 +58,7 @@ Please see LICENSE files in the repository root for full details.
     /* --- v2 interaction state layer (Radix 3/4/5 + M3 opacities) --- */
     /* Mac row hover is gray @ 0.08 in both themes. */
     --mj-state-hover: rgb(128 128 128 / 0.08);
+    --mj-state-active: rgb(128 128 128 / 0.14);
     --mj-state-selected: rgb(11 110 125 / 0.1);
 
     /* §10.4 native chrome: selection and scrollbar thumbs,
@@ -69,14 +70,50 @@ Please see LICENSE files in the repository root for full details.
     /* Modal scrim — a fixed dark veil over content; identical in both themes so the media
        viewer / upload modal read the same regardless of canvas colour. */
     --mj-scrim-modal: rgb(18 16 14 / 55%);
+    /* Destructive surface (Files-pane delete / overwrite confirm). No --cpd token exists for a
+       critical BACKGROUND — only critical ink — so author the tint + border here, per theme, the
+       same way --mj-selection / --mj-scrollbar are authored. Deliberately a tinted+outlined
+       treatment rather than a solid red fill: the solid would need its own on-critical ink to stay
+       readable in dark, where the critical token is a light #ff6a6a. */
+    --mj-critical-tint: rgb(189 32 32 / 10%);
+    --mj-critical-tint-strong: rgb(189 32 32 / 16%);
+    --mj-critical-border: rgb(189 32 32 / 45%);
+
+    /* --- v6 (docs/design/redesign-v6): amber "went wrong along the way", accent hairline,
+       two named type roles, live-line timing, chat-pane breakpoints, layering. --- */
+    /* Amber TEXT that clears 4.5:1 on canvas + raised; --mj-color-usage-medium is a fill (2.2:1 as text). */
+    --mj-warn-ink: #9a5700;
+    --mj-warn-tint: rgb(255 149 0 / 10%);
+    --mj-accent-border: rgb(13 148 136 / 25%);
+
+    /* --- Control scale (2026-09-26 polish). Every interactive control's box height comes from
+       here, so controls that share a row share a height. Default 32: fields, selects, segmented
+       tracks, toolbar and dialog buttons. sm 28: compact chips, in-row actions, sheet close
+       buttons. lg 40: the page's one big action (sign in) and the tracker reply composer. touch
+       44: phones, where --mj-control-h and --mj-control-h-lg both become the touch target (the
+       max-width block below). Primitives live in controls.pcss; the drift test fails on an
+       off-scale literal height. --- */
+    /* A pane's sub-header bar (such as the file preview's name bar). Side-by-
+       side panes share it so their hairlines run as one line across the split. */
+    /* A segmented track insets its segments by this on every side (segment = control - 2×inset). */
+    /* The selected segment's surface: raised above its track in both themes (operator call T5). */
+    --mj-seg-on: var(--mj-color-bg-canvas-default);
+    /* Menu rows (session actions, Settings, message actions): every row is [icon · label] on one
+       grid, so the icon column and the icon-to-label gap are shared, never restated per menu. */
+    /* One focus treatment: a 2px accent outline. Standalone controls sit it 2px outside the box,
+       bordered fields 1px outside their border, full-bleed rows/menu items 2px inside. */
 
     /* --- v2 motion + focus --- */
     --mj-dur-fast: 120ms;
+    --mj-dur-med: 180ms;
     --mj-ease: cubic-bezier(0.2, 0, 0, 1);
 
     /* --- radii: the Mac is uniformly squarer (bubbles/tool/diff 8, composer 10, prompt cards 12) --- */
+    --mj-radius-xs: 4px;
     --mj-radius-sm: 6px;
     --mj-radius-md: 8px;
+    --mj-radius-lg: 12px;
+    --mj-radius-xl: 16px;
     --mj-radius-pill: 999px;
     --mj-radius-bubble: 8px;
     --mj-radius-card: 8px;
@@ -94,6 +131,7 @@ Please see LICENSE files in the repository root for full details.
     --mj-shadow-float: 0 2px 4px rgb(0 0 0 / 0.15);
 
     /* --- v2 icon sizes --- */
+    --mj-icon-sm: 14px;
     --mj-icon-md: 16px;
     --mj-icon-lg: 20px;
 
@@ -117,6 +155,7 @@ Please see LICENSE files in the repository root for full details.
     --mj-font-label: 400 13px/16px var(--mj-font-family-ui);
     --mj-font-title: 600 13px/17px var(--mj-font-family-ui);
     --mj-font-heading: 600 17px/22px var(--mj-font-family-ui);
+    --mj-font-body-sm-semibold: 600 14px/20px var(--mj-font-family-ui);
 
     --mj-font-size-2xs: 10px;
     --mj-font-size-xs: 12px;
@@ -135,6 +174,12 @@ Please see LICENSE files in the repository root for full details.
     --mj-space-8x: 32px;
     --mj-space-10x: 40px;
     --mj-space-12x: 48px;
+
+    /* Theme-independent focus ring tokens. */
+    --mj-focus-ring: 2px solid var(--mj-color-text-action-accent);
+    --mj-focus-offset: 2px;
+    --mj-focus-offset-field: 1px;
+    --mj-focus-offset-inset: -2px;
 }
 
 [data-theme="dark"] {
@@ -156,6 +201,7 @@ Please see LICENSE files in the repository root for full details.
     --mj-color-bg-self-bubble: #123a41;
     --mj-color-bg-subtle-primary: #2c2a26;
     --mj-color-bg-subtle-secondary: #33302b;
+    --mj-seg-on: #353a41;
     --mj-color-bg-usage-track: rgb(255, 255, 255, 0.12);
     --mj-color-border-accent: rgb(110 205 220 / 0.3);
     --mj-color-border-disabled: #33302b;
@@ -184,12 +230,24 @@ Please see LICENSE files in the repository root for full details.
 
     /* v2 interaction state layer (light-ink overlays on dark) */
     --mj-state-hover: rgb(128 128 128 / 0.08);
+    --mj-state-active: rgb(128 128 128 / 0.14);
     --mj-state-selected: rgb(110 205 220 / 0.14);
 
     /* §10.4 native chrome (dark): accent-tint selection + light-ink scrollbar thumbs. */
     --mj-selection: rgb(110 205 220 / 0.26);
     --mj-scrollbar: rgb(255 255 255 / 0.2);
     --mj-scrollbar-hover: rgb(255 255 255 / 0.32);
+
+    /* Destructive surface (dark): the critical token is light here, so the tint is built from it
+       rather than from the light-theme red — same treatment, theme-correct contrast. */
+    --mj-critical-tint: rgb(255 106 106 / 14%);
+    --mj-critical-tint-strong: rgb(255 106 106 / 22%);
+    --mj-critical-border: rgb(255 106 106 / 45%);
+
+    /* v6 (dark): amber ink + tint and the accent hairline, built from the dark accent. */
+    --mj-warn-ink: #ffb454;
+    --mj-warn-tint: rgb(255 180 84 / 12%);
+    --mj-accent-border: rgb(45 212 191 / 28%);
     /* Modal scrim is the same dark veil in both themes (declared here so the dark block is complete). */
     --mj-scrim-modal: rgb(18 16 14 / 55%);
 
@@ -199,6 +257,15 @@ Please see LICENSE files in the repository root for full details.
     --mj-shadow-md: 0 3px 10px rgb(0 0 0 / 0.18);
     --mj-shadow-lg: 0 16px 48px rgb(18 16 14 / 0.16);
     --mj-shadow-float: 0 2px 4px rgb(0 0 0 / 0.15);
+}
+
+/* Phones (the same 700px line mobile.pcss uses): the default and large controls become the 44px
+   touch target, so every control built on the scale grows together and a row stays one height. */
+@media (max-width: 700px) {
+    :root {
+        --mj-control-h: var(--mj-control-h-touch);
+        --mj-control-h-lg: var(--mj-control-h-touch);
+    }
 }
 
 body {
@@ -389,8 +456,8 @@ button {
 
 .mj_IconButton {
     display: inline-flex;
-    width: 32px;
-    height: 32px;
+    width: var(--mj-control-h);
+    height: var(--mj-control-h);
     align-items: center;
     justify-content: center;
     padding: var(--mj-space-1x);
@@ -449,16 +516,11 @@ button {
     color: var(--mj-color-text-primary);
     /* v4 body.xs (search): 13px / 400 / 16px. */
     font-size: 13px;
-    font-weight: 400;
     line-height: 16px;
 }
-
-.mj_ConversationSearch_input::placeholder {
+.mj_ConversationSearch_field .mj_SearchField_icon,
+.mj_ConversationSearch_field .mj_SearchField_input::placeholder {
     color: var(--mj-color-text-secondary);
-}
-
-.mj_ConversationSearch_input::-webkit-search-cancel-button {
-    display: none;
 }
 
 .mj_ConversationList {
@@ -496,12 +558,8 @@ button {
     background: var(--mj-state-selected);
 }
 
-/* subagent child row: indented under its parent, muted name, ↳ connector. The leading
-   glyph (spinner while running / idle dot) sits in the normal status column. */
-.mj_ConversationListItem_sub {
-    padding-left: 26px;
-}
-
+/* subagent child row: indented under its parent with a muted name. The rail, elbow and
+   status glyph live in subagents.pcss. */
 .mj_ConversationListItem_sub .mj_ConversationListName {
     color: var(--mj-color-text-secondary);
 }
@@ -532,6 +590,9 @@ button {
     flex: none;
     width: 8px;
     height: 8px;
+    /* Centred in the 14px column the pin glyph uses, so pinned and unpinned titles start at the
+       same x (they were 6px apart). */
+    margin-inline: 3px;
     border-radius: 50%;
     background: var(--mj-color-border-strong);
 }
@@ -687,14 +748,6 @@ button {
 .mj_ConversationListCollapsedSubs svg {
     width: 12px;
     height: 12px;
-}
-
-/* A hidden subagent child under this collapsed parent is unread: lift the chip out of the muted
-   tertiary treatment onto the accent ink and append the shared unread dot, so a streaming child's
-   unread is never silent once its own row is collapsed away (loop: matron-web #13 review). */
-.mj_ConversationListCollapsedSubs_unread {
-    color: var(--mj-color-text-action-accent);
-    font-weight: 600;
 }
 
 .mj_ConversationListTime {
@@ -1335,6 +1388,10 @@ button {
     border-color: var(--mj-color-text-action-accent);
 }
 
+/* The tracker reply box is the same shell (operator call T3), with the same focus treatment. */
+.mj_TrackerComposer_row:focus-within {
+    border-color: var(--mj-color-text-action-accent);
+}
 .mj_ComposerInput {
     display: flex;
     align-items: center;
@@ -1363,7 +1420,13 @@ button {
     outline: none;
 }
 
-.mj_ComposerInput_input::placeholder {
+.mj_TrackerComposer_input:focus,
+.mj_TrackerComposer_input:focus-visible {
+    outline: none;
+}
+
+.mj_ComposerInput_input::placeholder,
+.mj_TrackerComposer_input::placeholder {
     color: var(--mj-color-text-tertiary);
 }
 
@@ -1807,6 +1870,150 @@ label.mj_SettingsSheet_row {
 
 .mj_NavRail_settings {
     position: relative;
+}
+
+/* Fork-only rules. */
+/* The sidebar bar is the shared search field (controls.pcss, subtle variant); only the v4
+   body.xs search type is local. */
+.mj_ConversationSearch_field .mj_SearchField_input {
+    font-size: 13px;
+    line-height: 16px;
+}
+
+.mj_Composer_row,
+.mj_TrackerComposer_row {
+    display: flex;
+    align-items: flex-end;
+    /* v5 composer.shell: the input row IS the bordered field — attach (left),
+       textarea (borderless, flex), mic + send (right) all sit inside one shell.
+       1px --m-line2, radius 12, --m-panel fill, --m-sh-sm; gap 6 between controls;
+       padding 6/8/6/6 (textarea carries no vertical margin). */
+    gap: 6px;
+    border: 1px solid var(--mj-color-border-strong);
+    border-radius: var(--mj-radius-lg);
+    background: var(--mj-color-bg-canvas-default);
+    box-shadow: var(--mj-shadow-sm);
+    padding: 6px 8px 6px 6px;
+    transition: border-color var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_ComposerInput_input,
+.mj_TrackerComposer_input {
+    /* v5 composer.input: borderless + transparent — the bordered --m-panel shell
+       (.mj_Composer_row) is the visible field; the textarea just sits inside it.
+       body.md 400 14/22 (fixed, not inherited — root is 15px). The line box is one control tall
+       with the 22px line centred in it, so the placeholder sits on the icon buttons' centre line
+       at every breakpoint (32px desktop, 44px phone). */
+    min-height: var(--mj-control-h);
+    box-sizing: border-box;
+    margin: 0;
+    padding: calc((var(--mj-control-h) - 22px) / 2) 4px;
+    border: 0;
+    background: transparent;
+    font: 400 14px/22px var(--mj-font-family-ui);
+}
+
+.mj_Composer_button,
+.mj_Composer_sendMessage,
+.mj_TrackerComposer_send {
+    display: inline-flex;
+    width: var(--mj-control-h);
+    height: var(--mj-control-h);
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--mj-radius-md);
+    background: transparent;
+    color: var(--mj-color-icon-tertiary);
+    transition:
+        background var(--mj-dur-fast) var(--mj-ease),
+        color var(--mj-dur-fast) var(--mj-ease);
+}
+
+.mj_Composer_button svg,
+.mj_Composer_sendMessage svg,
+.mj_TrackerComposer_send svg {
+    width: 19px;
+    height: 19px;
+}
+
+/* v4 send button: 32×32, radius 9px, filled --m-accent-deep, always present.
+   Disabled (empty composer) keeps its footprint at opacity .45; pointer-events kept. */
+.mj_Composer_sendMessage,
+.mj_TrackerComposer_send {
+    border-radius: var(--mj-radius-md);
+    background: var(--mj-color-bg-accent);
+    color: var(--mj-color-text-on-accent);
+}
+
+.mj_Composer_sendMessage:hover:not(:disabled),
+.mj_TrackerComposer_send:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+.mj_Composer_sendMessage:disabled,
+.mj_TrackerComposer_send:disabled {
+    opacity: 0.45;
+}
+
+.mj_Composer_button:focus-visible,
+.mj_Composer_sendMessage:focus-visible,
+.mj_TrackerComposer_send:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset);
+}
+
+/* Theme-independent fork tokens (control scale, focus ring, motion, z-layers). */
+:root {
+    --mj-summary-raise: var(--mj-color-bg-canvas-raised);
+    --mj-warn-dot: var(--mj-color-usage-medium);
+    --mj-font-label-sm: 500 12px/16px var(--mj-font-family-ui);
+    --mj-font-mono: 400 12px/18px var(--mj-font-family-mono);
+    --mj-live-xfade: 240ms;
+    --mj-live-min-interval: 1200ms;
+    --mj-live-elapsed-after: 10s;
+    --mj-slow-after: 300s;
+    --mj-card-expand: var(--mj-dur-fast);
+    --mj-group-expand: var(--mj-dur-fast);
+    --mj-deep-open: var(--mj-dur-med);
+    --mj-resolve: var(--mj-dur-med);
+    --mj-bp-pane-narrow: 480px;
+    --mj-bp-pane-medium: 760px;
+    --mj-bp-sidebar-min: 224px;
+    --mj-z-menu: 30;
+    --mj-z-modal: 50;
+    --mj-control-h-sm: 28px;
+    --mj-control-h: 32px;
+    --mj-control-h-lg: 40px;
+    --mj-control-h-touch: 44px;
+    --mj-control-pad-x: var(--mj-space-3x);
+    --mj-subbar-h: 52px;
+    --mj-seg-inset: 2px;
+    --mj-menu-icon: 16px;
+    --mj-menu-icon-gap: 10px;
+}
+
+/* Upstream rules the fork had moved or removed. */
+.mj_ConversationSearch_input::placeholder {
+    color: var(--mj-color-text-secondary);
+}
+
+.mj_ConversationSearch_input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.mj_ConversationListItem_sub {
+    padding-left: 26px;
+}
+
+.mj_ConversationListCollapsedSubs_unread {
+    color: var(--mj-color-text-action-accent);
+    font-weight: 600;
+}
+
+.mj_ComposerInput_input::placeholder {
+    color: var(--mj-color-text-tertiary);
 }
 
 /* The exact match for a number query sits at the top of the list, so it needs no divider above. */

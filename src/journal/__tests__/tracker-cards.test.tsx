@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { FILE_VIEWER_OPEN } from "../files-link";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -24,12 +25,12 @@ import {
 
 interface FakeClient {
     openTrackerItem: jest.Mock;
-    openTrackerLink: jest.Mock;
     openTrackerMission: jest.Mock;
+    openTrackerLink: jest.Mock;
 }
 
 function fakeClient(): FakeClient {
-    return { openTrackerItem: jest.fn(), openTrackerLink: jest.fn(), openTrackerMission: jest.fn() };
+    return { openTrackerItem: jest.fn(), openTrackerMission: jest.fn(), openTrackerLink: jest.fn() };
 }
 
 function event(type: string, payload: EventPayload): JournalEvent {
@@ -353,6 +354,86 @@ describe("MissionNotice", () => {
             />,
         );
         expect(container.querySelector(".mj_TrackerMissionNotice")?.textContent).toContain("Mission #5 closed");
+    });
+});
+
+describe("Files deep links inside clickable tracker cards", () => {
+    beforeAll(() => {
+        (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    });
+
+    const FILE_HASH = `#files=${encodeURIComponent("/root/a/plan.md")}`;
+    const body = `see [plan](${window.location.origin}/${FILE_HASH})`;
+
+    it.each([
+        [
+            "closed ItemCard",
+            (client: FakeClient) => (
+                <ItemCard
+                    client={client as unknown as MatronJournalClient}
+                    event={event("item", { num: 4, kind: "task", title: "t", action: "closed", comment: { body } })}
+                />
+            ),
+        ],
+        [
+            "commented ItemInlineNote",
+            (client: FakeClient) => (
+                <ItemInlineNote
+                    client={client as unknown as MatronJournalClient}
+                    event={event("item", { num: 4, kind: "task", title: "t", action: "commented", comment: { body } })}
+                />
+            ),
+        ],
+    ])("a plain click in a %s opens the viewer and does not also open the item", async (_label, render) => {
+        const client = fakeClient();
+        const { container, root } = await mount(render(client));
+        const openedPaths: string[] = [];
+        const onViewerOpen = (event: Event): void =>
+            void openedPaths.push((event as CustomEvent<{ path: string }>).detail.path);
+        window.addEventListener(FILE_VIEWER_OPEN, onViewerOpen);
+
+        await act(async () => {
+            container
+                .querySelector("a")!
+                .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+        });
+        window.removeEventListener(FILE_VIEWER_OPEN, onViewerOpen);
+        window.history.replaceState(null, "", "/");
+        await act(async () => root.unmount());
+        container.remove();
+
+        expect(openedPaths).toEqual(["/root/a/plan.md"]);
+        expect(client.openTrackerItem).not.toHaveBeenCalled();
+    });
+});
+
+describe("modified clicks on a Files link inside a tracker card", () => {
+    it("leave the browser default and do not open the item", async () => {
+        const client = fakeClient();
+        const body = `see [plan](${window.location.origin}/#files=${encodeURIComponent("/root/a/plan.md")})`;
+        const { container, root } = await mount(
+            <ItemCard
+                client={client as unknown as MatronJournalClient}
+                event={event("item", { num: 4, kind: "task", title: "t", action: "closed", comment: { body } })}
+            />,
+        );
+        const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, metaKey: true });
+        const link = container.querySelector("a")!;
+        // Cancel jsdom's fragment navigation (a browser opens a tab); runs after React's root handler.
+        let claimedByApp: boolean | undefined;
+        container.addEventListener("click", (clickEvent) => {
+            claimedByApp = clickEvent.defaultPrevented;
+            clickEvent.preventDefault();
+        });
+        await act(async () => {
+            link.dispatchEvent(click);
+        });
+        await act(async () => root.unmount());
+        container.remove();
+
+        expect(claimedByApp).toBe(false);
+
+        expect(client.openTrackerItem).not.toHaveBeenCalled();
     });
 });
 

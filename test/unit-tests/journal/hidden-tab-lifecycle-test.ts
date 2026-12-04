@@ -25,7 +25,7 @@ import { IDBFactory } from "fake-indexeddb";
 
 import { MatronJournalClient } from "../../../src/journal/client";
 import { ToolStream } from "../../../src/journal/components";
-import { JournalConnection } from "../../../src/journal/connection";
+import { JournalConnection, WELCOME_TIMEOUT_MS } from "../../../src/journal/connection";
 import { JournalDatabase } from "../../../src/journal/database";
 import type { JournalEphemeralFrame, JournalEvent, ToolStreamState } from "../../../src/journal/types";
 
@@ -348,7 +348,9 @@ describe("hidden tab closes its socket", () => {
             cb.onState.mockClear();
             old.finishClose();
             await settle();
-            jest.advanceTimersByTime(60_000);
+            // Stay inside the welcome deadline: past it, a successor that never opened is closed and
+            // retried by design.
+            jest.advanceTimersByTime(WELCOME_TIMEOUT_MS - 1_000);
             await settle();
             expect(cb.onState).not.toHaveBeenCalled();
             expect(FakeSocket.instances).toHaveLength(2);

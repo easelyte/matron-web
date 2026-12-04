@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { parseSessionOptions, type SessionOptions } from "./new-session";
 import {
     JOURNAL_ATTACHMENTS_MAX,
     JOURNAL_BODY_MAX,
@@ -21,10 +22,24 @@ import {
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
 import { shareableInviteLink } from "./contact-link";
 import { JournalConnection } from "./connection";
+import { FilesApi } from "./files/filesApi";
 import { viewingConvoId, watchTabFocus } from "./viewing";
 import { effectiveUnread, makeIdSetStore, type IdSetStore } from "./conversation-flags";
-import { parseCoordinatorConsent, resetSessionStops, spawnConsentRowsIn } from "./coordinator-consent";
+import {
+    parseCoordinatorConsent,
+    parseCoordinatorTransferConsent,
+    resetSessionStops,
+    spawnConsentRowsIn,
+} from "./coordinator-consent";
 import { JournalDatabase } from "./database";
+import { mergeSessionStatus } from "./status";
+import {
+    opsSnapshotReply,
+    sectionStateFromReply,
+    type JournalMetrics,
+    type OpsSection,
+    type OpsSectionState,
+} from "./ops/model";
 import {
     parseRoutine,
     parseRoutineList,
@@ -63,7 +78,6 @@ import {
     readArchiveSince,
     writeArchiveSince,
 } from "./server-archive";
-import { mergeSessionStatus } from "./status";
 import { appendFeedPage, kindsWithMore } from "./tracker/projectActivity";
 import { CHAT_TASKS_DONE_FETCH, chatTaskSections, planTaskMove } from "./tracker/chat-tasks";
 import { doneSortKey, inDone } from "./tracker/format";
@@ -72,6 +86,7 @@ import {
     buildSidebarIndex,
     childSidebarPlacement,
     type BoxStatus,
+    type JournalBoxStatusFrame,
     type Grant,
     type GrantAnswer,
     type BriefingLatest,
@@ -91,7 +106,6 @@ import {
     type LinkStart,
     type LinkStatus,
     type PairPreview,
-    type JournalBoxStatusFrame,
     isSubChat,
     type MatronLinkKind,
     type Mission,
@@ -161,6 +175,9 @@ const SESSION_KEY = "matron_journal_session_v1";
 const LAST_SERVER_KEY = "matron_journal_last_server";
 const SELECTED_CONVERSATION_KEY_PREFIX = "matron_journal_selected_conversation_v1";
 const HISTORY_PAGE_SIZE = 80;
+// A subagent card's one-off tail fetch: the server's page cap, and how long a card waits for it.
+const CONVERSATION_TAIL_SIZE = 200;
+const CONVERSATION_TAIL_TIMEOUT_MS = 15_000;
 // A consent mirror lookup reads at most this many 500-item pages of one conversation's consent items.
 const CONSENT_LOOKUP_PAGES = 4;
 // A jump to a message pages history back at most this many pages (80 rows each) before landing on
@@ -376,7 +393,11 @@ export type FocusOwner = "link" | "search" | "lastOwnMessage";
 export type AgentProbe = "up" | "booting" | "failed";
 
 export type StartOutcome =
-    { kind: "created"; convoId: string } | { kind: "error"; message: string } | { kind: "uncertain" };
+    | { kind: "created"; convoId: string }
+    /** `code` is the agent's error code when it gave one (e.g. `bad_workdir`); `reach` = the box
+        couldn't be reached at all. */
+    | { kind: "error"; message: string; code?: string; reach?: boolean }
+    | { kind: "uncertain" };
 
 export type WorkerKind = "claude" | "codex";
 
@@ -418,9 +439,17 @@ function parseOfferDefault(raw: unknown): string | null {
 }
 
 export function workerKind(conversation: Conversation): WorkerKind | null {
-    if (!isSubChat(conversation)) return null;
-    if (/:codex:[^:]+$/.test(conversation.id)) return "codex";
-    if (/:sub:[^:]+$/.test(conversation.id)) return "claude";
+    // Sub-chats resolve their kind from the convo-id infix: children go through
+    // a separate mint path and carry no agent_kind field.
+    if (isSubChat(conversation)) {
+        if (/:codex:[^:]+$/.test(conversation.id)) return "codex";
+        if (/:sub:[^:]+$/.test(conversation.id)) return "claude";
+        return null;
+    }
+    // Top-level rows use the server-recorded agent_kind — their ids
+    // are bare UUIDs with no infix. An absent/unknown value renders no marker.
+    if (conversation.agent_kind === "codex") return "codex";
+    if (conversation.agent_kind === "claude") return "claude";
     return null;
 }
 
@@ -633,6 +662,8 @@ export class MatronJournalClient {
     // `seen` / `item_seen` over the socket. Separate from read_marker and the unread badge.
     public readonly seen = new SeenTracker({ send: (op) => this.connection?.send(op) ?? false });
     private readonly history = new Map<string, ConversationHistoryState>();
+    // refreshConversationTail(): one request per conversation per session (settled or in flight).
+    private readonly conversationTailFetches = new Map<string, Promise<boolean>>();
     // The latest-history-page fetch a spawn consent item made per conversation, keyed
     // `${sessionGen}:${convoId}`: in flight (later reads wait on it) or done (a card that is not in
     // that page is not asked for again). A failed fetch is forgotten so the next read retries.
@@ -644,6 +675,9 @@ export class MatronJournalClient {
     private readonly retiredStreamRefs = new Set<string>();
     private readonly mediaUrls = new Map<string, string>();
     private readonly mediaUrlRequests = new Map<string, Promise<string>>();
+    // File previews: one FilesApi bound to the current session, built lazily on first use
+    // and torn down (blob URLs revoked) on sign-out. Mirrors the mediaUrls ownership model.
+    private filesApiInstance?: FilesApi;
     // Blob ids the server answered 404 for: reaped, permanently. Never re-requested.
     private readonly expiredMedia = new Set<string>();
     private readonly readHighWater = new Map<string, number>();
@@ -729,6 +763,9 @@ export class MatronJournalClient {
     private coordinatorConsentEpoch = 0;
     private coordinatorConsentConfirmed?: boolean;
     private coordinatorConsentWrite: Promise<void> = Promise.resolve();
+    private coordinatorTransferEpoch = 0;
+    private coordinatorTransferConfirmed?: boolean;
+    private coordinatorTransferWrite: Promise<void> = Promise.resolve();
     // The Coordinator conversation: bumped by every write, hello and marker, so only the newest
     // answer lands; and the pending marker-driven refetch (a burst of `coordinator` events costs
     // one GET).
@@ -1001,6 +1038,9 @@ export class MatronJournalClient {
         localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         localStorage.setItem(LAST_SERVER_KEY, serverUrl);
         await this.startSession(session);
+        // A deep link followed WITHOUT a stored session lands here (interactive login), not in
+        // initialise's stored-session branch, and no hashchange fires — apply it now so the linked
+        // file opens instead of being stranded behind the conversation view.
     }
 
     /**
@@ -1045,6 +1085,7 @@ export class MatronJournalClient {
         this.database = undefined;
         this.api = undefined;
         this.coordinatorConsentConfirmed = undefined;
+        this.coordinatorTransferConfirmed = undefined;
         resetSessionStops();
         this.defaultsServer = undefined;
         this.defaultsPending.clear();
@@ -1059,6 +1100,8 @@ export class MatronJournalClient {
         this.boxDefaultsErrorAt = 0;
         for (const url of this.mediaUrls.values()) URL.revokeObjectURL(url);
         this.mediaUrls.clear();
+        this.filesApiInstance?.dispose();
+        this.filesApiInstance = undefined;
         this.expiredMedia.clear();
         this.startIntents = startedSessionIntents();
         this.newVerdictPending.clear();
@@ -1119,6 +1162,17 @@ export class MatronJournalClient {
         return (await this.newSessionOffer(agentDeviceId)).folders;
     }
 
+    /**
+     * What a box offers for a new session (v6 options sheet): recent folders plus the model and
+     * agent options and defaults the bridge's `recent_folders` reply carries. Throws when the box
+     * can't answer, so the caller can show its own error.
+     */
+    public async sessionOptions(agentDeviceId: number): Promise<SessionOptions> {
+        const reply = await this.agentRpc(agentDeviceId, "recent_folders", {});
+        if (!reply.ok) throw new Error(reply.code ?? "unavailable");
+        return parseSessionOptions(reply.result);
+    }
+
     // A box's `recent_folders` reply: its folders, plus the agent, model and effort choices a
     // `start` there may name. A failed or malformed reply is an empty offer, never a throw.
     public async newSessionOffer(agentDeviceId: number): Promise<NewSessionOffer> {
@@ -1155,13 +1209,13 @@ export class MatronJournalClient {
         agentDeviceId: number,
         workdir: string,
         browser: boolean,
-        picks: StartSessionPicks = {},
+        choice: StartSessionPicks & { idempotencyKey?: string } = {},
     ): Promise<StartOutcome> {
         if (this.startSessionRequest) {
             return Promise.resolve({ kind: "error", message: "A session is already starting — please wait." });
         }
 
-        const request = this.performStartSessionRpc(agentDeviceId, workdir, browser, picks);
+        const request = this.performStartSessionRpc(agentDeviceId, workdir, browser, choice);
         this.startSessionRequest = request;
         const clear = (): void => {
             if (this.startSessionRequest === request) this.startSessionRequest = undefined;
@@ -1174,15 +1228,18 @@ export class MatronJournalClient {
         agentDeviceId: number,
         workdir: string,
         browser: boolean,
-        picks: StartSessionPicks,
+        choice: StartSessionPicks & { idempotencyKey?: string } = {},
     ): Promise<StartOutcome> {
-        const params: { workdir?: string; browser?: true } & StartSessionPicks = {};
+        const params: { workdir?: string; browser?: true; idempotency_key?: string } & StartSessionPicks = {};
         const normalizedWorkdir = workdir.trim();
         if (normalizedWorkdir) params.workdir = normalizedWorkdir;
         if (browser) params.browser = true;
-        if (picks.agent) params.agent = picks.agent;
-        if (picks.model) params.model = picks.model;
-        if (picks.effort) params.effort = picks.effort;
+        if (choice.agent) params.agent = choice.agent;
+        if (choice.model) params.model = choice.model;
+        if (choice.effort) params.effort = choice.effort;
+        // One key per operator intent: a retry after an uncertain start re-answers the same
+        // conversation instead of spawning a second one (bridge start dedup).
+        if (choice.idempotencyKey) params.idempotency_key = choice.idempotencyKey;
 
         // The session this start brings is the user's own: it must not arrive marked "New".
         this.startIntents.noteBox(agentDeviceId, Date.now());
@@ -1213,6 +1270,7 @@ export class MatronJournalClient {
         if (reply.origin === "relay") {
             return {
                 kind: "error",
+                reach: true,
                 message:
                     reply.code === "not_connected" || reply.code === "not_ready"
                         ? "Still connecting — try again in a moment."
@@ -1220,7 +1278,7 @@ export class MatronJournalClient {
             };
         }
         if (reply.origin === "agent" && reply.code === "bad_workdir") {
-            return { kind: "error", message: "That folder doesn't exist on the box." };
+            return { kind: "error", code: "bad_workdir", message: "That folder doesn’t exist on the box." };
         }
         // The pickers only ever show what this box's own reply offered, so these mean the box
         // has changed since; the Default rows always work.
@@ -1235,7 +1293,7 @@ export class MatronJournalClient {
         }
         // A bridge without Codex's app-server transport refuses browser tools on an explicit Codex
         // start: a definite refusal, so no session is coming — not "may have started".
-        if (reply.origin === "agent" && reply.code === "bad_request" && picks.agent === "codex" && browser) {
+        if (reply.origin === "agent" && reply.code === "bad_request" && choice.agent === "codex" && browser) {
             return { kind: "error", message: "That box can't give Codex browser tools — untick Browser tools." };
         }
         return { kind: "uncertain" };
@@ -1294,6 +1352,52 @@ export class MatronJournalClient {
             clearTimeout(timeoutTimer!);
             if (this.searchAbort === controller) this.searchAbort = undefined;
         }
+    }
+
+    /**
+     * Pull a conversation's newest page from the server into the local store, once per session,
+     * for a child whose history predates this tab. Concurrent callers share one request; it is
+     * bounded by CONVERSATION_TAIL_TIMEOUT_MS so a stalled request never holds a card. Resolves
+     * true when new history was stored (callers then re-read conversationEvents), false when
+     * nothing changed or the request failed (a later call retries a failure).
+     */
+    public refreshConversationTail(conversationId: string): Promise<boolean> {
+        const inflight = this.conversationTailFetches.get(conversationId);
+        if (inflight) return inflight;
+        const database = this.database;
+        const api = this.api;
+        if (!database || !api) return Promise.resolve(false);
+        // The catch below compares against this to forget only its own request.
+        const slot: { request?: Promise<boolean> } = {};
+        const request = (async (): Promise<boolean> => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            try {
+                const response = await Promise.race([
+                    api.messages(conversationId, undefined, CONVERSATION_TAIL_SIZE),
+                    new Promise<never>((_resolve, reject) => {
+                        timer = setTimeout(
+                            () => reject(new Error("conversation tail timed out")),
+                            CONVERSATION_TAIL_TIMEOUT_MS,
+                        );
+                    }),
+                ]);
+                if (this.database !== database) return false;
+                await database.putHistory(response.events);
+                return response.events.length > 0;
+            } catch {
+                // Let a later mount retry; the stored events still render meanwhile. Only forget
+                // THIS request: a reset may have cleared the map and a newer one taken the slot.
+                if (this.conversationTailFetches.get(conversationId) === slot.request) {
+                    this.conversationTailFetches.delete(conversationId);
+                }
+                return false;
+            } finally {
+                if (timer !== undefined) clearTimeout(timer);
+            }
+        })();
+        slot.request = request;
+        this.conversationTailFetches.set(conversationId, request);
+        return request;
     }
 
     /** Opens the Search page; `query`, when given, replaces the text it shows (For you's link). */
@@ -1401,9 +1505,9 @@ export class MatronJournalClient {
         }
         this.patch({
             selectedConversationId: conversationId,
-            // Selecting a conversation closes the Tracker pane so the chosen room becomes visible
-            // (trackerView is a main-region discriminant checked ahead of selectedConversationId).
+            // Selecting a conversation closes Tracker and Ops so the chosen room becomes visible.
             trackerView: undefined,
+            opsView: undefined,
             ...(this.state.trackerView ? { trackerItem: null, trackerMission: null, trackerProject: null } : {}),
             events: [],
             pendingMessages: [],
@@ -2563,9 +2667,9 @@ export class MatronJournalClient {
     }
 
     public sendPromptReply(targetSeq: number, choice?: string, text?: string): boolean {
-        if (this.isChildConvo(this.state.selectedConversationId ?? "")) return false;
         const conversationId = this.state.selectedConversationId;
         if (!conversationId) return false;
+        if (this.isChildConvo(conversationId)) return false;
         const sent =
             this.connection?.send({
                 op: "prompt_reply",
@@ -2709,10 +2813,19 @@ export class MatronJournalClient {
         return this.state.conversations.find((conversation) => conversation.id === this.state.selectedConversationId);
     }
 
-    // ── Tracker pane (Missions / Milestones / Decisions-Inbox) ──────────────────────
-    // The tracker shares the main region with the conversation view — one surface at a
-    // time. `trackerView` is the discriminant; the list/detail data is store-resident
-    // (loaded lazily by the load* helpers below, invalidated over WS).
+    // ── File previews ───────────────────────────────────────────────────────────────
+    // The session-scoped file API, built lazily. Returns undefined when signed out. The fixture
+    // harness overrides this method with a mock (mirrors how it stubs mediaUrl).
+    public filesApi(): FilesApi | undefined {
+        const session = this.state.session;
+        if (!session) return undefined;
+        this.filesApiInstance ??= new FilesApi(session.serverUrl, session.token);
+        return this.filesApiInstance;
+    }
+
+    // ── Tracker pane (Missions / Milestones / Decisions-Inbox / Memories) ───────────────
+    // The tracker shares the main region with the conversation view. The list/detail data is
+    // store-resident (loaded lazily by the load* helpers below, invalidated over WS).
 
     // `itemId`/`missionId`: a number selects that row; `null` explicitly CLEARS that selection
     // (mutual exclusion — see openTrackerItem/openTrackerMission); `undefined` preserves the prev
@@ -2728,6 +2841,7 @@ export class MatronJournalClient {
             briefing?: boolean;
         } = {},
     ): void {
+        this.closeOpsView();
         const prev = this.state.trackerView;
         const view = opts.view ?? prev?.view ?? "inbox";
         // An open briefing survives only an update in the same view that touches no other
@@ -2753,6 +2867,8 @@ export class MatronJournalClient {
             selectedProjectId: opts.projectId === null ? undefined : (opts.projectId ?? prev?.selectedProjectId),
             ...(briefingOpen ? { briefingOpen } : {}),
         };
+        // Omit an absent selection rather than carrying `key: undefined`.
+        if (next.selectedMemoryName === undefined) delete next.selectedMemoryName;
         // The tracker covers the transcript: a jump still paging history is dropped, and a target
         // not yet landed is withdrawn, or returning to the conversation would flash a jump the
         // user has since left.
@@ -2784,6 +2900,38 @@ export class MatronJournalClient {
         this.trackerProjectGen += 1;
         this.patch({ trackerView: undefined, trackerItem: null, trackerMission: null, trackerProject: null });
         this.sendViewing();
+    }
+
+    // ── Ops pane ───────────────────────────────────────────────
+    // Boxes, quotas, host, alerts, timers, usage. Same one-surface-at-a-time rule as the
+    // tracker. Its data is fetched by the pane on open (GET /devices, GET /metrics, and one
+    // `ops_snapshot` agent RPC per section); only live `box_status` reports land in the store.
+
+    public openOpsView(): void {
+        this.closeTrackerView();
+        if (this.state.opsView?.open) return;
+        this.patch({ opsView: { open: true } });
+    }
+
+    public closeOpsView(): void {
+        if (!this.state.opsView) return;
+        this.patch({ opsView: undefined });
+    }
+
+    /** Journal health for the Ops page; null when the server has no /metrics or it failed. */
+    public async journalMetrics(): Promise<JournalMetrics | null> {
+        if (!this.api) return null;
+        try {
+            return await this.api.metrics();
+        } catch {
+            return null;
+        }
+    }
+
+    /** One Ops snapshot section from a box (`x_ops_snapshot`, else the built-in `ops_snapshot`), mapped onto the page's section state. Read-only. */
+    public async opsSnapshot<S extends OpsSection>(agentDeviceId: number, section: S): Promise<OpsSectionState<S>> {
+        const reply = await opsSnapshotReply((method) => this.agentRpc(agentDeviceId, method, { section }));
+        return sectionStateFromReply(section, reply);
     }
 
     // Deep-link / row-tap entry points: select the row (last-tap-wins) and switch to its view.
@@ -3264,18 +3412,27 @@ export class MatronJournalClient {
         const api = this.api;
         if (!api) return;
         const epoch = this.coordinatorConsentEpoch;
+        const transferEpoch = this.coordinatorTransferEpoch;
         const coordinatorEpoch = this.coordinatorEpoch;
         try {
             const raw = await api.coordinator();
             const enabled = parseCoordinatorConsent(raw);
+            const transfers = parseCoordinatorTransferConsent(raw);
             // The same answer names the Coordinator conversation (Settings shows it above the switch).
             const id = coordinatorIdIn(raw);
             if (this.api === api && id !== undefined && this.coordinatorEpoch === coordinatorEpoch) {
                 this.coordinatorStale = false;
                 this.patch({ coordinatorConvoId: id });
             }
-            // A write since the GET was sent is newer than its answer.
-            if (this.api !== api || this.coordinatorConsentEpoch !== epoch) return;
+            if (this.api !== api) return;
+            // A write since the GET was sent is newer than its answer; each switch is judged alone.
+            if (this.coordinatorTransferEpoch === transferEpoch) {
+                this.coordinatorTransferConfirmed = transfers;
+                this.patch({
+                    coordinatorTransferConsent: { ...this.state.coordinatorTransferConsent, enabled: transfers },
+                });
+            }
+            if (this.coordinatorConsentEpoch !== epoch) return;
             this.coordinatorConsentConfirmed = enabled;
             this.patch({ coordinatorConsent: { ...this.state.coordinatorConsent, enabled } });
         } catch {
@@ -3309,6 +3466,40 @@ export class MatronJournalClient {
             }
         });
         this.coordinatorConsentWrite = write;
+        return write;
+    }
+
+    /**
+     * PUT /coordinator {transfer_consent}: the same rules as setCoordinatorConsent, on its own
+     * epoch and queue. Always a request of its own, never combined with `consent`.
+     */
+    public setCoordinatorTransferConsent(enabled: boolean): Promise<void> {
+        const api = this.api;
+        const current = this.state.coordinatorTransferConsent?.enabled;
+        if (!api || current === undefined || current === enabled) return Promise.resolve();
+        const epoch = ++this.coordinatorTransferEpoch;
+        this.patch({ coordinatorTransferConsent: { enabled, error: undefined } });
+        const write = this.coordinatorTransferWrite.then(async () => {
+            if (this.api !== api) return;
+            try {
+                const stored =
+                    parseCoordinatorTransferConsent(await api.putCoordinatorTransferConsent(enabled)) ?? enabled;
+                if (this.api !== api) return;
+                this.coordinatorTransferConfirmed = stored;
+                if (this.coordinatorTransferEpoch === epoch) {
+                    this.patch({ coordinatorTransferConsent: { enabled: stored } });
+                }
+            } catch (error) {
+                if (this.api !== api || this.coordinatorTransferEpoch !== epoch) return;
+                this.patch({
+                    coordinatorTransferConsent: {
+                        enabled: this.coordinatorTransferConfirmed,
+                        error: errorMessage(error),
+                    },
+                });
+            }
+        });
+        this.coordinatorTransferWrite = write;
         return write;
     }
 
@@ -4342,6 +4533,11 @@ export class MatronJournalClient {
         }
     }
 
+    /** Operator-triggered reconnect (Settings menu / connection banner). */
+    public reconnect(): void {
+        this.connection?.reconnectNow();
+    }
+
     public async loadMemories(): Promise<void> {
         const api = this.api;
         if (!api) return;
@@ -5026,6 +5222,25 @@ export class MatronJournalClient {
         if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
         if (this.inboxTracked()) await this.loadInbox();
         if (this.state.inboxDone) void this.loadInboxDone();
+        if (this.state.missions) await this.loadMissions();
+        return true;
+    }
+
+    /** PATCH an item's labels — the seam the route-elsewhere toggle uses. Generic on purpose (the
+     *  reserved-label constant lives in the tracker UI, not here). Returns false on failure, leaving
+     *  state untouched so the caller can keep its optimistic UI honest. */
+    public async setItemLabels(id: number | string, labels: string[]): Promise<boolean> {
+        const api = this.api;
+        if (!api) return false;
+        try {
+            await api.patchItem(id, { labels });
+        } catch (error) {
+            if (this.api === api) this.patch({ trackerError: errorMessage(error) });
+            return false;
+        }
+        if (this.api !== api) return true;
+        if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
+        if (this.inboxTracked()) await this.loadInbox();
         if (this.state.missions) await this.loadMissions();
         return true;
     }
@@ -6397,35 +6612,36 @@ export class MatronJournalClient {
     }
 
     private handleEphemeral(frame: JournalEphemeralFrame): void {
+        const convoId = frame.convo_id;
         if (frame.activity) {
-            if (frame.activity.state === "idle") this.activities.delete(frame.convo_id);
-            else this.activities.set(frame.convo_id, frame.activity);
+            if (frame.activity.state === "idle") this.activities.delete(convoId);
+            else this.activities.set(convoId, frame.activity);
         }
         if (frame.status) {
-            this.statuses.set(frame.convo_id, mergeSessionStatus(this.statuses.get(frame.convo_id), frame.status));
+            this.statuses.set(convoId, mergeSessionStatus(this.statuses.get(convoId), frame.status));
         }
         if (frame.tool_stream && frame.message_ref) {
-            this.applyToolStream(frame);
+            this.applyToolStream(frame, convoId);
         }
         if (frame.message_ref && (typeof frame.text === "string" || typeof frame.replace_text === "string")) {
-            const key = `${frame.convo_id}:${frame.message_ref}`;
+            const key = `${convoId}:${frame.message_ref}`;
             if (!this.retiredStreamRefs.has(key)) {
-                const streams = this.textStreams.get(frame.convo_id) ?? {};
+                const streams = this.textStreams.get(convoId) ?? {};
                 streams[frame.message_ref] =
                     typeof frame.replace_text === "string"
                         ? frame.replace_text
                         : `${streams[frame.message_ref] ?? ""}${frame.text ?? ""}`;
-                this.textStreams.set(frame.convo_id, streams);
+                this.textStreams.set(convoId, streams);
             }
         }
-        if (frame.convo_id === this.state.selectedConversationId) this.refreshEphemeralState(frame.convo_id);
+        if (convoId === this.state.selectedConversationId) this.refreshEphemeralState(convoId);
     }
 
-    private applyToolStream(frame: JournalEphemeralFrame): void {
+    private applyToolStream(frame: JournalEphemeralFrame, convoId: string): void {
         const payload = frame.tool_stream;
         const messageRef = frame.message_ref;
-        if (!payload || !messageRef || this.retiredStreamRefs.has(`${frame.convo_id}:${messageRef}`)) return;
-        const streams = this.toolStreams.get(frame.convo_id) ?? {};
+        if (!payload || !messageRef || this.retiredStreamRefs.has(`${convoId}:${messageRef}`)) return;
+        const streams = this.toolStreams.get(convoId) ?? {};
         if (payload.event === "end") {
             delete streams[messageRef];
         } else if (payload.event === "sync") {
@@ -6458,7 +6674,7 @@ export class MatronJournalClient {
                 streams[messageRef] = current;
             }
         }
-        this.toolStreams.set(frame.convo_id, streams);
+        this.toolStreams.set(convoId, streams);
     }
 
     /**
@@ -6724,6 +6940,7 @@ export class MatronJournalClient {
         this.pendingAck = 0;
         this.historyError = undefined;
         this.history.clear();
+        this.conversationTailFetches.clear();
         this.consentHistoryFetches.clear();
         this.activities.clear();
         this.statuses.clear();

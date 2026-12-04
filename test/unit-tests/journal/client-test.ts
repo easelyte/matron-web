@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import {
     archiveStore,
+    collapsedSubagentStore,
     favoriteStore,
     MatronJournalClient,
     pinnedStore,
@@ -68,9 +69,9 @@ interface FakeDatabase {
     reset?: () => Promise<void>;
     close: () => void;
     expireToolLogs: () => Promise<void>;
-    events: (conversationId: string) => Promise<[]>;
+    events: (conversationId: string) => Promise<JournalEvent[]>;
     outbox: (conversationId?: string) => Promise<PendingMessage[]>;
-    putHistory: (events: []) => Promise<void>;
+    putHistory: (events: JournalEvent[]) => Promise<void>;
     replaceWithSnapshot: (snapshot: { seq: number; conversations: Conversation[] }) => Promise<void>;
     markLocallyRead: (conversationId: string, upToSeq: number) => Promise<void>;
     conversations: () => Promise<Conversation[]>;
@@ -79,6 +80,7 @@ interface FakeDatabase {
     cursor: () => Promise<number | undefined>;
     applyJournal: (event: JournalEvent) => Promise<boolean>;
     reconcileOwnMessage: (event: JournalEvent) => Promise<string | null>;
+    applyJournalBatch?: (events: JournalEvent[]) => Promise<boolean[]>;
     reconcilePersistedOwnMessages: () => Promise<string[]>;
     backfillDone?: () => Promise<boolean>;
     outcomeBackfillDue?: () => Promise<boolean>;
@@ -89,7 +91,7 @@ interface ClientInternals {
     state: ClientState;
     database?: FakeDatabase;
     api?: {
-        messages?: () => Promise<{ events: [] }>;
+        messages?: (conversationId: string, beforeSeq?: number, limit?: number) => Promise<{ events: JournalEvent[] }>;
         snapshot?: (signal?: AbortSignal) => Promise<{ seq: number; conversations: Conversation[] }>;
         uploadMedia?: (bytes: ArrayBuffer, contentType: string, signal?: AbortSignal) => Promise<{ media_id: string }>;
         media?: (mediaId: string) => Promise<Blob>;
@@ -117,6 +119,7 @@ interface ClientInternals {
     dismissedAttachments: Set<string>;
     pendingAck: number;
     sessionGen: number;
+    selectionEpoch: number;
     startSession(session: Session): Promise<void>;
     scheduleRead(conversationId: string, upToSeq: number, delay?: number): void;
     flushRead(conversationId: string): Promise<void>;
@@ -127,6 +130,7 @@ interface ClientInternals {
     uploadPendingAttachment(message: PendingMessage, file: File, owner: unknown): Promise<void>;
     handleEphemeral(frame: JournalEphemeralFrame): void;
     handleJournal(event: JournalEvent): Promise<void>;
+    handleJournalBatch(events: JournalEvent[]): Promise<void>;
     handleFrame(frame: ServerFrame): Promise<void>;
 }
 
@@ -162,6 +166,52 @@ function fakeDatabase(overrides: Partial<FakeDatabase> = {}): FakeDatabase {
         reconcileOwnMessage: jest.fn().mockResolvedValue(null),
         reconcilePersistedOwnMessages: jest.fn().mockResolvedValue([]),
         ...overrides,
+    };
+}
+
+function historyDatabase(initialEvents: JournalEvent[] = []): FakeDatabase {
+    let conversations = CONVERSATIONS.map((conversation) => ({ ...conversation }));
+    const storedEvents = new Map(initialEvents.map((event) => [event.seq, event]));
+    const database = fakeDatabase();
+    database.events = jest.fn(async (conversationId: string) =>
+        [...storedEvents.values()].filter((event) => event.convo_id === conversationId),
+    );
+    database.putHistory = jest.fn(async (events: JournalEvent[]) => {
+        for (const event of events) storedEvents.set(event.seq, event);
+    });
+    database.applyJournal = jest.fn(async (event: JournalEvent) => {
+        storedEvents.set(event.seq, event);
+        conversations = conversations.map((conversation) =>
+            conversation.id === event.convo_id
+                ? {
+                      ...conversation,
+                      last_seq: event.seq,
+                      unread_count: event.sender.startsWith("user:")
+                          ? conversation.unread_count
+                          : conversation.unread_count + 1,
+                  }
+                : conversation,
+        );
+        return true;
+    });
+    database.applyJournalBatch = jest.fn(async (events: JournalEvent[]) => {
+        const results: boolean[] = [];
+        for (const event of events) results.push(await database.applyJournal(event));
+        return results;
+    });
+    database.conversations = jest.fn(async () => conversations.map((conversation) => ({ ...conversation })));
+    return database;
+}
+
+function textEvent(conversationId: string, seq: number, sender = "agent:test"): JournalEvent {
+    return {
+        kind: "journal",
+        seq,
+        convo_id: conversationId,
+        ts: seq * 1_000,
+        sender,
+        type: "text",
+        payload: { body: `message ${seq}` },
     };
 }
 
@@ -222,6 +272,7 @@ describe("MatronJournalClient state handling", () => {
 
     afterEach(() => {
         jest.useRealTimers();
+        delete (window as Window & { electron?: unknown }).electron;
     });
 
     it("clears pending acknowledgements and every conversation read timer on logout", async () => {
@@ -239,6 +290,34 @@ describe("MatronJournalClient state handling", () => {
         expect(state.readHighWater.size).toBe(0);
         expect(state.readTimers.size).toBe(0);
         expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it("hydrates collapsed parents and folds a selected child after a cross-tab collapse", async () => {
+        const client = new MatronJournalClient();
+        const conversations = [
+            CONVERSATIONS[0],
+            { ...CONVERSATIONS[1], parent_convo_id: "c1", session_state: "running" as const },
+        ];
+        const database = fakeDatabase({ conversations: jest.fn().mockResolvedValue(conversations) });
+        jest.spyOn(JournalDatabase, "open").mockResolvedValue(database as unknown as JournalDatabase);
+        jest.spyOn(JournalConnection.prototype, "start").mockImplementation(() => undefined);
+        jest.spyOn(JournalApi.prototype, "messages").mockResolvedValue({ events: [] });
+        const key = collapsedSubagentStore.storageKey(SESSION);
+        localStorage.setItem(key, JSON.stringify(["c1"]));
+        try {
+            await internals(client).startSession(SESSION);
+            expect(client.getSnapshot().collapsedSubagentParentIds).toEqual(new Set(["c1"]));
+            client.toggleSubagentCollapse("c1");
+            expect(JSON.parse(localStorage.getItem(key)!)).toEqual([]);
+            await client.selectConversation("c2");
+            localStorage.setItem(key, JSON.stringify(["c1"]));
+            window.dispatchEvent(new StorageEvent("storage", { key }));
+            await Promise.resolve();
+            expect(client.getSnapshot().collapsedSubagentParentIds).toEqual(new Set(["c1"]));
+            expect(client.getSnapshot().selectedConversationId).toBe("c1");
+        } finally {
+            await client.logout();
+        }
     });
 
     it("forgets every Stop session tap on logout, so the next account starts clean", async () => {
@@ -398,6 +477,39 @@ describe("MatronJournalClient state handling", () => {
         expect(localStorage.getItem(selectionKey!)).toBeNull();
     });
 
+    it.each([1, 2])("shows %i live background events immediately when returning to a conversation", async (count) => {
+        jest.useFakeTimers();
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const initialEvents = [textEvent("c1", 10)];
+        const database = historyDatabase(initialEvents);
+        const messages = jest.fn(async (conversationId: string) => ({
+            events: conversationId === "c1" ? initialEvents : [],
+        }));
+        state.state = signedInState(client, "c2");
+        state.database = database;
+        state.api = { messages };
+        state.connection = { send: jest.fn().mockReturnValue(true) };
+
+        await client.selectConversation("c1");
+        expect(state.history.get("c1")).toMatchObject({
+            initialized: true,
+        });
+        expect(client.getSnapshot().events).toEqual(initialEvents);
+        await client.selectConversation("c2");
+
+        const liveEvents = Array.from({ length: count }, (_, index) => textEvent("c1", 21 + index));
+        // The connection's batch handler delegates a single frame to handleJournal.
+        await state.handleJournalBatch(liveEvents);
+        expect(await database.events("c1")).toEqual([...initialEvents, ...liveEvents]);
+        expect(client.getSnapshot()).toMatchObject({ selectedConversationId: "c2", events: [] });
+
+        await client.selectConversation("c1");
+
+        expect(client.getSnapshot().events).toEqual([...initialEvents, ...liveEvents]);
+        expect(messages).toHaveBeenCalledTimes(2);
+    });
+
     it("asks the journal for a new conversation's history without waiting for the local read", async () => {
         const client = new MatronJournalClient();
         const state = internals(client);
@@ -428,6 +540,49 @@ describe("MatronJournalClient state handling", () => {
         // The older, empty local read doesn't overwrite the history that arrived first.
         expect(client.getSnapshot().events).toEqual([event]);
         expect(client.getSnapshot().loadingHistory).toBe(false);
+    });
+
+    it.each(["session", "database", "account"])("discards history after a %s switch", async (switchKind) => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        let resolve!: (response: { events: JournalEvent[] }) => void;
+        const response = new Promise<{ events: JournalEvent[] }>((done) => {
+            resolve = done;
+        });
+        const originalDatabase = fakeDatabase();
+        const nextDatabase = fakeDatabase();
+        state.state = signedInState(client);
+        state.database = originalDatabase;
+        state.api = { messages: jest.fn(() => response) };
+
+        const loading = client.loadOlderHistory();
+        if (switchKind !== "database") state.sessionGen += 1;
+        if (switchKind !== "session") state.database = nextDatabase;
+        if (switchKind === "account") {
+            state.state = { ...state.state, session: { ...SESSION, userId: 3, username: "bob" } };
+            state.api = { messages: jest.fn().mockResolvedValue({ events: [] }) };
+        }
+        // The new session may be loading the same conversation id already.
+        state.state = { ...state.state, loadingHistory: true, connectionError: "Current session error" };
+        resolve({ events: [textEvent("c1", 1)] });
+        await loading;
+
+        expect(originalDatabase.putHistory).not.toHaveBeenCalled();
+        expect(nextDatabase.putHistory).not.toHaveBeenCalled();
+        expect(state.history.has("c1")).toBe(false);
+        expect(client.getSnapshot()).toMatchObject({ loadingHistory: true, connectionError: "Current session error" });
+    });
+
+    it("leaves Ops when selecting a conversation", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        state.state = { ...signedInState(client), opsView: { open: true } };
+        state.database = fakeDatabase();
+
+        await client.selectConversation("c2");
+
+        expect(client.getSnapshot().selectedConversationId).toBe("c2");
+        expect(client.getSnapshot().opsView).toBeUndefined();
     });
 
     it("clears a history error after a successful retry", async () => {
@@ -487,7 +642,11 @@ describe("MatronJournalClient state handling", () => {
         await client.loadOlderHistory();
 
         expect(messages).toHaveBeenCalledTimes(2);
-        expect(state.history.get("c1")).toEqual({ initialized: false, hasMore: true, oldestSeq: undefined });
+        expect(state.history.get("c1")).toEqual({
+            initialized: false,
+            hasMore: true,
+            oldestSeq: undefined,
+        });
         expect(client.getSnapshot().hasOlderHistory).toBe(true);
     });
 
@@ -575,6 +734,124 @@ describe("MatronJournalClient state handling", () => {
         await state.replaceSnapshot();
 
         expect(controller.signal.aborted).toBe(true);
+    });
+
+    describe("replaceSnapshot across a session change", () => {
+        const SNAPSHOT_A = { seq: 30, conversations: CONVERSATIONS };
+
+        // Simulates logout → login: bumps the generation and swaps in a fresh database/api, the
+        // way logout() + startSession() leave them, without driving a real login.
+        function switchSession(
+            state: ReturnType<typeof internals>,
+            client: MatronJournalClient,
+        ): { databaseB: ReturnType<typeof fakeDatabase> } {
+            const databaseB = fakeDatabase({ conversations: jest.fn().mockResolvedValue([]) });
+            state.sessionGen += 1;
+            state.database = databaseB;
+            state.api = {
+                messages: jest.fn().mockResolvedValue({ events: [] }),
+                snapshot: jest.fn().mockResolvedValue({ seq: 1, conversations: [] }),
+            };
+            state.state = { ...signedInState(client), conversations: [], selectedConversationId: undefined };
+            return { databaseB };
+        }
+
+        it("drops a snapshot that resolves after logout + login as another account", async () => {
+            const client = new MatronJournalClient();
+            const state = internals(client);
+            const databaseA = fakeDatabase();
+            const pending = deferred<typeof SNAPSHOT_A>();
+            state.state = signedInState(client);
+            state.database = databaseA;
+            state.api = {
+                messages: jest.fn().mockResolvedValue({ events: [] }),
+                snapshot: jest.fn().mockReturnValue(pending.promise),
+            };
+
+            const replacing = state.replaceSnapshot();
+            await client.logout();
+            const { databaseB } = switchSession(state, client);
+            pending.resolve(SNAPSHOT_A);
+            await replacing;
+
+            expect(databaseA.replaceWithSnapshot).not.toHaveBeenCalled();
+            expect(databaseB.replaceWithSnapshot).not.toHaveBeenCalled();
+            expect(databaseB.reconcilePersistedOwnMessages).not.toHaveBeenCalled();
+            expect(databaseB.conversations).not.toHaveBeenCalled();
+            expect(client.getSnapshot().conversations).toEqual([]);
+        });
+
+        it("ignores callbacks a stopped connection delivers after the next session started", async () => {
+            // A stopped connection keeps draining its queue: a snapshot_required, journal frame or
+            // revoke queued on A must not act on B through the client's current database/api.
+            const client = new MatronJournalClient();
+            const state = internals(client);
+            const databaseA = fakeDatabase();
+            const databaseB = fakeDatabase();
+            jest.spyOn(JournalConnection.prototype, "start").mockImplementation(() => undefined);
+            jest.spyOn(JournalDatabase, "open")
+                .mockResolvedValueOnce(databaseA as unknown as JournalDatabase)
+                .mockResolvedValueOnce(databaseB as unknown as JournalDatabase);
+            await state.startSession(SESSION);
+            const oldCallbacks = (
+                state.connection as unknown as { callbacks: Record<string, (...a: unknown[]) => unknown> }
+            ).callbacks;
+            await state.startSession({ ...SESSION, token: "token-b", userId: 3, username: "pat" });
+            const snapshot = jest.spyOn(JournalApi.prototype, "snapshot");
+            (databaseB.replaceWithSnapshot as jest.Mock).mockClear();
+            (databaseB.applyJournal as jest.Mock).mockClear();
+            const stateBefore = client.getSnapshot();
+
+            await oldCallbacks.onSnapshotRequired();
+            await oldCallbacks.onFrame({
+                kind: "journal",
+                seq: 99,
+                convo_id: "c1",
+                ts: 1,
+                sender: "user:dan",
+                type: "text",
+                payload: { body: "stale" },
+            });
+            oldCallbacks.onState("offline", "stale error");
+            oldCallbacks.onRevoked();
+            await Promise.resolve();
+
+            expect(snapshot).not.toHaveBeenCalled();
+            expect(databaseB.replaceWithSnapshot).not.toHaveBeenCalled();
+            expect(databaseB.applyJournal).not.toHaveBeenCalled();
+            expect(client.getSnapshot().session).toMatchObject({ username: "pat" });
+            expect(client.getSnapshot().connection).toBe(stateBefore.connection);
+            expect(client.getSnapshot().connectionError).toBe(stateBefore.connectionError);
+        });
+
+        it("stops after the database write when the session changes mid-replace (same account)", async () => {
+            const client = new MatronJournalClient();
+            const state = internals(client);
+            const writing = deferred<void>();
+            const databaseA = fakeDatabase({ replaceWithSnapshot: jest.fn().mockReturnValue(writing.promise) });
+            state.state = signedInState(client);
+            state.database = databaseA;
+            state.api = {
+                messages: jest.fn().mockResolvedValue({ events: [] }),
+                snapshot: jest.fn().mockResolvedValue(SNAPSHOT_A),
+            };
+
+            const replacing = state.replaceSnapshot();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(databaseA.replaceWithSnapshot).toHaveBeenCalledWith(SNAPSHOT_A);
+            // Same account, new generation: the new session owns its own database now.
+            const { databaseB } = switchSession(state, client);
+            writing.resolve();
+            await replacing;
+
+            expect(databaseA.reconcilePersistedOwnMessages).not.toHaveBeenCalled();
+            expect(databaseA.conversations).not.toHaveBeenCalled();
+            expect(databaseB.replaceWithSnapshot).not.toHaveBeenCalled();
+            expect(databaseB.reconcilePersistedOwnMessages).not.toHaveBeenCalled();
+            expect(databaseB.conversations).not.toHaveBeenCalled();
+            expect(client.getSnapshot().conversations).toEqual([]);
+        });
     });
 
     it("applies every field from a combined ephemeral frame", () => {
@@ -3117,22 +3394,22 @@ describe("session creation orchestration", () => {
         [
             "relay not_connected",
             { ok: false, origin: "relay", code: "not_connected" },
-            { kind: "error", message: "Still connecting — try again in a moment." },
+            { kind: "error", reach: true, message: "Still connecting — try again in a moment." },
         ],
         [
             "relay not_ready",
             { ok: false, origin: "relay", code: "not_ready" },
-            { kind: "error", message: "Still connecting — try again in a moment." },
+            { kind: "error", reach: true, message: "Still connecting — try again in a moment." },
         ],
         [
             "other relay error",
             { ok: false, origin: "relay", code: "rejected" },
-            { kind: "error", message: "Couldn't reach that box — try again." },
+            { kind: "error", reach: true, message: "Couldn't reach that box — try again." },
         ],
         [
             "bad workdir",
             { ok: false, origin: "agent", code: "bad_workdir" },
-            { kind: "error", message: "That folder doesn't exist on the box." },
+            { kind: "error", code: "bad_workdir", message: "That folder doesn’t exist on the box." },
         ],
         ["spawn failure", { ok: false, origin: "agent", code: "spawn_failed" }, { kind: "uncertain" }],
         ["unsupported mode", { ok: false, origin: "agent", code: "unsupported_mode" }, { kind: "uncertain" }],
@@ -3152,6 +3429,41 @@ describe("session creation orchestration", () => {
         expect(internals(client).connection?.agentRequest).toHaveBeenCalledWith(9, "start", {
             workdir: "/srv/project",
             browser: true,
+        });
+    });
+
+    it("sends the model and agent picks with a start (v6 options sheet)", async () => {
+        const client = withAgentReply({ ok: true, origin: "agent", result: { convo_id: "c" } });
+        await client.startSessionRpc(9, "/srv", false, { model: "sonnet", agent: "claude" });
+        expect(internals(client).connection?.agentRequest).toHaveBeenCalledWith(9, "start", {
+            workdir: "/srv",
+            model: "sonnet",
+            agent: "claude",
+        });
+    });
+
+    it("reads the box's session options from recent_folders", async () => {
+        const client = withAgentReply({
+            ok: true,
+            origin: "agent",
+            result: {
+                folders: [{ path: "/srv/a", last_used: 2 }],
+                model_options: [{ value: "opus", label: "Opus 4.5" }],
+                default_model: "opus",
+                agent_options: [
+                    { value: "claude", label: "Claude" },
+                    { value: "codex", label: "Codex" },
+                ],
+                default_agent: "claude",
+            },
+        });
+        await expect(client.sessionOptions(9)).resolves.toEqual({
+            folders: [{ path: "/srv/a", last_used: 2 }],
+            models: [{ value: "opus", label: "Opus 4.5" }],
+            defaultModel: "opus",
+            agents: ["claude", "codex"],
+            defaultAgent: "claude",
+            defaultFolder: undefined,
         });
     });
 
@@ -3309,6 +3621,7 @@ describe("session creation orchestration", () => {
         await expect(client.recentFolders(9)).resolves.toEqual([]);
         await expect(client.startSessionRpc(9, "", false)).resolves.toEqual({
             kind: "error",
+            reach: true,
             message: "Still connecting — try again in a moment.",
         });
     });
@@ -3633,6 +3946,132 @@ describe("session creation orchestration", () => {
         expect(state.toolStreams.get("c2")).toEqual({ toolref: card }); // still running → kept
         // Published snapshot for the selected conversation must be republished empty so the stale
         // card cannot re-render on c1's next running turn (F1 — private/published divergence).
+        expect(client.getSnapshot().toolStreams).toEqual({});
+    });
+
+    it("keeps a live 'thinking' activity that lands before the durable 'running' row (upstream db04c8c)", async () => {
+        // The bridge sends activity 'thinking' immediately at turn start but queues the durable
+        // session_state 'running' behind journalPublish, so 'thinking' routinely arrives while the
+        // row still says 'waiting'. A refresh in that window must not delete the live activity:
+        // the bridge dedups activity transitions, so nothing would re-send it.
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        state.database = fakeDatabase({
+            conversations: jest.fn().mockResolvedValue([{ ...CONVERSATIONS[0], session_state: "waiting" }]),
+        });
+        state.activities.set("c1", { state: "thinking" });
+        state.state = { ...signedInState(client), activity: { state: "thinking" }, toolStreams: {} };
+
+        await state.handleJournal({
+            kind: "journal",
+            seq: 31,
+            convo_id: "c2",
+            ts: Date.now(),
+            sender: "system",
+            type: "session_status",
+            payload: { state: "done" },
+        });
+
+        expect(state.activities.get("c1")).toEqual({ state: "thinking" });
+        expect(client.getSnapshot().activity).toEqual({ state: "thinking" });
+    });
+
+    it("does not republish ephemeral state when nothing was pruned", async () => {
+        // A running conversation keeps its activity, so refreshConversations must leave the
+        // published ephemeral state alone rather than clobbering live streams on every refresh.
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        state.database = fakeDatabase({
+            conversations: jest.fn().mockResolvedValue([{ ...CONVERSATIONS[0], session_state: "running" }]),
+        });
+        state.activities.set("c1", { state: "thinking" });
+        state.state = {
+            ...signedInState(client),
+            activity: { state: "thinking" },
+            textStreams: { ref: "partial" },
+            toolStreams: {},
+        };
+
+        await state.handleJournal({
+            kind: "journal",
+            seq: 32,
+            convo_id: "c1",
+            ts: Date.now(),
+            sender: "system",
+            type: "session_status",
+            payload: { state: "running" },
+        });
+
+        expect(state.activities.get("c1")).toEqual({ state: "thinking" });
+        expect(client.getSnapshot().activity).toEqual({ state: "thinking" });
+        // refreshEphemeralState would have wiped this (the private textStreams map is empty).
+        expect(client.getSnapshot().textStreams).toEqual({ ref: "partial" });
+    });
+
+    it("reconciles a stale pinned summary from a duplicate convo_meta a peer tab already applied", async () => {
+        // Same shared-IndexedDB race as the session_status case above, for the frame that
+        // carries the pinned digest. The peer tab wrote the new summary and
+        // advanced the shared cursor, so this tab gets applied=false; without refreshing off
+        // the durable row its pinned bar shows the superseded digest indefinitely (P48). No
+        // upload is in flight here — the refresh must not be gated on one.
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        state.database = fakeDatabase({
+            applyJournal: jest.fn().mockResolvedValue(false), // peer tab won the cursor race
+            conversations: jest
+                .fn()
+                .mockResolvedValue([
+                    { ...CONVERSATIONS[0], summary: "\u2022 fresh", summary_updated_at: 1_700_000_000_000 },
+                ]),
+        });
+        state.state = {
+            ...signedInState(client),
+            conversations: [{ ...CONVERSATIONS[0], summary: "\u2022 stale", summary_updated_at: 1 }],
+        };
+
+        await state.handleJournal({
+            kind: "journal",
+            seq: 34,
+            convo_id: "c1",
+            ts: Date.now(),
+            sender: "agent:dev",
+            type: "convo_meta",
+            payload: { summary: "\u2022 fresh", summary_updated_at: 1_700_000_000_000 },
+        });
+
+        expect(client.getSnapshot().conversations[0]).toMatchObject({
+            summary: "\u2022 fresh",
+            summary_updated_at: 1_700_000_000_000,
+        });
+    });
+
+    it("reconciles a stale tool card from a duplicate frame a peer tab already applied", async () => {
+        // Tabs sharing a server/user share one IndexedDB, so a terminal session_status applied by
+        // the peer tab advances the shared cursor and comes back applied=false here. The durable
+        // store is still authoritative (P48): reconcile against it instead of returning, or the
+        // tab that dropped the ephemeral tool_stream 'end' keeps a dangling tool card. (Activity
+        // is not pruned here — the Timeline's sessionRunning gate hides it; upstream db04c8c.)
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        state.database = fakeDatabase({
+            applyJournal: jest.fn().mockResolvedValue(false), // peer tab won the cursor race
+            conversations: jest.fn().mockResolvedValue([{ ...CONVERSATIONS[0], session_state: "done" }]),
+        });
+        const card = { messageRef: "toolref", content: "ls", offset: 2, headTruncated: false };
+        state.toolStreams.set("c1", { toolref: { ...card } });
+        state.state = { ...signedInState(client), toolStreams: { toolref: { ...card } } };
+
+        await state.handleJournal({
+            kind: "journal",
+            seq: 33,
+            convo_id: "c1",
+            ts: Date.now(),
+            sender: "system",
+            type: "session_status",
+            payload: { state: "done" },
+        });
+
+        expect(state.toolStreams.has("c1")).toBe(false);
         expect(client.getSnapshot().toolStreams).toEqual({});
     });
 });

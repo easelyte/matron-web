@@ -86,7 +86,7 @@ describe("subchat conversation list", () => {
         const names = rows.map((row) => row.querySelector('[data-testid="conversation-name"]')?.textContent);
         // the linked child now renders nested (↳ prefix) beneath its parent; the orphan
         // (missing parent) stays a top-level fallback.
-        expect(names).toEqual(["Root", "↳ Linked child", "Orphan child"]);
+        expect(names).toEqual(["Root", "Linked child", "Orphan child"]);
         const childRow = rows[1];
         expect(childRow.classList.contains("mj_ConversationListItem_sub")).toBe(true);
         // The parent's own row is NOT a subagent row.
@@ -127,7 +127,7 @@ describe("subchat conversation list", () => {
         };
 
         // Active: only the RUNNING child nests; the done child does NOT render a sidebar row.
-        expect(names()).toEqual(["Root", "↳ Running child"]);
+        expect(names()).toEqual(["Root", "Running child"]);
         expect(names().some((name) => name.includes("Done child"))).toBe(false);
 
         // The done child is NOT dropped from the store — it stays in state.conversations so the
@@ -303,7 +303,7 @@ describe("subchat conversation list", () => {
         const names = rows.map((row) => row.querySelector('[data-testid="conversation-name"]')?.textContent);
         // Grandparent, its nested running child, then the running grandchild as a top-level row.
         // The done grandchild is hidden. No running descendant is lost.
-        expect(names).toEqual(["Grandparent", "↳ Parent child", "Grandchild"]);
+        expect(names).toEqual(["Grandparent", "Parent child", "Grandchild"]);
         // The grandchild renders as a top-level row (not an indented subagent row).
         const grandchildRow = rows[2];
         expect(grandchildRow.classList.contains("mj_ConversationListItem_sub")).toBe(false);
@@ -464,7 +464,7 @@ describe("subchat conversation list", () => {
         await act(async () => root.render(React.createElement(MatronApp, { client })));
 
         // Active shows only the parent — the archived child does not nest under it.
-        expect(roomNames()).toEqual(["Root"]);
+        expect(names()).toEqual(["Root"]);
 
         // The row menu offers NEITHER a live "Collapse subagents" NOR a dead "Show subagents".
         await openRowMenu("Root");
@@ -473,7 +473,7 @@ describe("subchat conversation list", () => {
     });
 
     // Manual collapse/expand of subagent child rows via the sidebar row menu.
-    const roomNames = (): string[] =>
+    const names = (): string[] =>
         [...container.querySelectorAll('[data-testid="conversation-name"]')].map(
             (element) => element.textContent ?? "",
         );
@@ -507,14 +507,14 @@ describe("subchat conversation list", () => {
         await act(async () => root.render(React.createElement(MatronApp, { client })));
 
         // Expanded (default): the running child nests beneath its parent.
-        expect(roomNames()).toEqual(["Root", "↳ Linked child"]);
+        expect(names()).toEqual(["Root", "Linked child"]);
         expect(container.querySelector(".mj_ConversationListCollapsedSubs")).toBeNull();
 
         // Collapse via the row menu → child row suppressed, count affordance appears on the parent.
         await openRowMenu("Root");
         expect(menuItem("Show subagents")).toBeUndefined();
         await act(async () => menuItem("Collapse subagents")!.click());
-        expect(roomNames()).toEqual(["Root"]);
+        expect(names()).toEqual(["Root"]);
         expect(container.querySelector(".mj_ConversationListCollapsedSubs")?.textContent).toBe("1");
         // The child is still in the store (reachable via the in-session subagent pills).
         expect(client.getSnapshot().conversations.some((c) => c.id === "root:sub:linked")).toBe(true);
@@ -524,7 +524,7 @@ describe("subchat conversation list", () => {
         await openRowMenu("Root");
         expect(menuItem("Collapse subagents")).toBeUndefined();
         await act(async () => menuItem("Show subagents")!.click());
-        expect(roomNames()).toEqual(["Root", "↳ Linked child"]);
+        expect(names()).toEqual(["Root", "Linked child"]);
         expect(container.querySelector(".mj_ConversationListCollapsedSubs")).toBeNull();
     });
 
@@ -580,7 +580,7 @@ describe("subchat conversation list", () => {
         await act(async () => root.render(React.createElement(MatronApp, { client })));
 
         // No sidebar row exists for the collapsed child → not selectable from the list.
-        expect(roomNames()).toEqual(["Root"]);
+        expect(names()).toEqual(["Root"]);
         const childRow = [...container.querySelectorAll<HTMLButtonElement>(".mj_ConversationListItem")].find((row) =>
             (row.querySelector('[data-testid="conversation-name"]')?.textContent ?? "").includes("Linked child"),
         );
@@ -617,12 +617,12 @@ describe("subchat conversation list", () => {
 
         // Active: the archived parent is gone; its running child promotes to a top-level row
         // (no ↳ nesting, since the archived parent is not a host). No collapsed-count anywhere.
-        expect(roomNames()).toEqual(["Linked child"]);
+        expect(names()).toEqual(["Linked child"]);
         expect(container.querySelector(".mj_ConversationListCollapsedSubs")).toBeNull();
 
         // Archived tab: the archived parent renders flat WITHOUT any "N subagents hidden" chip.
         await clickTab("Archived");
-        expect(roomNames()).toEqual(["Root"]);
+        expect(names()).toEqual(["Root"]);
         expect(container.querySelector(".mj_ConversationListCollapsedSubs")).toBeNull();
     });
 
@@ -723,13 +723,13 @@ describe("subchat conversation list", () => {
         root = createRoot(container);
         await act(async () => root.render(React.createElement(MatronApp, { client })));
 
-        expect(roomNames()).toEqual(["Root", "↳ Linked child", "Other top-level"]);
+        expect(names()).toEqual(["Root", "Linked child", "Other top-level"]);
         expect(client.getSnapshot().selectedConversationId).toBe("root:sub:linked");
 
         // Collapse the parent → child row suppressed, selection folds to the parent (not "other").
         await act(async () => client.toggleSubagentCollapse("root"));
 
         expect(client.getSnapshot().selectedConversationId).toBe("root");
-        expect(roomNames()).toEqual(["Root", "Other top-level"]);
+        expect(names()).toEqual(["Root", "Other top-level"]);
     });
 });

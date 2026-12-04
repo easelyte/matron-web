@@ -35,7 +35,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
-import { SearchIcon } from "../icons";
+import { SearchField } from "../search-field";
 import type { InboxDone, TrackerItem } from "../types";
 import { itemOriginTitle, needsUser } from "./format";
 import { ItemRow } from "./ItemRow";
@@ -176,35 +176,23 @@ export function ItemsInbox({
 
     return (
         <div className="mj_TrackerList">
-            <div className="mj_ConversationSearch mj_TrackerInboxSearch" role="search">
-                <label className="mj_ConversationSearch_inputWrapper mj_noTextInput" htmlFor="for-you-search-input">
-                    <SearchIcon aria-hidden />
-                    <input
-                        id="for-you-search-input"
-                        data-testid="for-you-search"
-                        className="mj_ConversationSearch_input"
-                        type="search"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        onKeyDown={(event) => {
-                            if (event.key === "Escape" && query) {
-                                event.stopPropagation();
-                                setQuery("");
-                            }
-                        }}
-                        placeholder="Search For you"
-                        aria-label="Search For you"
-                        autoComplete="off"
-                        maxLength={256}
-                    />
-                </label>
+            <div className="mj_TrackerInboxSearch" role="search">
+                <SearchField
+                    id="for-you-search-input"
+                    testId="for-you-search"
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="Search For you"
+                    label="Search For you"
+                    maxLength={256}
+                />
             </div>
-            <div className="mj_TrackerInboxToggle" role="tablist" aria-label="Inbox filter">
+            <div className="mj_Seg mj_TrackerInboxToggle" role="tablist" aria-label="Inbox filter">
                 <button
                     type="button"
                     role="tab"
                     aria-selected={filter === "needs-you"}
-                    className={`mj_TrackerToggleTab${filter === "needs-you" ? " mj_TrackerToggleTab_active" : ""}`}
+                    className={`mj_Seg_item mj_TrackerToggleTab${filter === "needs-you" ? " mj_Seg_item_on mj_TrackerToggleTab_active" : ""}`}
                     onClick={() => setFilter("needs-you")}
                 >
                     Needs you
@@ -213,7 +201,7 @@ export function ItemsInbox({
                     type="button"
                     role="tab"
                     aria-selected={filter === "all-open"}
-                    className={`mj_TrackerToggleTab${filter === "all-open" ? " mj_TrackerToggleTab_active" : ""}`}
+                    className={`mj_Seg_item mj_TrackerToggleTab${filter === "all-open" ? " mj_Seg_item_on mj_TrackerToggleTab_active" : ""}`}
                     onClick={() => setFilter("all-open")}
                 >
                     All open

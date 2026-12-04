@@ -20,18 +20,40 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
 import "@fontsource/inter/latin-400.css";
+// Inter 500 (labels, menu rows, card titles): without it the browser matches 500 to 400.
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 
 import { JournalApi, JournalApiError } from "../src/journal/api";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../src/journal/client";
 import { MatronApp } from "../src/journal/components";
+import type { FileMeta, FilesApiLike } from "../src/journal/files/filesApi";
 import type { Routine } from "../src/journal/routines";
-import type { ClientState, Conversation, JournalEvent, Session } from "../src/journal/types";
+import type {
+    ClientState,
+    Conversation,
+    JournalEvent,
+    Mission,
+    MissionDetail,
+    Session,
+    SessionStatus,
+    TrackerComment,
+    TrackerItem,
+} from "../src/journal/types";
+import { SHOW_THE_WORK_KEY } from "../src/journal/show-the-work";
+import { v6Fixture, type V6Scenario } from "./v6-thread";
+import { ROOM_TITLE, roomFixture } from "./room";
+import { opsDevices, opsMetrics, opsReply, type OpsFixtureMode } from "./ops";
+import { parseBoxStatus, parseMetrics, sectionStateFromReply, type OpsSection } from "../src/journal/ops/model";
+import { REAL_STATUS, subagentFixture, type SubagentScenario } from "./subagents";
 import "../src/design/matron-tokens.css";
 import "../src/journal/shell.pcss";
+import "../src/journal/controls.pcss";
 import "../src/journal/journal.pcss";
 import "../src/journal/tracker.pcss";
+import "../src/journal/ops.pcss";
+import "../src/journal/subagents.pcss";
+import "../src/journal/mobile.pcss";
 import "../src/journal/coordinator.pcss";
 
 const SESSION: Session = {
@@ -41,6 +63,15 @@ const SESSION: Session = {
     userId: 2,
     username: "operator@example.com",
 };
+
+// The pinned digest arrives as the bridge's raw wire text: one "\u2022 "-prefixed
+// line per pass. The last bullet is deliberately >160 chars so the fixture shows the clamp +
+// Expand affordance alongside short ones. c2/c3 carry none, which is the "renders nothing" case.
+const PINNED_SUMMARY_TEXT = [
+    "\u2022 Reskinned the journal client end to end; bubbles, sidebar and header now share one scale.",
+    "\u2022 Cut the deploy to a versioned release dir with a current-release pointer, so rollback is a repoint.",
+    "\u2022 Restarted nginx after the cert rotation and watched the error rate for ten minutes: it held at 0.02% with no 5xx spike, no upstream resets, and no change to p99 latency, so the rotation is considered clean.",
+].join("\n");
 
 const conversations: Conversation[] = [
     {
@@ -53,6 +84,8 @@ const conversations: Conversation[] = [
         snippet: "Restarted nginx; error rate steady at 0.02%",
         created_at: 1,
         read_up_to_seq: 6,
+        summary: PINNED_SUMMARY_TEXT,
+        summary_updated_at: Date.now() - 7 * 60_000,
     },
     {
         id: "c2",
@@ -843,8 +876,12 @@ const state: ClientState = {
     toolStreams,
     pendingMessages: [],
     connection: "online",
+    // Needs-you badge on the header tracker button (desktop) and the mobile nav Tracker tab.
+    trackerNeedsYou: 2,
     sessionStatus: {
         model: "claude-sonnet",
+        // A current bridge reporting no MCP extras: the browser-tools row shows "Enable".
+        extras: [],
         effort: "high",
         // The composer's /model and /effort arguments, as the bridge offers them.
         model_options: [
@@ -900,6 +937,90 @@ const state: ClientState = {
     favoriteIds: favoriteStore.read(SESSION).ids,
     unreadOverrideIds: unreadStore.read(SESSION).ids,
 };
+// Redesign v6: `?v6=<scenario>` swaps in the design's six-turn thread built from real journal
+// shapes; `?work=on` turns Show the work on (the pre-v6 rendering).
+const v6Params = new URLSearchParams(window.location.search);
+const v6Scenario = v6Params.get("v6") as V6Scenario | null;
+if (v6Params.get("work") === "on") localStorage.setItem(SHOW_THE_WORK_KEY, "true");
+else localStorage.removeItem(SHOW_THE_WORK_KEY);
+if (v6Scenario) {
+    const fixture = v6Fixture(v6Scenario);
+    state.events = fixture.events;
+    state.toolStreams = fixture.toolStreams;
+    state.activity = fixture.activity;
+    state.conversations = state.conversations.map((conversation) =>
+        conversation.id === "c1" ? { ...conversation, session_state: fixture.sessionState, summary: "" } : conversation,
+    );
+    // `&browser=queued|restarting|on|codex` layers a browser-tools restart onto the scenario.
+    const browser = v6Params.get("browser");
+    if (browser) {
+        const last = state.events.at(-1)!;
+        const text = (offset: number, sender: string, body: string): JournalEvent => ({
+            seq: last.seq + offset,
+            convo_id: "c1",
+            ts: last.ts + offset * 1000,
+            sender,
+            type: "text",
+            payload: { body },
+        });
+        if (browser !== "codex") state.events = [...state.events, text(1, "user:operator", "/restart --browser")];
+        if (browser === "restarting")
+            state.events = [...state.events, text(2, "agent:claude", "🔄 Restarting Claude session...")];
+        if (browser === "on")
+            state.events = [
+                ...state.events,
+                text(2, "agent:claude", "🔄 Restarting Claude session..."),
+                text(
+                    3,
+                    "agent:claude",
+                    "Claude session restarted.\nSession: 1a2b3c4d...\nWorkdir: /repo\nExtras: browser",
+                ),
+            ];
+        // On/off is read from the status frame's extras, not the restart notice above.
+        if (browser === "on" && state.sessionStatus)
+            state.sessionStatus = { ...state.sessionStatus, extras: ["browser"] };
+        state.conversations = state.conversations.map((conversation) =>
+            conversation.id === "c1"
+                ? {
+                      ...conversation,
+                      session_state: browser === "queued" ? "running" : conversation.session_state,
+                      agent_kind: browser === "codex" ? "codex" : conversation.agent_kind,
+                  }
+                : conversation,
+        );
+    }
+}
+
+// `?room=1`: an agent-chat room with another person's agent (fixtures/room.ts).
+if (v6Params.get("room")) {
+    state.session = { ...SESSION, username: "operator" };
+    state.events = roomFixture();
+    state.toolStreams = {};
+    state.activity = {};
+    state.conversations = state.conversations.map((conversation) =>
+        conversation.id === "c1"
+            ? { ...conversation, title: ROOM_TITLE, session_state: "waiting", summary: "" }
+            : conversation,
+    );
+}
+
+// Subagent cards + sidebar child rows: `?sub=thread|child|codex` swaps in a parent session with
+// Claude subagents and a Codex exec child (fixtures/subagents.ts).
+const subScenario = v6Params.get("sub") as SubagentScenario | null;
+if (subScenario) {
+    const fixture = subagentFixture(subScenario);
+    state.conversations = fixture.conversations;
+    state.selectedConversationId = fixture.selected;
+    state.events = fixture.events;
+    state.activity = fixture.activity;
+    state.toolStreams = {};
+    (client as unknown as { conversationEvents: (id: string) => Promise<JournalEvent[]> }).conversationEvents = async (
+        id: string,
+    ) => fixture.childEvents[id] ?? [];
+    (client as unknown as { refreshConversationTail: () => Promise<boolean> }).refreshConversationTail = async () =>
+        false;
+}
+
 // ?screen=login mounts the signed-out sign-in screen instead (unify step 2); ?fixed adds a
 // config.json-style fixed server so the hidden-server-field variant can be shot too.
 const fixtureParams = new URLSearchParams(window.location.search);
@@ -1992,6 +2113,21 @@ if (trackerMode === "inbox" || trackerMode === "item") {
     }
 }
 
+// A real helper thread (`?sub=real-*`): the header's context gauge goes through the client's own
+// helper correction (statusFor), from the statuses a pre-#81 bridge publishes.
+if (subScenario === "real-claude" || subScenario === "real-tests") {
+    const internals = client as unknown as {
+        statuses: Map<string, SessionStatus>;
+        statusFor: (id: string) => SessionStatus | undefined;
+    };
+    internals.statuses.set("p1", REAL_STATUS.parent);
+    internals.statuses.set(state.selectedConversationId!, REAL_STATUS.child);
+    state.sessionStatus =
+        typeof internals.statusFor !== "function" || new URLSearchParams(location.search).has("rawctx")
+            ? REAL_STATUS.child
+            : internals.statusFor.call(client, state.selectedConversationId!);
+}
+
 // ?rooms=1 puts the selected conversation in two agent-chat rooms (the header's "Rooms · 2") and
 // answers the journal's notification settings: one room silenced, the selected chat muted for an
 // hour, so the bell, the rooms list and Settings → Notifications show their states.
@@ -2091,9 +2227,35 @@ if (fixtureParams.get("badges") === "1") {
 
 // Stub the new-session data path so a driver click on "New session" reaches the folders
 // form (agent → recent folders) where the themed inputs / checkbox / Start live.
-(client as unknown as { listAgents: () => Promise<unknown[]> }).listAgents = async () => [
-    { device_id: "dev-local", connected: true, label: "workstation", hostname: "workstation", name: "workstation" },
-];
+// The Ops page (`openOps(mode)`) swaps in its own box roster, parsed exactly as GET /devices is.
+let opsMode: OpsFixtureMode | null = null;
+(client as unknown as { listAgents: () => Promise<unknown[]> }).listAgents = async () =>
+    opsMode
+        ? opsDevices(opsMode).map((d) => {
+              const raw = d as Record<string, unknown>;
+              const status = parseBoxStatus(raw.status);
+              return status ? { ...raw, status } : raw;
+          })
+        : [
+              {
+                  device_id: "dev-local",
+                  connected: true,
+                  label: "workstation",
+                  hostname: "workstation",
+                  name: "workstation",
+              },
+          ];
+(client as unknown as { journalMetrics: () => Promise<unknown> }).journalMetrics = async () =>
+    parseMetrics({
+        user: { head_seq: opsMetrics.head_seq, devices: opsMetrics.devices },
+        sockets_connected: opsMetrics.sockets_connected,
+        journal_row_count: opsMetrics.journal_row_count,
+        db_file_size_bytes: opsMetrics.db_file_size_bytes,
+    });
+(client as unknown as { opsSnapshot: (id: number, section: OpsSection) => Promise<unknown> }).opsSnapshot = async (
+    id,
+    section,
+) => sectionStateFromReply(section, await opsReply(opsMode ?? "ok", id, section));
 // The offer carries the agent switch and the model / effort pickers; `?newSessionAgents=1`
 // offers Claude only (no switch), as a box without Codex does.
 (client as unknown as { newSessionOffer: () => Promise<unknown> }).newSessionOffer = async () => ({
@@ -2438,6 +2600,32 @@ function fixturePhoto(seed: number): Promise<Blob> {
     return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob!), "image/png"));
 }
 
+// ?filelinks=1: an agent message with the file links agents post (a Files deep link and a signed
+// bridge viewer link), for shooting where a click on each opens.
+if (fixtureParams.get("filelinks") === "1") {
+    const at = events[events.length - 1].ts;
+    const token = btoa(JSON.stringify({ path: "/home/user/workspace/diagram.png", exp: 4102444800 }))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "");
+    events.push({
+        seq: 950,
+        convo_id: "c1",
+        ts: at + 60_000,
+        sender: "agent:claude",
+        type: "text",
+        payload: {
+            body: [
+                "Report is ready.",
+                "",
+                `📁 Preview README.md: ${window.location.origin}/#files=${encodeURIComponent("/home/user/workspace/README.md")}`,
+                "",
+                `Diagram: [diagram.png](https://files.example.com/view?token=${token}.sig)`,
+            ].join("\n"),
+        },
+    });
+}
+
 // ?subchats=1: a "Subtask" line in the deploy chat that opens its subagent, which has a transcript
 // of its own for the pane beside the chat. ?media=1: photos, files and links for the media
 // browser. ?pane=1 opens the subagent pane on load.
@@ -2590,6 +2778,30 @@ if (new URLSearchParams(window.location.search).get("context") === "large") {
     };
 }
 
+// v6 options sheet: the box's start options (bridge recent_folders reply, parsed).
+(client as unknown as { sessionOptions: () => Promise<unknown> }).sessionOptions = async () => ({
+    folders: [
+        { path: "/opt/matron/web-journal", last_used: 3 },
+        { path: "/home/user/workspace", last_used: 2 },
+        { path: "/opt/matron/journal", last_used: 1 },
+    ],
+    models: [
+        { value: "opus", label: "Opus 4.5" },
+        { value: "sonnet", label: "Sonnet 4.5" },
+        { value: "haiku", label: "Haiku 4.5" },
+    ],
+    defaultModel: "opus",
+    agents: ["claude", "codex"],
+    defaultAgent: "claude",
+});
+// Keep session creation pending in the options-sheet fixture.
+(client as unknown as { startSessionRpc: () => Promise<unknown> }).startSessionRpc = () => new Promise(() => undefined);
+if (new URLSearchParams(window.location.search).get("remember") === "1")
+    localStorage.setItem(
+        "matron.newSessionDefaults.dev-local",
+        JSON.stringify({ folder: "/home/user/workspace", model: "opus", agent: "claude" }),
+    );
+
 const params = new URLSearchParams(window.location.search);
 document.documentElement.setAttribute("data-theme", params.get("theme") === "dark" ? "dark" : "light");
 
@@ -2600,9 +2812,345 @@ const PNG_8X8 =
 const imageFile = (name: string): File =>
     new File([Uint8Array.from(atob(PNG_8X8), (c) => c.charCodeAt(0))], name, { type: "image/png" });
 
-// Patch the fixture client's state directly (it has no database), as the client's own patch() does.
-const patchState = (update: Partial<ClientState>): void =>
-    (client as unknown as { patch: (update: Partial<ClientState>) => void }).patch(update);
+// Stub mediaUrl for the §6 thread media events: image tiles decode this data URL (the frame
+// reserves its box from the payload dims regardless of the decoded pixels), file tiles only
+// call mediaUrl on click so their tiles render icon-first without hitting the network.
+(client as unknown as { mediaUrl: (id: string) => Promise<string> }).mediaUrl = async (id: string) =>
+    id.startsWith("img") ? `data:image/png;base64,${PNG_8X8}` : `data:application/octet-stream;base64,`;
+
+const MIME: Record<string, string> = {
+    md: "text/markdown",
+    ts: "text/plain",
+    png: "image/png",
+    pdf: "application/pdf",
+    txt: "text/plain",
+    css: "text/css",
+    zip: "application/zip",
+    mp3: "audio/mpeg",
+    mp4: "video/mp4",
+};
+const TEXT_EXT = new Set(["md", "ts", "txt", "css"]);
+const extOf = (name: string): string => name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+const MINIMAL_PDF =
+    "data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFI+PgplbmRvYmoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PgplbmRvYmoKMyAwIG9iago8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCAyMDAgMjAwXT4+CmVuZG9iagp4cmVmCjAgNAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCnRyYWlsZXIKPDwvU2l6ZSA0L1Jvb3QgMSAwIFI+PgpzdGFydHhyZWYKMTkwCiUlRU9GCg==";
+const CODE_SAMPLE = [
+    "export function greet(name: string): string {",
+    "    // A short sample so CodePreview shows real highlighting.",
+    "    const parts = [`Hello, ${name}!`, 'Welcome to Matron.'];",
+    "    return parts.join(' ');",
+    "}",
+    "",
+    "const answer = 42;",
+].join("\n");
+const README_SAMPLE = [
+    "# Matron File Explorer",
+    "",
+    "Browse the working tree from **desktop or phone**, with inline preview.",
+    "",
+    "- Markdown, code, images, PDF, media",
+    "- Path-jailed server-side; secrets never served",
+    "",
+    "```bash",
+    "cat README.md",
+    "```",
+].join("\n");
+
+const PDF_BYTES = Uint8Array.from(atob(MINIMAL_PDF.split(",")[1]), (c) => c.charCodeAt(0));
+const mockFilesApi: FilesApiLike = {
+    fileMeta: async (path: string): Promise<FileMeta> => {
+        const name = path.slice(path.lastIndexOf("/") + 1);
+        const ext = extOf(name);
+        return {
+            kind: "file",
+            size: 1024,
+            mtime: T * 1000,
+            mime: MIME[ext] ?? "application/octet-stream",
+            isText: TEXT_EXT.has(ext),
+        };
+    },
+    textContent: async (path: string): Promise<string> => {
+        if (path.endsWith(".md")) return README_SAMPLE;
+        if (path.endsWith(".ts")) return CODE_SAMPLE;
+        if (path.endsWith(".css")) return ":root {\n    --brand: #ffe500;\n}\n";
+        return "Plain text notes.\nSecond line.\n";
+    },
+    fileBytes: async (path: string): Promise<ArrayBuffer> => {
+        // The PDF preview wants real PDF bytes; text previews use the text sample.
+        if (TEXT_EXT.has(extOf(path))) {
+            return new TextEncoder().encode(await mockFilesApi.textContent(path)).buffer as ArrayBuffer;
+        }
+        const copy = new Uint8Array(PDF_BYTES.length);
+        copy.set(PDF_BYTES);
+        return copy.buffer;
+    },
+    contentUrl: async (path: string): Promise<string> => {
+        if (path.endsWith(".png")) return `data:image/png;base64,${PNG_8X8}`;
+        if (path.endsWith(".mp3")) return "data:audio/mpeg;base64,";
+        if (path.endsWith(".mp4")) return "data:video/mp4;base64,";
+        return "data:application/octet-stream;base64,";
+    },
+    download: async (): Promise<void> => {},
+    dispose: (): void => {},
+};
+(client as unknown as { filesApi: () => FilesApiLike }).filesApi = () => mockFilesApi;
+const patchState = (client as unknown as { patch: (update: Partial<ClientState>) => void }).patch.bind(client);
+
+// ── Tracker pane fixture (Phase 4) ──────────────────────────────────────────────────────────────
+// Canned missions / inbox items / a mission detail / an item detail so the harness can shoot the
+// four tracker surfaces (missions list, mission detail, inbox, item detail) in both themes without
+// a live server. The fake client has no `api`, so the pane's load* effects no-op and this
+// pre-patched store data is what renders (like the file preview fixture above).
+const H = 3_600_000;
+const trackerMissions: Mission[] = [
+    {
+        id: "ms_5",
+        num: 5,
+        state: "open",
+        title: "Ship the tracker web port",
+        body: "Port the Missions / Milestones / Decisions-Inbox surfaces onto the journal web client.",
+        close_summary: null,
+        closed_by: null,
+        closed_over_open_items: 0,
+        origin_convo_id: "c1",
+        created_by: "agent",
+        created_at: Date.now() - 40 * H,
+        updated_at: Date.now() - 2 * H,
+        last_milestone_at: Date.now() - 2 * H,
+        closed_at: null,
+        open_items: 3,
+        needs_you: 2,
+        conversations: 2,
+        milestones: 4,
+        last_milestone: {
+            num: 11,
+            title: "Approved the visual language",
+            kind: "user_input",
+            created_at: Date.now() - 2 * H,
+        },
+    },
+    {
+        id: "ms_6",
+        num: 6,
+        state: "open",
+        title: "Backup rotation hardening",
+        body: "",
+        close_summary: null,
+        closed_by: null,
+        closed_over_open_items: 0,
+        origin_convo_id: "c2",
+        created_by: "agent",
+        created_at: Date.now() - 90 * H,
+        updated_at: Date.now() - 26 * H,
+        last_milestone_at: Date.now() - 26 * H,
+        closed_at: null,
+        open_items: 0,
+        needs_you: 0,
+        conversations: 1,
+        milestones: 2,
+        last_milestone: { num: 8, title: "Cron entry verified", kind: "progress", created_at: Date.now() - 26 * H },
+    },
+    {
+        id: "ms_4",
+        num: 4,
+        state: "closed",
+        title: "Migrate to Postgres 17",
+        body: "",
+        close_summary: "pg_upgrade completed with zero errors; rollback point retained for a week.",
+        closed_by: "user",
+        closed_over_open_items: 1,
+        origin_convo_id: "c3",
+        created_by: "agent",
+        created_at: Date.now() - 200 * H,
+        updated_at: Date.now() - 120 * H,
+        last_milestone_at: Date.now() - 130 * H,
+        closed_at: Date.now() - 120 * H,
+        open_items: 0,
+        needs_you: 0,
+        conversations: 1,
+        milestones: 3,
+        last_milestone: { num: 5, title: "Dry-run clean", kind: "progress", created_at: Date.now() - 130 * H },
+    },
+];
+
+const trackerInboxItems: TrackerItem[] = [
+    {
+        id: "it_12",
+        num: 12,
+        kind: "question",
+        state: "open",
+        resolution: null,
+        awaiting: "user",
+        rank: 0,
+        title: "Which brand colour for the tracker accent?",
+        body: "Yellow reads as the needs-you signal already — do we reuse it or introduce a second accent?",
+        labels: ["design"],
+        links: [],
+        supersedes: null,
+        origin_convo_id: "c1",
+        created_by: "agent",
+        created_at: Date.now() - 5 * H,
+        updated_at: Date.now() - 1 * H,
+        closed_at: null,
+        mission_id: "ms_5",
+        mission_num: 5,
+        comment_count: 2,
+        last_comment_at: Date.now() - 1 * H,
+        attachments: [],
+        has_image: false,
+    },
+    {
+        id: "it_13",
+        num: 13,
+        kind: "decision",
+        state: "open",
+        resolution: null,
+        awaiting: "user",
+        rank: 0,
+        title: "Fold plug revenue into the dashboard balance?",
+        body: "",
+        labels: [],
+        links: [],
+        supersedes: null,
+        origin_convo_id: "c2",
+        created_by: "agent",
+        created_at: Date.now() - 8 * H,
+        updated_at: Date.now() - 3 * H,
+        closed_at: null,
+        mission_id: null,
+        mission_num: null,
+        comment_count: 0,
+        last_comment_at: null,
+        attachments: [],
+        has_image: false,
+    },
+    {
+        id: "it_14",
+        num: 14,
+        kind: "task",
+        state: "open",
+        resolution: null,
+        awaiting: "agent",
+        rank: 0,
+        title: "Wire the WS invalidation for tracker markers",
+        body: "Refetch only the loaded surface on item/mission/milestone frames.",
+        labels: [],
+        links: [],
+        supersedes: null,
+        origin_convo_id: "c1",
+        created_by: "agent",
+        created_at: Date.now() - 10 * H,
+        updated_at: Date.now() - 6 * H,
+        closed_at: null,
+        mission_id: "ms_5",
+        mission_num: 5,
+        comment_count: 1,
+        last_comment_at: Date.now() - 6 * H,
+        attachments: [],
+        has_image: false,
+    },
+];
+
+const trackerItemDetail: { item: TrackerItem; comments: TrackerComment[] } = {
+    item: trackerInboxItems[0],
+    comments: [
+        {
+            id: "cm_1",
+            item_id: "it_12",
+            author: "agent",
+            device_id: 1,
+            kind: "comment",
+            body: "The needs-you orange is `#FFB020`. Reusing it for the accent risks diluting the urgency signal.",
+            attachments: [],
+            meta: null,
+            created_at: Date.now() - 4 * H,
+        },
+        {
+            id: "cm_2",
+            item_id: "it_12",
+            author: "user",
+            device_id: 2,
+            kind: "comment",
+            body: "Agreed — keep orange for needs-you only. Use the teal accent for the tracker chrome.",
+            attachments: [],
+            meta: null,
+            created_at: Date.now() - 1 * H,
+        },
+        {
+            id: "cm_3",
+            item_id: "it_12",
+            author: "user",
+            device_id: 2,
+            kind: "status",
+            body: "",
+            attachments: [],
+            meta: {
+                from: { state: "open", resolution: null, awaiting: "user" },
+                to: { state: "open", resolution: null, awaiting: "agent" },
+            },
+            created_at: Date.now() - 1 * H,
+        },
+    ],
+};
+
+const trackerMissionDetail: MissionDetail = {
+    mission: trackerMissions[0],
+    milestones: [
+        {
+            id: "ml_11",
+            mission_id: "ms_5",
+            num: 11,
+            kind: "user_input",
+            title: "Approved the visual language",
+            body: "Orange = needs-you only; teal for chrome; purple for decisions.",
+            convo_id: "c1",
+            seq: 42,
+            device_id: 2,
+            created_by: "user",
+            created_at: Date.now() - 2 * H,
+        },
+        {
+            id: "ml_10",
+            mission_id: "ms_5",
+            num: 10,
+            kind: "progress",
+            title: "Landed the tracker spine (types + api + client)",
+            body: "",
+            convo_id: "c1",
+            seq: 30,
+            device_id: 1,
+            created_by: "agent",
+            created_at: Date.now() - 20 * H,
+        },
+    ],
+    items: [
+        {
+            id: "it_12",
+            num: 12,
+            kind: "question",
+            state: "open",
+            awaiting: "user",
+            title: "Which brand colour for the tracker accent?",
+            origin_convo_id: "c1",
+            updated_at: Date.now() - 1 * H,
+        },
+        {
+            id: "it_14",
+            num: 14,
+            kind: "task",
+            state: "open",
+            awaiting: "agent",
+            title: "Wire the WS invalidation for tracker markers",
+            origin_convo_id: "c1",
+            updated_at: Date.now() - 6 * H,
+        },
+    ],
+    conversations: [
+        { id: "c1", title: "matron-web · deploy", state: "running", box: "vps" },
+        { id: "s1", title: "test triage", state: "running", box: "vps" },
+    ],
+};
+
+// Expose hooks so the Playwright driver can drive states (stage files → upload modal, etc.).
 const runbook = (): File => new File([new Uint8Array(1024)], "deploy-runbook.pdf", { type: "application/pdf" });
 const errorLog = (): File => new File([new Uint8Array(512)], "error-log.txt", { type: "text/plain" });
 
@@ -2642,6 +3190,36 @@ if (fixtureParams.get("boxes") === "1") {
 
 (window as unknown as { __matron: unknown }).__matron = {
     client,
+    // Tracker: the four surfaces. The pane's load* effects no-op (no api), so pre-patch the store.
+    openTrackerMissions: () =>
+        patchState({
+            trackerView: { open: true, view: "missions" },
+            missions: trackerMissions,
+            inboxItems: trackerInboxItems,
+        }),
+    openTrackerMission: () =>
+        patchState({
+            trackerView: { open: true, view: "missions", selectedMissionId: 5 },
+            missions: trackerMissions,
+            trackerMission: trackerMissionDetail,
+        }),
+    openTrackerInbox: () =>
+        patchState({
+            trackerView: { open: true, view: "inbox" },
+            missions: trackerMissions,
+            inboxItems: trackerInboxItems,
+        }),
+    openTrackerItem: () =>
+        patchState({
+            trackerView: { open: true, view: "inbox", selectedItemId: 12 },
+            inboxItems: trackerInboxItems,
+            trackerItem: trackerItemDetail,
+        }),
+    closeTracker: () => patchState({ trackerView: undefined }),
+    openOps: (mode: OpsFixtureMode = "ok") => {
+        opsMode = mode;
+        patchState({ trackerView: undefined, opsView: { open: true } });
+    },
     stageImage: (name = "screenshot.png") => client.stageFiles([imageFile(name)]),
     stageDoc: () => client.stageFiles([runbook()]),
     stageTwo: () => client.stageFiles([imageFile("Screenshot 2026-07-25 at 10.12.05.png"), errorLog()]),
@@ -2680,6 +3258,24 @@ if (fixtureParams.get("boxes") === "1") {
             events: [],
             pendingMessages: [],
             sessionStatus: state.sessionStatus,
+        }),
+    // Drive the pinned summary by rewriting the selected conversation's stored
+    // digest, which is exactly how the real feed reaches it (snapshot row / convo_meta).
+    setSummary: (kind: "full" | "short" | "none" = "full") =>
+        patchState({
+            conversations: conversations.map((conversation) =>
+                conversation.id === "c1"
+                    ? {
+                          ...conversation,
+                          summary:
+                              kind === "none"
+                                  ? ""
+                                  : kind === "short"
+                                    ? PINNED_SUMMARY_TEXT.split("\n").slice(0, 2).join("\n")
+                                    : PINNED_SUMMARY_TEXT,
+                      }
+                    : conversation,
+            ),
         }),
 };
 

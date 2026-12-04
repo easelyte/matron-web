@@ -53,6 +53,7 @@ import {
     type UserDefaults,
     type JournalUser,
 } from "./types";
+import { parseMetrics, type JournalMetrics } from "./ops/model";
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
 
 interface ElectronJournalResponse {
@@ -517,6 +518,11 @@ export class JournalApi {
             authenticated: false,
             body: { username, password, device_name: deviceName },
         });
+    }
+
+    /** GET /metrics: journal health for the Ops page (head seq, per-device lag, DB size). */
+    public async metrics(): Promise<JournalMetrics | null> {
+        return parseMetrics(await this.json<unknown>("/metrics"));
     }
 
     /** POST /login/2fa: trade the sign-in ticket from /login and a code for a token. */
@@ -1030,7 +1036,7 @@ export class JournalApi {
     }
 
     /**
-     * GET /coordinator — `{convo_id, consent}`: the user's Coordinator conversation (null for none)
+     * GET /coordinator — `{convo_id, consent, transfer_consent}`: the user's Coordinator conversation (null for none)
      * and whether the Coordinator may answer chat and spawn asks. Unvalidated.
      */
     public async coordinator(): Promise<unknown> {
@@ -1040,6 +1046,15 @@ export class JournalApi {
     /** PUT /coordinator {consent} — the Coordinator consent-approval switch. Unvalidated `{convo_id, consent}`. */
     public async putCoordinatorConsent(consent: boolean): Promise<unknown> {
         return this.json<unknown>("/coordinator", { method: "PUT", body: { consent } });
+    }
+
+    /**
+     * PUT /coordinator {transfer_consent} — the switch for the Coordinator approving file transfers.
+     * A separate request from `consent`: the journal refuses a PUT that changes two things at once
+     * when the account has an approval key. Unvalidated `{convo_id, consent, transfer_consent}`.
+     */
+    public async putCoordinatorTransferConsent(transferConsent: boolean): Promise<unknown> {
+        return this.json<unknown>("/coordinator", { method: "PUT", body: { transfer_consent: transferConsent } });
     }
 
     /**

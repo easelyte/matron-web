@@ -108,7 +108,7 @@ describe("ProjectsDashboard", () => {
 
     describe("filter field", () => {
         async function type(container: HTMLElement, value: string): Promise<void> {
-            const input = container.querySelector<HTMLInputElement>(".mj_ProjectsFilter_input")!;
+            const input = container.querySelector<HTMLInputElement>(".mj_ProjectsFilter_field input")!;
             const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
             await act(async () => {
                 setter.call(input, value);
@@ -374,7 +374,7 @@ describe("Project filing", () => {
                 onOpenProject={jest.fn()}
             />,
         );
-        await type(container.querySelector<HTMLInputElement>(".mj_ProjectsFilter_input")!, "quiet");
+        await type(container.querySelector<HTMLInputElement>(".mj_ProjectsFilter_field input")!, "quiet");
         expect(container.querySelector(".mj_ProjectMission_title")?.textContent).toBe("Quiet loose");
     });
 

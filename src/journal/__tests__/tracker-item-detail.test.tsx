@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { FILE_VIEWER_OPEN } from "../files-link";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -29,6 +30,7 @@ interface FakeClient {
     postTrackerComment: jest.Mock;
     closeTrackerItem: jest.Mock;
     reopenTrackerItem: jest.Mock;
+    setItemLabels: jest.Mock;
     closeTrackerView: jest.Mock;
     selectConversation: jest.Mock;
     openTrackerLink: jest.Mock;
@@ -48,6 +50,7 @@ function fakeClient(): FakeClient {
         postTrackerComment: jest.fn().mockResolvedValue({ ok: true }),
         closeTrackerItem: jest.fn().mockResolvedValue(true),
         reopenTrackerItem: jest.fn().mockResolvedValue(true),
+        setItemLabels: jest.fn().mockResolvedValue(true),
         closeTrackerView: jest.fn(),
         selectConversation: jest.fn().mockResolvedValue(undefined),
         openTrackerLink: jest.fn(),
@@ -249,7 +252,7 @@ describe("ItemDetail", () => {
         );
 
         await openMenu(container);
-        expect(menuLabels(container)).toEqual(["Mark done", "Dismiss"]);
+        expect(menuLabels(container)).toEqual(["Mark done", "Dismiss", "Route elsewhere"]);
     });
 
     it("offers only Dismiss for a question until the user has replied", async () => {
@@ -264,7 +267,7 @@ describe("ItemDetail", () => {
         );
 
         await openMenu(container);
-        expect(menuLabels(container)).toEqual(["Dismiss"]);
+        expect(menuLabels(container)).toEqual(["Dismiss", "Route elsewhere"]);
     });
 
     it("unlocks Mark answered for a question once a user comment exists", async () => {
@@ -279,7 +282,7 @@ describe("ItemDetail", () => {
         );
 
         await openMenu(container);
-        expect(menuLabels(container)).toEqual(["Mark answered", "Dismiss"]);
+        expect(menuLabels(container)).toEqual(["Mark answered", "Dismiss", "Route elsewhere"]);
     });
 
     it("offers Reverse, Mark decided and Dismiss for a decision", async () => {
@@ -294,7 +297,7 @@ describe("ItemDetail", () => {
         );
 
         await openMenu(container);
-        expect(menuLabels(container)).toEqual(["Reverse", "Mark decided", "Dismiss"]);
+        expect(menuLabels(container)).toEqual(["Reverse", "Mark decided", "Dismiss", "Route elsewhere"]);
     });
 
     it("offers Reopen for a closed item", async () => {
@@ -309,7 +312,7 @@ describe("ItemDetail", () => {
         );
 
         await openMenu(container);
-        expect(menuLabels(container)).toEqual(["Reopen"]);
+        expect(menuLabels(container)).toEqual(["Reopen", "Route elsewhere"]);
     });
 
     it("offers no Reopen for a closed consent item", async () => {
@@ -351,7 +354,7 @@ describe("ItemDetail", () => {
         );
 
         await openMenu(container);
-        expect(menuLabels(container)).toEqual(["Reopen"]);
+        expect(menuLabels(container)).toEqual(["Reopen", "Route elsewhere"]);
     });
 
     it("routes a resolve click through client.closeTrackerItem", async () => {
@@ -745,6 +748,91 @@ describe("ItemDetail", () => {
         });
     });
 
+    describe("route-elsewhere label", () => {
+        it("sets the route-elsewhere label from the menu when unset", async () => {
+            const client = fakeClient();
+            const { container } = await mount(
+                <ItemDetail
+                    item={trackerItem({ num: 12, labels: [] })}
+                    comments={[]}
+                    client={client as unknown as MatronJournalClient}
+                    onBack={jest.fn()}
+                />,
+            );
+            await openMenu(container);
+            expect(menuLabels(container)).toContain("Route elsewhere");
+            await act(async () => {
+                Array.from(container.querySelectorAll<HTMLButtonElement>(".mj_TrackerMenu_item"))
+                    .find((node) => node.textContent === "Route elsewhere")!
+                    .click();
+            });
+            expect(client.setItemLabels).toHaveBeenCalledWith(12, ["route-elsewhere"]);
+        });
+
+        it("clears the label via a Handle-here toggle and renders the actionable chip, not a raw label", async () => {
+            const client = fakeClient();
+            const { container } = await mount(
+                <ItemDetail
+                    item={trackerItem({ num: 12, labels: ["urgent", "route-elsewhere"] })}
+                    comments={[]}
+                    client={client as unknown as MatronJournalClient}
+                    onBack={jest.fn()}
+                />,
+            );
+            // The reserved label renders as its own accented chip, and the raw "route-elsewhere"
+            // string never appears as a plain label.
+            const chip = container.querySelector(".mj_TrackerLabel_routeElsewhere");
+            expect(chip?.textContent).toContain("Handle elsewhere");
+            const rawLabels = Array.from(container.querySelectorAll(".mj_TrackerLabel"))
+                .filter((n) => !n.classList.contains("mj_TrackerLabel_routeElsewhere"))
+                .map((n) => n.textContent);
+            expect(rawLabels).toEqual(["urgent"]);
+            // The toggle now reads "Handle here" and removes the label, preserving the others.
+            await openMenu(container);
+            expect(menuLabels(container)).toContain("Handle here");
+            await act(async () => {
+                Array.from(container.querySelectorAll<HTMLButtonElement>(".mj_TrackerMenu_item"))
+                    .find((node) => node.textContent === "Handle here")!
+                    .click();
+            });
+            expect(client.setItemLabels).toHaveBeenCalledWith(12, ["urgent"]);
+        });
+    });
+    it("opens a Files deep-link chip in-app and keeps other link chips as new tabs", async () => {
+        const client = fakeClient();
+        const filesUrl = `${window.location.origin}/#files=${encodeURIComponent("/root/a/plan.md")}`;
+        const { container } = await mount(
+            <ItemDetail
+                item={trackerItem({
+                    links: [
+                        { url: filesUrl, title: "plan" },
+                        { url: "https://github.com/easelyte/matron-web/pull/1", title: "PR" },
+                    ],
+                })}
+                comments={[]}
+                client={client as unknown as MatronJournalClient}
+                onBack={jest.fn()}
+            />,
+        );
+        const [filesChip, prChip] = Array.from(container.querySelectorAll<HTMLAnchorElement>(".mj_TrackerLinkChip"));
+        const openedPaths: string[] = [];
+        const onViewerOpen = (event: Event): void =>
+            void openedPaths.push((event as CustomEvent<{ path: string }>).detail.path);
+        window.addEventListener(FILE_VIEWER_OPEN, onViewerOpen);
+        const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+
+        await act(async () => {
+            filesChip.dispatchEvent(click);
+        });
+        window.removeEventListener(FILE_VIEWER_OPEN, onViewerOpen);
+        window.history.replaceState(null, "", "/");
+
+        expect(filesChip.hasAttribute("target")).toBe(false);
+        expect(click.defaultPrevented).toBe(true);
+        expect(openedPaths).toEqual(["/root/a/plan.md"]);
+        expect(prChip.getAttribute("target")).toBe("_blank");
+    });
+
     describe("origin line", () => {
         it("falls back to the journal-supplied origin title for a conversation not in the loaded list", async () => {
             const client = fakeClient();
@@ -782,7 +870,7 @@ describe("ItemDetail", () => {
             client.getSnapshot.mockReturnValue({ selectedConversationId: "c-here", conversations: [] });
             const { container } = await mount(
                 <ItemDetail
-                    item={trackerItem({ origin_convo_id: "c-old" })}
+                    item={trackerItem({ origin_convo_id: "c-old", origin_convo_title: null })}
                     comments={[]}
                     client={client as unknown as MatronJournalClient}
                     onBack={jest.fn()}

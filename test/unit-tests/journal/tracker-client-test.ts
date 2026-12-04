@@ -40,6 +40,7 @@ function item(over: Partial<TrackerItem> = {}): TrackerItem {
         links: [],
         supersedes: null,
         origin_convo_id: "c1",
+        origin_convo_title: "Brand chat",
         created_by: "agent",
         created_at: 1,
         updated_at: 1,
@@ -1184,7 +1185,6 @@ describe("MatronJournalClient handleTrackerMarker (WS invalidation)", () => {
 
         expect(state.api.items).toHaveBeenCalledTimes(1);
     });
-
     it("refetches the open mission and the loaded list on a matching mission marker", async () => {
         const { state } = makeClient({
             trackerView: { open: true, view: "missions", selectedMissionId: 5 },
@@ -1916,6 +1916,63 @@ describe("MatronJournalClient notices and user settings", () => {
         expect(client.getSnapshot().userSettings).toEqual({ notices: false });
     });
 
+    it("keeps both settings during a save and adopts the full response", async () => {
+        const initial = { notices: true, auto_approve_coordinator_spawns: false };
+        const { client, state } = makeClient({ userSettings: initial });
+        let finish!: (view: typeof initial) => void;
+        const patchSettings = jest.fn().mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        (state as SettingsInternals).api = { patchSettings };
+        const saving = client.patchUserSettings({ auto_approve_coordinator_spawns: true });
+        expect(client.getSnapshot().userSettings).toEqual({ ...initial, auto_approve_coordinator_spawns: true });
+        // Saves are queued behind earlier ones, so the PATCH goes out a tick later.
+        await Promise.resolve();
+        finish({ notices: false, auto_approve_coordinator_spawns: true });
+        await expect(saving).resolves.toBe(true);
+        expect(patchSettings).toHaveBeenCalledWith({ auto_approve_coordinator_spawns: true });
+        // The save shows only the key it owns; the answer's other keys are recorded as confirmed.
+        expect(client.getSnapshot().userSettings).toEqual({ notices: true, auto_approve_coordinator_spawns: true });
+
+        const savingNotices = client.setNoticesSetting(true);
+        expect(client.getSnapshot().userSettings).toEqual({ notices: true, auto_approve_coordinator_spawns: true });
+        await Promise.resolve();
+        await Promise.resolve();
+        finish({ notices: true, auto_approve_coordinator_spawns: true });
+        await savingNotices;
+    });
+
+    it("a live settings frame supersedes a pending save failure", async () => {
+        const { client, state } = makeClient({
+            userSettings: { notices: true, auto_approve_coordinator_spawns: false },
+        });
+        let fail!: (error: Error) => void;
+        const internal = state as SettingsInternals;
+        internal.api = {
+            patchSettings: jest.fn().mockReturnValue(
+                new Promise((_, reject) => {
+                    fail = reject;
+                }),
+            ),
+        };
+        const saving = client.patchUserSettings({ auto_approve_coordinator_spawns: true });
+        await internal.handleFrame({
+            kind: "control",
+            op: "settings",
+            settings: {
+                notices: false,
+                auto_approve_coordinator_spawns: true,
+            },
+        });
+        fail(new Error("offline"));
+        await expect(saving).resolves.toBe(false);
+        expect(client.getSnapshot().userSettings).toEqual({ notices: false, auto_approve_coordinator_spawns: true });
+        expect(client.getSnapshot().spawnApprovalError).toBeUndefined();
+    });
+
     it("setNoticesSetting puts the old value back and reports a failed save", async () => {
         const { client, state } = makeClient({ userSettings: { notices: true } });
         (state as SettingsInternals).api = { patchSettings: jest.fn().mockRejectedValue(new Error("offline")) };
@@ -1997,10 +2054,14 @@ describe("MatronJournalClient notices and user settings", () => {
         internal.connection = { send: jest.fn() };
         internal.api = { items: jest.fn().mockResolvedValue({ items: [item()], next_cursor: null }) };
 
-        await internal.handleReady({ kind: "control", op: "hello_ok", settings: { notices: false } });
+        await internal.handleReady({
+            kind: "control",
+            op: "hello_ok",
+            settings: { notices: false, auto_approve_coordinator_spawns: false },
+        });
         await flush();
 
-        expect(client.getSnapshot().userSettings).toEqual({ notices: false });
+        expect(client.getSnapshot().userSettings).toEqual({ notices: false, auto_approve_coordinator_spawns: false });
         expect(internal.api.items).toHaveBeenCalledWith({ state: "open", limit: 500 });
         expect(client.getSnapshot().inboxItems).toHaveLength(1);
     });

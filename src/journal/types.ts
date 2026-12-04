@@ -220,6 +220,20 @@ export interface Conversation {
     agent_device_id?: number | null;
     last_ts?: number;
     read_up_to_seq: number;
+    agent_kind?: string | null; // which backend runs this conversation ('claude' | 'codex'); null/undefined = unknown, no marker
+    /** Rolling bullet digest maintained by the owning bridge, stored as the raw
+        "• a\n• b" text the bridge published. Absent against a server that does not send the
+        field; "" when the server knows the field but the bridge never wrote a digest. Parsed
+        for display by `conversationSummary()` in ./summary. */
+    summary?: string;
+    /** Epoch-ms of the last summary CHANGE, as observed by the journal server. 0/undefined =
+        never written or an older server — the surface then shows no age label rather than a
+        1970 date. Server-observed, so treat it as a lower bound on the digest's real age. */
+    summary_updated_at?: number;
+    /** Client-only (never sent by the server): the tool call the last message event reported,
+        when it was one — the sidebar reads it as plain English with Developer view off. Absent
+        after a snapshot replace; the preview then falls back to the server snippet. */
+    last_step?: { tool: string; input: Record<string, string | undefined> } | null;
     /** A room's owner plus joined participant device ids (`/snapshot`, membership `convo_meta`);
      *  absent on a conversation that was never an agent-chat room. */
     participants?: number[];
@@ -789,6 +803,10 @@ export interface ClientState {
     //   trackerMission       = the open mission detail, null = none.
     // Undefined = never loaded this session.
     trackerView?: TrackerViewState;
+    // Ops pane: boxes, host, alerts, timers, usage. Another main-region
+    // discriminant, one surface at a time with Files and the tracker. The pane owns its fetched
+    // data; the store only carries the open flag (live box reports live in `boxStatuses`).
+    opsView?: { open: true };
     /** The Search page's text and results; kept when the page is left, so returning shows them. */
     /** Bumped each time Search is opened, so an open page focuses its field again. */
     globalSearchFocus?: number;
@@ -874,6 +892,9 @@ export interface ClientState {
     /** Settings → Coordinator: whether the Coordinator may answer chat and spawn asks (`consent`
      *  on GET /coordinator). `enabled` undefined = not known yet, or a journal without the switch. */
     coordinatorConsent?: { enabled?: boolean; error?: string };
+    /** Settings → Coordinator: whether the Coordinator may also approve file transfers it had another
+     *  session send (`transfer_consent` on GET /coordinator). Same shape and rules as `coordinatorConsent`. */
+    coordinatorTransferConsent?: { enabled?: boolean; error?: string };
     /** The user's Coordinator conversation (GET/PUT /coordinator `convo_id`, `hello_ok`
      *  `coordinator_convo_id`). Undefined = not known yet; null = none set. */
     coordinatorConvoId?: string | null;

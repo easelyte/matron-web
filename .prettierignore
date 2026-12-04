@@ -5,3 +5,6 @@
 /pnpm-lock.yaml
 /src/design/matron-tokens.css
 /test/fixtures/design/
+
+# Scrubbed corpus sample (generated, one line): regression fixture for helper headlines.
+src/journal/__tests__/fixtures/helper-corpus.json
