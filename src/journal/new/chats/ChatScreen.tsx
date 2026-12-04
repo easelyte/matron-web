@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * the Chats look is on; with the look off none of this is loaded.
  */
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 import { CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
 import { boxInitial, boxSlot } from "./model";
@@ -241,4 +241,31 @@ export function NarrowHeaderItems({
             <div className="mj_OverflowSection_separator" role="separator" />
         </>
     );
+}
+
+/**
+ * The activity pill's text: what the agent is doing and for how long, "Searching the code… · 12 s".
+ * The clock counts from `since` (when the current step started), or from when this text appeared.
+ * It ticks once a second, and only while the pill is mounted (the agent is running).
+ */
+export function ActivityText({ text, since }: { text: string; since?: number }): React.ReactElement {
+    const [shown] = useState(() => Date.now());
+    const start = since ?? shown;
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const seconds = Math.max(0, Math.floor((now - start) / 1000));
+    return (
+        <span className="mn_ActivityText">
+            {text}
+            {seconds > 0 ? ` · ${activityElapsed(seconds)}` : ""}
+        </span>
+    );
+}
+
+/** "12 s" under a minute, then "3 min". */
+export function activityElapsed(seconds: number): string {
+    return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
 }
