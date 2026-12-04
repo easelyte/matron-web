@@ -800,7 +800,9 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
     align-items: center;
     gap: var(--matron-space-3);
-    margin: var(--matron-space-3) 0 0;
+    /* The pill sits in the fade, 8 px above the bar, where the list's bottom padding would be;
+       the messages above keep the place they have without it. */
+    margin: calc(var(--mn-pending-fade-h) - var(--matron-height-pill)) 0 calc(-1 * var(--mn-pending-fade-h));
     padding: 0 var(--mn-pending-pill-pad-right) 0 var(--mn-pending-pill-pad-left);
     border-radius: var(--mn-pending-pill-radius);
     background: var(--matron-surface-card);
@@ -816,8 +818,16 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-status-working);
 }
 
-[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(2),
-[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(3) {
+[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    animation: none;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(n + 2):not(.mn_ActivityText) {
     display: none;
 }
 
