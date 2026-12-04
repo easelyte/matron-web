@@ -162,6 +162,22 @@ export function FilePreviewRoot({
         hadTasks.current = tasks;
     }, [tasks, close]);
 
+    // Over the task sidebar, the chat header's tasks button gives the sidebar back: it closes the
+    // preview instead of the sidebar under it. With the sidebar showing, it closes it as before.
+    const shown = open !== undefined;
+    useEffect(() => {
+        if (!shown || !tasks) return;
+        const onClick = (event: MouseEvent): void => {
+            if (!(event.target instanceof Element) || !event.target.closest(".mj_ChatTasksToggle")) return;
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+        };
+        // Capture on the document runs before React's own listeners on its root.
+        document.addEventListener("click", onClick, true);
+        return () => document.removeEventListener("click", onClick, true);
+    }, [shown, tasks, close]);
+
     // It belongs to the view it was opened from.
     const shownKey = useRef(viewKey);
     useEffect(() => {

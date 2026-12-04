@@ -155,6 +155,7 @@ describe("a file preview over the sidebar (option C)", () => {
     async function scene(): Promise<{
         rerender: (tasks: boolean) => Promise<void>;
         chip: HTMLButtonElement;
+        toggle: jest.Mock;
     }> {
         (globalThis as { fetch?: unknown }).fetch = jest.fn(
             async () => ({ ok: true, text: async () => "x" }) as Response,
@@ -167,9 +168,13 @@ describe("a file preview over the sidebar (option C)", () => {
         const rowRef = React.createRef<HTMLDivElement>();
         const host = React.createRef<HTMLDivElement>();
         const intercept: { current?: FileLinkIntercept } = {};
+        const toggle = jest.fn();
         function Scene({ tasks }: { tasks: boolean }): React.ReactElement {
             return (
                 <div ref={rowRef}>
+                    <button type="button" className="mj_ChatTasksToggle" onClick={toggle}>
+                        Tasks and decisions
+                    </button>
                     <div ref={host} />
                     {tasks ? (
                         <aside className="mj_ChatTasks">
@@ -196,6 +201,7 @@ describe("a file preview over the sidebar (option C)", () => {
         const element = await mount(<Scene tasks />);
         return {
             chip: element.querySelector<HTMLButtonElement>("[data-file-ref]")!,
+            toggle,
             rerender: async (tasks) => act(async () => root!.render(<Scene tasks={tasks} />)),
         };
     }
@@ -209,6 +215,18 @@ describe("a file preview over the sidebar (option C)", () => {
         expect(back.textContent).toBe("Tasks");
         await act(async () => back.click());
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+    });
+
+    it("gives the sidebar back on the header's tasks button, which closes the sidebar only on a second press", async () => {
+        const { chip, toggle } = await scene();
+        await act(async () => chip.click());
+        expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
+        const button = document.querySelector<HTMLButtonElement>(".mj_ChatTasksToggle")!;
+        await act(async () => button.click());
+        expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
+        expect(toggle).not.toHaveBeenCalled();
+        await act(async () => button.click());
+        expect(toggle).toHaveBeenCalledTimes(1);
     });
 
     it("closes when the sidebar opens while it shows, and has no ‹ Tasks without the sidebar", async () => {
