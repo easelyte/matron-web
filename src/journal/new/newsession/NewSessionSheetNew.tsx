@@ -35,7 +35,7 @@ import { BoxUsage, openStarted } from "../../new-session-ui";
 import { effectiveStatus } from "../../ops/model";
 import { type BoxDefaults, type DeviceDTO } from "../../types";
 import { useFocusTrap } from "../../use-focus-trap";
-import { BoxChip, PillButton } from "../primitives/primitives";
+import { BoxChip, PillButton, PopoverMenu, type MenuCloseReason } from "../primitives/primitives";
 import { capacityLine, pickerBoxes, stateWord, type PickerBox } from "./model";
 import "./newsession.pcss";
 
@@ -141,6 +141,98 @@ function Segmented<T extends string>({
                 </button>
             ))}
         </div>
+    );
+}
+
+/**
+ * The Model row's control: a button showing the current model that opens a menu of the box's
+ * models (the same choices the current look's select offers). "Default" is the box's default when
+ * the box names none. Escape or a choice closes the menu and gives focus back to the button.
+ */
+function ModelPick({
+    labelId,
+    options,
+    value,
+    disabled,
+    locked,
+    onChange,
+}: {
+    labelId: string;
+    options: SessionOptions;
+    value: string;
+    disabled: boolean;
+    locked: boolean;
+    onChange: (value: string) => void;
+}): React.ReactElement {
+    const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+    const button = useRef<HTMLButtonElement>(null);
+    const choices = [
+        ...(options.defaultModel ? [] : [{ value: "", label: "Default" }]),
+        ...options.models.map((option) => ({
+            value: option.value,
+            label: option.value === options.defaultModel ? `${option.label} (box default)` : option.label,
+        })),
+    ];
+    const current = (value && options.models.find((option) => option.value === value)?.label) || value || "Default";
+    const open = (): void => {
+        const rect = button.current?.getBoundingClientRect();
+        if (!rect) return;
+        const gap = Number.parseFloat(getComputedStyle(button.current!).getPropertyValue("--matron-space-2")) || 0;
+        setAt({ x: rect.right, y: rect.bottom + gap });
+    };
+    const close = useCallback((reason: MenuCloseReason): void => {
+        setAt(null);
+        if (reason !== "outside") button.current?.focus();
+    }, []);
+    // A picked agent that takes no model (Codex) closes the menu.
+    useEffect(() => {
+        if (disabled) setAt(null);
+    }, [disabled]);
+    return (
+        <>
+            <button
+                ref={button}
+                type="button"
+                className="mn_Ns_model"
+                aria-haspopup="menu"
+                aria-expanded={at !== null}
+                aria-labelledby={`${labelId} ${labelId}-value`}
+                aria-disabled={locked || undefined}
+                disabled={disabled}
+                onClick={() => {
+                    if (locked) return;
+                    if (at) setAt(null);
+                    else open();
+                }}
+                onKeyDown={(event) => {
+                    if (locked || at || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+                    event.preventDefault();
+                    open();
+                }}
+            >
+                <span className="mn_Ns_modelText" id={`${labelId}-value`}>
+                    {current}
+                </span>
+            </button>
+            {at && (
+                <PopoverMenu
+                    at={at}
+                    align="end"
+                    anchor={button}
+                    className="mn_Ns_menu"
+                    label="Model"
+                    onClose={close}
+                    items={choices.map((choice) => ({
+                        label: choice.label,
+                        icon: choice.value === value ? <CheckIcon /> : undefined,
+                        checked: choice.value === value,
+                        onSelect: () => {
+                            if (choice.value !== value) onChange(choice.value);
+                        },
+                    }))}
+                />
+            )}
+        </>
     );
 }
 
@@ -414,8 +506,6 @@ export function NewSessionSheetNew({
             className="mn_NsScrim"
             onKeyDown={(event) => {
                 if (event.key !== "Escape") return;
-                // A native select handles its own Escape.
-                if ((event.target as HTMLElement).tagName === "SELECT") return;
                 event.preventDefault();
                 event.stopPropagation();
                 onClose();
@@ -633,38 +723,25 @@ export function NewSessionSheetNew({
                                         {(form.options.models.length > 0 || codex) && (
                                             <div className="mn_Ns_row mn_Ns_field">
                                                 <span className="mn_Ns_labelCol">
-                                                    <label className="mn_Ns_label" htmlFor={sec("model")}>
+                                                    <span className="mn_Ns_label" id={sec("model")}>
                                                         Model
-                                                    </label>
+                                                    </span>
                                                     {codex && (
                                                         <span className="mn_Ns_hint">Codex picks its own model</span>
                                                     )}
                                                 </span>
-                                                <select
-                                                    id={sec("model")}
-                                                    className="mn_Ns_select"
+                                                <ModelPick
+                                                    labelId={sec("model")}
+                                                    options={form.options}
                                                     value={codex ? "" : model}
                                                     disabled={codex}
-                                                    aria-disabled={locked || undefined}
-                                                    onChange={(event) => {
-                                                        if (locked) return;
-                                                        setModel(event.target.value);
+                                                    locked={locked}
+                                                    onChange={(value) => {
+                                                        setModel(value);
                                                         // An effort is picked for a model: a new model starts at its default.
                                                         setEffort("");
                                                     }}
-                                                >
-                                                    {!form.options.defaultModel && (
-                                                        <option value="">Box default</option>
-                                                    )}
-                                                    {form.options.models.map((option) => (
-                                                        <option key={option.value} value={option.value}>
-                                                            {option.label}
-                                                            {option.value === form.options.defaultModel
-                                                                ? " (box default)"
-                                                                : ""}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                />
                                             </div>
                                         )}
                                         {form.options.effortOptions.length > 0 && (

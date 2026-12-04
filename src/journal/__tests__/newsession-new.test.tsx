@@ -146,6 +146,21 @@ const typeInto = (input: HTMLInputElement | HTMLTextAreaElement, value: string):
     input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
+const modelButton = (dialog: HTMLElement): HTMLButtonElement =>
+    dialog.querySelector<HTMLButtonElement>("button.mn_Ns_model")!;
+const menu = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="menu"].mn_Ns_menu');
+const menuItems = (): HTMLButtonElement[] => [
+    ...(menu()?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []),
+];
+const key = (target: Element, name: string): void => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+};
+
+async function pickModel(dialog: HTMLElement, label: string): Promise<void> {
+    await act(async () => modelButton(dialog).click());
+    await act(async () => byText(menu()!, '[role="menuitemradio"]', label).click());
+}
+
 describe("New session sheet, new look", () => {
     let rendered: { container: HTMLDivElement; root: Root } | undefined;
 
@@ -266,11 +281,7 @@ describe("New session sheet, new look", () => {
         const onClose = jest.fn();
         const dialog = await open(client, { onClose });
         await act(async () => byText(dialog, '.mn_Ns_folders [role="radio"]', "/home/user/workspace").click());
-        await act(async () => {
-            const select = dialog.querySelector<HTMLSelectElement>("select")!;
-            select.value = "sonnet";
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-        });
+        await pickModel(dialog, "Sonnet");
         await act(async () => byText(dialog, ".mn_Ns_segItem", "High").click());
         await act(async () => dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
         await act(async () => typeInto(dialog.querySelector("textarea")!, "Fix the flaky test."));
@@ -300,7 +311,8 @@ describe("New session sheet, new look", () => {
         const dialog = await open(client);
         await act(async () => byText(dialog, ".mn_Ns_segItem", "High").click());
         await act(async () => byText(dialog, ".mn_Ns_segItem", "Codex").click());
-        expect(dialog.querySelector<HTMLSelectElement>("select")!.disabled).toBe(true);
+        expect(modelButton(dialog).disabled).toBe(true);
+        expect(modelButton(dialog).textContent).toBe("Default");
         expect(byText(dialog, ".mn_Ns_segItem", "High").hasAttribute("disabled")).toBe(true);
         expect(dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled).toBe(true);
         expect(dialog.textContent).toContain("Codex picks its own model");
@@ -439,12 +451,9 @@ describe("New session sheet, new look", () => {
             expect(byText(dialog, ".mn_Ns_segItem", "Claude").getAttribute("aria-checked")).toBe("true");
             await act(async () => byText(dialog, ".mn_Ns_segItem", "High").click());
             expect(byText(dialog, ".mn_Ns_segItem", "High").getAttribute("aria-checked")).toBe("false");
-            await act(async () => {
-                const select = dialog.querySelector<HTMLSelectElement>("select")!;
-                select.value = "sonnet";
-                select.dispatchEvent(new Event("change", { bubbles: true }));
-            });
-            expect(dialog.querySelector<HTMLSelectElement>("select")!.value).toBe("opus");
+            await act(async () => modelButton(dialog).click());
+            expect(menu()).toBeNull();
+            expect(modelButton(dialog).textContent).toBe("Opus");
             await act(async () => dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
             expect(dialog.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
             expect(dialog.querySelector<HTMLTextAreaElement>("textarea")!.readOnly).toBe(true);
@@ -563,7 +572,7 @@ describe("New session sheet, new look", () => {
         // The stored folder is the picked one, tagged default.
         const storedFolder = byText(dialog, '.mn_Ns_folders [role="radio"]', "/home/user/workspacedefault");
         expect(storedFolder.getAttribute("aria-checked")).toBe("true");
-        expect(dialog.querySelector<HTMLSelectElement>("select")!.value).toBe("sonnet");
+        expect(modelButton(dialog).textContent).toBe("Sonnet");
         expect(byText(dialog, ".mn_Ns_segItem", "High").getAttribute("aria-checked")).toBe("true");
         await act(async () => byText(dialog, '.mn_Ns_folders [role="radio"]', "/srv/project").click());
         await act(async () => byText(dialog, ".mn_Ns_segItem", "Codex").click());
@@ -597,11 +606,7 @@ describe("New session sheet, new look", () => {
         const dialog = await open(client);
         expect(byText(dialog, ".mn_Ns_segItem", "Box default (high)").getAttribute("aria-checked")).toBe("true");
         await act(async () => byText(dialog, ".mn_Ns_segItem", "Low").click());
-        await act(async () => {
-            const select = dialog.querySelector<HTMLSelectElement>("select")!;
-            select.value = "sonnet";
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-        });
+        await pickModel(dialog, "Sonnet");
         expect(byText(dialog, ".mn_Ns_segItem", "Box default (high)").getAttribute("aria-checked")).toBe("true");
     });
 
@@ -626,15 +631,127 @@ describe("New session sheet, new look", () => {
         expect(tabbable(boxes)).toEqual([expect.stringContaining("box-a")]);
     });
 
-    it("leaves Escape on the model picker to the picker", async () => {
+    it("shows the model as a menu button in place of a select", async () => {
+        const dialog = await open(new MatronJournalClient());
+        expect(dialog.querySelector("select")).toBeNull();
+        const button = modelButton(dialog);
+        expect(button.textContent).toBe("Opus");
+        expect(button.getAttribute("aria-haspopup")).toBe("menu");
+        expect(button.getAttribute("aria-expanded")).toBe("false");
+        const labelled = button
+            .getAttribute("aria-labelledby")!
+            .split(" ")
+            .map((id) => document.getElementById(id));
+        expect(labelled.map((node) => node?.textContent)).toEqual(["Model", "Opus"]);
+    });
+
+    it("lists the box's models in the menu, the box default named, the current one checked", async () => {
+        const dialog = await open(new MatronJournalClient());
+        await act(async () => modelButton(dialog).click());
+        expect(modelButton(dialog).getAttribute("aria-expanded")).toBe("true");
+        expect(menu()?.getAttribute("aria-label")).toBe("Model");
+        expect(menuItems().map((item) => item.textContent)).toEqual(["Opus (box default)", "Sonnet"]);
+        expect(menuItems().map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+        expect(menuItems()[0].querySelector("svg")).not.toBeNull();
+        expect(menuItems()[1].querySelector("svg")).toBeNull();
+    });
+
+    it("offers Default first when the box names no default model, and starts on it with no model", async () => {
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "sessionOptions").mockResolvedValue({ ...OPTIONS, defaultModel: undefined });
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "uncertain" });
+        const dialog = await open(client);
+        expect(modelButton(dialog).textContent).toBe("Default");
+        await act(async () => modelButton(dialog).click());
+        expect(menuItems().map((item) => item.textContent)).toEqual(["Default", "Opus", "Sonnet"]);
+        expect(menuItems()[0].getAttribute("aria-checked")).toBe("true");
+        await act(async () => key(menu()!, "Escape"));
+        await act(async () => byText(dialog, "button", "Start").click());
+        expect(start).toHaveBeenCalledWith(10, "/srv/project", false, expect.objectContaining({ model: undefined }));
+    });
+
+    it("sends the model chosen from the menu with the start", async () => {
+        const client = new MatronJournalClient();
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "uncertain" });
+        const dialog = await open(client);
+        await pickModel(dialog, "Sonnet");
+        expect(menu()).toBeNull();
+        expect(modelButton(dialog).textContent).toBe("Sonnet");
+        await act(async () => byText(dialog, "button", "Start").click());
+        expect(start).toHaveBeenCalledWith(10, "/srv/project", false, {
+            model: "sonnet",
+            agent: "claude",
+            effort: undefined,
+            idempotencyKey: expect.any(String),
+        });
+    });
+
+    it("works from the keyboard: arrows, Enter to choose, Escape closes and gives focus back", async () => {
         const onClose = jest.fn();
         const dialog = await open(new MatronJournalClient(), { onClose });
-        await act(async () =>
-            dialog
-                .querySelector("select")!
-                .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
-        );
+        const button = modelButton(dialog);
+        button.focus();
+        await act(async () => key(button, "ArrowDown"));
+        expect(button.getAttribute("aria-expanded")).toBe("true");
+        // Focus starts on the checked model.
+        expect(document.activeElement).toBe(menuItems()[0]);
+        await act(async () => key(menu()!, "ArrowDown"));
+        expect(document.activeElement).toBe(menuItems()[1]);
+        await act(async () => key(menu()!, "ArrowDown"));
+        expect(document.activeElement).toBe(menuItems()[0]);
+        await act(async () => key(menu()!, "ArrowUp"));
+        expect(document.activeElement).toBe(menuItems()[1]);
+        // Escape closes the menu only, not the sheet.
+        await act(async () => key(menu()!, "Escape"));
+        expect(menu()).toBeNull();
         expect(onClose).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(button);
+        expect(button.getAttribute("aria-expanded")).toBe("false");
+        // Enter on the button opens it (a native button click); Enter on an item chooses it.
+        await act(async () => button.click());
+        await act(async () => key(menu()!, "ArrowDown"));
+        // A focused button's Enter is its click.
+        await act(async () => (document.activeElement as HTMLButtonElement).click());
+        expect(menu()).toBeNull();
+        expect(button.textContent).toBe("Sonnet");
+        expect(document.activeElement).toBe(button);
+    });
+
+    it("closes the menu on a press outside, and toggles from its button", async () => {
+        const dialog = await open(new MatronJournalClient());
+        await act(async () => modelButton(dialog).click());
+        expect(menu()).not.toBeNull();
+        await act(async () => {
+            modelButton(dialog).dispatchEvent(new Event("pointerdown", { bubbles: true }));
+            modelButton(dialog).click();
+        });
+        expect(menu()).toBeNull();
+        await act(async () => modelButton(dialog).click());
+        await act(async () => {
+            dialog.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        });
+        expect(menu()).toBeNull();
+    });
+
+    it("resets the model when the agent changes, as the current sheet does", async () => {
+        const client = new MatronJournalClient();
+        const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "uncertain" });
+        const dialog = await open(client);
+        await pickModel(dialog, "Sonnet");
+        await act(async () => modelButton(dialog).click());
+        expect(menu()).not.toBeNull();
+        await act(async () => byText(dialog, ".mn_Ns_segItem", "Codex").click());
+        // Codex picks its own model: the menu closes, the button shows Default and is off.
+        expect(menu()).toBeNull();
+        expect(modelButton(dialog).textContent).toBe("Default");
+        expect(modelButton(dialog).disabled).toBe(true);
+        await act(async () => byText(dialog, "button", "Start").click());
+        expect(start).toHaveBeenLastCalledWith(
+            10,
+            "/srv/project",
+            false,
+            expect.objectContaining({ model: undefined }),
+        );
     });
 });
 
@@ -687,6 +804,9 @@ describe("New session look switch", () => {
         await app();
         expect(document.querySelector(".mj_NewSessionSheet .mj_FolderList")).not.toBeNull();
         expect(document.querySelector('[data-look="new"] .mn_Ns')).toBeNull();
+        // The current look keeps its native model select.
+        expect(document.querySelector<HTMLSelectElement>(".mj_NewSessionSheet select.mj_Select")?.value).toBe("opus");
+        expect(document.querySelector(".mn_Ns_model")).toBeNull();
     });
 
     it("opens the new sheet when the key is new", async () => {
