@@ -361,13 +361,16 @@ const LEFT_PANEL_SIZE_KEY = "matron_sidebar_width";
 // The key earlier versions stored the width under; moved to the current key on first read.
 const LEGACY_LEFT_PANEL_SIZE_KEY = "mx_lhs_size";
 const LEFT_PANEL_DEFAULT_WIDTH = 350;
+/** The new Chats look's list column starts wider, as its design draws it. A width the user set
+ *  by dragging is kept either way. */
+const CHATS_LIST_DEFAULT_WIDTH = 427;
 const LEFT_PANEL_MIN_WIDTH = 224;
 
 function clampLeftPanelWidth(width: number, containerWidth: number): number {
     return Math.min(Math.max(width, LEFT_PANEL_MIN_WIDTH), Math.max(LEFT_PANEL_MIN_WIDTH, containerWidth / 2));
 }
 
-function initialLeftPanelWidth(): number {
+function initialLeftPanelWidth(defaultWidth: number): number {
     let storedWidth = Number.NaN;
     try {
         const legacy = window.localStorage.getItem(LEGACY_LEFT_PANEL_SIZE_KEY);
@@ -382,17 +385,17 @@ function initialLeftPanelWidth(): number {
         // Storage can be unavailable; the default width remains usable.
     }
     return clampLeftPanelWidth(
-        Number.isFinite(storedWidth) && storedWidth >= LEFT_PANEL_MIN_WIDTH ? storedWidth : LEFT_PANEL_DEFAULT_WIDTH,
+        Number.isFinite(storedWidth) && storedWidth >= LEFT_PANEL_MIN_WIDTH ? storedWidth : defaultWidth,
         // The stored width is the list's; the fixed nav rail sits beside it.
         document.documentElement.clientWidth - NAV_RAIL_WIDTH,
     );
 }
 
-function useLeftPanelResize(): {
+function useLeftPanelResize(defaultWidth: number): {
     width: number;
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
 } {
-    const [width, setWidth] = useState(initialLeftPanelWidth);
+    const [width, setWidth] = useState(() => initialLeftPanelWidth(defaultWidth));
     const widthRef = useRef(width);
     const stopDraggingRef = useRef<() => void>(() => undefined);
 
@@ -9541,7 +9544,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
     const installedWindow = useMemo(() => isInstalledWindow(), []);
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
-    const leftPanel = useLeftPanelResize();
+    const leftPanel = useLeftPanelResize(
+        useLook("chats") === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
+    );
     const [dragActive, setDragActive] = useState(state.dragActive);
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
