@@ -20,8 +20,10 @@ Please see LICENSE files in the repository root for full details.
  * so the two pages need not hold the same number of pins. Each destination's glyph is compared by
  * a hash of its drawing (viewBox, element names and geometry, whitespace normalised). The
  * reference holds only these numbers and hashes, so it can be committed; the prototype is not
- * needed to compare. Writes .design-out/rail/<step>.json, and a side-by-side pair of shots per
- * step when the prototype is given.
+ * needed to compare. Also checks the installed window's history arrows at 1440 and 1000:
+ * appearance against the prototype, placement against the app's fixture headers (the controls
+ * beside the arrows can differ). Writes .design-out/rail/<step>.json, and a side-by-side pair
+ * of rail shots per step when the prototype is given.
  */
 
 import crypto from "node:crypto";
@@ -372,6 +374,110 @@ async function measureProto(browser, step) {
     return { out, shot };
 }
 
+// The installed window shares one pair of arrows across these three headers. The prototype's
+// Coordinator does not render a pair, so it uses the same size reference as Chats.
+const HISTORY_SCREENS = {
+    chats: { app: "chats&chat=c-desk", proto: "convos", header: ".mj_ConversationListHeader" },
+    forYou: { app: "for-you", proto: "foryou", header: ".mn_FyHeader" },
+    coordinator: { app: "chats&chat=c-coord&coordinator=1", proto: "coordwin", header: ".mj_ChatHeader" },
+};
+
+/** In-page: both buttons' boxes (also their hit targets when enabled), glyphs and header offsets. */
+function readHistory({ group, header }) {
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const groups = [...document.querySelectorAll(group)].filter((g) => g.getBoundingClientRect().width > 0);
+    if (groups.length !== 1) return { count: groups.length };
+    const g = groups[0];
+    const h = g.closest(header);
+    if (!h) return { count: groups.length };
+    const H = h.getBoundingClientRect();
+    const buttons = [...g.querySelectorAll("button")];
+    if (buttons.length !== 2) return { count: groups.length, buttons: buttons.length };
+    const appearance = {
+        count: groups.length,
+        gap: r1(buttons[1].getBoundingClientRect().left - buttons[0].getBoundingClientRect().right),
+    };
+    const placement = {};
+    for (const [i, b] of buttons.entries()) {
+        const name = i === 0 ? "back" : "forward";
+        const B = b.getBoundingClientRect();
+        const svg = b.querySelector("svg");
+        const S = svg.getBoundingClientRect();
+        const style = getComputedStyle(svg);
+        const buttonStyle = getComputedStyle(b);
+        appearance[name] = {
+            width: r1(B.width),
+            height: r1(B.height),
+            glyphWidth: r1(S.width),
+            glyphHeight: r1(S.height),
+            stroke: parseFloat(style.strokeWidth),
+            colour: style.color,
+            opacity: parseFloat(buttonStyle.opacity),
+            disabled: b.disabled,
+            pointerEvents: buttonStyle.pointerEvents,
+            centreHit: document.elementFromPoint(B.left + B.width / 2, B.top + B.height / 2)?.closest("button") === b,
+        };
+        // Fresh windows have no history yet. Briefly enable the native button to probe its
+        // actual pointer target independently of the fixture's empty history, then restore it.
+        const disabled = b.disabled;
+        b.disabled = false;
+        const hit = (dx, dy) =>
+            document.elementFromPoint(B.left + B.width / 2 + dx, B.top + B.height / 2 + dy)?.closest("button") === b;
+        const span = (dx, dy) => {
+            let distance = 0;
+            while (distance < 100 && hit(dx * distance, dy * distance)) distance += 0.5;
+            return distance;
+        };
+        const hitSize = (dx, dy) => (hit(0, 0) ? span(dx, dy) + span(-dx, -dy) - 0.5 : 0);
+        appearance[name].hitWidth = r1(hitSize(1, 0));
+        appearance[name].hitHeight = r1(hitSize(0, 1));
+        b.disabled = disabled;
+        placement[name] = {
+            left: r1(B.left - H.left),
+            right: r1(H.right - B.right),
+            verticalCentre: r1(B.top + B.height / 2 - H.top - H.height / 2),
+        };
+    }
+    return { appearance, placement };
+}
+
+async function measureHistory(browser, base, width, screen, proto = false) {
+    let context, page;
+    if (proto) {
+        context = await browser.newContext({
+            viewport: { width: width + 600, height: HEIGHT + 300 },
+            deviceScaleFactor: 1,
+            colorScheme: "light",
+            reducedMotion: "reduce",
+        });
+        page = await context.newPage();
+        await page.goto(
+            `file://${path.resolve(PROTO)}#screen=${screen.proto}&dev=web&inst=1&theme=light&mw=${width}&h=${HEIGHT}`,
+        );
+        await page.waitForTimeout(1200);
+        await page.addStyleTag({ content: "#fw2, .fw { zoom: 1 !important; }" });
+        await page.waitForTimeout(400);
+    } else {
+        ({ context, page } = await openPage(browser, {
+            viewport: { width, height: HEIGHT },
+            now: NOW,
+            theme: "light",
+            installed: true,
+            url: `${base}/?screen=${screen.app}&theme=light&platform=web&${LOOKS}`,
+        }));
+    }
+    try {
+        return await page.evaluate(
+            readHistory,
+            proto
+                ? { group: ".fw .frame.web .navb", header: ".colh,.pnavtop,.chx,.dh2,.ph2" }
+                : { group: ".mn_ShellHistory", header: screen.header },
+        );
+    } finally {
+        await context.close();
+    }
+}
+
 /** Flattens the measures to `path: value`, glyph drawings hashed. */
 function flatten(obj, prefix = "", out = {}) {
     for (const [k, v] of Object.entries(obj)) {
@@ -408,7 +514,13 @@ const isColour = (v) => typeof v === "string" && /^(rgb|color\()/.test(v);
  *  lengths, none for font sizes, weights, strokes and counts, 3 per channel for colours. */
 function off(key, want, got) {
     if (typeof want === "number" && typeof got === "number") {
-        const tol = /fontSize|fontWeight|stroke|length/.test(key) ? 0 : 1;
+        const tol = /fontSize|fontWeight|stroke|length/.test(key)
+            ? 0
+            : key.endsWith(".opacity")
+              ? 0.02
+              : key.startsWith("appearance.")
+                ? 0.5
+                : 1;
         return Math.abs(want - got) > tol + 1e-6 ? `${got} (want ${want})` : null;
     }
     if (isColour(want) && typeof got === "string") {
@@ -425,8 +537,10 @@ async function main() {
     const { server, base } = await serve();
     const outDir = path.join(OUT, "rail");
     fs.mkdirSync(outDir, { recursive: true });
-    const reference = PROTO ? {} : JSON.parse(fs.readFileSync(REFERENCE, "utf8"));
+    const previous = PROTO && !fs.existsSync(REFERENCE) ? {} : JSON.parse(fs.readFileSync(REFERENCE, "utf8"));
+    const reference = PROTO ? {} : previous;
     const app = {};
+    const historySteps = [];
     try {
         for (const step of Object.keys(STEPS)) {
             const measured = await measureApp(browser, base, step);
@@ -441,6 +555,30 @@ async function main() {
             }
             fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured.out, null, 2));
         }
+        for (const width of [1440, 1000]) {
+            let sharedAppearance;
+            for (const [name, screen] of Object.entries(HISTORY_SCREENS)) {
+                const step = `history-${name}-${width}`;
+                historySteps.push(step);
+                const measured = await measureHistory(browser, base, width, screen);
+                app[step] = measured;
+                if (PROTO) {
+                    const proto = await measureHistory(browser, base, width, screen, true);
+                    if (!proto.appearance && name !== "coordinator") {
+                        throw new Error(`${step}: prototype history arrows missing`);
+                    }
+                    if (name === "chats") sharedAppearance = proto.appearance;
+                    // Header controls and widths differ between fixtures; freeze the app's own
+                    // placement separately from the prototype's shared appearance.
+                    reference[step] = {
+                        appearance: proto.appearance ?? sharedAppearance,
+                        placement: previous[step]?.placement ?? measured.placement,
+                    };
+                    fs.writeFileSync(path.join(outDir, `${step}--prototype.json`), JSON.stringify(proto, null, 2));
+                }
+                fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured, null, 2));
+            }
+        }
     } finally {
         await browser.close();
         server.close();
@@ -450,13 +588,14 @@ async function main() {
         console.log(`rail: wrote ${REFERENCE}`);
     }
     let problems = 0;
-    for (const step of Object.keys(STEPS)) {
+    for (const step of [...Object.keys(STEPS), ...historySteps]) {
         const want = flatten(reference[step] ?? {});
         const got = flatten(app[step] ?? {});
         const lines = [];
+        if (historySteps.includes(step) && !reference[step]) lines.push("  missing history reference");
         for (const [key, w] of Object.entries(want)) {
             // The dark step checks colours only; the layout is the light step's.
-            if (STEPS[step].colours && !isColour(w)) continue;
+            if (STEPS[step]?.colours && !isColour(w)) continue;
             const diff = key in got ? off(key, w, got[key]) : "missing";
             if (diff) lines.push(`  ${key}: ${diff}`);
         }
