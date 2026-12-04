@@ -753,7 +753,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_StopTurn::before {
     content: "";
     position: absolute;
-    inset: calc((var(--matron-height-send) - var(--matron-height-glass)) / 2);
+    inset: calc((var(--matron-height-send) - var(--matron-height-glass)) / 2 - var(--matron-border-hair));
     border-radius: 50%;
 }
 
@@ -868,14 +868,14 @@ Please see LICENSE files in the repository root for full details.
 
 /* The row: attach, the field, mic, Send, 8px apart. The buttons stay on the bottom line as the
    field grows upwards. */
-[data-look="new"] .mj_ComposerRow {
+[data-look="new"].mj_ChatView_body .mj_ComposerRow {
     align-items: flex-end;
     gap: var(--matron-space-4);
 }
 
 /* The field sits in the bar itself: no shell, no focus ring. */
-[data-look="new"] .mj_ComposerField,
-[data-look="new"] .mj_ComposerField:focus-within {
+[data-look="new"].mj_ChatView_body .mj_ComposerField,
+[data-look="new"].mj_ChatView_body .mj_ComposerField:focus-within {
     min-height: 0;
     padding: 0;
     border: 0;
@@ -907,7 +907,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* Attach and mic: 26px with an 18px glyph, centred on Send's line. */
-[data-look="new"] .mj_ComposerControl {
+[data-look="new"].mj_ChatView_body .mj_ComposerControl {
     width: var(--mn-pending-bar-control);
     min-width: var(--mn-pending-bar-control);
     height: var(--mn-pending-bar-control);
@@ -917,15 +917,15 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--mn-pending-glyph);
 }
 
-[data-look="new"] .mj_ComposerControl .mn_BarGlyph {
+[data-look="new"].mj_ChatView_body .mj_ComposerControl .mn_BarGlyph {
     width: var(--mn-pending-glyph);
     height: var(--mn-pending-glyph);
 }
 
 /* Send: a 36px accent circle, always in place; dimmed while there is nothing to send. */
-[data-look="new"] .mj_ComposerSend,
-[data-look="new"] .mj_ComposerSend:hover,
-[data-look="new"] .mj_ComposerSend:disabled:hover {
+[data-look="new"].mj_ChatView_body .mj_ComposerSend,
+[data-look="new"].mj_ChatView_body .mj_ComposerSend:hover,
+[data-look="new"].mj_ChatView_body .mj_ComposerSend:disabled:hover {
     width: var(--matron-height-send);
     min-width: var(--matron-height-send);
     height: var(--matron-height-send);
@@ -936,11 +936,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* Empty, Send keeps its full colour: it never fades or moves. */
-[data-look="new"] .mj_ComposerSend:disabled {
+[data-look="new"].mj_ChatView_body .mj_ComposerSend:disabled {
     opacity: 1;
 }
 
-[data-look="new"] .mj_ComposerSend .mn_SendGlyph {
+[data-look="new"].mj_ChatView_body .mj_ComposerSend .mn_SendGlyph {
     width: var(--mn-pending-glyph);
     height: var(--mn-pending-glyph);
 }
@@ -983,11 +983,13 @@ Please see LICENSE files in the repository root for full details.
 
 /* A phone window (600px and under): the chat fills the screen. */
 @media (max-width: 600px) {
-    /* Back in a 44px circle, no avatar, a 16px title on one line; no glass on the web. */
+    /* Back in a 44px circle, no avatar, a 16px title over two lines at most; no glass on the web.
+       On the page colour, so it runs on under the status bar's safe area without a seam. */
     [data-look="new"] .mj_ChatHeader {
         grid-template-columns: auto minmax(0, 1fr) auto;
         padding: var(--matron-space-4) var(--matron-space-4) var(--matron-space-4) var(--matron-space-4);
         border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+        background: var(--matron-surface-page);
     }
 
     [data-look="new"] .mj_ChatHeader .mj_BackButton {
@@ -1005,14 +1007,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
         font-size: var(--mn-pending-type-chat-title);
         line-height: var(--mn-pending-head-phone-title-lh);
-    }
-
-    [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading .mj_lineClamp {
-        display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        -webkit-line-clamp: none;
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
@@ -1095,13 +1089,13 @@ Please see LICENSE files in the repository root for full details.
        buttons keep their size and take taps across a 44 square around them (Stop has its own). */
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleDisclosure,
     [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle,
-    [data-look="new"] .mj_ComposerControl {
+    [data-look="new"].mj_ChatView_body .mj_ComposerControl {
         position: relative;
     }
 
     [data-look="new"] .mj_ChatHeader .mj_HeaderTitleDisclosure::after,
     [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle::after,
-    [data-look="new"] .mj_ComposerControl::after {
+    [data-look="new"].mj_ChatView_body .mj_ComposerControl::after {
         content: "";
         position: absolute;
         top: 50%;
@@ -1111,7 +1105,7 @@ Please see LICENSE files in the repository root for full details.
         translate: -50% -50%;
     }
 
-    [data-look="new"] .mj_ComposerControl {
+    [data-look="new"].mj_ChatView_body .mj_ComposerControl {
         --mn-pending-bar-control: var(--mn-pending-bar-control-phone);
     }
 

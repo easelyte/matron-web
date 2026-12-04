@@ -503,7 +503,7 @@ describe("new chat screen: message bar styles", () => {
 
     it("gives Stop Send's size and a 44px target", () => {
         expect(css).toMatch(
-            /\.mj_StopTurn::before \{[^}]*inset: calc\(\(var\(--matron-height-send\) - var\(--matron-height-glass\)\) \/ 2\);/,
+            /\.mj_StopTurn::before \{[^}]*inset: calc\(\s*\(var\(--matron-height-send\) - var\(--matron-height-glass\)\) \/ 2 - var\(--matron-border-hair\)\s*\);/,
         );
     });
 });
