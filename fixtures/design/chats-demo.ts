@@ -178,7 +178,7 @@ export function chatsDemoHeaderData(): { sessionStatus: SessionStatus; conversat
         sessionStatus: {
             model: "claude-opus",
             effort: "high",
-            workdir: "~/work/web-client",
+            workdir: "/srv/web-client",
             context: { tokens: 82_000, window: 200_000, pct: 41 },
             limits: [
                 { id: "week_all", label: "Week (all models)", percent: 63, resets: "4d" },
