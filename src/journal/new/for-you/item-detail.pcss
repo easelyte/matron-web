@@ -906,6 +906,14 @@ Please see LICENSE files in the repository root for full details.
         gap: var(--matron-space-4);
     }
 
+    /* Voice (32) and Send (36) are 8 apart: Send's 44 hit area takes 4 of that gap, so voice's
+       takes the other 4 and the 8 on its left, up to the field. Centred, the two would overlap. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic::after {
+        left: auto;
+        right: calc((var(--matron-height-glass) - var(--matron-height-send)) / 2 - var(--matron-space-4));
+        translate: 0 -50%;
+    }
+
     /* The rest of the 44 hit areas (the answers, attach and voice are above): Send, the task's
        Copy and the approval card's buttons. */
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_send,
