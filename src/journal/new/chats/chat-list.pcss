@@ -275,7 +275,6 @@ Please see LICENSE files in the repository root for full details.
 
 /* Avatar: the box's initial in the box colour on a tint of it; a pin shows its mark. */
 [data-look="new"] .mn_ChatAvatar {
-    --mn-box: var(--matron-text-secondary);
     position: relative;
     display: inline-flex;
     width: var(--mn-pending-avatar);
@@ -283,8 +282,12 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--mn-box) var(--mn-pending-row-tint), var(--matron-surface-card));
-    color: var(--mn-box);
+    background: color-mix(
+        in srgb,
+        var(--mn-box, var(--matron-text-secondary)) var(--mn-pending-row-tint),
+        var(--matron-surface-card)
+    );
+    color: var(--mn-box, var(--matron-text-secondary));
     font-size: var(--matron-type-body);
     font-weight: var(--mn-pending-weight-semibold);
     line-height: 1;
@@ -371,7 +374,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatRow_box {
-    --mn-box: var(--matron-text-tertiary);
     display: inline-flex;
     align-items: center;
     gap: var(--matron-space-2);
@@ -381,7 +383,7 @@ Please see LICENSE files in the repository root for full details.
     width: var(--mn-pending-dot);
     height: var(--mn-pending-dot);
     border-radius: 50%;
-    background: var(--mn-box);
+    background: var(--mn-box, var(--matron-text-tertiary));
     content: "";
 }
 

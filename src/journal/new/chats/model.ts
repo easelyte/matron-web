@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * design harness all go through these.
  */
 
+import { paletteIndex } from "../../boxes";
 import { isJoinedRoom, roomRunState } from "../../conversation-rooms";
 import { isAgentRoomTitle } from "../../needs-you";
 import type { Conversation } from "../../types";
@@ -52,12 +53,8 @@ export function onTab(tab: Exclude<ChatTab, "archived">, room: boolean, needsYou
  * (hash mod 10) mod 7, plus 1. Every app uses the same rule, so a box has one colour everywhere.
  */
 export function boxSlot(name: string): number {
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < name.length; i++) {
-        hash ^= name.charCodeAt(i);
-        hash = Math.imul(hash, 0x01000193) >>> 0;
-    }
-    return ((hash % 10) % 7) + 1;
+    // paletteIndex is the same FNV-1a hash mod 10 the current look's box colours use.
+    return (paletteIndex(name) % 7) + 1;
 }
 
 /** The letter on a box avatar: the first letter or digit of the name, upper case. */

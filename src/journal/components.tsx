@@ -1514,8 +1514,9 @@ const ConversationRow = React.memo(function ConversationRow({
                         )}
                     </span>
                     <span className={`mn_ChatRow_text${unread ? " mn_ChatRow_unread" : ""}`}>
+                        {/* The avatar carries the box, so the title goes without the box tag. */}
                         <span className="mn_ChatRow_title" title={name} data-testid="conversation-name">
-                            {pin ? pin.label : <TaggedTitle conversation={conversation} agents={agents} />}
+                            {pin ? pin.label : displayTitle(conversation)}
                         </span>
                         <span className="mn_ChatRow_meta">
                             <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>
@@ -1532,7 +1533,7 @@ const ConversationRow = React.memo(function ConversationRow({
                         </span>
                         {(pin || preview) && (
                             <span className="mn_ChatRow_preview" title={pin ? displayTitle(conversation) : preview}>
-                                {pin ? <TaggedTitle conversation={conversation} agents={agents} /> : preview}
+                                {pin ? displayTitle(conversation) : preview}
                             </span>
                         )}
                     </span>
