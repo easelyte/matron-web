@@ -22,6 +22,7 @@ import { CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ForYouMount } from "../new/for-you/ForYouMount";
 import { ShellHistoryArrows, TrackerHeadHost } from "../new/shell/HistoryArrows";
+import { MissionMount } from "../new/mission/MissionMount";
 import type { ClientState, Memory } from "../types";
 import { BriefingDetail, LatestBriefingCard } from "./BriefingCard";
 import { ItemDetail } from "./ItemDetail";
@@ -59,6 +60,8 @@ export function TrackerPane({
     const memoriesLook = useLook("memories");
     // Search in the new look replaces the Search page; its code loads only when it is switched on.
     const newSearch = useLook("search") === "new" && view === "search";
+    // The mission page in the new look replaces the current one when its switch is on.
+    const missionLook = useLook("mission");
 
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
@@ -160,6 +163,12 @@ export function TrackerPane({
     const moveMission = (missionId: string, projectId: string): Promise<string | null> =>
         client.moveTrackerMission(missionId, projectId);
 
+    const newMissionShown =
+        missionLook === "new" &&
+        view === "missions" &&
+        selectedMissionId != null &&
+        state.trackerMission?.mission?.num === selectedMissionId;
+
     const body = ((): React.ReactElement => {
         if (newSearch) return <NewSearchScreen client={client} state={state} />;
         if (view === "search") return <SearchPage client={client} state={state} />;
@@ -226,18 +235,29 @@ export function TrackerPane({
                             </button>
                         </div>
                     ) : null}
-                    <MissionDetail
-                        detail={state.trackerMission}
-                        client={client}
-                        agents={state.agents}
-                        project={state.projectsUnsupported ? null : missionProject}
-                        rootLabel={state.projectsUnsupported ? "Missions" : "Projects"}
-                        onOpenItem={(num) => client.openTrackerItem(num)}
-                        onBack={backFromMission}
-                        onOpenRoot={() => switchView("missions")}
-                        onOpenProject={backToProject}
-                        projects={state.projectsUnsupported ? undefined : state.projects}
-                    />
+                    {missionLook === "new" ? (
+                        <MissionMount
+                            client={client}
+                            detail={state.trackerMission}
+                            project={state.projectsUnsupported ? null : missionProject}
+                            projects={state.projectsUnsupported ? undefined : state.projects}
+                            onBack={backFromMission}
+                            onOpenProject={backToProject}
+                        />
+                    ) : (
+                        <MissionDetail
+                            detail={state.trackerMission}
+                            client={client}
+                            agents={state.agents}
+                            project={state.projectsUnsupported ? null : missionProject}
+                            rootLabel={state.projectsUnsupported ? "Missions" : "Projects"}
+                            onOpenItem={(num) => client.openTrackerItem(num)}
+                            onBack={backFromMission}
+                            onOpenRoot={() => switchView("missions")}
+                            onOpenProject={backToProject}
+                            projects={state.projectsUnsupported ? undefined : state.projects}
+                        />
+                    )}
                 </>
             );
         }
@@ -588,7 +608,9 @@ export function TrackerPane({
                     {body}
                 </div>
             ) : (
-                <div className="mj_TrackerPane_body">{body}</div>
+                <div className="mj_TrackerPane_body" {...(newMissionShown ? { "data-look": "new" } : {})}>
+                    {body}
+                </div>
             )}
         </div>
     );
