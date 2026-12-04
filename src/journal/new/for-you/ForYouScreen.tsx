@@ -16,14 +16,23 @@ Please see LICENSE files in the repository root for full details.
  * Row ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
-import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, SearchIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
-import { inTab, matchesQuery, TABS, tabCounts, toRow, type ForYouItem, type ForYouRow, type ForYouTab } from "./model";
-import "@fontsource/inter/latin-700.css";
+import {
+    consentChoices,
+    inTab,
+    matchesQuery,
+    TABS,
+    tabCounts,
+    toRow,
+    type ForYouItem,
+    type ForYouRow,
+    type ForYouTab,
+} from "./model";
 import "./for-you.pcss";
 import "./item-detail.pcss";
 
@@ -47,6 +56,10 @@ export interface ForYouScreenProps {
     onTabChange?: (tab: ForYouTab) => void;
     /** Rows whose answer is being sent: their button is disabled. */
     busy?: ReadonlySet<number>;
+    /** The list has not loaded: shown in place of the rows (loading, or a failed load with a retry). */
+    listStatus?: { title: string; retry?: () => void };
+    /** Notices above the rows (a failed refresh, a partial list), each with an optional retry. */
+    notices?: Array<{ text: string; retry?: () => void }>;
 }
 
 const LIST_MIN = 320;
@@ -60,15 +73,23 @@ export function rowMenuItems(
     run: (action: RowMenuAction, label?: string) => void,
 ): MenuItem[] {
     const items: MenuItem[] = [];
-    const secondary =
-        item.kind === "approval" ? "Decline" : (item.options ?? []).find((option) => option !== row.button?.label);
+    const consent = consentChoices(item);
+    // An answer that must be signed on a device (step-up, multi-select) is given in the detail only.
+    const secondary = item.needsDetail
+        ? undefined
+        : consent
+          ? consent.no
+          : (item.options ?? []).find((option) => option !== row.button?.label);
     if (secondary && item.open && !item.spare) {
         items.push({ label: secondary, icon: <CloseIcon />, onSelect: () => run("secondary", secondary) });
     }
-    if (item.open) items.push({ label: "Mark done", icon: <CheckIcon />, onSelect: () => run("mark-done") });
+    // An open approval is never closed from here: closing it would hide an ask that stays open on
+    // the journal, and the journal closes it itself once the ask is decided (as in the item detail).
+    const closable = item.open && item.kind !== "approval";
+    if (closable) items.push({ label: "Mark done", icon: <CheckIcon />, onSelect: () => run("mark-done") });
     items.push({ label: "Open in detail", icon: <ChevronRightIcon />, onSelect: () => run("open") });
     items.push({ label: "Copy link", icon: <ClipboardIcon />, onSelect: () => run("copy-link") });
-    if (item.open) {
+    if (closable) {
         items.push({
             label: "Dismiss",
             icon: <CloseIcon />,
@@ -194,6 +215,8 @@ export function ForYouScreen({
     onMenu,
     onTabChange,
     busy,
+    listStatus,
+    notices,
 }: ForYouScreenProps): React.ReactElement {
     const [tab, setTab] = useState<ForYouTab>(initialTab);
     const [query, setQuery] = useState(initialQuery);
@@ -207,6 +230,12 @@ export function ForYouScreen({
     const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
     const [listWidth, setListWidth] = useState(LIST_DEFAULT);
     const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+    const searchBox = useRef<HTMLDivElement>(null);
+    // The field is always mounted (CSS hides it on narrow layouts), so autoFocus would never fire on
+    // the phone's button: focus it when the button opens it.
+    useEffect(() => {
+        if (searchOpen && openedFromButton) searchBox.current?.querySelector("input")?.focus();
+    }, [searchOpen, openedFromButton]);
 
     const counts = useMemo((): Record<ForYouTab, number | null> => {
         const derived: Record<ForYouTab, number | null> = tabCounts(items);
@@ -258,12 +287,18 @@ export function ForYouScreen({
                             <SearchIcon />
                         </button>
                     </header>
-                    <div className="mn_FySearch" role="search" data-open={searchOpen ? "true" : undefined}>
+                    <div
+                        ref={searchBox}
+                        className="mn_FySearch"
+                        role="search"
+                        // A query that filters the list keeps the field (and its Cancel) shown, also
+                        // after a wide window narrows.
+                        data-open={searchOpen || query !== "" ? "true" : undefined}
+                    >
                         <SearchCapsule
                             value={query}
                             onChange={setQuery}
                             placeholder={openedFromButton ? "Search" : "Search For you"}
-                            autoFocus={searchOpen && initialQuery === "" ? true : undefined}
                             onCancel={() => {
                                 setQuery("");
                                 setSearchOpen(false);
@@ -287,7 +322,29 @@ export function ForYouScreen({
                             </button>
                         ))}
                     </div>
-                    {rows.length === 0 ? (
+                    {notices?.map((notice) => (
+                        <p key={notice.text} className="mn_FyNotice" role="status">
+                            {notice.text}
+                            {notice.retry && (
+                                <>
+                                    {" "}
+                                    <button type="button" className="mn_FyNotice_retry" onClick={notice.retry}>
+                                        Try again
+                                    </button>
+                                </>
+                            )}
+                        </p>
+                    ))}
+                    {listStatus ? (
+                        <div className="mn_FyEmpty" role="status">
+                            <p className="mn_FyEmpty_title">{listStatus.title}</p>
+                            {listStatus.retry && (
+                                <button type="button" className="mn_FyNotice_retry" onClick={listStatus.retry}>
+                                    Try again
+                                </button>
+                            )}
+                        </div>
+                    ) : rows.length === 0 ? (
                         <Empty tab={tab} searching={deferredQuery.trim() !== ""} />
                     ) : (
                         <ul className="mn_FyRows" role="list">

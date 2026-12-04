@@ -90,6 +90,15 @@ describe("per-screen look switch", () => {
         expect(look.getLook("for-you")).toBe("new");
     });
 
+    it("keeps a saved choice over the URL override after a change in another tab", () => {
+        setUrl("?look.for-you=new");
+        const look = freshModule();
+        expect(look.getLook("for-you")).toBe("new");
+        look.setLook("for-you", "current");
+        window.dispatchEvent(new StorageEvent("storage", { key: "matron-look.other", newValue: "x" }));
+        expect(look.getLook("for-you")).toBe("current");
+    });
+
     it("marks a screen root with data-look and re-renders when the look changes", () => {
         // The module React renders against, not an isolated copy (that would load a second React).
         const look = sharedLook;

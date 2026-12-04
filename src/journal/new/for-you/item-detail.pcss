@@ -78,6 +78,13 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-semibold);
 }
 
+/* A pill that does not need the user (closed, or waiting on someone else) reads as a plain status,
+   as the row's status does (FY-9), not in the needs-you colour above. */
+[data-look="new"] .mn_FyDetail .mj_TrackerStatusPill.mj_TrackerStatusPill_muted {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
 /* ---------- Scroll column: title first, then context, body, thread, answers ---------- */
 
 [data-look="new"] .mn_FyDetail .mj_TrackerDetail_scroll {
@@ -187,8 +194,8 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
 }
 
-[data-look="new"] .mn_FyDetail .mj_SpawnCard,
-[data-look="new"] .mn_FyDetail .mj_TrackerSpawnCard {
+[data-look="new"] .mn_FyDetail .mj_TrackerConsent,
+[data-look="new"] .mn_FyDetail .mj_TrackerHandover {
     order: 4;
 }
 
