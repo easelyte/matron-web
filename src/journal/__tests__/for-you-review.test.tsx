@@ -219,6 +219,14 @@ describe("new-look style rules", () => {
         expect([...missing]).toEqual([]);
     });
 
+    it("gives the reply field no resize grip, over the shared textarea rule that adds one", () => {
+        const decls = rules(`${NEW_DIR}/for-you/item-detail.pcss`)
+            .filter((r) => r.selectors.some((s) => s.endsWith(".mn_FyDetail .mj_TrackerComposer_input")))
+            .flatMap((r) => r.nodes)
+            .filter((n) => n.type === "decl" && n.prop === "resize");
+        expect(decls.map((d) => (d.type === "decl" ? d.value : ""))).toEqual(["none"]);
+    });
+
     it("loads no global font face from the new look's modules", () => {
         const imports = sources(NEW_DIR, /\.tsx?$/).flatMap(
             (file) => readFileSync(file, "utf8").match(/^import\s+"@fontsource\/[^"]+";/gm) ?? [],
