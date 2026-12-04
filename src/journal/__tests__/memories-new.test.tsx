@@ -1,0 +1,468 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from "node:util";
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import type { MatronJournalClient } from "../client";
+import { reloadLooks, setLook } from "../look";
+import { LIST_WIDTH_KEY, MemoriesScreen, type MemoriesScreenProps } from "../new/memories/MemoriesScreen";
+import { inScopeTab, placeLabel, scopeTabCounts, visibleSections } from "../new/memories/model";
+import { TrackerPane } from "../tracker/TrackerPane";
+import type { ClientState, Memory } from "../types";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const NOW = Date.UTC(2026, 0, 15, 12, 0, 0);
+const HOUR = 3_600_000;
+
+function memory(over: Partial<Memory> & { name: string }): Memory {
+    return {
+        id: `me_${over.name}`,
+        type: "feedback",
+        description: `Rule for ${over.name}`,
+        body: "",
+        scope: "global",
+        origin_convo_id: null,
+        origin_device_id: null,
+        created_by: "agent",
+        updated_by: "user",
+        created_at: NOW - 48 * HOUR,
+        updated_at: NOW - 2 * HOUR,
+        ...over,
+    };
+}
+
+const MEMORIES: Memory[] = [
+    memory({ name: "ask-before-deploy", description: "Ask before any deploy to box-a", scope: "box:box-a" }),
+    memory({
+        name: "commit-style",
+        description: "Write commit messages in the imperative",
+        body: "**Why:** history reads as a list of changes.",
+    }),
+    memory({ name: "coord-digest", type: "project", description: "Send a digest every morning", scope: "coordinator" }),
+    memory({ name: "lint-first", description: "Run the linter first", scope: "coordinator,repo:web-app" }),
+    memory({ name: "tz", type: "user", description: "Works in UTC", updated_by: "agent" }),
+];
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeAll(() => {
+    globalThis.TextEncoder = NodeTextEncoder as typeof TextEncoder;
+    globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+});
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    document.body.innerHTML = "";
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+});
+
+function writer(memories: Memory[] = MEMORIES): MemoriesScreenProps["writer"] & {
+    saveMemory: jest.Mock;
+    deleteMemory: jest.Mock;
+} {
+    return {
+        saveMemory: jest.fn().mockResolvedValue(true),
+        deleteMemory: jest.fn().mockResolvedValue(true),
+        getSnapshot: jest.fn().mockReturnValue({ memories }),
+    } as never;
+}
+
+function render(props: Partial<MemoriesScreenProps> = {}): MemoriesScreenProps {
+    const full: MemoriesScreenProps = {
+        memories: MEMORIES,
+        now: NOW,
+        writer: writer(),
+        onOpen: jest.fn(),
+        onNew: jest.fn(),
+        onClose: jest.fn(),
+        onCreated: jest.fn(),
+        ...props,
+    };
+    act(() => root.render(<MemoriesScreen {...full} />));
+    return full;
+}
+
+const $ = <T extends Element = HTMLElement>(selector: string): T => container.querySelector<T>(selector)!;
+const $$ = (selector: string): HTMLElement[] => [...container.querySelectorAll<HTMLElement>(selector)];
+const sectionLabels = (): string[] => $$(".mn_MemSection_label").map((el) => el.textContent!);
+const rowNames = (): string[] => $$(".mn_MemRow").map((el) => el.getAttribute("data-name")!);
+
+function click(el: Element): void {
+    act(() => (el as HTMLElement).click());
+}
+
+async function clickAsync(el: Element): Promise<void> {
+    await act(async () => (el as HTMLElement).click());
+}
+
+function type(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    act(() => {
+        Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+describe("Memories model", () => {
+    it("puts a memory for several places under each of their tabs", () => {
+        const several = MEMORIES[3];
+        expect(inScopeTab(several, "coordinator")).toBe(true);
+        expect(inScopeTab(several, "repo")).toBe(true);
+        expect(inScopeTab(several, "global")).toBe(false);
+        expect(scopeTabCounts(MEMORIES)).toEqual({ all: 5, global: 2, coordinator: 2, repo: 1, box: 1 });
+    });
+
+    it("labels places the way the design does", () => {
+        expect(placeLabel("global")).toBe("Global");
+        expect(placeLabel("coordinator")).toBe("Coordinator");
+        expect(placeLabel("repo:web-app")).toBe("Repo: web-app");
+        expect(placeLabel("box:box-a")).toBe("Box: box-a");
+    });
+
+    it("searches the rule, the name and the notes", () => {
+        const names = (query: string): string[] =>
+            visibleSections(MEMORIES, "all", "all", query).flatMap((s) => s.memories.map((m) => m.name));
+        expect(names("imperative")).toEqual(["commit-style"]);
+        expect(names("coord-dig")).toEqual(["coord-digest"]);
+        expect(names("list of changes")).toEqual(["commit-style"]);
+    });
+});
+
+describe("MemoriesScreen list", () => {
+    it("shows the rows in scope sections, Global first, with the rule, name, type and age", () => {
+        render();
+        expect(sectionLabels()).toEqual(["Global", "Coordinator", "Box: box-a", "Coordinator, Repo: web-app"]);
+        expect(rowNames()).toEqual(["commit-style", "tz", "coord-digest", "ask-before-deploy", "lint-first"]);
+        const row = $('.mn_MemRow[data-name="commit-style"]');
+        expect(row.querySelector(".mn_MemRow_title")!.textContent).toBe("Write commit messages in the imperative");
+        expect(row.querySelector(".mn_MemRow_name")!.textContent).toBe("commit-style");
+        expect(row.querySelector(".mn_MemPill")!.textContent).toBe("How to work");
+        expect(row.querySelector(".mn_MemRow_time")!.textContent).toBe("2h ago");
+        expect($(".mn_MemHeader_count").textContent).toBe("5");
+    });
+
+    it("filters by scope tab (sections by type there), by type, and by search", () => {
+        render();
+        expect($$(".mn_MemTab").map((tab) => tab.textContent)).toEqual([
+            "All5",
+            "Global2",
+            "Coordinator2",
+            "Repo1",
+            "Box1",
+        ]);
+        click($('.mn_MemTab[data-tab="coordinator"]'));
+        expect(sectionLabels()).toEqual(["How to work", "Project"]);
+        expect(rowNames()).toEqual(["lint-first", "coord-digest"]);
+        click($('.mn_MemTab[data-tab="all"]'));
+        click($('.mn_MemType[data-type="user"]'));
+        expect(rowNames()).toEqual(["tz"]);
+        expect($('.mn_MemType[data-type="user"]').getAttribute("aria-pressed")).toBe("true");
+        click($('.mn_MemType[data-type="all"]'));
+        type($(".mn_MemSearch input"), "nothing like this");
+        expect(rowNames()).toEqual([]);
+        expect($(".mn_MemEmpty_title").textContent).toBe("No memories match");
+    });
+
+    it("hides the Repo and Box tabs when no memory is for one", () => {
+        render({ memories: [MEMORIES[1], MEMORIES[2]] });
+        expect($$(".mn_MemTab").map((tab) => tab.getAttribute("data-tab"))).toEqual(["all", "global", "coordinator"]);
+    });
+
+    it("opens a memory from its row and a new one from New memory and the bar's plus", () => {
+        const props = render();
+        click($('.mn_MemRow[data-name="tz"]'));
+        expect(props.onOpen).toHaveBeenCalledWith("tz");
+        click($(".mn_MemNew"));
+        click($('.mn_MemBarCapsule_button[aria-label="New memory"]'));
+        expect(props.onNew).toHaveBeenCalledTimes(2);
+    });
+
+    it("says when there are no memories, while the list loads, and when a load failed", () => {
+        render({ memories: [] });
+        expect($(".mn_MemEmpty_title").textContent).toBe("No memories yet");
+        render({ memories: undefined, listStatus: { title: "Loading…" } });
+        expect($(".mn_MemEmpty_title").textContent).toBe("Loading…");
+        const retry = jest.fn();
+        render({ memories: undefined, listStatus: { title: "Couldn't load memories", retry } });
+        click($(".mn_MemEmpty .mn_MemLink"));
+        expect(retry).toHaveBeenCalled();
+        render({ notices: [{ text: "Couldn't refresh memories, so they may be out of date.", retry }] });
+        expect($(".mn_MemNotice").textContent).toContain("may be out of date");
+        expect(rowNames()).toHaveLength(5);
+    });
+
+    it("resizes the list, keeps the width for the next load, and resets it on double-click", () => {
+        render();
+        const divider = $(".mn_MemDivider");
+        expect(divider.getAttribute("aria-valuenow")).toBe("435");
+        act(() => divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+        expect(divider.getAttribute("aria-valuenow")).toBe("419");
+        expect(window.localStorage.getItem(LIST_WIDTH_KEY)).toBe("419");
+        act(() => root.unmount());
+        root = createRoot(container);
+        render();
+        expect($(".mn_MemDivider").getAttribute("aria-valuenow")).toBe("419");
+        act(() => $(".mn_MemDivider").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+        expect($(".mn_MemDivider").getAttribute("aria-valuenow")).toBe("435");
+        expect(window.localStorage.getItem(LIST_WIDTH_KEY)).toBeNull();
+    });
+});
+
+describe("MemoriesScreen detail", () => {
+    it("shows the open memory beside the list: type and scope, rule, name, notes and facts", () => {
+        render({ selectedName: "commit-style" });
+        expect($(".mn_Memories").getAttribute("data-has-detail")).toBe("true");
+        expect($('.mn_MemRow[data-name="commit-style"]').getAttribute("aria-current")).toBe("true");
+        const view = $(".mn_MemView");
+        expect([...view.querySelectorAll(".mn_MemView_head .mn_MemPill")].map((el) => el.textContent)).toEqual([
+            "How to work",
+            "Global",
+        ]);
+        expect(view.querySelector(".mn_MemView_updated")!.textContent).toBe("Updated 2h ago by you");
+        expect(view.querySelector(".mn_MemView_title")!.textContent).toBe("Write commit messages in the imperative");
+        expect(view.querySelector(".mn_MemView_name")!.textContent).toBe("commit-style");
+        expect(view.querySelector(".mn_MemView_body strong")!.textContent).toBe("Why:");
+        expect([...view.querySelectorAll(".mn_MemFacts dt")].map((el) => el.textContent)).toEqual(["Scope", "Created"]);
+        expect(view.querySelector(".mn_MemFacts dd")!.textContent).toBe("Global");
+    });
+
+    it("shows the list alone for a name that is no longer there", () => {
+        render({ selectedName: "gone" });
+        expect($(".mn_Memories").getAttribute("data-has-detail")).toBeNull();
+        expect($(".mn_MemDetail_none").textContent).toBe("Select a memory");
+    });
+
+    it("goes back to the list from the bar's back circle", () => {
+        const props = render({ selectedName: "tz" });
+        click($(".mn_MemBar_back"));
+        expect(props.onClose).toHaveBeenCalled();
+    });
+
+    it("asks before deleting, and deletes through the client", async () => {
+        const w = writer();
+        render({ selectedName: "tz", writer: w });
+        click($(".mn_MemView_actions .mn_MemButton_danger"));
+        expect($(".mn_MemConfirm_text").textContent).toContain("Delete this memory?");
+        click($(".mn_MemConfirm .mn_MemButton:not(.mn_MemButton_dangerFill)"));
+        expect(container.querySelector(".mn_MemConfirm")).toBeNull();
+        expect(w.deleteMemory).not.toHaveBeenCalled();
+        click($('.mn_MemBar_actions [aria-label="Delete"]'));
+        await clickAsync($(".mn_MemButton_dangerFill"));
+        expect(w.deleteMemory).toHaveBeenCalledWith("tz");
+    });
+
+    it("keeps the confirm closed after a failed delete", async () => {
+        const w = writer();
+        w.deleteMemory.mockResolvedValue(false);
+        render({ selectedName: "tz", writer: w });
+        click($(".mn_MemView_actions .mn_MemButton_danger"));
+        await clickAsync($(".mn_MemButton_dangerFill"));
+        expect(container.querySelector(".mn_MemConfirm")).toBeNull();
+        expect(container.querySelector(".mn_MemView")).not.toBeNull();
+    });
+});
+
+describe("MemoriesScreen editor", () => {
+    it("edits a memory: same write as the current look, no scope when it did not change, then back to the view", async () => {
+        const w = writer();
+        render({ selectedName: "commit-style", writer: w });
+        click($(".mn_MemView_actions .mn_MemButton"));
+        const editor = $(".mn_MemEditor");
+        expect(editor.querySelector(".mn_MemEditor_title")!.textContent).toBe("commit-style");
+        // No name field for an existing memory.
+        expect(editor.querySelector(".mn_MemInput_mono")).toBeNull();
+        click($('.mn_MemSegment [data-type="reference"]'));
+        type($('input[maxlength="200"]'), "Write commit messages in the imperative mood");
+        type($(".mn_MemTextarea"), "Short subject.");
+        await clickAsync($(".mn_MemSave"));
+        expect(w.saveMemory).toHaveBeenCalledWith("commit-style", {
+            description: "Write commit messages in the imperative mood",
+            body: "Short subject.",
+            type: "reference",
+        });
+        expect(container.querySelector(".mn_MemEditor")).toBeNull();
+        expect(container.querySelector(".mn_MemView")).not.toBeNull();
+    });
+
+    it("sends the scope when the places change, and refuses no places", async () => {
+        const w = writer();
+        render({ selectedName: "commit-style", writer: w, initialEditing: true });
+        click($('.mn_MemSegment [data-scope="some"]'));
+        await clickAsync($(".mn_MemSave"));
+        expect($(".mn_MemError").textContent).toBe("Add at least one place, or choose Every session.");
+        expect(w.saveMemory).not.toHaveBeenCalled();
+        const select = $<HTMLSelectElement>(".mn_MemAddPlace");
+        act(() => {
+            select.value = "coordinator";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect($$(".mn_MemPlace").map((el) => el.getAttribute("data-place"))).toEqual(["coordinator"]);
+        act(() => {
+            $<HTMLSelectElement>(".mn_MemAddPlace").value = "type:repo";
+            $<HTMLSelectElement>(".mn_MemAddPlace").dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        type($('input[aria-label="Repo name"]'), "web-app");
+        await clickAsync($(".mn_MemSave"));
+        expect(w.saveMemory).toHaveBeenCalledWith(
+            "commit-style",
+            expect.objectContaining({ scope: "coordinator,repo:web-app" }),
+        );
+    });
+
+    it("removes a place", () => {
+        render({ selectedName: "lint-first", initialEditing: true });
+        expect($$(".mn_MemPlace").map((el) => el.getAttribute("data-place"))).toEqual(["coordinator", "repo:web-app"]);
+        click($('.mn_MemPlace_remove[aria-label="Remove Coordinator"]'));
+        expect($$(".mn_MemPlace").map((el) => el.getAttribute("data-place"))).toEqual(["repo:web-app"]);
+    });
+
+    it("cancels an edit back to the view without saving", () => {
+        const w = writer();
+        render({ selectedName: "tz", writer: w, initialEditing: true });
+        click($(".mn_MemEditor_actions .mn_MemButton_quiet"));
+        expect(container.querySelector(".mn_MemView")).not.toBeNull();
+        expect(w.saveMemory).not.toHaveBeenCalled();
+    });
+
+    it("previews the notes as markdown", () => {
+        render({ selectedName: "commit-style", initialEditing: true });
+        click($('.mn_MemSegment [data-mode="preview"]'));
+        expect($(".mn_MemPreview strong").textContent).toBe("Why:");
+    });
+
+    it("creates a new memory, refusing a bad or taken name first", async () => {
+        const w = writer();
+        const props = render({ selectedName: "", writer: w });
+        expect($(".mn_MemEditor_title").textContent).toBe("New memory");
+        type($(".mn_MemInput_mono"), "Bad Name");
+        type($('input[maxlength="200"]'), "Keep replies short");
+        await clickAsync($(".mn_MemSave"));
+        expect($(".mn_MemError").textContent).toMatch(/lowercase/);
+        type($(".mn_MemInput_mono"), "tz");
+        await clickAsync($(".mn_MemSave"));
+        expect($(".mn_MemError").textContent).toMatch(/already exists/);
+        expect(w.saveMemory).not.toHaveBeenCalled();
+        type($(".mn_MemInput_mono"), "short-replies");
+        await clickAsync($(".mn_MemSave"));
+        expect(w.saveMemory).toHaveBeenCalledWith("short-replies", {
+            description: "Keep replies short",
+            body: "",
+            type: "feedback",
+        });
+        expect(props.onCreated).toHaveBeenCalledWith("short-replies");
+    });
+
+    it("leaves the new-memory form from Cancel", () => {
+        const props = render({ selectedName: "" });
+        click($(".mn_MemEditor_actions .mn_MemButton_quiet"));
+        expect(props.onClose).toHaveBeenCalled();
+    });
+});
+
+describe("Memories in the tracker pane", () => {
+    function fakeClient(): MatronJournalClient & {
+        loadMemories: jest.Mock;
+        deleteMemory: jest.Mock;
+        openTrackerMemory: jest.Mock;
+        closeTrackerMemory: jest.Mock;
+    } {
+        return {
+            loadMissions: jest.fn().mockResolvedValue(undefined),
+            loadInbox: jest.fn().mockResolvedValue(undefined),
+            loadMemories: jest.fn().mockResolvedValue(undefined),
+            saveMemory: jest.fn().mockResolvedValue(true),
+            deleteMemory: jest.fn().mockResolvedValue(true),
+            closeTrackerView: jest.fn(),
+            openTrackerView: jest.fn(),
+            openTrackerMemory: jest.fn(),
+            closeTrackerMemory: jest.fn(),
+            getSnapshot: jest.fn().mockReturnValue({ memories: MEMORIES, conversations: [] }),
+        } as never;
+    }
+
+    async function renderPane(client: MatronJournalClient, extra: Partial<ClientState> = {}): Promise<void> {
+        const state = {
+            agents: [],
+            memories: MEMORIES,
+            trackerView: { open: true, view: "memories" },
+            ...extra,
+        } as unknown as ClientState;
+        await act(async () => root.render(<TrackerPane client={client} state={state} />));
+        // The new screen's module loads on demand: let the import settle.
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+    }
+
+    it("shows the current Memories view by default", async () => {
+        await renderPane(fakeClient());
+        expect(container.querySelector(".mn_Memories")).toBeNull();
+        expect(container.querySelectorAll(".mj_TrackerMemoryRow")).toHaveLength(5);
+    });
+
+    it("shows the new Memories when look.memories is new, and back when set to current", async () => {
+        setLook("memories", "new");
+        const client = fakeClient();
+        await renderPane(client);
+        expect(container.querySelector(".mn_Memories")).not.toBeNull();
+        expect(container.querySelector(".mj_TrackerMemoryRow")).toBeNull();
+        expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
+        expect(client.loadMemories).toHaveBeenCalled();
+        act(() => setLook("memories", "current"));
+        expect(container.querySelector(".mn_Memories")).toBeNull();
+        expect(container.querySelectorAll(".mj_TrackerMemoryRow")).toHaveLength(5);
+    });
+
+    it("makes the same client calls as the current view", async () => {
+        setLook("memories", "new");
+        const client = fakeClient();
+        await renderPane(client);
+        click($('.mn_MemRow[data-name="tz"]'));
+        expect(client.openTrackerMemory).toHaveBeenCalledWith("tz");
+        click($(".mn_MemNew"));
+        expect(client.openTrackerMemory).toHaveBeenCalledWith("");
+        await renderPane(client, { trackerView: { open: true, view: "memories", selectedMemoryName: "tz" } } as never);
+        click($(".mn_MemBar_back"));
+        expect(client.closeTrackerMemory).toHaveBeenCalled();
+        click($(".mn_MemView_actions .mn_MemButton_danger"));
+        await clickAsync($(".mn_MemButton_dangerFill"));
+        expect(client.deleteMemory).toHaveBeenCalledWith("tz");
+    });
+
+    it("shows the list's load failure with a retry that reloads memories", async () => {
+        setLook("memories", "new");
+        const client = fakeClient();
+        await renderPane(client, { memories: undefined, memoriesError: "Failed" } as never);
+        expect($(".mn_MemEmpty_title").textContent).toBe("Couldn't load memories");
+        client.loadMemories.mockClear();
+        click($(".mn_MemEmpty .mn_MemLink"));
+        expect(client.loadMemories).toHaveBeenCalled();
+    });
+
+    it("keeps the other tracker views in the current look", async () => {
+        setLook("memories", "new");
+        await renderPane(fakeClient(), {
+            inboxItems: [],
+            conversations: [],
+            trackerView: { open: true, view: "inbox" },
+        } as never);
+        expect(container.querySelector(".mn_Memories")).toBeNull();
+    });
+});

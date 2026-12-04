@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * all fetching + mutation lives on the client.
  */
 
-import React, { useEffect, useRef } from "react";
+import React, { lazy, Suspense, useEffect, useRef } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { CloseIcon } from "../icons";
@@ -34,6 +34,9 @@ import { ProjectPage } from "./ProjectPage";
 import { ProjectsDashboard } from "./ProjectsDashboard";
 import { SearchPage } from "./SearchPage";
 
+// The new Memories screen loads only when its look is on, so the current look never fetches it.
+const MemoriesMount = lazy(() => import("../new/memories/MemoriesMount"));
+
 export function TrackerPane({
     client,
     state,
@@ -49,6 +52,8 @@ export function TrackerPane({
     const briefingOpen = state.trackerView?.briefingOpen === true;
     // For you in the new look replaces the inbox list (and shows the opened item beside it).
     const forYouLook = useLook("for-you");
+    // Memories in the new look replaces the whole Memories view: the list, the open memory and its editor.
+    const memoriesLook = useLook("memories");
 
     // Opening the pane primes both list views so the sidebar badges + either tab are ready. The
     // Memories tab reads neither list, so it does not fetch them (the inbox walk can be many pages).
@@ -541,7 +546,19 @@ export function TrackerPane({
                 </div>
             ) : null}
 
-            {forYouLook === "new" && view === "inbox" && selectedProjectId == null ? (
+            {memoriesLook === "new" && view === "memories" ? (
+                <div className="mj_TrackerPane_body" data-look="new">
+                    <Suspense
+                        fallback={
+                            <div className="mj_TrackerEmpty" role="status">
+                                <p className="mj_TrackerEmpty_title">Loading…</p>
+                            </div>
+                        }
+                    >
+                        <MemoriesMount client={client} state={state} />
+                    </Suspense>
+                </div>
+            ) : forYouLook === "new" && view === "inbox" && selectedProjectId == null ? (
                 <div className="mj_TrackerPane_body" data-look="new">
                     <ForYouMount
                         client={client}

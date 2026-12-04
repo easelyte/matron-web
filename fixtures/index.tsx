@@ -1602,13 +1602,30 @@ if (trackerMode === "memories" || trackerMode === "memory") {
             2 * 86_400_000,
             "coordinator,box:birch",
         ),
+        memory("works-in-utc", "user", "Works in UTC and reads replies on the phone.", "", 5 * 86_400_000),
+        memory(
+            "morning-digest",
+            "project",
+            "Send one digest each morning instead of many small pings.",
+            "**Why:** fewer interruptions.\n\n**How to apply:** batch anything that can wait until 9:00.",
+            3 * 3_600_000,
+            "coordinator",
+        ),
+        memory(
+            "release-notes",
+            "reference",
+            "Release notes go in CHANGELOG.md under the next version.",
+            "",
+            9 * 86_400_000,
+            "repo:web-app",
+        ),
     ];
     const stub = client as unknown as Record<string, unknown>;
     for (const name of ["loadInbox", "loadMissions", "loadItem", "loadMemories", "loadMission"]) {
         stub[name] = async () => undefined;
     }
     const tracker = state as unknown as Record<string, unknown>;
-    tracker.memories = memories;
+    tracker.memories = [...memories].sort((a, b) => a.name.localeCompare(b.name));
     tracker.trackerView =
         trackerMode === "memory"
             ? { open: true, view: "memories", selectedMemoryName: fixtureParams.get("memory") ?? "full-pr-urls" }
