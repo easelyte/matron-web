@@ -16,6 +16,9 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
  *   ?screen=project&look.projects=new                      the project page, likewise
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
+ *   ?screen=channels&look.shell=new&look.channels=new      Channels with the Alerts channel open,
+ *                                                          from its own fixture (&view=list: none
+ *                                                          open); in the current look, Alerts as a chat
  *                                                          fixture (no design frames yet)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
@@ -59,6 +62,7 @@ import {
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
 import { projectFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
+import { channelPostsFixture, channelsFixture } from "../../src/journal/new/channels/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
@@ -279,6 +283,8 @@ function stubClient(client: MatronJournalClient): void {
         "loadBriefing",
         "markItemSeen",
         "answerConsentItem",
+        "loadOlderHistory",
+        "loadConversationMissions",
     ]) {
         stub[name] = async () => undefined;
     }
@@ -390,10 +396,40 @@ function mountChats(): void {
     createRoot(container).render(<MatronApp client={client} />);
 }
 
+/**
+ * Channels from its own fixture: with the screen's look on, its list with the Alerts channel open
+ * (none with `view=list`); in the current look, Alerts open as an ordinary chat.
+ */
+function mountChannels(): void {
+    const now = Date.now();
+    const { conversations, agents } = channelsFixture(now);
+    const client = new MatronJournalClient();
+    stubClient(client);
+    const open = view !== "list";
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations,
+        agents,
+        events: open ? channelPostsFixture(now) : [],
+        pendingMessages: [],
+        connection: "online",
+        hasOlderHistory: false,
+        ...(open ? { selectedConversationId: "box-a-alerts" } : {}),
+        ...(getLook("shell") === "new" && getLook("channels") === "new" ? { channelsView: { open: true } } : {}),
+    };
+    (client as unknown as { state: ClientState }).state = state;
+    const container = document.getElementById("matron");
+    if (!container) throw new Error("design container missing");
+    createRoot(container).render(<MatronApp client={client} />);
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
     if (screen === "chats") return mountChats();
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
+    if (screen === "channels") return mountChannels();
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
@@ -701,20 +737,26 @@ function shellChunksRendered(): Promise<void> {
     return Promise.all(shown).then(() => undefined);
 }
 
+/** What shows once the screen has rendered. */
+function readySelector(): string {
+    const screen = params.get("screen");
+    if (screen === "chats") {
+        return params.get("look.chats") === "new"
+            ? '.mj_ConversationListPanel[data-look="new"]'
+            : ".mj_ConversationListPanel";
+    }
+    // Channels: its list in the new look; in the current one the open chat, or the Chats list.
+    if (screen === "channels") {
+        if (getLook("shell") === "new" && getLook("channels") === "new") return ".mn_ChList";
+        return view === "list" ? ".mj_ConversationListPanel" : ".mj_ChatView_body";
+    }
+    return view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body";
+}
+
 (params.has("gallery")
     ? mountGallery()
     : mountScreen()
-          .then(() =>
-              waitFor(
-                  params.get("screen") === "chats"
-                      ? params.get("look.chats") === "new"
-                          ? '.mj_ConversationListPanel[data-look="new"]'
-                          : ".mj_ConversationListPanel"
-                      : view === "chats"
-                        ? ".mj_ConversationListPanel"
-                        : ".mj_TrackerPane_body",
-              ),
-          )
+          .then(() => waitFor(readySelector()))
           // The new frame's rail pins and tab bar are lazy chunks too.
           .then(() => preloadShellChunks())
           .then(() => shellChunksRendered())

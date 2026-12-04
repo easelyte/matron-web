@@ -807,6 +807,9 @@ export interface ClientState {
     // discriminant, one surface at a time with Files and the tracker. The pane owns its fetched
     // data; the store only carries the open flag (live box reports live in `boxStatuses`).
     opsView?: { open: true };
+    /** Channels (the new frame): its list is on screen, with the selected channel beside it when
+     *  the selected conversation is one. Another main-region discriminant, like Ops. */
+    channelsView?: { open: true };
     /** The Search page's text and results; kept when the page is left, so returning shows them. */
     /** Bumped each time Search is opened, so an open page focuses its field again. */
     globalSearchFocus?: number;
