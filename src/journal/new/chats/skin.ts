@@ -31,6 +31,7 @@ export {
     activityElapsed,
     AttachGlyph,
     ChatAvatar,
+    PhoneStatusAvatar,
     ChatHeaderMeta,
     CompactGlyph,
     FilesGlyph,

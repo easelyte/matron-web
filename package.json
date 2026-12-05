@@ -51,6 +51,7 @@
         "design:rich-text": "node scripts/design/rich-text.mjs",
         "design:chat-header": "node scripts/design/chat-header.mjs",
         "design:tasks-narrow": "node scripts/design/tasks-narrow.mjs",
+        "design:phone-usage-sheet": "node scripts/design/phone-usage-sheet.mjs",
         "design:phone": "node scripts/design/phone.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
