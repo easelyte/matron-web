@@ -27,9 +27,12 @@ import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset
 import "./theme";
 import {
     AgentSpawnCard,
+    agentConsentButtons,
     isAnswerableAgentSpawn,
     PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS,
     PromptTerminalGlyph,
+    promptCardHeader,
+    promptStatus,
 } from "./agent-spawn-card";
 import { INITIAL_SGR_STATE, parseAnsi, stripLeadingSgrFragment } from "./ansi";
 import {
@@ -5086,6 +5089,7 @@ function PromptCard({
     permission?: boolean;
     isReadOnly?: boolean;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const [freeText, setFreeText] = useState("");
     // Indexes of the options ticked on a pick_many question; nothing is sent until Send.
     const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
@@ -5134,6 +5138,11 @@ function PromptCard({
     const normalizedAnsweredChoice = answeredChoice?.trim().toLocaleLowerCase();
     const durablyDenied = permission && resolved && normalizedAnsweredChoice === "deny";
     const durablyAllowed = permission && resolved && !durablyDenied;
+    const resolutionStyle = durablyDenied
+        ? { color: "var(--mj-color-text-critical-primary)" }
+        : durablyAllowed
+          ? { color: "var(--mj-color-usage-low)" }
+          : undefined;
 
     useEffect(() => {
         if (!permission || resolved || expiresAt === undefined || advisoryExpired) return;
@@ -5180,13 +5189,10 @@ function PromptCard({
     };
 
     return (
-        <div className={permission ? "mj_PromptCard mj_PromptCard_permission" : "mj_PromptCard"}>
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">{permission ? "Permission request" : "Question"}</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div
+            className={`mj_PromptCard${permission ? " mj_PromptCard_permission" : ""}${skin?.askCardClass(resolved) ?? ""}`}
+        >
+            {promptCardHeader(event.ts, permission ? "Permission request" : "Question")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     {permission ? <PromptTerminalGlyph /> : <PromptMailGlyph />}
@@ -5262,55 +5268,21 @@ function PromptCard({
                     </button>
                 </form>
             )}
-            {pending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
-            {retryable && (
-                <div className="mj_PromptResolved mj_PromptResolved_retryable">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Reply not confirmed — tap to retry</span>
-                </div>
-            )}
+            {pending && promptStatus("pending", "Sending…")}
+            {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
             {resolved && (
                 <div
                     className={`mj_PromptResolved${durablyAllowed ? " mj_PromptResolved_allowed" : ""}${durablyDenied ? " mj_PromptResolved_denied" : ""}`}
                 >
-                    <span
-                        className="mj_PromptGlyph mj_PromptGlyph_ok"
-                        aria-hidden="true"
-                        style={
-                            durablyDenied
-                                ? { color: "var(--mj-color-text-critical-primary)" }
-                                : durablyAllowed
-                                  ? { color: "var(--mj-color-usage-low)" }
-                                  : undefined
-                        }
-                    >
+                    <span className="mj_PromptGlyph mj_PromptGlyph_ok" aria-hidden="true" style={resolutionStyle}>
                         {durablyDenied ? <PromptDeniedGlyph /> : <PromptCheckGlyph />}
                     </span>
-                    <span
-                        className="mj_Answered"
-                        style={
-                            durablyDenied
-                                ? { color: "var(--mj-color-text-critical-primary)" }
-                                : durablyAllowed
-                                  ? { color: "var(--mj-color-usage-low)" }
-                                  : undefined
-                        }
-                    >
+                    <span className="mj_Answered" style={resolutionStyle}>
                         {durablyDenied ? "Denied" : durablyAllowed ? "Allowed" : "Answered"}
                     </span>
                 </div>
             )}
-            {advisoryExpired && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Expired">May have expired</span>
-                </div>
-            )}
+            {advisoryExpired && promptStatus("expired", "May have expired", "mj_Expired")}
         </div>
     );
 }
@@ -5397,6 +5369,7 @@ function AgentChatRequestCard({
     isReadOnly?: boolean;
     onAnswer?: (decision: AgentChatDecision) => Promise<unknown>;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const cardKey = agentChatCardKey(event);
     const flightKey = `${answersScope ?? ""}|${cardKey}`;
     const [remembered, setRemembered] = useState(() => rememberedAgentChatAnswer(answersScope, cardKey));
@@ -5467,13 +5440,8 @@ function AgentChatRequestCard({
     if (request.justification) fields.push(["why", "Why", request.justification]);
 
     return (
-        <div className="mj_PromptCard mj_PromptCard_chat">
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">Agent chat request</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div className={`mj_PromptCard mj_PromptCard_chat${skin?.askCardClass(!!settled) ?? ""}`}>
+            {promptCardHeader(event.ts, "Agent chat request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptPeopleGlyph />
@@ -5488,27 +5456,8 @@ function AgentChatRequestCard({
                     </div>
                 ))}
             </div>
-            {!isReadOnly && !settled && (
-                <div className="mj_PromptOptions">
-                    <button type="button" disabled={sending} onClick={() => handleAnswer("deny")}>
-                        Decline
-                    </button>
-                    <button
-                        type="button"
-                        className="mj_PromptOption_affirmative"
-                        disabled={sending}
-                        onClick={() => handleAnswer("approve")}
-                    >
-                        Approve
-                    </button>
-                </div>
-            )}
-            {sending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
+            {!isReadOnly && !settled && agentConsentButtons(skin, sending, handleAnswer, "Decline")}
+            {sending && promptStatus("pending", "Sending…")}
             {!settled && phase.kind === "failed" && (
                 <div className="mj_PromptResolved mj_PromptResolved_failed" role="alert">
                     <span className="mj_PromptGlyph" aria-hidden="true" />
@@ -5533,12 +5482,7 @@ function AgentChatRequestCard({
                     <span className="mj_Answered">{agentChatOutcomeText(settled, coordinatorDecision)}</span>
                 </div>
             )}
-            {settled?.kind === "expired" && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">This request is no longer waiting for an answer.</span>
-                </div>
-            )}
+            {settled?.kind === "expired" && promptStatus("expired", "This request is no longer waiting for an answer.")}
         </div>
     );
 }
@@ -6520,6 +6464,7 @@ export function EventContent({
                 const answerable = isAnswerableAgentSpawn(event.payload);
                 return (
                     <AgentSpawnCard
+                        timeline
                         key={`${event.convo_id}:${event.seq}`}
                         event={event}
                         outcome={(requestId ? spawnOutcomes.get(requestId) : undefined) ?? null}
