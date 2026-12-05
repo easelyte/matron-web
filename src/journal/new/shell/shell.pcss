@@ -36,8 +36,7 @@ Please see LICENSE files in the repository root for full details.
     /* Every tile is 70 by 52, with its glyph and optional label centred vertically. */
     --mn-pending-rail-tile: 52px;
     --mn-pending-rail-tile-gap: 3px;
-    --mn-pending-rail-installed-top: 27px;
-    --mn-pending-rail-no-pins-gap: 10px;
+    --mn-pending-rail-no-pins-gap: 2px;
     --mn-pending-rail-tile-short: var(--mn-pending-rail-tile);
     --mn-pending-rail-avatar-tile: var(--mn-pending-rail-tile);
     --mn-pending-rail-avatar-tile-short: var(--mn-pending-rail-tile);
@@ -117,16 +116,11 @@ Please see LICENSE files in the repository root for full details.
     width: var(--mn-pending-rail);
     flex: 0 0 var(--mn-pending-rail);
     gap: 0;
+    /* Both web frames start 14px into the content; native window chrome is outside it. */
     padding-top: calc(var(--matron-space-6) + var(--matron-space-1));
     padding-right: var(--mn-pending-hairline);
     background: var(--mn-rail-bg);
     box-shadow: inset calc(-1 * var(--mn-pending-hairline)) 0 0 var(--matron-line-default);
-}
-
-/* The Mac frame reserves 28px for window controls, then 24px and the 3px tile margin.
-   A standalone browser window supplies its own native title bar outside the document. */
-[data-shell="new"][data-installed-window] .mj_NavRail {
-    padding-top: var(--mn-pending-rail-installed-top);
 }
 
 [data-shell="new"] .mj_NavRail_entry {
@@ -217,7 +211,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--mn-pending-rail-avatar-gap);
 }
 
-/* Without pins there is no separator block to provide breathing room before Projects. */
+/* Keep the prototype Coordinator’s 2px bottom margin when the pin section is absent. */
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"]:has(+ .mj_NavRail_entry) {
     margin-bottom: var(--mn-pending-rail-no-pins-gap);
 }

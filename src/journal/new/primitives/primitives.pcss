@@ -736,3 +736,28 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_Menu .mn_Menu_item {
     line-height: var(--matron-line-body-ratio);
 }
+
+/* Floating jump controls, shared by chats and item threads. */
+[data-look="new"] .mj_JumpToBottom,
+[data-look="new"] .mj_JumpToLastOwn {
+    z-index: 3;
+    width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    background: var(--matron-surface-card);
+    box-shadow:
+        0 0 0 var(--matron-border-hair) var(--matron-line-default),
+        var(--matron-shadow-float);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_JumpToBottom:hover,
+[data-look="new"] .mj_JumpToLastOwn:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_JumpToBottom::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--matron-height-send) - var(--matron-height-glass)) / 2);
+    border-radius: 50%;
+}

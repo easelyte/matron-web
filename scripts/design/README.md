@@ -65,7 +65,12 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   the fixture need not hold the prototype's pins. `--proto <file> --write` rewrites the reference
   from the prototype page and saves both rails side by side under `.design-out/rail/`; `--strict`
   exits non-zero on any measure off by more than 1px (font sizes, weights, strokes and counts
-  exactly; colours within 3 per channel).
+  exactly; colours within 3 per channel). The browser-tab and installed geometry matrix at
+  1440 and 900, in both themes and with/without pins, also checks the Coordinator avatar
+  centre relative to the list header and label pitches (including the first destination).
+  The pin separator pitches are compared separately; the flexible footer spacer is measured
+  but not treated as a regular step. The native Mac frame is recorded for comparison, not
+  used as the installed web app reference.
 - **Phone.** `design:phone` opens the new frame's screens (For you and an item, More, Settings
   and a group, Ops, Search, Memories, a memory and the new-memory form, Chats, a chat and the New
   Chat sheet, the full viewer a file chip opens, the mission page, Projects (list, week, a
