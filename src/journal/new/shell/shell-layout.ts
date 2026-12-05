@@ -131,13 +131,18 @@ export function shellTab(state: ClientState): ShellTab {
     return "chats";
 }
 
+/** iOS home-screen apps expose the native standalone flag. */
+export function isPhoneHomeScreen(): boolean {
+    return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
 /**
  * Whether the phone tab bar shows (SH-5): on the tab roots and list pages (a mission and a project
  * among them), and on the Coordinator, whose message field sits above it. It hides on a chat, an
  * item, a memory and the new-memory form (an empty memory name), where the page's own Back leads
- * out.
+ * out. The iPhone home-screen app keeps the tabs on ordinary chats as well.
  */
-export function shellTabBarVisible(state: ClientState): boolean {
+export function shellTabBarVisible(state: ClientState, phoneHomeScreen = false): boolean {
     if (coordinatorOnScreen(state)) return true;
     const tracker = state.trackerView;
     if (tracker?.open) {
@@ -146,7 +151,7 @@ export function shellTabBarVisible(state: ClientState): boolean {
     if (state.opsView?.open) return true;
     // Channels shows the bar on its list; an open channel is a pushed page, like a chat.
     if (channelsShown(state)) return !channelOnScreen(state);
-    return !state.selectedConversationId;
+    return phoneHomeScreen || !state.selectedConversationId;
 }
 
 /**

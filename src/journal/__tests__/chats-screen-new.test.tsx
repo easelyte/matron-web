@@ -169,6 +169,57 @@ describe("new chat screen", () => {
         expect(field.value).toBe("Edited draft");
     });
 
+    it("opens the message menu, copies the two text forms and inspects the event", async () => {
+        const event = { ...EVENTS[0], payload: { body: "**Hello** café" } };
+        const copy = jest.spyOn(clipboard, "copyText").mockResolvedValue(true);
+        try {
+            await render({ events: [event] });
+            await lookOn();
+            const row = container.querySelector<HTMLElement>('[data-event-id="1"]')!;
+            const open = async (): Promise<HTMLButtonElement[]> => {
+                await act(async () => {
+                    row.dispatchEvent(
+                        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+                    );
+                });
+                const menu = container.querySelector(".mj_EventRowMenu")!;
+                expect(menu.getAttribute("data-look")).toBe("new");
+                expect(menu.classList.contains("mn_Menu_opaque")).toBe(false);
+                const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+                expect(items.map((item) => item.textContent)).toEqual(["Copy", "Copy as Markdown", "View source"]);
+                expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1);
+                expect(document.activeElement).toBe(items[0]);
+                return items;
+            };
+            let items = await open();
+            await act(async () => items[0].click());
+            expect(copy).toHaveBeenLastCalledWith("Hello café");
+            items = await open();
+            await act(async () => items[1].click());
+            expect(copy).toHaveBeenLastCalledWith("**Hello** café");
+            items = await open();
+            await act(async () => items[2].click());
+            const dialog = container.querySelector<HTMLElement>('[aria-label="Event source"]')!;
+            expect(dialog.querySelector(".mj_EventSource_grab")).not.toBeNull();
+            const json = JSON.stringify(event, null, 2);
+            expect(dialog.querySelector("pre")?.textContent).toBe(json);
+            expect(dialog.querySelector(".mj_EventSource_note")?.textContent).toBe(
+                `Read-only · ${new Blob([json]).size} bytes`,
+            );
+            const copyJson = dialog.querySelector<HTMLButtonElement>(".mj_EventSource_copy")!;
+            expect(document.activeElement).toBe(copyJson);
+            await act(async () => copyJson.click());
+            expect(copy).toHaveBeenLastCalledWith(json);
+            await act(async () =>
+                document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+            );
+            expect(container.querySelector('[aria-label="Event source"]')).toBeNull();
+            expect(document.activeElement).toBe(row);
+        } finally {
+            copy.mockRestore();
+        }
+    });
+
     it("uses the new chat look on the portaled command palette and shares the composer's rows", async () => {
         await lookOn();
         await render();
