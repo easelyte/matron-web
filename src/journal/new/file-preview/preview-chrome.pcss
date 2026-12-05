@@ -1,0 +1,310 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Shared preview chrome. The side panel has the compact extension badge and primary Open
+   action; the full viewer has the kind glyph and Download. Both use the same type, controls
+   and status treatment. The phone viewer follows the glass toolbar of the phone design. */
+[data-look="new"].mn_FilePreview,
+[data-look="new"].mn_MediaViewer {
+    --mn-pending-preview-tile: 26px;
+    --mn-pending-preview-button: 26px;
+    --mn-pending-preview-button-pad: 9px;
+    --mn-pending-preview-button-radius: 8px;
+    --mn-pending-preview-badge-radius: 5px;
+    --mn-pending-preview-badge-type: 10px;
+    --mn-pending-preview-badge-pad: 1px;
+    --mn-pending-preview-badge-track: 0.04em;
+    --mn-pending-preview-weight: 600;
+    --mn-pending-preview-button-weight: 500;
+    --mn-pending-preview-ring: color-mix(in srgb, var(--matron-text-primary) 18%, transparent);
+    --mn-pending-preview-badge-bg: color-mix(in srgb, var(--matron-accent-fill) 14%, transparent);
+    --mn-pending-preview-hover: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
+    --mn-pending-preview-glow: 10px;
+    --mn-pending-preview-primary-shadow: 0 1px 1px rgba(20, 40, 20, 0.12);
+}
+
+[data-look="new"].mn_FilePreview .mn_FilePreview_header,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-family: var(--mj-font-family-ui);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"].mn_FilePreview .mn_FilePreview_header {
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-5) var(--matron-space-6);
+}
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-4) var(--matron-space-6);
+}
+
+[data-look="new"] .mn_FilePreview_badge {
+    flex: none;
+    border-radius: var(--mn-pending-preview-badge-radius);
+    padding: var(--mn-pending-preview-badge-pad) var(--matron-space-3);
+    background: var(--mn-pending-preview-badge-bg);
+    color: var(--matron-accent-fill);
+    font-size: var(--mn-pending-preview-badge-type);
+    font-weight: var(--mn-pending-preview-weight);
+    letter-spacing: var(--mn-pending-preview-badge-track);
+}
+
+[data-look="new"] .mn_MediaViewer_tile {
+    display: grid;
+    width: var(--mn-pending-preview-tile);
+    height: var(--mn-pending-preview-tile);
+    flex: none;
+    place-items: center;
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-sunken);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_MediaViewer_tile svg {
+    width: var(--matron-type-row-title);
+    height: var(--matron-type-row-title);
+}
+
+[data-look="new"] .mn_FilePreview_title,
+[data-look="new"] .mn_MediaViewer_title {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_FilePreview_title {
+    flex: 1 1 auto;
+}
+
+[data-look="new"].mn_FilePreview .mn_FilePreview_name,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_name {
+    overflow: hidden;
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-preview-weight);
+    line-height: var(--matron-line-body-ratio);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"].mn_FilePreview .mn_FilePreview_kind,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_meta {
+    display: block;
+    overflow: hidden;
+    color: var(--matron-text-tertiary);
+    font-family: inherit;
+    font-weight: normal;
+    line-height: var(--matron-line-body-ratio);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FilePreview_kind {
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_meta {
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"].mn_FilePreview .mn_FilePreview_open,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_download {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    height: var(--mn-pending-preview-button);
+    gap: var(--matron-space-2);
+    border: var(--matron-border-hair) solid var(--mn-pending-preview-ring);
+    border-radius: var(--mn-pending-preview-button-radius);
+    padding: 0 var(--mn-pending-preview-button-pad);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-preview-button-weight);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"].mn_FilePreview .mn_FilePreview_open {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    box-shadow: var(--mn-pending-preview-primary-shadow);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_download svg {
+    display: none;
+}
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_download:hover:not(:disabled) {
+    background: var(--mn-pending-preview-hover);
+}
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_download:disabled {
+    cursor: default;
+}
+
+[data-look="new"].mn_FilePreview .mn_FilePreview_close,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--matron-surface-sunken);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-secondary);
+    line-height: 1;
+    cursor: pointer;
+}
+
+[data-look="new"].mn_FilePreview .mn_FilePreview_close:hover,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_close:hover {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_FilePreview_close svg {
+    width: var(--matron-type-bar);
+    height: var(--matron-type-bar);
+}
+
+[data-look="new"] .mn_FilePreview_open:focus-visible,
+[data-look="new"] .mn_FilePreview_close:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--matron-space-1);
+}
+
+/* The prototype's loading and error example uses quiet body ink, a small rotating glyph
+   and an accent Retry link, not critical ink or a raised button. Scope the Files renderers'
+   equivalent status markup to the preview panel; the media viewer uses PreviewStatus too. */
+[data-look="new"].mn_FilePreview .mj_FilesPreview_status,
+[data-look="new"].mn_MediaViewer .mj_FilesPreview_status {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: var(--matron-space-2);
+    min-height: 0;
+    height: 100%;
+    width: 100%;
+    padding: var(--matron-space-6);
+    color: var(--matron-text-secondary);
+    font-family: var(--mj-font-family-ui);
+    font-size: var(--matron-type-body);
+    font-weight: normal;
+    line-height: var(--matron-line-body-ratio);
+    text-align: center;
+}
+
+[data-look="new"].mn_FilePreview .mj_FilesPreview_spinner,
+[data-look="new"].mn_MediaViewer .mj_FilesPreview_spinner {
+    box-sizing: border-box;
+    flex: none;
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+    border: var(--matron-border-hair) solid color-mix(in srgb, var(--matron-status-working) 30%, transparent);
+    border-top-color: var(--matron-status-working);
+    animation-duration: 1.6s;
+}
+
+[data-look="new"].mn_FilePreview .mj_FilesRetry,
+[data-look="new"].mn_MediaViewer .mj_FilesRetry {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-preview-button-weight);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"].mn_FilePreview .mj_FilesRetry:hover,
+[data-look="new"].mn_MediaViewer .mj_FilesRetry:hover {
+    text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"].mn_FilePreview .mj_FilesPreview_spinner,
+    [data-look="new"].mn_MediaViewer .mj_FilesPreview_spinner {
+        animation: none;
+    }
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
+        flex-wrap: wrap;
+        border: 0;
+        padding: calc(var(--matron-space-4) + env(safe-area-inset-top, 0)) var(--matron-space-6) var(--matron-space-4);
+        background: transparent;
+    }
+
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer_header:has(.mn_MediaViewer_stepper) {
+        row-gap: var(--matron-space-4);
+        padding-bottom: 0;
+    }
+
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer_download,
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer_close {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        border: 0;
+        border-radius: 50%;
+        padding: 0;
+        background: color-mix(
+            in srgb,
+            var(--matron-surface-card) var(--mn-glass-tint, var(--matron-glass-tint-light)),
+            transparent
+        );
+        box-shadow:
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 var(--mn-pending-preview-glow) var(--matron-glass-rim-glow),
+            var(--matron-shadow-glass);
+        color: var(--matron-text-secondary);
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer_download + .mj_MediaViewer_close {
+        margin-left: calc(var(--matron-space-2) * -1);
+    }
+
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer_download svg {
+        display: block;
+        width: var(--matron-type-bar);
+        height: var(--matron-type-bar);
+    }
+
+    [data-look="new"].mn_MediaViewer .mj_MediaViewer_download span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}

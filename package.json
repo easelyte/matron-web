@@ -37,6 +37,7 @@
         "design:typing": "node scripts/design/chat-typing.mjs",
         "design:chat-activity": "node scripts/design/chat-activity.mjs",
         "design:chat-find-usage": "node scripts/design/chat-find-usage.mjs",
+        "design:file-preview": "node scripts/design/file-preview.mjs",
         "design:toasts": "node scripts/design/toasts.mjs",
         "design:chat-surfaces": "node scripts/design/chat-surfaces.mjs",
         "design:chat-find": "node scripts/design/chat-find.mjs",

@@ -21,6 +21,7 @@ import {
     ChevronLeftIcon,
     ChevronRightIcon,
     ConversationsIcon,
+    Icon,
     KebabIcon,
     PinIcon,
     ProjectsIcon,
@@ -355,4 +356,59 @@ export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatL
             )}
         </>
     );
+}
+
+/** The new-look New chat button's glyph and word. */
+export function NewChatLabel(): React.ReactElement {
+    return (
+        <>
+            <Icon>
+                <path d="M12 5v14M5 12h14" />
+            </Icon>
+            <span className="mn_ChatList_newText">New</span>
+        </>
+    );
+}
+
+export function MorePinsButton({
+    expanded,
+    hidden,
+    onClick,
+}: {
+    expanded: boolean;
+    hidden: number;
+    onClick: () => void;
+}): React.ReactElement {
+    return (
+        <button
+            type="button"
+            className="mn_ChatList_morePins"
+            aria-expanded={expanded}
+            aria-controls="mn-chat-list-pins"
+            onClick={onClick}
+        >
+            {expanded ? "Fewer pinned" : `More pinned (${hidden})`}
+        </button>
+    );
+}
+
+/** The new tabs' empty states once no visible rows remain. */
+export function ChatListEmpty({
+    tab,
+    query,
+    activeBox,
+    hasPins,
+}: {
+    tab: ChatTab;
+    query: string;
+    activeBox: number | null;
+    hasPins: boolean;
+}): React.ReactElement | null {
+    const filtered = query.trim() || activeBox !== null;
+    let message: string;
+    if (tab === "needs") message = filtered ? "No chats match." : "No chat needs you.";
+    else if (tab === "rooms") message = filtered ? "No rooms match." : "No rooms yet.";
+    else if (tab === "all" && activeBox !== null && !hasPins) message = "No chats on this box.";
+    else return null;
+    return <p className="mj_ConversationListEmpty">{message}</p>;
 }

@@ -9,8 +9,9 @@ Please see LICENSE files in the repository root for full details.
 // Its own chunk: it loads the first time a viewer opens.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ChatsLookContext } from "./chats-look";
+import { ChatsLookContext, useChatsLookOn } from "./chats-look";
 import type { MatronJournalClient } from "./client";
+import { PreviewStatus } from "./files/preview/PreviewChrome";
 import {
     AudioFileIcon,
     ChevronLeftIcon,
@@ -223,6 +224,44 @@ interface PageApi {
     prevPage: () => boolean;
 }
 
+/** Preserve the current look's status markup; the new look shares the Files preview chrome. */
+function MediaLoading({
+    children,
+    centered = false,
+}: {
+    children: React.ReactNode;
+    centered?: boolean;
+}): React.ReactElement {
+    const newLook = useChatsLookOn();
+    return newLook ? (
+        <PreviewStatus variant="loading">{children}</PreviewStatus>
+    ) : centered ? (
+        <div className="mj_MediaViewer_center mj_MediaViewer_note">{children}</div>
+    ) : (
+        <div className="mj_MediaViewer_note">{children}</div>
+    );
+}
+
+function MediaFailure({ children, onRetry }: { children: React.ReactNode; onRetry: () => void }): React.ReactElement {
+    const newLook = useChatsLookOn();
+    return (
+        <div className="mj_MediaViewer_body mj_MediaViewer_center">
+            {newLook ? (
+                <PreviewStatus variant="error" onRetry={onRetry}>
+                    {children}
+                </PreviewStatus>
+            ) : (
+                <div className="mj_MediaViewer_errorGroup">
+                    <span className="mj_MediaViewer_error">{children}</span>
+                    <button type="button" className="mj_MediaViewer_retry" onClick={onRetry}>
+                        Retry
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
+
 // Raster + SVG share this body. An SVG is rendered through the SAME inert <img> as a raster
 // image — the browser rasterises it and its scripts / external fetches stay inert. There is
 // deliberately no <iframe>/<object>/<embed>/innerHTML path here (guardrail).
@@ -235,21 +274,14 @@ function ImageBody({ client, item, registerZoom, announce }: BodyProps): React.R
     if (expired) return <ExpiredBody item={item} />;
     if (error || imgError) {
         return (
-            <div className="mj_MediaViewer_body mj_MediaViewer_center">
-                <div className="mj_MediaViewer_errorGroup">
-                    <span className="mj_MediaViewer_error">{error ?? "Media failed to load"}</span>
-                    <button
-                        type="button"
-                        className="mj_MediaViewer_retry"
-                        onClick={() => {
-                            setImgError(false);
-                            retry();
-                        }}
-                    >
-                        Retry
-                    </button>
-                </div>
-            </div>
+            <MediaFailure
+                onRetry={() => {
+                    setImgError(false);
+                    retry();
+                }}
+            >
+                {error ?? "Media failed to load"}
+            </MediaFailure>
         );
     }
 
@@ -263,7 +295,7 @@ function ImageBody({ client, item, registerZoom, announce }: BodyProps): React.R
             data-zoomed={zoom.zoomed ? "true" : undefined}
         >
             {!url || loading ? (
-                <div className="mj_MediaViewer_center mj_MediaViewer_note">Loading image…</div>
+                <MediaLoading centered>Loading image…</MediaLoading>
             ) : (
                 <img
                     ref={imgRef}
@@ -291,21 +323,12 @@ function VideoBody({ client, item }: BodyProps): React.ReactElement {
     const { url, loading, error, expired, retry } = useRenderableObjectUrl(client, item);
     if (expired) return <ExpiredBody item={item} />;
     if (error) {
-        return (
-            <div className="mj_MediaViewer_body mj_MediaViewer_center">
-                <div className="mj_MediaViewer_errorGroup">
-                    <span className="mj_MediaViewer_error">{error}</span>
-                    <button type="button" className="mj_MediaViewer_retry" onClick={retry}>
-                        Retry
-                    </button>
-                </div>
-            </div>
-        );
+        return <MediaFailure onRetry={retry}>{error}</MediaFailure>;
     }
     return (
         <div className="mj_MediaViewer_body mj_MediaViewer_center">
             {!url || loading ? (
-                <div className="mj_MediaViewer_note">Loading video…</div>
+                <MediaLoading>Loading video…</MediaLoading>
             ) : (
                 // eslint-disable-next-line jsx-a11y/media-has-caption
                 <video className="mj_MediaViewer_video" src={url} controls />
@@ -316,18 +339,16 @@ function VideoBody({ client, item }: BodyProps): React.ReactElement {
 
 function AudioBody({ client, item }: BodyProps): React.ReactElement {
     const { url, loading, error, expired, retry } = useRenderableObjectUrl(client, item);
+    const newLook = useChatsLookOn();
     if (expired) return <ExpiredBody item={item} />;
-    if (error) {
+    if (newLook && loading)
         return (
             <div className="mj_MediaViewer_body mj_MediaViewer_center">
-                <div className="mj_MediaViewer_errorGroup">
-                    <span className="mj_MediaViewer_error">{error}</span>
-                    <button type="button" className="mj_MediaViewer_retry" onClick={retry}>
-                        Retry
-                    </button>
-                </div>
+                <MediaLoading>Loading audio…</MediaLoading>
             </div>
         );
+    if (error) {
+        return <MediaFailure onRetry={retry}>{error}</MediaFailure>;
     }
     const size = formatMediaSize(item.size);
     return (
@@ -377,10 +398,18 @@ function ExpiredBody({ item }: { item: MediaItem }): React.ReactElement {
 }
 
 function DownloadBody({ client, item }: BodyProps): React.ReactElement {
-    const { url, loading, error, expired } = useObjectUrl(client, item.mediaId);
+    const { url, loading, error, expired, retry } = useObjectUrl(client, item.mediaId);
     const KindIcon = item.fileKind === "pdf" ? PdfFileIcon : item.fileKind === "video" ? VideoFileIcon : FileIcon;
     const size = formatMediaSize(item.size);
+    const newLook = useChatsLookOn();
     if (expired) return <ExpiredBody item={item} />;
+    if (newLook && loading)
+        return (
+            <div className="mj_MediaViewer_body mj_MediaViewer_center">
+                <MediaLoading>Loading file…</MediaLoading>
+            </div>
+        );
+    if (newLook && error) return <MediaFailure onRetry={retry}>{error}</MediaFailure>;
     return (
         <div className="mj_MediaViewer_body mj_MediaViewer_center">
             <div className="mj_MediaViewer_downloadCard">
@@ -510,16 +539,7 @@ function PdfBody({ client, item, registerZoom, registerPage, announce }: BodyPro
 
     if (expired) return <ExpiredBody item={item} />;
     if (urlError || renderError) {
-        return (
-            <div className="mj_MediaViewer_body mj_MediaViewer_center">
-                <div className="mj_MediaViewer_errorGroup">
-                    <span className="mj_MediaViewer_error">{urlError ?? renderError}</span>
-                    <button type="button" className="mj_MediaViewer_retry" onClick={retry}>
-                        Retry
-                    </button>
-                </div>
-            </div>
-        );
+        return <MediaFailure onRetry={retry}>{urlError ?? renderError}</MediaFailure>;
     }
 
     return (
@@ -548,10 +568,8 @@ function PdfBody({ client, item, registerZoom, registerPage, announce }: BodyPro
                 onDoubleClick={zoom.onDoubleClick}
                 data-zoomed={zoom.zoomed ? "true" : undefined}
             >
-                {numPages === 0 && !urlLoading ? (
-                    <div className="mj_MediaViewer_center mj_MediaViewer_note">Loading PDF…</div>
-                ) : null}
-                {urlLoading ? <div className="mj_MediaViewer_center mj_MediaViewer_note">Loading PDF…</div> : null}
+                {numPages === 0 && !urlLoading ? <MediaLoading centered>Loading PDF…</MediaLoading> : null}
+                {urlLoading ? <MediaLoading centered>Loading PDF…</MediaLoading> : null}
                 <canvas ref={canvasRef} className="mj_MediaViewer_canvas" style={{ transform: zoom.transform }} />
                 <ZoomControls api={zoom.api} percent={zoom.percent} />
             </div>
