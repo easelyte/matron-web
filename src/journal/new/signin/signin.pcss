@@ -289,9 +289,10 @@ Please see LICENSE files in the repository root for full details.
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--mn-pending-radius-field);
     padding: 0 var(--matron-space-6);
-    background: var(--matron-surface-card);
+    background: var(--matron-surface-raised);
     color: var(--matron-text-primary);
     font: inherit;
+    font-weight: var(--mn-pending-weight-medium);
     cursor: pointer;
     text-decoration: none;
 }
@@ -316,9 +317,11 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-2) var(--matron-space-6);
     list-style-position: inside;
     font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-regular, 400);
 }
 
 [data-look="new"] .mn_SignIn_step .mj_TwoFactorSetup_actions {
+    font: inherit;
     justify-content: flex-start;
     gap: var(--matron-space-3);
 }
