@@ -5881,6 +5881,7 @@ function InlineAudioPlayer({
         filename,
         contentType,
     });
+    const skin = useContext(ChatsLookContext);
     const audioRef = useRef<HTMLAudioElement>(null);
     // A click on Play starts playback once the blob arrives. The fetch outlives the click's
     // user-activation window, so a browser with a strict autoplay policy may refuse: the player
@@ -5914,6 +5915,7 @@ function InlineAudioPlayer({
             </div>
         );
     }
+    if (skin && url) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
     return (
         <div className="mj_Audio">
             <div className="mj_Audio_head">
