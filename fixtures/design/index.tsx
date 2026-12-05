@@ -735,7 +735,7 @@ function mountChats(): void {
     ];
     const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
     const taskState = params.get("taskState");
-    if (params.get("tasks") === "1") {
+    if (params.get("tasks") === "1" || params.get("taskList") === "1") {
         stub.loadChatTasks = async () => undefined;
         stub.readItem = async (num: number) => {
             if (taskState === "detail-loading") return new Promise(() => undefined);
@@ -803,10 +803,10 @@ function mountChats(): void {
         coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("browser-confirm") === "1" ? { sessionStatus: { extras: [] } } : {}),
-        ...(params.get("tasks") === "1"
+        ...(params.get("tasks") === "1" || params.get("taskList") === "1"
             ? {
                   chatTasks: {
-                      open: true,
+                      open: params.get("tasks") === "1",
                       scope: selected,
                       items:
                           taskState === "empty"

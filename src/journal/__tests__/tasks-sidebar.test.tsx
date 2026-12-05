@@ -15,10 +15,9 @@ import { reloadLooks, setLook } from "../look";
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { fileChipAttrs, type FileLinkIntercept } from "../new/file-preview/open";
 import { previewParts } from "../new/file-preview/parts";
-import { OVERLAY_BELOW, PREVIEW_DEFAULT, PREVIEW_MAX } from "../new/file-preview/place";
+import { PREVIEW_DEFAULT, PREVIEW_MAX } from "../new/file-preview/place";
 import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "../new/shell/split";
-import { SHELL_PHONE_MAX, SHELL_STACKED_MAX } from "../new/shell/shell-layout";
-import { coverMode, placeTaskSidebar } from "../new/tasks/TaskSidebarPlacement";
+import { placeTaskSidebar } from "../new/tasks/TaskSidebarPlacement";
 import { ChatTasksPane } from "../tracker/ChatTasksPane";
 import type { ChatTasksState, Conversation } from "../types";
 import { trackerItem } from "./tracker-fixtures";
@@ -130,25 +129,29 @@ describe("a task opened from the sidebar", () => {
     });
 });
 
-describe("where the sidebar goes (the side panel rule shared with the file preview)", () => {
-    it("sits beside the chat only where the chat keeps its minimum", () => {
-        const wide = SPLIT_DETAIL_MIN + PREVIEW_DEFAULT;
-        expect(placeTaskSidebar(OVERLAY_BELOW + 300, wide, SPLIT_DETAIL_MIN)).toEqual({
+describe("where the sidebar goes by window width", () => {
+    it.each([
+        [390, "cover"],
+        [900, "cover"],
+        [999, "cover"],
+        [1000, "over"],
+        [1050, "over"],
+        [1099, "over"],
+        [1100, "beside"],
+        [1440, "beside"],
+    ])("uses the specified mode at %ipx", (width, mode) => {
+        expect(placeTaskSidebar(width, 1000, SPLIT_DETAIL_MIN).mode).toBe(mode);
+    });
+
+    it("narrows the beside sidebar to its minimum before squeezing the chat", () => {
+        expect(placeTaskSidebar(1200, SPLIT_DETAIL_MIN + PREVIEW_DEFAULT, SPLIT_DETAIL_MIN)).toEqual({
             mode: "beside",
             width: PREVIEW_DEFAULT,
         });
-        // Narrower, the sidebar narrows to its minimum before anything squeezes the chat.
-        expect(placeTaskSidebar(OVERLAY_BELOW + 200, SPLIT_DETAIL_MIN + SPLIT_LIST_MIN, SPLIT_DETAIL_MIN)).toEqual({
+        expect(placeTaskSidebar(1100, SPLIT_DETAIL_MIN + SPLIT_LIST_MIN, SPLIT_DETAIL_MIN)).toEqual({
             mode: "beside",
             width: SPLIT_LIST_MIN,
         });
-    });
-
-    it("lies over the chat's right edge where the chat would go under its minimum", () => {
-        expect(
-            placeTaskSidebar(OVERLAY_BELOW + 200, SPLIT_DETAIL_MIN + SPLIT_LIST_MIN - 1, SPLIT_DETAIL_MIN).mode,
-        ).toBe("over");
-        expect(placeTaskSidebar(OVERLAY_BELOW - 1, 4000, SPLIT_DETAIL_MIN).mode).toBe("over");
     });
 });
 
@@ -156,10 +159,12 @@ describe("the resizable Tasks sidebar", () => {
     const key = "matron-list-width.tasks-sidebar";
     let room: number;
     let rect: jest.SpyInstance;
+    const initialWidth = window.innerWidth;
 
     beforeEach(() => {
         setLook("tasks", "new");
         room = 1000;
+        window.innerWidth = 1200;
         rect = jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
             this: HTMLElement,
         ) {
@@ -168,7 +173,10 @@ describe("the resizable Tasks sidebar", () => {
         });
     });
 
-    afterEach(() => rect.mockRestore());
+    afterEach(() => {
+        rect.mockRestore();
+        window.innerWidth = initialWidth;
+    });
 
     const scene = () => (
         <div className="mj_App">
@@ -220,9 +228,11 @@ describe("the resizable Tasks sidebar", () => {
         expect(sidebar().style.width).toBe("334px");
         expect(grip().getAttribute("aria-valuemax")).toBe("334");
         expect(localStorage.getItem(key)).toBe(String(PREVIEW_MAX));
+        window.innerWidth = 1050;
         await resizeRoom(690);
         expect(sidebar().dataset.mode).toBe("over");
         expect(grip()).toBeNull();
+        window.innerWidth = 1200;
         await resizeRoom(1000);
         expect(sidebar().style.width).toBe(`${PREVIEW_MAX}px`);
         pointer("pointerdown", 600);
@@ -330,46 +340,16 @@ describe("a file preview over the sidebar (option C)", () => {
     });
 });
 
-describe("the tasks sheet at the phone step", () => {
-    /** A window `width` wide, as matchMedia answers max-width queries. */
-    function windowWidth(width: number): void {
-        Object.defineProperty(window, "matchMedia", {
-            configurable: true,
-            value: (query: string) => {
-                const max = /max-width:\s*(\d+)px/.exec(query);
-                return {
-                    matches: max ? width <= Number(max[1]) : false,
-                    media: query,
-                    addEventListener: () => undefined,
-                    removeEventListener: () => undefined,
-                };
-            },
-        });
-    }
-
+describe("the full-width task pane", () => {
+    const initialWidth = window.innerWidth;
     afterEach(() => {
-        delete (window as { matchMedia?: unknown }).matchMedia;
+        window.innerWidth = initialWidth;
     });
 
-    it("is a sheet at the new frame's phone step, and covers the chat between it and the stacked step", () => {
-        setLook("shell", "new");
-        windowWidth(SHELL_PHONE_MAX);
-        expect(coverMode()).toBe("sheet");
-        windowWidth(SHELL_PHONE_MAX + 1);
-        expect(coverMode()).toBe("cover");
-        windowWidth(SHELL_STACKED_MAX);
-        expect(coverMode()).toBe("cover");
-    });
-
-    it("is a sheet wherever the current frame's panes cover the chat (its phone layout)", () => {
-        windowWidth(SHELL_PHONE_MAX + 1);
-        expect(coverMode()).toBe("sheet");
-    });
-
-    it("marks the sidebar as the sheet, and an opened task starts at its top", async () => {
+    it("replaces the chat at narrow widths and returns directly to it from list and item", async () => {
         setLook("tasks", "new");
         setLook("shell", "new");
-        windowWidth(SHELL_PHONE_MAX);
+        window.innerWidth = 900;
         const client = paneClient();
         const element = await mount(
             <div className="mj_App">
@@ -378,13 +358,22 @@ describe("the tasks sheet at the phone step", () => {
             </div>,
         );
         const aside = element.querySelector<HTMLElement>(".mj_ChatTasks")!;
-        expect(aside.dataset.mode).toBe("sheet");
+        const back = () => aside.querySelector<HTMLButtonElement>('[aria-label="Back to chat"]')!;
+        expect(aside.dataset.mode).toBe("cover");
         expect(aside.querySelector('[role="separator"]')).toBeNull();
+        await act(async () => back().click());
+        expect(client.toggleChatTasks).toHaveBeenCalledWith(false);
         aside.querySelector<HTMLElement>(".mj_ChatTasks_body")!.scrollTop = 200;
         await act(async () => row(element).click());
         await act(async () => undefined);
-        expect(aside.dataset.mode).toBe("sheet");
+        expect(aside.dataset.mode).toBe("cover");
         expect(aside.querySelector<HTMLElement>(".mj_TrackerDetail_scroll")!.scrollTop).toBe(0);
+        jest.mocked(client.toggleChatTasks).mockClear();
+        await act(async () => back().click());
+        expect(client.toggleChatTasks).toHaveBeenCalledWith(false);
+        jest.mocked(client.toggleChatTasks).mockClear();
+        await act(async () => back().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+        expect(client.toggleChatTasks).toHaveBeenCalledWith(false);
     });
 });
 

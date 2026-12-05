@@ -14,8 +14,9 @@ Please see LICENSE files in the repository root for full details.
  * its item in the tracker. Below 700px wide the pane covers the chat, with its own close button.
  *
  * With the new tasks look on (../tasks-look.ts, once its chunk is here) a row opens its item inside
- * the pane instead, in place of the list (SH-17), and the pane follows the side panel rule shared
- * with the file preview (new/tasks/TaskSidebarPlacement.tsx). Both pieces are in that look's
+ * the pane instead, in place of the list (SH-17). The pane replaces the chat below 1000px,
+ * overlays it below 1100px, and sits beside it otherwise (new/tasks/TaskSidebarPlacement.tsx).
+ * Both pieces are in that look's
  * chunk; until it is here the pane does what it does today.
  */
 
@@ -23,7 +24,7 @@ import { PrototypeIcon } from "../new/prototype-icon";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
-import { CloseIcon } from "../icons";
+import { ChevronLeftIcon, CloseIcon } from "../icons";
 import { deferred } from "../lazy";
 import type { TaskSidebarDetailProps } from "../new/tasks/TaskSidebarDetail";
 import { chatOverlayQuery } from "../new/shell/shell-layout";
@@ -55,7 +56,7 @@ const TaskSidebarDetail = deferred<TaskSidebarDetailProps>(
     () => <TaskSidebarEmpty state="item-loading" />,
     false,
 );
-const TaskSidebarPlacement = deferred<object>(
+const TaskSidebarPlacement = deferred<{ onCoverChange: (cover: boolean) => void }>(
     () => loadSkin().then((module) => module.TaskSidebarPlacement),
     () => null,
     false,
@@ -78,22 +79,28 @@ export function ChatTasksPane({
     // The new tasks look: the item opened inside the pane, if any (null: the list).
     const newLook = useTasksLook();
     const [openNum, setOpenNum] = useState<number | null>(null);
+    const [covered, setCover] = useState(false);
+    const cover = newLook && covered;
     const paneRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
 
     // Covering the chat, the pane takes focus on open and hands it back on close; beside the chat
     // it leaves focus where it was.
     useEffect(() => {
-        if (!overlay()) return;
-        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        closeRef.current?.focus();
+        if (!overlay() && !cover) return;
+        const active = document.activeElement;
         const pane = paneRef.current;
+        const opener =
+            active instanceof HTMLElement && active !== document.body && !pane?.contains(active)
+                ? active
+                : document.querySelector<HTMLElement>(".mj_ChatTasksToggle_open");
+        (closeRef.current ?? pane?.querySelector<HTMLElement>(".mj_TrackerBack"))?.focus();
         return () => {
             const active = document.activeElement;
             const lost = !active || active === document.body || (pane?.contains(active) ?? false);
             if (lost && opener?.isConnected) opener.focus();
         };
-    }, []);
+    }, [cover]);
 
     // Every conversation switch, scope switch and reopen reloads the list.
     useEffect(() => {
@@ -221,19 +228,20 @@ export function ChatTasksPane({
                 {...(newLook ? { "data-look": "new" } : {})}
                 onKeyDown={(event) => {
                     if (event.key !== "Escape" || event.defaultPrevented) return;
-                    if (!overlay()) return;
+                    if (!(cover || overlay())) return;
                     event.preventDefault();
                     client.toggleChatTasks(false);
                 }}
             >
-                {newLook ? <TaskSidebarPlacement /> : null}
+                {newLook ? <TaskSidebarPlacement onCoverChange={setCover} /> : null}
                 {detailOpen ? (
                     <TaskSidebarDetail
                         key={openNum}
                         client={client}
                         num={openNum}
                         revision={pane.items}
-                        onBack={backToList}
+                        cover={cover}
+                        onBack={cover ? () => client.toggleChatTasks(false) : backToList}
                         onClose={() => client.toggleChatTasks(false)}
                     />
                 ) : (
@@ -243,14 +251,16 @@ export function ChatTasksPane({
                             <button
                                 ref={closeRef}
                                 type="button"
-                                className="mj_IconButton mj_ChatTasks_close"
-                                aria-label="Close tasks and decisions"
-                                title="Close"
+                                className={
+                                    cover ? "mj_BackButton mn_TaskPane_back" : "mj_IconButton mj_ChatTasks_close"
+                                }
+                                aria-label={cover ? "Back to chat" : "Close tasks and decisions"}
+                                title={cover ? "Back to chat" : "Close"}
                                 onClick={() => client.toggleChatTasks(false)}
                             >
-                                <CloseIcon aria-hidden />
+                                {cover ? <ChevronLeftIcon aria-hidden /> : <CloseIcon aria-hidden />}
                             </button>
-                            <ShellHistoryArrows at="tasks" />
+                            {!cover && <ShellHistoryArrows at="tasks" />}
                         </header>
                         <div className="mj_ChatTasks_toolbar">
                             <div

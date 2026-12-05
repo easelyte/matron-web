@@ -274,9 +274,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- The chat's task sidebar (SH-17, ../../tracker/ChatTasksPane.tsx) ---------- */
 
-/* Its place comes from TaskSidebarPlacement.tsx, the side panel rule it shares with the file
-   preview: beside the chat where the chat keeps 416, else over the chat's right edge, and covering
-   the chat at the frame's stacked step (`cover`, which the frame's own stylesheets draw). */
+/* Placement follows the task panel's own window-width steps. */
 [data-look="new"].mj_ChatTasks {
     --mn-pending-layer-panel: 40;
     --mn-pending-grip: 8px;
@@ -405,50 +403,69 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
 }
 
+/* Leave enough room for both the chat's 416 minimum and the sidebar's 280 minimum.
+   The list's saved width is not changed. */
+.mj_App:has(> [data-look="new"].mj_ChatTasks[data-mode="beside"]) > .mj_Sidebar_outerWrapper {
+    --mn-pending-task-split-min: 696px;
+
+    max-width: calc(100% - var(--mn-pending-task-split-min));
+}
+
+/* The full main pane takes the chat's slot, without unmounting the conversation. */
+.mj_App:has(> [data-look="new"].mj_ChatTasks[data-mode="cover"]):not(:has(> [data-look="new"].mn_FilePreview))
+    > .mj_ChatView_wrapper {
+    display: none;
+}
+
 [data-look="new"].mj_ChatTasks[data-mode="cover"] {
-    border-left: 0;
-}
-
-/* ---------- The phone's tasks sheet (SH-17) ---------- */
-
-/* At the phone step the sidebar is a full-height sheet: it goes all the way up, leaving only the
-   status bar's inset (none in a browser tab), with one grabber, for the list and for an opened
-   item alike. */
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] {
-    --mn-pending-grabber-width: 36px;
-    --mn-pending-grabber-height: 5px;
-
-    position: fixed;
-    z-index: var(--mn-pending-layer-panel);
-    inset: env(safe-area-inset-top, 0) 0 0 0;
+    position: relative;
+    inset: auto;
+    flex: 1 1 0;
     width: auto;
-    height: auto;
-    padding: 0 env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
     border-left: 0;
-    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
-    box-shadow: var(--matron-shadow-float);
+    background: var(--matron-surface-page);
 }
 
-[data-look="new"].mj_ChatTasks[data-mode="sheet"]::before {
-    content: "";
+/* The page colour continues through the phone's safe-area bands, also with an item open. */
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mn_ItemSkin > .mn_FyDetail {
+    background: var(--matron-surface-page);
+}
+
+/* The same circular glass back chevron as the phone's chat and item headers. */
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mn_TaskPane_back,
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerBack.mj_TrackerBack_labelled {
+    position: static;
+    display: inline-flex;
+    order: -1;
     flex: none;
-    width: var(--mn-pending-grabber-width);
-    height: var(--mn-pending-grabber-height);
-    margin: var(--matron-space-4) auto 0;
-    border-radius: var(--mn-pending-grabber-height);
-    background: var(--matron-line-default);
-}
-
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_header {
-    border-bottom: 0;
-}
-
-/* Touch-sized ways back on a phone. */
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerBack.mj_TrackerBack_labelled {
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--matron-height-glass);
     height: var(--matron-height-glass);
+    padding: 0;
+    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-bar);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
 }
 
-[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerToggleTab {
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerBack svg {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerBack_text {
+    display: none;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerToggleTab {
     min-height: var(--matron-height-glass);
 }
 
