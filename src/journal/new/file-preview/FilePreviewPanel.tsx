@@ -40,6 +40,7 @@ import {
 } from "./place";
 import "./file-card.pcss";
 import "./file-preview.pcss";
+import "./preview-chrome.pcss";
 
 export interface FilePreviewPanelProps {
     client: MatronJournalClient;
@@ -102,6 +103,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         TooLargePreview,
         INLINE_TEXT_MAX,
         PDF_PAGE_CAP,
+        NewPreviewChrome,
         PreviewStatus,
         TextResourceView,
         useAsyncResource,
@@ -364,7 +366,9 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                     ) : !loadedMeta ? (
                         <PreviewStatus variant="loading">Loading…</PreviewStatus>
                     ) : (
-                        <PreviewBody key={key} api={api} path={apiPath} filename={name} meta={loadedMeta} />
+                        <NewPreviewChrome.Provider value>
+                            <PreviewBody key={key} api={api} path={apiPath} filename={name} meta={loadedMeta} />
+                        </NewPreviewChrome.Provider>
                     )}
                 </div>
             </aside>

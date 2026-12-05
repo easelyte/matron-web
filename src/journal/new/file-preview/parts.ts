@@ -18,7 +18,7 @@ import { GenericPreview } from "../../files/preview/GenericPreview";
 import { ImagePreview } from "../../files/preview/ImagePreview";
 import { MarkdownPreview } from "../../files/preview/MarkdownPreview";
 import { MediaPreview } from "../../files/preview/MediaPreview";
-import { PreviewStatus, TextResourceView } from "../../files/preview/PreviewChrome";
+import { NewPreviewChrome, PreviewStatus, TextResourceView } from "../../files/preview/PreviewChrome";
 import { useAsyncResource } from "../../files/preview/useAsyncResource";
 import { INLINE_TEXT_MAX, PDF_PAGE_CAP } from "../../files/limits";
 import { TooLargePreview } from "../../files/preview/TooLargePreview";
@@ -34,6 +34,7 @@ export const previewParts = {
     ImagePreview,
     MarkdownPreview,
     MediaPreview,
+    NewPreviewChrome,
     PreviewStatus,
     TextResourceView,
     useAsyncResource,

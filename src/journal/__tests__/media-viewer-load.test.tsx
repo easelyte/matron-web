@@ -69,6 +69,10 @@ describe.each([false, true])("MediaViewer before its chunk has loaded (new look:
         expect(scrim?.classList.contains("mn_MediaViewer")).toBe(newLook);
         expect(scrim?.getAttribute("data-look")).toBe(newLook ? "new" : null);
 
+        expect(scrim?.querySelector(".mj_FilesPreview_status_loading") !== null).toBe(newLook);
+        expect(scrim?.querySelector(".mj_FilesPreview_spinner") !== null).toBe(newLook);
+        expect(scrim?.querySelector(".mj_MediaViewer_header .mj_MediaViewer_close") !== null).toBe(newLook);
+
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(outer).not.toHaveBeenCalled();
@@ -86,6 +90,7 @@ describe.each([false, true])("MediaViewer before its chunk has loaded (new look:
         const scrim = document.querySelector(".mj_MediaViewer_scrim");
         expect(scrim?.classList.contains("mn_MediaViewer")).toBe(newLook);
         expect(scrim?.getAttribute("data-look")).toBe(newLook ? "new" : null);
+        expect(scrim?.querySelector(".mj_FilesPreview_status_error") !== null).toBe(newLook);
         expect(close).toBeDefined();
         expect(close?.classList.contains("mj_MediaViewer_close")).toBe(newLook);
         expect(document.activeElement).toBe(close);

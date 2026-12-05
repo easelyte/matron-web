@@ -326,6 +326,11 @@ function stubClient(client: MatronJournalClient): void {
     const demoUrls = new Map<string, string>();
     client.mediaUrl = (blobRef: string) => {
         if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef);
+        // Exercise the same production loading/error paths without timing a real network request.
+        if (blobRef === "fixture-wide-timeline.svg" || blobRef === "fixture-wakeup-runs.md") {
+            if (params.get("preview") === "loading") return new Promise<string>(() => undefined);
+            if (params.get("preview") === "error") return Promise.reject(new Error("Couldn't load this file"));
+        }
         const bytes = demoFile(blobRef);
         if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
         if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));

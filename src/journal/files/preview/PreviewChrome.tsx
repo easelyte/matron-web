@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // / error / empty, with an optional Retry), the metadata sub-line, and the download affordance
 // (with visible errors). Keeps every renderer's non-content states visually identical and native.
 
-import React from "react";
+import React, { createContext, useContext } from "react";
 
 import { DownloadIcon } from "../../icons";
 import type { FileMeta, FilesApiLike } from "../filesApi";
@@ -75,7 +75,17 @@ export function metaLine(meta: FileMeta): string {
 // Error state for media renderers (image/pdf/media): the uniform message + Retry. The download
 // fallback (a 413 too-large media 413s inline → download still works) is the single DownloadControl
 // FilePreview renders above every renderer, so it is not repeated here.
+/** The side panel uses the shared inline error; the current Files viewer retains its layout. */
+export const NewPreviewChrome = createContext(false);
+
 export function MediaError({ error, onRetry }: { error: React.ReactNode; onRetry: () => void }): React.ReactElement {
+    const newLook = useContext(NewPreviewChrome);
+    if (newLook)
+        return (
+            <PreviewStatus variant="error" onRetry={onRetry}>
+                {error}
+            </PreviewStatus>
+        );
     return (
         <div className="mj_FilesGeneric" role="alert">
             <p className="mj_FilesGeneric_note">{error}</p>

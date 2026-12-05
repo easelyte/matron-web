@@ -147,6 +147,31 @@ describe("media viewer in the new Chats look", () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    it("uses the shared status, spinner and Retry for loading and errors", async () => {
+        const mediaUrl = client.mediaUrl as jest.Mock;
+        let reject!: (error: Error) => void;
+        mediaUrl.mockReturnValue(
+            new Promise<string>((_resolve, fail) => {
+                reject = fail;
+            }),
+        );
+        try {
+            await open(true);
+            const loading = container.querySelector('[role="status"].mj_FilesPreview_status_loading');
+            expect(loading?.textContent).toBe("Loading image…");
+            expect(loading?.querySelector(".mj_FilesPreview_spinner")).not.toBeNull();
+            await act(async () => reject(new Error("Connection interrupted")));
+            const error = container.querySelector('[role="alert"].mj_FilesPreview_status_error');
+            expect(error?.textContent).toBe("Connection interruptedRetry");
+            mediaUrl.mockResolvedValue("blob:https://journal.example/retry");
+            await act(async () => error!.querySelector("button")!.click());
+            expect(container.querySelector(".mj_FilesPreview_status_error")).toBeNull();
+            expect(container.querySelector(".mj_MediaViewer_img")).not.toBeNull();
+        } finally {
+            mediaUrl.mockResolvedValue("blob:https://journal.example/abc");
+        }
+    });
+
     it("styles only under the new look, on the sunken ground", () => {
         const css = readFileSync(join(__dirname, "../new/chats/media-viewer.pcss"), "utf8").replace(
             /\/\*[\s\S]*?\*\//g,
@@ -154,6 +179,7 @@ describe("media viewer in the new Chats look", () => {
         );
         for (const selector of css.match(/^[^\s@/*}][^{]*\{/gm) ?? []) expect(selector).toMatch(/^\[data-look="new"\]/);
         expect(css).toMatch(/\.mn_MediaViewer \{[^}]*background: var\(--matron-surface-sunken\)/);
-        expect(css).toMatch(/\.mj_MediaViewer_close \{[^}]*border-radius: 50%/);
+        const shared = readFileSync(join(__dirname, "../new/file-preview/preview-chrome.pcss"), "utf8");
+        expect(shared).toMatch(/\.mj_MediaViewer_close \{[^}]*border-radius: 50%/);
     });
 });

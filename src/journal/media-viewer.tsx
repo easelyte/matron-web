@@ -24,6 +24,7 @@ import React, { type ComponentProps, useCallback, useEffect, useLayoutEffect, us
 
 import { isMediaExpiredError } from "./api";
 import { useChatsLookOn } from "./chats-look";
+import { PreviewStatus } from "./files/preview/PreviewChrome";
 import { CloseIcon } from "./icons";
 import { lookAttribute } from "./look";
 import { deferred } from "./lazy";
@@ -308,7 +309,7 @@ export function useRenderableObjectUrl(
  * What shows in the viewer's place until its chunk has loaded, or if it could not be fetched: the
  * scrim, so the layer exists from the first frame. It owns Escape like the viewer does (closing
  * only this layer: the subagent pane and media sheet defer while a `.mj_MediaViewer_scrim` is
- * mounted) and holds Tab so focus stays on the opener, which the viewer returns focus to on close.
+ * mounted) and holds Tab on the close control when present, otherwise on the opener.
  * A failed fetch shows why, with a Close; opening the media again retries the fetch.
  */
 export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose: () => void }): React.ReactElement {
@@ -324,12 +325,12 @@ export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose
                 onCloseRef.current();
             } else if (event.key === "Tab") {
                 event.preventDefault();
-                if (failed) closeRef.current?.focus();
+                if (failed || newLook) closeRef.current?.focus();
             }
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [failed]);
+    }, [failed, newLook]);
     useEffect(() => {
         if (!failed) return undefined;
         const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -337,7 +338,7 @@ export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose
         return () => {
             if (opener?.isConnected) opener.focus();
         };
-    }, [failed]);
+    }, [failed, newLook]);
     return (
         <div
             className={newLook ? "mj_MediaViewer_scrim mn_MediaViewer" : "mj_MediaViewer_scrim"}
@@ -350,12 +351,11 @@ export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose
                 if (!newLook && event.target === event.currentTarget) onClose();
             }}
         >
-            {failed ? (
-                <div className="mj_MediaViewer_errorGroup mj_MediaViewer_loadFailed">
-                    <span className="mj_MediaViewer_error" role="alert">
-                        Couldn't load the viewer. Check your connection and try again.
-                    </span>
-                    {newLook ? (
+            {newLook ? (
+                <div className="mj_MediaViewer">
+                    <header className="mj_MediaViewer_header">
+                        <span className="mj_MediaViewer_name">Media viewer</span>
+                        <span className="mj_MediaViewer_headerSpacer" />
                         <button
                             ref={closeRef}
                             type="button"
@@ -365,11 +365,21 @@ export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose
                         >
                             <CloseIcon aria-hidden />
                         </button>
-                    ) : (
-                        <button ref={closeRef} type="button" className="mj_MediaViewer_retry" onClick={onClose}>
-                            Close
-                        </button>
-                    )}
+                    </header>
+                    <div className="mj_MediaViewer_main">
+                        <PreviewStatus variant={failed ? "error" : "loading"}>
+                            {failed ? "Couldn't load the viewer. Check your connection and try again." : "Loading…"}
+                        </PreviewStatus>
+                    </div>
+                </div>
+            ) : failed ? (
+                <div className="mj_MediaViewer_errorGroup mj_MediaViewer_loadFailed">
+                    <span className="mj_MediaViewer_error" role="alert">
+                        Couldn't load the viewer. Check your connection and try again.
+                    </span>
+                    <button ref={closeRef} type="button" className="mj_MediaViewer_retry" onClick={onClose}>
+                        Close
+                    </button>
                 </div>
             ) : null}
         </div>

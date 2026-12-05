@@ -451,6 +451,38 @@ describe("the file preview panel", () => {
         expect(request.open).toHaveBeenCalledTimes(1);
     });
 
+    it("shares the inline preview status and Retry when an image request fails", async () => {
+        const client = {
+            mediaUrl: jest
+                .fn()
+                .mockRejectedValueOnce(new Error("Connection interrupted"))
+                .mockReturnValue(new Promise<string>(() => undefined)),
+        } as unknown as MatronJournalClient;
+        const opener = document.createElement("button");
+        document.body.append(opener);
+        const request: FilePreviewRequest = {
+            source: { kind: "blob", blobRef: "image", name: "chart.png", mime: "image/png", size: 1024 },
+            open: jest.fn(),
+        };
+        const view = await mount(
+            <FilePreviewPanel
+                client={client}
+                request={request}
+                opener={opener}
+                onClose={jest.fn()}
+                row={null}
+                host={null}
+                split={false}
+            />,
+        );
+        const error = view.querySelector('[role="alert"].mj_FilesPreview_status_error');
+        expect(error?.textContent).toBe("Connection interruptedRetry");
+        await act(async () => error!.querySelector("button")!.click());
+        const loading = view.querySelector('[role="status"].mj_FilesPreview_status_loading');
+        expect(loading?.textContent).toBe("Loading image…");
+        expect(loading?.querySelector(".mj_FilesPreview_spinner")).not.toBeNull();
+    });
+
     it("closes on Esc, but not while typing in a field", async () => {
         const onClose = jest.fn();
         await panel(markdown("md1", "notes.md"), onClose);
