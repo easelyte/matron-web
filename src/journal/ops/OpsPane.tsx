@@ -246,7 +246,13 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
 
             <div className="mj_OpsPane_body">
                 <div className="mj_OpsPane_column">
-                    <OpsSummary agents={agents} live={state.boxStatuses} sections={sections} target={target} />
+                    <OpsSummary
+                        agents={agents}
+                        live={state.boxStatuses}
+                        sections={sections}
+                        target={target}
+                        quota={boxesLook !== "new"}
+                    />
 
                     {boxesLook === "new" ? (
                         <Suspense
@@ -486,11 +492,14 @@ function OpsSummary({
     live,
     sections,
     target,
+    quota,
 }: {
     agents: DeviceDTO[];
     live: Record<number, BoxStatus> | undefined;
     sections: SectionStates;
     target: DeviceDTO | null;
+    /** The old look's quota warning. New-look Boxes shows each account's usage with its age instead. */
+    quota: boolean;
 }): React.ReactElement | null {
     const parts: { text: string; tone: "critical" | "warn" | "ok" }[] = [];
     if (sections.alerts.phase === "ok") {
@@ -506,7 +515,7 @@ function OpsSummary({
         if (stale) parts.push({ text: `${stale} timer${stale === 1 ? "" : "s"} overdue`, tone: "warn" });
     }
     let worst: { label: string; percent: number } | null = null;
-    for (const d of agents) {
+    for (const d of quota ? agents : []) {
         for (const line of effectiveStatus(d, live)?.limits?.lines ?? []) {
             if (!worst || line.percent > worst.percent)
                 worst = { label: limitLabel(line.id, line.label), percent: line.percent };
