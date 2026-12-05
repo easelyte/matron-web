@@ -69,10 +69,14 @@ Please see LICENSE files in the repository root for full details.
     margin-bottom: var(--matron-space-2);
 }
 
-/* The line-art mark is dark: white on a dark card, as in the current look. theme.ts always sets
-   data-theme on the root, so no prefers-color-scheme copy is needed. */
-:root[data-theme="dark"] [data-look="new"] .mn_SignIn_logo {
-    filter: brightness(0) invert(1);
+/* The transparent line art follows the surrounding text in either theme. */
+[data-look="new"] .mn_BrandMark,
+[data-look="new"].mn_BrandMark,
+[data-look="new"] .mj_MsgAvatar.mn_BrandMark {
+    display: block;
+    flex: none;
+    background: currentColor;
+    mask: url("../../../../res/icons/mark-transparent.png") center / contain no-repeat;
 }
 
 [data-look="new"] .mn_SignIn_title {

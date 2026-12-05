@@ -34,6 +34,7 @@ import { chatTaskSections } from "./chat-tasks";
 import { DetailVariantContext } from "./detail-variant";
 import { itemOriginTitle, kindLabel } from "./format";
 import { ItemRow } from "./ItemRow";
+import type { TaskSidebarEmptyProps } from "../new/tasks/TaskSidebarEmpty";
 
 const CREATABLE_KINDS: readonly TrackerItemCreate["kind"][] = ["task", "question", "decision"];
 const TASK_DRAG_TYPE = "application/x-matron-task";
@@ -44,13 +45,14 @@ const overlay = (): boolean => window.matchMedia?.(chatOverlayQuery()).matches ?
 // The new tasks look's parts, from its chunk (opt-in: fetched only while that look is on). The pane
 // draws them only once useTasksLook says the chunk is here.
 const loadSkin = (): Promise<typeof import("../new/tasks/skin")> => import("../new/tasks/skin");
+const TaskSidebarEmpty = deferred<TaskSidebarEmptyProps>(
+    () => loadSkin().then((module) => module.TaskSidebarEmpty),
+    () => null,
+    false,
+);
 const TaskSidebarDetail = deferred<TaskSidebarDetailProps>(
     () => loadSkin().then((module) => module.TaskSidebarDetail),
-    () => (
-        <div className="mj_TrackerEmpty" role="status">
-            <p className="mj_TrackerEmpty_title">Loading…</p>
-        </div>
-    ),
+    () => <TaskSidebarEmpty state="item-loading" />,
     false,
 );
 const TaskSidebarPlacement = deferred<object>(
@@ -154,7 +156,13 @@ export function ChatTasksPane({
             </div>
         );
     } else if (items === undefined) {
-        body = pane.error ? (
+        body = newLook ? (
+            pane.error ? (
+                <TaskSidebarEmpty state="failure" onRetry={() => void client.loadChatTasks()} />
+            ) : (
+                <TaskSidebarEmpty state="loading" />
+            )
+        ) : pane.error ? (
             <div className="mj_TrackerEmpty" role="status">
                 <p className="mj_TrackerEmpty_title">Couldn't load items</p>
                 <button type="button" className="mj_TrackerTextButton" onClick={() => void client.loadChatTasks()}>
@@ -167,7 +175,9 @@ export function ChatTasksPane({
             </div>
         );
     } else if (empty) {
-        body = (
+        body = newLook ? (
+            <TaskSidebarEmpty state="empty" />
+        ) : (
             <div className="mj_TrackerEmpty">
                 <p className="mj_TrackerEmpty_title">Nothing tracked yet</p>
                 <p className="mj_TrackerEmpty_hint">Questions, tasks and decisions the agent files appear here.</p>

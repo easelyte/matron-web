@@ -1,0 +1,18 @@
+{
+    "web": {
+        "paddingTop": 16,
+        "paddingLeft": 14,
+        "gap": 4,
+        "title": [13, 600, 27, 24, 21],
+        "hint": [13, 400, 92, 87, 79],
+        "titleHeight": 18.1875
+    },
+    "iphone": {
+        "paddingTop": 16,
+        "paddingLeft": 14,
+        "gap": 4,
+        "title": [13, 600, 27, 24, 21],
+        "hint": [13, 400, 92, 87, 79],
+        "titleHeight": 18.1875
+    }
+}

@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { JournalApi } from "../api";
 import {
     boxRow,
     boxRows,
@@ -122,6 +123,10 @@ describe("boxRow", () => {
 
     it("an asleep box keeps its disk, muted and aged, but has no CPU, RAM, sessions or usage", () => {
         const row = boxRow(device({ connected: false }), status(), undefined, NOW);
+        expect(row.wakeable).toBe(false);
+        expect(boxRow(device({ connected: false, wakeable: true }), status(), undefined, NOW).wakeable).toBe(true);
+        // A stale flag on a connected box never counts.
+        expect(boxRow(device({ connected: true, wakeable: true }), status(), undefined, NOW).wakeable).toBe(false);
         expect(row.state).toBe("asleep");
         // No last_seen_at: the age comes from the last report.
         expect(row.stateText).toBe("Asleep · last seen 5m ago");
@@ -479,5 +484,24 @@ describe("most spare", () => {
 
     it("does not set it on a row built alone", () => {
         expect(boxRow(device(), week(10, D, "alice@example.com"), undefined, NOW).mostSpare).toBeUndefined();
+    });
+});
+
+describe("GET /devices wakeable", () => {
+    it("keeps wakeable only when the journal sends true", async () => {
+        const body = {
+            devices: [
+                { device_id: 1, kind: "agent", name: "box-a", connected: false, is_self: false, wakeable: true },
+                { device_id: 2, kind: "agent", name: "box-b", connected: false, is_self: false, wakeable: "yes" },
+                { device_id: 3, kind: "agent", name: "box-c", connected: false, is_self: false },
+            ],
+        };
+        const bytes = new TextEncoder().encode(JSON.stringify(body));
+        const fetchMock = jest
+            .fn()
+            .mockResolvedValue({ status: 200, headers: new Headers(), arrayBuffer: async () => bytes.buffer });
+        Object.defineProperty(globalThis, "fetch", { value: fetchMock, configurable: true, writable: true });
+        const { devices } = await new JournalApi("https://chat.example.com", "token").devices();
+        expect(devices.map((d) => d.wakeable)).toEqual([true, undefined, undefined]);
     });
 });

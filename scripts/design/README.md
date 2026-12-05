@@ -16,12 +16,19 @@ pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools
 pnpm design:for-you --strict # For you row type and spacing at 1440, 1000 and 390
 pnpm design:shell          # the new app frame at each width step: .design-out/shell/
 pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
+pnpm design:ios-tap        # WebKit + iPhone touch profile; install WebKit with Playwright first
 pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
 pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any
 pnpm design:icons         # every mapped icon on the new look's screens vs the prototype's drawing (needs build:design, the design checkout and --proto <proposal.html>)
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
+
+- **iOS taps.** `design:ios-tap` uses Playwright WebKit's iPhone 13 device profile and
+  touch taps (not mouse clicks). It checks navigation and opening actions on the new-look
+  fixtures. Rail pins and the side-by-side file preview also get a wide touch viewport,
+  because they are not shown at phone width. This is a regression check, not a substitute
+  for a physical iPhone: Playwright's desktop-host WebKit is not the iOS Safari binary.
 
 - **Shoot.** One page per frame of the pinned design commit: the fixture's items mapped onto
   the app's tracker items, the clock frozen at the fixture's time, UTC and en-US, reduced
