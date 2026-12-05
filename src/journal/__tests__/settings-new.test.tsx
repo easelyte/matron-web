@@ -12,7 +12,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { JournalApiError } from "../api";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
-import { getLook, LOOK_SCREENS, lookStorageKey, reloadLooks } from "../look";
+import { reloadLooks } from "../look";
 import { matchGroups, SETTINGS_GROUPS } from "../new/settings/groups";
 import { resetSettingsGroup } from "../new/settings/SettingsLayout";
 import type { ClientState, Conversation, Session } from "../types";
@@ -205,8 +205,8 @@ describe("Settings in the new look", () => {
         expect(sheet().querySelector(".mn_Settings")?.getAttribute("data-page")).toBe("group");
 
         await search("use the old look");
-        expect(shownGroups()).toEqual(["appearance"]);
-        expect(sheet().querySelector('button[data-setting="old-look"]')?.getAttribute("aria-checked")).toBe("false");
+        expect(shownGroups()).toEqual([]);
+        expect(sheet().textContent).toContain("No settings match.");
 
         await search("zzzz");
         expect(shownGroups()).toEqual([]);
@@ -265,20 +265,12 @@ describe("Settings in the new look", () => {
         expect(sheet().querySelector(".mn_Settings")?.getAttribute("data-page")).toBe("list");
     });
 
-    it("turning the old look switch on brings back the current look", async () => {
+    it("does not offer a look switch in Appearance", async () => {
         await openSettings();
-
         await act(async () => navItem("appearance").click());
-        await act(async () => sheet().querySelector<HTMLButtonElement>('button[data-setting="old-look"]')!.click());
-        expect(sheet().getAttribute("data-look")).toBeNull();
-        expect(sheet().querySelector(".mn_Settings")).toBeNull();
-        expect(sheet().querySelector(".mj_SettingsSheet_head")).not.toBeNull();
-        for (const screen of LOOK_SCREENS) {
-            expect(getLook(screen)).toBe("current");
-            expect(localStorage.getItem(lookStorageKey(screen))).toBeNull();
-        }
-        await act(async () => reloadLooks({ fresh: true }));
-        for (const screen of LOOK_SCREENS) expect(getLook(screen)).toBe("current");
+        expect(sheet().querySelector('[data-setting="old-look"]')).toBeNull();
+        expect(sheet().querySelectorAll('[data-setting^="look-"]')).toHaveLength(0);
+        expect(sheet().textContent).not.toContain("Use the old look");
     });
 
     it("closes on Done", async () => {
