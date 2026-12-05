@@ -427,6 +427,32 @@ describe("observeSeenRows", () => {
         stop();
     });
 
+    it("observes rows inside a folded system group, including rows added to it later", async () => {
+        const group = document.createElement("li");
+        group.className = "mj_SystemGroupRow";
+        const details = document.createElement("details");
+        const inner = row(5);
+        details.append(inner);
+        group.append(details);
+        const plain = row(4);
+        list.append(plain, group);
+        const stop = observe();
+        const observer = MockIntersectionObserver.instances[0];
+        expect([...observer.observed]).toEqual([plain, inner]);
+
+        const later = row(6);
+        details.append(later);
+        // Text changing in an ordinary row is not watched (only groups are, below the list).
+        plain.append(document.createElement("span"));
+        await Promise.resolve();
+        expect([...observer.observed]).toEqual([plain, inner, later]);
+
+        group.remove();
+        await Promise.resolve();
+        expect([...observer.observed]).toEqual([plain]);
+        stop();
+    });
+
     it("re-measures on scroll, once per frame, and only reports a changed set", async () => {
         const [first, second] = [row(1), row(2)];
         list.append(first, second);
