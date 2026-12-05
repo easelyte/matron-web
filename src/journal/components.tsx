@@ -196,7 +196,7 @@ import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
 import { isChannel } from "./channels";
-import { useLook } from "./look";
+import { getLook, useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
 import {
     SHELL_PHONE_MAX,
@@ -345,7 +345,7 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
+import { CHATS_FIELD_MAX_PX, ChatsLookContext, loadChatsSkin, useChatsLook, useChatsLookOn } from "./chats-look";
 import { type ChatTab, isRoomConversation, onTab, foldPins, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -487,6 +487,14 @@ function formatBytes(value: unknown): string | undefined {
     return `${(value / 1024 / 1024).toFixed(1)} MiB`;
 }
 
+/** Start only the skins needed by the first signed-in screen, independently of the login request. */
+function preloadSignedInSkins(): Promise<unknown> {
+    return Promise.allSettled([
+        ...(getLook("chats") === "new" ? [loadChatsSkin()] : []),
+        ...(getLook("tasks") === "new" ? [useTasksLook.preload()] : []),
+    ]);
+}
+
 function LoginScreen({
     client,
     state,
@@ -521,6 +529,9 @@ function LoginScreen({
     const canSubmit = !busy && effectiveServer.trim() !== "" && username.trim() !== "" && password !== "";
     const brand = state.config.brand || "Matron";
     const look = useLook("signin");
+    useEffect(() => {
+        void preloadSignedInSkins();
+    }, []);
 
     const submit = async (event: FormEvent): Promise<void> => {
         event.preventDefault();
@@ -10029,7 +10040,26 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
     // Settings, the tracker and the other sheets load in their own chunks: fetch them once the
     // first screen is up, so they open instantly later.
-    useEffect(() => preloadDeferredUi(), []);
+    useEffect(() => {
+        let cancelled = false;
+        let cancelIdle: (() => void) | undefined;
+        let frame = 0;
+        // Do not start unrelated lazy downloads while the first screen is still waiting for
+        // its skin. Give the ready screen a paint before handing the rest to the idle loader.
+        void preloadSignedInSkins().then(() => {
+            if (cancelled) return;
+            frame = requestAnimationFrame(() => {
+                frame = requestAnimationFrame(() => {
+                    cancelIdle = preloadDeferredUi();
+                });
+            });
+        });
+        return () => {
+            cancelled = true;
+            cancelAnimationFrame(frame);
+            cancelIdle?.();
+        };
+    }, []);
     const drafts = useMemo(() => makeDraftStore(state.session), [state.session]);
     const sendingConvos = useRef<Set<string>>(new Set());
     const draftRevisions = useRef<Map<string, number>>(new Map());
