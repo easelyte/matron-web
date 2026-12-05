@@ -50,6 +50,7 @@ jobs:
             - run: pnpm design:chat-activity --strict
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
+            - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
             - run: pnpm design:chat-find
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
@@ -82,6 +83,7 @@ jobs:
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off
             # by more than its tolerance fails, except the known differences listed in the script.
             - run: pnpm design:projects-pages --strict
+            - run: node scripts/design/confirm-sheets.mjs --strict
             # The new frame's rail measured against the prototype's numbers (design/rail-reference.json):
             # tile sizes and pitch, hairlines, badges, rings, state colours and each glyph's drawing.
             - run: pnpm design:rail --strict

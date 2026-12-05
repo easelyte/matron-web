@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import type { Feedback } from "../../feedback";
 import { CheckIcon, CloseIcon, Icon, SearchIcon } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
 import "./primitives.pcss";
@@ -288,7 +289,15 @@ export function Sheet({
     onClose,
     children,
     footer,
-}: Children & { title: string; onClose: () => void; footer?: React.ReactNode }): React.ReactElement {
+    confirmation = false,
+    busy = false,
+}: Children & {
+    title: string;
+    onClose: () => void;
+    footer?: React.ReactNode;
+    confirmation?: boolean;
+    busy?: boolean;
+}): React.ReactElement {
     const scrim = useRef<HTMLDivElement>(null);
     const titleId = useId();
     useFocusTrap(scrim);
@@ -296,18 +305,18 @@ export function Sheet({
         <div
             {...NEW_LOOK}
             ref={scrim}
-            className="mn_Sheet_scrim"
+            className={cx("mn_Sheet_scrim", confirmation && "mn_Sheet_confirm")}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
             onKeyDown={(event) => {
                 if (event.key === "Escape") {
                     event.stopPropagation();
-                    onClose();
+                    if (!busy) onClose();
                 }
             }}
             onMouseDown={(event) => {
-                if (event.target === event.currentTarget) onClose();
+                if (!busy && event.target === event.currentTarget) onClose();
             }}
         >
             <div className="mn_Sheet">
@@ -315,7 +324,13 @@ export function Sheet({
                     <h2 id={titleId} className="mn_Sheet_title">
                         {title}
                     </h2>
-                    <button type="button" className="mn_Sheet_close" aria-label="Close" onClick={onClose}>
+                    <button
+                        type="button"
+                        className="mn_Sheet_close"
+                        aria-label="Close"
+                        disabled={busy}
+                        onClick={onClose}
+                    >
                         <CloseIcon />
                     </button>
                 </header>
@@ -484,13 +499,65 @@ export function Toast({
     /** "bottom" centres it above the composer and tab bar, for a toast that can stay up a while. */
     placement?: "top" | "bottom";
 }): React.ReactElement {
+    const region = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (placement !== "top") return;
+        const place = (): void => {
+            const visible = (selector: string): HTMLElement | undefined =>
+                [...document.querySelectorAll<HTMLElement>(selector)].find((el) => el.offsetWidth && el.offsetHeight);
+            // A sheet is the active content pane while open. Otherwise the timeline starts
+            // below the header, Find, summary and any nudge; on the list use its scroll area.
+            const sheetHead = visible(
+                ".mn_Cs_head,.mn_Sheet_head,.mj_NewSessionSheet_head,.mj_SettingsSheet_head,.mj_EventSource_head",
+            );
+            const timeline = visible(".mj_ChatView_timeline");
+            const contentHeader = visible(".mj_ChatView_wrapper header");
+            const list = visible(".mj_ConversationList");
+            const anchor = sheetHead ?? timeline ?? contentHeader ?? list;
+            const rect = anchor?.getBoundingClientRect();
+            const scroll =
+                anchor === timeline ? timeline?.querySelector<HTMLElement>(".mj_ChatView_messagePanel") : undefined;
+            const scrollbar = scroll ? scroll.offsetWidth - scroll.clientWidth : 0;
+            if (!region.current) return;
+            region.current.style.setProperty(
+                "--mn-toast-top",
+                `${anchor === timeline || anchor === list ? (rect?.top ?? 0) : (rect?.bottom ?? 0)}px`,
+            );
+            region.current.style.setProperty(
+                "--mn-toast-right",
+                `${rect ? Math.max(0, window.innerWidth - rect.right) + scrollbar : 0}px`,
+            );
+            region.current.style.setProperty("--mn-toast-left", `${rect?.left ?? 0}px`);
+        };
+        place();
+        const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : undefined;
+        const observe = (): void => {
+            document
+                .querySelectorAll(".mj_ChatView_timeline,.mj_ConversationList,.mj_ChatView_wrapper,.mj_ChatHeader")
+                .forEach((el) => observer?.observe(el));
+            place();
+        };
+        observe();
+        const mutation = new MutationObserver(observe);
+        const app = document.querySelector(".mj_App");
+        if (app) mutation.observe(app, { childList: true, subtree: true });
+        window.addEventListener("resize", place);
+        return () => {
+            observer?.disconnect();
+            mutation.disconnect();
+            window.removeEventListener("resize", place);
+        };
+    }, [placement]);
     return createPortal(
-        <div {...NEW_LOOK} className={cx("mn_ToastRegion", placement === "bottom" && "mn_ToastRegion_bottom")}>
+        <div
+            ref={region}
+            {...NEW_LOOK}
+            className={cx("mn_ToastRegion", placement === "bottom" && "mn_ToastRegion_bottom")}
+        >
             <div
                 className={cx("mn_Toast mn_Glass mn_Glass_capsule", `mn_Toast_${tone}`)}
                 role={tone === "failed" ? "alert" : "status"}
             >
-                <StatusGlyph status={tone} />
                 <span className="mn_Toast_text">{children}</span>
                 {action && (
                     <button type="button" className="mn_Toast_action" onClick={action.onSelect}>
@@ -505,5 +572,46 @@ export function Toast({
             </div>
         </div>,
         document.body,
+    );
+}
+
+/** Prototype lifetime for ordinary feedback; persistent connection/update prompts use Toast directly. */
+export const FEEDBACK_TOAST_MS = 4200;
+export function FeedbackToast({
+    feedback,
+    onExpire,
+}: {
+    feedback: Feedback;
+    onExpire: () => void;
+}): React.ReactElement {
+    const expire = useRef(onExpire);
+    expire.current = onExpire;
+    useEffect(() => {
+        const timer = window.setTimeout(() => expire.current(), FEEDBACK_TOAST_MS);
+        return () => window.clearTimeout(timer);
+    }, [feedback]);
+    const notice: Extract<Feedback, { message: string }> =
+        "copyOk" in feedback
+            ? { message: feedback.copyOk ? "Copied" : "Copy failed", failed: !feedback.copyOk }
+            : "sendFailure" in feedback
+              ? { message: `Couldn’t send ${feedback.sendFailure}`, failed: true }
+              : feedback;
+    return (
+        <Toast
+            tone={notice.failed ? "failed" : "done"}
+            action={
+                notice.undo
+                    ? {
+                          label: "Undo",
+                          onSelect: () => {
+                              expire.current();
+                              notice.undo?.();
+                          },
+                      }
+                    : undefined
+            }
+        >
+            {notice.message}
+        </Toast>
     );
 }

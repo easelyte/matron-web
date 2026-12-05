@@ -150,3 +150,14 @@ export function meterTone(percent: number): "ok" | "warn" | "critical" {
     if (percent >= 50) return "warn";
     return "ok";
 }
+
+/** The row time as the new look writes it: now, 25m, 3h, 2d, 3w. */
+export function relativeAge(ageMs: number): string {
+    const minutes = Math.floor(Math.max(0, ageMs) / 60_000);
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+    const days = Math.floor(hours / 24);
+    return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
+}

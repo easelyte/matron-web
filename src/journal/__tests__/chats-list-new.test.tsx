@@ -12,6 +12,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
+import * as dateFormat from "../date-format";
 import { reloadLooks, setLook } from "../look";
 import { boxInitial, boxSlot, foldPins, onTab, pinsShown, rowState } from "../new/chats/model";
 import type { AgentRosterEntry, ClientState, Conversation, ConvoPin, Session } from "../types";
@@ -407,6 +408,40 @@ describe("chats list, new look", () => {
         const row = times[1].closest("button")!;
         expect(row.getAttribute("aria-label")).toMatch(/, last activity \S+/);
         expect(row.getAttribute("aria-label")).not.toContain("last activity 25m");
+    });
+
+    it("only reformats rows when their displayed relative time or other props change", async () => {
+        const start = Date.now();
+        const clock = jest.spyOn(Date, "now").mockReturnValue(start);
+        const formatter = jest.spyOn(dateFormat, "dateTimeFormat");
+        try {
+            const client = signedInClient([
+                convo("c1", { last_ts: start - 10_000 }),
+                convo("c2", { last_ts: start - 20_000 }),
+            ]);
+            await render(client);
+            await turnOn();
+            const rows = [...panel().querySelectorAll<HTMLButtonElement>(".mn_ChatRow")];
+            const openMenu = (row: HTMLButtonElement): void => {
+                row.dispatchEvent(
+                    new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+                );
+            };
+            const titleFormats = (): number =>
+                formatter.mock.calls.filter(([, options]) => options.dateStyle === "medium").length;
+
+            formatter.mockClear();
+            clock.mockReturnValue(start + 1000);
+            await act(async () => openMenu(rows[0]));
+            expect(titleFormats()).toBe(1);
+
+            clock.mockReturnValue(start + 60_000);
+            await act(async () => openMenu(rows[1]));
+            expect(rows.map((row) => row.querySelector(".mn_ChatRow_time")?.textContent)).toEqual(["1m", "1m"]);
+        } finally {
+            formatter.mockRestore();
+            clock.mockRestore();
+        }
     });
 
     it("shows scroll buttons for the box chips only while there is more to scroll that way", async () => {
