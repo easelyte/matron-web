@@ -49,15 +49,16 @@ jobs:
             # The activity pill in the new Chats look: 8px above the bar, level with the jump arrow,
             # and fixed while the thread scrolls.
             - run: pnpm design:chat-activity --strict
+            - run: pnpm design:chat-palette --strict
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
+            - run: pnpm design:file-preview
             - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
             - run: pnpm design:chat-find
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
             # gaps, bar sizes, and a height that settles after a scroll.
             - run: pnpm design:chat-header --strict
-            - run: pnpm design:chat-cards --strict
             - run: pnpm design:sheet --look current
             - run: pnpm design:sheet --look new
             - run: pnpm design:gallery --look current
@@ -73,6 +74,7 @@ jobs:
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
             - run: pnpm design:item-refs --strict
+            - run: pnpm design:chat-cards --strict
             - run: pnpm design:menus --strict
             - run: node scripts/design/tasks-empty.mjs --strict
             - run: node scripts/design/box-picker.mjs --strict
@@ -89,6 +91,7 @@ jobs:
             # tile sizes and pitch, hairlines, badges, rings, state colours and each glyph's drawing.
             - run: pnpm design:rail --strict
             - run: pnpm design:people --strict
+            - run: pnpm design:sharing --strict
             # The production build: the manifest makes the app installable (Chrome's own verdict plus
             # the fields other platforms need), and the service worker never answers or stores API or
             # journal requests from a cache. Reported until the installable-app work lands; then drop

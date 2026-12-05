@@ -18,6 +18,7 @@ import "./chat-surfaces.pcss";
 import "./timeline-parts.pcss";
 import "./media-parts.pcss";
 import "./media-viewer.pcss";
+import "../file-preview/preview-chrome.pcss";
 import "./media-browser.pcss";
 import "./composer-parts.pcss";
 import "../people/people-card.pcss";
@@ -51,10 +52,13 @@ export {
     splitFolderPath,
     usageWord,
 } from "./ChatScreen";
-export { ChatListFilters, ChatRow } from "./ChatListParts";
+export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
 export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
+export { ItemEmbedRow, itemEmbedClass } from "./ItemEmbedRow";
+export { askCardClass, consentDecisions, spawnDenyLabel, spawnHeader } from "./AskCards";
 export { BrowserRestartSheet } from "./BrowserRestartSheet";
+export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
 export { quietSystemEvent, quietTranscript } from "./quiet-system";
 export { quietLine, quietNoticePresentation, breakQuietSection } from "./QuietLine";
@@ -62,3 +66,4 @@ export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
 export { ItemRef } from "./item-ref";
 export { withBlockedLinks, keepItemRefPunctuation } from "./markdown-parts";
+export { VoicePlayer } from "./VoicePlayer";

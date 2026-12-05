@@ -1162,7 +1162,10 @@ export interface Grant {
     subject_kind: "mission" | "project";
     level: "read" | "contribute" | "owner";
     state: "awaiting_owner" | "pending" | "active" | "declined" | "revoked" | "expired";
-    owner?: { user_id?: number; name?: string };
+    subject_id?: string;
+    mission?: { id: string; title: string; num: number };
+    project?: { id: string; title: string; num: number };
+    owner?: { user_id?: number; name?: string; address?: string };
     grantee?: { name?: string; address?: string };
     /** A raise of an active share waiting on its two yeses; null otherwise. */
     pending_level?: "read" | "contribute" | "owner" | null;
@@ -1181,6 +1184,27 @@ export interface GrantAnswer {
     /** The owner's say on what they keep on the copy, on a hand-over approval only. */
     keep_level?: "read" | "contribute";
 }
+export interface ShareRequest {
+    contact: string;
+    level: Grant["level"];
+    brief?: string;
+    keep_level?: "read" | "contribute";
+}
+
+export interface SessionShare {
+    id: string;
+    convo_id: string;
+    title: string;
+    contact: string | null;
+    state: string;
+}
+
+export interface PersonRoom {
+    id: string;
+    role: "owner" | "guest";
+    state: string;
+}
+
 export type TrackerCommentKind = "comment" | "status";
 
 export interface TrackerLink {

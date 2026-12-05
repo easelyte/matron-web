@@ -68,7 +68,7 @@ function named(label: string, count: number, noun: string): string {
 
 type MoreRow = { key: NavKey; label: string; Icon: IconComponent; noun: string; tone: "needs-you" | "unread" };
 
-/** Channels' row, after Projects: its badge counts unread posts, which More's own badge leaves out. */
+/** Channels' row, after Memories: its badge counts unread posts, which More's own badge leaves out. */
 const CHANNELS_ROW: MoreRow = {
     key: "channels",
     label: "Channels",
@@ -88,7 +88,8 @@ function MoreSheet({ children }: { children: React.ReactNode }): React.ReactElem
     const sheet = useRef<HTMLDivElement>(null);
     useFocusTrap(sheet);
     return (
-        <div ref={sheet} className="mn_ShellMore" role="dialog" aria-modal="true" aria-label="More">
+        <div ref={sheet} className="mn_ShellMore" data-look="new" role="dialog" aria-modal="true" aria-label="More">
+            <h2 className="mn_ShellMore_title">More</h2>
             {children}
         </div>
     );
@@ -105,7 +106,7 @@ export function ShellTabBar({
     onSelect,
     onSettings,
 }: ShellTabBarProps): React.ReactElement {
-    const rows = channels ? [MORE_ROWS[0], CHANNELS_ROW, ...MORE_ROWS.slice(1)] : MORE_ROWS;
+    const rows = channels ? [...MORE_ROWS.slice(0, 2), CHANNELS_ROW, ...MORE_ROWS.slice(2)] : MORE_ROWS;
     const [moreOpen, setMoreOpen] = useState(false);
     const moreButton = useRef<HTMLButtonElement>(null);
     const moreCount = MORE_ROWS.reduce((sum, row) => sum + (counts[row.key] ?? 0), 0);
@@ -243,8 +244,13 @@ export function ShellTabBar({
                                     onClick={() => choose(() => onSelect(key))}
                                 >
                                     <Icon aria-hidden="true" />
-                                    <span className="mn_ShellMore_label">{label}</span>
+                                    <span className="mn_ShellMore_label">
+                                        {label}
+                                        {key === "projects" && <small>Weeks view and project pages</small>}
+                                        {key === "channels" && <small>Alerts and Digests</small>}
+                                    </span>
                                     <Badge count={count} tone={tone} />
+                                    <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
                                 </button>
                             );
                         })}
@@ -252,10 +258,14 @@ export function ShellTabBar({
                             type="button"
                             className="mn_ShellMore_row"
                             data-nav="settings"
+                            aria-label="Settings"
                             onClick={() => choose(onSettings)}
                         >
                             <PrototypeIcon name="gear" />
-                            <span className="mn_ShellMore_label">Settings</span>
+                            <span className="mn_ShellMore_label">
+                                Settings<small>Account, notifications, devices</small>
+                            </span>
+                            <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
                         </button>
                     </MoreSheet>
                 </>

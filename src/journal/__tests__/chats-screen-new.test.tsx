@@ -125,6 +125,41 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("uses the new chat look on the portaled command palette and shares the composer's rows", async () => {
+        await lookOn();
+        await render();
+        const composer = container.querySelector<HTMLTextAreaElement>(".mj_ComposerInput_input")!;
+        const press = async (target: EventTarget, key: string, mods: KeyboardEventInit = {}) => {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods });
+            await act(async () => target.dispatchEvent(event));
+            return event;
+        };
+        const palette = () => document.querySelector(".mj_CommandPalette_scrim");
+        const shortcut = { ctrlKey: true, shiftKey: true };
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(composer, "/sta");
+            composer.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const inline = [...container.querySelectorAll(".mj_SlashPalette_row")].map((row) => row.innerHTML);
+        expect(inline).toHaveLength(2);
+        await press(composer, "Escape");
+        await press(composer, "K", shortcut);
+        expect(palette()?.getAttribute("data-look")).toBe("new");
+        const filter = palette()!.querySelector<HTMLInputElement>(".mj_CommandPalette_input")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(filter, "sta");
+            filter.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect([...palette()!.querySelectorAll(".mj_SlashPalette_row")].map((row) => row.innerHTML)).toEqual(inline);
+        await press(filter, "Escape");
+        expect(palette()).toBeNull();
+        expect(composer.value).toBe("/sta");
+        await act(async () => setLook("chats", "current"));
+        await press(composer, "K", shortcut);
+        expect(palette()).not.toBeNull();
+        expect(palette()?.hasAttribute("data-look")).toBe(false);
+    });
+
     it("opens a copy-or-cancel dialog from a blocked message link only in the new look", async () => {
         const url = "example:blocked";
         await render({

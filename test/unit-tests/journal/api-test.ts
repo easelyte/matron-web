@@ -1303,3 +1303,94 @@ describe("JournalApi contact actions", () => {
         else expect(fetchMock.mock.calls[0][1].body).toBeUndefined();
     });
 });
+
+describe("JournalApi sharing", () => {
+    beforeEach(() => {
+        globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+        fetchMock.mockReset();
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        delete (window as Window & { electron?: unknown }).electron;
+    });
+
+    const grant = { id: "gr_fixture", level: "read" };
+    const session = { id: "ss_fixture", state: "active" };
+    const room = { id: "pr_fixture", state: "active" };
+    const share = { contact: "ct_fixture", level: "read" as const };
+    const handover = { contact: "ct_fixture", level: "owner" as const, brief: "Review", keep_level: "read" as const };
+
+    it.each([
+        ["GET", "/grants?direction=out", undefined, { grants: [grant] }, [grant], (api: JournalApi) => api.grants()],
+        [
+            "POST",
+            "/missions/ms%2F1/shares",
+            share,
+            { grant },
+            grant,
+            (api: JournalApi) => api.share("mission", "ms/1", share),
+        ],
+        [
+            "POST",
+            "/projects/pj%2F1/shares",
+            handover,
+            { grant },
+            grant,
+            (api: JournalApi) => api.share("project", "pj/1", handover),
+        ],
+        ["DELETE", "/grants/gr%2F1", undefined, {}, undefined, (api: JournalApi) => api.revokeGrant("gr/1")],
+        [
+            "GET",
+            "/session-shares",
+            undefined,
+            { session_shares: [session] },
+            [session],
+            (api: JournalApi) => api.sessionShares(),
+        ],
+        [
+            "GET",
+            "/session-shares?convo_id=chat%2F1",
+            undefined,
+            { session_shares: [session] },
+            [session],
+            (api: JournalApi) => api.sessionShares("chat/1"),
+        ],
+        [
+            "POST",
+            "/session-shares",
+            { convo_id: "chat/1", contact: "ct_fixture" },
+            { session_share: session },
+            session,
+            (api: JournalApi) => api.shareSession("chat/1", "ct_fixture"),
+        ],
+        ["DELETE", "/session-shares/ss%2F1", undefined, {}, undefined, (api: JournalApi) => api.unshareSession("ss/1")],
+        [
+            "POST",
+            "/session-shares/ss%2F1/answer",
+            { decision: "approve" },
+            { session_share: session },
+            session,
+            (api: JournalApi) => api.answerSessionShare("ss/1", "approve"),
+        ],
+        [
+            "GET",
+            "/person-rooms/pr%2F1",
+            undefined,
+            { person_room: room },
+            room,
+            (api: JournalApi) => api.personRoom("pr/1"),
+        ],
+        [
+            "POST",
+            "/person-rooms/pr%2F1/answer",
+            { decision: "decline" },
+            { person_room: room },
+            room,
+            (api: JournalApi) => api.answerPersonRoom("pr/1", "decline"),
+        ],
+    ] as const)("%s %s", async (method, path, body, response, result, call) => {
+        fetchMock.mockResolvedValue(jsonResponse(response));
+        await expect(call(new JournalApi("https://journal.example", "token"))).resolves.toEqual(result);
+        expect(String(fetchMock.mock.calls[0][0])).toBe("https://journal.example" + path);
+        expect(fetchMock.mock.calls[0][1].method).toBe(method);
+        if (body !== undefined) expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(body);
+    });
+});

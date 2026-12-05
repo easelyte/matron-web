@@ -1,0 +1,240 @@
+/*
+Copyright 2026 Matron Contributors.
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+*/
+import React, { useContext, useEffect, useState } from "react";
+import type { MatronJournalClient } from "../../client";
+import { ChatsLookContext } from "../../chats-look";
+import { formatClockTime } from "../../date-format";
+import { PeopleCardView, parsePeopleCard, PromptPeopleGlyph, type PeopleCard } from "../../people-card";
+import { HandoverSection } from "../../handover-card";
+import { JournalApiError } from "../../api";
+import { asString, type JournalEvent, type GrantAnswer } from "../../types";
+import "./sharing.pcss";
+import { displayAddress } from "./address";
+
+type Props = { client: MatronJournalClient; event: JournalEvent; readOnly: boolean };
+
+export function SharingCard({ client, event, readOnly }: Props): React.ReactElement | null {
+    const newLook = useContext(ChatsLookContext);
+    const card = parsePeopleCard(event.payload);
+    if (!card) return null;
+    if (!newLook || card.kind === "contact_request" || card.kind === "contact_invite" || card.talk) {
+        return (
+            <PeopleCardView
+                event={event}
+                card={card}
+                findItem={(id, url) => client.findConsentItem(id, url)}
+                onOpenItem={(num) => client.openTrackerItem(num)}
+                loadGrant={(id) => client.loadGrant(id)}
+                answerGrant={readOnly ? undefined : (id, body) => client.answerGrant(id, body)}
+                answerInviteAsk={readOnly ? undefined : (id, decision) => client.answerInviteAsk(id, decision)}
+                loadConsentItem={(id, url) => client.findConsentItemRow(id, url)}
+            />
+        );
+    }
+    return <NewSharingCard client={client} event={event} card={card} readOnly={readOnly} />;
+}
+
+function valueOf(value: unknown, key: string): string {
+    return value && typeof value === "object" ? asString((value as Record<string, unknown>)[key]) : "";
+}
+
+export function NewSharingCard({ client, event, card, readOnly }: Props & { card: PeopleCard }): React.ReactElement {
+    const payload = event.payload;
+    const id = asString(payload.grant_id || payload.session_share_id || payload.room_link_id);
+    const [status, setStatus] = useState("loading");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [revision, setRevision] = useState(0);
+    const out = card.direction === "out";
+    const share = card.kind === "mission_share";
+    const room = card.kind === "person_room";
+    const handover = card.handover;
+    useEffect(() => {
+        if (handover) return;
+        let live = true;
+        async function load(): Promise<string> {
+            if (!id) return "ended";
+            const item = card.consentUrl ? await client.findConsentItemRow(event.convo_id, card.consentUrl) : null;
+            if (item?.state === "closed") {
+                const chosen = item.chosen_actions?.[0]?.toLowerCase();
+                if (chosen === "approve" || chosen === "accept") return "active";
+                if (chosen === "decline") return "declined";
+                if (item.resolution === "cancelled") return "ended";
+            }
+            if (share) {
+                const grant = await client.loadGrant(id);
+                const level = asString(payload.level);
+                const state =
+                    grant.pending_level === level ? grant.pending_state : grant.level === level ? grant.state : null;
+                if (!state) return "ended";
+                return state === (out ? "awaiting_owner" : "pending") ? "open" : state;
+            }
+            if (room) {
+                const row = await client.loadPersonRoom(id);
+                return row.state === (out ? "awaiting_owner" : "awaiting_guest") ? "open" : row.state;
+            }
+            // The journal lists live session shares only; the durable mirror records settled asks.
+            if (item?.state === "open") return "open";
+            const chosen = item?.chosen_actions?.[0];
+            if (chosen) return chosen.toLowerCase() === "approve" ? "active" : "declined";
+            if (item?.resolution) return item.resolution;
+            const rows = await client.listSessionShares(event.convo_id);
+            const row = rows.find((s) => s.id === id);
+            return row?.state === "awaiting_owner" ? "open" : row?.state || "ended";
+        }
+        setStatus("loading");
+        load().then(
+            (s) => {
+                if (live) {
+                    setStatus(s);
+                    setError("");
+                }
+            },
+            (failure: unknown) => {
+                if (live) {
+                    if (failure instanceof JournalApiError && failure.status === 404) {
+                        setStatus("ended");
+                        setError("");
+                    } else {
+                        setStatus("unknown");
+                        setError("Unable to check the request.");
+                    }
+                }
+            },
+        );
+        return () => {
+            live = false;
+        };
+    }, [client, id, revision, event.convo_id]);
+    async function answer(decision: GrantAnswer["decision"]): Promise<void> {
+        if (busy || status !== "open" || readOnly) return;
+        setBusy(true);
+        setError("");
+        try {
+            const row = share
+                ? await client.answerGrant(id, { decision })
+                : room
+                  ? await client.answerPersonRoom(id, decision)
+                  : await client.answerSessionShare(id, decision);
+            setStatus(
+                decision === "decline"
+                    ? "declined"
+                    : row.state === "pending" || row.state === "awaiting_guest"
+                      ? "sent"
+                      : "active",
+            );
+        } catch (e) {
+            if (e instanceof JournalApiError && e.status === 404) {
+                setStatus("ended");
+            } else if (e instanceof JournalApiError && e.status === 409) {
+                if (e.body?.blocked_by === "expired") setStatus("expired");
+                else {
+                    setStatus("loading");
+                    setRevision((n) => n + 1);
+                }
+            } else setError("Unable to send your answer. Try again.");
+        } finally {
+            setBusy(false);
+        }
+    }
+    const peer = out ? payload.grantee : payload.owner;
+    const person = valueOf(peer, "address") || valueOf(payload.person, "address") || card.person;
+    const address = displayAddress(person, client.getSnapshot().session?.serverUrl);
+    const access = handover ? "Owner" : payload.level === "contribute" ? "Contribute" : "Read";
+    const fields = [
+        ...(share || handover ? [[out ? "To" : "From", address]] : []),
+        ...(card.topic ? [[card.topicLabel === "About" ? "Topic" : card.topicLabel, card.topic]] : []),
+        ...(share || handover ? [["Access", access + (handover ? "" : " · " + card.access)]] : []),
+        ...(card.why ? [["Why", card.why]] : []),
+    ];
+    const open = status === "open";
+    const outcome =
+        (
+            {
+                active: share && !out ? "Accepted" : "Approved",
+                pending: "Awaiting acceptance",
+                awaiting_guest: "Awaiting acceptance",
+                sent: "Awaiting acceptance",
+                starting: "Approved",
+                declined: "Declined",
+                expired: "Expired",
+                revoked: "Withdrawn",
+                withdrawn: "Withdrawn",
+                ended: "No longer available",
+                left: "Ended",
+            } as Record<string, string>
+        )[status] || status.replace(/_/g, " ");
+    return (
+        <article className="mn_SharingCard" data-card={card.kind} data-state={status}>
+            <header className="mn_SharingHeader">
+                <PromptPeopleGlyph />
+                <strong>{card.label}</strong>
+                {(share || handover) && open && <span className="mn_SharingNeed">Needs you</span>}
+                <time>{formatClockTime(event.ts)}</time>
+            </header>
+            <section className="mn_SharingBody">
+                <p className="mn_SharingHeadline">{card.headline}</p>
+                {fields.length > 0 && (
+                    <dl className="mn_SharingFields">
+                        {fields.map(([label, value]) => (
+                            <React.Fragment key={label}>
+                                <dt>{label}</dt>
+                                <dd>
+                                    {label === "Access" ? (
+                                        <span className="mn_SharingAccess" aria-label={access}>
+                                            {["Read", "Contribute", "Owner"].map((level) => (
+                                                <span key={level} data-selected={level === access}>
+                                                    {level}
+                                                </span>
+                                            ))}
+                                        </span>
+                                    ) : (
+                                        value
+                                    )}
+                                </dd>
+                            </React.Fragment>
+                        ))}
+                    </dl>
+                )}
+                {handover && (
+                    <HandoverSection
+                        card={card}
+                        details={handover}
+                        onPhase={setStatus}
+                        loadGrant={(id) => client.loadGrant(id)}
+                        answerGrant={readOnly ? undefined : (id, body) => client.answerGrant(id, body)}
+                    />
+                )}
+            </section>
+            {!handover &&
+                (open && !readOnly ? (
+                    <footer className="mn_SharingActions">
+                        <button className="mn_SharingPrimary" disabled={busy} onClick={() => void answer("approve")}>
+                            {share && !out ? "Accept" : "Approve"}
+                        </button>
+                        <button disabled={busy} onClick={() => void answer("decline")}>
+                            Decline
+                        </button>
+                    </footer>
+                ) : (
+                    <div className="mn_SharingOutcome" role="status">
+                        {status === "loading"
+                            ? "Checking…"
+                            : open
+                              ? "Awaiting answer"
+                              : status === "unknown"
+                                ? "Status unavailable"
+                                : outcome}
+                    </div>
+                ))}
+            {error && (
+                <div className="mn_SharingError" role="alert">
+                    {error}
+                    {status === "unknown" && <button onClick={() => setRevision((n) => n + 1)}>Retry</button>}
+                </div>
+            )}
+        </article>
+    );
+}

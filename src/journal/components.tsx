@@ -27,9 +27,12 @@ import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset
 import "./theme";
 import {
     AgentSpawnCard,
+    agentConsentButtons,
     isAnswerableAgentSpawn,
     PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS,
     PromptTerminalGlyph,
+    promptCardHeader,
+    promptStatus,
 } from "./agent-spawn-card";
 import { INITIAL_SGR_STATE, parseAnsi, stripLeadingSgrFragment } from "./ansi";
 import {
@@ -49,7 +52,12 @@ import {
     type RememberedAgentChatAnswer,
     unanswerableAgentRequestNotice,
 } from "./agent-chat";
-import { parsePeopleCard, PeopleCardView, PromptPeopleGlyph } from "./people-card";
+import { PromptPeopleGlyph } from "./icons";
+const SharingCard = deferred(
+    () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
+    () => <p role="status">Loading request…</p>,
+    false,
+);
 import { isMediaExpiredError, JournalApiError } from "./api";
 import {
     errorMessage,
@@ -105,6 +113,7 @@ import {
     NewWelcomeScreen,
     PinDialog,
     GoToNumberDialog,
+    CommandPalette,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
@@ -114,7 +123,7 @@ import { renderSnippet } from "./snippet";
 
 export { renderSnippet };
 import { type PinDialogTarget } from "./PinDialogs";
-import { CommandPalette } from "./CommandPalette";
+import { SlashPaletteRow } from "./SlashPaletteRow";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
 import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
@@ -1984,15 +1993,10 @@ function ConversationListView({
             (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
         ).length;
     }
-    // Use the account's device names when the snapshot/live roster has not named a box.
-    const chatAgents = useMemo(() => {
-        const roster = new Map((state.agentDevices ?? []).map((agent) => [agent.device_id, agent]));
-        for (const agent of state.agents) {
-            if (agent.name?.trim()) roster.set(agent.device_id, agent);
-        }
-        return [...roster.values()];
-    }, [state.agents, state.agentDevices]);
-    // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
+    const chatAgents = useMemo(
+        () => chatsSkin?.chatAgentRoster(state.agentDevices, state.agents) ?? state.agents,
+        [chatsSkin, state.agents, state.agentDevices],
+    );
     const filterBoxes = chatsSkin?.filterBoxes(state.conversations, chatAgents, coordinatorId) ?? [];
     // A box that has left the list (its chats archived or gone) no longer filters anything.
     const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
@@ -2009,17 +2013,8 @@ function ConversationListView({
                   ? archived.filter(inBox)
                   : archived
               : chatsSkin && chatTab !== "archived"
-                ? active.filter(
-                      (conversation) =>
-                          inBox(conversation) &&
-                          chatsSkin.onTab(
-                              chatTab,
-                              chatsSkin.isRoomConversation(conversation),
-                              needsYouCounts.get(conversation.id) ?? 0,
-                          ),
-                  )
+                ? chatsSkin.filterChatTab(active, chatTab, inBox, needsYouCounts)
                 : active;
-    // New look: the count beside each tab (none on All), over the whole list, not the search.
     const chatTabCounts = chatsSkin?.chatTabCounts(
         state.conversations,
         state.archivedIds,
@@ -2204,14 +2199,11 @@ function ConversationListView({
                           .includes(normalized);
                   })
             : [];
-    // New look: pins past the fold, except any that must stay in view (open, unread, needs you).
-    const pinMustShow = ({ conversation }: { conversation?: Conversation }): boolean =>
-        !!conversation &&
-        (state.selectedConversationId === conversation.id ||
-            effectiveUnread(conversation, state.unreadOverrideIds) ||
-            (needsYouCounts.get(conversation.id) ?? 0) > 0);
-    const pinFold = chatsSkin?.foldPins(pinSection, pinsExpanded, pinMustShow) ?? { shown: pinSection, hidden: 0 };
-    const pinsFoldable = chatsSkin && chatsSkin.foldPins(pinSection, false, pinMustShow).hidden > 0;
+    const pinFold = chatsSkin?.foldChatPins(pinSection, pinsExpanded, state, needsYouCounts) ?? {
+        shown: pinSection,
+        hidden: 0,
+        foldable: false,
+    };
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -2302,7 +2294,7 @@ function ConversationListView({
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
                 preview={preview}
-                agents={chatsOn ? chatAgents : state.agents}
+                agents={chatAgents}
                 coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
             />
@@ -2495,16 +2487,7 @@ function ConversationListView({
                                 setNewSessionOpen(true);
                             }}
                         >
-                            {chatsOn ? (
-                                <>
-                                    <Icon>
-                                        <path d="M12 5v14M5 12h14" />
-                                    </Icon>
-                                    <span className="mn_ChatList_newText">New</span>
-                                </>
-                            ) : (
-                                <ComposeIcon />
-                            )}
+                            {chatsSkin ? <chatsSkin.NewChatLabel /> : <ComposeIcon />}
                         </button>
                     </div>
                 </header>
@@ -2618,16 +2601,12 @@ function ConversationListView({
                                           ),
                                 )}
                             </div>
-                            {pinsFoldable && (
-                                <button
-                                    type="button"
-                                    className="mn_ChatList_morePins"
-                                    aria-expanded={pinsExpanded}
-                                    aria-controls="mn-chat-list-pins"
+                            {chatsSkin && pinFold.foldable && (
+                                <chatsSkin.MorePinsButton
+                                    expanded={pinsExpanded}
+                                    hidden={pinFold.hidden}
                                     onClick={() => setPinsExpanded((expanded) => !expanded)}
-                                >
-                                    {pinsExpanded ? "Fewer pinned" : `More pinned (${pinFold.hidden})`}
-                                </button>
+                                />
                             )}
                         </section>
                     )}
@@ -2656,21 +2635,14 @@ function ConversationListView({
                         !hasAnyActive &&
                         archivedTotal > 0 &&
                         !pinSection.length && <p className="mj_ConversationListEmpty">No active conversations.</p>}
-                    {chatsOn && chatTab === "needs" && !visibleRows.length && (
-                        <p className="mj_ConversationListEmpty">
-                            {query.trim() || activeBox !== null ? "No chats match." : "No chat needs you."}
-                        </p>
+                    {chatsSkin && !visibleRows.length && (
+                        <chatsSkin.ChatListEmpty
+                            tab={chatTab}
+                            query={query}
+                            activeBox={activeBox}
+                            hasPins={pinSection.length > 0}
+                        />
                     )}
-                    {chatsOn && chatTab === "rooms" && !visibleRows.length && (
-                        <p className="mj_ConversationListEmpty">
-                            {query.trim() || activeBox !== null ? "No rooms match." : "No rooms yet."}
-                        </p>
-                    )}
-                    {chatsOn &&
-                        chatTab === "all" &&
-                        activeBox !== null &&
-                        !visibleRows.length &&
-                        !pinSection.length && <p className="mj_ConversationListEmpty">No chats on this box.</p>}
                     {tab === "active" &&
                         (!chatsOn || (chatTab === "all" && activeBox === null)) &&
                         hasAnyActive &&
@@ -5118,6 +5090,7 @@ function PromptCard({
     permission?: boolean;
     isReadOnly?: boolean;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const [freeText, setFreeText] = useState("");
     // Indexes of the options ticked on a pick_many question; nothing is sent until Send.
     const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
@@ -5166,6 +5139,11 @@ function PromptCard({
     const normalizedAnsweredChoice = answeredChoice?.trim().toLocaleLowerCase();
     const durablyDenied = permission && resolved && normalizedAnsweredChoice === "deny";
     const durablyAllowed = permission && resolved && !durablyDenied;
+    const resolutionStyle = durablyDenied
+        ? { color: "var(--mj-color-text-critical-primary)" }
+        : durablyAllowed
+          ? { color: "var(--mj-color-usage-low)" }
+          : undefined;
 
     useEffect(() => {
         if (!permission || resolved || expiresAt === undefined || advisoryExpired) return;
@@ -5212,13 +5190,10 @@ function PromptCard({
     };
 
     return (
-        <div className={permission ? "mj_PromptCard mj_PromptCard_permission" : "mj_PromptCard"}>
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">{permission ? "Permission request" : "Question"}</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div
+            className={`mj_PromptCard${permission ? " mj_PromptCard_permission" : ""}${skin?.askCardClass(resolved) ?? ""}`}
+        >
+            {promptCardHeader(event.ts, permission ? "Permission request" : "Question")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     {permission ? <PromptTerminalGlyph /> : <PromptMailGlyph />}
@@ -5294,55 +5269,21 @@ function PromptCard({
                     </button>
                 </form>
             )}
-            {pending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
-            {retryable && (
-                <div className="mj_PromptResolved mj_PromptResolved_retryable">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Reply not confirmed — tap to retry</span>
-                </div>
-            )}
+            {pending && promptStatus("pending", "Sending…")}
+            {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
             {resolved && (
                 <div
                     className={`mj_PromptResolved${durablyAllowed ? " mj_PromptResolved_allowed" : ""}${durablyDenied ? " mj_PromptResolved_denied" : ""}`}
                 >
-                    <span
-                        className="mj_PromptGlyph mj_PromptGlyph_ok"
-                        aria-hidden="true"
-                        style={
-                            durablyDenied
-                                ? { color: "var(--mj-color-text-critical-primary)" }
-                                : durablyAllowed
-                                  ? { color: "var(--mj-color-usage-low)" }
-                                  : undefined
-                        }
-                    >
+                    <span className="mj_PromptGlyph mj_PromptGlyph_ok" aria-hidden="true" style={resolutionStyle}>
                         {durablyDenied ? <PromptDeniedGlyph /> : <PromptCheckGlyph />}
                     </span>
-                    <span
-                        className="mj_Answered"
-                        style={
-                            durablyDenied
-                                ? { color: "var(--mj-color-text-critical-primary)" }
-                                : durablyAllowed
-                                  ? { color: "var(--mj-color-usage-low)" }
-                                  : undefined
-                        }
-                    >
+                    <span className="mj_Answered" style={resolutionStyle}>
                         {durablyDenied ? "Denied" : durablyAllowed ? "Allowed" : "Answered"}
                     </span>
                 </div>
             )}
-            {advisoryExpired && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Expired">May have expired</span>
-                </div>
-            )}
+            {advisoryExpired && promptStatus("expired", "May have expired", "mj_Expired")}
         </div>
     );
 }
@@ -5429,6 +5370,7 @@ function AgentChatRequestCard({
     isReadOnly?: boolean;
     onAnswer?: (decision: AgentChatDecision) => Promise<unknown>;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const cardKey = agentChatCardKey(event);
     const flightKey = `${answersScope ?? ""}|${cardKey}`;
     const [remembered, setRemembered] = useState(() => rememberedAgentChatAnswer(answersScope, cardKey));
@@ -5499,13 +5441,8 @@ function AgentChatRequestCard({
     if (request.justification) fields.push(["why", "Why", request.justification]);
 
     return (
-        <div className="mj_PromptCard mj_PromptCard_chat">
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">Agent chat request</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div className={`mj_PromptCard mj_PromptCard_chat${skin?.askCardClass(!!settled) ?? ""}`}>
+            {promptCardHeader(event.ts, "Agent chat request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptPeopleGlyph />
@@ -5520,27 +5457,8 @@ function AgentChatRequestCard({
                     </div>
                 ))}
             </div>
-            {!isReadOnly && !settled && (
-                <div className="mj_PromptOptions">
-                    <button type="button" disabled={sending} onClick={() => handleAnswer("deny")}>
-                        Decline
-                    </button>
-                    <button
-                        type="button"
-                        className="mj_PromptOption_affirmative"
-                        disabled={sending}
-                        onClick={() => handleAnswer("approve")}
-                    >
-                        Approve
-                    </button>
-                </div>
-            )}
-            {sending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
+            {!isReadOnly && !settled && agentConsentButtons(skin, sending, handleAnswer, "Decline")}
+            {sending && promptStatus("pending", "Sending…")}
             {!settled && phase.kind === "failed" && (
                 <div className="mj_PromptResolved mj_PromptResolved_failed" role="alert">
                     <span className="mj_PromptGlyph" aria-hidden="true" />
@@ -5565,12 +5483,7 @@ function AgentChatRequestCard({
                     <span className="mj_Answered">{agentChatOutcomeText(settled, coordinatorDecision)}</span>
                 </div>
             )}
-            {settled?.kind === "expired" && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">This request is no longer waiting for an answer.</span>
-                </div>
-            )}
+            {settled?.kind === "expired" && promptStatus("expired", "This request is no longer waiting for an answer.")}
         </div>
     );
 }
@@ -5882,6 +5795,7 @@ function InlineAudioPlayer({
         filename,
         contentType,
     });
+    const skin = useContext(ChatsLookContext);
     const audioRef = useRef<HTMLAudioElement>(null);
     // A click on Play starts playback once the blob arrives. The fetch outlives the click's
     // user-activation window, so a browser with a strict autoplay policy may refuse: the player
@@ -5915,6 +5829,7 @@ function InlineAudioPlayer({
             </div>
         );
     }
+    if (skin && url) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
     return (
         <div className="mj_Audio">
             <div className="mj_Audio_head">
@@ -6550,6 +6465,7 @@ export function EventContent({
                 const answerable = isAnswerableAgentSpawn(event.payload);
                 return (
                     <AgentSpawnCard
+                        timeline
                         key={`${event.convo_id}:${event.seq}`}
                         event={event}
                         outcome={(requestId ? spawnOutcomes.get(requestId) : undefined) ?? null}
@@ -6570,23 +6486,22 @@ export function EventContent({
             // A person-to-person ask (contact, mission share, hand-over, session share, room or
             // talk) is answered on its mirror tracker item: nothing reads a prompt_reply to it, so
             // the card opens that item. A hand-over also answers its grant from the card.
-            const people = parsePeopleCard(event.payload);
-            if (people) {
+            if (
+                [
+                    "contact_request",
+                    "contact_invite",
+                    "mission_share",
+                    "mission_handover",
+                    "session_share",
+                    "person_room",
+                ].includes(asString(event.payload.kind))
+            ) {
                 return (
-                    <PeopleCardView
+                    <SharingCard
                         key={`${event.convo_id}:${event.seq}`}
+                        client={client}
                         event={event}
-                        card={people}
-                        findItem={(convoId, url) => client.findConsentItem(convoId, url)}
-                        onOpenItem={(num) => client.openTrackerItem(num)}
-                        loadGrant={(grantId) => client.loadGrant(grantId)}
-                        // A read-only transcript (a sub-chat or a subagent pane) shows how a
-                        // hand-over stands but never answers it.
-                        answerGrant={isReadOnly ? undefined : (grantId, answer) => client.answerGrant(grantId, answer)}
-                        answerInviteAsk={
-                            isReadOnly ? undefined : (askId, decision) => client.answerInviteAsk(askId, decision)
-                        }
-                        loadConsentItem={(convoId, url) => client.findConsentItemRow(convoId, url)}
+                        readOnly={isReadOnly}
                     />
                 );
             }
@@ -8707,11 +8622,11 @@ function SlashCommandPalette({
                       ),
                   )
                 : commands.map((command, index) => (
-                      <div key={command.trigger} {...rowProps(index, () => onSelectCommand(command))}>
-                          <span className="mj_SlashPalette_trigger">{command.trigger}</span>
-                          {command.argHint && <span className="mj_SlashPalette_argHint">{command.argHint}</span>}
-                          <span className="mj_SlashPalette_summary">{command.summary}</span>
-                      </div>
+                      <SlashPaletteRow
+                          key={command.trigger}
+                          command={command}
+                          {...rowProps(index, () => onSelectCommand(command))}
+                      />
                   ))}
         </div>
     );
@@ -10016,7 +9931,15 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // ⇧⌘K: the slash palette, for a conversation with a composer on screen (Mac: the chat view's).
     const [paletteOpen, setPaletteOpen] = useState(false);
     const composerConvo =
-        state.selectedConversationId && !state.trackerView?.open && !childMode ? state.selectedConversationId : null;
+        state.selectedConversationId &&
+        !state.trackerView?.open &&
+        !childMode &&
+        (!chatsSkin ||
+            (!addressNotFound &&
+                !state.opsView?.open &&
+                (!(shellLook === "new" && channelsLook === "new") || !state.channelsView?.open)))
+            ? state.selectedConversationId
+            : null;
     useEffect(() => setPaletteOpen(false), [composerConvo]);
     useAppShortcuts(client, {
         enabled: true,
@@ -10305,7 +10228,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     </div>
                     {state.goToNumberOpen && <GoToNumberDialog client={client} />}
                     {paletteOpen && composerConvo && (
-                        <CommandPalette onPick={pickCommand} onClose={() => setPaletteOpen(false)} />
+                        <CommandPalette
+                            newLook={Boolean(chatsSkin)}
+                            onPick={pickCommand}
+                            onClose={() => setPaletteOpen(false)}
+                        />
                     )}
                 </div>
             </TrackerLinkInfoContext.Provider>
