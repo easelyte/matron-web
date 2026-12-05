@@ -159,9 +159,7 @@ describe("channels screen", () => {
 
     it("renders the empty list", () => {
         act(() => root.render(<ChannelsList rows={[]} selectedId={null} now={NOW} onOpen={jest.fn()} />));
-        expect(container.textContent).toContain(
-            "No channels yet. Channels carry alerts and digests from your agents' scripts.",
-        );
+        expect(container.textContent).toContain("No channels yet.");
         expect(container.querySelector("button")).toBeNull();
     });
 

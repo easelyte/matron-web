@@ -27,7 +27,10 @@ export default (env, argv) => {
         plugins: [
             ...config.plugins.filter((p) => !(p instanceof HtmlWebpackPlugin)),
             // The app reads its public path at runtime; the harness serves it from /.
-            new webpack.DefinePlugin({ "process.env.PUBLIC_PATH": JSON.stringify("/") }),
+            new webpack.DefinePlugin({
+                "process.env.PUBLIC_PATH": JSON.stringify("/"),
+                "process.env.OFFLINE_SHELL_OFF": JSON.stringify(""),
+            }),
             new HtmlWebpackPlugin({ template: "./fixtures/design/index.html", filename: "index.html" }),
         ],
     };

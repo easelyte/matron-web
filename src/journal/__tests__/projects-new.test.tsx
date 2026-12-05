@@ -226,6 +226,9 @@ describe("ProjectsScreen", () => {
             "Visual refresh",
             "Release train",
             "Help pages",
+            "Faster search",
+            "Offline drafts",
+            "Background updates and notifications",
         ]);
         expect(rows[0].querySelector(".mn_PxSideProject_need")!.textContent).toBe("5");
         act(() => (rows[2] as HTMLButtonElement).click());
@@ -248,7 +251,7 @@ describe("ProjectsScreen", () => {
         const disclosures = container.querySelectorAll<HTMLButtonElement>(".mn_PxDisc");
         act(() => disclosures[1].click());
         const weeks = container.querySelectorAll(".mn_PxWeek");
-        expect(weeks[0].querySelectorAll(".mn_PxSideProject")).toHaveLength(4);
+        expect(weeks[0].querySelectorAll(".mn_PxSideProject")).toHaveLength(7);
         expect(weeks[1].querySelectorAll(".mn_PxSideProject")).toHaveLength(3);
         act(() => disclosures[1].click());
         expect(onForgetWeek).toHaveBeenCalledWith(timeline.weeks[1].week);
@@ -344,6 +347,13 @@ describe("ProjectsScreen", () => {
         expect(onNewProject).toHaveBeenCalled();
     });
 
+    it("distinguishes an empty project list from a filter with no matches", () => {
+        render({ page: { kind: "all" }, projects: [], missions: [] });
+        expect(container.querySelector(".mn_ScreenEmpty > span")?.textContent).toBe("No projects yet");
+        render({ page: { kind: "all" }, projects: [], missions: [], query: "zebra" });
+        expect(container.querySelector(".mn_ScreenEmpty > span")?.textContent).toBe("No projects match “zebra”");
+    });
+
     it("shows a detail beside the sidebar, marking its project and no page", () => {
         const timeline = timelineFixture(NOW);
         const first = timeline.pages[timeline.weeks[0].week];
@@ -403,6 +413,12 @@ describe("ProjectsScreen", () => {
         expect(container.querySelector(".mn_PxBar_pick")!.textContent).toBe("This week");
         expect(container.querySelector(".mn_PxCard")).not.toBeNull();
         expect(container.querySelector(".mn_PxFoot")!.textContent).toContain("Went quiet");
+        expect([...container.querySelectorAll(".mn_PxFoot .mn_PxNav_count")].map((el) => el.textContent)).toEqual([
+            "3",
+            "2",
+            "1",
+        ]);
+        expect(container.querySelector(".mn_PxFoot .mn_PxSide_caption")!.textContent).toBe("Worth a look");
     });
 
     it("narrow: the picker offers the sidebar's pages and opens one", () => {

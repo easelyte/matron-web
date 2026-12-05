@@ -83,11 +83,14 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @container page (max-width: 599px) {
-    /* The design shows Latest, Files and the folds on desktop only. */
+    /* The design shows Latest and the folds on desktop only. */
     [data-look="new"] .mn_ProjectHost .mn_PjLatestCard,
-    [data-look="new"] .mn_ProjectHost .mn_PjFilesCard,
     [data-look="new"] .mn_ProjectHost .mn_PjFolds {
         display: none;
+    }
+
+    [data-look="new"] .mn_ProjectHost .mn_PjFiles {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     [data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_PageTitle {
@@ -514,4 +517,38 @@ Please see LICENSE files in the repository root for full details.
 /* Beside the Projects column (data-side="on", ProjectsScreen) the Back link is redundant. */
 [data-look="new"] [data-side="on"] .mn_ProjectHost .mn_Back {
     display: none;
+}
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_ProjectHost .mn_PjLatestCard:has(.mn_ScreenEmpty),
+    [data-look="new"] .mn_ProjectHost .mn_PjFolds:has(.mn_ScreenEmpty) {
+        display: block;
+    }
+    [data-look="new"] .mn_ProjectHost .mn_PjLatestCard:has(.mn_ScreenEmpty) {
+        order: 2;
+    }
+    [data-look="new"] .mn_ProjectHost .mn_PjMissionsCard:has(.mn_ScreenEmpty) {
+        order: 3;
+    }
+}
+
+/* An empty project reads as one stack of panels rather than two sparse columns. */
+[data-look="new"]
+    .mn_ProjectHost
+    .mn_Cols:has(.mn_PjNeedsCard .mn_ScreenEmpty):has(.mn_PjLatestCard .mn_ScreenEmpty):has(
+        .mn_PjMissionsCard .mn_ScreenEmpty
+    ),
+[data-look="new"]
+    .mn_ProjectHost
+    .mn_Cols:has(.mn_PjNeedsCard .mn_ScreenEmpty):has(.mn_PjLatestCard .mn_ScreenEmpty):has(
+        .mn_PjMissionsCard .mn_ScreenEmpty
+    )
+    > .mn_Col {
+    display: contents;
+}
+[data-look="new"] .mn_ProjectHost .mn_Cols:has(.mn_PjLatestCard .mn_ScreenEmpty) .mn_PjLatestCard {
+    order: 2;
+}
+[data-look="new"] .mn_ProjectHost .mn_Cols:has(.mn_PjLatestCard .mn_ScreenEmpty) .mn_PjMissionsCard {
+    order: 3;
 }

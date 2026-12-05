@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { PrototypeIcon } from "../prototype-icon";
+import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, ProjectsIcon } from "../../icons";
@@ -329,10 +330,12 @@ function AllProjects({
                     </PillButton>
                 ) : null}
             </div>
-            {filtering && open.length === 0 && closed.length === 0 && loose.length === 0 ? (
-                <div className="mn_PxStatus">
-                    <p>No projects match “{query.trim()}”</p>
-                </div>
+            {open.length === 0 && closed.length === 0 && loose.length === 0 ? (
+                filtering ? (
+                    <ScreenEmpty icon="search">No projects match “{query.trim()}”</ScreenEmpty>
+                ) : (
+                    <ScreenEmpty icon="projects">No projects yet</ScreenEmpty>
+                )
             ) : null}
             <div className="mn_PxList">
                 {open.map(({ project, matchedMission }) => projectRow(project, matchedMission))}
@@ -659,7 +662,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     </div>
                     {weekData.also.length > 0 ? (
                         <button type="button" className="mn_PxAlso" onClick={() => go({ kind: "all" })}>
-                            Also moved: {weekData.also.map((p) => p.title).join(", ")}
+                            <span>Also moved: {weekData.also.map((p) => p.title).join(", ")}</span>
                             <ChevronRightIcon aria-hidden="true" />
                         </button>
                     ) : null}

@@ -334,6 +334,8 @@ export function ChatTasksFrame({ close, failed }: { close: () => void; failed: b
 export const TrackerPane = deferred<TrackerPaneProps>(
     () => import("./tracker/TrackerPane").then((module) => module.TrackerPane),
     (props, failed) => <TrackerFrame close={() => props.client.closeTrackerView()} failed={failed} />,
+    true,
+    true,
 );
 
 export const OpsPane = deferred<OpsPaneProps>(
@@ -565,6 +567,12 @@ export const ChannelsMount = deferred<ComponentProps<ChannelsModule["ChannelsMou
 );
 export const ChannelChatHeader = deferred<ComponentProps<ChannelsModule["ChannelChatHeader"]>>(
     () => import("./new/channels/ChannelsMount").then((module) => module.ChannelChatHeader),
+    () => null,
+    false,
+);
+
+export const ChannelEmptyPosts = deferred<Record<string, never>>(
+    () => import("./new/channels/ChannelsMount").then((module) => module.ChannelEmptyPosts),
     () => null,
     false,
 );

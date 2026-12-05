@@ -376,7 +376,7 @@ export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose
  * inline images and file chips use them.
  */
 export const MediaViewer = deferred<ComponentProps<typeof import("./media-viewer-panel").MediaViewer>>(
-    () => import("./media-viewer-panel").then((module) => module.MediaViewer),
+    () => import(/* webpackChunkName: "media-viewer" */ "./media-viewer-panel").then((module) => module.MediaViewer),
     (props, failed) => <MediaViewerFrame failed={failed} onClose={props.onClose} />,
     false,
 );

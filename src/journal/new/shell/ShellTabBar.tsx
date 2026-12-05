@@ -239,13 +239,13 @@ export function ShellTabBar({
                             >
                                 <span className="mn_ShellMore_glyph" aria-hidden="true">
                                     <Icon />
+                                    <Badge count={count} tone={tone} />
                                 </span>
                                 <span className="mn_ShellMore_label">
                                     {label}
                                     {key === "projects" && <small>Weeks view and project pages</small>}
                                     {key === "channels" && <small>Alerts and Digests</small>}
                                 </span>
-                                <Badge count={count} tone={tone} />
                                 <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
                             </button>
                         );

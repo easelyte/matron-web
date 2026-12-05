@@ -17,6 +17,7 @@ Please see LICENSE files in the repository root for full details.
  * The "…" menu and the tasks card offer Close mission… and Move to project…; both open a sheet.
  */
 
+import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronLeftIcon, ClipboardIcon, CloseIcon, KebabIcon, ProjectsIcon } from "../../icons";
@@ -469,7 +470,7 @@ export function MissionScreen({
     const milestonesCard = (
         <Card
             title="Milestones"
-            count={detail.milestones?.length ?? 0}
+            count={detail.milestones?.length || undefined}
             trailing={
                 hasInputs || inputsOnly ? (
                     <Switch
@@ -484,7 +485,7 @@ export function MissionScreen({
             }
             className="mn_MilestonesCard"
         >
-            {milestones.length === 0 ? <p className="mn_Empty">No milestones yet.</p> : null}
+            {milestones.length === 0 ? <ScreenEmpty icon="flag">No milestones yet.</ScreenEmpty> : null}
             {shown.map((milestone) => (
                 <MilestoneRow key={milestone.id} milestone={milestone} now={now} onJump={onJump} />
             ))}
@@ -501,8 +502,13 @@ export function MissionScreen({
     );
 
     const needsCard = (
-        <Card title="Needs you" count={columns.needsYou.length} tone="need" className="mn_NeedsCard">
-            {columns.needsYou.length === 0 ? <p className="mn_Empty">Nothing waiting.</p> : null}
+        <Card
+            title="Needs you"
+            count={columns.needsYou.length || undefined}
+            tone={columns.needsYou.length ? "need" : undefined}
+            className="mn_NeedsCard"
+        >
+            {columns.needsYou.length === 0 ? <ScreenEmpty icon="okc">Nothing waiting.</ScreenEmpty> : null}
             {columns.needsYou.map((item) => (
                 <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} />
             ))}
@@ -511,7 +517,7 @@ export function MissionScreen({
 
     const tasksCard = (
         <Card title="Open tasks & decisions" count={columns.withAgent.length || undefined} className="mn_TasksCard">
-            {columns.withAgent.length === 0 ? <p className="mn_Empty">None.</p> : null}
+            {columns.withAgent.length === 0 ? <ScreenEmpty icon="tasks">None.</ScreenEmpty> : null}
             {columns.withAgent.map((item) => (
                 <MiniRow key={item.id} item={item} onOpen={onOpenItem} />
             ))}
@@ -559,7 +565,7 @@ export function MissionScreen({
     );
 
     return (
-        <div className="mn_PageHost mn_MissionHost">
+        <div className="mn_PageHost mn_MissionHost" data-closed={closed || undefined}>
             <div className="mn_Page">
                 <div className="mn_PageHead">
                     <button type="button" className="mn_Back" onClick={onBack}>
@@ -623,7 +629,8 @@ export function MissionScreen({
                 ) : (
                     <>
                         {closedCard}
-                        {statusCard}
+                        {closed ? <ScreenEmpty icon="okc">Closed</ScreenEmpty> : statusCard}
+                        {closed && !mission.close_summary && status ? statusCard : null}
                         <div className="mn_Cols">
                             <div className="mn_Col">
                                 {chatsCard}

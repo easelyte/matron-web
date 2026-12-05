@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import React, {
+    createContext,
     useCallback,
     useContext,
     useEffect,
@@ -33,10 +34,15 @@ import {
     type VoiceRecordingContext,
     type VoiceSessionClient,
     type VoiceState,
+    type VoiceStopDisposition,
     voiceNoteSessionFor,
 } from "./voice-note-session";
 
 export type { VoiceRecordingContext, VoiceState } from "./voice-note-session";
+
+/** Product switch for the new chat composer only; the harness can override it. */
+export const VOICE_REVIEW_DEFAULT = true;
+export const VoiceReviewContext = createContext(VOICE_REVIEW_DEFAULT);
 
 export interface VoiceRecorder {
     voiceState: VoiceState;
@@ -50,7 +56,10 @@ export interface VoiceRecorder {
     /** A stop was committed and the recorder has not finalized yet: the bar's buttons are inert. */
     stopInFlight: boolean;
     acquireVoice: () => void;
-    commitVoiceStop: (disposition: "send" | "discard") => void;
+    commitVoiceStop: (disposition: VoiceStopDisposition) => void;
+    reviewBlob: Blob | null;
+    elapsedMs: number;
+    analyser: AnalyserNode | null;
     dismissError: () => void;
     /** A send of a finished recording failed: show `message` unless a new recording is under way. */
     reportSendFailure: (message: string) => void;
@@ -88,6 +97,7 @@ export function useVoiceRecorder({
     kind,
     title,
     deliverAway,
+    bars = false,
 }: {
     /** The place the mic serves (a conversation id, an item number). */
     contextKey: string | undefined;
@@ -105,8 +115,11 @@ export function useVoiceRecorder({
      * Without it, leaving the place ends its note, as before.
      */
     deliverAway?: VoiceNoteDeliver;
+    /** New chat composer renders its own bar waveform. */
+    bars?: boolean;
 }): VoiceRecorder {
     const session = voiceNoteSessionFor(client);
+    const reviewEnabled = useContext(VoiceReviewContext);
     const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
     const key = contextKey === undefined ? undefined : `${kind}:${contextKey}`;
     const keyRef = useRef(key);
@@ -154,7 +167,8 @@ export function useVoiceRecorder({
         let recordingKey: string | undefined;
         const check = (): void => {
             const next = session.getSnapshot();
-            const recording = next.target?.key === keyRef.current && next.state === "recording";
+            const recording =
+                next.target?.key === keyRef.current && (next.state === "recording" || next.state === "review");
             if (recordingKey !== undefined && recordingKey === keyRef.current && !recording && next.state !== "error") {
                 restoreVoiceFocusRef.current = Boolean(containerRef.current?.contains(document.activeElement));
             }
@@ -166,7 +180,9 @@ export function useVoiceRecorder({
 
     // The live waveform, drawn from the session's analyser while this surface shows its note.
     useEffect(() => {
-        if (voiceState !== "recording" || !waveformActive) return;
+        if (bars || voiceState !== "recording" || !waveformActive) return;
+        const graph = session.analyser?.context as AudioContext | undefined;
+        if (graph?.state === "suspended") void graph.resume().catch(() => undefined);
         const values = new Uint8Array(session.analyser?.frequencyBinCount ?? 0);
         const reducedMotion =
             typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -203,7 +219,7 @@ export function useVoiceRecorder({
         return () => {
             if (rafId !== null) cancelAnimationFrame(rafId);
         };
-    }, [session, voiceState, waveformActive]);
+    }, [session, voiceState, waveformActive, bars]);
 
     const acquireVoice = useCallback((): void => {
         const currentKey = keyRef.current;
@@ -216,6 +232,7 @@ export function useVoiceRecorder({
             contextKey,
             title,
             persistent,
+            reviewOnLimit: bars && reviewEnabled,
             deliver: (blob, context) => onRecordedRef.current(blob, context),
             deliverAway: persistent
                 ? (blob, context) => deliverAwayRef.current?.(blob, context) ?? Promise.resolve(null)
@@ -225,10 +242,10 @@ export function useVoiceRecorder({
             focusStopRef.current = false;
             setLocalError(refused);
         }
-    }, [session, kind, contextKey, title, persistent, setLocalError]);
+    }, [session, kind, contextKey, title, persistent, setLocalError, bars, reviewEnabled]);
 
     const commitVoiceStop = useCallback(
-        (disposition: "send" | "discard"): void => {
+        (disposition: VoiceStopDisposition): void => {
             session.stop(disposition);
             const inert = session.getSnapshot().stopInFlight;
             containerRef.current?.querySelectorAll<HTMLButtonElement>(".mj_VoiceRecording_action").forEach((button) => {
@@ -271,6 +288,9 @@ export function useVoiceRecorder({
         elapsedLabel: elapsedLabelOf(mine ? snapshot.elapsedMs : 0),
         spokenElapsed: spokenElapsedOf(mine ? snapshot.elapsedMs : 0),
         waveformActive,
+        reviewBlob: mine ? snapshot.reviewBlob : null,
+        elapsedMs: mine ? snapshot.elapsedMs : 0,
+        analyser: mine ? session.analyser : null,
         errorMessage: mine ? snapshot.errorMessage : localError,
         stopInFlight: mine && snapshot.stopInFlight,
         acquireVoice,
@@ -451,17 +471,19 @@ export function VoiceNoteBar({
                         title="Open the conversation this voice note is for"
                         onClick={() => onOpen(live.kind, live.contextKey)}
                     >
-                        <span className="mj_VoiceRecording_dot" aria-hidden="true" />
+                        {snapshot.state === "recording" && (
+                            <span className="mj_VoiceRecording_dot" aria-hidden="true" />
+                        )}
                         <span className="mj_VoiceNoteIndicator_text">
                             <span className="mj_VoiceNoteIndicator_headline">
-                                Recording{" "}
+                                {snapshot.state === "review" ? "Review recording" : "Recording"}{" "}
                                 <span className="mj_VoiceNoteIndicator_time">{elapsedLabelOf(snapshot.elapsedMs)}</span>
                             </span>
                             <span className="mj_VoiceNoteIndicator_subtitle">For {live.title}</span>
                         </span>
                     </button>
                     <span className="mj_ScreenReaderOnly" aria-live="polite">
-                        Voice note recording for {live.title}
+                        Voice note {snapshot.state === "review" ? "ready for review" : "recording"} for {live.title}
                         {spokenElapsedOf(snapshot.elapsedMs)}
                     </span>
                     <button

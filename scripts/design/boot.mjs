@@ -104,6 +104,7 @@ try {
                             full: s.x === 0 && s.y === 0 && s.width === innerWidth && s.height === innerHeight,
                             text: el.textContent.trim(),
                             duration: parseFloat(getComputedStyle(el).transitionDuration) * 1000,
+                            easing: getComputedStyle(el).transitionTimingFunction,
                         };
                     });
                     for (const [key, value] of Object.entries({
@@ -117,6 +118,7 @@ try {
                         full: true,
                         text: "",
                         duration: reducedMotion === "reduce" ? ref.reducedMotionMs : ref.fadeMs,
+                        easing: reducedMotion === "reduce" ? "ease" : "ease-out",
                     }))
                         check(`${label} ${key}`, initial[key], value);
                     async function sample(stage) {
@@ -178,6 +180,77 @@ try {
             }
         }
     }
+    // Trigger readiness at controlled times while the actual app bundle is held back.
+    // Measure from the first frame containing the splash, not navigation start.
+    for (const [readyAfter, reducedMotion] of [
+        [0, "no-preference"],
+        [150, "no-preference"],
+        [400, "no-preference"],
+        [0, "reduce"],
+    ]) {
+        const page = await browser.newPage({ reducedMotion, serviceWorkers: "block" });
+        try {
+            // Keep the bundle pending rather than generating a script load error.
+            await page.route("**/assets/*.js", () => {});
+            await page.addInitScript((readyAfter) => {
+                function firstFrame() {
+                    const splash = document.getElementById("boot-splash");
+                    if (!splash) return requestAnimationFrame(firstFrame);
+                    const start = performance.now();
+                    const timing = (window.bootTiming = { start });
+                    const observer = new MutationObserver(() => {
+                        if (splash.dataset.leaving && timing.leaving === undefined) {
+                            timing.leaving = performance.now();
+                        }
+                        if (!splash.isConnected) {
+                            timing.removed = performance.now();
+                            observer.disconnect();
+                        }
+                    });
+                    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+                    document.addEventListener(
+                        "transitionend",
+                        (event) => {
+                            if (event.target !== splash || event.propertyName !== "opacity") return;
+                            timing.fade = event.elapsedTime * 1000;
+                            timing.opacity = Number(getComputedStyle(splash).opacity);
+                        },
+                        true,
+                    );
+                    setTimeout(() => {
+                        timing.ready = performance.now();
+                        dispatchEvent(new Event("boot-ready"));
+                    }, readyAfter);
+                }
+                requestAnimationFrame(firstFrame);
+            }, readyAfter);
+            await page.goto(server.url, { waitUntil: "commit" });
+            await page.waitForFunction(() => window.bootTiming?.removed !== undefined);
+            const timing = await page.evaluate(() => window.bootTiming);
+            const label = `ready after ${readyAfter}ms ${reducedMotion}`;
+            if (reducedMotion === "reduce") {
+                check(`${label} immediate removal`, timing.removed - timing.ready < 50, true);
+                check(`${label} no fade`, timing.leaving, undefined);
+            } else {
+                const expected = Math.max(timing.start + ref.minHoldMs, timing.ready);
+                check(
+                    `${label} remaining hold`,
+                    timing.leaving >= expected - 5 && timing.leaving < expected + 80,
+                    true,
+                );
+                check(`${label} fade duration`, timing.fade, ref.fadeMs);
+                check(`${label} final opacity`, timing.opacity, 0);
+                check(
+                    `${label} removal time`,
+                    timing.removed - timing.leaving >= ref.fadeMs - 20 &&
+                        timing.removed - timing.leaving < ref.fadeMs + 100,
+                    true,
+                );
+            }
+        } finally {
+            await page.close();
+        }
+    }
     // A saved session whose initial snapshot never returns must expose the app's loading view.
     for (const reducedMotion of ["no-preference", "reduce"]) {
         const page = await browser.newPage({ reducedMotion, serviceWorkers: "block" });
@@ -187,6 +260,15 @@ try {
             if (message.type() === "error") errors.push(message.text());
         });
         await page.addInitScript(() => {
+            document.addEventListener(
+                "transitionend",
+                (event) => {
+                    if (event.target.id === "boot-splash" && event.propertyName === "opacity") {
+                        window.bootFadeMs = event.elapsedTime * 1000;
+                    }
+                },
+                true,
+            );
             localStorage.setItem(
                 "matron_journal_session_v1",
                 JSON.stringify({
@@ -226,6 +308,11 @@ try {
                 true,
             );
             await splash.waitFor({ state: "detached" });
+            check(
+                `hung ${reducedMotion} fade duration`,
+                await page.evaluate(() => window.bootFadeMs ?? 0),
+                reducedMotion === "reduce" ? ref.reducedMotionMs : ref.fadeMs,
+            );
             check(
                 `hung ${reducedMotion} connecting visible`,
                 await page.getByText("Connecting…", { exact: true }).isVisible(),

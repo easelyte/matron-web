@@ -9,6 +9,8 @@ import React, { act, Component, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { ChatTasksFrame, SheetFrame, TrackerFrame } from "../deferred-ui";
+import { setLook } from "../look";
+import { ChunkUpdatePrompt } from "../update-check";
 import { deferred, preloadDeferredUi } from "../lazy";
 
 function Greeting({ name }: { name: string }): React.ReactElement {
@@ -57,6 +59,34 @@ describe("deferred components", () => {
         act(() => root.unmount());
         container.remove();
         jest.useRealTimers();
+    });
+
+    it("shows Retry and recovers a failed new-look deferred view", async () => {
+        setLook("shell", "new");
+        const load = jest
+            .fn<Promise<typeof Greeting>, []>()
+            .mockRejectedValueOnce(new Error("network"))
+            .mockResolvedValue(Greeting);
+        const Lazy = deferred(load, fallback, false, true);
+        const spy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+            await act(async () => root.render(<Lazy name="retry" />));
+            expect(container.textContent).toContain("Couldn't load this part");
+            await act(async () => container.querySelector("button")!.click());
+            expect(text("greeting")).toBe("Hello retry");
+        } finally {
+            setLook("shell", "current");
+            spy.mockRestore();
+        }
+    });
+
+    it("shows a reload-only toast after a chunk failure", async () => {
+        const Lazy = deferred(() => Promise.reject(new Error("ChunkLoadError")), fallback, false);
+        await Lazy.preload().catch(() => undefined);
+        await act(async () => root.render(<ChunkUpdatePrompt />));
+        expect(document.querySelector(".mn_Toast")?.textContent).toContain("New version available");
+        expect(document.querySelector(".mn_Toast")?.textContent).toContain("Reload");
+        expect(document.querySelector(".mn_Toast_dismiss")).toBeNull();
     });
 
     it("shows the fallback while the chunk loads, then the component", async () => {

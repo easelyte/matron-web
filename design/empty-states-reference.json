@@ -1,0 +1,1188 @@
+{
+    "web": {
+        "project-brand-new": [
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "STATUS",
+                "text": "No status yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "NEEDS YOU",
+                "text": "Nothing waiting.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "LATEST",
+                "text": "Nothing has happened on this project yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "MISSIONS",
+                "text": "No open missions.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "FILES AND IMAGES",
+                "text": "No files yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "SESSIONS ON IT NOW",
+                "text": "No sessions are working on it.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            }
+        ],
+        "project-empty-panels": [
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "NEEDS YOU",
+                "text": "Nothing waiting.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "LATEST",
+                "text": "Nothing has happened on this project yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "MISSIONS",
+                "text": "No open missions.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "FILES AND IMAGES",
+                "text": "No files yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "SESSIONS ON IT NOW",
+                "text": "No sessions are working on it.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            }
+        ],
+        "mission-no-milestones": [
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "MILESTONES",
+                "text": "No milestones yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            }
+        ],
+        "mission-completed": [
+            {
+                "text": "Closed",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "NEEDS YOU",
+                "text": "Nothing waiting.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "OPEN TASKS & DECISIONS",
+                "text": "None.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            }
+        ],
+        "projects-no-projects": [
+            {
+                "text": "No projects yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "projects-filtered-out": [
+            {
+                "text": "No projects match “zebra”",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "channels-no-channels": [
+            {
+                "text": "No channels yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            },
+            {
+                "text": "Pick a channel",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "channels-nothing-selected": [
+            {
+                "text": "Pick a channel",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "channels-no-posts": [
+            {
+                "text": "No posts yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "memories-first-use": [
+            {
+                "text": "No memories yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            },
+            {
+                "text": "Select a memory",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "memories-unavailable": [
+            {
+                "text": "Couldn't load memories",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            },
+            {
+                "text": "Select a memory",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "memories-empty-preview": [
+            {
+                "text": "Nothing to preview yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ]
+    },
+    "iphone": {
+        "project-brand-new": [
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "STATUS",
+                "text": "No status yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "NEEDS YOU",
+                "text": "Nothing waiting.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "LATEST",
+                "text": "Nothing has happened on this project yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "MISSIONS",
+                "text": "No open missions.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "FILES AND IMAGES",
+                "text": "No files yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "SESSIONS ON IT NOW",
+                "text": "No sessions are working on it.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            }
+        ],
+        "project-empty-panels": [
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "NEEDS YOU",
+                "text": "Nothing waiting.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "LATEST",
+                "text": "Nothing has happened on this project yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "MISSIONS",
+                "text": "No open missions.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "FILES AND IMAGES",
+                "text": "No files yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "SESSIONS ON IT NOW",
+                "text": "No sessions are working on it.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            }
+        ],
+        "mission-no-milestones": [
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "MILESTONES",
+                "text": "No milestones yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            }
+        ],
+        "mission-completed": [
+            {
+                "text": "Closed",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "NEEDS YOU",
+                "text": "Nothing waiting.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            },
+            {
+                "cardBackground": "rgb(255, 255, 255)",
+                "cardHeader": "OPEN TASKS & DECISIONS",
+                "text": "None.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    10,
+                    10,
+                    10,
+                    10
+                ],
+                "minHeight": 88
+            }
+        ],
+        "projects-no-projects": [
+            {
+                "text": "No projects yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "projects-filtered-out": [
+            {
+                "text": "No projects match “zebra”",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "channels-no-channels": [
+            {
+                "text": "No channels yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "channels-nothing-selected": [
+            {
+                "text": "Pick a channel",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "channels-no-posts": [
+            {
+                "text": "No posts yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "memories-first-use": [
+            {
+                "text": "No memories yet",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "memories-unavailable": [
+            {
+                "text": "Couldn't load memories",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ],
+        "memories-empty-preview": [
+            {
+                "text": "Nothing to preview yet.",
+                "icon": [
+                    28,
+                    28
+                ],
+                "title": [
+                    13,
+                    400,
+                    92,
+                    87,
+                    79
+                ],
+                "gap": 8,
+                "padding": [
+                    16,
+                    12,
+                    16,
+                    12
+                ],
+                "minHeight": 132
+            }
+        ]
+    }
+}

@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * the thread live.
  */
 
+import { ApprovalKeySheet } from "./ApprovalKeySheet";
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { PrototypeIcon } from "../new/prototype-icon";
 import { createPortal } from "react-dom";
@@ -226,6 +227,8 @@ function CommentActions({
     onTap: TapAction;
     onSendSelection: SendSelection;
 }): React.ReactElement | null {
+    const variant = useDetailVariant();
+    const [approval, setApproval] = useState(false);
     const actions = comment.actions ?? [];
     if (actions.length === 0) return null;
     if (replaced) return <ReplacedActions />;
@@ -246,6 +249,9 @@ function CommentActions({
     const gated = actions.filter((label) => needsApprovalKey(item, label, comment));
     return (
         <>
+            {approval && (
+                <ApprovalKeySheet title="Approval requested" body={comment.body} onBack={() => setApproval(false)} />
+            )}
             <div
                 className={`mj_TrackerActions${readOnly ? " mj_TrackerActions_record" : ""}`}
                 role="group"
@@ -260,9 +266,9 @@ function CommentActions({
                             type="button"
                             className={`mj_TrackerAction${chosen ? " mj_TrackerAction_chosen" : ""}`}
                             aria-pressed={chosen}
-                            disabled={inert || keyed}
+                            disabled={inert || (keyed && variant !== "new")}
                             title={keyed ? APPROVE_ON_DEVICE : undefined}
-                            onClick={() => void onTap(comment, label)}
+                            onClick={() => (keyed ? setApproval(true) : void onTap(comment, label))}
                         >
                             {label}
                         </button>
@@ -291,7 +297,7 @@ function ItemActions({
     superseded = false,
     onTap,
 }: {
-    item: Pick<TrackerItem, "step_up" | "consent">;
+    item: Pick<TrackerItem, "step_up" | "consent" | "title" | "body">;
     actions: string[];
     chosen: string | null;
     disabled: boolean;
@@ -301,12 +307,30 @@ function ItemActions({
     superseded?: boolean;
     onTap: (label: string) => void;
 }): React.ReactElement | null {
+    const variant = useDetailVariant();
+    const [approval, setApproval] = useState(false);
     if (actions.length === 0) return null;
     // A button that needs the approval key cannot be answered from this app: it stays visible, so
     // the user sees what is asked, but only the iPhone and Mac apps can sign the tap.
     const gated = actions.filter((label) => needsApprovalKey(item, label));
+    const decline = actions.find((label) => !gated.includes(label) && /^(decline|deny|reject|no)$/i.test(label));
     return (
         <>
+            {approval && (
+                <ApprovalKeySheet
+                    title={item.title}
+                    body={item.body}
+                    onBack={() => setApproval(false)}
+                    onDecline={
+                        decline
+                            ? () => {
+                                  setApproval(false);
+                                  onTap(decline);
+                              }
+                            : undefined
+                    }
+                />
+            )}
             <div
                 className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}${superseded ? " mj_TrackerActions_superseded" : ""}`}
                 role="group"
@@ -321,9 +345,9 @@ function ItemActions({
                             type="button"
                             className={`mj_TrackerAction${isChosen ? " mj_TrackerAction_chosen" : ""}`}
                             aria-pressed={isChosen}
-                            disabled={disabled || readOnly || keyed}
+                            disabled={disabled || readOnly || (keyed && variant !== "new")}
                             title={keyed ? APPROVE_ON_DEVICE : undefined}
-                            onClick={isChosen ? undefined : () => onTap(label)}
+                            onClick={isChosen ? undefined : () => (keyed ? setApproval(true) : onTap(label))}
                         >
                             {label}
                         </button>

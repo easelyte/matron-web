@@ -32,8 +32,41 @@ describe("boot splash hand-off", () => {
     it("dismisses on the first real screen", () => {
         dismissBootSplash();
         dismissBootSplash();
+        jest.advanceTimersByTime(249);
+        expect(splash()?.hasAttribute("data-leaving")).toBe(false);
+        jest.advanceTimersByTime(1);
         expect(splash()?.hasAttribute("data-leaving")).toBe(true);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(899);
+        expect(splash()).not.toBeNull();
+        jest.advanceTimersByTime(1);
+        splash()?.dispatchEvent(new Event("transitionend"));
+        expect(splash()).toBeNull();
+    });
+
+    it("holds only for the remaining time", () => {
+        jest.advanceTimersByTime(150);
+        dismissBootSplash();
+        jest.advanceTimersByTime(99);
+        expect(splash()?.hasAttribute("data-leaving")).toBe(false);
+        jest.advanceTimersByTime(1);
+        expect(splash()?.hasAttribute("data-leaving")).toBe(true);
+    });
+
+    it("does not hold after the minimum time", () => {
+        jest.advanceTimersByTime(300);
+        dismissBootSplash();
+        expect(splash()?.hasAttribute("data-leaving")).toBe(true);
+    });
+
+    it("removes immediately with reduced motion", () => {
+        motion.mockReturnValue({ matches: true });
+        dismissBootSplash();
+        expect(splash()).toBeNull();
+    });
+
+    it("removes immediately on an error during the hold", () => {
+        dismissBootSplash();
+        window.dispatchEvent(new Event("error"));
         expect(splash()).toBeNull();
     });
 
@@ -44,7 +77,8 @@ describe("boot splash hand-off", () => {
         jest.advanceTimersByTime(1);
         if (!reduced) {
             expect(splash()?.hasAttribute("data-leaving")).toBe(true);
-            jest.advanceTimersByTime(200);
+            jest.advanceTimersByTime(900);
+            splash()?.dispatchEvent(new Event("transitionend"));
         }
         expect(splash()).toBeNull();
     });
@@ -63,6 +97,7 @@ describe("boot splash hand-off", () => {
 
     it("removes immediately on an error during the fade", () => {
         dismissBootSplash();
+        jest.advanceTimersByTime(250);
         window.dispatchEvent(new Event("error"));
         expect(splash()).toBeNull();
     });

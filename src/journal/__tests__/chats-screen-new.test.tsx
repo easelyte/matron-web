@@ -321,6 +321,45 @@ describe("new chat screen", () => {
         expect(palette()?.hasAttribute("data-look")).toBe(false);
     });
 
+    it("wraps markdown tables and renders images only in the new look", async () => {
+        await render({
+            events: [
+                {
+                    ...EVENTS[1],
+                    payload: {
+                        body: "| Box | Name |\n| --- | --- |\n| devbox1 | lab-vm2 |\n\n- [x] Built\n- [ ] Tested\n\n![Sample](/icons/180.png)\n\n![Remote](https://images.example/r.png)\n\n![Slash](/\\host.example/s.png)\n\n![Scheme](//host.example/p.png)",
+                    },
+                },
+            ],
+        });
+        const prose = () => container.querySelector(".mj_Markdown")!;
+        const currentTable = () => prose().querySelector("table")!;
+        expect(currentTable().parentElement).toBe(prose());
+        expect(prose().querySelector("img")).toBeNull();
+        await lookOn();
+        const region = currentTable().parentElement!;
+        expect(region.className).toBe("mn_MarkdownTable");
+        expect(region.getAttribute("role")).toBe("region");
+        expect(region.getAttribute("aria-label")).toBe("Scrollable table");
+        expect(region.tabIndex).toBe(0);
+        expect(currentTable().querySelector("tbody td")?.textContent).toBe("devbox1");
+        expect(currentTable().querySelector("tbody td:nth-child(2)")?.className).toBe("mn_MarkdownCellAtomic");
+        const tasks = [...prose().querySelectorAll<HTMLInputElement>(".task-list-item input")];
+        expect(tasks.map((input) => [input.disabled, input.checked])).toEqual([
+            [true, true],
+            [true, false],
+        ]);
+        // The parser percent-encodes the backslash, so "/\\host" stays a path on this origin.
+        expect([...prose().querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+            "/icons/180.png",
+            "/%5Chost.example/s.png",
+        ]);
+        for (const img of prose().querySelectorAll("img")) expect(new URL(img.src).origin).toBe(window.location.origin);
+        await act(async () => setLook("chats", "current"));
+        expect(currentTable().parentElement).toBe(prose());
+        expect(prose().querySelector("img")).toBeNull();
+    });
+
     it("opens a copy-or-cancel dialog from a blocked message link only in the new look", async () => {
         const url = "example:blocked";
         await render({
@@ -1293,9 +1332,10 @@ describe("ordinary new-look feedback", () => {
             const button = container.querySelector<HTMLButtonElement>('[aria-label="Copy code"]')!;
             await act(async () => button.click());
             expect(toast()?.textContent).toBe("Copied");
-            expect(button.textContent).toBe("copy");
+            expect(button.textContent).toBe("Copy code");
             await act(async () => button.click());
             expect(toast()?.textContent).toBe("Copy failed");
+            expect(button.textContent).toBe("Copy code");
             expect(toast()?.getAttribute("role")).toBe("alert");
         } finally {
             copy.mockRestore();
