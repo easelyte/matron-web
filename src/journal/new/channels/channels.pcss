@@ -204,11 +204,6 @@ Please see LICENSE files in the repository root for full details.
     margin: var(--matron-space-7) var(--matron-space-6);
 }
 
-[data-look="new"] .mn_ChEmpty {
-    margin: auto;
-    color: var(--matron-text-tertiary);
-}
-
 [data-look="new"] .mn_ChHeader {
     flex: none;
     padding: var(--matron-space-6);
@@ -258,4 +253,13 @@ Please see LICENSE files in the repository root for full details.
 /* Script posts are a feed, not agent turns with an accent bar. */
 [data-look="new"] .mn_ChannelChat .mj_EventTile:has(> .mj_SenderName_theirs) {
     border-inline-start: 0;
+}
+
+[data-look="new"] .mn_ChPickStack {
+    display: none;
+}
+@container channels (max-width: 695px) {
+    [data-look="new"] .mn_ChPickStack {
+        display: block;
+    }
 }

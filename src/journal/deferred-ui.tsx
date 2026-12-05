@@ -571,6 +571,12 @@ export const ChannelChatHeader = deferred<ComponentProps<ChannelsModule["Channel
     false,
 );
 
+export const ChannelEmptyPosts = deferred<Record<string, never>>(
+    () => import("./new/channels/ChannelsMount").then((module) => module.ChannelEmptyPosts),
+    () => null,
+    false,
+);
+
 /** With the new frame on, its rail pins and tab bar load at once: both show on the first screen. */
 export function preloadShellChunks(): Promise<void> {
     if (getLook("shell") !== "new") return Promise.resolve();

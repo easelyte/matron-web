@@ -441,6 +441,34 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     const now = Date.now();
     const { detail, others } = missionFixture(now);
     const project = projectFixture(now);
+    const empty = params.get("empty");
+    if (empty?.startsWith("project-")) {
+        const d = project.detail;
+        Object.assign(d, {
+            missions: [],
+            needs_you: [],
+            recent_milestones: [],
+            sessions_by_box: {},
+            files: undefined,
+            decisions: undefined,
+            milestones: undefined,
+        });
+        Object.assign(d.project, {
+            missions: { running: 0, waiting: 0, idle: 0, quiet: 0, closed: 0 },
+            needs_you: 0,
+            open_items: 0,
+        });
+        if (empty === "project-brand-new") Object.assign(d.project, { status: null, body: "", title: "New project" });
+    }
+    if (empty === "mission-no-milestones") detail.milestones = [];
+    if (empty === "mission-completed") {
+        Object.assign(detail.mission, { state: "closed", close_summary: "Finished." });
+        detail.items = [];
+    }
+    if (empty === "projects-no-projects") {
+        project.projects = [];
+        project.missions = [];
+    }
     const client = new MatronJournalClient();
     stubClient(client);
     const state: ClientState = {
@@ -951,14 +979,15 @@ function mountChannels(): void {
     const { conversations, agents } = channelsFixture(now);
     const client = new MatronJournalClient();
     stubClient(client);
-    const open = view !== "list";
+    const empty = params.get("empty");
+    const open = view !== "list" && empty !== "channels-no-channels" && empty !== "channels-nothing-selected";
     const state: ClientState = {
         ...client.getSnapshot(),
         phase: "signed-in",
         session: SESSION,
-        conversations,
+        conversations: empty === "channels-no-channels" ? [] : conversations,
         agents,
-        events: open ? channelPostsFixture(now) : [],
+        events: open && empty !== "channels-no-posts" ? channelPostsFixture(now) : [],
         pendingMessages: [],
         connection: "online",
         hasOlderHistory: false,
@@ -971,11 +1000,39 @@ function mountChannels(): void {
     createRoot(container).render(<MatronApp client={client} />);
 }
 
+function mountMemories(): void {
+    const now = Date.now();
+    const empty = params.get("empty");
+    const client = new MatronJournalClient();
+    stubClient(client);
+    const memories = memoriesDemo(now);
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations: [],
+        agents: [],
+        events: [],
+        pendingMessages: [],
+        connection: "online",
+        memories: empty === "memories-unavailable" ? undefined : empty === "memories-first-use" ? [] : memories,
+        memoriesError: empty === "memories-unavailable",
+        trackerView: {
+            open: true,
+            view: "memories",
+            ...(empty === "memories-empty-preview" ? { selectedMemoryName: "" } : {}),
+        },
+    };
+    (client as unknown as { state: ClientState }).state = state;
+    createRoot(document.getElementById("matron")!).render(<MatronApp client={client} />);
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
     if (screen === "chats") return mountChats();
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
     if (screen === "channels") return mountChannels();
+    if (screen === "memories") return mountMemories();
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),

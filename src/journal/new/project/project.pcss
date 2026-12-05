@@ -515,3 +515,38 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] [data-side="on"] .mn_ProjectHost .mn_Back {
     display: none;
 }
+
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_ProjectHost .mn_PjLatestCard:has(.mn_ScreenEmpty),
+    [data-look="new"] .mn_ProjectHost .mn_PjFilesCard:has(.mn_ScreenEmpty),
+    [data-look="new"] .mn_ProjectHost .mn_PjFolds:has(.mn_ScreenEmpty) {
+        display: block;
+    }
+    [data-look="new"] .mn_ProjectHost .mn_PjLatestCard:has(.mn_ScreenEmpty) {
+        order: 2;
+    }
+    [data-look="new"] .mn_ProjectHost .mn_PjMissionsCard:has(.mn_ScreenEmpty) {
+        order: 3;
+    }
+}
+
+/* An empty project reads as one stack of panels rather than two sparse columns. */
+[data-look="new"]
+    .mn_ProjectHost
+    .mn_Cols:has(.mn_PjNeedsCard .mn_ScreenEmpty):has(.mn_PjLatestCard .mn_ScreenEmpty):has(
+        .mn_PjMissionsCard .mn_ScreenEmpty
+    ),
+[data-look="new"]
+    .mn_ProjectHost
+    .mn_Cols:has(.mn_PjNeedsCard .mn_ScreenEmpty):has(.mn_PjLatestCard .mn_ScreenEmpty):has(
+        .mn_PjMissionsCard .mn_ScreenEmpty
+    )
+    > .mn_Col {
+    display: contents;
+}
+[data-look="new"] .mn_ProjectHost .mn_Cols:has(.mn_PjLatestCard .mn_ScreenEmpty) .mn_PjLatestCard {
+    order: 2;
+}
+[data-look="new"] .mn_ProjectHost .mn_Cols:has(.mn_PjLatestCard .mn_ScreenEmpty) .mn_PjMissionsCard {
+    order: 3;
+}

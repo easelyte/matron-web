@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import React, { useEffect, useMemo, useState } from "react";
+import { ScreenEmpty } from "../primitives/ScreenEmpty";
 
 import { ConvoNotifyBell } from "../../ChatHeaderRooms";
 import type { MatronJournalClient } from "../../client";
@@ -88,4 +89,8 @@ export function ChannelChatHeader({
             bell={<ConvoNotifyBell client={client} convoId={row.id} newLook />}
         />
     );
+}
+
+export function ChannelEmptyPosts(): React.ReactElement {
+    return <ScreenEmpty icon="convos">No posts yet</ScreenEmpty>;
 }

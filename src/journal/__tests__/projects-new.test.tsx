@@ -344,6 +344,13 @@ describe("ProjectsScreen", () => {
         expect(onNewProject).toHaveBeenCalled();
     });
 
+    it("distinguishes an empty project list from a filter with no matches", () => {
+        render({ page: { kind: "all" }, projects: [], missions: [] });
+        expect(container.querySelector(".mn_ScreenEmpty > span")?.textContent).toBe("No projects yet");
+        render({ page: { kind: "all" }, projects: [], missions: [], query: "zebra" });
+        expect(container.querySelector(".mn_ScreenEmpty > span")?.textContent).toBe("No projects match “zebra”");
+    });
+
     it("shows a detail beside the sidebar, marking its project and no page", () => {
         const timeline = timelineFixture(NOW);
         const first = timeline.pages[timeline.weeks[0].week];

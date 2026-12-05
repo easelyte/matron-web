@@ -222,3 +222,21 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MissionChoice[aria-pressed="true"] {
     background: var(--matron-surface-selected);
 }
+
+/* Closure and outstanding actions come first; keep the mission history available below. */
+[data-look="new"] .mn_MissionHost[data-closed] .mn_Cols,
+[data-look="new"] .mn_MissionHost[data-closed] .mn_Col {
+    display: contents;
+}
+[data-look="new"] .mn_MissionHost[data-closed] .mn_NeedsCard {
+    order: 1;
+}
+[data-look="new"] .mn_MissionHost[data-closed] .mn_TasksCard {
+    order: 2;
+}
+[data-look="new"] .mn_MissionHost[data-closed] .mn_ChatsCard {
+    order: 3;
+}
+[data-look="new"] .mn_MissionHost[data-closed] .mn_MilestonesCard {
+    order: 4;
+}
