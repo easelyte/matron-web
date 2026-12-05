@@ -1223,7 +1223,6 @@ export function SettingsSheet({
                             />
                         </div>
                     )}
-                    <OldLookSwitch />
                     {shellLook === "new" && (
                         <div className="mj_SettingsSheet_row">
                             <span>Keyboard shortcuts</span>

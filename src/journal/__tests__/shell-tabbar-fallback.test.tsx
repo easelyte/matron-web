@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /*
  * The new frame's phone tab bar loads in its own chunk. If that chunk cannot be fetched, the frame
  * keeps the rail on phones (data-tabbar="failed"), fetches the chunk again when the browser comes
- * back online, and brings the tab bar back. Turning the frame on in Settings fetches it at once.
+ * back online, and brings the tab bar back. Preloading the new frame fetches it at once.
  */
 
 import { act } from "react";
@@ -18,7 +18,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { setAllLooks, setLook } from "../look";
-import { OldLookSwitch } from "../SettingsSheet";
+import { preloadShellChunks } from "../deferred-ui";
 import type { ClientState, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -100,10 +100,10 @@ const wrapper = (): HTMLElement => container.querySelector<HTMLElement>(".mj_App
 const tabBar = (): HTMLElement | null => container.querySelector('[data-testid="shell-tab-bar"]');
 
 describe("the new frame's tab bar chunk", () => {
-    it("is fetched when the old look switch in Settings turns off", async () => {
-        await act(async () => root.render(<OldLookSwitch />));
+    it("is fetched when preloading the new shell", async () => {
+        setLook("shell", "new");
         const before = mockChunk.fetches;
-        await act(async () => container.querySelector<HTMLButtonElement>('[data-setting="old-look"]')!.click());
+        await act(async () => preloadShellChunks());
         expect(mockChunk.fetches).toBe(before + 1);
     });
 
