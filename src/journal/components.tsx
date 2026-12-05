@@ -50,7 +50,6 @@ import {
     unanswerableAgentRequestNotice,
 } from "./agent-chat";
 import { PromptPeopleGlyph } from "./icons";
-import { deferred } from "./lazy";
 const SharingCard = deferred(
     () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
     () => <p role="status">Loading request…</p>,
