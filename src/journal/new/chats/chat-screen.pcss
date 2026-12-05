@@ -796,7 +796,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_EventTile[data-layout="bubble"] .mj_SenderName .mj_MessageTimestamp {
     color: inherit;
     font-size: inherit;
-    line-height: inherit;
+    /* The shared timestamp line-height is important in the current look. */
+    line-height: var(--matron-line-body-ratio) !important;
 }
 
 [data-look="new"] .mn_SenderInitial {
