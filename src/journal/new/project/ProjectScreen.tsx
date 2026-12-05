@@ -517,7 +517,12 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
 
     const needsShown = allNeeds ? needsYou : needsYou.slice(0, NEEDS_SHOWN);
     const needsCard = (
-        <Card title="Needs you" count={needsYou.length} tone="need" className="mn_PjNeedsCard">
+        <Card
+            title="Needs you"
+            count={needsYou.length || undefined}
+            tone={needsYou.length ? "need" : undefined}
+            className="mn_PjNeedsCard"
+        >
             {needsYou.length === 0 ? <ScreenEmpty icon="okc">Nothing waiting.</ScreenEmpty> : null}
             {needsShown.map((item) => (
                 <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} />
@@ -533,7 +538,14 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const missionsCard = (
         <Card
             title="Missions"
-            count={`${openMissions.length} open${closedMissions.length ? ` · ${closedMissions.length} closed` : ""}`}
+            count={
+                [
+                    openMissions.length ? `${openMissions.length} open` : "",
+                    closedMissions.length ? `${closedMissions.length} closed` : "",
+                ]
+                    .filter(Boolean)
+                    .join(" · ") || undefined
+            }
             className="mn_PjMissionsCard"
         >
             {openMissions.length === 0 ? <ScreenEmpty icon="projects">No open missions.</ScreenEmpty> : null}

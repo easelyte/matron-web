@@ -470,7 +470,7 @@ export function MissionScreen({
     const milestonesCard = (
         <Card
             title="Milestones"
-            count={detail.milestones?.length ?? 0}
+            count={detail.milestones?.length || undefined}
             trailing={
                 hasInputs || inputsOnly ? (
                     <Switch
@@ -502,7 +502,12 @@ export function MissionScreen({
     );
 
     const needsCard = (
-        <Card title="Needs you" count={columns.needsYou.length} tone="need" className="mn_NeedsCard">
+        <Card
+            title="Needs you"
+            count={columns.needsYou.length || undefined}
+            tone={columns.needsYou.length ? "need" : undefined}
+            className="mn_NeedsCard"
+        >
             {columns.needsYou.length === 0 ? <ScreenEmpty icon="okc">Nothing waiting.</ScreenEmpty> : null}
             {columns.needsYou.map((item) => (
                 <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} />

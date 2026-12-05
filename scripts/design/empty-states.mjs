@@ -41,7 +41,15 @@ function measure(el) {
     const css = getComputedStyle(el);
     const type = getComputedStyle(title);
     const rect = icon.getBoundingClientRect();
+    const card = el.closest(".cardx, .mn_Card");
+    const head = card?.querySelector(":scope > h4, :scope > .mn_Card_head");
     return {
+        ...(card && head
+            ? {
+                  cardBackground: getComputedStyle(card).backgroundColor,
+                  cardHeader: head.innerText.replace(/\s+/g, " ").trim(),
+              }
+            : {}),
         text: title.textContent,
         icon: [rect.width, rect.height],
         title: [parseFloat(type.fontSize), Number(type.fontWeight), ...type.color.match(/\d+/g).map(Number)],
