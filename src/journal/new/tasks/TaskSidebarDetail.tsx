@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * An item opened inside the chat's task sidebar (SH-17), in place of the list: For you's item
- * detail with "‹ Tasks" back to the list and a close. The sidebar keeps its own copy of the item,
+ * detail with "‹ Tasks" back to the list and a close, or a back chevron to the chat in the main pane.
+ * The sidebar keeps its own copy of the item,
  * read through the client, so opening it or acting on it never moves For you's selection. The copy
  * is read again whenever the sidebar's list reloads, which an item change on the journal causes.
  */
@@ -28,6 +29,8 @@ export interface TaskSidebarDetailProps {
     num: number;
     /** Changes whenever the sidebar's list reloads: the item is read again then. */
     revision: unknown;
+    /** Only the main-pane cover goes directly back to the chat; the sheet goes back to Tasks. */
+    cover?: boolean;
     onBack: () => void;
     onClose: () => void;
 }
@@ -36,6 +39,7 @@ export function TaskSidebarDetail({
     client,
     num,
     revision,
+    cover,
     onBack,
     onClose,
 }: TaskSidebarDetailProps): React.ReactElement {
@@ -100,8 +104,8 @@ export function TaskSidebarDetail({
                         comments={shown.comments}
                         client={client}
                         onBack={onBack}
-                        back="Tasks"
-                        onClose={onClose}
+                        back={cover ? "chat" : "Tasks"}
+                        onClose={cover ? undefined : onClose}
                     />
                 </ItemSkin>
             </div>
@@ -112,11 +116,11 @@ export function TaskSidebarDetail({
             <button
                 type="button"
                 className="mj_TrackerBack mj_TrackerBack_labelled"
-                aria-label="Back to Tasks"
+                aria-label={cover ? "Back to chat" : "Back to Tasks"}
                 onClick={onBack}
             >
                 <ChevronLeftIcon />
-                <span className="mj_TrackerBack_text">Tasks</span>
+                <span className="mj_TrackerBack_text">{cover ? "chat" : "Tasks"}</span>
             </button>
             {failed ? (
                 <TaskSidebarEmpty

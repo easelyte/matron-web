@@ -6,16 +6,9 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Where the chat's task sidebar goes (SH-15's side panel rule, the same one the file preview
- * follows, through its helpers in ../file-preview/place.ts and ../shell/split.ts):
- *
- * - beside the chat only where the chat keeps its 416 minimum (about 1100 wide and up);
- * - narrower, it lies over the chat's right edge, with a shadow;
- * - at the frame's stacked step (chatOverlayQuery) it covers the chat, as the stylesheets already
- *   have it;
- * - at the phone step (the new frame's SHELL_PHONE_MAX, or the current frame's phone layout, which
- *   is where that frame's panes cover the chat) it is a full-height sheet: up to the status bar's
- *   inset only, with one grabber (SH-17, tasks.pcss).
+ * Where the chat's task sidebar goes, by window width: a full-height sheet at the phone step
+ * (or when covering the current frame), the chat's main pane otherwise below 1000,
+ * over its right edge from 1000 to 1099, and beside it from 1100 up.
  *
  * Drawn inside the sidebar, it measures the row the sidebar sits in and the chat beside it, and
  * marks the sidebar with `data-mode` and its width: measured, never polled, at most once a frame.
@@ -23,11 +16,12 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useLayoutEffect, useRef, useState } from "react";
 
-import { hostMinimum, isPhone, OVERLAY_BELOW, PREVIEW_DEFAULT, PREVIEW_MAX, previewRoom } from "../file-preview/place";
+import { hostMinimum, PREVIEW_DEFAULT, PREVIEW_MAX, previewRoom } from "../file-preview/place";
 import { SPLIT_LIST_MIN } from "../shell/split";
 import { usePersistedSplit } from "../../use-persisted-split";
+
 import { getLook } from "../../look";
-import { chatOverlayQuery, SHELL_PHONE_MAX, windowAtMost } from "../shell/shell-layout";
+import { SHELL_PHONE_MAX, windowAtMost } from "../shell/shell-layout";
 
 export type SidebarMode = "beside" | "over" | "cover" | "sheet";
 
@@ -37,21 +31,29 @@ export function coverMode(): SidebarMode {
     return windowAtMost(SHELL_PHONE_MAX, false) ? "sheet" : "cover";
 }
 
-/** The sidebar's place for a window and the room beside the chat: the file preview's rule. */
+/** The task panel's own width steps, independent of the file preview's. */
+export const TASK_PANE_BELOW = 1000;
+export const TASK_SIDEBAR_BESIDE_FROM = 1100;
+
 export function placeTaskSidebar(
     windowWidth: number,
     room: number,
     hostMin: number,
     preferred = PREVIEW_DEFAULT,
 ): { mode: SidebarMode; width: number } {
+    if (windowWidth < TASK_PANE_BELOW) return { mode: coverMode(), width: 0 };
     const max = Math.floor(room - hostMin);
-    if (windowWidth < OVERLAY_BELOW || max < SPLIT_LIST_MIN || isPhone()) {
+    if (windowWidth < TASK_SIDEBAR_BESIDE_FROM) {
         return { mode: "over", width: Math.max(0, Math.min(PREVIEW_DEFAULT, room)) };
     }
     return { mode: "beside", width: Math.max(SPLIT_LIST_MIN, Math.min(preferred, PREVIEW_MAX, max)) };
 }
 
-export function TaskSidebarPlacement(): React.ReactElement {
+export function TaskSidebarPlacement({
+    onModeChange,
+}: {
+    onModeChange: (mode: SidebarMode) => void;
+}): React.ReactElement {
     const ref = useRef<HTMLSpanElement>(null);
     const [layout, setLayout] = useState<{ mode: SidebarMode; width: number; max: number }>();
     const max = layout?.max ?? PREVIEW_MAX;
@@ -67,11 +69,12 @@ export function TaskSidebarPlacement(): React.ReactElement {
         const host = row?.querySelector<HTMLElement>(":scope > .mj_ChatView_wrapper");
         if (!pane || !row || !host) return undefined;
         const measure = (): void => {
-            if (window.matchMedia?.(chatOverlayQuery()).matches) {
-                setLayout({ mode: coverMode(), width: 0, max: PREVIEW_MAX });
-                return;
-            }
-            const room = previewRoom(row, host, pane);
+            // In cover mode the chat is hidden; the pane now occupies its slot in the row.
+            const room = previewRoom(
+                row,
+                pane.dataset.mode === "cover" && !host.getClientRects().length ? pane : host,
+                pane,
+            );
             const hostMin = hostMinimum(host, false);
             // Measure the largest possible beside width; the hook clamps the preference to it.
             const placed = placeTaskSidebar(window.innerWidth, room, hostMin, PREVIEW_MAX);
@@ -102,9 +105,10 @@ export function TaskSidebarPlacement(): React.ReactElement {
         const pane = ref.current?.closest<HTMLElement>(".mj_ChatTasks");
         if (!pane || !layout) return;
         pane.dataset.mode = layout.mode;
+        onModeChange(layout.mode);
         if (layout.mode === "cover" || layout.mode === "sheet") pane.style.removeProperty("width");
         else pane.style.width = `${layout.mode === "beside" ? split.width : layout.width}px`;
-    }, [layout, split.width]);
+    }, [layout, split.width, onModeChange]);
 
     return (
         <>

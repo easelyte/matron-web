@@ -1,0 +1,161 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+import { openPage, serve, OUT } from "./lib.mjs";
+
+const shots = path.join(OUT, "tasks-narrow");
+fs.mkdirSync(shots, { recursive: true });
+const { server, base } = await serve();
+const browser = await chromium.launch();
+const near = (actual, expected, label) =>
+    assert.ok(Math.abs(actual - expected) <= 1, `${label}: ${actual} vs ${expected}`);
+
+try {
+    for (const theme of ["light", "dark"]) {
+        for (const [width, mode] of [
+            [390, "sheet"],
+            [900, "cover"],
+            [1000, "over"],
+            [1050, "over"],
+            [1100, "beside"],
+        ]) {
+            const { page, context, errors, blocked } = await openPage(browser, {
+                viewport: { width, height: 900 },
+                now: Date.parse("2026-06-10T10:42:00Z"),
+                theme,
+                url: `${base}/?screen=chats&look.shell=new&look.chats=new&look.tasks=new&status=1&taskList=1&theme=${theme}`,
+            });
+            assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
+            const chat = page.locator(".mj_ChatView_wrapper");
+            const toggle = chat.locator(".mj_ChatTasksToggle");
+            const pane = page.locator(".mj_ChatTasks");
+            const back = pane.getByRole("button", { name: "Back to chat", exact: true });
+            await toggle.waitFor();
+            const before = await chat.boundingBox();
+            await toggle.click();
+            await pane.locator(".mj_TrackerItemRow").first().waitFor();
+            await page.locator(".mj_ChatTasks[data-mode]").waitFor();
+            const actual = await pane.getAttribute("data-mode");
+            const panel = await pane.boundingBox();
+            const host = await chat.boundingBox();
+            console.log(theme, width, actual, JSON.stringify({ before, panel, host }));
+            assert.equal(actual, mode, `${theme} ${width}: tasks placement`);
+            if (mode === "sheet") {
+                near(panel.x, 0, "sheet left edge");
+                near(panel.y, 0, "sheet top edge without safe-area insets");
+                near(panel.width, width, "sheet width");
+                near(panel.height, 900, "sheet full height");
+                assert.equal(await back.isVisible(), false, "sheet keeps its close button");
+                assert.equal(await pane.getByRole("button", { name: "Close tasks and decisions" }).isVisible(), true);
+                const style = await pane.evaluate((node) => {
+                    const sheet = getComputedStyle(node);
+                    const grabber = getComputedStyle(node, "::before");
+                    return {
+                        position: sheet.position,
+                        radius: sheet.borderTopLeftRadius,
+                        shadow: sheet.boxShadow,
+                        grabberWidth: grabber.width,
+                        grabberHeight: grabber.height,
+                        grabberContent: grabber.content,
+                    };
+                });
+                assert.equal(style.position, "fixed");
+                assert.ok(parseFloat(style.radius) > 0, "sheet rounded top");
+                assert.notEqual(style.shadow, "none", "sheet shadow");
+                assert.notEqual(style.grabberContent, "none");
+                assert.equal(style.grabberWidth, "36px");
+                assert.equal(style.grabberHeight, "5px");
+            } else {
+                near(panel.x + panel.width, before.x + before.width, "right edge");
+                near(panel.height, before.height, "height");
+            }
+            if (mode === "cover") {
+                assert.equal(await chat.isVisible(), false, "chat must not be visible");
+                near(panel.x, before.x, "pane starts at chat edge");
+                near(panel.width, before.width, "full chat pane width");
+                assert.equal(await back.isVisible(), true);
+                assert.equal(await back.locator("svg").count(), 1);
+                const button = await back.boundingBox();
+                near(button.width, 44, "back touch target width");
+                near(button.height, 44, "back touch target height");
+                assert.ok(button.x - panel.x < 24 && button.y - panel.y < 24, "back at top left");
+            } else if (mode !== "sheet") {
+                assert.equal(await chat.isVisible(), true);
+                assert.equal(await back.isVisible(), false);
+                if (mode === "over") {
+                    near(host.width, before.width, "chat not squeezed");
+                    assert.ok(panel.x > host.x && panel.x < host.x + host.width, "panel overlaps chat");
+                } else {
+                    near(host.x + host.width, panel.x, "panel beside chat");
+                    assert.ok(host.width >= 415, "chat keeps its minimum width");
+                }
+            }
+            await page.screenshot({ path: path.join(shots, `${width}-${theme}-list.png`) });
+            await pane.locator(".mj_TrackerItemRow").first().click();
+            await pane.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
+            assert.equal(await pane.getAttribute("data-mode"), mode, "detail keeps placement");
+            if (mode !== "sheet") assert.equal(await chat.isVisible(), mode !== "cover");
+            await page.screenshot({ path: path.join(shots, `${width}-${theme}-detail.png`) });
+            if (mode === "cover") {
+                await back.waitFor();
+                const detailBack = await back.boundingBox();
+                near(detailBack.width, 44, "detail back touch target width");
+                near(detailBack.height, 44, "detail back touch target height");
+                assert.ok(detailBack.x - panel.x < 24 && detailBack.y - panel.y < 24, "detail back at top left");
+                assert.equal(await back.locator("svg").count(), 1);
+                await back.click();
+                await pane.waitFor({ state: "detached" });
+                await toggle.waitFor();
+                await toggle.click();
+                await back.click();
+                await pane.waitFor({ state: "detached" });
+                await toggle.click();
+                await back.waitFor();
+                await back.press("Escape");
+                await pane.waitFor({ state: "detached" });
+                await toggle.waitFor();
+            } else if (mode === "sheet") {
+                const toList = pane.getByRole("button", { name: "Back to Tasks" });
+                near((await toList.boundingBox()).height, 44, "sheet detail back touch target");
+                await toList.click();
+                await pane.locator(".mj_TrackerItemRow").first().waitFor();
+                assert.equal(await pane.getAttribute("data-mode"), "sheet");
+                await pane.getByRole("button", { name: "Close tasks and decisions" }).click();
+                await pane.waitFor({ state: "detached" });
+                await toggle.click();
+                await pane.getByRole("button", { name: "Close tasks and decisions" }).press("Escape");
+                await pane.waitFor({ state: "detached" });
+            } else {
+                const toList = pane.getByRole("button", { name: "Back to Tasks" });
+                await toList.press("Escape");
+                assert.equal(await pane.isVisible(), true, "Escape leaves the sidebar open");
+                await toList.click();
+                await pane.getByRole("button", { name: "Close tasks and decisions" }).click();
+                await pane.waitFor({ state: "detached" });
+            }
+            assert.equal(await chat.isVisible(), true, "back/close restores chat");
+            assert.deepEqual(errors, []);
+            assert.deepEqual(
+                blocked.filter(
+                    (request) =>
+                        !["GET https://journal.example/notify", "GET https://journal.example/coordinator"].includes(
+                            request,
+                        ),
+                ),
+                [],
+            );
+            await context.close();
+        }
+    }
+} finally {
+    await browser.close();
+    server.close();
+}

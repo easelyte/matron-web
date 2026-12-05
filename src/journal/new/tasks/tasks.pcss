@@ -274,9 +274,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- The chat's task sidebar (SH-17, ../../tracker/ChatTasksPane.tsx) ---------- */
 
-/* Its place comes from TaskSidebarPlacement.tsx, the side panel rule it shares with the file
-   preview: beside the chat where the chat keeps 416, else over the chat's right edge, and covering
-   the chat at the frame's stacked step (`cover`, which the frame's own stylesheets draw). */
+/* Placement follows the task panel's own window-width steps. */
 [data-look="new"].mj_ChatTasks {
     --mn-pending-layer-panel: 40;
     --mn-pending-grip: 8px;
@@ -405,8 +403,70 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
 }
 
+/* Leave enough room for both the chat's 416 minimum and the sidebar's 280 minimum.
+   The list's saved width is not changed. */
+.mj_App:has(> [data-look="new"].mj_ChatTasks[data-mode="beside"]) > .mj_Sidebar_outerWrapper {
+    --mn-pending-task-split-min: 696px;
+
+    max-width: calc(100% - var(--mn-pending-task-split-min));
+}
+
+/* The full main pane takes the chat's slot, without unmounting the conversation. */
+.mj_App:has(> [data-look="new"].mj_ChatTasks[data-mode="cover"]):not(:has(> [data-look="new"].mn_FilePreview))
+    > .mj_ChatView_wrapper {
+    display: none;
+}
+
 [data-look="new"].mj_ChatTasks[data-mode="cover"] {
+    position: relative;
+    inset: auto;
+    flex: 1 1 0;
+    width: auto;
     border-left: 0;
+    background: var(--matron-surface-page);
+}
+
+/* The main pane keeps its page colour with an item open. */
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mn_ItemSkin > .mn_FyDetail {
+    background: var(--matron-surface-page);
+}
+
+/* The same circular glass back chevron as the phone's chat and item headers. */
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mn_TaskPane_back,
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerBack.mj_TrackerBack_labelled {
+    position: static;
+    display: inline-flex;
+    order: -1;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    padding: 0;
+    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-bar);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerBack svg {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerBack_text {
+    display: none;
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerToggleTab {
+    min-height: var(--matron-height-glass);
 }
 
 /* ---------- The phone's tasks sheet (SH-17) ---------- */
