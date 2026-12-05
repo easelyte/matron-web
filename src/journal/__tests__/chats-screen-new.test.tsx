@@ -694,10 +694,11 @@ describe("new chat screen: message bar styles", () => {
         expect(css).toMatch(/line-height: var\(--mn-pending-field-line\);/);
     });
 
-    it("lifts the card-width cap from the Coordinator's bar and keeps the gutters", () => {
+    it("keeps the gutters without a card-width cap in every chat", () => {
         expect(css).toMatch(
-            /\[data-coordinator\] \{\s*--mn-bar-width: calc\(100% - 2 \* var\(--mn-pending-cap-gap\)\);/,
+            /\.mj_ChatView_body \{[^}]*--mn-bar-width: calc\(100% - 2 \* var\(--mn-pending-cap-gap\)\);/,
         );
+        expect(css).not.toContain("--mn-pending-card-width");
     });
 
     it("turns the running ring round Stop, keeps an empty Send at full colour, and draws no line on the bar", () => {
