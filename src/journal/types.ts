@@ -144,6 +144,9 @@ export interface DeviceDTO {
     name?: string;
     last_seen_at?: number;
     connected: boolean;
+    /** Not connected, but asleep rather than gone: a request aimed at it starts it. Absent when
+     *  connected, when the box can't be woken, and on journals that predate the flag. */
+    wakeable?: boolean;
     is_self: boolean;
     /** The journal-held tag character shown before an agent box's chat titles; null = automatic. */
     tag_char?: string | null;
