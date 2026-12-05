@@ -699,6 +699,12 @@ describe("shell layout rules", () => {
         expect(shellTabBarVisible(at(tracker({ view: "memories" })))).toBe(true);
     });
 
+    it("keeps the tabs on chats in the iPhone home-screen app, but not on pushed tracker details", () => {
+        expect(shellTabBarVisible(at({ selectedConversationId: "c1" }), true)).toBe(true);
+        expect(shellTabBarVisible(at(tracker({ selectedItemId: 4 })), true)).toBe(false);
+        expect(shellTabBarVisible(at(tracker({ selectedMemoryName: "m" })), true)).toBe(false);
+    });
+
     it("picks the selected tab", () => {
         expect(shellTab(at({}))).toBe("chats");
         expect(shellTab(at(tracker({})))).toBe("for-you");
