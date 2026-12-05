@@ -124,6 +124,43 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("opens a copy-or-cancel dialog from a blocked message link only in the new look", async () => {
+        const url = "example:blocked";
+        await render({
+            events: [{ ...EVENTS[1], payload: { body: `[Blocked fixture](${url})` } }],
+        });
+        const oldLink = container.querySelector(".mj_Markdown a");
+        expect(oldLink?.hasAttribute("href")).toBe(false);
+        await lookOn();
+        const trigger = container.querySelector<HTMLButtonElement>(".mn_BlockedLink")!;
+        expect(trigger).not.toBeNull();
+        expect(trigger.hasAttribute("href")).toBe(false);
+        const writeText = jest.fn(async () => undefined);
+        const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        try {
+            const address = location.href;
+            await act(async () => trigger.click());
+            const dialog = document.querySelector(".mn_BlockedLinkDialog")!;
+            expect(dialog.textContent).toContain("This link can't be opened from Matron");
+            expect(dialog.textContent).toContain(url);
+            const buttons = [...dialog.querySelectorAll("button")];
+            expect(buttons.map((button) => button.textContent)).toEqual(["Copy Link", "Cancel"]);
+            expect(dialog.querySelector("a")).toBeNull();
+            await act(async () => buttons[1].click());
+            expect(document.querySelector(".mn_BlockedLinkDialog")).toBeNull();
+            expect(writeText).not.toHaveBeenCalled();
+            await act(async () => trigger.click());
+            await act(async () => document.querySelector<HTMLButtonElement>(".mn_BlockedLinkDialog button")!.click());
+            expect(writeText).toHaveBeenCalledWith(url);
+            expect(document.querySelector(".mn_BlockedLinkDialog")).toBeNull();
+            expect(location.href).toBe(address);
+        } finally {
+            if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+            else Reflect.deleteProperty(navigator, "clipboard");
+        }
+    });
+
     it("puts Find in chat directly under the header, above the summary, in the new look", async () => {
         const find = {
             conversationId: "c1",

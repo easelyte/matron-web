@@ -126,8 +126,18 @@ export function SettingsLayout({
         focusNext.current = { to: "pane" };
     };
 
+    const back = (): void => {
+        setOpened(false);
+        setQuery("");
+        focusNext.current = { to: "nav", key: selected };
+    };
+    const peoplePage = current?.key === "people" && (opened || searching);
     return (
-        <div className="mn_Settings" data-page={opened || searching ? "group" : "list"}>
+        <div
+            className="mn_Settings"
+            data-page={opened || searching ? "group" : "list"}
+            data-people-page={peoplePage || undefined}
+        >
             <header className="mn_SetHead">
                 <h2 id="mj-settings-title" className="mn_SetHead_title">
                     Settings
@@ -138,6 +148,14 @@ export function SettingsLayout({
                     Done
                 </button>
             </header>
+            {peoplePage && (
+                <header className="mn_SetPeopleHead">
+                    <button type="button" className="mn_SetBack" onClick={back}>
+                        <ChevronLeftIcon aria-hidden="true" /> Settings
+                    </button>
+                    <h2>People</h2>
+                </header>
+            )}
             <div
                 ref={grid}
                 className="mn_SetGrid"
@@ -212,15 +230,7 @@ export function SettingsLayout({
                 </nav>
                 <ListSplitDivider split={split} label="Resize settings navigation" />
                 <div ref={pane} className="mn_SetPane">
-                    <button
-                        type="button"
-                        className="mn_SetBack"
-                        onClick={() => {
-                            setOpened(false);
-                            setQuery("");
-                            focusNext.current = { to: "nav", key: selected };
-                        }}
-                    >
+                    <button type="button" className="mn_SetBack" onClick={back}>
                         <ChevronLeftIcon aria-hidden="true" />
                         Settings
                     </button>

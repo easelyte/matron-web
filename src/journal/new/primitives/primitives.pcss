@@ -126,7 +126,7 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--mn-pending-radius-button);
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-pending-weight-medium);
-    line-height: 1;
+    line-height: var(--matron-line-meta);
     white-space: nowrap;
     cursor: pointer;
 }
@@ -738,4 +738,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Toast_text {
     flex: 1;
     min-width: 0;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_Menu:not(.mn_Menu_opaque) .mn_Menu_item {
+        font-size: var(--matron-type-row-title);
+    }
+}
+[data-look="new"].mn_Menu .mn_Menu_item {
+    line-height: var(--matron-line-body-ratio);
 }

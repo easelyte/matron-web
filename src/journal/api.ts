@@ -812,6 +812,20 @@ export class JournalApi {
         return Array.isArray(response.contacts) ? response.contacts : [];
     }
 
+    /** Mutate a contact, including answering a pending request. */
+    public async contactAction(
+        id: string,
+        action: "remove" | "block" | "unblock" | InviteAskDecision,
+    ): Promise<Contact> {
+        const answer = action === "approve" || action === "decline";
+        const suffix = action === "remove" ? "" : answer ? "/answer" : "/" + action;
+        const response = await this.json<{ contact: Contact }>(`/contacts/${encodeURIComponent(id)}${suffix}`, {
+            method: action === "remove" ? "DELETE" : "POST",
+            ...(answer ? { body: { decision: action } } : {}),
+        });
+        return response.contact;
+    }
+
     /** POST /contacts/invites — mints an invite; the link comes back this once. */
     public createContactInvite(): Promise<{ invite: ContactInvite; link: string; web_link?: string }> {
         return this.json<{ invite: ContactInvite; link: string; web_link?: string }>("/contacts/invites", {

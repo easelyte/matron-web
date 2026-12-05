@@ -41,35 +41,38 @@ function show(connection: ClientState["connection"], withSkin: boolean): void {
 }
 
 describe("connection warning in the new Chats look", () => {
-    it("shows a toast with Reconnect when the connection stays down", () => {
+    it("shows the offline strip without a navigation or reconnect action", () => {
         show("offline", true);
-        const toast = document.querySelector(".mn_Toast");
-        expect(toast).not.toBeNull();
-        expect(toast!.getAttribute("role")).toBe("alert");
-        expect(toast!.closest("[data-look='new']")).not.toBeNull();
-        // At the bottom, so it never covers the chat header's buttons.
-        expect(toast!.closest(".mn_ToastRegion_bottom")).not.toBeNull();
-        expect(toast!.textContent).toContain("Offline");
-        expect(document.querySelector(".mj_ConnectionBanner")).toBeNull();
-        act(() => (toast!.querySelector(".mn_Toast_action") as HTMLButtonElement).click());
-        expect(reconnect).toHaveBeenCalledTimes(1);
+        const strip = host.querySelector(".mn_ConnectionStrip")!;
+        expect(strip).not.toBeNull();
+        expect(strip.getAttribute("role")).toBe("alert");
+        expect(strip.closest("[data-look='new']")).not.toBeNull();
+        expect(strip.textContent).toBe("Offline. Reconnecting…");
+        expect(strip.querySelector("svg")).not.toBeNull();
+        expect(strip.querySelector("button")).toBeNull();
+        expect(host.querySelector(".mj_ConnectionBanner, .mn_Toast")).toBeNull();
     });
 
-    it("reads as working while reconnecting", () => {
+    it("reads as reconnecting, without an icon, until online", () => {
         show("connecting", true);
-        const toast = document.querySelector(".mn_Toast");
-        expect(toast!.getAttribute("role")).toBe("status");
-        expect(toast!.textContent).toContain("Reconnecting…");
+        const strip = host.querySelector(".mn_ConnectionStrip")!;
+        expect(strip.getAttribute("role")).toBe("status");
+        expect(strip.textContent).toBe("Reconnecting…");
+        expect(strip.querySelector("svg")).toBeNull();
+        show("online", true);
+        expect(host.querySelector(".mn_ConnectionStrip")).toBeNull();
     });
 
     it("shows nothing while online", () => {
         show("online", true);
-        expect(document.querySelector(".mn_Toast")).toBeNull();
+        expect(document.querySelector(".mn_Toast, .mn_ConnectionStrip")).toBeNull();
     });
 
     it("keeps the current banner when the look is off", () => {
         show("offline", false);
-        expect(document.querySelector(".mn_Toast")).toBeNull();
+        expect(document.querySelector(".mn_Toast, .mn_ConnectionStrip")).toBeNull();
         expect(host.querySelector(".mj_ConnectionBanner")!.textContent).toContain("Offline");
+        act(() => host.querySelector<HTMLButtonElement>(".mj_ConnectionBanner_action")!.click());
+        expect(reconnect).toHaveBeenCalledTimes(1);
     });
 });

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { parseSessionOptions, type SessionOptions } from "./new-session";
+import type { SessionOptions } from "./new-session";
 import {
     JOURNAL_ATTACHMENTS_MAX,
     JOURNAL_BODY_MAX,
@@ -1253,6 +1253,8 @@ export class MatronJournalClient {
         const reply = await this.agentRpc(agentDeviceId, "recent_folders", {});
         // `reach`: the box itself never answered (relay refusal or timeout), so it is not up.
         if (!reply.ok) throw Object.assign(new Error(reply.code ?? "unavailable"), { reach: reply.origin !== "agent" });
+        // The decoder is only needed by New Chat; keep it out of the initial app download.
+        const { parseSessionOptions } = await import("./new-session-options");
         return parseSessionOptions(reply.result);
     }
 
@@ -3182,6 +3184,10 @@ export class MatronJournalClient {
 
     public async listContacts(): Promise<Contact[]> {
         return this.deviceAdminApi().contacts();
+    }
+
+    public contactAction(id: string, action: "remove" | "block" | "unblock" | InviteAskDecision): Promise<Contact> {
+        return this.deviceAdminApi().contactAction(id, action);
     }
 
     /** Mints an invite; `link` is the form to share (https when the journal makes one). */
