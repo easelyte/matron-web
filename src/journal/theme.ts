@@ -49,20 +49,20 @@ function notifySubscribers(): void {
     for (const listener of subscribers) listener();
 }
 
-export function applyTheme(explicit?: ThemePref): ResolvedTheme {
-    const preference = explicit !== undefined ? explicit : currentPref;
-    const resolved = preference ?? (colorScheme.matches ? "dark" : "light");
-
-    document.documentElement.dataset.theme = resolved;
-    // Native window/tab chrome is painted by the browser, which needs a concrete
-    // colour rather than a CSS custom property. Match the phone page or desktop rail.
-    const phoneChrome = window.matchMedia?.("(max-width: 599px)").matches;
-    const newShell = document.documentElement.dataset.shellLook === "new";
+/**
+ * Native window/tab chrome is painted by the browser, which needs a concrete colour rather than a
+ * CSS custom property: the phone page surface or the desktop rail. Until look.ts has marked the
+ * shell look, the pre-paint script's colour stands; if the stylesheet has not arrived yet the token
+ * reads empty, so try again once the page has loaded.
+ */
+function applyChromeColor(resolved: "light" | "dark"): void {
+    const shellLook = document.documentElement.dataset.shellLook;
+    if (shellLook === undefined) return;
+    const newShell = shellLook === "new";
     document
         .querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')
         ?.setAttribute("content", newShell && resolved === "dark" ? "black-translucent" : "default");
-    // Before the stylesheet arrives the token reads empty: the pre-paint script in index.html has
-    // already set the right colour, so leave it.
+    const phoneChrome = window.matchMedia?.("(max-width: 599px)").matches;
     const tokens = getComputedStyle(document.documentElement);
     const chromeColor = newShell
         ? (phoneChrome
@@ -72,8 +72,21 @@ export function applyTheme(explicit?: ThemePref): ResolvedTheme {
         : resolved === "dark"
           ? "#262421"
           : "#ffffff";
-    if (chromeColor)
+    if (chromeColor) {
         document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", chromeColor);
+    } else if (document.readyState !== "complete") {
+        window.addEventListener("load", () => applyChromeColor(resolved), { once: true });
+    }
+}
+
+export function applyTheme(explicit?: ThemePref): ResolvedTheme {
+    const preference = explicit !== undefined ? explicit : currentPref;
+    const resolved = preference ?? (colorScheme.matches ? "dark" : "light");
+
+    document.documentElement.dataset.theme = resolved;
+    // Native window/tab chrome is painted by the browser, which needs a concrete
+    // colour rather than a CSS custom property. Match the phone page or desktop rail.
+    applyChromeColor(resolved);
     if (preference === null) {
         delete document.documentElement.dataset.themeUser;
     } else {
