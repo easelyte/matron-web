@@ -270,7 +270,7 @@ export function subagentFixture(scenario: SubagentScenario): SubagentFixture {
     const conversations: Conversation[] = [
         {
             id: "alerts",
-            title: "Anton · alerts",
+            title: "Ops · alerts",
             session_state: "idle",
             last_seq: 10,
             unread_count: 0,
