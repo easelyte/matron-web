@@ -98,10 +98,7 @@ export async function openStarted(client: MatronJournalClient, convoId: string, 
 // The options form is only needed when opening a new session. Keep the shared usage summary and
 // start helper independent so the legacy box chooser and the new-look sheet can still use them.
 export const NewSessionSheet = deferred<React.ComponentProps<typeof import("./new-session-sheet").NewSessionSheet>>(
-    () =>
-        import(/* webpackChunkName: "new-session-current" */ "./new-session-sheet").then(
-            (module) => module.NewSessionSheet,
-        ),
+    () => import("./new-session-sheet").then((module) => module.NewSessionSheet),
     (props, failed) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"
