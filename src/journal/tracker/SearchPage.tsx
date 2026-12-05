@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * client, so leaving the page and coming back shows them again.
  */
 
+import { snippetText } from "../plain-text";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
@@ -171,7 +172,7 @@ export function SearchPage({ client, state }: { client: MatronJournalClient; sta
                                     key={c.id}
                                     icon={<ConversationsIcon />}
                                     title={c.title || "Untitled"}
-                                    subtitle={c.snippet ? c.snippet : null}
+                                    subtitle={c.snippet ? snippetText(c.snippet) : null}
                                     onOpen={() => void client.selectConversation(c.id)}
                                 />
                             ))}

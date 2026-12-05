@@ -191,7 +191,7 @@ describe("addresses", () => {
             "house rules — Matron",
         ],
         ["/app/search", tracker({ open: true, view: "search" }), "search", "Search — Matron"],
-        ["/app/ops", { opsView: { open: true } }, "ops", "Ops — Matron"],
+        ["/app/ops", { opsView: { open: true } }, "ops", "Boxes — Matron"],
         ["/u/alice/12", tracker({ open: true, view: "inbox", selectedItemId: 12 }), "for-you", "#12 — Matron"],
         ["/u/alice/30", tracker({ open: true, view: "missions", selectedMissionId: 30 }), "projects", "#30 — Matron"],
         ["/u/alice/7", tracker({ open: true, view: "missions", selectedProjectId: 7 }), "projects", "#7 — Matron"],
@@ -461,7 +461,7 @@ describe("ShellHistory", () => {
         expect(client.state.opsView?.open).toBe(true);
         expect(push).not.toHaveBeenCalled();
         expect(history.getSnapshot()).toMatchObject({ canBack: true, canForward: true });
-        expect(document.title).toBe("Ops — Matron");
+        expect(document.title).toBe("Boxes — Matron");
 
         popTo("/u/alice/30", { shellIndex: 0, numberKind: "mission" });
         await settle();
@@ -684,12 +684,12 @@ describe("ShellHistory, an address not shown yet", () => {
         const history = new ShellHistory(client.shell);
         const stop = history.start();
         await settle();
-        expect(document.title).toBe("(2) Ops — Matron");
+        expect(document.title).toBe("(2) Boxes — Matron");
         client.patch({ session: undefined });
         expect(document.title).toBe("(2) Matron");
         client.patch({ session });
         await settle();
-        expect(document.title).toBe("(2) Ops — Matron");
+        expect(document.title).toBe("(2) Boxes — Matron");
         stop();
         expect(document.title).toBe("(2) Matron");
     });
