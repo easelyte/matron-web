@@ -803,6 +803,8 @@ export interface ClientState {
     boxStatuses: Record<number, BoxStatus>;
     /** The user's agent boxes, from the snapshot and live `device_meta` frames; drives session tags. */
     agents: AgentRosterEntry[];
+    /** Account device names from GET /devices, including disconnected boxes. */
+    agentDevices?: AgentRosterEntry[];
     textStreams: Record<string, string>;
     toolStreams: Record<string, ToolStreamState>;
     dragActive: boolean;
