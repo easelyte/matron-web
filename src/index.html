@@ -33,13 +33,21 @@
                     boot()?.remove();
                     controller.abort();
                 };
+                let started;
                 const dismiss = () => {
                     const splash = boot();
                     if (!splash || splash.dataset.leaving) return;
                     if (matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+                    else if (started === undefined) requestAnimationFrame(dismiss);
                     else {
+                        const remaining = 250 - (performance.now() - started);
+                        if (remaining > 0) {
+                            setTimeout(dismiss, remaining);
+                            return;
+                        }
                         splash.dataset.leaving = "1";
-                        setTimeout(finish, 200);
+                        splash.addEventListener("transitionend", finish, options);
+                        setTimeout(finish, 1000);
                     }
                 };
                 const fail = () => {
@@ -49,7 +57,10 @@
                 addEventListener("error", fail, options);
                 addEventListener("unhandledrejection", fail, options);
                 addEventListener("boot-ready", dismiss, options);
-                requestAnimationFrame(() => setTimeout(dismiss, 3000));
+                requestAnimationFrame(() => {
+                    started = performance.now();
+                    setTimeout(dismiss, 3000);
+                });
                 let preference = null;
                 let shell = "new";
                 try {
@@ -108,7 +119,7 @@
                 place-items: center;
                 background: var(--boot-page);
                 color: var(--boot-text);
-                transition: opacity 200ms;
+                transition: opacity 900ms ease-out;
             }
             .boot-error #boot-splash {
                 display: none;
