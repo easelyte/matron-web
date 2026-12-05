@@ -8,6 +8,8 @@ Please see LICENSE files in the repository root for full details.
 import { readFileSync } from "node:fs";
 import { TextEncoder as NodeTextEncoder } from "node:util";
 
+import { reloadLooks } from "../../../src/journal/look";
+
 type ThemeModule = typeof import("../../../src/journal/theme");
 
 let theme: ThemeModule;
@@ -84,6 +86,7 @@ beforeAll(async () => {
 beforeEach(() => {
     jest.restoreAllMocks();
     localStorage.clear();
+    reloadLooks({ fresh: true });
     theme.setTheme(null);
     systemPrefersDark = false;
     let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -201,30 +204,68 @@ describe("pre-paint bootstrap parity", () => {
         { stored: null, dark: false, expected: "light" },
     ] as const;
 
-    it.each(cases)("resolves stored=$stored and OS-dark=$dark to $expected", ({ stored, dark, expected }) => {
-        jest.spyOn(Storage.prototype, "getItem").mockReturnValue(stored);
-        jest.mocked(window.matchMedia).mockReturnValue({ ...mediaQuery, matches: dark });
+    describe.each([
+        { look: "current", lightColor: "#ffffff", darkColor: "#262421" },
+        { look: "new", lightColor: "#e6e4de", darkColor: "#0f141c" },
+    ] as const)("$look shell look", ({ look, lightColor, darkColor }) => {
+        let stylesheet: HTMLStyleElement;
 
-        expect(() => new Function(bootstrapScript())()).not.toThrow();
-        expect(document.documentElement.dataset.theme).toBe(expected);
-        expect(document.documentElement.dataset.themeUser).toBe(
-            stored === "light" || stored === "dark" ? stored : undefined,
-        );
-        expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe(
-            expected === "dark" ? "#262421" : "#ffffff",
-        );
-    });
-
-    it("falls back to the OS preference when storage throws", () => {
-        jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-            throw new DOMException("denied", "SecurityError");
+        beforeEach(() => {
+            stylesheet = document.createElement("style");
+            stylesheet.textContent = readFileSync("src/design/matron-tokens.css", "utf8");
+            document.head.append(stylesheet);
         });
-        jest.mocked(window.matchMedia).mockReturnValue({ ...mediaQuery, matches: true });
 
-        expect(() => new Function(bootstrapScript())()).not.toThrow();
-        expect(document.documentElement.dataset.theme).toBe("dark");
-        expect(document.documentElement.dataset.themeUser).toBeUndefined();
-        expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe("#262421");
+        afterEach(() => {
+            stylesheet.remove();
+            window.history.replaceState(null, "", "/");
+        });
+
+        function expectTheme(expected: "light" | "dark", preference: string | null): void {
+            expect(document.documentElement.dataset.theme).toBe(expected);
+            expect(document.documentElement.dataset.themeUser).toBe(preference ?? undefined);
+            expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe(
+                expected === "dark" ? darkColor : lightColor,
+            );
+        }
+
+        function expectRuntimeTheme(expected: "light" | "dark", expectedPreference: "light" | "dark" | null): void {
+            // Reset the bootstrap output so a missing runtime update cannot pass by accident.
+            document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = "";
+            delete document.documentElement.dataset.theme;
+            delete document.documentElement.dataset.themeUser;
+            const preference = theme.getThemePref();
+            expect(preference).toBe(expectedPreference);
+            expect(theme.applyTheme(preference)).toBe(expected);
+            expectTheme(expected, expectedPreference);
+        }
+
+        it.each(cases)("resolves stored=$stored and OS-dark=$dark to $expected", ({ stored, dark, expected }) => {
+            localStorage.setItem("matron-look.default-v2", "1");
+            localStorage.setItem("matron-look.shell", look);
+            if (stored !== null) localStorage.setItem(theme.THEME_STORAGE_KEY, stored);
+            systemPrefersDark = dark;
+
+            expect(() => new Function(bootstrapScript())()).not.toThrow();
+            expectTheme(expected, stored === "light" || stored === "dark" ? stored : null);
+
+            reloadLooks({ fresh: true });
+            expectRuntimeTheme(expected, stored === "light" || stored === "dark" ? stored : null);
+        });
+
+        it("falls back to the OS preference when storage throws", () => {
+            window.history.replaceState(null, "", `?look.shell=${look}`);
+            jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                throw new DOMException("denied", "SecurityError");
+            });
+            systemPrefersDark = true;
+
+            expect(() => new Function(bootstrapScript())()).not.toThrow();
+            expectTheme("dark", null);
+
+            reloadLooks({ fresh: true });
+            expectRuntimeTheme("dark", null);
+        });
     });
 
     it("pins the storage key and valid values shared with the inline script", () => {
@@ -235,21 +276,26 @@ describe("pre-paint bootstrap parity", () => {
 });
 
 describe("dark-canvas single-source drift guard", () => {
-    it("keeps the three dark canvas literals in parity", () => {
+    it("keeps one bootstrap dark literal per look and reads the new runtime colour from the token", () => {
         const themeSource = readFileSync("src/journal/theme.ts", "utf8");
-        const themeCanvas = themeSource.match(/resolved === "dark"\s*\?\s*"(#[0-9a-fA-F]{3,8})"/)?.[1];
-        const bootstrapCanvas = bootstrapScript().match(/resolved === "dark"\s*\?\s*"(#[0-9a-fA-F]{3,8})"/)?.[1];
+        const tokens = readFileSync("src/design/matron-tokens.css", "utf8");
+        const newCanvas = tokens.match(
+            /:root\[data-theme="dark"\]\s*\{[^}]*--matron-surface-sunken:\s*(#[0-9a-fA-F]{3,8});/,
+        )?.[1];
+        if (!newCanvas) throw new Error("Missing dark sunken surface token");
 
-        if (!themeCanvas) throw new Error("Missing dark canvas literal in theme.ts");
-        if (!bootstrapCanvas) throw new Error("Missing dark canvas literal in bootstrap script");
+        const darkLiterals = (source: string): string[] =>
+            [...source.matchAll(/resolved === "dark"\s*\?\s*"(#[0-9a-fA-F]{3,8})"/g)].map((match) =>
+                match[1].toLowerCase(),
+            );
 
-        // Parity guard across three literals (drift detection, not a single source of truth):
-        // assert they all agree, rather than pinning a specific value that a legitimate palette
-        // change would have to churn here too. The shell.pcss token is the reference.
-        const canvases = [darkCanvasFromStylesheet(), themeCanvas, bootstrapCanvas].map((value) => value.toLowerCase());
-        expect(new Set(canvases).size).toBe(1);
-        expect(canvases[1]).toBe(canvases[0]); // theme.ts === stylesheet
-        expect(canvases[2]).toBe(canvases[0]); // bootstrap === stylesheet
+        // The current look still mirrors shell.pcss; the new look mirrors the generated
+        // token only in the pre-paint script. The runtime must read that token directly.
+        const currentCanvas = darkCanvasFromStylesheet().toLowerCase();
+        expect(darkLiterals(bootstrapScript())).toEqual([newCanvas.toLowerCase(), currentCanvas]);
+        expect(darkLiterals(themeSource)).toEqual([currentCanvas]);
+        expect(themeSource).toContain('getPropertyValue("--matron-surface-sunken")');
+        expect(themeSource).not.toContain(newCanvas);
     });
 
     it("fails when the dark block omits the token even if it exists elsewhere", () => {

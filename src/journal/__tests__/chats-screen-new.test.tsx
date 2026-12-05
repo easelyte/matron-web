@@ -83,6 +83,12 @@ function patchState(client: MatronJournalClient, update: Partial<ClientState>): 
     (client as unknown as { patch(update: Partial<ClientState>): void }).patch(update);
 }
 
+function loadUnknownBoxes(client: MatronJournalClient): Promise<void> {
+    return (client as unknown as { loadUnknownBoxes(ownsReplay: () => boolean): Promise<void> }).loadUnknownBoxes(
+        () => true,
+    );
+}
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -139,6 +145,53 @@ describe("new chat screen", () => {
         expect(order()).toEqual(["mj_ChatHeader", "mj_PinnedSummary", "mj_FindInChat"]);
         await lookOn();
         expect(order()).toEqual(["mj_ChatHeader", "mj_FindInChat", "mj_PinnedSummary"]);
+    });
+
+    it("uses the new find glyphs and phone Done label without changing the old controls", async () => {
+        const client = await render();
+        await act(async () => client.openChatSearch());
+        const bar = () => body().querySelector(".mj_FindInChat")!;
+        expect(bar().querySelector(".mn_FindDone")).toBeNull();
+        expect(bar().querySelector(".mj_FindInChat_glyph circle")?.getAttribute("r")).toBe("7");
+        await lookOn();
+        expect(bar().querySelector(".mj_FindInChat_glyph circle")?.getAttribute("r")).toBe("6");
+        const glyphs = [...bar().querySelectorAll("button svg path")].map((path) => path.getAttribute("d"));
+        expect(glyphs).toEqual(["M6 14.5l6-6 6 6", "M6 9.5l6 6 6-6", "M6.5 6.5l11 11M17.5 6.5l-11 11"]);
+        expect(bar().querySelector(".mn_FindDone")?.textContent).toBe("Done");
+        await act(async () => bar().querySelector<HTMLButtonElement>('[aria-label="Done, close search"]')!.click());
+        expect(body().querySelector(".mj_FindInChat")).toBeNull();
+    });
+
+    it("marks the current and other loaded matches, updates them on navigation, and clears them on close", async () => {
+        const find = {
+            conversationId: "c1",
+            query: "e",
+            matchSeqs: [2, 1],
+            index: 0,
+            loading: false,
+            failed: false,
+            focusTick: 0,
+        };
+        const client = await render({ chatSearch: find });
+        const matches = () =>
+            [...body().querySelectorAll("[data-find-match]")].map((row) => [
+                row.getAttribute("data-event-id"),
+                row.getAttribute("data-find-match"),
+            ]);
+        expect(matches()).toEqual([]);
+        await lookOn();
+        expect(matches()).toEqual([
+            ["1", "other"],
+            ["2", "current"],
+        ]);
+        await act(async () => client.stepChatSearch(true));
+        expect(matches()).toEqual([
+            ["1", "current"],
+            ["2", "other"],
+        ]);
+        expect(body().querySelector(".mj_FindInChat_position")?.textContent).toBe("2 of 2");
+        await act(async () => client.endChatSearch());
+        expect(matches()).toEqual([]);
     });
 
     it("starts the new summary collapsed and resets disclosure on chat switches", async () => {
@@ -416,6 +469,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
         const items = await openMenu();
         expect(items.slice(0, 3)).toEqual(["Media, files and links", "Compact conversation", "Usage"]);
+        expect(container.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
+        expect(container.querySelector(".mj_ConversationMenu > [role=separator]")).not.toBeNull();
 
         // Compact sends the same command as the button.
         const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
@@ -481,6 +536,16 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(container.querySelector(".mj_ConversationMenu .mj_RoomsMenu")).toBeNull();
         expect(container.querySelector(".mj_ConversationMenu .mj_NotifyMenu")).toBeNull();
         expect(items).not.toContain("Planning room");
+        expect(items.filter((item) => item === "Rooms…")).toHaveLength(1);
+        await act(async () => {
+            Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+                .find((item) => item.textContent?.trim() === "Rooms…")!
+                .click();
+        });
+        expect(container.querySelector(".mj_ConversationMenu")).toBeNull();
+        expect(container.querySelector('.mj_RoomsMenu[aria-label="Agent chat rooms"]')?.textContent).toContain(
+            "Planning room",
+        );
     });
 
     it("shows Rooms as an icon button with its count, and never a Rooms · n pill, in the new look", async () => {
@@ -490,6 +555,11 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const rooms = header().querySelector(".mj_RoomsControl_trigger")!;
         expect(rooms.textContent).toBe("1");
         expect(rooms.textContent).not.toContain("Rooms");
+        expect(rooms.getAttribute("aria-haspopup")).toBeNull();
+        await act(async () => (rooms as HTMLButtonElement).click());
+        expect(container.querySelector(".mj_RoomsMenu")).toBeNull();
+        expect(container.querySelector('[data-tab="rooms"]')?.getAttribute("aria-pressed")).toBe("true");
+        expect(container.querySelector(".mn_ChatRow")?.textContent).toContain("Planning room");
     });
 
     it("has no chevron after the title on a phone, and keeps the meta line in the header", async () => {
@@ -526,12 +596,148 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, true, true, true]);
         await resizeTo(590);
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, true, true]);
+        expect(await openMenu()).toContain("Rooms…");
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
+        );
         await resizeTo(550);
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, true]);
         await resizeTo(500);
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, false]);
         const items = await openMenu();
         expect(items.slice(0, 2)).toEqual(["Media, files and links", "Compact conversation"]);
+    });
+
+    it("hydrates the new header's box name and persisted vitals after a cold sign-in", async () => {
+        const client = signedInClient({ agents: [], sessionStatus: STATUS });
+        const devices = jest.fn().mockResolvedValue({
+            devices: [
+                {
+                    device_id: 7,
+                    kind: "agent",
+                    name: "box-a",
+                    connected: true,
+                    is_self: false,
+                    status: {
+                        reported_at: Date.now(),
+                        vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: Date.now() },
+                    },
+                },
+            ],
+        });
+        (client as unknown as { api: unknown }).api = { devices };
+        await act(async () => root.render(<MatronApp client={client} />));
+        expect(devices).not.toHaveBeenCalled();
+        await act(async () => loadUnknownBoxes(client));
+        await lookOn();
+        await settle();
+        expect(devices).toHaveBeenCalledTimes(1);
+        expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
+        expect(Array.from(header().querySelectorAll(".mj_UsageLabel"), (el) => el.textContent)).toEqual([
+            "Context",
+            "Session",
+            "CPU",
+            "RAM",
+        ]);
+    });
+
+    it("keeps a live box rename and vitals sample that arrive during the roster request", async () => {
+        const old = { reported_at: 10, vitals: { cpu_pct: 5, ram_pct: 5, sampled_at_ms: 10 } };
+        const current = { reported_at: 10, vitals: { cpu_pct: 33, ram_pct: 44, sampled_at_ms: 20 } };
+        const client = signedInClient({ agents: [], boxStatuses: { 7: old } });
+        let resolve!: (value: unknown) => void;
+        const devices = jest.fn(
+            () =>
+                new Promise((done) => {
+                    resolve = done;
+                }),
+        );
+        (client as unknown as { api: unknown }).api = { devices };
+        const load = loadUnknownBoxes(client);
+        patchState(client, { agents: [{ device_id: 7, name: "box-b" }], boxStatuses: { 7: current } });
+        resolve({ devices: [{ device_id: 7, kind: "agent", name: "box-a", status: old }] });
+        await load;
+        expect(client.getSnapshot().agents[0].name).toBe("box-b");
+        expect(client.getSnapshot().boxStatuses[7]).toEqual(current);
+    });
+
+    it("keeps the header box name when only the conversation remembers it", async () => {
+        await render({ agents: [], conversations: [{ ...CONVERSATION, agent_device_name: "box-a" }] });
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
+    });
+
+    it("identifies the owning box on a room header as well as a regular chat", async () => {
+        await render({ conversations: [{ ...CONVERSATION, participant_convos: ["c1", "c2"] }] });
+        await lookOn();
+        await settle();
+        const chip = header().querySelector(".mn_ChatMeta_box");
+        expect(chip?.textContent).toBe("box-a");
+        expect(chip?.querySelector(".mn_ChatMeta_dot")).not.toBeNull();
+        expect(header().querySelector(".mn_ChatMeta_part")?.textContent).toBe("Opus · high");
+    });
+
+    it("keeps context first, puts box vitals last, and sheds vitals before the account limits", async () => {
+        await render({
+            sessionStatus: {
+                ...STATUS,
+                limits: [
+                    { id: "week_fable", label: "Week (Fable)", percent: 18 },
+                    { id: "week_all", label: "Week (all models)", percent: 63 },
+                    { id: "session", label: "5h", percent: 40 },
+                ],
+                vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: Date.now() },
+            },
+        });
+        await lookOn();
+        const labels = () =>
+            Array.from(header().querySelectorAll(".mj_HeaderControls .mj_UsageLabel"), (el) => el.textContent);
+        await resizeTo(1000);
+        expect(labels()).toEqual(["Context", "Session", "Week", "Fable", "CPU", "RAM"]);
+        await resizeTo(900);
+        expect(labels()).toEqual(["Context", "Session", "Week", "Fable"]);
+        expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
+        await resizeTo(800);
+        expect(labels()).toEqual(["Context"]);
+        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        expect(Array.from(header().querySelectorAll(".mn_UsageDetail_head > b"), (el) => el.textContent)).toEqual([
+            "Context",
+            "Session",
+            "Week",
+            "Fable",
+            "CPU",
+            "RAM",
+        ]);
+    });
+
+    it("uses the design's usage names for real status ids and retains both values and resets", async () => {
+        setPane(500);
+        await render({
+            sessionStatus: {
+                ...STATUS,
+                limits: [
+                    { id: "session", label: "5-hour session", percent: 40 },
+                    { id: "week_all", label: "Weekly all models", percent: 63 },
+                    {
+                        id: "week_fable_variant",
+                        label: "Fable weekly",
+                        percent: 18,
+                        used: 18,
+                        limit: 100,
+                        resets: "4d",
+                    },
+                ],
+            },
+        });
+        await lookOn();
+        await settle();
+        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        const panel = header().querySelector(".mn_UsagePanel")!;
+        const labels = Array.from(panel.querySelectorAll(".mn_UsageDetail_head > b"), (label) => label.textContent);
+        expect(labels).toEqual(["Context", "Session", "Week", "Fable"]);
+        expect(panel.textContent).toContain("25% · 50k/200k");
+        expect(panel.textContent).toContain("18% · 18/100 · resets 4d");
     });
 
     it("keeps Files, Compact and the usage in the header on a wide pane", async () => {
@@ -557,6 +763,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(items).not.toContain("Media, files and links");
         expect(items).not.toContain("Compact conversation");
         expect(items).not.toContain("Usage");
+        expect(container.querySelector(".mj_ConversationMenu")?.hasAttribute("data-look")).toBe(false);
         expect(container.querySelector(".mj_ConversationMenu")!.className).toBe(
             "mj_HeaderMenu mj_ConversationMenu mj_ConversationMenu_withSections",
         );
@@ -686,10 +893,11 @@ describe("new chat screen: message bar styles", () => {
         expect(css).toMatch(/line-height: var\(--mn-pending-field-line\);/);
     });
 
-    it("lifts the card-width cap from the Coordinator's bar and keeps the gutters", () => {
+    it("keeps the gutters without a card-width cap in every chat", () => {
         expect(css).toMatch(
-            /\[data-coordinator\] \{\s*--mn-bar-width: calc\(100% - 2 \* var\(--mn-pending-cap-gap\)\);/,
+            /\.mj_ChatView_body \{[^}]*--mn-bar-width: calc\(100% - 2 \* var\(--mn-pending-cap-gap\)\);/,
         );
+        expect(css).not.toContain("--mn-pending-card-width");
     });
 
     it("turns the running ring round Stop, keeps an empty Send at full colour, and draws no line on the bar", () => {

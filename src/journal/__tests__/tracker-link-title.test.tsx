@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { ChatsLookContext, type ChatsSkin } from "../chats-look";
 import { MarkdownBody } from "../markdown";
 import { TrackerLinkInfoContext, type TrackerLinkInfo, titleMatches } from "../tracker-link-title";
 import type { NumberLookupOutcome } from "../types";
@@ -27,14 +28,21 @@ afterEach(async () => {
 
 const OWN = `${window.location.origin}/u/alice`;
 
-async function render(text: string, info?: TrackerLinkInfo): Promise<HTMLDivElement> {
+async function render(
+    text: string,
+    info?: TrackerLinkInfo,
+    newLook = false,
+    onTrackerLink = jest.fn(),
+): Promise<HTMLDivElement> {
     container = document.createElement("div");
     document.body.append(container);
-    const body = <MarkdownBody text={text} label="msg" onTrackerLink={() => undefined} />;
+    const body = <MarkdownBody text={text} label="msg" chatMessage onTrackerLink={onTrackerLink} />;
     await act(async () => {
         root = createRoot(container!);
         root.render(
-            info ? <TrackerLinkInfoContext.Provider value={info}>{body}</TrackerLinkInfoContext.Provider> : body,
+            <ChatsLookContext.Provider value={newLook ? ({} as ChatsSkin) : undefined}>
+                <TrackerLinkInfoContext.Provider value={info}>{body}</TrackerLinkInfoContext.Provider>
+            </ChatsLookContext.Provider>,
         );
     });
     // Let the lookups settle.
@@ -167,6 +175,64 @@ describe("tracker link titles", () => {
         const view = await render(`[#12](${OWN}/12)`);
         expect(view.querySelector("a.mj_TrackerLink")?.textContent).toBe("#12");
         expect(chip(view)).toBeNull();
+    });
+});
+
+describe("inline item references", () => {
+    it("combines own and web item references into one focusable link each", async () => {
+        const open = jest.fn();
+        const info = jest.fn().mockResolvedValue(found("item", "Paint the gate"));
+        const view = await render(`[#12](matron://item/12) and [#12](${OWN}/12)`, info, true, open);
+        const links = view.querySelectorAll<HTMLAnchorElement>("a");
+        expect(links).toHaveLength(2);
+        for (const link of links) {
+            expect(link.textContent).toBe("#12 Paint the gate");
+            expect(link.querySelectorAll(".mn_ItemRef")).toHaveLength(1);
+            expect(link.querySelector(".mj_TrackerLinkTarget")).toBeNull();
+            link.focus();
+            expect(document.activeElement).toBe(link);
+        }
+        await act(async () => links[0].click());
+        expect(open).toHaveBeenCalledWith("item", 12);
+    });
+
+    it.each([",", ".", ";", ":", "!", "?", ")", "]", "”", "’", '"', "'", "?!”,"])(
+        "keeps adjacent closing punctuation %s outside the link but inside its unbreakable run",
+        async (punctuation) => {
+            const info = jest.fn().mockResolvedValue(found("item", "Paint the gate"));
+            const view = await render(
+                `Before **[#12](matron://item/12)${punctuation} after** and [#12](${OWN}/12), end.`,
+                info,
+                true,
+            );
+            const runs = view.querySelectorAll(".mn_ItemRef_run");
+            expect(runs).toHaveLength(2);
+            expect(runs[0].parentElement?.tagName).toBe("STRONG");
+            expect(runs[0].textContent).toBe(`#12 Paint the gate${punctuation}`);
+            expect(runs[0].firstElementChild?.textContent).toBe("#12 Paint the gate");
+            expect(runs[0].lastChild?.textContent).toBe(punctuation);
+            expect(runs[0].nextSibling?.textContent).toBe(" after");
+            expect(runs[1].lastChild?.textContent).toBe(",");
+            expect(runs[1].nextSibling?.textContent).toBe(" end.");
+        },
+    );
+
+    it("does not group separated punctuation or non-item deep links", async () => {
+        const info = jest.fn().mockResolvedValue(found("item", "Paint the gate"));
+        const view = await render("[#12](matron://item/12) , [#5](matron://mission/5).", info, true);
+        expect(view.querySelector(".mn_ItemRef_run")).toBeNull();
+    });
+
+    it("leaves legacy item reference punctuation unchanged", async () => {
+        const view = await render("[#12](matron://item/12), next");
+        expect(view.querySelector(".mn_ItemRef_run")).toBeNull();
+        expect(view.querySelector("a")?.nextSibling?.textContent).toBe(", next");
+    });
+
+    it("keeps a number when an item title is unavailable", async () => {
+        const view = await render("matron://item/12", jest.fn().mockResolvedValue({ status: "failed" }), true);
+        expect(view.querySelector("a")?.textContent).toBe("#12");
+        expect(view.querySelector(".mn_ItemRef")).not.toBeNull();
     });
 });
 

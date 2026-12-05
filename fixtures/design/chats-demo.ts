@@ -275,7 +275,10 @@ export function chatsDemoEvents(): JournalEvent[] {
  * `&status=1`: the selected chat's session status (model, effort, folder, context and two limits)
  * and its current mission, so the header shows every part it can carry.
  */
-export function chatsDemoHeaderData(full = false): {
+export function chatsDemoHeaderData(
+    full = false,
+    reference = false,
+): {
     sessionStatus: SessionStatus;
     conversationMissions: ConversationMissions;
 } {
@@ -287,7 +290,7 @@ export function chatsDemoHeaderData(full = false): {
         sessionStatus: {
             model: "claude-opus",
             effort: "high",
-            workdir: "/srv/web-client",
+            workdir: reference ? "/srv/demo-webapp1" : "/srv/web-client",
             context: full
                 ? { tokens: 410_000, window: 1_000_000, pct: 41 }
                 : { tokens: 82_000, window: 200_000, pct: 41 },
@@ -303,7 +306,7 @@ export function chatsDemoHeaderData(full = false): {
                     id: "ms_2193",
                     num: 2193,
                     state: "open",
-                    title: "Ship 0.14 to the beta testers",
+                    title: reference ? "Prepare the release" : "Ship 0.14 to the beta testers",
                     body: "",
                     close_summary: null,
                     closed_by: null,
@@ -326,6 +329,27 @@ export function chatsDemoHeaderData(full = false): {
                     ended_at: null,
                 } as unknown as ConversationMissionLink,
             ],
+        },
+    };
+}
+
+export const ITEM_REF_TITLES: Record<number, string> = {
+    21: "Paint the garden gate",
+    22: "Choose a new colour for the garden shed and prepare a detailed list of supplies for the weekend",
+    23: "Order brushes",
+    24: "Clean the tools",
+};
+
+export function itemRefsEvent(convoId: string): JournalEvent {
+    return {
+        seq: 99,
+        convo_id: convoId,
+        ts: CHATS_DEMO_NOW,
+        sender: "agent:alice",
+        type: "text",
+        payload: {
+            body: "Garden checklist: [#21](matron://item/21), [#22](matron://item/22), [#23](matron://item/23), and [#24](matron://item/24) before Saturday.",
+            from: "assistant",
         },
     };
 }

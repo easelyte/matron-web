@@ -516,7 +516,7 @@ function blankState(): ClientState {
 // How long Sign out waits for the journal to revoke this device before signing out locally anyway.
 const SIGN_OUT_REVOKE_TIMEOUT_MS = 3000;
 
-function storedSession(): Session | undefined {
+export function storedSession(): Session | undefined {
     try {
         const parsed = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as Partial<Session> | null;
         if (
@@ -1180,6 +1180,40 @@ export class MatronJournalClient {
             );
     }
 
+    /** The new Chats header needs the owning box and its latest vitals even on a cached
+     * start or a fresh sign-in, before that box sends any live frames. Do not block the
+     * transcript on this request; a reconnect will retry it. */
+    private async loadUnknownBoxes(ownsReplay: () => boolean): Promise<void> {
+        const api = this.api;
+        if (!api || !this.hasUnknownBox()) return;
+        const statusBefore = this.state.boxStatuses;
+        try {
+            const { devices } = await api.devices();
+            if (!ownsReplay() || this.api !== api) return;
+            // Vitals-only socket reports can keep the old full report's reported_at.
+            // Do not let an in-flight roster load overwrite such a newer sample.
+            this.rememberBoxStatuses(
+                devices.filter((device) => {
+                    const current = this.state.boxStatuses[device.device_id];
+                    return (
+                        current === statusBefore[device.device_id] ||
+                        (device.status?.reported_at ?? 0) > (current?.reported_at ?? 0)
+                    );
+                }),
+            );
+            // Snapshot/live names take precedence over these fallback names.
+            this.patch({
+                agentDevices: devices.flatMap((device) =>
+                    device.kind === "agent" && device.name?.trim()
+                        ? [{ device_id: device.device_id, name: device.name, tag_char: device.tag_char }]
+                        : [],
+                ),
+            });
+        } catch {
+            // Offline/older journal: keep the roster we already have.
+        }
+    }
+
     // Seed each box's stored report from the roster, but never regress a row a live
     // `box_status` frame has already moved past (protocol.md: latest report wins).
     private rememberBoxStatuses(devices: DeviceDTO[]): void {
@@ -1644,6 +1678,11 @@ export class MatronJournalClient {
         const last = this.lastChat();
         if (last) void this.selectConversation(last);
         else this.clearSelection();
+    }
+
+    public showRooms(): void {
+        this.patch({ roomsListRequest: (this.state.roomsListRequest ?? 0) + 1 });
+        this.showChats(true);
     }
 
     public clearSelection(): void {
@@ -5923,7 +5962,7 @@ export class MatronJournalClient {
             config: this.state.config,
             session,
             conversations,
-            agents: initialSnapshot?.agents ?? [],
+            agents: initialSnapshot?.agents ?? (await this.database.snapshotAgents?.()) ?? [],
             archivedIds,
             pinnedIds,
             favoriteIds,
@@ -6534,21 +6573,8 @@ export class MatronJournalClient {
         if (hello !== undefined) this.applyHelloCoordinator(hello);
         // The device roster is not replayed on reconnect. Fetch it independently of the
         // cached conversation history; disconnected boxes still belong to the account. Only when
-        // a chat names a box neither the rosters nor the chat itself knows, so a phone's frequent reconnects cost nothing.
-        if (hello !== undefined && this.hasUnknownBox())
-            void this.api
-                ?.devices()
-                .then((response) => {
-                    if (!ownsReplay()) return;
-                    this.patch({
-                        agentDevices: response.devices.flatMap((device) =>
-                            device.kind === "agent" && device.name?.trim()
-                                ? [{ device_id: device.device_id, name: device.name, tag_char: device.tag_char }]
-                                : [],
-                        ),
-                    });
-                })
-                .catch(() => undefined);
+        // a chat names a box neither the rosters nor the chat itself knows.
+        if (hello !== undefined) void this.loadUnknownBoxes(ownsReplay);
         // A routine marker missed while offline is never replayed: refetch while the sheet shows them.
         if (this.routinesViewers > 0) void this.loadRoutines();
         // The For you badge counts open items awaiting the user, so the inbox loads on every

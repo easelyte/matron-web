@@ -66,6 +66,7 @@ import {
     type ScopeTab,
     type TypeFilter,
 } from "./model";
+import { usePersistedSplit } from "../../use-persisted-split";
 import "./memories.pcss";
 
 export const LIST_WIDTH_KEY = "matron-list-width.memories";
@@ -78,24 +79,6 @@ const STACKED_MAX = 700;
 
 function clampWidth(width: number, max = Infinity): number {
     return Math.min(Math.max(LIST_MIN, max), Math.max(LIST_MIN, Math.round(width)));
-}
-
-function storedWidth(): number {
-    try {
-        const value = Number(window.localStorage.getItem(LIST_WIDTH_KEY));
-        return value > 0 ? clampWidth(value) : LIST_DEFAULT;
-    } catch {
-        return LIST_DEFAULT;
-    }
-}
-
-function saveWidth(width: number): void {
-    try {
-        if (width === LIST_DEFAULT) window.localStorage.removeItem(LIST_WIDTH_KEY);
-        else window.localStorage.setItem(LIST_WIDTH_KEY, String(width));
-    } catch {
-        // Storage unavailable: the width holds for this page load only.
-    }
 }
 
 function PlusIcon(): React.ReactElement {
@@ -153,8 +136,6 @@ export function MemoriesScreen({
     const [query, setQuery] = useState(initialQuery);
     const [searchOpen, setSearchOpen] = useState(initialQuery !== "");
     const deferredQuery = useDeferredValue(query);
-    const [storedListWidth, setListWidth] = useState(storedWidth);
-    const drag = useRef<{ startX: number; startWidth: number } | null>(null);
     // The widest the list may be: the screen's width less the detail's minimum (none until measured).
     const screen = useRef<HTMLDivElement>(null);
     const [maxWidth, setMaxWidth] = useState(Infinity);
@@ -168,12 +149,16 @@ export function MemoriesScreen({
             setStacked(node.clientWidth > 0 && node.clientWidth <= STACKED_MAX);
         };
         measure();
-        if (typeof ResizeObserver !== "function") return undefined;
-        const observer = new ResizeObserver(measure);
-        observer.observe(node);
-        return () => observer.disconnect();
+        window.addEventListener("resize", measure);
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
+        observer?.observe(node);
+        return () => {
+            window.removeEventListener("resize", measure);
+            observer?.disconnect();
+        };
     }, []);
-    const listWidth = clampWidth(storedListWidth, maxWidth);
+    const split = usePersistedSplit(LIST_WIDTH_KEY, LIST_DEFAULT, (width) => clampWidth(width, maxWidth));
+    const listWidth = split.width;
     const searchBox = useRef<HTMLDivElement>(null);
     const [focusSearch, setFocusSearch] = useState(false);
     useEffect(() => {
@@ -231,16 +216,6 @@ export function MemoriesScreen({
         },
         [guard],
     );
-
-    const resize = (width: number): void => {
-        const next = clampWidth(width, maxWidth);
-        setListWidth(next);
-        saveWidth(next);
-    };
-    const endDrag = (): void => {
-        if (drag.current) saveWidth(listWidth);
-        drag.current = null;
-    };
 
     return (
         <div {...lookAttribute("new")} className="mn_MemoriesHost">
@@ -413,22 +388,9 @@ export function MemoriesScreen({
                         const step = event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0;
                         if (!step) return;
                         event.preventDefault();
-                        resize(listWidth + step);
+                        split.resize(listWidth + step);
                     }}
-                    onPointerDown={(event) => {
-                        drag.current = { startX: event.clientX, startWidth: listWidth };
-                        event.currentTarget.setPointerCapture?.(event.pointerId);
-                    }}
-                    onPointerMove={(event) => {
-                        if (!drag.current) return;
-                        setListWidth(
-                            clampWidth(drag.current.startWidth + event.clientX - drag.current.startX, maxWidth),
-                        );
-                    }}
-                    onPointerUp={endDrag}
-                    onPointerCancel={endDrag}
-                    onLostPointerCapture={endDrag}
-                    onDoubleClick={() => resize(LIST_DEFAULT)}
+                    {...split.handle}
                 />
                 <section className="mn_MemDetail" aria-label="Memory">
                     {selected === undefined ? (

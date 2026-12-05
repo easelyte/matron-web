@@ -24,7 +24,9 @@ import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, ProjectsIcon, Se
 import { lookAttribute } from "../../look";
 import { DetailVariantContext } from "../../tracker/detail-variant";
 import { ShellHistoryArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
+import { usePersistedSplit } from "../../use-persisted-split";
 import { SPLIT_LIST_MIN, splitListWidth } from "../shell/split";
+import { SHELL_STACKED_MAX } from "../shell/shell-layout";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import {
     consentChoices,
@@ -71,7 +73,7 @@ export interface ForYouScreenProps {
 const LIST_MIN = SPLIT_LIST_MIN;
 const LIST_MAX = 640;
 const LIST_DEFAULT = 435;
-/** At this screen width and under, the list and the item stack (for-you.pcss, `@container fy`). */
+/** The current frame stacks by the width of the For you pane, not the whole shell. */
 const STACKED_MAX = 700;
 
 /** The row menu's items (FY-15): the secondary option, Mark done, Open in detail, Copy link, Dismiss. */
@@ -241,14 +243,12 @@ export function ForYouScreen({
     const [openedFromButton, setOpenedFromButton] = useState(false);
     const deferredQuery = useDeferredValue(query);
     const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
-    const [listWidth, setListWidth] = useState(LIST_DEFAULT);
-    const drag = useRef<{ startX: number; startWidth: number } | null>(null);
     // The split's room (the screen less the divider), measured as it resizes; the list shows
     // narrower than chosen where the detail would otherwise go under 416.
     const screenRef = useRef<HTMLDivElement>(null);
     const dividerRef = useRef<HTMLDivElement>(null);
     const [room, setRoom] = useState<number | null>(null);
-    // The stacked layout (for-you.pcss's narrow container rule): the item takes the list's place.
+    // The stacked layout: the item takes the list's place, using the same state as the header.
     const [stacked, setStacked] = useState(false);
     useLayoutEffect(() => {
         const screen = screenRef.current;
@@ -257,16 +257,26 @@ export function ForYouScreen({
             const width = screen.getBoundingClientRect().width;
             const divider = dividerRef.current?.getBoundingClientRect().width ?? 0;
             setRoom(width > 0 ? width - divider : null);
-            setStacked(width > 0 && width <= STACKED_MAX);
+            const shell = screen.closest<HTMLElement>('[data-shell="new"]');
+            const shellWidth = shell?.clientWidth ?? 0;
+            setStacked(shellWidth > 0 ? shellWidth <= SHELL_STACKED_MAX : width > 0 && width <= STACKED_MAX);
         };
         measure();
-        if (typeof ResizeObserver !== "function") return undefined;
-        const observer = new ResizeObserver(measure);
-        observer.observe(screen);
-        return () => observer.disconnect();
+        window.addEventListener("resize", measure);
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
+        observer?.observe(screen);
+        const shell = screen.closest<HTMLElement>('[data-shell="new"]');
+        if (shell) observer?.observe(shell);
+        return () => {
+            window.removeEventListener("resize", measure);
+            observer?.disconnect();
+        };
     }, []);
     // Only what is shown is narrowed; the stored choice is never overwritten by the room.
-    const shownWidth = room === null ? listWidth : splitListWidth(room, listWidth);
+    const split = usePersistedSplit("matron-list-width.for-you", LIST_DEFAULT, (width) =>
+        Math.min(LIST_MAX, Math.max(LIST_MIN, width)),
+    );
+    const shownWidth = room === null ? split.width : splitListWidth(room, split.width);
     const searchBox = useRef<HTMLDivElement>(null);
     // The field is always mounted (CSS hides it on narrow layouts), so autoFocus would never fire on
     // the phone's button: focus it when the button opens it.
@@ -305,7 +315,7 @@ export function ForYouScreen({
     };
 
     return (
-        <div {...lookAttribute("new")} className="mn_ForYouHost">
+        <div {...lookAttribute("new")} className="mn_ForYouHost" data-stacked={stacked ? "true" : undefined}>
             <div
                 ref={screenRef}
                 className="mn_ForYou"
@@ -421,21 +431,9 @@ export function ForYouScreen({
                         if (!step) return;
                         event.preventDefault();
                         // From the stored choice: only the shown width is narrowed by the room.
-                        setListWidth((width) => Math.min(LIST_MAX, Math.max(LIST_MIN, width + step)));
+                        split.resize(split.width + step);
                     }}
-                    onPointerDown={(event) => {
-                        drag.current = { startX: event.clientX, startWidth: listWidth };
-                        event.currentTarget.setPointerCapture?.(event.pointerId);
-                    }}
-                    onPointerMove={(event) => {
-                        if (!drag.current) return;
-                        const width = drag.current.startWidth + event.clientX - drag.current.startX;
-                        setListWidth(Math.min(LIST_MAX, Math.max(LIST_MIN, width)));
-                    }}
-                    onPointerUp={() => {
-                        drag.current = null;
-                    }}
-                    onDoubleClick={() => setListWidth(LIST_DEFAULT)}
+                    {...split.handle}
                 />
                 <section className="mn_FyDetail" aria-label="Item">
                     {detail ? (
@@ -448,6 +446,7 @@ export function ForYouScreen({
                 </section>
                 {menu && menuEntry && (
                     <PopoverMenu
+                        variant="glass"
                         at={menu.at}
                         label={`#${menuEntry.row.num}`}
                         items={rowMenuItems(menuEntry.item, menuEntry.row, (action, label) =>

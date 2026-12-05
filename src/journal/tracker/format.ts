@@ -167,6 +167,29 @@ export function answeredSet(set: { chosen_action?: string | null; chosen_actions
     return !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
 }
 
+/** A reply retires the outstanding question, even if it did not use an offered label.
+ * A targeted tap retires its own question, not a newer one. Status transitions are not replies.
+ * The thread is in display order (oldest first).
+ */
+export function retiredActionSets(
+    item: Pick<TrackerItem, "id" | "chosen_action" | "chosen_actions">,
+    thread: readonly TrackerComment[],
+): Set<string> {
+    const retired = new Set<string>();
+    if (answeredSet(item)) retired.add(item.id);
+    let current = item.id;
+    for (const entry of thread) {
+        if (entry.author === "user" && entry.kind === "comment") {
+            retired.add(entry.reply_to ?? (entry.action || entry.selected?.length ? item.id : current));
+        }
+        if (entry.actions?.length) {
+            current = entry.id;
+            if (answeredSet(entry)) retired.add(current);
+        }
+    }
+    return retired;
+}
+
 /** The newest set of answers on an item: where it was posed and whether it has been answered. */
 export interface NewestActionSet {
     /** The item's id when the item's own set is the newest, else the asking comment's id. */
@@ -182,15 +205,14 @@ export interface NewestActionSet {
  * The one set of answers that is current on an item: the newest comment that offers some, else the
  * item's own. Every earlier set is superseded. The item detail and the For you row both read it, so
  * they cannot disagree on which question is live. `itemActions` is what the item itself offers
- * (`offeredItemActions`); `itemAnswered` is whether that set was answered, which the detail can know
- * ahead of the journal (a tap in flight). Null when nothing offers answers.
+ * (`offeredItemActions`). Null when nothing offers answers.
  */
 export function newestActionSet(
     item: Pick<TrackerItem, "id" | "multi_select" | "chosen_action" | "chosen_actions">,
     itemActions: string[],
     thread: readonly TrackerComment[],
-    itemAnswered: boolean = answeredSet(item),
 ): NewestActionSet | null {
+    const retired = retiredActionSets(item, thread);
     const comment = [...thread].reverse().find((entry) => (entry.actions?.length ?? 0) > 0);
     if (comment) {
         return {
@@ -198,7 +220,7 @@ export function newestActionSet(
             commentId: comment.id,
             actions: comment.actions ?? [],
             multiSelect: comment.multi_select === true,
-            answered: answeredSet(comment),
+            answered: retired.has(comment.id),
         };
     }
     if (itemActions.length === 0) return null;
@@ -207,7 +229,7 @@ export function newestActionSet(
         commentId: null,
         actions: itemActions,
         multiSelect: item.multi_select === true,
-        answered: itemAnswered,
+        answered: retired.has(item.id),
     };
 }
 

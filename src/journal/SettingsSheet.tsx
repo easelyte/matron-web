@@ -56,7 +56,7 @@ import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { preloadShellChunks } from "./deferred-ui";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
-import { lookAttribute, type LookScreen, setLook, useLook, useNewSettings } from "./look";
+import { lookAttribute, setAllLooks, useLook, useNewSettings, useOldLook } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
@@ -921,115 +921,31 @@ function NotifySettingsRows({
     );
 }
 
-// One switch per screen that has a new look (look.ts), each for this device only.
-export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; help: string }> = [
-    {
-        screen: "for-you",
-        label: "New For you look",
-        help: "Try the redesigned For you list on this device. The rest of the app stays as it is.",
-    },
-    {
-        screen: "shell",
-        label: "New app frame",
-        help: "Try the redesigned navigation on this device: the rail, the phone tab bar and the narrow-window layout.",
-    },
-    {
-        screen: "settings",
-        label: "New Settings look",
-        help: "Try the redesigned Settings on this device: groups in a side list, with search.",
-    },
-    {
-        screen: "boxes",
-        label: "New Boxes look",
-        help: "Try the redesigned Boxes page on this device, with CPU and RAM gauges for each box.",
-    },
-    {
-        screen: "memories",
-        label: "New Memories look",
-        help: "Try the redesigned Memories list and editor on this device.",
-    },
-    {
-        screen: "search",
-        label: "New Search look",
-        help: "Try the redesigned Search page on this device. The rest of the app stays as it is.",
-    },
-    {
-        screen: "mission",
-        label: "New mission page look",
-        help: "Try the redesigned mission page on this device.",
-    },
-    {
-        screen: "projects",
-        label: "New Projects look",
-        help: "Try the redesigned Projects pages (the weekly timeline and each project) on this device.",
-    },
-    {
-        screen: "newsession",
-        label: "New Chat: new look",
-        help: "Try the redesigned New Chat sheet on this device: each box with its capacity, then folder and session.",
-    },
-    {
-        screen: "chats",
-        label: "New Chats look",
-        help: "Try the redesigned chat list, chats and rooms on this device. The rest of the app stays as it is.",
-    },
-    {
-        screen: "files",
-        label: "New file preview",
-        help: "A file you tap in a chat or an item opens in a preview beside it, with Open for the full viewer.",
-    },
-    {
-        screen: "channels",
-        label: "Channels",
-        help: "Give alerts and digests from your agents' scripts their own Channels page, beside Chats, on this device. Needs the new app frame.",
-    },
-    {
-        screen: "signin",
-        label: "New sign-in look",
-        help: "Try the redesigned sign-in and welcome screens on this device. The choice stays after you sign out.",
-    },
-    {
-        screen: "tasks",
-        label: "New tasks and items",
-        help: "A task you tap in a chat's Tasks & decisions opens beside the chat, and items everywhere use the new detail.",
-    },
-];
-
-function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {
-    const look = useLook(screen);
+/** Shared by both Settings layouts. */
+export function OldLookSwitch(): React.ReactElement {
+    const oldLook = useOldLook();
     return (
         <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
             <span className="mj_SettingsSheet_switchText">
-                <span id={`mj-settings-look-${screen}`}>{label}</span>
-                <span id={`mj-settings-look-${screen}-help`} className="mj_SettingsSheet_help">
-                    {help}
+                <span id="mj-settings-old-look">Use the old look</span>
+                <span id="mj-settings-old-look-help" className="mj_SettingsSheet_help">
+                    Change the appearance of Matron on this browser only.
                 </span>
             </span>
             <button
                 type="button"
                 role="switch"
                 className="mj_SettingsSheet_switch"
-                data-setting={`look-${screen}`}
-                aria-checked={look === "new"}
-                aria-labelledby={`mj-settings-look-${screen}`}
-                aria-describedby={`mj-settings-look-${screen}-help`}
+                data-setting="old-look"
+                aria-checked={oldLook}
+                aria-labelledby="mj-settings-old-look"
+                aria-describedby="mj-settings-old-look-help"
                 onClick={() => {
-                    setLook(screen, look === "new" ? "current" : "new");
-                    // The new frame's rail pins and tab bar show at once: fetch them now.
-                    if (screen === "shell") void preloadShellChunks();
+                    setAllLooks(oldLook ? "new" : "current");
+                    if (oldLook) void preloadShellChunks();
                 }}
             />
         </div>
-    );
-}
-
-export function LookSwitches(): React.ReactElement {
-    return (
-        <>
-            {LOOK_SWITCHES.map((entry) => (
-                <LookSwitch key={entry.screen} {...entry} />
-            ))}
-        </>
     );
 }
 
@@ -1252,7 +1168,7 @@ export function SettingsSheet({
                             />
                         </div>
                     )}
-                    <LookSwitches />
+                    <OldLookSwitch />
                     {shellLook === "new" && (
                         <div className="mj_SettingsSheet_row">
                             <span>Keyboard shortcuts</span>

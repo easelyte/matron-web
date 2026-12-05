@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * All projects and the "Worth a look" lists (Went quiet, Open a long time, Finished). The main pane
  * shows the chosen page: a week's story cards (Tiles or List) with "Also moved", or a list. All
  * projects keeps the dashboard's filter, New project, missions not in a project, the quiet fold
- * and closed projects. Wide: sidebar and main side by side. Narrow (the screen under 760px wide):
+ * and closed projects. Wide: sidebar and main side by side. Narrow (under the frame's stack line):
  * the current week's page with a bar (back, "Projects" and its count, a page picker that offers the
  * sidebar's pages) and the Worth a look rows under the week.
  */
@@ -35,7 +35,9 @@ import type {
 } from "../../types";
 import { useLazyMediaUrl } from "../page/lazy-media";
 import { NeedsYouPill } from "../page/parts";
+import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
 import { PillButton } from "../primitives/primitives";
+import { SHELL_PHONE_MAX, SHELL_STACKED_MAX } from "../shell/shell-layout";
 import {
     finishedAgo,
     isPicture,
@@ -91,7 +93,7 @@ export interface ProjectsScreenProps {
     mediaUrl?: (blobId: string) => Promise<string>;
     /** Heads All projects (the Coordinator's latest briefing). */
     allHeader?: React.ReactNode;
-    /** Forces a layout; by default it follows the screen's width (wide, stacked under 760, phone under 600). */
+    /** Forces a layout; by default it follows the screen's width (wide, stacked under the frame's stack line, phone under 600). */
     layout?: ProjectsLayout;
     /** The narrow bar's ‹ button. Without it, no button. */
     onBack?: () => void;
@@ -404,18 +406,23 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const view = props.view ?? localView;
     const setView = props.view === undefined ? setLocalView : props.onView;
     const host = useRef<HTMLDivElement>(null);
+    const split = useListSplit(host, "matron-list-width.projects", 234, 180, 480);
     const [measured, setMeasured] = useState<ProjectsLayout>("wide");
     useLayoutEffect(() => {
         const el = host.current;
         if (!el || props.layout !== undefined) return;
+        // The new frame measures the whole shell, not the Projects pane beside the rail.
+        const shell = el.closest<HTMLElement>('[data-shell="new"]');
         const measure = (): void => {
-            const width = el.clientWidth;
-            setMeasured(width <= 0 || width >= NARROW_PX ? "wide" : width < PHONE_PX ? "phone" : "stacked");
+            const width = (shell ?? el).clientWidth;
+            const narrow = shell ? SHELL_STACKED_MAX + 1 : NARROW_PX;
+            const phone = shell ? SHELL_PHONE_MAX + 1 : PHONE_PX;
+            setMeasured(width <= 0 || width >= narrow ? "wide" : width < phone ? "phone" : "stacked");
         };
         measure();
         if (typeof ResizeObserver === "undefined") return;
         const watch = new ResizeObserver(measure);
-        watch.observe(el);
+        watch.observe(shell ?? el);
         return () => watch.disconnect();
     }, [props.layout]);
     const layout = props.layout ?? measured;
@@ -755,8 +762,9 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     </button>
                 </div>
             ) : null}
-            <div className="mn_Px">
+            <div className="mn_Px" style={{ "--mn-projects-side": `${split.width}px` } as React.CSSProperties}>
                 {phone || (stacked && mainShown) ? null : sidebar}
+                {!narrow && <ListSplitDivider split={split} label="Resize projects sidebar" />}
                 {detail != null ? (
                     <div className="mn_PxDetail">{detail}</div>
                 ) : stacked && !mainShown ? null : (

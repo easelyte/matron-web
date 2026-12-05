@@ -160,7 +160,7 @@ export function isPhone(): boolean {
 
 /**
  * True where a tap goes straight to the full viewer: the new frame's stacked step and below
- * (under 772 wide, whichever frame is on), and on a phone.
+ * (under 778 wide, whichever frame is on), and on a phone.
  */
 export function opensDirectly(): boolean {
     return windowAtMost(SHELL_STACKED_MAX, false) || isPhone();

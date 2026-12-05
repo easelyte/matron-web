@@ -29,10 +29,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-ns-model-type-phone: 13.5px;
     --mn-pending-ns-model-pad: 9px;
     --mn-pending-ns-model-line: 18%;
-    --mn-pending-ns-menu-width: 170px;
-    --mn-pending-ns-menu-item-radius: 5px;
-    --mn-pending-ns-menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.267);
-    --mn-pending-ns-menu-type-phone: 15px;
 }
 
 [data-look="new"].mn_NsScrim {
@@ -437,44 +433,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Ns_modelText {
     overflow: hidden;
     text-overflow: ellipsis;
-}
-
-/* Its menu: the prototype's solid .menu on wide windows; on phones it keeps the glass of the
-   new look's PopoverMenu, as the prototype's phone frame does, with 44 rows. */
-[data-look="new"].mn_Ns_menu {
-    width: max-content;
-    min-width: var(--mn-pending-ns-menu-width);
-}
-
-[data-look="new"].mn_Ns_menu .mn_Menu_item {
-    border-radius: var(--mn-pending-ns-menu-item-radius);
-    white-space: nowrap;
-}
-
-@media (min-width: 601px) {
-    [data-look="new"].mn_Ns_menu {
-        border: var(--matron-border-hair) solid
-            color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-ns-model-line), transparent);
-        border-radius: var(--matron-radius-chip);
-        background: var(--matron-surface-card);
-        box-shadow: var(--mn-pending-ns-menu-shadow);
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-    }
-
-    [data-look="new"].mn_Ns_menu .mn_Menu_item {
-        height: var(--matron-height-button);
-        padding: 0 var(--mn-pending-ns-model-pad);
-    }
-}
-
-@media (max-width: 600px) {
-    [data-look="new"].mn_Ns_menu .mn_Menu_item {
-        gap: var(--matron-space-5);
-        height: var(--matron-height-glass);
-        padding: 0 var(--matron-space-6);
-        font-size: var(--mn-pending-ns-menu-type-phone);
-    }
 }
 
 [data-look="new"] .mn_Ns_section > .mn_Ns_input {

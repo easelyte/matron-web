@@ -32,22 +32,22 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   the fixture's expected rows (reported; `MATRON_DESIGN_STRICT_ROWS=1` makes it fatal).
 - **App frame.** `design:shell` opens the harness with the frame's own switch
   (`?look.shell=new`) and the new For you, and shoots three pages (For you with nothing open,
-  the Chats list, one opened item) at 1280, 850, 700 and 390 wide, 800 tall, light and dark.
-  Each shot is checked against its width step: at 900 and up a 76-wide rail with every label;
-  under 900 the rail without labels; under 772 an opened item hides the For you list and the
+  the Chats list, one opened item) at 1280, 850, 778, 777, 700 and 390 wide, 800 tall, light and dark.
+  Each shot is checked against its width step: at 900 and up an 82-wide rail with every label;
+  under 900 the rail without labels; under 778 an opened item hides the For you list and the
   rail stays; under 600 no rail, and the phone tab bar on list pages but not on an opened item.
   At every width the Chats list column shows on the Chats screen only, never beside For you or
   an opened item. No
   shot may overflow the window's width, raise a page error or send a request past the local
   server (beyond the notification-settings reads every signed-in page makes). With 8 pinned
-  chats, 1280x830 shows 3 pins and "+5" (no count cap), 1280x460 fewer, labels kept; a sweep from 400 to
+  chats, 1280x830 shows 4 pins and "+4" (no count cap), 1280x460 fewer, labels kept; a sweep from 400 to
   1000 tall, 50 at a time (each step waits until the pin count reads the same three frames
   running), fails if a taller window shows fewer pins. The harness params it
   uses: `view=list` (For you, nothing open), `view=chats` (the Chats list), `pins=N` (N journal
   pins on the fixture's conversations). Writes `manifest.json` with every shot's measured
   facts; exits non-zero on a failed check.
 - **Rail.** `design:rail` measures the new frame's rail on the Chats screen at 1440 (light and
-  dark), 900, 772, 700 and 390 wide, 900 tall, against `design/rail-reference.json`: the rail's
+  dark), 900, 778, 700 and 390 wide, 900 tall, against `design/rail-reference.json`: the rail's
   width, colour and edge; the Coordinator's and the pins' tiles, circles, labels and badges (tone,
   centre, size, colours); the open pin's ring and the running ring (with motion reduced, and
   turning, held at its start); the hairlines around the pins; the destinations' tiles, shapes,

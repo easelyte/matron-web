@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { loadChatsSkin } from "../chats-look";
 import { MatronJournalClient } from "../client";
+import { SubChatPane } from "../subchat-pane";
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
 import { mediaPartsEvents } from "../new/chats/parts-fixtures-media";
@@ -132,4 +133,38 @@ it.each([false, true])("retains the standalone child header (new=%s)", async (ne
     expect(header.querySelector(".mj_HeaderSubagentBadge")?.textContent).toBe("subagent");
     expect(header.querySelector(".mj_HeaderParentName")?.textContent).toBe(parent.title);
     expect(header.closest(".mj_ChatView_body")?.getAttribute("data-look")).toBe(newLook ? "new" : null);
+});
+
+it("persists the subagent split, clamps for the current chat room, and resets", async () => {
+    const key = "matron-list-width.subchat";
+    const client = new MatronJournalClient();
+    jest.spyOn(client, "conversationEvents").mockResolvedValue([]);
+    const pane = async (room: number) =>
+        act(async () =>
+            root.render(
+                <SubChatPane
+                    client={client}
+                    conversations={[parent, child]}
+                    parentId={parent.id}
+                    childId={child.id}
+                    area={{ left: 0, top: 0, bottom: 800, width: room, room }}
+                    transcript={() => []}
+                />,
+            ),
+        );
+    const divider = () => container.querySelector(".mj_SubChatPane_resizer")!;
+    await pane(1200);
+    await act(async () => divider().dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
+    expect(divider().getAttribute("aria-valuenow")).toBe("780");
+    expect(localStorage.getItem(key)).toBe("780");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await pane(900);
+    expect(divider().getAttribute("aria-valuenow")).toBe("480");
+    expect(localStorage.getItem(key)).toBe("780");
+    await pane(1200);
+    expect(divider().getAttribute("aria-valuenow")).toBe("780");
+    await act(async () => divider().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(divider().getAttribute("aria-valuenow")).toBe("380");
+    expect(localStorage.getItem(key)).toBeNull();
 });

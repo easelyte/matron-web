@@ -108,7 +108,7 @@ describe("where the file preview goes", () => {
         });
     });
 
-    it("always lies over the item from 760 to 899 wide", () => {
+    it("always lies over the item from 778 to 899 wide", () => {
         expect(placePreview({ windowWidth: 850, room: 2000, hostMin: SPLIT_DETAIL_MIN, preferred: 380 }).mode).toBe(
             "over",
         );
@@ -362,9 +362,9 @@ describe("a file chip with the new file preview", () => {
         expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
     });
 
-    it("opens the viewer directly wherever the frame stacks (765), and previews from 772", async () => {
-        expect(SHELL_STACKED_MAX).toBe(771);
-        windowWide(765);
+    it("opens the viewer directly wherever the frame stacks (777), and previews from 778", async () => {
+        expect(SHELL_STACKED_MAX).toBe(777);
+        windowWide(777);
         const own = jest.fn();
         const first = await scene(own);
         await act(async () => first.chip.click());
@@ -372,14 +372,14 @@ describe("a file chip with the new file preview", () => {
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
         await act(async () => root?.unmount());
         container?.remove();
-        windowWide(772);
+        windowWide(778);
         const second = await scene(own);
         await act(async () => second.chip.click());
         expect(own).toHaveBeenCalledTimes(1);
         expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
     });
 
-    it("under 772 wide, a tap does the chip's own action with no preview step", async () => {
+    it("under 778 wide, a tap does the chip's own action with no preview step", async () => {
         narrowWindow(true);
         const own = jest.fn();
         const { chip } = await scene(own);
@@ -462,6 +462,26 @@ describe("the file preview panel", () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    it("remembers the grip width across mounts, clamps it, and resets it", async () => {
+        const key = "matron-list-width.file-preview";
+        const request = markdown("md1", "notes.md");
+        let aside = await panel(request);
+        const grip = () => aside.querySelector(".mn_FilePreview_grip")!;
+        await act(async () => grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+        expect(localStorage.getItem(key)).toBe("390");
+        await act(async () => root!.unmount());
+        aside = await panel(request);
+        expect(grip().getAttribute("aria-valuenow")).toBe("390");
+        await act(async () => root!.unmount());
+        localStorage.setItem(key, "700");
+        aside = await panel(request);
+        expect(grip().getAttribute("aria-valuenow")).toBe("520");
+        expect(localStorage.getItem(key)).toBe("700");
+        await act(async () => grip().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+        expect(grip().getAttribute("aria-valuenow")).toBe("380");
+        expect(localStorage.getItem(key)).toBeNull();
+    });
+
     it("resizes from its grip with the arrow keys, between 320 and 520", async () => {
         const aside = await panel(markdown("md1", "notes.md"));
         const grip = aside.querySelector<HTMLElement>(".mn_FilePreview_grip")!;
@@ -506,7 +526,27 @@ describe("the file preview panel follows the page", () => {
 
     const notes = { kind: "blob" as const, blobRef: "md1", name: "notes.md", mime: "text/markdown", size: 4096 };
 
-    it("closes when the window narrows under 760", async () => {
+    it("restores the displayed preferred width when the page has room again", async () => {
+        const key = "matron-list-width.file-preview";
+        localStorage.setItem(key, "520");
+        let room = 840;
+        jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            const right = this.querySelector("[data-file-ref]") ? room : 0;
+            return { left: 0, right, width: right } as DOMRect;
+        });
+        const aside = await open(notes);
+        expect(aside.style.width).toBe("424px");
+        expect(localStorage.getItem(key)).toBe("520");
+        room = 1200;
+        await act(async () => {
+            window.dispatchEvent(new Event("resize"));
+            await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        });
+        expect(aside.style.width).toBe("520px");
+        expect(localStorage.getItem(key)).toBe("520");
+    });
+
+    it("closes when the window narrows under 778", async () => {
         const onClose = jest.fn();
         await open(notes, onClose);
         narrowWindow(true);

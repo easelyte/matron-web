@@ -789,6 +789,8 @@ export interface ClientState {
     controlError?: string;
     preferencesUnavailable?: boolean;
     selectedConversationId?: string;
+    /** Increments whenever the chat header opens the Rooms tab. */
+    roomsListRequest?: number;
     events: JournalEvent[];
     pendingMessages: PendingMessage[];
     connection: ConnectionState;

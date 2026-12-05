@@ -16,7 +16,7 @@ import { getLook, LOOK_SCREENS, lookStorageKey, reloadLooks } from "../look";
 import { prefetchSignIn, SIGNIN_CHUNK_TIMEOUT_MS, signInScreenLoader } from "../deferred-ui";
 import type { SignInView } from "../new/signin/types";
 import { FORGOT_CHECK_DEBOUNCE_MS } from "../PasswordReset";
-import { LOOK_SWITCHES, LookSwitches } from "../SettingsSheet";
+import { OldLookSwitch } from "../SettingsSheet";
 import type { ClientState, Conversation, MatronConfig, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -137,18 +137,17 @@ afterEach(async () => {
 describe("sign-in look switch", () => {
     it("is a look key with a switch in Settings → Appearance", () => {
         expect(LOOK_SCREENS).toContain("signin");
-        expect(LOOK_SWITCHES.map((entry) => entry.screen)).toContain("signin");
     });
 
     it("the Appearance switch toggles the stored look", async () => {
-        await act(async () => root.render(<LookSwitches />));
-        const toggle = (): HTMLButtonElement => $<HTMLButtonElement>('button[data-setting="look-signin"]')!;
-        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        await act(async () => root.render(<OldLookSwitch />));
+        const toggle = (): HTMLButtonElement => $<HTMLButtonElement>('button[data-setting="old-look"]')!;
+        expect(toggle().getAttribute("aria-checked")).toBe("true");
 
         await act(async () => toggle().click());
         expect(localStorage.getItem(lookStorageKey("signin"))).toBe("new");
         expect(getLook("signin")).toBe("new");
-        expect(toggle().getAttribute("aria-checked")).toBe("true");
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
 
         await act(async () => toggle().click());
         expect(localStorage.getItem(lookStorageKey("signin"))).toBeNull();

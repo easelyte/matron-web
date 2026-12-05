@@ -15,6 +15,7 @@ import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useRowContextMenu } from "../context-menu";
+import { useLook } from "../look";
 import { CheckIcon } from "../icons";
 import { SheetHead, useSheetLifecycle } from "../PinDialogs";
 import type { Project } from "../types";
@@ -342,6 +343,7 @@ export function useRowMove(
     layer: React.ReactNode;
 } {
     const menu = useRowContextMenu<MoveRow>();
+    const shellLook = useLook("shell");
     const rows = useRef(new Map<string, HTMLElement>());
     const [sheet, setSheet] = useState<{ mission: MoveRow; scope: string | null } | null>(null);
     const targets = moveTargets(projects);
@@ -360,7 +362,8 @@ export function useRowMove(
                 ? createPortal(
                       <div
                           ref={menu.menuRef}
-                          className="mj_TrackerMenu_list mj_RowMoveMenu"
+                          className="mj_TrackerMenu_list mj_RowMoveMenu mn_Menu_opaque"
+                          data-look={shellLook === "new" ? "new" : undefined}
                           role="menu"
                           style={{ left: menu.state.left, top: menu.state.top }}
                           onKeyDown={menu.menuKeyDown}

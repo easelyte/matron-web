@@ -20,7 +20,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bubble-radius: 14px;
     --mn-pending-bubble-max: 96%;
     --mn-pending-message-gap: 13px;
-    --mn-pending-composer-width: 960px;
     --mn-pending-composer-radius: 28px;
     --mn-pending-composer-fade: 72px;
     --mn-pending-avatar: 22px;
@@ -84,11 +83,11 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
-@container fy (max-width: 700px) {
-    [data-look="new"] .mn_FyDetail .mj_TrackerBack {
-        display: inline-flex;
-    }
+[data-look="new"].mn_ForYouHost[data-stacked] .mn_FyDetail .mj_TrackerBack {
+    display: inline-flex;
+}
 
+@container fy (max-width: 700px) {
     /* On a phone the header reads "#N" with no kind word (FD-1). The glyph shows the kind; screen
        readers still hear the word. */
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kindWord {
@@ -442,6 +441,8 @@ Please see LICENSE files in the repository root for full details.
 /* Bubbles under an avatar line up with the name, not the avatar. */
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse,
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerAttachments,
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerActions,
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerChecklist,
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody,
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerAttachments,
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead ~ .mj_TrackerItemActions,
@@ -572,6 +573,10 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-style: italic;
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerActions_replaced {
+    margin-left: var(--mn-fy-indent);
 }
 
 /* ---------- Approval card (FD-8): the ask itself, with Approve and Decline in its footer ---------- */
@@ -718,7 +723,7 @@ Please see LICENSE files in the repository root for full details.
     bottom: var(--matron-space-4);
     left: var(--matron-space-4);
     width: auto;
-    max-width: var(--mn-pending-composer-width);
+    max-width: none;
     margin: 0 auto;
     padding: 0;
     border: 0;
