@@ -212,6 +212,28 @@ describe("app shortcuts", () => {
         }
     });
 
+    it("a palette reopened before the pick's focus frame keeps its focus", async () => {
+        jest.useFakeTimers();
+        try {
+            await render(signedInClient());
+            await press("K", { shiftKey: true });
+            const input = document.querySelector<HTMLInputElement>(".mj_CommandPalette_input")!;
+            await act(async () => type(input, "/sta"));
+            await press("Enter", { ctrlKey: false }, input);
+            expect(palette()).toBeNull();
+            // Reopen at once, before the frame that would move focus to the composer.
+            await press("K", { shiftKey: true }, composer());
+            const reopened = document.querySelector<HTMLInputElement>(".mj_CommandPalette_input")!;
+            expect(document.activeElement).toBe(reopened);
+            await act(async () => {
+                jest.runOnlyPendingTimers();
+            });
+            expect(document.activeElement).toBe(reopened);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it("Escape closes the palette and leaves the draft alone", async () => {
         await render(signedInClient());
         await press("K", { shiftKey: true });

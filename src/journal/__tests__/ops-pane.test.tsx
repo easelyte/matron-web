@@ -11,6 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { MatronJournalClient } from "../client";
 import { decodeServerFrame } from "../frame-decode";
 import { effectiveStatus, nextRunText, OpsPane, snapshotTargets } from "../ops/OpsPane";
+import { setLook } from "../look";
 import { sectionStateFromReply, type OpsSection } from "../ops/model";
 import type { ClientState, DeviceDTO } from "../types";
 
@@ -471,4 +472,59 @@ it("says the box is locked, not 'The box answered box_locked'", async () => {
     expect(container.textContent).not.toContain("box_locked");
     expect(container.querySelector(".mj_OpsNote_error")).toBeNull();
     await unmount();
+});
+
+describe("quota warning in the summary", () => {
+    const ok = (section: OpsSection): Reply => ({
+        ok: true,
+        result:
+            section === "alerts"
+                ? { active: [], resolved_24h: [] }
+                : section === "timers"
+                  ? { timers: [], cron: [] }
+                  : { processes: [], windows: {}, security: null },
+    });
+    const busy: DeviceDTO = {
+        ...bridge,
+        status: {
+            ...bridge.status!,
+            limits: { as_of: NOW, lines: [{ id: "week", label: "Week", percent: 81 }] },
+        },
+    };
+    afterEach(() => setLook("boxes", "current"));
+
+    it("names the busiest quota in the old look", async () => {
+        setLook("boxes", "current");
+        const { container, unmount } = await mount(fakeClient(ok, [busy]));
+        expect(container.querySelector('[data-spec="ops.summary"]')!.textContent).toContain("Week quota at 81%");
+        await unmount();
+    });
+
+    it("leaves quota to the Boxes rows in the new look", async () => {
+        setLook("boxes", "new");
+        const { container, unmount } = await mount(fakeClient(ok, [busy]));
+        expect(container.querySelector('[data-spec="ops.summary"]')?.textContent ?? "").not.toContain("quota");
+        await unmount();
+    });
+});
+
+describe("page title", () => {
+    afterEach(() => setLook("shell", "current"));
+    const quiet = (): Reply => ({ ok: true, result: { active: [], resolved_24h: [], timers: [], cron: [] } });
+
+    it("is Ops in the current frame", async () => {
+        setLook("shell", "current");
+        const { container, unmount } = await mount(fakeClient(quiet));
+        expect(container.querySelector("h1")?.textContent).toBe("Ops");
+        expect(container.querySelector('[aria-label="Close ops"]')).not.toBeNull();
+        await unmount();
+    });
+
+    it("is Boxes in the new frame, as its rail and tab bar name it", async () => {
+        setLook("shell", "new");
+        const { container, unmount } = await mount(fakeClient(quiet));
+        expect(container.querySelector("h1")?.textContent).toBe("Boxes");
+        expect(container.querySelector('[aria-label="Close boxes"]')).not.toBeNull();
+        await unmount();
+    });
 });

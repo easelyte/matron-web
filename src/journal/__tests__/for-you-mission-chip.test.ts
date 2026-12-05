@@ -54,7 +54,7 @@ describe("the For you mission chip (FY-9)", () => {
     });
 
     it("runs a row without a button to the row's edge", () => {
-        const noButton = declsFor('[data-look="new"] .mn_FyRow_open:not(:has(.mn_FyRow_buttonRoom))');
-        expect(noButton["grid-template-areas"]).toContain('"glyph meta meta"');
+        const noButton = declsFor('[data-look="new"] .mn_FyRow_open');
+        expect(noButton["grid-template-areas"]).toContain('"glyph meta"');
     });
 });

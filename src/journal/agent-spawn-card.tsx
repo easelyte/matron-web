@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * inside that item's detail. Its own module so both surfaces render the one card.
  */
 
+import type { MatronJournalClient } from "./client";
 import React, { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { deferred } from "./lazy";
@@ -175,6 +176,7 @@ export function AgentSpawnCard({
     taskHead,
     denyLabel,
     timeline,
+    statusSource,
 }: {
     event: JournalEvent;
     outcome: EventPayload | null;
@@ -202,6 +204,7 @@ export function AgentSpawnCard({
     /** The no button's word; "Deny" unless given (the new item detail says "Decline"). */
     denyLabel?: string;
     timeline?: boolean;
+    statusSource?: Pick<MatronJournalClient, "subscribe" | "getSnapshot">;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
     const compact = timeline ? skin : undefined;
@@ -324,11 +327,75 @@ export function AgentSpawnCard({
     const approved = coordinatorAnswered ? coordinatorDecision.approved : accepted === "approve";
     const pseudoResolved = resolved || coordinatorAnswered || alreadyAnswered || gone || answeredHere;
 
+    if (compact)
+        return (
+            <compact.SpawnSystemCard
+                source={statusSource}
+                childId={childConvoId || roomId}
+                icon="↗"
+                title={`${fromName || fromConvoTitle || "Agent"} · ${headline}`}
+                where={targetName}
+                status={
+                    resolved
+                        ? spawnOutcomeCardLabel(outcome)
+                        : coordinatorAnswered || answeredHere
+                          ? approved
+                              ? "Approved"
+                              : "Declined"
+                          : alreadyAnswered || gone
+                            ? "Expired"
+                            : "Asked"
+                }
+                task={
+                    <>
+                        <pre>{task}</pre>
+                        {fromConvoTitle && <div>From: {fromConvoTitle}</div>}
+                        {workdir && <div>Folder: {workdir}</div>}
+                        {runs && <div>Runs: {runs}</div>}
+                    </>
+                }
+                actions={
+                    !isReadOnly && !answersElsewhere && !pseudoResolved
+                        ? agentConsentButtons(compact, pending, handleAnswer, denyLabel, needsKey)
+                        : undefined
+                }
+                menuActions={(finished) => (
+                    <>
+                        {coordinatorDecision && (
+                            <CoordinatorConsentBadge
+                                decision={coordinatorDecision}
+                                stoppableConvoId={finished ? undefined : stoppableConvoId}
+                                onStopSession={onStopSession}
+                            />
+                        )}
+                        {kind === "started" && roomId && (
+                            <button type="button" onClick={() => onOpen(roomId)}>
+                                Open
+                            </button>
+                        )}
+                    </>
+                )}
+            >
+                {pending && promptStatus("pending", "Sending…")}
+                {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
+                {needsKey && promptStatus("retryable", approvalKeyNote(false))}
+                {needsKey && keySheetOpen && (
+                    <ApprovalKeySheet
+                        title={headline}
+                        body={task}
+                        onBack={() => setKeySheetOpen(false)}
+                        onDecline={() => {
+                            setKeySheetOpen(false);
+                            handleAnswer("deny");
+                        }}
+                    />
+                )}
+            </compact.SpawnSystemCard>
+        );
+
     return (
-        <div className={`mj_PromptCard mj_PromptCard_spawn${compact?.askCardClass(pseudoResolved, true) ?? ""}`}>
-            {compact
-                ? compact.spawnHeader(event.ts, fromName, fromConvoTitle, !pseudoResolved && !isReadOnly)
-                : promptCardHeader(event.ts, "Agent spawn request")}
+        <div className={`mj_PromptCard mj_PromptCard_spawn`}>
+            {promptCardHeader(event.ts, "Agent spawn request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptTerminalGlyph />
@@ -348,9 +415,7 @@ export function AgentSpawnCard({
                 )}
                 <div className="mj_SpawnDetail mj_SpawnDetail_target">
                     <span className="mj_SpawnDetail_label">Target</span>
-                    <span className="mj_SpawnDetail_value">
-                        {compact ? <compact.ChatHeaderMeta boxName={targetName} /> : targetName}
-                    </span>
+                    <span className="mj_SpawnDetail_value">{targetName}</span>
                 </div>
                 <div className="mj_SpawnDetail mj_SpawnDetail_folder">
                     <span className="mj_SpawnDetail_label">Folder</span>

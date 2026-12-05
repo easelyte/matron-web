@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * keeps the state and the rules and hands them in.
  */
 
+import { snippetText } from "../../plain-text";
 import React from "react";
 
 import { dateTimeFormat } from "../../date-format";
@@ -172,8 +173,11 @@ export function ChatRow({
                         )}
                     </span>
                     {(pin || preview) && (
-                        <span className="mn_ChatRow_preview" title={pin ? displayTitle(conversation) : preview}>
-                            {pin ? displayTitle(conversation) : preview}
+                        <span
+                            className="mn_ChatRow_preview"
+                            title={pin ? displayTitle(conversation) : snippetText(preview)}
+                        >
+                            {pin ? displayTitle(conversation) : snippetText(preview)}
                         </span>
                     )}
                 </span>

@@ -15,8 +15,8 @@ describe("snippetText (sidebar previews)", () => {
         expect(snippetText("**TECH & AI BRIEF — 2026-09-23 (cont.)** [Opus 5.5](https://x.test/o) ships")).toBe(
             "TECH & AI BRIEF — 2026-09-23 (cont.) Opus 5.5 ships",
         );
-        expect(snippetText("🔧 `sed -n 1,60p anton/core/paths.py | grep -n`")).toBe(
-            "🔧 sed -n 1,60p anton/core/paths.py | grep -n",
+        expect(snippetText("🔧 `sed -n 1,60p app/core/paths.py | grep -n`")).toBe(
+            "🔧 sed -n 1,60p app/core/paths.py | grep -n",
         );
         expect(snippetText("# Heading first")).toBe("Heading first");
     });
@@ -35,5 +35,20 @@ describe("snippetText (sidebar previews)", () => {
             "Restarted nginx; error rate steady at 0.02%",
         );
         expect(snippetText("")).toBe("");
+    });
+});
+
+describe("Markdown list previews", () => {
+    it.each([
+        ["**bold** and *italic*", "bold and italic"],
+        ["_italic_ and __strong__ snake_case_name", "italic and strong snake_case_name"],
+        ["`box_a` and ~~old~~", "box_a and old"],
+        ["[notes](https://example.com) ![diagram](https://example.com/a.png)", "notes diagram"],
+        ["# Heading\n> - first\n  2. second\n+ third", "Heading first second third"],
+        ["**_nested_ [link](https://example.com/a(b))**", "nested link"],
+        ["<b>hello</b> (https://example.com) 👋", "hello 👋"],
+        ["**long**\n".repeat(10000), "long ".repeat(10000).trim()],
+    ])("flattens case %#", (source, expected) => {
+        expect(snippetText(source)).toBe(expected);
     });
 });
