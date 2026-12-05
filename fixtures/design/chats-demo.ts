@@ -110,7 +110,11 @@ export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
     chat("c-d1", "🐣 [d6] Build cache", 7 * HOUR, { snippet: "Cache warmed", agent_device_id: 14 }),
     chat("c-e1", "🐣 [e7] Release notes", 9 * HOUR, { snippet: "Draft ready", agent_device_id: 15 }),
     chat("c-f1", "🐣 [f8] Metrics review", 11 * HOUR, { snippet: "Dashboards checked", agent_device_id: 16 }),
-    chat("c-g1", "🐣 [g9] Staging deploy", 13 * HOUR, { snippet: "Deploy queued", agent_device_id: 17 }),
+    chat("c-g1", "🐣 [g9] Staging deploy", 13 * HOUR, {
+        snippet: "Deploy queued",
+        agent_device_id: 17,
+        agent_device_name: "box-g",
+    }),
     // The Coordinator's own chat: one unread, and two items wait on you from it (chatsDemoItems).
     // Old enough to sit at the foot of the list.
     chat(CHATS_DEMO_COORDINATOR, "Coordinator", 40 * HOUR, {

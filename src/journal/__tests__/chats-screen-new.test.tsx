@@ -83,6 +83,12 @@ function patchState(client: MatronJournalClient, update: Partial<ClientState>): 
     (client as unknown as { patch(update: Partial<ClientState>): void }).patch(update);
 }
 
+function loadUnknownBoxes(client: MatronJournalClient): Promise<void> {
+    return (client as unknown as { loadUnknownBoxes(ownsReplay: () => boolean): Promise<void> }).loadUnknownBoxes(
+        () => true,
+    );
+}
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -118,6 +124,43 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("opens a copy-or-cancel dialog from a blocked message link only in the new look", async () => {
+        const url = "example:blocked";
+        await render({
+            events: [{ ...EVENTS[1], payload: { body: `[Blocked fixture](${url})` } }],
+        });
+        const oldLink = container.querySelector(".mj_Markdown a");
+        expect(oldLink?.hasAttribute("href")).toBe(false);
+        await lookOn();
+        const trigger = container.querySelector<HTMLButtonElement>(".mn_BlockedLink")!;
+        expect(trigger).not.toBeNull();
+        expect(trigger.hasAttribute("href")).toBe(false);
+        const writeText = jest.fn(async () => undefined);
+        const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        try {
+            const address = location.href;
+            await act(async () => trigger.click());
+            const dialog = document.querySelector(".mn_BlockedLinkDialog")!;
+            expect(dialog.textContent).toContain("This link can't be opened from Matron");
+            expect(dialog.textContent).toContain(url);
+            const buttons = [...dialog.querySelectorAll("button")];
+            expect(buttons.map((button) => button.textContent)).toEqual(["Copy Link", "Cancel"]);
+            expect(dialog.querySelector("a")).toBeNull();
+            await act(async () => buttons[1].click());
+            expect(document.querySelector(".mn_BlockedLinkDialog")).toBeNull();
+            expect(writeText).not.toHaveBeenCalled();
+            await act(async () => trigger.click());
+            await act(async () => document.querySelector<HTMLButtonElement>(".mn_BlockedLinkDialog button")!.click());
+            expect(writeText).toHaveBeenCalledWith(url);
+            expect(document.querySelector(".mn_BlockedLinkDialog")).toBeNull();
+            expect(location.href).toBe(address);
+        } finally {
+            if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+            else Reflect.deleteProperty(navigator, "clipboard");
+        }
+    });
+
     it("puts Find in chat directly under the header, above the summary, in the new look", async () => {
         const find = {
             conversationId: "c1",
@@ -622,9 +665,10 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         (client as unknown as { api: unknown }).api = { devices };
         await act(async () => root.render(<MatronApp client={client} />));
         expect(devices).not.toHaveBeenCalled();
+        await act(async () => loadUnknownBoxes(client));
         await lookOn();
         await settle();
-        expect(devices).toHaveBeenCalled();
+        expect(devices).toHaveBeenCalledTimes(1);
         expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
         expect(Array.from(header().querySelectorAll(".mj_UsageLabel"), (el) => el.textContent)).toEqual([
             "Context",
@@ -637,7 +681,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     it("keeps a live box rename and vitals sample that arrive during the roster request", async () => {
         const old = { reported_at: 10, vitals: { cpu_pct: 5, ram_pct: 5, sampled_at_ms: 10 } };
         const current = { reported_at: 10, vitals: { cpu_pct: 33, ram_pct: 44, sampled_at_ms: 20 } };
-        const client = signedInClient({ boxStatuses: { 7: old } });
+        const client = signedInClient({ agents: [], boxStatuses: { 7: old } });
         let resolve!: (value: unknown) => void;
         const devices = jest.fn(
             () =>
@@ -646,12 +690,19 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 }),
         );
         (client as unknown as { api: unknown }).api = { devices };
-        const load = client.loadChatHeaderBoxes();
+        const load = loadUnknownBoxes(client);
         patchState(client, { agents: [{ device_id: 7, name: "box-b" }], boxStatuses: { 7: current } });
         resolve({ devices: [{ device_id: 7, kind: "agent", name: "box-a", status: old }] });
         await load;
         expect(client.getSnapshot().agents[0].name).toBe("box-b");
         expect(client.getSnapshot().boxStatuses[7]).toEqual(current);
+    });
+
+    it("keeps the header box name when only the conversation remembers it", async () => {
+        await render({ agents: [], conversations: [{ ...CONVERSATION, agent_device_name: "box-a" }] });
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
     });
 
     it("identifies the owning box on a room header as well as a regular chat", async () => {
