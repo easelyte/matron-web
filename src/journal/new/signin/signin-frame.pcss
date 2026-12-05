@@ -14,7 +14,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_Welcome {
     --mn-pending-si-welcome-width: 400px;
     --mn-pending-si-welcome-pad: 28px;
-    --mn-pending-si-logo: 48px;
 }
 
 /* ---------- Page ---------- */
@@ -48,6 +47,10 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Card ---------- */
 
+[data-look="new"].mn_SignInPage .mn_SignIn_card {
+    gap: var(--matron-space-6);
+}
+
 [data-look="new"] .mn_SignIn_card {
     box-sizing: border-box;
     padding: calc(2 * var(--matron-space-7));
@@ -71,8 +74,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_SignIn_logo {
-    width: var(--mn-pending-si-logo);
-    height: var(--mn-pending-si-logo);
+    width: var(--matron-height-field);
+    height: var(--matron-height-field);
     margin-bottom: var(--matron-space-2);
 }
 
@@ -96,6 +99,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_SignIn_loading {
     margin: 0;
+    text-align: center;
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
 }

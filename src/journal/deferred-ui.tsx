@@ -659,10 +659,10 @@ function SignInFrame({ title, brand }: { title: string; brand: string }): React.
                     <header className="mn_SignIn_head">
                         <span className="mn_SignIn_logo mn_BrandMark" role="img" aria-label={brand} />
                         <h1 className="mn_SignIn_title">{title}</h1>
-                        <p className="mn_SignIn_loading" role="status">
-                            Loading…
-                        </p>
                     </header>
+                    <p className="mn_SignIn_loading" role="status">
+                        Loading…
+                    </p>
                 </section>
             </main>
         </div>
