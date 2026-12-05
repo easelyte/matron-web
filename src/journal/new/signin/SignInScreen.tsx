@@ -36,7 +36,7 @@ export function SignInScreen({
             <main className="mn_SignIn">
                 <section className="mn_SignIn_card" aria-labelledby="mn_SignIn_title">
                     <header className="mn_SignIn_head">
-                        <img className="mn_SignIn_logo" src={view.logo} alt={view.brand} />
+                        <span className="mn_SignIn_logo mn_BrandMark" role="img" aria-label={view.brand} />
                         <h1 className="mn_SignIn_title" id="mn_SignIn_title">
                             {view.title ?? `Sign in to ${view.brand}`}
                         </h1>
@@ -131,7 +131,6 @@ function SignInForm({ view }: { view: SignInView }): React.ReactElement {
 /** The signed-in first screen before any chat is open, in the new look. */
 export function WelcomeScreen({
     brand,
-    logo,
 }: {
     brand: string;
     logo: string;
@@ -141,7 +140,7 @@ export function WelcomeScreen({
     return (
         <main className="mn_Welcome" {...lookAttribute("new")}>
             <section className="mn_SignIn_card mn_Welcome_card">
-                <img className="mn_SignIn_logo mn_Welcome_logo" src={logo} alt={brand} />
+                <span className="mn_SignIn_logo mn_Welcome_logo mn_BrandMark" role="img" aria-label={brand} />
                 <h1 className="mn_SignIn_title mn_Welcome_title">Welcome to {brand}</h1>
             </section>
         </main>

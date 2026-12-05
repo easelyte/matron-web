@@ -387,3 +387,67 @@ describe("the tasks sheet at the phone step", () => {
         expect(aside.querySelector<HTMLElement>(".mj_TrackerDetail_scroll")!.scrollTop).toBe(0);
     });
 });
+
+describe("new Tasks empty treatment", () => {
+    it.each(["loading", "failure", "empty"])("renders the %s list with the new treatment", async (state) => {
+        setLook("tasks", "new");
+        const client = paneClient();
+        const element = await mount(
+            <ChatTasksPane
+                client={client}
+                pane={pane({
+                    items: state === "empty" ? [] : undefined,
+                    error: state === "failure" ? "Unavailable" : undefined,
+                })}
+                convoId="c1"
+                conversations={CONVERSATIONS}
+            />,
+        );
+        const status = element.querySelector(".mn_TaskEmpty")!;
+        expect(status.querySelector("svg")).not.toBeNull();
+        expect(status.querySelector("b")!.textContent).toBe(
+            state === "empty" ? "Nothing tracked yet" : state === "failure" ? "Couldn't load items" : "Loading items…",
+        );
+        expect(status.querySelector("span")!.textContent).toBeTruthy();
+        expect(element.querySelector(".mj_TrackerEmpty")).toBeNull();
+        if (state === "failure") {
+            await act(async () => status.querySelector("button")!.click());
+            expect(client.loadChatTasks).toHaveBeenCalledTimes(2);
+        }
+    });
+
+    it("keeps the old list treatment when the look is off", async () => {
+        const element = await mount(
+            <ChatTasksPane
+                client={paneClient()}
+                pane={pane({ items: undefined, error: "Unavailable" })}
+                convoId="c1"
+                conversations={CONVERSATIONS}
+            />,
+        );
+        expect(element.querySelector(".mn_TaskEmpty")).toBeNull();
+        expect(element.querySelector(".mj_TrackerEmpty button")!.textContent).toBe("Try again");
+    });
+
+    it("shows loading, failure and retry in item detail", async () => {
+        setLook("tasks", "new");
+        const client = paneClient();
+        let reject!: () => void;
+        jest.mocked(client.readItem).mockImplementationOnce(
+            () =>
+                new Promise((_resolve, fail) => {
+                    reject = () => fail(new Error("Unavailable"));
+                }),
+        );
+        const element = await mount(
+            <ChatTasksPane client={client} pane={pane()} convoId="c1" conversations={CONVERSATIONS} />,
+        );
+        await act(async () => row(element).click());
+        expect(element.querySelector(".mn_TaskEmpty b")!.textContent).toBe("Loading item…");
+        await act(async () => reject());
+        expect(element.querySelector(".mn_TaskEmpty b")!.textContent).toBe("Couldn't load this item");
+        await act(async () => element.querySelector<HTMLButtonElement>(".mn_TaskEmpty button")!.click());
+        expect(client.readItem).toHaveBeenCalledTimes(2);
+        expect(element.querySelector(".mj_TrackerDetail")).not.toBeNull();
+    });
+});

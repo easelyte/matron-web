@@ -17,6 +17,7 @@ import React, { useEffect, useRef, useState } from "react";
 import type { MatronJournalClient } from "../../client";
 import { ChevronLeftIcon } from "../../icons";
 import { ItemDetail } from "../../tracker/ItemDetail";
+import { TaskSidebarEmpty } from "./TaskSidebarEmpty";
 import { ItemSkin } from "../../tracker/ItemSkin";
 import type { ClientState } from "../../types";
 
@@ -46,7 +47,11 @@ export function TaskSidebarDetail({
         let live = true;
         client.readItem(num).then(
             (detail) => {
-                if (!live || !detail) return;
+                if (!live) return;
+                if (!detail) {
+                    setFailed(true);
+                    return;
+                }
                 setRecord(detail);
                 setFailed(false);
             },
@@ -114,16 +119,15 @@ export function TaskSidebarDetail({
                 <span className="mj_TrackerBack_text">Tasks</span>
             </button>
             {failed ? (
-                <div className="mj_TrackerEmpty" role="status">
-                    <p className="mj_TrackerEmpty_title">Couldn't load this item</p>
-                    <button type="button" className="mj_TrackerTextButton" onClick={() => setAttempt((n) => n + 1)}>
-                        Try again
-                    </button>
-                </div>
+                <TaskSidebarEmpty
+                    state="item-failure"
+                    onRetry={() => {
+                        setFailed(false);
+                        setAttempt((n) => n + 1);
+                    }}
+                />
             ) : (
-                <div className="mj_TrackerEmpty" role="status">
-                    <p className="mj_TrackerEmpty_title">Loading…</p>
-                </div>
+                <TaskSidebarEmpty state="item-loading" />
             )}
         </div>
     );
