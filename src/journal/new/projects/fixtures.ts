@@ -68,7 +68,7 @@ export function timelineFixture(now: number): TimelineFixture {
             "Release train, App reliability and Help pages moved.",
             "Search got faster and Offline drafts started.",
         ][i],
-        moved: [4, 3, 2][i],
+        moved: [7, 3, 2][i],
         written: i !== 1,
     }));
 
@@ -77,7 +77,7 @@ export function timelineFixture(now: number): TimelineFixture {
         start: weeks[0].start,
         end: weeks[0].end,
         final: false,
-        lede: "Battery drain is nearly fixed and the new look reached two more screens. One question on the heartbeat waits on you.",
+        lede: "Battery drain is nearly fixed, the new look reached two more screens, and the heartbeat needs your review.",
         stories: [
             {
                 title: "Hidden tabs stop draining the battery",
@@ -110,7 +110,12 @@ export function timelineFixture(now: number): TimelineFixture {
                 marks: { for_you: 1, done: 1, next: false },
             },
         ],
-        also: [{ ...docs, moved: 2 }],
+        also: [
+            { ...docs, moved: 2 },
+            { ...search, moved: 1 },
+            { ...offline, moved: 1 },
+            { ...ref("pj_sync", 46, "Background updates and notifications"), moved: 1 },
+        ],
     };
 
     const lastWeek: TimelineWeek = {

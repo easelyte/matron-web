@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * summary under a box name, and keeps the roster's order. Pure: `now` is passed in.
  */
 
-import { boxRow, spareOf, withMostSpare, type AccountSpare, type BoxRow, type Meter } from "../boxes/model";
+import { boxRowsInRosterOrder, freshUsageMeters, type BoxRow, type Meter } from "../boxes/model";
 import type { BoxDefaults, BoxStatus, DeviceDTO } from "../../types";
 
 export interface PickerBox {
@@ -25,9 +25,8 @@ export interface PickerBox {
 /** The fullest weekly meter a row shows, or null with no meter reading. */
 export function fullestMeter(row: BoxRow): Meter | null {
     let top: Meter | null = null;
-    for (const group of row.usage)
-        for (const meter of group.meters)
-            if (meter.percent !== null && (top === null || meter.percent > (top.percent ?? 0))) top = meter;
+    for (const meter of freshUsageMeters(row.usage))
+        if (meter.percent !== null && (top === null || meter.percent > (top.percent ?? 0))) top = meter;
     return top;
 }
 
@@ -41,13 +40,7 @@ export function pickerBoxes(
     defaultsOf: (id: number) => BoxDefaults | undefined,
     now: number,
 ): PickerBox[] {
-    const spares = new Map<number, AccountSpare[]>();
-    const plain = devices.map((device) => {
-        const status = statusOf(device);
-        spares.set(device.device_id, spareOf(device.device_id, status, now));
-        return boxRow(device, status, defaultsOf(device.device_id), now);
-    });
-    const rows = withMostSpare(plain, spares);
+    const rows = boxRowsInRosterOrder(devices, statusOf, defaultsOf, now);
     return devices.map((device, index) => ({ device, row: rows[index], fullest: fullestMeter(rows[index]) }));
 }
 
@@ -64,4 +57,8 @@ export function capacityLine(box: PickerBox): string {
     if (box.fullest) parts.push(`${box.fullest.label} ${box.fullest.percent}%`);
     if (row.disk) parts.push(`${row.disk.free} free`);
     return parts.join(" · ");
+}
+
+export function canWake(row: BoxRow): boolean {
+    return row.state === "asleep" && row.wakeable;
 }

@@ -217,6 +217,20 @@ describe("usage freshness per provider", () => {
         expect(providerAsOf(status, "claude")).toBe(NOW - 2 * M);
     });
 
+    it("excludes stale and expired weekly values from Near limit", () => {
+        const status = report({
+            claude: { as_of: NOW - 3 * H },
+            codex: { as_of: NOW },
+            lines: [
+                { id: "week_all", label: "Week", percent: 98 },
+                { id: "codex:secondary", label: "Weekly", percent: 95, resets_at: iso(NOW) },
+            ],
+        });
+        expect(boxRow(device(), status, undefined, NOW).nearLimit).toBeNull();
+        status.limits!.claude = { as_of: NOW };
+        expect(boxRow(device(), status, undefined, NOW).nearLimit?.text).toBe("Week 98%");
+    });
+
     it("falls back to the combined read time for a provider without its own", () => {
         const status = report({ as_of: NOW - 2 * H, claude: { as_of: NOW - M } });
         expect(boxRow(device(), status, undefined, NOW).usage.map((g) => g.stale ?? null)).toEqual([
@@ -242,6 +256,18 @@ describe("usage freshness per provider", () => {
             NOW,
         );
     const ages = (rows: ReturnType<typeof rowsFor>) => rows.map((row) => row.usage.map((g) => g.stale ?? null));
+
+    it("reconciles a shared stale high reading with the actual fresh low value", () => {
+        const account = { email: "alice@example.com" };
+        const older = report(
+            { as_of: NOW - 3 * H, lines: [{ id: "week_all", label: "Week", percent: 99 }] },
+            { account },
+        );
+        const newer = report({ as_of: NOW, lines: [{ id: "week_all", label: "Week", percent: 20 }] }, { account });
+        const rows = rowsFor(older, newer);
+        expect(rows.map((row) => row.nearLimit)).toEqual([null, null]);
+        expect(rows.map((row) => row.usage[0].meters[0].percent)).toEqual([20, 20]);
+    });
 
     it("stays fresh at 59 minutes and greys at 61 minutes", () => {
         expect(ages(rowsFor(report({ as_of: NOW - 59 * M }), report({ as_of: NOW - 61 * M })))).toEqual([
@@ -314,6 +340,23 @@ describe("usage freshness per provider", () => {
             for (const group of container.querySelectorAll(".mn_BxAccount")) {
                 if (group.textContent?.includes("Claude")) expect(group.textContent).toContain("read 2h ago");
             }
+        });
+
+        it("does not render Near limit for stale or expired high readings", () => {
+            const status = report({
+                claude: { as_of: NOW - 3 * H },
+                codex: { as_of: NOW },
+                lines: [
+                    { id: "week_all", label: "Week", percent: 99 },
+                    { id: "codex:secondary", label: "Weekly", percent: 95, resets_at: iso(NOW) },
+                ],
+            });
+            act(() => root.render(<BoxesScreen rows={rowsFor(status)} />));
+            expect(container.textContent).not.toContain("Near limit");
+            expect(container.querySelector('[aria-label="Codex Weekly"]')).toBeNull();
+            status.limits!.claude = { as_of: NOW };
+            act(() => root.render(<BoxesScreen rows={rowsFor(status)} />));
+            expect(container.textContent).toContain("Near limit · Week 99%");
         });
 
         it("mutes the stale provider's bars and says how old they are", () => {

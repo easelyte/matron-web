@@ -18,6 +18,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 
 import { usePersistedSplit } from "./use-persisted-split";
 import { ChatsLookContext } from "./chats-look";
+import { RichTextContext } from "./markdown";
 import { lookAttribute } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ChevronLeftIcon, CloseIcon } from "./icons";
@@ -354,19 +355,21 @@ export function SubChatPane({
                     ) : (
                         <MediaViewerContext.Provider value={viewerValue}>
                             <MarkdownPreviewContext.Provider value={markdownValue}>
-                                <ol className="mj_SubChatPane_list" aria-label="Subagent transcript">
-                                    {rows.map(({ event, content }) => (
-                                        <li
-                                            key={event.seq}
-                                            className="mj_SubChatPane_row"
-                                            data-self={event.sender.startsWith("user:")}
-                                        >
-                                            <div className="mj_TextBody">
-                                                <div className="markdown-body">{content}</div>
-                                            </div>
-                                        </li>
-                                    ))}
-                                </ol>
+                                <RichTextContext.Provider value={Boolean(chatsSkin)}>
+                                    <ol className="mj_SubChatPane_list" aria-label="Subagent transcript">
+                                        {rows.map(({ event, content }) => (
+                                            <li
+                                                key={event.seq}
+                                                className="mj_SubChatPane_row"
+                                                data-self={event.sender.startsWith("user:")}
+                                            >
+                                                <div className="mj_TextBody">
+                                                    <div className="markdown-body">{content}</div>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </RichTextContext.Provider>
                             </MarkdownPreviewContext.Provider>
                         </MediaViewerContext.Provider>
                     )}

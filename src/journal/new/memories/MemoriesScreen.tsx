@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * Ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
+import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, {
     useCallback,
     useDeferredValue,
@@ -29,7 +30,7 @@ import React, {
 
 import { ChevronLeftIcon, ComposeIcon, Icon, SearchIcon, TrashIcon } from "../../icons";
 import { lookAttribute } from "../../look";
-import { MarkdownBody } from "../../markdown";
+import { MarkdownBody, RichTextContext } from "../../markdown";
 import { formatRelativeTime } from "../../tracker/format";
 import { memoryTypeLabel } from "../../tracker/MemoriesList";
 import {
@@ -67,6 +68,7 @@ import {
     type TypeFilter,
 } from "./model";
 import { usePersistedSplit } from "../../use-persisted-split";
+import "../rich-text.pcss";
 import "./memories.pcss";
 
 export const LIST_WIDTH_KEY = "matron-list-width.memories";
@@ -332,22 +334,20 @@ export function MemoriesScreen({
                             </p>
                         ))}
                         {listStatus ? (
-                            <div className="mn_MemEmpty" role="status">
-                                <p className="mn_MemEmpty_title">{listStatus.title}</p>
-                                {listStatus.retry && (
-                                    <button type="button" className="mn_MemLink" onClick={listStatus.retry}>
-                                        Try again
-                                    </button>
-                                )}
-                            </div>
+                            <ScreenEmpty
+                                icon="memories"
+                                action={
+                                    listStatus.retry && (
+                                        <button type="button" className="mn_MemLink" onClick={listStatus.retry}>
+                                            Retry
+                                        </button>
+                                    )
+                                }
+                            >
+                                {listStatus.title}
+                            </ScreenEmpty>
                         ) : list.length === 0 ? (
-                            <div className="mn_MemEmpty" role="status">
-                                <p className="mn_MemEmpty_title">No memories yet</p>
-                                <p className="mn_MemEmpty_body">
-                                    Tell an agent a rule about how you want work done and it saves one here, or add one
-                                    yourself.
-                                </p>
-                            </div>
+                            <ScreenEmpty icon="memories">No memories yet</ScreenEmpty>
                         ) : shown.length === 0 ? (
                             <div className="mn_MemEmpty" role="status">
                                 <p className="mn_MemEmpty_title">No memories match</p>
@@ -394,33 +394,35 @@ export function MemoriesScreen({
                 />
                 <section className="mn_MemDetail" aria-label="Memory">
                     {selected === undefined ? (
-                        <p className="mn_MemDetail_none">Select a memory</p>
+                        <ScreenEmpty icon="memories">Select a memory</ScreenEmpty>
                     ) : (
-                        <TrackerHeadStacked.Provider value={stacked}>
-                            <MemoryPane
-                                key={selectedName}
-                                memory={selected}
-                                gone={gone}
-                                now={now}
-                                writer={writer}
-                                suggestions={suggestions}
-                                editing={editingSelected}
-                                onEdit={() => setEditing(selectedName ?? null)}
-                                onEditDone={() => setEditing(null)}
-                                onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
-                                onClose={() => guard(onClose)}
-                                onCreated={onCreated}
-                                leaving={pendingLeave !== null}
-                                onLeave={() => {
-                                    const pending = pendingLeave;
-                                    setPendingLeave(null);
-                                    dirty.current = false;
-                                    pending?.run();
-                                }}
-                                onStay={() => setPendingLeave(null)}
-                                onDirty={reportDirty}
-                            />
-                        </TrackerHeadStacked.Provider>
+                        <RichTextContext.Provider value>
+                            <TrackerHeadStacked.Provider value={stacked}>
+                                <MemoryPane
+                                    key={selectedName}
+                                    memory={selected}
+                                    gone={gone}
+                                    now={now}
+                                    writer={writer}
+                                    suggestions={suggestions}
+                                    editing={editingSelected}
+                                    onEdit={() => setEditing(selectedName ?? null)}
+                                    onEditDone={() => setEditing(null)}
+                                    onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
+                                    onClose={() => guard(onClose)}
+                                    onCreated={onCreated}
+                                    leaving={pendingLeave !== null}
+                                    onLeave={() => {
+                                        const pending = pendingLeave;
+                                        setPendingLeave(null);
+                                        dirty.current = false;
+                                        pending?.run();
+                                    }}
+                                    onStay={() => setPendingLeave(null)}
+                                    onDirty={reportDirty}
+                                />
+                            </TrackerHeadStacked.Provider>
+                        </RichTextContext.Provider>
                     )}
                 </section>
             </div>
@@ -1047,7 +1049,7 @@ function MemoryEditor({
                             {draft.body.trim() ? (
                                 <MarkdownBody text={draft.body} label="memory-notes" />
                             ) : (
-                                <p className="mn_MemView_empty">Nothing to preview yet.</p>
+                                <ScreenEmpty icon="memories">Nothing to preview yet.</ScreenEmpty>
                             )}
                         </div>
                     )}

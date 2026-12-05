@@ -57,6 +57,8 @@ The build emits absolute URLs (`/assets/…`, `/config.json`, `/manifest.json`),
 
 The service worker is emitted as `<PUBLIC_PATH>sw.js` and registers only when that URL is served from the app’s own origin with a JavaScript MIME type. Serve it with a short cache policy, for example `Cache-Control: no-cache`, to avoid delaying worker updates. Web Push requires HTTPS and a VAPID key configured in the journal; see the journal README for setup.
 
+The installed app (not a browser tab) registers that worker to keep an offline copy of the app shell. To turn this off, build with `OFFLINE_SHELL_OFF=1 pnpm build` and deploy: on its next load, each installed copy picks up a worker that deletes the shell caches and unregisters itself, and pages stop registering it. The page also deletes the shell caches itself, so they go even if it unregisters the old worker before the new one activates. Where Web Push is on, the registration stays as a push-only worker with no caches, so notifications keep arriving. Build without the flag to turn the offline shell back on: as with the off switch, each installed copy picks up the new worker on its next load, and the worker takes over open windows as soon as it installs, so nothing needs to be closed first.
+
 `config.json` is copied into the build output, so edit it before `pnpm build` (or edit `webapp/config.json` after). `config.sample.json` shows the full key set; see [docs/config.md](docs/config.md) for the complete runtime configuration surface.
 
 ## License

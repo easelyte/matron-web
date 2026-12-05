@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import "../primitives/primitives.pcss";
+import "../rich-text.pcss";
 import "./boxes.pcss";
 import "./chat-list.pcss";
 import "./chat-screen.pcss";
@@ -67,3 +68,4 @@ export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters }
 export { ItemRef } from "./item-ref";
 export { withBlockedLinks, keepItemRefPunctuation } from "./markdown-parts";
 export { VoicePlayer } from "./VoicePlayer";
+export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";

@@ -13,6 +13,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { deferred } from "./lazy";
 import { JournalApiError } from "./api";
 import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { APPROVE_ON_DEVICE, approvalKeyNote } from "./tracker/format";
@@ -25,6 +26,12 @@ import {
 } from "./coordinator-consent";
 import { PromptGlyph, ShieldCheckIcon, ShieldXIcon } from "./icons";
 import { asString, type EventPayload, type JournalEvent, spawnOutcomeKind, type SpawnOutcomeKind } from "./types";
+
+const ApprovalKeySheet = deferred(
+    () => import("./tracker/ApprovalKeySheet").then((m) => m.ApprovalKeySheet),
+    () => null,
+    false,
+);
 
 export const PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS = 10_000;
 
@@ -220,6 +227,7 @@ export function AgentSpawnCard({
         !isReadOnly && onStopSession && coordinatorDecision?.approved && childConvoId ? childConvoId : undefined;
 
     const [phase, setPhase] = useState<AgentSpawnLocalPhase>("idle");
+    const [keySheetOpen, setKeySheetOpen] = useState(false);
     // The decision of the latest attempt the server accepted, if any. Only `settled` reads it.
     const [accepted, setAccepted] = useState<AgentSpawnDecision | null>(null);
     const phaseRef = useRef(phase);
@@ -276,9 +284,10 @@ export function AgentSpawnCard({
                 else if (
                     error instanceof JournalApiError &&
                     (error.code === "approval_required" || error.code === "approval_invalid")
-                )
+                ) {
                     setLocalPhase("needs-key");
-                else setLocalPhase("retryable"); // transport/other error -> back to answerable
+                    setKeySheetOpen(true);
+                } else setLocalPhase("retryable"); // transport/other error -> back to answerable
             },
         );
     };
@@ -372,6 +381,17 @@ export function AgentSpawnCard({
             {pending && promptStatus("pending", "Sending…")}
             {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
             {needsKey && promptStatus("retryable", approvalKeyNote(false))}
+            {needsKey && keySheetOpen && (compact || denyLabel === "Decline") && (
+                <ApprovalKeySheet
+                    title={headline}
+                    body={task}
+                    onBack={() => setKeySheetOpen(false)}
+                    onDecline={() => {
+                        setKeySheetOpen(false);
+                        handleAnswer("deny");
+                    }}
+                />
+            )}
             {alreadyAnswered && promptStatus("expired", "Already answered or expired", "mj_Answered")}
             {gone && promptStatus("gone", "That request is no longer on the server.", "mj_Answered")}
             {(coordinatorAnswered || answeredHere) &&

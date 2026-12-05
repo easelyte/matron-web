@@ -94,6 +94,12 @@ it("registers a worker, decodes the key and posts only endpoint and keys", async
     expect(f.api.registerWebPush).toHaveBeenCalledTimes(1);
     expect(f.api.registerWebPush).toHaveBeenCalledWith(f.body);
 });
+it("still registers the worker for push with the offline shell switched off, marked as push", async () => {
+    const f = setup({ shellOff: true, scope: "/app/" });
+    await f.registrar.sync(session, true);
+    expect(f.register).toHaveBeenCalledWith("/app/sw.js?push", { scope: "/app/" });
+    expect(f.api.registerWebPush).toHaveBeenCalledWith(f.body);
+});
 it("posts once per session token and endpoint across repeated syncs", async () => {
     const f = setup();
     await f.registrar.sync(session, true);
