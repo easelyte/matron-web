@@ -353,3 +353,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_TrackerLink:hover > .mn_ItemRef {
     border-color: var(--matron-accent-fill);
 }
+
+[data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_PromptOptions button {
+    line-height: var(--matron-line-body-ratio);
+    font-weight: var(--mn-pending-weight-medium);
+}
+@media (max-width: 599px) {
+    [data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_PromptOptions button {
+        font-size: var(--matron-type-body);
+    }
+}

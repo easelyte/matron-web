@@ -144,6 +144,9 @@ export interface DeviceDTO {
     name?: string;
     last_seen_at?: number;
     connected: boolean;
+    /** Not connected, but asleep rather than gone: a request aimed at it starts it. Absent when
+     *  connected, when the box can't be woken, and on journals that predate the flag. */
+    wakeable?: boolean;
     is_self: boolean;
     /** The journal-held tag character shown before an agent box's chat titles; null = automatic. */
     tag_char?: string | null;
@@ -232,6 +235,8 @@ export interface Conversation {
     parent_convo_id?: string | null; // null/undefined = top-level; set once at child creation, immutable
     /** The agent box that manages this conversation (`GET /snapshot`); null for legacy rows. */
     agent_device_id?: number | null;
+    /** The box name retained even after the device leaves the account. */
+    agent_device_name?: string | null;
     last_ts?: number;
     read_up_to_seq: number;
     agent_kind?: string | null; // which backend runs this conversation ('claude' | 'codex'); null/undefined = unknown, no marker
@@ -803,6 +808,8 @@ export interface ClientState {
     boxStatuses: Record<number, BoxStatus>;
     /** The user's agent boxes, from the snapshot and live `device_meta` frames; drives session tags. */
     agents: AgentRosterEntry[];
+    /** Account device names from GET /devices, including disconnected boxes. */
+    agentDevices?: AgentRosterEntry[];
     textStreams: Record<string, string>;
     toolStreams: Record<string, ToolStreamState>;
     dragActive: boolean;

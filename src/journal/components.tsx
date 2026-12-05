@@ -346,7 +346,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { CHATS_FIELD_MAX_PX, ChatsLookContext, type ChatsSkin, useChatsLook, useChatsLookOn } from "./chats-look";
-import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
+import type { ChatTab } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -1457,6 +1457,7 @@ interface ConversationRowProps {
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
+    coordinator?: boolean;
     actions: ConversationRowActions;
 }
 
@@ -1481,6 +1482,7 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedCount,
     collapsedUnread,
     agents,
+    coordinator,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const name = pin ? pin.label : conversationTitle(conversation);
@@ -1507,6 +1509,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 collapsedUnread={collapsedUnread}
                 preview={preview}
                 agents={agents}
+                coordinator={coordinator}
                 actions={actions}
             />
         );
@@ -1663,8 +1666,8 @@ function ConversationListView({
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
     // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
     // pins fold. The current look keeps Active / Favorites / Archived.
-    const chatsOn = useChatsLookOn();
     const chatsSkin = useContext(ChatsLookContext);
+    const chatsOn = Boolean(chatsSkin);
     const [chatTab, setChatTab] = useState<ChatTab>("all");
     const [boxFilter, setBoxFilter] = useState<number | null>(null);
     useEffect(() => {
@@ -1967,15 +1970,16 @@ function ConversationListView({
             (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
         ).length;
     }
+    // Use the account's device names when the snapshot/live roster has not named a box.
+    const chatAgents = useMemo(() => {
+        const roster = new Map((state.agentDevices ?? []).map((agent) => [agent.device_id, agent]));
+        for (const agent of state.agents) {
+            if (agent.name?.trim()) roster.set(agent.device_id, agent);
+        }
+        return [...roster.values()];
+    }, [state.agents, state.agentDevices]);
     // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
-    const filterBoxes = chatsOn
-        ? state.agents
-              .filter((agent) =>
-                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
-              )
-              .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
-              .sort((a, b) => a.name.localeCompare(b.name))
-        : [];
+    const filterBoxes = chatsSkin?.filterBoxes(state.conversations, chatAgents, coordinatorId) ?? [];
     // A box that has left the list (its chats archived or gone) no longer filters anything.
     const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
     useEffect(() => {
@@ -1990,33 +1994,26 @@ function ConversationListView({
               ? chatsOn
                   ? archived.filter(inBox)
                   : archived
-              : chatsOn && chatTab !== "archived"
+              : chatsSkin && chatTab !== "archived"
                 ? active.filter(
                       (conversation) =>
                           inBox(conversation) &&
-                          onTab(chatTab, isRoomConversation(conversation), needsYouCounts.get(conversation.id) ?? 0),
+                          chatsSkin.onTab(
+                              chatTab,
+                              chatsSkin.isRoomConversation(conversation),
+                              needsYouCounts.get(conversation.id) ?? 0,
+                          ),
                   )
                 : active;
     // New look: the count beside each tab (none on All), over the whole list, not the search.
-    const chatTabCounts = chatsOn
-        ? (() => {
-              // Counted within the box filter, as the rows are; the search does not change them.
-              let needs = 0;
-              let rooms = 0;
-              let archivedInBox = 0;
-              for (const conversation of state.conversations) {
-                  if (!inBox(conversation) || !inChats(conversation)) continue;
-                  if (state.archivedIds.has(conversation.id)) {
-                      archivedInBox++;
-                      continue;
-                  }
-                  if (!isTopLevelRow(conversation)) continue;
-                  if (isRoomConversation(conversation)) rooms++;
-                  if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
-              }
-              return { all: null, needs, rooms, archived: archivedInBox } as Record<ChatTab, number | null>;
-          })()
-        : undefined;
+    const chatTabCounts = chatsSkin?.chatTabCounts(
+        state.conversations,
+        state.archivedIds,
+        inBox,
+        inChats,
+        isTopLevelRow,
+        needsYouCounts,
+    );
     const hasAnyActive = state.conversations.some(
         (conversation) =>
             !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation) && inChats(conversation),
@@ -2199,8 +2196,8 @@ function ConversationListView({
         (state.selectedConversationId === conversation.id ||
             effectiveUnread(conversation, state.unreadOverrideIds) ||
             (needsYouCounts.get(conversation.id) ?? 0) > 0);
-    const pinFold = chatsOn ? foldPins(pinSection, pinsExpanded, pinMustShow) : { shown: pinSection, hidden: 0 };
-    const pinsFoldable = chatsOn && foldPins(pinSection, false, pinMustShow).hidden > 0;
+    const pinFold = chatsSkin?.foldPins(pinSection, pinsExpanded, pinMustShow) ?? { shown: pinSection, hidden: 0 };
+    const pinsFoldable = chatsSkin && chatsSkin.foldPins(pinSection, false, pinMustShow).hidden > 0;
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -2291,7 +2288,8 @@ function ConversationListView({
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
                 preview={preview}
-                agents={state.agents}
+                agents={chatsOn ? chatAgents : state.agents}
+                coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
             />
         );
@@ -4523,7 +4521,9 @@ function ChatHeader({
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
     const boxName = skin
-        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim()
+        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim() ||
+          state.agentDevices?.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim() ||
+          conversation?.agent_device_name?.trim()
         : undefined;
     const room = Boolean(skin && conversation && skin.isRoomConversation(conversation));
     const compactButton = status?.context && (
@@ -9888,9 +9888,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
     // The new Chats look's skin, once loaded; undefined renders the current look.
     const chatsSkin = useChatsLook();
-    useEffect(() => {
-        if (chatsSkin && state.connection === "online") void client.loadChatHeaderBoxes();
-    }, [client, chatsSkin, state.connection, state.session]);
     // The new tasks look, once its chunk is here: its styles for the chat's item cards are scoped
     // under the wrapper's attribute (the tracker and the tasks pane switch their own markup).
     const tasksLook = useTasksLook();
@@ -10143,6 +10140,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         />
     );
 
+    const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
@@ -10201,6 +10199,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />
                 {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
+                {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                 <Timeline client={client} state={state} isReadOnly={childMode} />
                 {/* Channels are read-only in the new look: no message bar under them. */}
                 {channelChat ? null : childMode ? (
@@ -10240,7 +10239,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    <ConnectionBanner client={client} state={state} skin={chatsSkin} />
+                    {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                     <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
