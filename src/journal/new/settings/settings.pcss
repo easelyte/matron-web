@@ -873,3 +873,26 @@ Please see LICENSE files in the repository root for full details.
         padding-top: 0;
     }
 }
+
+/* On the phone the final Developer section is a switch, not a pushed page.
+   Search still finds Developer and opens the same group in the pane. */
+[data-look="new"] .mn_SetPhoneDeveloper {
+    display: none;
+}
+
+@container settings (max-width: 599.9px) {
+    [data-look="new"] .mn_Settings[data-page="list"] .mn_SetNav_list [data-group-entry="developer"] {
+        display: none;
+    }
+
+    [data-look="new"] .mn_Settings[data-page="list"] .mn_SetPhoneDeveloper {
+        display: block;
+        flex: none;
+    }
+
+    /* Leave room for the switch's 44px hit band inside the clipped card. */
+    [data-look="new"] .mn_SetPhoneDeveloper .mj_SettingsSheet_switchRow,
+    [data-look="new"] .mn_SetGroup[data-group="developer"] .mj_SettingsSheet_switchRow {
+        min-height: calc(var(--matron-height-glass) + var(--matron-space-2));
+    }
+}

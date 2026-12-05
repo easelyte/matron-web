@@ -1065,6 +1065,36 @@ export function SettingsSheet({
         </SecuritySettings>
     );
 
+    const developerGroup = (suffix = ""): React.ReactElement => (
+        <>
+            <section className="mj_SettingsSheet_group" aria-labelledby={`mj-settings-developer${suffix}`}>
+                <h3 id={`mj-settings-developer${suffix}`} className="mj_SettingsSheet_groupTitle">
+                    Developer
+                </h3>
+                <div className="mj_SettingsSheet_rows">
+                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id={`mj-settings-developer-view${suffix}`}>Developer view</span>
+                            <span id={`mj-settings-developer-view-help${suffix}`} className="mj_SettingsSheet_help">
+                                Show each turn&apos;s tool calls, commands and helper activity inline.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            className="mj_SettingsSheet_switch"
+                            data-setting="developer-view"
+                            aria-checked={developerView}
+                            aria-labelledby={`mj-settings-developer-view${suffix}`}
+                            aria-describedby={`mj-settings-developer-view-help${suffix}`}
+                            onClick={() => setDeveloperView(!developerView)}
+                        />
+                    </div>
+                </div>
+            </section>
+        </>
+    );
+
     const groups: Record<SettingsGroupKey, React.ReactNode> = {
         // The new look follows the design: email, password and two-factor lead Account, then who
         // and where this is; Security keeps nothing a browser can set (app lock is the apps' own).
@@ -1211,35 +1241,7 @@ export function SettingsSheet({
                 <DesktopNotifications client={client} />
             </>
         ),
-        developer: (
-            <>
-                <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-developer">
-                    <h3 id="mj-settings-developer" className="mj_SettingsSheet_groupTitle">
-                        Developer
-                    </h3>
-                    <div className="mj_SettingsSheet_rows">
-                        <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                            <span className="mj_SettingsSheet_switchText">
-                                <span id="mj-settings-developer-view">Developer view</span>
-                                <span id="mj-settings-developer-view-help" className="mj_SettingsSheet_help">
-                                    Show each turn&apos;s tool calls, commands and helper activity inline.
-                                </span>
-                            </span>
-                            <button
-                                type="button"
-                                role="switch"
-                                className="mj_SettingsSheet_switch"
-                                data-setting="developer-view"
-                                aria-checked={developerView}
-                                aria-labelledby="mj-settings-developer-view"
-                                aria-describedby="mj-settings-developer-view-help"
-                                onClick={() => setDeveloperView(!developerView)}
-                            />
-                        </div>
-                    </div>
-                </section>
-            </>
-        ),
+        developer: developerGroup(),
         newChats: (
             <>
                 <NewChatDefaults client={client} />
@@ -1356,7 +1358,12 @@ export function SettingsSheet({
             >
                 {settingsLook === "new" ? (
                     <Suspense fallback={null}>
-                        <SettingsLayout groups={groups} onClose={onClose} onSignOut={onSignOut} />
+                        <SettingsLayout
+                            groups={groups}
+                            phoneDeveloper={developerGroup("-phone")}
+                            onClose={onClose}
+                            onSignOut={onSignOut}
+                        />
                     </Suspense>
                 ) : (
                     <>
