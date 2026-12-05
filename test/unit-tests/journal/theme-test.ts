@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { readFileSync } from "node:fs";
 import { TextEncoder as NodeTextEncoder } from "node:util";
 
-import { reloadLooks } from "../../../src/journal/look";
+import { reloadLooks, setAllLooks, setLook } from "../../../src/journal/look";
 
 type ThemeModule = typeof import("../../../src/journal/theme");
 
@@ -266,6 +266,35 @@ describe("pre-paint bootstrap parity", () => {
             reloadLooks({ fresh: true });
             expectRuntimeTheme("dark", null);
         });
+    });
+
+    it("updates the native chrome when the shell look changes without a theme change", () => {
+        const stylesheet = document.createElement("style");
+        stylesheet.textContent = readFileSync("src/design/matron-tokens.css", "utf8");
+        document.head.append(stylesheet);
+        const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
+        try {
+            theme.setTheme("dark");
+            expect(meta.content).toBe("#262421");
+            setLook("shell", "new");
+            expect(meta.content).toBe("#0f141c");
+            theme.setTheme("light");
+            expect(meta.content).toBe("#e6e4de");
+            setAllLooks("current");
+            expect(meta.content).toBe("#ffffff");
+
+            localStorage.setItem("matron-look.shell", "new");
+            window.dispatchEvent(
+                new StorageEvent("storage", {
+                    key: "matron-look.shell",
+                    newValue: "new",
+                    storageArea: localStorage,
+                }),
+            );
+            expect(meta.content).toBe("#e6e4de");
+        } finally {
+            stylesheet.remove();
+        }
     });
 
     it("pins the storage key and valid values shared with the inline script", () => {

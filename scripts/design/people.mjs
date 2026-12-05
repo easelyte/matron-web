@@ -51,6 +51,13 @@ const selectors = {
     linkText: ".mn_PeopleSheet .mj_InviteLink_url",
     acceptDetails: ".mn_PeopleSheet .mj_AcceptInvite_details",
     acceptAvatar: ".mn_PeopleSheet .mn_People_who",
+    removeScrim: ".mj_DeviceSheet_scrim:has(> .mn_PeopleRemove)",
+    removeSheet: ".mn_PeopleRemove",
+    removeTitle: ".mn_PeopleRemove .mj_UploadConfirm_title",
+    removeBody: "#mn-contact-remove-body",
+    removeFooter: ".mn_PeopleRemove .mj_UploadConfirm_actions",
+    removeCancel: ".mn_PeopleRemove [data-autofocus]",
+    removeButton: ".mn_PeopleRemove .mj_DeviceSheet_destructive",
 };
 
 let count = 0;
@@ -84,6 +91,7 @@ async function compare(page, key, names) {
                     gap: c.gap,
                     display: c.display,
                     rad: c.borderRadius,
+                    align: c.alignItems === "flow-end" ? "flex-end" : c.alignItems,
                 };
             });
         for (const [field, value] of Object.entries(expected[name]))
@@ -137,6 +145,7 @@ try {
                                     key,
                                     Object.keys(selectors).filter(
                                         (name) =>
+                                            !name.startsWith("remove") &&
                                             ![
                                                 "empty",
                                                 "emptyTitle",
@@ -169,7 +178,43 @@ try {
                                     await page.getByRole("menuitem", { name: "Block" }).isVisible(),
                                     true,
                                 );
+                                await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
+                                const confirm = page.getByRole("alertdialog", { name: "Remove alice?" });
+                                await confirm.waitFor();
+                                // No prototype drawing yet: the reference uses the Settings Revoke
+                                // sheet's typography, spacing and colours, with phone bottom placement.
+                                if (width !== 1000) {
+                                    await compare(
+                                        page,
+                                        key,
+                                        Object.keys(selectors).filter((name) => name.startsWith("remove")),
+                                    );
+                                }
+                                check(
+                                    `${key} removal copy`,
+                                    await page.locator(selectors.removeBody).textContent(),
+                                    "You'll need a new invite to reconnect.",
+                                );
+                                check(
+                                    `${key} cancel focused`,
+                                    await page
+                                        .locator(selectors.removeCancel)
+                                        .evaluate((el) => el === document.activeElement),
+                                    true,
+                                );
+                                check(
+                                    `${key} confirmation placement`,
+                                    await page.locator(selectors.removeSheet).evaluate((el) => {
+                                        const r = el.getBoundingClientRect();
+                                        return innerWidth < 600
+                                            ? r.bottom === innerHeight
+                                            : Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) < 1;
+                                    }),
+                                    true,
+                                );
                                 await page.keyboard.press("Escape");
+                                check(`${key} confirm closed`, await confirm.count(), 0);
+                                check(`${key} contact retained`, await page.locator(selectors.contact).count(), 3);
                                 await page.locator('[data-tone="pending"] .mn_People_more').click();
                                 await page.getByRole("menuitem", { name: "Review invite…" }).click();
                                 check(
@@ -267,4 +312,4 @@ if (failures.length) {
     console.error(failures.join("\n"));
     console.error(`people: ${failures.length} of ${count} checks differ`);
     if (process.argv.includes("--strict")) process.exitCode = 1;
-} else console.log(`people: ${count} checks match the prototype`);
+} else console.log(`people: ${count} checks match the references`);
