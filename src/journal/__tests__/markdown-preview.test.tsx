@@ -9,7 +9,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
-import { documentLinkKind, MarkdownBody } from "../markdown";
+import { documentLinkKind, MarkdownBody, RichTextContext } from "../markdown";
 import {
     decodeMarkdownBytes,
     isPreviewableMarkdown,
@@ -130,7 +130,11 @@ describe("document rendering (no remote content)", () => {
             "",
             "[site](https://example.com) [mail](mailto:a@b.c) [rel](./other.md) [frag](#title)",
         ].join("\n");
-        const view = await mount(<MarkdownBody text={text} label="doc" variant="document" />);
+        const view = await mount(
+            <RichTextContext.Provider value>
+                <MarkdownBody text={text} label="doc" variant="document" />
+            </RichTextContext.Provider>,
+        );
 
         expect(view.querySelectorAll("img")).toHaveLength(0);
         expect(view.innerHTML).not.toContain("<img");

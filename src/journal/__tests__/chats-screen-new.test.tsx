@@ -321,6 +321,40 @@ describe("new chat screen", () => {
         expect(palette()?.hasAttribute("data-look")).toBe(false);
     });
 
+    it("wraps markdown tables and renders images only in the new look", async () => {
+        await render({
+            events: [
+                {
+                    ...EVENTS[1],
+                    payload: {
+                        body: "| Box | Name |\n| --- | --- |\n| devbox1 | lab-vm2 |\n\n- [x] Built\n- [ ] Tested\n\n![Sample](/icons/180.png)",
+                    },
+                },
+            ],
+        });
+        const prose = () => container.querySelector(".mj_Markdown")!;
+        const currentTable = () => prose().querySelector("table")!;
+        expect(currentTable().parentElement).toBe(prose());
+        expect(prose().querySelector("img")).toBeNull();
+        await lookOn();
+        const region = currentTable().parentElement!;
+        expect(region.className).toBe("mn_MarkdownTable");
+        expect(region.getAttribute("role")).toBe("region");
+        expect(region.getAttribute("aria-label")).toBe("Scrollable table");
+        expect(region.tabIndex).toBe(0);
+        expect(currentTable().querySelector("tbody td")?.textContent).toBe("devbox1");
+        expect(currentTable().querySelector("tbody td:nth-child(2)")?.className).toBe("mn_MarkdownCellAtomic");
+        const tasks = [...prose().querySelectorAll<HTMLInputElement>(".task-list-item input")];
+        expect(tasks.map((input) => [input.disabled, input.checked])).toEqual([
+            [true, true],
+            [true, false],
+        ]);
+        expect(prose().querySelector("img")?.getAttribute("src")).toBe("/icons/180.png");
+        await act(async () => setLook("chats", "current"));
+        expect(currentTable().parentElement).toBe(prose());
+        expect(prose().querySelector("img")).toBeNull();
+    });
+
     it("opens a copy-or-cancel dialog from a blocked message link only in the new look", async () => {
         const url = "example:blocked";
         await render({

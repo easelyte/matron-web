@@ -1,0 +1,215 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Shared by the lazy chat, item detail and memory skins. Keep prose's emergency
+   wrapping outside tables: the scroll region, not a cell, absorbs long words. */
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) {
+    min-width: 0;
+}
+
+[data-look="new"]
+    :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body)
+    > :where(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, hr, .mn_MarkdownTable) {
+    margin: 0 0 var(--matron-space-4);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) > :last-child {
+    margin-bottom: 0;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: var(--matron-space-5);
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"]
+    :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body)
+    :is(h1, h2, h3, h4, h5, h6):first-child {
+    margin-top: 0;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) h1 {
+    font-size: var(--matron-type-row-title);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) h2 {
+    font-size: var(--matron-type-title);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(h3, h4, h5, h6) {
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(h4, h5, h6) {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(ul, ol) {
+    padding-inline-start: var(--matron-space-7);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) ul {
+    list-style-type: disc;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) ul ul {
+    list-style-type: circle;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) ul ul ul {
+    list-style-type: square;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) ol {
+    list-style-type: decimal;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) li {
+    margin-block: var(--matron-space-1);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) li > :is(ul, ol) {
+    margin-block: var(--matron-space-2);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .task-list-item {
+    list-style: none;
+    margin-inline-start: calc(-1 * var(--matron-space-7));
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .contains-task-list {
+    padding-inline-start: var(--matron-space-7);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .task-list-item input {
+    accent-color: var(--matron-accent-fill);
+    margin: 0 var(--matron-space-3) 0 0;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) blockquote {
+    border: 0;
+    border-inline-start: var(--matron-space-1) solid var(--matron-line-default);
+    margin-inline: 0;
+    padding: var(--matron-space-2) var(--matron-space-5);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) blockquote > :first-child {
+    margin-top: 0;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) hr {
+    border: 0;
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mn_MarkdownImage {
+    display: block;
+    max-width: 100%;
+    width: 8em;
+    height: auto;
+    border-radius: var(--matron-radius-card);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) a:not(.mj_TrackerLink) {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_InlineCode {
+    background: color-mix(in srgb, var(--matron-text-primary) 8%, transparent);
+    padding: 0 var(--matron-space-2);
+    border-radius: var(--matron-space-2);
+    font-size: inherit;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock {
+    background: var(--matron-surface-sunken);
+    border-color: var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    white-space: pre;
+    font-size: var(--matron-type-label);
+    line-height: 1.5;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_header {
+    background: var(--matron-surface-sunken);
+    border-color: var(--matron-line-default);
+    padding: var(--matron-space-1) var(--matron-space-4);
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock > code {
+    background: transparent;
+    padding: var(--matron-space-3) var(--matron-space-4);
+}
+
+[data-look="new"] .mn_MarkdownTable {
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"] .mn_MarkdownTable table {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    border-collapse: collapse;
+    table-layout: auto;
+    font-size: inherit;
+}
+
+[data-look="new"] .mn_MarkdownTable :is(th, td) {
+    text-align: left;
+    vertical-align: top;
+    padding: var(--matron-space-3) var(--matron-space-4);
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: normal;
+    max-width: 27ch;
+    border: 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_MarkdownTable th {
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_MarkdownTable tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+[data-look="new"] .mn_MarkdownTable :is(th, td):first-child,
+[data-look="new"] .mn_MarkdownTable .mn_MarkdownCellAtomic {
+    white-space: nowrap;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) h1 {
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(h2, h3) {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_copy {
+        min-height: var(--matron-height-glass);
+    }
+}

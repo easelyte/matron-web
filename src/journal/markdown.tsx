@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { toString } from "hast-util-to-string";
 import React, {
     Component,
+    createContext,
     memo,
     useEffect,
     useContext,
@@ -31,6 +32,10 @@ import { parseContactLink } from "./contact-link";
 import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { TrackerLinkTarget } from "./tracker-link-title";
 import type { MatronLinkKind, TrackerLinkHandler } from "./types";
+
+// Provided by the new-look surfaces, not by the global Chats preference (which
+// can be on even while an old-look item or memory is open).
+export const RichTextContext = createContext(false);
 
 export const MARKDOWN_MAX = 200_000;
 export const MARKDOWN_MAX_LINES = 2_000;
@@ -573,8 +578,29 @@ function trackerLinkNumber(
 const isModifiedClick = (event: React.MouseEvent): boolean =>
     event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin) {
+function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin, richText = false) {
+    // Keep single-word cells (including hyphenated identifiers) atomic. Longer
+    // cells can shrink and wrap naturally, so only a truly wide table scrolls.
+    const cell =
+        (Tag: "th" | "td") =>
+        ({ node, ...props }: ComponentPropsWithoutRef<"td"> & ExtraProps) => (
+            <Tag
+                {...props}
+                className={node && /^\S+$/.test(hastText(node).trim()) ? "mn_MarkdownCellAtomic" : props.className}
+            />
+        );
     return {
+        ...(richText ? { th: cell("th"), td: cell("td") } : {}),
+        table({ node: _node, ...props }) {
+            const table = <table {...props} />;
+            return richText ? (
+                <div className="mn_MarkdownTable" role="region" tabIndex={0} aria-label="Scrollable table">
+                    {table}
+                </div>
+            ) : (
+                table
+            );
+        },
         pre(props) {
             return <CodeBlock {...props} source={source} />;
         },
@@ -653,7 +679,21 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
                 </a>
             );
         },
-        img({ node: _node, src, alt }) {
+        img({ node: _node, src, alt, title }) {
+            // The URL has already passed react-markdown's sanitizer. Document
+            // previews have their own inert image renderer.
+            if (richText && src && /^(https:\/\/|\/(?!\/))/i.test(src)) {
+                return (
+                    <img
+                        className="mn_MarkdownImage"
+                        src={src}
+                        alt={alt ?? ""}
+                        title={title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                    />
+                );
+            }
             return (
                 <a href={src} target="_blank" rel="noopener noreferrer nofollow">
                     {alt || src}
@@ -710,6 +750,7 @@ function MarkdownBodyComponent({
 }: MarkdownBodyProps): React.ReactElement {
     const isDocument = variant === "document";
     const skin = useContext(ChatsLookContext);
+    const richText = useContext(RichTextContext);
     // Re-render once the highlighter arrives; the props-only memo below does not block this.
     useSyncExternalStore(subscribeHighlighter, highlighterReady, highlighterReady);
     if (exceedsMarkdownRenderLimit(text)) {
@@ -717,7 +758,7 @@ function MarkdownBodyComponent({
     }
 
     const urlTransform = onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform;
-    const components = componentsFor(text, onTrackerLink, chatMessage ? skin : undefined);
+    const components = componentsFor(text, onTrackerLink, chatMessage ? skin : undefined, richText && !isDocument);
     const markdown =
         skin && chatMessage && !isDocument
             ? skin.withBlockedLinks(components, urlTransform)

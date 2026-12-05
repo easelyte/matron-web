@@ -460,6 +460,14 @@ Please see LICENSE files in the repository root for full details.
     margin-left: var(--mn-fy-indent);
 }
 
+/* A table can have a large intrinsic width. Cap its indented bubble at
+   the space remaining after the avatar, including the bubble's padding. */
+[data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody:has(.mn_MarkdownTable),
+[data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse:has(.mn_MarkdownTable) {
+    box-sizing: border-box;
+    max-width: min(var(--mn-pending-bubble-max), calc(100% - var(--mn-fy-indent)));
+}
+
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_author,
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_convo,
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_time {

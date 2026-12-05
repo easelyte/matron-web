@@ -1,0 +1,67 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import icon from "../../res/icons/180.png";
+
+export const RICH_TEXT = `# Release readiness
+The **build is ready** for verification. The *remaining work* is in [#21](matron://item/21). The ~~old checklist~~ is superseded.
+
+## Verification plan
+### Before handoff
+#### Local checks
+- Review the release notes
+  - Confirm the version
+  - Check the summary
+- Validate the package
+
+3. Open the build
+   1. Check the launch screen
+   2. Confirm the version
+4. Record the result
+
+- [x] Package built
+- [ ] Device verification
+
+> Keep the release on hold until all device checks are complete.
+
+See the [release guide](https://example.com/release). Run \`release status\`.
+
+\`\`\`text
+release status --build 42
+release notes --draft
+\`\`\`
+
+---
+
+The application icon:
+
+![Application icon](${new URL(icon, window.location.href).pathname})
+
+## Findings
+
+| Box | Name | Notes |
+| --- | --- | --- |
+| devbox1 | lab-vm2 | Background refresh pauses when the window is hidden. |
+| lab-vm2 | buildbox-a | Queued messages survive a restart without duplication. |
+| buildbox-a | devbox1 | Release notes describe the new behaviour clearly. |
+
+## Quick summary
+
+| Status | Count |
+| --- | --- |
+| Passed | 12 |
+| Pending | 2 |
+
+## Device matrix
+
+| Device | Build | Launch | Sync | Queue | Theme | Notes | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Mac | 42 | Pass | Pass | Pass | Light | Stable | Ready |
+| Phone | 42 | Pass | Pass | Pass | Dark | Stable | Ready |
+| Web | 42 | Pass | Pending | Pass | Light | Retest | Pending |
+
+The matrix scrolls without moving the conversation.`;
