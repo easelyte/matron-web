@@ -24,6 +24,7 @@ Please see LICENSE files in the repository root for full details.
  *   /app/channels/<conversationId> a channel (the id URI-encoded)
  *   /app/search                   Search
  *   /app/ops                      Ops
+ *   /app/more                     More (phone only)
  *   /u/<user>/<number>            an item, mission or project
  *
  * An address may carry `?tab=<tab>` for the tab selected inside a screen, read back as the
@@ -42,7 +43,7 @@ Please see LICENSE files in the repository root for full details.
  * has nothing to go to.
  */
 
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { createContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import { channelsDestination, channelsShown, isChannel } from "../../channels";
@@ -50,7 +51,8 @@ import { parseTrackerLinkPath } from "../../link-path";
 import type { ClientState } from "../../types";
 import { isInstalledWindow, subscribeInstalledWindow } from "./installed-window";
 
-export type ShellScreen = "coordinator" | "projects" | "for-you" | "chats" | "channels" | "memories" | "search" | "ops";
+export type ShellScreen =
+    "coordinator" | "projects" | "for-you" | "chats" | "channels" | "memories" | "search" | "ops" | "more";
 export type NumberKind = "item" | "mission" | "project";
 
 /** What an address names. `tab` is the tab inside the screen, when the address carries one. */
@@ -94,6 +96,7 @@ const SCREEN_TITLES: Record<ShellScreen, string> = {
     memories: "Memories",
     search: "Search",
     ops: "Ops",
+    more: "More",
 };
 
 const SCREENS = new Set<string>(Object.keys(SCREEN_TITLES));
@@ -355,6 +358,9 @@ export async function applyRoute(
         }
         case "screen":
             switch (route.screen) {
+                case "more":
+                    // The shell owns this phone-only destination, not the journal client.
+                    return { ok: true };
                 case "coordinator":
                     return (await client.openCoordinator()) ? { ok: true } : { ok: false, reason: "none" };
                 case "chats":
@@ -418,6 +424,7 @@ export function joinPath(base: string, path: string): string {
 export interface ShellHistorySnapshot {
     canBack: boolean;
     canForward: boolean;
+    more: boolean;
     /** The address on show names something that cannot be shown; the shell shows a not-found page. */
     unresolved: { route: Route; reason: ApplyFailure } | null;
     /** The tab the address names (on load, Back or Forward), for the screen to select. */
@@ -537,6 +544,8 @@ export class ShellHistory {
     /** What the current entry shows, as routeFromState put it; null writes the next one by replace. */
     private shown: ShellLocation | null = null;
     private tab: string | undefined;
+    /** The client destination retained behind the phone More page. */
+    private moreBase: string | undefined;
     /** The window title before the shell wrote its own, put back when it stops or signs out. */
     private plainTitle = "";
     private routeTitle = "";
@@ -569,11 +578,47 @@ export class ShellHistory {
         if (this.snapshot.canForward) this.win.history.forward();
     };
 
+    /** More is a shell destination, with its own history entry, but no journal client view. */
+    public readonly openMore = (): void => {
+        if (this.moreBase !== undefined || !this.username()) return;
+        const base = routeFromState(this.client.getSnapshot(), this.username(), this.tab);
+        this.pending = null;
+        this.applySeq += 1;
+        this.failedMark = null;
+        this.moreBase = base.path;
+        if (!this.shown) {
+            this.write("replace", base);
+            this.shown = base;
+        }
+        this.step(screenLocation("more", undefined), undefined);
+    };
+
+    /** A tab or row was chosen. If the client did not change destinations, still leave More. */
+    public readonly leaveMore = (): void => {
+        if (this.moreBase === undefined) return;
+        this.moreBase = undefined;
+        this.sync();
+    };
+
+    /** More cannot be displayed on the rail layout. Replace rather than add a resize step. */
+    public readonly dismissMore = (): void => {
+        if (this.moreBase === undefined) return;
+        this.moreBase = undefined;
+        this.shown = null;
+        this.sync();
+    };
+
+    public readonly backFromMore = (): void => {
+        if (this.snapshot.canBack) this.back();
+        else this.dismissMore();
+    };
+
     /** Starts following the client and the browser; returns the stop. Safe to start again after a stop. */
     public start(): () => void {
         const gen = ++this.gen;
         this.phase = "signed-out";
         this.shown = null;
+        this.moreBase = undefined;
         this.pending = null;
         this.plainTitle = this.win.document.title.replace(TITLE_COUNT, "");
         this.routeTitle = this.plainTitle;
@@ -593,6 +638,7 @@ export class ShellHistory {
             this.win.document.removeEventListener("click", this.onClick, true);
             stopMode();
             this.setTitle(this.plainTitle, false);
+            this.moreBase = undefined;
             this.setSnapshot(null, undefined);
         };
     }
@@ -616,6 +662,7 @@ export class ShellHistory {
             if (this.phase !== "signed-out") {
                 this.phase = "signed-out";
                 this.shown = null;
+                this.moreBase = undefined;
                 this.pending = null;
                 this.applySeq += 1;
                 this.onlineAt = undefined;
@@ -656,6 +703,15 @@ export class ShellHistory {
         const gen = this.gen;
         const seq = ++this.applySeq;
         const state = this.client.getSnapshot();
+        this.moreBase = undefined;
+        if (route.kind === "screen" && route.screen === "more") {
+            this.pending = null;
+            this.failedMark = null;
+            this.moreBase = routeFromState(state, user, this.tab).path;
+            this.shown = null;
+            this.sync();
+            return;
+        }
         this.pending = { seq, route, target: routeTarget(route, user), mark: navMark(state) };
         this.failedMark = null;
         this.setSnapshot(null, route.tab);
@@ -722,6 +778,7 @@ export class ShellHistory {
         }
         const parsed = parseRoute(this.currentPath(), user);
         if (!parsed) {
+            this.moreBase = undefined;
             this.pending = null;
             this.applySeq += 1;
             this.failedMark = null;
@@ -732,6 +789,12 @@ export class ShellHistory {
         }
         const route: Route =
             parsed.kind === "number" && entry?.numberKind ? { ...parsed, numberKind: entry.numberKind } : parsed;
+        if (this.moreBase !== undefined && routeTarget(route, user) === pathOnly(this.moreBase)) {
+            this.moreBase = undefined;
+            this.shown = null;
+            this.sync(route.tab);
+            return;
+        }
         this.show(route, false);
     };
 
@@ -810,7 +873,9 @@ export class ShellHistory {
             return;
         }
         const state = this.client.getSnapshot();
-        const next = routeFromState(state, user, this.tab);
+        const base = routeFromState(state, user, this.tab);
+        if (this.moreBase !== undefined && this.moreBase !== base.path) this.moreBase = undefined;
+        const next = this.moreBase !== undefined ? screenLocation("more", undefined) : base;
         if (this.snapshot.unresolved) {
             const moved =
                 this.dismissing ||
@@ -874,13 +939,20 @@ export class ShellHistory {
     }
 
     private makeSnapshot(unresolved: ShellHistorySnapshot["unresolved"], addressTab: string | undefined) {
-        return { canBack: this.index > 0, canForward: this.index < this.max, unresolved, addressTab };
+        return {
+            canBack: this.index > 0,
+            canForward: this.index < this.max,
+            more: this.moreBase !== undefined,
+            unresolved,
+            addressTab,
+        };
     }
 
     private setSnapshot(unresolved: ShellHistorySnapshot["unresolved"], addressTab: string | undefined): void {
         const next = this.makeSnapshot(unresolved, addressTab);
         const prev = this.snapshot;
         if (
+            prev.more === next.more &&
             prev.canBack === next.canBack &&
             prev.canForward === next.canForward &&
             prev.unresolved === next.unresolved &&
@@ -895,7 +967,13 @@ export class ShellHistory {
 export interface ShellHistoryControls extends ShellHistorySnapshot {
     back(): void;
     forward(): void;
+    openMore(): void;
+    leaveMore(): void;
+    dismissMore(): void;
+    backFromMore(): void;
 }
+
+export const MoreNavigationContext = createContext<ShellHistoryControls | undefined>(undefined);
 
 /**
  * Follows the client into the address bar, title and history (ShellHistory). `tab` is the tab
@@ -908,5 +986,16 @@ export function useShellHistory(client: ShellClient, tab?: string, enabled = tru
     useEffect(() => (enabled ? history.start() : undefined), [history, enabled]);
     useEffect(() => history.setTab(tab), [history, tab]);
     const snapshot = useSyncExternalStore(history.subscribe, history.getSnapshot);
-    return useMemo(() => ({ ...snapshot, back: history.back, forward: history.forward }), [snapshot, history]);
+    return useMemo(
+        () => ({
+            ...snapshot,
+            back: history.back,
+            forward: history.forward,
+            openMore: history.openMore,
+            leaveMore: history.leaveMore,
+            dismissMore: history.dismissMore,
+            backFromMore: history.backFromMore,
+        }),
+        [snapshot, history],
+    );
 }

@@ -414,6 +414,37 @@ describe("ShellHistory", () => {
         stop();
     });
 
+    it("records More as a destination and restores it with Back and Forward", async () => {
+        goTo("/app/for-you");
+        const client = new FakeClient();
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        history.openMore();
+        expect(window.location.pathname).toBe("/app/more");
+        expect(history.getSnapshot()).toMatchObject({ more: true, canBack: true });
+        expect(document.title).toBe("More — Matron");
+
+        client.openOpsView();
+        expect(window.location.pathname).toBe("/app/ops");
+        expect(history.getSnapshot().more).toBe(false);
+
+        const push = jest.spyOn(window.history, "pushState");
+        popTo("/app/more", { shellIndex: 1 });
+        await settle();
+        expect(history.getSnapshot().more).toBe(true);
+        popTo("/app/for-you", { shellIndex: 0 });
+        await settle();
+        expect(client.state.trackerView?.view).toBe("inbox");
+        expect(history.getSnapshot().more).toBe(false);
+        popTo("/app/more", { shellIndex: 1 });
+        await settle();
+        expect(history.getSnapshot().more).toBe(true);
+        expect(push).not.toHaveBeenCalled();
+        push.mockRestore();
+        stop();
+    });
+
     it("applies Back without writing an entry, and knows how far Forward goes", async () => {
         goTo("/app/for-you");
         const client = new FakeClient();
