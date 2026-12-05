@@ -26,6 +26,8 @@ Please see LICENSE files in the repository root for full details.
  *   &view=list                                             For you with no item open, at any width
  *   &view=chats                                            the Chats list: no tracker view, no chat open
  *   &pins=N                                                N journal pins on the fixture's conversations
+ *   ?screen=chats&pins=0                                    Chats demo without rail pins
+ *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
@@ -744,6 +746,7 @@ function mountChats(): void {
         },
     ];
     const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
+    if (params.get("railProjectBadge") === "1") taskItems[0] = { ...taskItems[0], mission_id: "rail-demo" };
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1" || params.get("taskList") === "1") {
         stub.loadChatTasks = async () => undefined;
@@ -788,7 +791,7 @@ function mountChats(): void {
               : [],
         pendingMessages: [],
         connection: "online",
-        journalPins: CHATS_DEMO_PINS,
+        journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
         ...(params.get("toast") === "1"
             ? { feedback: { kind: "archived", id: "fixture-archived", message: "Archived" } }
             : {}),
