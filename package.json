@@ -65,6 +65,7 @@
         "design:sharing": "node scripts/design/sharing.mjs",
         "design:ios-tap": "node scripts/design/ios-tap.mjs",
         "design:boot": "node scripts/design/boot.mjs",
+        "design:empty-states": "node scripts/design/empty-states.mjs",
         "design:errors": "node scripts/design/errors.mjs"
     },
     "dependencies": {

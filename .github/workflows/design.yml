@@ -83,6 +83,7 @@ jobs:
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:menus --strict
             - run: node scripts/design/tasks-empty.mjs --strict
+            - run: pnpm design:empty-states --strict
             - run: pnpm design:tasks-narrow
             - run: node scripts/design/box-picker.mjs --strict
             # The message bar in each chat view (a chat, the Coordinator, an agent room, a For you item,

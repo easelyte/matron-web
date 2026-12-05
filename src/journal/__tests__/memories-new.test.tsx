@@ -209,12 +209,12 @@ describe("MemoriesScreen list", () => {
 
     it("says when there are no memories, while the list loads, and when a load failed", () => {
         render({ memories: [] });
-        expect($(".mn_MemEmpty_title").textContent).toBe("No memories yet");
+        expect($(".mn_MemScroll .mn_ScreenEmpty > span").textContent).toBe("No memories yet");
         render({ memories: undefined, listStatus: { title: "Loading…" } });
-        expect($(".mn_MemEmpty_title").textContent).toBe("Loading…");
+        expect($(".mn_MemScroll .mn_ScreenEmpty > span").textContent).toBe("Loading…");
         const retry = jest.fn();
         render({ memories: undefined, listStatus: { title: "Couldn't load memories", retry } });
-        click($(".mn_MemEmpty .mn_MemLink"));
+        click($(".mn_ScreenEmpty .mn_MemLink"));
         expect(retry).toHaveBeenCalled();
         render({ notices: [{ text: "Couldn't refresh memories, so they may be out of date.", retry }] });
         expect($(".mn_MemNotice").textContent).toContain("may be out of date");
@@ -267,7 +267,7 @@ describe("MemoriesScreen detail", () => {
     it("shows the list alone for a name that is no longer there", () => {
         render({ selectedName: "gone" });
         expect($(".mn_Memories").getAttribute("data-has-detail")).toBeNull();
-        expect($(".mn_MemDetail_none").textContent).toBe("Select a memory");
+        expect($(".mn_MemDetail .mn_ScreenEmpty").textContent).toBe("Select a memory");
     });
 
     it("goes back to the list from the bar's back circle", () => {
@@ -487,9 +487,9 @@ describe("Memories in the tracker pane", () => {
         setLook("memories", "new");
         const client = fakeClient();
         await renderPane(client, { memories: undefined, memoriesError: "Failed" } as never);
-        expect($(".mn_MemEmpty_title").textContent).toBe("Couldn't load memories");
+        expect($(".mn_MemScroll .mn_ScreenEmpty > span").textContent).toBe("Couldn't load memories");
         client.loadMemories.mockClear();
-        click($(".mn_MemEmpty .mn_MemLink"));
+        click($(".mn_ScreenEmpty .mn_MemLink"));
         expect(client.loadMemories).toHaveBeenCalled();
     });
 
@@ -584,7 +584,7 @@ describe("unsaved edits", () => {
     it("leaves a memory deleted elsewhere for the list when it is only being viewed", () => {
         render({ selectedName: "lint-first" });
         render({ selectedName: "lint-first", memories: MEMORIES.filter((memory) => memory.name !== "lint-first") });
-        expect($(".mn_MemDetail_none").textContent).toBe("Select a memory");
+        expect($(".mn_MemDetail .mn_ScreenEmpty").textContent).toBe("Select a memory");
     });
 });
 

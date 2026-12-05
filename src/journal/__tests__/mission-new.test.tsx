@@ -306,6 +306,13 @@ describe("MissionScreen", () => {
         expect(document.querySelector('[role="switch"]')).toBeNull();
     });
 
+    it("shows a milestone empty state with its flag", () => {
+        render({ detail: detail({ milestones: [] }) });
+        expect(text(".mn_MilestonesCard .mn_ScreenEmpty > span")).toEqual(["No milestones yet."]);
+        expect(document.querySelector(".mn_MilestonesCard .mn_ScreenEmpty > svg")).not.toBeNull();
+        expect(text(".mn_MilestonesCard .mn_Card_count")).toEqual([]);
+    });
+
     it("pages milestones five at a time", () => {
         const many = Array.from({ length: 7 }, (_, i) => milestone({ num: i + 1, created_at: NOW - i * MIN }));
         render({ detail: detail({ milestones: many }) });
@@ -319,8 +326,16 @@ describe("MissionScreen", () => {
         expect(text(".mn_MilestonesCard .mn_TextButton")).toEqual(["Show less"]);
     });
 
+    it("uses a plain Needs you card without a count when nothing waits", () => {
+        render({ detail: detail({ items: [] }) });
+        expect(document.querySelector(".mn_NeedsCard")!.classList.contains("mn_Card_need")).toBe(false);
+        expect(text(".mn_NeedsCard .mn_Card_count")).toEqual([]);
+    });
+
     it("splits items into Needs you and the open tasks, and opens one on tap", () => {
         const props = render();
+        expect(document.querySelector(".mn_NeedsCard")!.classList.contains("mn_Card_need")).toBe(true);
+        expect(text(".mn_NeedsCard .mn_Card_count")).toEqual(["2"]);
         expect(text(".mn_NeedsCard .mn_Num")).toEqual(["#101", "#103"]);
         expect(text(".mn_NeedsCard .mn_NeedRow_age")).toEqual(["1h", "1h"]);
         expect(text(".mn_TasksCard .mn_MiniRow_text")).toEqual(["#102 Stop the spinner animation"]);
@@ -426,6 +441,7 @@ describe("MissionScreen", () => {
         });
         expect(text(".mn_StateTag")).toEqual(["Handed to bob"]);
         expect(document.querySelector(".mn_ClosedCard")!.textContent).toContain("Done and shipped.");
+        expect(text(".mn_MissionHost .mn_ScreenEmpty > span")).toContain("Closed");
         expect(document.querySelector(".mn_CardActions")).toBeNull();
         expect(document.querySelector('[aria-label="Mission actions"]')).toBeNull();
     });

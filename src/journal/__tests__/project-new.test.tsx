@@ -121,14 +121,51 @@ describe("ProjectScreen", () => {
         );
     });
 
+    it("shows the empty project panels with a status, label and glyph", () => {
+        const { detail } = projectFixture(NOW);
+        render({
+            detail: {
+                ...detail,
+                project: { ...detail.project, status: null, body: "" },
+                missions: [],
+                needs_you: [],
+                recent_milestones: [],
+                sessions_by_box: {},
+                decisions: undefined,
+                files: undefined,
+                milestones: undefined,
+            },
+        });
+        expect(text(".mn_ScreenEmpty > span")).toEqual([
+            "No status yet.",
+            "Nothing waiting.",
+            "Nothing has happened on this project yet.",
+            "No open missions.",
+            "No files yet",
+            "No sessions are working on it.",
+        ]);
+        expect(document.querySelectorAll(".mn_ScreenEmpty > svg")).toHaveLength(6);
+        expect(document.querySelector(".mn_PjNeedsCard")!.classList.contains("mn_Card_need")).toBe(false);
+        expect(text(".mn_PjNeedsCard .mn_Card_count")).toEqual([]);
+        expect(text(".mn_PjMissionsCard .mn_Card_count")).toEqual([]);
+    });
+
     it("shows three items that need you, then all of them", () => {
         const props = render();
+        expect(document.querySelector(".mn_PjNeedsCard")!.classList.contains("mn_Card_need")).toBe(true);
+        expect(text(".mn_PjNeedsCard .mn_Card_count")).toEqual(["5"]);
         expect(text(".mn_PjNeedsCard .mn_Num")).toEqual(["#301", "#302", "#311"]);
         click(byText(".mn_PjNeedsCard .mn_TextButton", "Show all 5"));
         expect(document.querySelectorAll(".mn_PjNeedsCard .mn_NeedRow")).toHaveLength(5);
         expect(text(".mn_PjNeedsCard .mn_TextButton")).toEqual(["Show fewer"]);
         click(document.querySelector(".mn_PjNeedsCard .mn_NeedRow"));
         expect(props.onOpenItem).toHaveBeenCalledWith(301);
+    });
+
+    it("shows only the closed count when all missions are closed", () => {
+        const { detail } = projectFixture(NOW);
+        render({ detail: { ...detail, missions: detail.missions.filter((mission) => mission.state !== "open") } });
+        expect(text(".mn_PjMissionsCard .mn_Card_count")).toEqual(["1 closed"]);
     });
 
     it("lists open missions with their status, and the closed ones behind a fold", () => {
