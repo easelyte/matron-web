@@ -103,6 +103,7 @@ jobs:
             # continue-on-error so it gates.
             - run: pnpm build
             - run: pnpm design:boot --strict
+            - run: pnpm design:errors --strict
             - run: pnpm design:pwa
               continue-on-error: true
             - run: pnpm design:self-test

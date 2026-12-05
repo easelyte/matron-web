@@ -474,6 +474,16 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        if (params.get("errors") === "project") {
+            state.projectLoadError = { id: String(project.detail.project.num), message: "Fixture load failed" };
+            let attempts = 0;
+            client.loadProject = async () => {
+                if (++attempts > 1)
+                    (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                        projectLoadError: undefined,
+                    });
+            };
+        }
     } else {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
@@ -1115,6 +1125,19 @@ async function mountScreen(): Promise<void> {
                 comments,
             };
     }
+    if (params.get("errors") === "inline" && selectedItem) {
+        const detail = state.trackerItem;
+        state.trackerItem = undefined;
+        state.itemLoadError = { id: String(selectedItem.num), message: "Fixture load failed" };
+        let attempts = 0;
+        client.loadItem = async () => {
+            if (++attempts > 1)
+                (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                    trackerItem: detail,
+                    itemLoadError: undefined,
+                });
+        };
+    }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
@@ -1338,13 +1361,39 @@ function readySelector(): string {
     return view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body";
 }
 
-(params.has("gallery")
-    ? mountGallery()
-    : mountScreen()
-          .then(() => waitFor(readySelector()))
-          // The new frame's rail pins and tab bar are lazy chunks too.
-          .then(() => preloadShellChunks())
-          .then(() => shellChunksRendered())
+async function mountErrorFixture(): Promise<void> {
+    const mode = params.get("errors");
+    if (mode === "inline" || mode === "project") {
+        await mountScreen();
+        await waitFor(".mn_ErrorContent");
+        return;
+    }
+    const { ErrorView } = await import("../../src/journal/error-view");
+    const { ApprovalKeySheet } = await import("../../src/journal/tracker/ApprovalKeySheet");
+    const { ChunkUpdatePrompt } = await import("../../src/journal/update-check");
+    const { reportChunkError } = await import("../../src/journal/chunk-error");
+    const root = createRoot(document.getElementById("matron")!);
+    const retry = (): void => root.render(<p>Recovered</p>);
+    if (mode === "chunk") {
+        reportChunkError(new Error("ChunkLoadError"));
+        root.render(<ChunkUpdatePrompt />);
+    } else if (mode === "approve") {
+        root.render(<ApprovalKeySheet title="Review request" body="Allow the requested change?" onBack={retry} />);
+    } else {
+        root.render(<ErrorView page={mode === "page"} retry={retry} />);
+    }
+    await waitFor(mode === "chunk" ? ".mn_Toast" : mode === "approve" ? ".mn_ApprovalSheet" : ".mn_ErrorContent");
+}
+
+(params.has("errors")
+    ? mountErrorFixture()
+    : params.has("gallery")
+      ? mountGallery()
+      : mountScreen()
+            .then(() => waitFor(readySelector()))
+            // The new frame's rail pins and tab bar are lazy chunks too.
+            .then(() => preloadShellChunks())
+            .then(() => shellChunksRendered())
 )
     .then(
         () =>
