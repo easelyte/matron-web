@@ -513,9 +513,12 @@ function mountChats(): void {
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
     const taskItems = chatsDemoItems();
+    const taskState = params.get("taskState");
     if (params.get("tasks") === "1") {
         stub.loadChatTasks = async () => undefined;
         stub.readItem = async (num: number) => {
+            if (taskState === "detail-loading") return new Promise(() => undefined);
+            if (taskState === "detail-failure") throw new Error("Item unavailable");
             const item = taskItems.find((entry) => entry.num === num);
             return item ? { item, comments: [] } : null;
         };
@@ -569,7 +572,22 @@ function mountChats(): void {
             : {}),
         coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
-        ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
+        ...(params.get("tasks") === "1"
+            ? {
+                  chatTasks: {
+                      open: true,
+                      scope: selected,
+                      items:
+                          taskState === "empty"
+                              ? []
+                              : taskState === "loading" || taskState === "failure"
+                                ? undefined
+                                : taskItems,
+                      loading: taskState === "loading",
+                      error: taskState === "failure" ? "Items unavailable" : undefined,
+                  },
+              }
+            : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
     };
     (client as unknown as { state: ClientState }).state = state;

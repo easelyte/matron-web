@@ -385,7 +385,12 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_ChatTasks .mn_TaskDetail_status {
-    padding: var(--matron-space-4) var(--matron-space-6);
+    padding: var(--matron-space-4) 0;
+}
+
+[data-look="new"].mj_ChatTasks .mn_TaskDetail_status > .mj_TrackerBack {
+    align-self: flex-start;
+    margin-inline: var(--matron-space-6);
 }
 
 [data-look="new"].mj_ChatTasks .mj_TrackerDetail_close {
@@ -437,4 +442,25 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerToggleTab {
     min-height: var(--matron-height-glass);
+}
+
+/* The sidebar's empty list and item states use the same compact, left-aligned treatment. */
+[data-look="new"].mj_ChatTasks .mn_TaskEmpty {
+    display: grid;
+    justify-items: start;
+    gap: var(--matron-space-2);
+    padding: var(--matron-space-7) calc(var(--matron-space-6) + var(--matron-space-1));
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"].mj_ChatTasks .mn_TaskEmpty b {
+    color: var(--matron-text-primary);
+    font-weight: 600;
+}
+
+[data-look="new"].mj_ChatTasks .mn_TaskEmpty svg {
+    width: 18px;
+    height: 18px;
 }
