@@ -53,6 +53,7 @@ export {
 export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
 export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
+export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
 export { FeedbackHost } from "./FeedbackHost";

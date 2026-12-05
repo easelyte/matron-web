@@ -684,6 +684,7 @@ function mountChats(): void {
             : {}),
         coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
+        ...(params.get("browser-confirm") === "1" ? { sessionStatus: { extras: [] } } : {}),
         ...(params.get("tasks") === "1"
             ? {
                   chatTasks: {

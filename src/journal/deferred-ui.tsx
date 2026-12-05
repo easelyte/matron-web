@@ -114,6 +114,11 @@ export function SheetFrame({
 
 type MediaBrowserSheetProps = ComponentProps<typeof import("./media-browser").MediaBrowserSheet>;
 
+export const BrowserToolsMenuRow = deferred<ComponentProps<typeof import("./browser-tools-menu").BrowserToolsMenuRow>>(
+    () => import("./browser-tools-menu").then((module) => module.BrowserToolsMenuRow),
+    () => null,
+);
+
 export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
     () => import("./media-browser").then((module) => module.MediaBrowserSheet),
     (props, failed) => (
