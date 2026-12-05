@@ -49,6 +49,49 @@ export function onTab(tab: Exclude<ChatTab, "archived">, room: boolean, needsYou
     }
 }
 
+/** Boxes offered by the list filter: those with a chat, sorted by name. */
+export function filterBoxes(
+    conversations: readonly Conversation[],
+    agents: readonly AgentRosterEntry[],
+    coordinatorId: string | null | undefined,
+): { id: number; name: string }[] {
+    const boxes = new Map<number, string>();
+    for (const conversation of conversations) {
+        const id = conversation.agent_device_id;
+        if (id == null || conversation.id === coordinatorId || isRoomConversation(conversation)) continue;
+        const agent = agents.find((agent) => agent.device_id === id);
+        const name = agent?.name.trim() || conversation.agent_device_name?.trim();
+        if (name) boxes.set(id, name);
+        else if (agent && !boxes.has(id)) boxes.set(id, `Box ${id}`);
+    }
+    return [...boxes].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Tab counts follow the box filter, but not the search. */
+export function chatTabCounts(
+    conversations: readonly Conversation[],
+    archivedIds: ReadonlySet<string>,
+    inBox: (conversation: Conversation) => boolean,
+    inChats: (conversation: Conversation) => boolean,
+    isTopLevelRow: (conversation: Conversation) => boolean,
+    needsYouCounts: ReadonlyMap<string, number>,
+): Record<ChatTab, number | null> {
+    let needs = 0;
+    let rooms = 0;
+    let archived = 0;
+    for (const conversation of conversations) {
+        if (!inBox(conversation) || !inChats(conversation)) continue;
+        if (archivedIds.has(conversation.id)) {
+            archived++;
+            continue;
+        }
+        if (!isTopLevelRow(conversation)) continue;
+        if (isRoomConversation(conversation)) rooms++;
+        if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
+    }
+    return { all: null, needs, rooms, archived };
+}
+
 /**
  * The box colour slot, 1 to 7, for a box name: FNV-1a 32-bit hash of the name, then
  * (hash mod 10) mod 7, plus 1. Every app uses the same rule, so a box has one colour everywhere.
@@ -119,49 +162,6 @@ export function chatAgentRoster(
         if (agent.name?.trim()) roster.set(agent.device_id, agent);
     }
     return [...roster.values()];
-}
-
-/** The boxes the box filter offers, the ones with a chat in the list, by name. */
-export function chatFilterBoxes(
-    conversations: readonly Conversation[],
-    coordinatorId: ClientState["coordinatorConvoId"],
-    agents: readonly AgentRosterEntry[],
-): { id: number; name: string }[] {
-    const boxes = new Map<number, string>();
-    for (const conversation of conversations) {
-        const id = conversation.agent_device_id;
-        if (id == null || conversation.id === coordinatorId || isRoomConversation(conversation)) continue;
-        const agent = agents.find((agent) => agent.device_id === id);
-        const name = agent?.name.trim() || conversation.agent_device_name?.trim();
-        if (name) boxes.set(id, name);
-        else if (agent && !boxes.has(id)) boxes.set(id, `Box ${id}`);
-    }
-    return [...boxes].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/** The count beside each tab (none on All), within the box filter but not the search. */
-export function chatTabCounts(
-    conversations: readonly Conversation[],
-    archivedIds: ReadonlySet<string>,
-    needsYouCounts: ReadonlyMap<string, number>,
-    inBox: (conversation: Conversation) => boolean,
-    inChats: (conversation: Conversation) => boolean,
-    isTopLevelRow: (conversation: Conversation) => boolean,
-): Record<ChatTab, number | null> {
-    let needs = 0;
-    let rooms = 0;
-    let archived = 0;
-    for (const conversation of conversations) {
-        if (!inBox(conversation) || !inChats(conversation)) continue;
-        if (archivedIds.has(conversation.id)) {
-            archived++;
-            continue;
-        }
-        if (!isTopLevelRow(conversation)) continue;
-        if (isRoomConversation(conversation)) rooms++;
-        if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
-    }
-    return { all: null, needs, rooms, archived };
 }
 
 /** The active rows in the selected new-look tab and box. */
