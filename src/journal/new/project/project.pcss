@@ -83,11 +83,14 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @container page (max-width: 599px) {
-    /* The design shows Latest, Files and the folds on desktop only. */
+    /* The design shows Latest and the folds on desktop only. */
     [data-look="new"] .mn_ProjectHost .mn_PjLatestCard,
-    [data-look="new"] .mn_ProjectHost .mn_PjFilesCard,
     [data-look="new"] .mn_ProjectHost .mn_PjFolds {
         display: none;
+    }
+
+    [data-look="new"] .mn_ProjectHost .mn_PjFiles {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     [data-look="new"] .mn_ProjectHost .mn_PageHead > .mn_PageTitle {
@@ -518,7 +521,6 @@ Please see LICENSE files in the repository root for full details.
 
 @container page (max-width: 599px) {
     [data-look="new"] .mn_ProjectHost .mn_PjLatestCard:has(.mn_ScreenEmpty),
-    [data-look="new"] .mn_ProjectHost .mn_PjFilesCard:has(.mn_ScreenEmpty),
     [data-look="new"] .mn_ProjectHost .mn_PjFolds:has(.mn_ScreenEmpty) {
         display: block;
     }

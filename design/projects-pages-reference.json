@@ -24,7 +24,19 @@
           255
         ]
       },
-      "lede": null,
+      "lede": {
+        "left": 32,
+        "height": 19.6,
+        "fontSize": 14,
+        "fontWeight": 400,
+        "lineHeight": 19.6,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "back": null,
       "newMission": null,
       "headIcon": null,
@@ -80,8 +92,8 @@
         "paddingLeft": 0
       },
       "tile": {
-        "width": 424,
-        "height": 286.2,
+        "width": 421,
+        "height": 309,
         "borderRadius": 12,
         "borderWidth": 1,
         "background": [
@@ -174,6 +186,8 @@
       "also": {
         "left": 32,
         "height": 20.2,
+        "paddingLeft": 6,
+        "paddingTop": 1,
         "fontSize": 13,
         "fontWeight": 400,
         "colour": [
@@ -316,8 +330,25 @@
         ]
       },
       "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
         "fontSize": 12,
         "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
         "colour": [
           92,
           87,
@@ -355,20 +386,6 @@
       },
       "sideGap": {
         "height": 12
-      },
-      "sideCaption": {
-        "left": 10,
-        "height": 31.4,
-        "fontSize": 11,
-        "fontWeight": 400,
-        "letterSpacing": 0.7,
-        "textTransform": "uppercase",
-        "colour": [
-          92,
-          87,
-          79,
-          255
-        ]
       }
     },
     "web-1000": {
@@ -395,7 +412,19 @@
           255
         ]
       },
-      "lede": null,
+      "lede": {
+        "left": 32,
+        "height": 39.2,
+        "fontSize": 14,
+        "fontWeight": 400,
+        "lineHeight": 19.6,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "back": null,
       "newMission": null,
       "headIcon": null,
@@ -451,8 +480,8 @@
         "paddingLeft": 0
       },
       "tile": {
-        "width": 284,
-        "height": 304.4,
+        "width": 281,
+        "height": 327.2,
         "borderRadius": 12,
         "borderWidth": 1,
         "background": [
@@ -545,6 +574,8 @@
       "also": {
         "left": 32,
         "height": 20.2,
+        "paddingLeft": 6,
+        "paddingTop": 1,
         "fontSize": 13,
         "fontWeight": 400,
         "colour": [
@@ -687,8 +718,25 @@
         ]
       },
       "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
         "fontSize": 12,
         "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
         "colour": [
           92,
           87,
@@ -726,20 +774,6 @@
       },
       "sideGap": {
         "height": 12
-      },
-      "sideCaption": {
-        "left": 10,
-        "height": 31.4,
-        "fontSize": 11,
-        "fontWeight": 400,
-        "letterSpacing": 0.7,
-        "textTransform": "uppercase",
-        "colour": [
-          92,
-          87,
-          79,
-          255
-        ]
       }
     },
     "web-700": {
@@ -766,7 +800,19 @@
           255
         ]
       },
-      "lede": null,
+      "lede": {
+        "left": 32,
+        "height": 39.2,
+        "fontSize": 14,
+        "fontWeight": 400,
+        "lineHeight": 19.6,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "back": {
         "fontSize": 13
       },
@@ -824,8 +870,8 @@
         "paddingLeft": 0
       },
       "tile": {
-        "width": 540,
-        "height": 286.2,
+        "width": 534,
+        "height": 309,
         "borderRadius": 12,
         "borderWidth": 1,
         "background": [
@@ -917,7 +963,9 @@
       },
       "also": {
         "left": 32,
-        "height": 20.2,
+        "height": 38.4,
+        "paddingLeft": 6,
+        "paddingTop": 1,
         "fontSize": 13,
         "fontWeight": 400,
         "colour": [
@@ -975,10 +1023,10 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
-      "sideGap": null,
-      "sideCaption": null
+      "sideGap": null
     },
     "iphone": {
       "pageTitle": {
@@ -1004,7 +1052,19 @@
           255
         ]
       },
-      "lede": null,
+      "lede": {
+        "left": 16,
+        "height": 39.2,
+        "fontSize": 14,
+        "fontWeight": 400,
+        "lineHeight": 19.6,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "back": {
         "fontSize": 15
       },
@@ -1063,7 +1123,7 @@
       },
       "tile": {
         "width": 338,
-        "height": 286.2,
+        "height": 309,
         "borderRadius": 12,
         "borderWidth": 1,
         "background": [
@@ -1153,7 +1213,20 @@
           255
         ]
       },
-      "also": null,
+      "also": {
+        "left": 16,
+        "height": 44,
+        "paddingLeft": 6,
+        "paddingTop": 1,
+        "fontSize": 13,
+        "fontWeight": 400,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "cardStatus": null,
       "cardNeeds": null,
       "cardLatest": null,
@@ -1200,12 +1273,51 @@
       "sideProject": null,
       "sideProjectTitle": null,
       "sideProjectNeed": null,
-      "sideNav": null,
-      "sideNavCount": null,
+      "sideNav": {
+        "left": 16,
+        "right": 16,
+        "height": 48,
+        "borderRadius": 0,
+        "paddingLeft": 6,
+        "fontSize": 15,
+        "fontWeight": 400,
+        "colour": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "right": 45,
+        "height": 21,
+        "fontSize": 15,
+        "fontWeight": 400,
+        "lineHeight": 21,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 16,
+        "height": 39.4,
+        "fontSize": 11,
+        "fontWeight": 600,
+        "letterSpacing": 0.9,
+        "textTransform": "uppercase",
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "sideNavOn": null,
       "sideMore": null,
-      "sideGap": null,
-      "sideCaption": null
+      "sideGap": null
     },
     "web-dark": {
       "pageTitle": {
@@ -1221,6 +1333,14 @@
           173,
           182,
           195,
+          255
+        ]
+      },
+      "lede": {
+        "colour": [
+          175,
+          184,
+          198,
           255
         ]
       },
@@ -1435,6 +1555,14 @@
           255
         ]
       },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
       "sideNavOn": {
         "background": [
           102,
@@ -1450,14 +1578,6 @@
         ]
       },
       "sideMore": {
-        "colour": [
-          173,
-          182,
-          195,
-          255
-        ]
-      },
-      "sideCaption": {
         "colour": [
           173,
           182,
@@ -1483,6 +1603,14 @@
           255
         ]
       },
+      "lede": {
+        "colour": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
       "newMission": null,
       "headIcon": null,
       "needPill": null,
@@ -1694,6 +1822,14 @@
           255
         ]
       },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
       "sideNavOn": {
         "background": [
           102,
@@ -1709,14 +1845,6 @@
         ]
       },
       "sideMore": {
-        "colour": [
-          173,
-          182,
-          195,
-          255
-        ]
-      },
-      "sideCaption": {
         "colour": [
           173,
           182,
@@ -1739,6 +1867,14 @@
           173,
           182,
           195,
+          255
+        ]
+      },
+      "lede": {
+        "colour": [
+          175,
+          184,
+          198,
           255
         ]
       },
@@ -1897,9 +2033,9 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
-      "sideMore": null,
-      "sideCaption": null
+      "sideMore": null
     },
     "iphone-dark": {
       "pageTitle": {
@@ -1915,6 +2051,14 @@
           173,
           182,
           195,
+          255
+        ]
+      },
+      "lede": {
+        "colour": [
+          175,
+          184,
+          198,
           255
         ]
       },
@@ -2024,7 +2168,14 @@
           255
         ]
       },
-      "also": null,
+      "also": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
       "cardStatus": null,
       "cardNeeds": null,
       "cardLatest": null,
@@ -2064,11 +2215,32 @@
       "sideProject": null,
       "sideProjectTitle": null,
       "sideProjectNeed": null,
-      "sideNav": null,
-      "sideNavCount": null,
+      "sideNav": {
+        "colour": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
       "sideNavOn": null,
-      "sideMore": null,
-      "sideCaption": null
+      "sideMore": null
     }
   },
   "project": {
@@ -2652,8 +2824,25 @@
         ]
       },
       "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
         "fontSize": 12,
         "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
         "colour": [
           92,
           87,
@@ -2675,20 +2864,6 @@
       },
       "sideGap": {
         "height": 12
-      },
-      "sideCaption": {
-        "left": 10,
-        "height": 31.4,
-        "fontSize": 11,
-        "fontWeight": 400,
-        "letterSpacing": 0.7,
-        "textTransform": "uppercase",
-        "colour": [
-          92,
-          87,
-          79,
-          255
-        ]
       }
     },
     "web-1000": {
@@ -3271,8 +3446,25 @@
         ]
       },
       "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
         "fontSize": 12,
         "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
         "colour": [
           92,
           87,
@@ -3294,20 +3486,6 @@
       },
       "sideGap": {
         "height": 12
-      },
-      "sideCaption": {
-        "left": 10,
-        "height": 31.4,
-        "fontSize": 11,
-        "fontWeight": 400,
-        "letterSpacing": 0.7,
-        "textTransform": "uppercase",
-        "colour": [
-          92,
-          87,
-          79,
-          255
-        ]
       }
     },
     "web-700": {
@@ -3807,10 +3985,10 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
-      "sideGap": null,
-      "sideCaption": null
+      "sideGap": null
     },
     "iphone": {
       "pageTitle": {
@@ -4186,10 +4364,10 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
-      "sideGap": null,
-      "sideCaption": null
+      "sideGap": null
     },
     "web-dark": {
       "pageTitle": {
@@ -4201,6 +4379,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": {
         "background": [
           38,
@@ -4588,8 +4767,7 @@
           255
         ]
       },
-      "sideNavOn": null,
-      "sideMore": {
+      "sideCaption": {
         "colour": [
           173,
           182,
@@ -4597,7 +4775,8 @@
           255
         ]
       },
-      "sideCaption": {
+      "sideNavOn": null,
+      "sideMore": {
         "colour": [
           173,
           182,
@@ -4616,6 +4795,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": {
         "background": [
           38,
@@ -5003,8 +5183,7 @@
           255
         ]
       },
-      "sideNavOn": null,
-      "sideMore": {
+      "sideCaption": {
         "colour": [
           173,
           182,
@@ -5012,7 +5191,8 @@
           255
         ]
       },
-      "sideCaption": {
+      "sideNavOn": null,
+      "sideMore": {
         "colour": [
           173,
           182,
@@ -5031,6 +5211,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": {
         "background": [
           38,
@@ -5362,9 +5543,9 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
-      "sideMore": null,
-      "sideCaption": null
+      "sideMore": null
     },
     "iphone-dark": {
       "pageTitle": {
@@ -5376,6 +5557,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
       "headIcon": null,
       "needPill": {
@@ -5625,9 +5807,9 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
-      "sideMore": null,
-      "sideCaption": null
+      "sideMore": null
     }
   },
   "mission": {
@@ -5648,7 +5830,17 @@
       "lede": null,
       "back": null,
       "newMission": null,
-      "headIcon": null,
+      "headIcon": {
+        "width": 26,
+        "height": 26,
+        "borderRadius": 6,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "needPill": {
         "height": 18,
         "fontSize": 11,
@@ -6103,8 +6295,25 @@
         ]
       },
       "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
         "fontSize": 12,
         "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
         "colour": [
           92,
           87,
@@ -6126,20 +6335,6 @@
       },
       "sideGap": {
         "height": 12
-      },
-      "sideCaption": {
-        "left": 10,
-        "height": 31.4,
-        "fontSize": 11,
-        "fontWeight": 400,
-        "letterSpacing": 0.7,
-        "textTransform": "uppercase",
-        "colour": [
-          92,
-          87,
-          79,
-          255
-        ]
       }
     },
     "web-1000": {
@@ -6159,7 +6354,17 @@
       "lede": null,
       "back": null,
       "newMission": null,
-      "headIcon": null,
+      "headIcon": {
+        "width": 26,
+        "height": 26,
+        "borderRadius": 6,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "needPill": {
         "height": 18,
         "fontSize": 11,
@@ -6614,8 +6819,25 @@
         ]
       },
       "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
         "fontSize": 12,
         "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
         "colour": [
           92,
           87,
@@ -6637,20 +6859,6 @@
       },
       "sideGap": {
         "height": 12
-      },
-      "sideCaption": {
-        "left": 10,
-        "height": 31.4,
-        "fontSize": 11,
-        "fontWeight": 400,
-        "letterSpacing": 0.7,
-        "textTransform": "uppercase",
-        "colour": [
-          92,
-          87,
-          79,
-          255
-        ]
       }
     },
     "web-700": {
@@ -6672,7 +6880,17 @@
         "fontSize": 13
       },
       "newMission": null,
-      "headIcon": null,
+      "headIcon": {
+        "width": 26,
+        "height": 26,
+        "borderRadius": 6,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "needPill": {
         "height": 18,
         "fontSize": 11,
@@ -7042,10 +7260,10 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
-      "sideGap": null,
-      "sideCaption": null
+      "sideGap": null
     },
     "iphone": {
       "pageTitle": {
@@ -7436,10 +7654,10 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
-      "sideGap": null,
-      "sideCaption": null
+      "sideGap": null
     },
     "web-dark": {
       "pageTitle": {
@@ -7451,8 +7669,16 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
-      "headIcon": null,
+      "headIcon": {
+        "colour": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
       "needPill": {
         "background": [
           73,
@@ -7755,8 +7981,7 @@
           255
         ]
       },
-      "sideNavOn": null,
-      "sideMore": {
+      "sideCaption": {
         "colour": [
           173,
           182,
@@ -7764,7 +7989,8 @@
           255
         ]
       },
-      "sideCaption": {
+      "sideNavOn": null,
+      "sideMore": {
         "colour": [
           173,
           182,
@@ -7783,8 +8009,16 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
-      "headIcon": null,
+      "headIcon": {
+        "colour": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
       "needPill": {
         "background": [
           73,
@@ -8087,8 +8321,7 @@
           255
         ]
       },
-      "sideNavOn": null,
-      "sideMore": {
+      "sideCaption": {
         "colour": [
           173,
           182,
@@ -8096,7 +8329,8 @@
           255
         ]
       },
-      "sideCaption": {
+      "sideNavOn": null,
+      "sideMore": {
         "colour": [
           173,
           182,
@@ -8115,8 +8349,16 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
-      "headIcon": null,
+      "headIcon": {
+        "colour": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
       "needPill": {
         "background": [
           73,
@@ -8363,9 +8605,9 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
-      "sideMore": null,
-      "sideCaption": null
+      "sideMore": null
     },
     "iphone-dark": {
       "pageTitle": {
@@ -8377,6 +8619,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
       "headIcon": null,
       "needPill": {
@@ -8625,9 +8868,9 @@
       "sideProjectNeed": null,
       "sideNav": null,
       "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
-      "sideMore": null,
-      "sideCaption": null
+      "sideMore": null
     }
   }
 }

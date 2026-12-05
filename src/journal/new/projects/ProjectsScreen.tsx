@@ -662,7 +662,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     </div>
                     {weekData.also.length > 0 ? (
                         <button type="button" className="mn_PxAlso" onClick={() => go({ kind: "all" })}>
-                            Also moved: {weekData.also.map((p) => p.title).join(", ")}
+                            <span>Also moved: {weekData.also.map((p) => p.title).join(", ")}</span>
                             <ChevronRightIcon aria-hidden="true" />
                         </button>
                     ) : null}

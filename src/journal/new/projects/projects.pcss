@@ -300,8 +300,9 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PxLede {
-    margin: 0 0 var(--mn-projects-head-gap);
-    font-size: var(--matron-type-body);
+    margin: 0 0 var(--matron-space-7);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-title);
     line-height: var(--matron-line-body-ratio);
 }
 
@@ -486,7 +487,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     align-self: flex-start;
     gap: var(--matron-space-2);
-    margin: var(--mn-projects-also-gap) 0 0;
+    margin: var(--mn-projects-also-gap) 0 var(--matron-space-6);
     padding: var(--matron-border-hair) var(--matron-space-3);
     border: 0;
     background: none;
@@ -702,18 +703,12 @@ Please see LICENSE files in the repository root for full details.
     white-space: nowrap;
 }
 
-[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAlso {
-    position: relative;
+[data-look="new"] .mn_PxAlso svg {
+    flex: none;
 }
 
-[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAlso::before {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: max(100%, var(--matron-height-glass));
-    height: max(100%, var(--matron-height-glass));
-    content: "";
-    translate: -50% -50%;
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAlso {
+    min-height: var(--matron-height-glass);
 }
 
 /* Under the week: All projects and Worth a look, as rows. */
@@ -734,12 +729,18 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     gap: var(--matron-space-5);
     height: var(--mn-projects-foot-row);
+    padding: 0 var(--matron-space-3);
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
     font-size: var(--matron-type-row-title);
 }
 
 [data-look="new"] .mn_PxFoot .mn_PxSide_caption + .mn_PxFoot_row {
     border-top: 0;
+}
+
+[data-look="new"] .mn_PxFoot .mn_PxNav_count {
+    font-size: inherit;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_PxFoot_row svg {
