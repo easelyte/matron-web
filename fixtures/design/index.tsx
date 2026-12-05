@@ -540,10 +540,10 @@ function mountChats(): void {
                           : {}),
                   },
         ),
-        agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12).map((agent) =>
+        agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
             params.get("header") === "reference" && agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent,
         ),
-        agentDevices: CHATS_DEMO_AGENTS,
+        agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
         events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
         pendingMessages: [],

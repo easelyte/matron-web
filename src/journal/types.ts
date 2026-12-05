@@ -232,6 +232,8 @@ export interface Conversation {
     parent_convo_id?: string | null; // null/undefined = top-level; set once at child creation, immutable
     /** The agent box that manages this conversation (`GET /snapshot`); null for legacy rows. */
     agent_device_id?: number | null;
+    /** The box name retained even after the device leaves the account. */
+    agent_device_name?: string | null;
     last_ts?: number;
     read_up_to_seq: number;
     agent_kind?: string | null; // which backend runs this conversation ('claude' | 'codex'); null/undefined = unknown, no marker

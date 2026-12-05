@@ -661,6 +661,13 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(client.getSnapshot().boxStatuses[7]).toEqual(current);
     });
 
+    it("keeps the header box name when only the conversation remembers it", async () => {
+        await render({ agents: [], conversations: [{ ...CONVERSATION, agent_device_name: "box-a" }] });
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
+    });
+
     it("identifies the owning box on a room header as well as a regular chat", async () => {
         await render({ conversations: [{ ...CONVERSATION, participant_convos: ["c1", "c2"] }] });
         await lookOn();

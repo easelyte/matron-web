@@ -168,6 +168,10 @@ async function applyEventToConversation(
         // conversation born live knows its box before the next snapshot.
         const box = event.payload.agent_device_id;
         if (typeof box === "number" && Number.isFinite(box)) conversation.agent_device_id = box;
+        if ("agent_device_name" in event.payload) {
+            const name = event.payload.agent_device_name;
+            conversation.agent_device_name = typeof name === "string" ? name : null;
+        }
         // Room membership: a present value replaces the stored one; an absent key keeps it.
         Object.assign(conversation, membershipFrom(event.payload));
         // agent_kind rides convo_meta so a live-created codex/claude row is
