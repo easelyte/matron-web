@@ -125,6 +125,158 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("stages dropped files in the new chat tray, with named thumbnails and empty-file errors", async () => {
+        const media = Object.getOwnPropertyDescriptor(window, "matchMedia");
+        Object.defineProperty(window, "matchMedia", {
+            configurable: true,
+            value: (query: string) => ({
+                matches: false,
+                media: query,
+                addEventListener: () => undefined,
+                removeEventListener: () => undefined,
+            }),
+        });
+        const host = (): HTMLElement => container.querySelector<HTMLElement>(".mj_ChatView")!;
+        const files = [
+            new File(["a".repeat(1024)], "notes.txt", { type: "text/plain" }),
+            new File([], "empty.txt", { type: "text/plain" }),
+            new File(["image"], "chart.png", { type: "image/png" }),
+        ];
+        const drag = async (type: string, types = ["Files"], relatedTarget: Node | null = null): Promise<void> => {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperties(event, {
+                dataTransfer: { value: { files, types } },
+                relatedTarget: { value: relatedTarget },
+            });
+            await act(async () => host().dispatchEvent(event));
+        };
+        const create = URL.createObjectURL;
+        const revoke = URL.revokeObjectURL;
+        URL.createObjectURL = jest.fn(() => "blob:fixture-image");
+        URL.revokeObjectURL = jest.fn();
+        try {
+            const client = await render();
+            await drag("dragover");
+            expect(host().querySelector(".mj_DragOverlay")?.hasAttribute("data-look")).toBe(false);
+            await drag("dragleave");
+            await lookOn();
+            await drag("dragover", ["text/plain"]);
+            expect(host().querySelector(".mj_DragOverlay")).toBeNull();
+            await drag("dragover");
+            expect(host().querySelector(".mj_DragOverlay")?.getAttribute("data-look")).toBe("new");
+            await drag("dragleave", ["Files"], body());
+            expect(host().querySelector(".mj_DragOverlay")).not.toBeNull();
+            await drag("drop");
+            expect(host().querySelector(".mj_DragOverlay")).toBeNull();
+            expect(client.getSnapshot().composerAttachments.c1.map((item) => item.file)).toEqual(files);
+            const chips = [...host().querySelectorAll(".mj_StagedAttachment")];
+            expect(chips[0].textContent).toContain("1.0 KB");
+            expect(chips[1].textContent).toContain("That file is empty.");
+            expect(chips[2].querySelector("img")?.getAttribute("src")).toBe("blob:fixture-image");
+            expect(chips[2].textContent).toContain("chart.png");
+            expect(chips[2].textContent).toContain("5 B");
+            await act(async () =>
+                chips[1].querySelector<HTMLButtonElement>('[aria-label="Remove empty.txt"]')!.click(),
+            );
+            expect(client.getSnapshot().composerAttachments.c1.map((item) => item.file.name)).toEqual([
+                "notes.txt",
+                "chart.png",
+            ]);
+        } finally {
+            await act(async () => root.unmount());
+            URL.createObjectURL = create;
+            URL.revokeObjectURL = revoke;
+            if (media) Object.defineProperty(window, "matchMedia", media);
+            else Reflect.deleteProperty(window, "matchMedia");
+        }
+    });
+
+    it("opens the message menu, copies the two text forms and inspects the event", async () => {
+        const event = { ...EVENTS[0], payload: { body: "**Hello** café" } };
+        const copy = jest.spyOn(clipboard, "copyText").mockResolvedValue(true);
+        try {
+            await render({ events: [event] });
+            await lookOn();
+            const row = container.querySelector<HTMLElement>('[data-event-id="1"]')!;
+            const open = async (): Promise<HTMLButtonElement[]> => {
+                await act(async () => {
+                    row.dispatchEvent(
+                        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+                    );
+                });
+                const menu = container.querySelector(".mj_EventRowMenu")!;
+                expect(menu.getAttribute("data-look")).toBe("new");
+                expect(menu.classList.contains("mn_Menu_opaque")).toBe(false);
+                const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+                expect(items.map((item) => item.textContent)).toEqual(["Copy", "Copy as Markdown", "View source"]);
+                expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1);
+                expect(document.activeElement).toBe(items[0]);
+                return items;
+            };
+            let items = await open();
+            await act(async () => items[0].click());
+            expect(copy).toHaveBeenLastCalledWith("Hello café");
+            items = await open();
+            await act(async () => items[1].click());
+            expect(copy).toHaveBeenLastCalledWith("**Hello** café");
+            items = await open();
+            await act(async () => items[2].click());
+            const dialog = container.querySelector<HTMLElement>('[aria-label="Event source"]')!;
+            expect(dialog.querySelector(".mj_EventSource_grab")).not.toBeNull();
+            const json = JSON.stringify(event, null, 2);
+            expect(dialog.querySelector("pre")?.textContent).toBe(json);
+            expect(dialog.querySelector(".mj_EventSource_note")?.textContent).toBe(
+                `Read-only · ${new Blob([json]).size} bytes`,
+            );
+            const copyJson = dialog.querySelector<HTMLButtonElement>(".mj_EventSource_copy")!;
+            expect(document.activeElement).toBe(copyJson);
+            await act(async () => copyJson.click());
+            expect(copy).toHaveBeenLastCalledWith(json);
+            await act(async () =>
+                document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+            );
+            expect(container.querySelector('[aria-label="Event source"]')).toBeNull();
+            expect(document.activeElement).toBe(row);
+        } finally {
+            copy.mockRestore();
+        }
+    });
+
+    it("uses the new chat look on the portaled command palette and shares the composer's rows", async () => {
+        await lookOn();
+        await render();
+        const composer = container.querySelector<HTMLTextAreaElement>(".mj_ComposerInput_input")!;
+        const press = async (target: EventTarget, key: string, mods: KeyboardEventInit = {}) => {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods });
+            await act(async () => target.dispatchEvent(event));
+            return event;
+        };
+        const palette = () => document.querySelector(".mj_CommandPalette_scrim");
+        const shortcut = { ctrlKey: true, shiftKey: true };
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(composer, "/sta");
+            composer.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const inline = [...container.querySelectorAll(".mj_SlashPalette_row")].map((row) => row.innerHTML);
+        expect(inline).toHaveLength(2);
+        await press(composer, "Escape");
+        await press(composer, "K", shortcut);
+        expect(palette()?.getAttribute("data-look")).toBe("new");
+        const filter = palette()!.querySelector<HTMLInputElement>(".mj_CommandPalette_input")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(filter, "sta");
+            filter.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect([...palette()!.querySelectorAll(".mj_SlashPalette_row")].map((row) => row.innerHTML)).toEqual(inline);
+        await press(filter, "Escape");
+        expect(palette()).toBeNull();
+        expect(composer.value).toBe("/sta");
+        await act(async () => setLook("chats", "current"));
+        await press(composer, "K", shortcut);
+        expect(palette()).not.toBeNull();
+        expect(palette()?.hasAttribute("data-look")).toBe(false);
+    });
+
     it("opens a copy-or-cancel dialog from a blocked message link only in the new look", async () => {
         const url = "example:blocked";
         await render({

@@ -93,6 +93,9 @@ import {
     type JournalBoxStatusFrame,
     type Grant,
     type GrantAnswer,
+    type ShareRequest,
+    type SessionShare,
+    type PersonRoom,
     type BriefingLatest,
     type BriefingRefresh,
     type BriefingState,
@@ -2999,8 +3002,6 @@ export class MatronJournalClient {
             briefing?: boolean;
         } = {},
     ): void {
-        this.closeOpsView();
-        this.closeChannelsView();
         const prev = this.state.trackerView;
         const view = opts.view ?? prev?.view ?? "inbox";
         // An open briefing survives only an update in the same view that touches no other
@@ -3033,6 +3034,10 @@ export class MatronJournalClient {
         // user has since left.
         this.focusToken += 1;
         this.patch({ trackerView: next, ...(this.state.focusTarget ? { focusTarget: undefined } : {}) });
+        // Close the others after opening this one, so the address goes straight here and does
+        // not stop at the chat list on the way (Ops and Channels outrank the tracker until then).
+        this.closeOpsView();
+        this.closeChannelsView();
         this.sendViewing();
     }
 
@@ -3067,10 +3072,11 @@ export class MatronJournalClient {
     // `ops_snapshot` agent RPC per section); only live `box_status` reports land in the store.
 
     public openOpsView(): void {
+        // Open first, close the rest after: Ops outranks the other views in the address, so the
+        // address goes straight to /app/ops instead of stopping at the chat list on the way.
+        if (!this.state.opsView?.open) this.patch({ opsView: { open: true } });
         this.closeTrackerView();
         this.closeChannelsView();
-        if (this.state.opsView?.open) return;
-        this.patch({ opsView: { open: true } });
     }
 
     public closeOpsView(): void {
@@ -3084,10 +3090,10 @@ export class MatronJournalClient {
     // conversations already in the store, so nothing is fetched.
 
     public openChannelsView(): void {
+        // Open first, close the rest after, so the address does not stop at the chat list.
+        if (!this.state.channelsView?.open) this.patch({ channelsView: { open: true } });
         this.closeTrackerView();
         this.closeOpsView();
-        if (this.state.channelsView?.open) return;
-        this.patch({ channelsView: { open: true } });
     }
 
     public closeChannelsView(): void {
@@ -3191,6 +3197,42 @@ export class MatronJournalClient {
     public async answerGrant(grantId: string, answer: GrantAnswer, signal?: AbortSignal): Promise<Grant> {
         if (!this.api) throw new Error("Not signed in.");
         return this.api.answerGrant(grantId, answer, signal);
+    }
+
+    public listGrants(): Promise<Grant[]> {
+        return this.deviceAdminApi().grants();
+    }
+
+    public shareSubject(kind: "mission" | "project", id: string, body: ShareRequest): Promise<Grant> {
+        return this.deviceAdminApi().share(kind, id, body);
+    }
+
+    public revokeGrant(id: string): Promise<void> {
+        return this.deviceAdminApi().revokeGrant(id);
+    }
+
+    public listSessionShares(convoId?: string): Promise<SessionShare[]> {
+        return this.deviceAdminApi().sessionShares(convoId);
+    }
+
+    public shareSession(convoId: string, contact: string): Promise<SessionShare> {
+        return this.deviceAdminApi().shareSession(convoId, contact);
+    }
+
+    public unshareSession(id: string): Promise<void> {
+        return this.deviceAdminApi().unshareSession(id);
+    }
+
+    public answerSessionShare(id: string, decision: GrantAnswer["decision"]): Promise<SessionShare> {
+        return this.deviceAdminApi().answerSessionShare(id, decision);
+    }
+
+    public loadPersonRoom(id: string): Promise<PersonRoom> {
+        return this.deviceAdminApi().personRoom(id);
+    }
+
+    public answerPersonRoom(id: string, decision: GrantAnswer["decision"]): Promise<PersonRoom> {
+        return this.deviceAdminApi().answerPersonRoom(id, decision);
     }
 
     // ── People: contacts, and contacts on other journals by invite link ─────────────────────

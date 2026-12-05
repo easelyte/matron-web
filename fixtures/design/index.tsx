@@ -622,6 +622,111 @@ function mountChats(): void {
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
+    const requestedCard = params.get("sharing-card");
+    const sharingCard = ["share", "handover", "session", "room"].find((kind) => kind === requestedCard);
+    const sharingState = params.get("sharing-state") || "pending";
+    const sharePayload =
+        sharingCard === "handover"
+            ? {
+                  kind: "mission_handover",
+                  direction: "out",
+                  grant_id: "gr_fixture",
+                  level: "owner",
+                  subject: { kind: "mission", title: "Release checklist" },
+                  grantee: { name: "bob", address: "bob@example.test" },
+                  brief: "Review the packaging steps before release.",
+                  keep_level: "contribute",
+                  preview: {
+                      missions: 1,
+                      milestones: 2,
+                      items: 4,
+                      attachments: [
+                          { media_id: "file-a", name: "notes.md", size: 512 },
+                          { media_id: "file-b", name: "checklist.txt", size: 256 },
+                      ],
+                  },
+              }
+            : sharingCard === "session"
+              ? {
+                    kind: "session_share",
+                    direction: "out",
+                    session_share_id: "ss_fixture",
+                    person: { name: "bob" },
+                    session_title: "Release checklist",
+                }
+              : sharingCard === "room"
+                ? {
+                      kind: "person_room",
+                      direction: "in",
+                      room_link_id: "pr_fixture",
+                      person: { name: "bob" },
+                      topic: "Release checklist",
+                  }
+                : {
+                      kind: "mission_share",
+                      direction: "in",
+                      grant_id: "gr_fixture",
+                      level: "read",
+                      owner: { name: "bob", address: "bob@example.test" },
+                      mission: { title: "Release checklist" },
+                      justification: "Review the latest build.",
+                  };
+    if (sharingCard) {
+        const grant = {
+            id: "gr_fixture",
+            direction: sharingCard === "handover" ? "out" : "in",
+            subject_kind: "mission",
+            level: sharingCard === "handover" ? "owner" : "read",
+            state:
+                sharingState === "pending"
+                    ? sharingCard === "handover"
+                        ? "awaiting_owner"
+                        : "pending"
+                    : sharingState === "approved"
+                      ? "active"
+                      : sharingState,
+            keep_level: "contribute",
+        };
+        stub.loadGrant = async () => grant;
+        stub.answerGrant = async (_id: string, body: { decision: string }) => ({
+            ...grant,
+            state: body.decision === "approve" ? "active" : "declined",
+        });
+        stub.loadPersonRoom = async () => ({
+            id: "pr_fixture",
+            role: "guest",
+            state:
+                sharingState === "pending" ? "awaiting_guest" : sharingState === "approved" ? "active" : sharingState,
+        });
+        stub.answerPersonRoom = async (_id: string, decision: string) => ({
+            state: decision === "approve" ? "active" : "declined",
+        });
+        stub.findConsentItemRow = async () => null;
+        stub.listSessionShares = async () => [
+            {
+                id: "ss_fixture",
+                state:
+                    sharingState === "pending"
+                        ? "awaiting_owner"
+                        : sharingState === "approved"
+                          ? "active"
+                          : sharingState,
+            },
+        ];
+        stub.answerSessionShare = async (_id: string, decision: string) => ({
+            state: decision === "approve" ? "active" : "declined",
+        });
+    }
+    const sharingEvents: JournalEvent[] = [
+        {
+            convo_id: selected,
+            seq: 1,
+            ts: CHATS_DEMO_NOW - 60000,
+            sender: "system",
+            type: "permission_request",
+            payload: sharePayload,
+        },
+    ];
     const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1") {
@@ -658,12 +763,13 @@ function mountChats(): void {
         ),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
-        events:
-            selected === CHATS_DEMO_SELECTED
-                ? params.has("long")
-                    ? longThread()
-                    : chatsDemoEvents(params.has("quiet"))
-                : [],
+        events: sharingCard
+            ? sharingEvents
+            : selected === CHATS_DEMO_SELECTED
+              ? params.has("long")
+                  ? longThread()
+                  : chatsDemoEvents(params.has("quiet"))
+              : [],
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
@@ -752,6 +858,54 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
             toolStreams: { [timelinePartsToolStream.messageRef]: timelinePartsToolStream },
             sessionStatus: { context: timelinePartsContext },
         };
+    if (parts === "cards") {
+        const events = timelinePartsEvents(now, convoId).filter((e) => e.type === "permission_request");
+        let seq = 100;
+        const event = (type: string, payload: JournalEvent["payload"]): JournalEvent => ({
+            seq: ++seq,
+            ts: now + seq,
+            convo_id: convoId,
+            sender: "agent:alice",
+            type,
+            payload,
+        });
+        events.push(
+            event("permission_request", { description: "Read the example folder?" }),
+            event("prompt", { question: "Continue reviewing the examples?", options: ["Yes", "No"] }),
+            event("permission_request", {
+                kind: "agent_chat",
+                request: "join",
+                room_id: "example-join",
+                from_device_id: 1,
+                target_device_id: 2,
+                from_name: "alice",
+                to_name: "bob",
+                topic: "Example review",
+            }),
+            ...["question", "decision", "notice", "task"].map((kind, i) =>
+                event("item", {
+                    item_id: "example-item-" + i,
+                    num: i + 1,
+                    kind,
+                    title: "Review example " + kind,
+                    action: "created",
+                    awaiting: "user",
+                }),
+            ),
+            event("item", {
+                item_id: "example-handover",
+                num: 5,
+                kind: "decision",
+                consent: "handover",
+                title: "Review the example handover",
+                action: "created",
+                awaiting: "user",
+            }),
+        );
+        const settled = event("permission_request", { description: "Read the example notes?" });
+        events.push(settled, event("prompt_reply", { target_seq: settled.seq, choice: "Allow" }));
+        return { events };
+    }
     if (parts === "media") return { events: mediaPartsEvents(now, convoId) };
     if (parts === "composer") return { events: [], ...composerPartsState(now, convoId) };
     return {};

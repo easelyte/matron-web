@@ -89,7 +89,29 @@ it.each([false, true])("renders the media fixtures and scopes the source sheet (
     await render(newLook);
     expect(container.querySelector('.mj_MediaExpired[role="img"]')?.textContent).toContain("Image expired");
     expect(container.querySelector('.mj_File_expired[role="group"]')?.textContent).toContain("notes.pdf");
-    expect(container.querySelector('audio[aria-label="Play voice.wav"]')).not.toBeNull();
+    const audio = container.querySelector<HTMLAudioElement>('audio[aria-label="Play voice.wav"]')!;
+    expect(audio).not.toBeNull();
+    expect(audio.controls).toBe(!newLook);
+    expect(container.querySelectorAll(".mn_VoicePlayer_wave i")).toHaveLength(newLook ? 22 : 0);
+    expect(container.querySelector(".mn_VoicePlayer_play") !== null).toBe(newLook);
+    if (newLook) {
+        Object.defineProperty(audio, "duration", { value: 65 });
+        await act(async () => audio.dispatchEvent(new Event("durationchange")));
+        expect(container.querySelector(".mn_VoicePlayer_duration")?.textContent).toBe("1:05");
+        const play = jest.spyOn(audio, "play").mockResolvedValue(undefined);
+        const pause = jest.spyOn(audio, "pause").mockImplementation(() => undefined);
+        const chip = container.querySelector<HTMLButtonElement>(".mn_VoicePlayer_play")!;
+        await act(async () => chip.click());
+        expect(play).toHaveBeenCalledTimes(1);
+        Object.defineProperty(audio, "paused", { value: false });
+        await act(async () => audio.dispatchEvent(new Event("play")));
+        expect(chip.getAttribute("aria-label")).toBe("Pause voice.wav");
+        await act(async () => chip.click());
+        expect(pause).toHaveBeenCalledTimes(1);
+        await act(async () => audio.dispatchEvent(new Event("pause")));
+        expect(chip.getAttribute("aria-label")).toBe("Play voice.wav");
+    }
+    expect(container.querySelector('button[aria-label="Play recording.wav"]')).not.toBeNull();
     const play = container.querySelector('button[aria-label="Play recording.wav"]')!;
     expect(play).not.toBeNull();
     const paths = [...play.querySelectorAll("path")].map((path) => path.getAttribute("d"));
@@ -98,6 +120,9 @@ it.each([false, true])("renders the media fixtures and scopes the source sheet (
 
     const row = container.querySelector('[data-event-id="1"]')!;
     await act(async () => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    expect(
+        [...container.querySelectorAll('.mj_EventRowMenu [role="menuitem"]')].map((item) => item.textContent),
+    ).toEqual(["View source"]);
     const source = [...container.querySelectorAll<HTMLButtonElement>('.mj_EventRowMenu [role="menuitem"]')].find(
         (button) => button.textContent === "View source",
     )!;

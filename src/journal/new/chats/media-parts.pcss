@@ -5,11 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* Attachment tombstones, audio, event source and the read-only subagent transcript. */
+/* Attachment tombstones, audio and the read-only subagent transcript. */
 [data-look="new"] {
     --mn-pending-audio-width: 360px;
-    --mn-pending-source-width: 720px;
-    --mn-pending-source-height: 88vh;
 }
 
 [data-look="new"] .mj_MediaExpired,
@@ -35,8 +33,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_File_expired .mj_Expired,
-[data-look="new"] .mj_HeaderSubagentBadge,
-[data-look="new"] .mj_EventSource_typeChip {
+[data-look="new"] .mj_HeaderSubagentBadge {
     padding: var(--matron-space-1) var(--matron-space-4);
     border-radius: var(--matron-radius-chip);
     background: var(--matron-surface-selected);
@@ -88,80 +85,6 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
     padding: var(--matron-space-2) var(--matron-space-4);
-}
-
-/* The existing dialog keeps its focus trap and actions, but wears the shared Sheet chrome. */
-[data-look="new"].mj_EventSource_scrim {
-    --mn-pending-sheet-width: var(--mn-pending-source-width);
-}
-
-[data-look="new"] .mj_EventSource.mn_Sheet {
-    max-height: var(--mn-pending-source-height);
-}
-
-[data-look="new"] .mj_EventSource_header {
-    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-}
-
-[data-look="new"] .mj_EventSource_header h2 {
-    flex: 0 1 auto;
-    font-size: var(--matron-type-bar);
-    font-weight: var(--mn-pending-weight-semibold);
-}
-
-[data-look="new"] .mj_EventSource_headerIcon,
-[data-look="new"] .mj_EventSource_metaLabel,
-[data-look="new"] .mj_EventSource_note {
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-}
-
-[data-look="new"] .mj_EventSource_body {
-    gap: var(--matron-space-6);
-    padding: var(--matron-space-7);
-}
-
-[data-look="new"] .mj_EventSource_meta {
-    gap: var(--matron-space-4) var(--matron-space-7);
-}
-
-[data-look="new"] .mj_EventSource_metaValue,
-[data-look="new"] .mj_EventSource_json {
-    color: var(--matron-text-primary);
-    font-size: var(--matron-type-meta);
-    line-height: var(--matron-line-meta);
-}
-
-[data-look="new"] .mj_EventSource_json {
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--matron-radius-card);
-    background: var(--matron-surface-sunken);
-    padding: var(--matron-space-6);
-}
-
-[data-look="new"] .mj_EventSource_footer {
-    background: var(--matron-surface-raised);
-    flex-wrap: wrap;
-}
-
-[data-look="new"] .mj_EventSource_secondary,
-[data-look="new"] .mj_EventSource_copy {
-    height: var(--matron-height-control);
-    border-radius: var(--mn-pending-radius-button);
-    padding: 0 var(--matron-space-6);
-    font-size: var(--matron-type-body);
-}
-
-[data-look="new"] .mj_EventSource_secondary {
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    color: var(--matron-text-primary);
-    background: var(--matron-surface-raised);
-}
-
-[data-look="new"] .mj_EventSource_copy {
-    background: var(--matron-accent-fill);
-    color: var(--matron-accent-on);
-    gap: var(--matron-space-3);
 }
 
 /* The side pane is a separate look root; the full child chat uses the same header vocabulary. */
@@ -279,4 +202,67 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_SubChatHeader .mj_HeaderState_running {
     color: var(--matron-status-working);
+}
+
+[data-look="new"] .mn_VoicePlayer {
+    --mn-pending-voice-icon: 14px;
+    --mn-pending-voice-chip-tint: 14%;
+    --mn-pending-voice-chip-radius: 50%;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    gap: var(--matron-space-4);
+    width: min(calc(var(--matron-width-list) * 0.85), var(--mn-pending-bubble-max));
+    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+}
+
+[data-look="new"] .mn_VoicePlayer_play {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: var(--matron-height-button);
+    height: var(--matron-height-button);
+    padding: 0;
+    border: 0;
+    border-radius: var(--mn-pending-voice-chip-radius);
+    background: color-mix(in srgb, currentColor var(--mn-pending-voice-chip-tint), transparent);
+    color: inherit;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_VoicePlayer_play svg {
+    width: var(--mn-pending-voice-icon);
+    height: var(--mn-pending-voice-icon);
+}
+
+[data-look="new"] .mn_VoicePlayer_wave {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--matron-height-button);
+}
+
+[data-look="new"] .mn_VoicePlayer_wave i {
+    flex: none;
+    width: var(--matron-space-1);
+    border-radius: var(--matron-space-1);
+    background: currentColor;
+    opacity: 0.5;
+}
+
+[data-look="new"] .mn_VoicePlayer_duration {
+    flex: none;
+    font-size: var(--matron-type-label);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mn_VoicePlayer {
+    border-radius: var(--mn-pending-bubble-radius);
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
 }

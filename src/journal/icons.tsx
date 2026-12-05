@@ -650,3 +650,14 @@ export function BellSlashIcon(props: IconProps): React.ReactElement {
         </AdaptiveIcon>
     );
 }
+
+export function PromptPeopleGlyph(): React.ReactElement {
+    return (
+        <PromptGlyph>
+            <circle cx="9" cy="8" r="3" />
+            <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+            <path d="M16 5.5a3 3 0 0 1 0 5" />
+            <path d="M17.5 14a5.5 5.5 0 0 1 3 5" />
+        </PromptGlyph>
+    );
+}

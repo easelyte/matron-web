@@ -131,13 +131,18 @@ export function shellTab(state: ClientState): ShellTab {
     return "chats";
 }
 
+/** iOS home-screen apps expose the native standalone flag. */
+export function isPhoneHomeScreen(): boolean {
+    return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
 /**
  * Whether the phone tab bar shows (SH-5): on the tab roots and list pages (a mission and a project
  * among them), and on the Coordinator, whose message field sits above it. It hides on a chat, an
  * item, a memory and the new-memory form (an empty memory name), where the page's own Back leads
- * out.
+ * out. The iPhone home-screen app keeps the tabs on ordinary chats as well.
  */
-export function shellTabBarVisible(state: ClientState): boolean {
+export function shellTabBarVisible(state: ClientState, phoneHomeScreen = false): boolean {
     if (coordinatorOnScreen(state)) return true;
     const tracker = state.trackerView;
     if (tracker?.open) {
@@ -146,7 +151,7 @@ export function shellTabBarVisible(state: ClientState): boolean {
     if (state.opsView?.open) return true;
     // Channels shows the bar on its list; an open channel is a pushed page, like a chat.
     if (channelsShown(state)) return !channelOnScreen(state);
-    return !state.selectedConversationId;
+    return phoneHomeScreen || !state.selectedConversationId;
 }
 
 /**
@@ -210,17 +215,17 @@ export function useFocusPageWhenChatListHides(list: RefObject<HTMLElement | null
     }, [list, shown]);
 }
 
-/** More's sheet belongs to the phone tab bar, which registers how to open it while it is shown. */
-let openMoreSheet: (() => void) | null = null;
+/** More's page belongs to the phone tab bar, which registers how to open it while it is shown. */
+let openMorePage: (() => void) | null = null;
 
-export function registerMoreSheet(open: (() => void) | null): void {
-    openMoreSheet = open;
+export function registerMorePage(open: (() => void) | null): void {
+    openMorePage = open;
 }
 
-/** Opens More's sheet, as Projects' phone Back does (the design's Back goes to More). False when no
+/** Opens More's page, as Projects' phone Back does (the design's Back goes to More). False when no
  *  tab bar is shown to open it. */
 export function openShellMore(): boolean {
-    if (!openMoreSheet) return false;
-    openMoreSheet();
+    if (!openMorePage) return false;
+    openMorePage();
     return true;
 }

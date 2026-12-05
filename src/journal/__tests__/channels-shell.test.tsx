@@ -233,6 +233,20 @@ describe("Channels client state", () => {
         expect(client.getSnapshot().channelsView).toBeUndefined();
     });
 
+    it("never publishes the chat list while switching between Tracker, Ops and Channels", () => {
+        enableChannels();
+        const client = signedInClient();
+        const seen: string[] = [];
+        client.subscribe(() => seen.push(routeFromState(client.getSnapshot(), SESSION.username).path));
+        client.openTrackerView({ view: "memories" });
+        client.openOpsView();
+        client.openTrackerView({ view: "memories" });
+        client.openChannelsView();
+        client.openOpsView();
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.filter((path) => path.startsWith("/app/chats"))).toEqual([]);
+    });
+
     it("selects a channel under Channels only with both looks new", async () => {
         const client = signedInClient();
         for (const [shell, channels] of [
@@ -285,6 +299,12 @@ describe("Channels navigation", () => {
         expect(more.getAttribute("aria-label")).toBe("More, 2 need you, 3 unread");
         expect(more.querySelector(".mn_ShellBadge")?.textContent).toBe("2");
         await act(async () => more.click());
+        expect(more.getAttribute("aria-current")).toBe("page");
+        expect(container.querySelector(".mn_ShellMore")?.getAttribute("role")).not.toBe("dialog");
+        expect(container.querySelectorAll(".mn_ShellMore_row")).toHaveLength(5);
+        expect(
+            [...container.querySelectorAll(".mn_ShellMore [data-nav]")].map((item) => item.getAttribute("data-nav")),
+        ).toEqual(["projects", "memories", "channels", "ops", "settings"]);
         const row = container.querySelector<HTMLButtonElement>('.mn_ShellMore [data-nav="channels"]');
         expect(row?.getAttribute("aria-label")).toBe("Channels, 3 unread");
         expect(row?.querySelector(".mn_ShellBadge")?.textContent).toBe("3");

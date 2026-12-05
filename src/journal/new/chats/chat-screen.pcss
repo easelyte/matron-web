@@ -1555,6 +1555,20 @@ Please see LICENSE files in the repository root for full details.
         margin-bottom: var(--mn-pending-cap-gap);
     }
 
+    /* The installed iPhone page uses a 60px message bar and a 24px line
+       centred in its 44px field. */
+    [data-shell="new"][data-phone-home-screen] [data-look="new"].mj_ChatView_body {
+        --mn-pending-field-line-phone: 24px;
+    }
+
+    [data-shell="new"][data-phone-home-screen] [data-look="new"] .mj_Composer_wrapper {
+        padding-block: var(--matron-space-4);
+    }
+
+    [data-shell="new"][data-phone-home-screen][data-keyboard-open] [data-look="new"] .mj_Composer_wrapper {
+        margin-bottom: var(--mn-pending-cap-gap);
+    }
+
     /* The message field's text is 16: iOS zooms into a field under 16 when it takes focus. Its
        line grows to match, still centred in the 44px field. */
     [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input {

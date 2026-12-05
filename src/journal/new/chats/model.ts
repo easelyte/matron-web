@@ -204,3 +204,14 @@ export function relativeAge(ageMs: number): string {
     const days = Math.floor(hours / 24);
     return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
+
+/** Compact attachment sizes shared by the chip's visible detail and accessible label. */
+export function attachmentSize(bytes: number): string {
+    const units = ["B", "KB", "MB", "GB"];
+    let unit = 0;
+    while (bytes >= 1024 && unit < units.length - 1) {
+        bytes /= 1024;
+        unit++;
+    }
+    return `${bytes.toFixed(unit === 0 || bytes >= 10 ? 0 : 1)} ${units[unit]}`;
+}

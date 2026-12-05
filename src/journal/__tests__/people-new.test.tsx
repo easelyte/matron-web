@@ -389,9 +389,9 @@ describe("A person-to-person card in a chat", () => {
         localStorage.clear();
         await looks(["chats"]);
         await act(async () => root.render(<MatronApp client={client} />));
-        expect(card().closest('[data-look="new"]')).not.toBeNull();
-        // The flow is the same: the card still opens its item.
-        expect(card().querySelector(".mj_PeopleCard_open")!.textContent).toBe("Answer in the tracker");
+        const newCard = container.querySelector<HTMLElement>(".mn_SharingCard")!;
+        expect(newCard.closest('[data-look="new"]')).not.toBeNull();
+        expect(newCard.textContent).toContain("Room with another person");
     });
 
     it("gets its new-look styles with the Chats skin's chunk", () => {

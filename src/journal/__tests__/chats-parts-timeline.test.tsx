@@ -91,6 +91,16 @@ describe("new Chats timeline parts", () => {
                     </ChatsLookContext.Provider>,
                 ),
             );
+            // Match the prototype order without a CSS-only reorder that would leave tab order reversed.
+            for (const card of [".mj_PromptCard_spawn", ".mj_PromptCard_chat"]) {
+                const buttons = container.querySelectorAll(card + " .mj_PromptOptions button");
+                expect([...buttons].map((button) => button.textContent)).toEqual(["Approve", "Decline"]);
+            }
+            const spawn = container.querySelector(".mj_PromptCard_spawn")!;
+            expect(spawn.querySelector(".mj_PromptLabel")?.textContent).toBe("alice wants to start a session");
+            expect(spawn.querySelector(".mj_SpawnDetail_from")).toBeNull();
+            expect(spawn.querySelector(".mj_SpawnDetail_target .mn_ChatMeta_dot")).not.toBeNull();
+            expect(spawn.querySelector(".mj_SpawnTask")?.textContent).toBeTruthy();
             for (const part of [
                 "mj_ToolCard",
                 "mj_LiveTool",

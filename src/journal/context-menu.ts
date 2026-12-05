@@ -25,7 +25,7 @@ export function nextMenuIndex(current: number, delta: 1 | -1, count: number): nu
 
 export interface RowContextMenu<T> {
     state: { target: T; left: number; top: number } | undefined;
-    menuRef: React.RefObject<HTMLDivElement | null>;
+    menuRef: React.RefCallback<HTMLDivElement>;
     openerRef: React.MutableRefObject<HTMLElement | null>;
     open(target: T, left: number, top: number, opener: HTMLElement | null): void;
     close(restoreFocus?: boolean): void;
@@ -47,7 +47,7 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
     const [state, setState] = useState<{ target: T; left: number; top: number }>();
     const stateRef = useRef(state);
     stateRef.current = state;
-    const menuRef = useRef<HTMLDivElement | null>(null);
+    const menuElement = useRef<HTMLDivElement | null>(null);
     const openerRef = useRef<HTMLElement | null>(null);
     const pressTargetRef = useRef<
         | {
@@ -96,7 +96,7 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
     useEffect(() => {
         if (!state) return;
         const onDown = (e: PointerEvent) => {
-            if (menuRef.current?.contains(e.target as Node)) return;
+            if (menuElement.current?.contains(e.target as Node)) return;
             close();
         };
         const onKey = (e: KeyboardEvent) => {
@@ -113,20 +113,32 @@ export function useRowContextMenu<T>(opts?: { longPressMs?: number }): RowContex
         };
     }, [Boolean(state), close]);
 
-    useLayoutEffect(() => {
-        if (!state || !menuRef.current) return;
-        const rect = menuRef.current.getBoundingClientRect();
+    const layoutMenu = useCallback(() => {
+        const current = stateRef.current;
+        const element = menuElement.current;
+        if (!current || !element) return;
+        const rect = element.getBoundingClientRect();
         const c = clampToViewport(
-            state.left,
-            state.top,
+            current.left,
+            current.top,
             rect.width,
             rect.height,
             window.innerWidth,
             window.innerHeight,
         );
-        if (c.left !== state.left || c.top !== state.top) setState({ ...state, left: c.left, top: c.top });
-        menuRef.current.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    }, [state]);
+        if (c.left !== current.left || c.top !== current.top) setState({ ...current, left: c.left, top: c.top });
+        element.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    }, []);
+
+    // The event menu is loaded on demand: its ref may attach after the state layout effect.
+    const menuRef = useCallback(
+        (node: HTMLDivElement | null) => {
+            menuElement.current = node;
+            if (node) layoutMenu();
+        },
+        [layoutMenu],
+    );
+    useLayoutEffect(layoutMenu, [state, layoutMenu]);
 
     useEffect(
         () => () => {

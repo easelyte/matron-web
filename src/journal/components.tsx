@@ -27,9 +27,12 @@ import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset
 import "./theme";
 import {
     AgentSpawnCard,
+    agentConsentButtons,
     isAnswerableAgentSpawn,
     PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS,
     PromptTerminalGlyph,
+    promptCardHeader,
+    promptStatus,
 } from "./agent-spawn-card";
 import { INITIAL_SGR_STATE, parseAnsi, stripLeadingSgrFragment } from "./ansi";
 import {
@@ -49,7 +52,12 @@ import {
     type RememberedAgentChatAnswer,
     unanswerableAgentRequestNotice,
 } from "./agent-chat";
-import { parsePeopleCard, PeopleCardView, PromptPeopleGlyph } from "./people-card";
+import { PromptPeopleGlyph } from "./icons";
+const SharingCard = deferred(
+    () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
+    () => <p role="status">Loading request…</p>,
+    false,
+);
 import { isMediaExpiredError, JournalApiError } from "./api";
 import {
     errorMessage,
@@ -58,7 +66,6 @@ import {
     type TwoFactorChallenge,
     workerKind,
 } from "./client";
-import { copyText } from "./clipboard";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
 import { isImeComposing, isSendKey, useAutoGrow } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
@@ -105,6 +112,7 @@ import {
     NewWelcomeScreen,
     PinDialog,
     GoToNumberDialog,
+    CommandPalette,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
@@ -114,7 +122,7 @@ import { renderSnippet } from "./snippet";
 
 export { renderSnippet };
 import { type PinDialogTarget } from "./PinDialogs";
-import { CommandPalette } from "./CommandPalette";
+import { SlashPaletteRow } from "./SlashPaletteRow";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
 import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
@@ -128,9 +136,7 @@ import {
     ChevronLeftIcon,
     ChevronUpIcon,
     ChecklistIcon,
-    ClipboardIcon,
     CloseIcon,
-    CodeBracketsIcon,
     CompactIcon,
     ArchiveFileIcon,
     AudioFileIcon,
@@ -145,7 +151,6 @@ import {
     PdfFileIcon,
     TextFileIcon,
     VideoFileIcon,
-    MarkdownIcon,
     MarkAllReadIcon,
     MarkReadIcon,
     MarkUnreadIcon,
@@ -191,9 +196,37 @@ import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
+const EventRowMenu = deferred(
+    () => import(/* webpackChunkName: "event-row-menu" */ "./EventRowMenu").then((m) => m.EventRowMenu),
+    () => null,
+    false,
+);
+const EventSourceSheet = deferred(
+    () => import(/* webpackChunkName: "event-source" */ "./EventSourceSheet").then((m) => m.EventSourceSheet),
+    ({ onClose }, failed) => (
+        <div
+            className="mj_EventSource_scrim"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Event source"
+            onKeyDown={(event) => {
+                if (event.key === "Escape") onClose();
+            }}
+        >
+            <div className="mj_EventSource">
+                <p role="status">{failed ? "Could not load Event source." : "Loading Event source…"}</p>
+                <button type="button" autoFocus onClick={onClose}>
+                    Close
+                </button>
+            </div>
+        </div>
+    ),
+    false,
+);
+
 import { createLongPressController, type LongPressController } from "./longPress";
 
-import { MarkdownBody, markdownToPlainText } from "./markdown";
+import { MarkdownBody } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
@@ -205,6 +238,7 @@ import {
     SHELL_RAIL_WIDTH,
     SHELL_STACKED_MAX,
     channelOnScreen,
+    isPhoneHomeScreen,
     shellChatListShown,
     shellTab,
     shellTabBarVisible,
@@ -215,7 +249,7 @@ import {
 } from "./new/shell/shell-layout";
 import { splitListWidth } from "./new/shell/split";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
-import { useInstalledWindow, useShellHistory } from "./new/shell/routes";
+import { MoreNavigationContext, useInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -346,7 +380,7 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { copyFeedback, type Feedback, FeedbackContext, useFeedback } from "./feedback";
+import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
 import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, loadChatsSkin, useChatsLook } from "./chats-look";
 import { type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
@@ -1706,6 +1740,7 @@ function ConversationListView({
     // Channels is its own destination only in the new frame with its own look on.
     const channelsOn = useLook("channels") === "new" && shellLook === "new";
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
+    const moreNavigation = useContext(MoreNavigationContext);
     const listPanelRef = useRef<HTMLElement>(null);
     useFocusPageWhenChatListHides(listPanelRef, shellLook !== "new" || shellChatListShown(state));
     // The Coordinator's sheets (chooser, its new chat, Routines), one at a time. Opened from
@@ -2428,7 +2463,7 @@ function ConversationListView({
             {shellLook === "new" && (
                 <ShellTabBar
                     tab={shellTab(state)}
-                    visible={phoneWide && shellTabBarVisible(state)}
+                    visible={phoneWide && (moreNavigation?.more || shellTabBarVisible(state, isPhoneHomeScreen()))}
                     counts={navCounts}
                     coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
                     coordinator
@@ -5080,6 +5115,7 @@ function PromptCard({
     permission?: boolean;
     isReadOnly?: boolean;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const [freeText, setFreeText] = useState("");
     // Indexes of the options ticked on a pick_many question; nothing is sent until Send.
     const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
@@ -5128,6 +5164,11 @@ function PromptCard({
     const normalizedAnsweredChoice = answeredChoice?.trim().toLocaleLowerCase();
     const durablyDenied = permission && resolved && normalizedAnsweredChoice === "deny";
     const durablyAllowed = permission && resolved && !durablyDenied;
+    const resolutionStyle = durablyDenied
+        ? { color: "var(--mj-color-text-critical-primary)" }
+        : durablyAllowed
+          ? { color: "var(--mj-color-usage-low)" }
+          : undefined;
 
     useEffect(() => {
         if (!permission || resolved || expiresAt === undefined || advisoryExpired) return;
@@ -5174,13 +5215,10 @@ function PromptCard({
     };
 
     return (
-        <div className={permission ? "mj_PromptCard mj_PromptCard_permission" : "mj_PromptCard"}>
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">{permission ? "Permission request" : "Question"}</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div
+            className={`mj_PromptCard${permission ? " mj_PromptCard_permission" : ""}${skin?.askCardClass(resolved) ?? ""}`}
+        >
+            {promptCardHeader(event.ts, permission ? "Permission request" : "Question")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     {permission ? <PromptTerminalGlyph /> : <PromptMailGlyph />}
@@ -5256,55 +5294,21 @@ function PromptCard({
                     </button>
                 </form>
             )}
-            {pending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
-            {retryable && (
-                <div className="mj_PromptResolved mj_PromptResolved_retryable">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Reply not confirmed — tap to retry</span>
-                </div>
-            )}
+            {pending && promptStatus("pending", "Sending…")}
+            {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
             {resolved && (
                 <div
                     className={`mj_PromptResolved${durablyAllowed ? " mj_PromptResolved_allowed" : ""}${durablyDenied ? " mj_PromptResolved_denied" : ""}`}
                 >
-                    <span
-                        className="mj_PromptGlyph mj_PromptGlyph_ok"
-                        aria-hidden="true"
-                        style={
-                            durablyDenied
-                                ? { color: "var(--mj-color-text-critical-primary)" }
-                                : durablyAllowed
-                                  ? { color: "var(--mj-color-usage-low)" }
-                                  : undefined
-                        }
-                    >
+                    <span className="mj_PromptGlyph mj_PromptGlyph_ok" aria-hidden="true" style={resolutionStyle}>
                         {durablyDenied ? <PromptDeniedGlyph /> : <PromptCheckGlyph />}
                     </span>
-                    <span
-                        className="mj_Answered"
-                        style={
-                            durablyDenied
-                                ? { color: "var(--mj-color-text-critical-primary)" }
-                                : durablyAllowed
-                                  ? { color: "var(--mj-color-usage-low)" }
-                                  : undefined
-                        }
-                    >
+                    <span className="mj_Answered" style={resolutionStyle}>
                         {durablyDenied ? "Denied" : durablyAllowed ? "Allowed" : "Answered"}
                     </span>
                 </div>
             )}
-            {advisoryExpired && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Expired">May have expired</span>
-                </div>
-            )}
+            {advisoryExpired && promptStatus("expired", "May have expired", "mj_Expired")}
         </div>
     );
 }
@@ -5391,6 +5395,7 @@ function AgentChatRequestCard({
     isReadOnly?: boolean;
     onAnswer?: (decision: AgentChatDecision) => Promise<unknown>;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const cardKey = agentChatCardKey(event);
     const flightKey = `${answersScope ?? ""}|${cardKey}`;
     const [remembered, setRemembered] = useState(() => rememberedAgentChatAnswer(answersScope, cardKey));
@@ -5461,13 +5466,8 @@ function AgentChatRequestCard({
     if (request.justification) fields.push(["why", "Why", request.justification]);
 
     return (
-        <div className="mj_PromptCard mj_PromptCard_chat">
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">Agent chat request</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div className={`mj_PromptCard mj_PromptCard_chat${skin?.askCardClass(!!settled) ?? ""}`}>
+            {promptCardHeader(event.ts, "Agent chat request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptPeopleGlyph />
@@ -5482,27 +5482,8 @@ function AgentChatRequestCard({
                     </div>
                 ))}
             </div>
-            {!isReadOnly && !settled && (
-                <div className="mj_PromptOptions">
-                    <button type="button" disabled={sending} onClick={() => handleAnswer("deny")}>
-                        Decline
-                    </button>
-                    <button
-                        type="button"
-                        className="mj_PromptOption_affirmative"
-                        disabled={sending}
-                        onClick={() => handleAnswer("approve")}
-                    >
-                        Approve
-                    </button>
-                </div>
-            )}
-            {sending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
+            {!isReadOnly && !settled && agentConsentButtons(skin, sending, handleAnswer, "Decline")}
+            {sending && promptStatus("pending", "Sending…")}
             {!settled && phase.kind === "failed" && (
                 <div className="mj_PromptResolved mj_PromptResolved_failed" role="alert">
                     <span className="mj_PromptGlyph" aria-hidden="true" />
@@ -5527,12 +5508,7 @@ function AgentChatRequestCard({
                     <span className="mj_Answered">{agentChatOutcomeText(settled, coordinatorDecision)}</span>
                 </div>
             )}
-            {settled?.kind === "expired" && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">This request is no longer waiting for an answer.</span>
-                </div>
-            )}
+            {settled?.kind === "expired" && promptStatus("expired", "This request is no longer waiting for an answer.")}
         </div>
     );
 }
@@ -5844,6 +5820,7 @@ function InlineAudioPlayer({
         filename,
         contentType,
     });
+    const skin = useContext(ChatsLookContext);
     const audioRef = useRef<HTMLAudioElement>(null);
     // A click on Play starts playback once the blob arrives. The fetch outlives the click's
     // user-activation window, so a browser with a strict autoplay policy may refuse: the player
@@ -5877,6 +5854,7 @@ function InlineAudioPlayer({
             </div>
         );
     }
+    if (skin && url) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
     return (
         <div className="mj_Audio">
             <div className="mj_Audio_head">
@@ -6512,6 +6490,7 @@ export function EventContent({
                 const answerable = isAnswerableAgentSpawn(event.payload);
                 return (
                     <AgentSpawnCard
+                        timeline
                         key={`${event.convo_id}:${event.seq}`}
                         event={event}
                         outcome={(requestId ? spawnOutcomes.get(requestId) : undefined) ?? null}
@@ -6532,23 +6511,22 @@ export function EventContent({
             // A person-to-person ask (contact, mission share, hand-over, session share, room or
             // talk) is answered on its mirror tracker item: nothing reads a prompt_reply to it, so
             // the card opens that item. A hand-over also answers its grant from the card.
-            const people = parsePeopleCard(event.payload);
-            if (people) {
+            if (
+                [
+                    "contact_request",
+                    "contact_invite",
+                    "mission_share",
+                    "mission_handover",
+                    "session_share",
+                    "person_room",
+                ].includes(asString(event.payload.kind))
+            ) {
                 return (
-                    <PeopleCardView
+                    <SharingCard
                         key={`${event.convo_id}:${event.seq}`}
+                        client={client}
                         event={event}
-                        card={people}
-                        findItem={(convoId, url) => client.findConsentItem(convoId, url)}
-                        onOpenItem={(num) => client.openTrackerItem(num)}
-                        loadGrant={(grantId) => client.loadGrant(grantId)}
-                        // A read-only transcript (a sub-chat or a subagent pane) shows how a
-                        // hand-over stands but never answers it.
-                        answerGrant={isReadOnly ? undefined : (grantId, answer) => client.answerGrant(grantId, answer)}
-                        answerInviteAsk={
-                            isReadOnly ? undefined : (askId, decision) => client.answerInviteAsk(askId, decision)
-                        }
-                        loadConsentItem={(convoId, url) => client.findConsentItemRow(convoId, url)}
+                        readOnly={isReadOnly}
                     />
                 );
             }
@@ -6810,11 +6788,13 @@ function TurnBlock({
     children: React.ReactNode;
 }): React.ReactElement {
     const ref = useRef<HTMLDivElement>(null);
+    const newLook = useContext(ChatsLookContext);
     const handlers = rowHandlers(event, () => ref.current);
     return (
         <div
             ref={ref}
             className={`mj_TurnBlock${highlighted ? " mj_EventRow_searchHighlighted" : ""}`}
+            tabIndex={newLook ? -1 : undefined}
             data-event-id={event.seq}
             data-find-match={findMatch}
             aria-live={live ? "polite" : undefined}
@@ -7603,7 +7583,6 @@ function Timeline({
     state: ClientState;
     isReadOnly?: boolean;
 }): React.ReactElement {
-    const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     // Search results are durable until the bar closes, including rows mounted later by windowing.
     // Old-look jumps retain their existing transient flash.
@@ -8518,68 +8497,19 @@ function Timeline({
                 </button>
             )}
             {menu.state && (
-                <div
-                    className="mj_HeaderMenu mj_EventRowMenu mn_Menu_opaque"
-                    data-look={chatsSkin ? "new" : undefined}
-                    role="menu"
-                    ref={menu.menuRef}
-                    style={{ position: "fixed", left: menu.state.left, top: menu.state.top }}
-                    onKeyDown={menu.menuKeyDown}
-                >
-                    {menu.state.target.type === "text" && (
-                        <>
-                            {/* Copy = readable plain text (markdown stripped); the raw markdown
-                                SOURCE is offered separately below (§10.7 icon per row). */}
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    void copyText(markdownToPlainText(asString(menu.state!.target.payload.body))).then(
-                                        (ok) => feedback?.(copyFeedback(ok)),
-                                    );
-                                    menu.close();
-                                }}
-                            >
-                                <ClipboardIcon aria-hidden />
-                                <span>Copy</span>
-                            </button>
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    // The journal stores the markdown source in payload.body.
-                                    void copyText(asString(menu.state!.target.payload.body)).then((ok) =>
-                                        feedback?.(copyFeedback(ok)),
-                                    );
-                                    menu.close();
-                                }}
-                            >
-                                <MarkdownIcon aria-hidden />
-                                <span>Copy as Markdown</span>
-                            </button>
-                            <MenuSeparator />
-                        </>
-                    )}
-                    <button
-                        className="mj_ConversationMenu_item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                            sourceOpenerRef.current = menu.openerRef.current;
-                            setSourceEvent(menu.state!.target);
-                            menu.close();
-                        }}
-                    >
-                        <CodeBracketsIcon aria-hidden />
-                        <span>View source</span>
-                    </button>
-                </div>
+                <EventRowMenu
+                    menu={menu}
+                    newLook={Boolean(chatsSkin)}
+                    onSource={(event, opener) => {
+                        sourceOpenerRef.current = opener;
+                        setSourceEvent(event);
+                    }}
+                />
             )}
             {sourceEvent && (
                 <EventSourceSheet
                     event={sourceEvent}
+                    newLook={Boolean(chatsSkin)}
                     opener={sourceOpenerRef.current}
                     onClose={() => setSourceEvent(undefined)}
                 />
@@ -8669,11 +8599,11 @@ function SlashCommandPalette({
                       ),
                   )
                 : commands.map((command, index) => (
-                      <div key={command.trigger} {...rowProps(index, () => onSelectCommand(command))}>
-                          <span className="mj_SlashPalette_trigger">{command.trigger}</span>
-                          {command.argHint && <span className="mj_SlashPalette_argHint">{command.argHint}</span>}
-                          <span className="mj_SlashPalette_summary">{command.summary}</span>
-                      </div>
+                      <SlashPaletteRow
+                          key={command.trigger}
+                          command={command}
+                          {...rowProps(index, () => onSelectCommand(command))}
+                      />
                   ))}
         </div>
     );
@@ -9268,6 +9198,7 @@ function StagedAttachmentChip({
     onRemove: () => void;
     onRetry: () => void;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const { file, state } = attachment;
     const isImage = file.type.startsWith("image/") && !attachment.unsendable;
     const [previewUrl, setPreviewUrl] = useState<string>();
@@ -9281,7 +9212,7 @@ function StagedAttachmentChip({
     // A failed image shows as a named chip, so the reason it failed is on screen, not only in a tooltip.
     const thumbnail = isImage && state !== "failed" ? previewUrl : undefined;
     const percent = Math.round(Math.min(Math.max(attachment.progress ?? 0, 0), 1) * 100);
-    const size = formatBytes(file.size) ?? "";
+    const size = skin ? skin.attachmentSize(file.size) : (formatBytes(file.size) ?? "");
     const status =
         state === "uploading"
             ? `uploading, ${percent} percent`
@@ -9307,15 +9238,15 @@ function StagedAttachmentChip({
             {thumbnail ? (
                 <img className="mj_StagedAttachment_thumb" src={thumbnail} alt="" />
             ) : (
-                <>
-                    <KindIcon className="mj_StagedAttachment_icon" aria-hidden />
-                    <span className="mj_StagedAttachment_meta">
-                        <span className="mj_StagedAttachment_name">{file.name}</span>
-                        <span className="mj_StagedAttachment_detail">
-                            {state === "failed" ? (attachment.error ?? "Upload failed") : size}
-                        </span>
+                <KindIcon className="mj_StagedAttachment_icon" aria-hidden />
+            )}
+            {(!thumbnail || skin) && (
+                <span className="mj_StagedAttachment_meta">
+                    <span className="mj_StagedAttachment_name">{file.name}</span>
+                    <span className="mj_StagedAttachment_detail">
+                        {state === "failed" ? (attachment.error ?? "Upload failed") : size}
                     </span>
-                </>
+                </span>
             )}
             {busy && (
                 <span className="mj_StagedAttachment_progress" aria-hidden="true">
@@ -9346,147 +9277,6 @@ function StagedAttachmentChip({
             )}
         </div>
     );
-}
-
-function EventSourceSheet({
-    event,
-    opener,
-    onClose,
-}: {
-    event: JournalEvent;
-    opener: HTMLElement | null;
-    onClose: () => void;
-}): React.ReactElement {
-    const feedback = useFeedback();
-    const chatsSkin = useContext(ChatsLookContext);
-    const sheetRef = useRef<HTMLDivElement>(null);
-    const doneRef = useRef<HTMLButtonElement>(null);
-
-    useEffect(() => {
-        doneRef.current?.focus();
-        return () => {
-            if (opener?.isConnected) opener.focus();
-        };
-    }, [opener]);
-
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent): void => {
-            if (event.key === "Escape") {
-                onClose();
-                return;
-            }
-            if (event.key !== "Tab") return;
-            const focusable = [...(sheetRef.current?.querySelectorAll<HTMLElement>("button:not([disabled])") ?? [])];
-            if (focusable.length === 0) return;
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            if (
-                event.shiftKey &&
-                (document.activeElement === first || !sheetRef.current?.contains(document.activeElement))
-            ) {
-                event.preventDefault();
-                last.focus();
-            } else if (
-                !event.shiftKey &&
-                (document.activeElement === last || !sheetRef.current?.contains(document.activeElement))
-            ) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [onClose]);
-
-    const json = JSON.stringify(event, null, 2);
-    // §10.8: the footer states the payload size so a clipped body is detectable. Byte size
-    // (not code-unit length) — matches what the operator would see on the wire.
-    const byteSize = typeof Blob === "function" ? new Blob([json]).size : json.length;
-    return (
-        <div
-            className={`mj_EventSource_scrim${chatsSkin ? " mn_Sheet_scrim" : ""}`}
-            {...(chatsSkin ? lookAttribute("new") : {})}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Event source"
-            onClick={onClose}
-        >
-            <div
-                ref={sheetRef}
-                className={`mj_EventSource${chatsSkin ? " mn_Sheet" : ""}`}
-                onClick={(clickEvent) => clickEvent.stopPropagation()}
-            >
-                <header className={`mj_EventSource_header${chatsSkin ? " mn_Sheet_header" : ""}`}>
-                    <CodeBracketsIcon className="mj_EventSource_headerIcon" aria-hidden />
-                    <h2 className={chatsSkin ? "mn_Sheet_title" : undefined}>Event source</h2>
-                    <span className="mj_EventSource_typeChip">{event.type}</span>
-                    <span className="mj_EventSource_headerSpacer" />
-                    <button
-                        type="button"
-                        className={`mj_EventSource_close${chatsSkin ? " mn_Sheet_close" : ""}`}
-                        aria-label="Close"
-                        title="Close"
-                        onClick={onClose}
-                    >
-                        <CloseIcon aria-hidden />
-                    </button>
-                </header>
-                <div className={`mj_EventSource_body${chatsSkin ? " mn_Sheet_body" : ""}`}>
-                    {/* §10.8: lift the scalar fields the operator scans for OUT of the blob into a
-                        labelled meta grid, so reading JSON to find a timestamp isn't the task. */}
-                    <div className="mj_EventSource_meta">
-                        <span className="mj_EventSource_metaCell">
-                            <span className="mj_EventSource_metaLabel">seq</span>
-                            <span className="mj_EventSource_metaValue">{event.seq}</span>
-                        </span>
-                        <span className="mj_EventSource_metaCell">
-                            <span className="mj_EventSource_metaLabel">sender</span>
-                            <span className="mj_EventSource_metaValue">{event.sender}</span>
-                        </span>
-                        <span className="mj_EventSource_metaCell">
-                            <span className="mj_EventSource_metaLabel">timestamp</span>
-                            <span className="mj_EventSource_metaValue">{formatEventTimestamp(event.ts)}</span>
-                        </span>
-                        <span className="mj_EventSource_metaCell">
-                            <span className="mj_EventSource_metaLabel">convo</span>
-                            <span
-                                className="mj_EventSource_metaValue mj_EventSource_metaValue_trunc"
-                                title={event.convo_id}
-                            >
-                                {event.convo_id}
-                            </span>
-                        </span>
-                    </div>
-                    <pre className="mj_EventSource_json">{json}</pre>
-                </div>
-                <div className={`mj_EventSource_footer${chatsSkin ? " mn_Sheet_footer" : ""}`}>
-                    <span className="mj_EventSource_note">Read-only · {byteSize} bytes</span>
-                    <button type="button" className="mj_Btn mj_EventSource_secondary" onClick={onClose}>
-                        Close
-                    </button>
-                    <button
-                        type="button"
-                        className="mj_Btn mj_Btn_primary mj_EventSource_copy"
-                        ref={doneRef}
-                        onClick={() => void copyText(json).then((ok) => feedback?.(copyFeedback(ok)))}
-                    >
-                        <ClipboardIcon aria-hidden />
-                        Copy JSON
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-// Event-source timestamp cell — a clock time with milliseconds (HH:MM:SS.mmm), lifted out
-// of the JSON blob per §10.8. Local time; the raw epoch stays visible in the blob below.
-function formatEventTimestamp(ts: number): string {
-    if (!Number.isFinite(ts)) return String(ts);
-    const date = new Date(ts);
-    if (Number.isNaN(date.getTime())) return String(ts);
-    const pad = (value: number, width = 2): string => String(value).padStart(width, "0");
-    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 }
 
 export function SubagentStrip({
@@ -9978,7 +9768,15 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // ⇧⌘K: the slash palette, for a conversation with a composer on screen (Mac: the chat view's).
     const [paletteOpen, setPaletteOpen] = useState(false);
     const composerConvo =
-        state.selectedConversationId && !state.trackerView?.open && !childMode ? state.selectedConversationId : null;
+        state.selectedConversationId &&
+        !state.trackerView?.open &&
+        !childMode &&
+        (!chatsSkin ||
+            (!addressNotFound &&
+                !state.opsView?.open &&
+                (!(shellLook === "new" && channelsLook === "new") || !state.channelsView?.open)))
+            ? state.selectedConversationId
+            : null;
     useEffect(() => setPaletteOpen(false), [composerConvo]);
     useAppShortcuts(client, {
         enabled: true,
@@ -10015,8 +9813,37 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // The width steps are read from the frame's wrapper, the container its stylesheet queries.
     const appWrapper = useRef<HTMLDivElement>(null);
     const shellSteps = useShellSteps(appWrapper, shellLook === "new");
+    const phoneHomeScreen = shellLook === "new" && isPhoneHomeScreen();
+    useLayoutEffect(() => {
+        const frame = appWrapper.current;
+        const viewport = window.visualViewport;
+        if (!phoneHomeScreen || !frame || !viewport) return;
+        // iOS shrinks the visual viewport for the keyboard, not necessarily the layout viewport.
+        const update = (): void => {
+            const keyboard =
+                window.innerWidth <= SHELL_PHONE_MAX &&
+                viewport.scale === 1 &&
+                window.innerHeight - viewport.height > 100;
+            frame.toggleAttribute("data-keyboard-open", keyboard);
+            if (keyboard) frame.style.setProperty("--mn-keyboard-height", `${viewport.height}px`);
+            else frame.style.removeProperty("--mn-keyboard-height");
+        };
+        viewport.addEventListener("resize", update);
+        window.addEventListener("resize", update);
+        update();
+        return () => {
+            viewport.removeEventListener("resize", update);
+            window.removeEventListener("resize", update);
+            frame.removeAttribute("data-keyboard-open");
+            frame.style.removeProperty("--mn-keyboard-height");
+        };
+    }, [phoneHomeScreen]);
     // Without its tab bar (the chunk failed to load) a phone keeps the rail: see shell.pcss.
     const tabBarStatus = useDeferredStatus(ShellTabBar);
+    const { more, dismissMore } = shellHistory;
+    useEffect(() => {
+        if (shellLook === "new" && more && (!shellSteps.phone || tabBarStatus === "failed")) dismissMore();
+    }, [shellLook, more, shellSteps.phone, tabBarStatus, dismissMore]);
     const slot = historySlot(
         {
             trackerOpen: Boolean(state.trackerView?.open),
@@ -10061,19 +9888,23 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
 
     const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
+    const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode && !channelChat);
+    useEffect(() => {
+        if (chatsSkin) setDragActive(false);
+    }, [chatsSkin, state.selectedConversationId, dropAllowed]);
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
             onDragOver={(event) => {
                 if (!isFileDrag(event)) return;
                 event.preventDefault();
-                setDragActive(true);
+                if (dropAllowed) setDragActive(true);
             }}
             onDrop={(event) => {
                 if (!isFileDrag(event)) return;
                 event.preventDefault();
                 setDragActive(false);
-                if (childMode) return;
+                if (childMode || !dropAllowed) return;
                 const files = [...event.dataTransfer.files];
                 if (files.length > 0) client.stageFiles(files);
             }}
@@ -10084,8 +9915,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             }}
             onDragEnd={() => setDragActive(false)}
         >
-            {dragActive && (
-                <div className="mj_DragOverlay" aria-hidden="true">
+            {dragActive && dropAllowed && (
+                <div className="mj_DragOverlay" {...(chatsSkin ? lookAttribute("new") : {})} aria-hidden="true">
                     Drop files to attach
                 </div>
             )}
@@ -10147,12 +9978,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     ref={appWrapper}
                     className="mj_App_wrapper"
                     data-shell={shellLook === "new" ? "new" : undefined}
+                    data-phone-home-screen={phoneHomeScreen ? "" : undefined}
                     data-tabbar={
                         shellLook !== "new"
                             ? undefined
                             : tabBarStatus === "failed"
                               ? "failed"
-                              : shellTabBarVisible(state)
+                              : more || shellTabBarVisible(state, phoneHomeScreen)
                                 ? "on"
                                 : undefined
                     }
@@ -10241,25 +10073,36 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     </div>
                     {state.goToNumberOpen && <GoToNumberDialog client={client} />}
                     {paletteOpen && composerConvo && (
-                        <CommandPalette onPick={pickCommand} onClose={() => setPaletteOpen(false)} />
+                        <CommandPalette
+                            newLook={Boolean(chatsSkin)}
+                            onPick={pickCommand}
+                            onClose={() => setPaletteOpen(false)}
+                        />
                     )}
                 </div>
             </TrackerLinkInfoContext.Provider>
         </MarkdownPreviewContext.Provider>
     );
     return (
-        <ShellHistoryContext.Provider value={shellHistoryArrows}>
-            <ChatsLookContext.Provider value={chatsSkin}>
-                <FeedbackContext.Provider value={showFeedback}>
-                    {app}
-                    {chatsSkin ? (
-                        <chatsSkin.FeedbackHost client={client} state={state} feedback={feedback} show={showFeedback} />
-                    ) : feedback ? (
-                        <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
-                    ) : null}
-                </FeedbackContext.Provider>
-            </ChatsLookContext.Provider>
-        </ShellHistoryContext.Provider>
+        <MoreNavigationContext.Provider value={shellLook === "new" ? shellHistory : undefined}>
+            <ShellHistoryContext.Provider value={shellHistoryArrows}>
+                <ChatsLookContext.Provider value={chatsSkin}>
+                    <FeedbackContext.Provider value={showFeedback}>
+                        {app}
+                        {chatsSkin ? (
+                            <chatsSkin.FeedbackHost
+                                client={client}
+                                state={state}
+                                feedback={feedback}
+                                show={showFeedback}
+                            />
+                        ) : feedback ? (
+                            <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
+                        ) : null}
+                    </FeedbackContext.Provider>
+                </ChatsLookContext.Provider>
+            </ShellHistoryContext.Provider>
+        </MoreNavigationContext.Provider>
     );
 }
 
