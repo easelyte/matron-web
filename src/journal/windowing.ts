@@ -85,6 +85,12 @@ interface WindowedListOptions {
     /** Keep the scroller pinned to the bottom while heights settle. */
     followTail: boolean;
     /**
+     * Opt in to input-first tail following: the guard is synchronous, before the caller's
+     * follow state has committed. Only follow at the actual tail, skip redundant writes,
+     * and measure the rows with fractional precision.
+     */
+    canFollowTail?: () => boolean;
+    /**
      * Rows that can hold the reader's place. A row that moves when rows are added around it (a
      * day divider, which sits above the day's oldest loaded row) can't.
      */
@@ -123,6 +129,7 @@ export function useWindowedList({
     keys,
     estimate,
     followTail,
+    canFollowTail,
     anchorable,
     resetKey,
 }: WindowedListOptions): WindowedList {
@@ -146,7 +153,7 @@ export function useWindowedList({
     // The caller going back to the tail (jump to bottom, sending a message) overrides it.
     if (followTail && !previousFollowTail.current) scrolledAway.current = false;
     previousFollowTail.current = followTail;
-    const following = followTail && !scrolledAway.current;
+    const following = followTail && !scrolledAway.current && (canFollowTail?.() ?? true);
     const followTailRef = useRef(following);
     const [, setTick] = useState(0);
     const rerender = useCallback(() => setTick((tick) => tick + 1), []);
@@ -214,15 +221,23 @@ export function useWindowedList({
         if (!rows || !hasLayout()) return false;
         rows.push(afterRef.current!);
         let changed = false;
+        // The new look has fractional row positions. offsetTop rounds each edge separately,
+        // so adding/removing a spacer can change a row's apparent height by a pixel even if
+        // the row itself did not change. That feeds back into the spacer and scroll anchor.
+        // Differences of unrounded edges keep the measured heights independent of the spacer.
+        const topOf = (row: HTMLElement): number => (canFollowTail ? row.getBoundingClientRect().top : row.offsetTop);
+        let top = topOf(rows[0]);
         for (let index = 0; index < rows.length - 1; index++) {
             const key = renderedKeys.current[rendered.current.start + index];
-            const height = rows[index + 1].offsetTop - rows[index].offsetTop;
+            const nextTop = topOf(rows[index + 1]);
+            const height = nextTop - top;
+            top = nextTop;
             if (height === (heights.current.get(key) ?? estimate(key))) continue;
             heights.current.set(key, height);
             changed = true;
         }
         return changed;
-    }, [mountedRows, hasLayout, estimate]);
+    }, [mountedRows, hasLayout, estimate, canFollowTail]);
 
     // The row the reader is looking at and its distance from the viewport's top: the first row that
     // starts inside the viewport, so a row above it changing height (older history arriving next to
@@ -264,8 +279,10 @@ export function useWindowedList({
             const scroller = scrollRef.current;
             const before = beforeRef.current;
             if (!scroller || !before || !hasLayout()) return;
-            if (followTailRef.current) {
-                scroller.scrollTop = scroller.scrollHeight;
+            if (followTailRef.current && (canFollowTail?.() ?? true)) {
+                // A redundant write can cancel native momentum even when the value is unchanged.
+                if (!canFollowTail || scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 1)
+                    scroller.scrollTop = scroller.scrollHeight;
                 return;
             }
             const current = anchor.current;
@@ -288,7 +305,7 @@ export function useWindowedList({
             if (Math.abs(scroller.scrollTop - target) >= 1) scroller.scrollTop = target;
             current.scrollTop = scroller.scrollTop;
         },
-        [scrollRef, mountedRows, hasLayout, estimate],
+        [scrollRef, mountedRows, hasLayout, estimate, canFollowTail],
     );
 
     const sameRange = (left: WindowRange, right: WindowRange): boolean =>
@@ -357,12 +374,14 @@ export function useWindowedList({
     const onScroll = useCallback((): void => {
         const scroller = scrollRef.current;
         if (scroller) {
-            scrolledAway.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > NEAR_BOTTOM_PX;
+            scrolledAway.current =
+                scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
+                (canFollowTail ? 1 : NEAR_BOTTOM_PX);
             followTailRef.current = followTailRef.current && !scrolledAway.current;
         }
         captureAnchor();
         if (settle()) rerender();
-    }, [scrollRef, captureAnchor, settle, rerender]);
+    }, [scrollRef, captureAnchor, settle, rerender, canFollowTail]);
 
     const reveal = useCallback(
         (index: number): void => {

@@ -7694,9 +7694,23 @@ function Timeline({
     const pendingScrollFrame = useRef<number | undefined>(undefined);
     const selectedConversationId = useRef(state.selectedConversationId);
     // Opening a conversation goes to its bottom, or back to where the reader left it (see below).
-    const [isFollowingTail, setFollow] = useState(
+    const [isFollowingTail, setFollowingTail] = useState(
         () => !(state.selectedConversationId && placesFor(client).has(state.selectedConversationId)),
     );
+    // The new look releases the tail on input, before the browser delivers its scroll event.
+    // A stream commit or resize observer in that interval must see the same decision.
+    const followingTail = useRef(isFollowingTail);
+    const setFollow = useCallback(
+        (follow: boolean): void => {
+            if (chatsSkin) {
+                if (followingTail.current === follow) return;
+                followingTail.current = follow;
+            }
+            setFollowingTail(follow);
+        },
+        [chatsSkin],
+    );
+    const canFollowTail = useCallback(() => followingTail.current, []);
     const [sourceEvent, setSourceEvent] = useState<JournalEvent>();
     const [showTheWork] = useShowTheWork();
     const turnsRef = useRef<Turn[]>([]);
@@ -8036,15 +8050,28 @@ function Timeline({
     useEffect(() => {
         const node = scrollRef.current;
         if (!node) return;
-        const mark = (): void => {
+        let touchY: number | undefined;
+        const mark = (event: Event): void => {
             lastScrollInput.current = performance.now();
+            if (!chatsSkin) return;
+            const y =
+                typeof TouchEvent !== "undefined" && event instanceof TouchEvent
+                    ? event.touches[0]?.clientY
+                    : undefined;
+            const up =
+                (event instanceof WheelEvent && event.deltaY < 0) ||
+                (event.type === "touchmove" && y !== undefined && touchY !== undefined && y > touchY) ||
+                (event instanceof KeyboardEvent && ["ArrowUp", "PageUp", "Home"].includes(event.key));
+            touchY = y;
+            if (up && node.scrollHeight > node.clientHeight) setFollow(false);
         };
-        const inputs = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+        const inputs = ["wheel", "touchmove", "keydown", "pointerdown"];
+        if (chatsSkin) inputs.push("touchstart");
         for (const type of inputs) node.addEventListener(type, mark, { passive: true });
         return () => {
             for (const type of inputs) node.removeEventListener(type, mark);
         };
-    }, []);
+    }, [chatsSkin, setFollow]);
     // A remembered place waiting for its conversation's rows to arrive (see the restore below).
     const pendingPlace = useRef<{ conversationId: string; place: ListPlace } | undefined>(undefined);
     const onScroll = (): void => {
@@ -8060,6 +8087,12 @@ function Timeline({
             node.scrollTop < lastScrollTop.current &&
             node.scrollHeight === lastScrollHeight.current &&
             performance.now() - lastScrollInput.current < SCROLL_INPUT_MS;
+        // Do not let an upward gesture re-arm following merely because it is within the
+        // near-bottom threshold. Only a return to the actual tail resumes it in the new look.
+        if (chatsSkin && !pendingPlace.current) {
+            const near = isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1);
+            setFollow(near && (followingTail.current || node.scrollTop > lastScrollTop.current));
+        }
         lastScrollTop.current = node.scrollTop;
         lastScrollHeight.current = node.scrollHeight;
         if (
@@ -8078,8 +8111,10 @@ function Timeline({
             pendingScrollFrame.current = undefined;
             // While a remembered place is still being restored, the scroll is ours, not the reader's.
             if (selectedConversationId.current !== queuedConversationId || pendingPlace.current) return;
-            const nearBottom = isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight);
-            setFollow(nearBottom);
+            const nearBottom = chatsSkin
+                ? followingTail.current
+                : isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight);
+            if (!chatsSkin) setFollow(nearBottom);
             // Remember where the reader is in this conversation, for when they come back to it.
             if (!queuedConversationId) return;
             const place = nearBottom ? null : windowed.place();
@@ -8091,8 +8126,7 @@ function Timeline({
     // The message bar growing or shrinking (a new line in the field, a tray, a voice note) changes
     // how tall the timeline is. A reader at the bottom stays at the bottom in that same frame:
     // re-pinned before the browser paints, so the list never shows the step and then jumps back.
-    const followingTail = useRef(isFollowingTail);
-    followingTail.current = isFollowingTail;
+    if (!chatsSkin) followingTail.current = isFollowingTail;
     useLayoutEffect(() => {
         const node = scrollRef.current;
         if (!node || typeof ResizeObserver === "undefined") return;
@@ -8100,11 +8134,15 @@ function Timeline({
         const observer = new ResizeObserver(() => {
             if (node.clientHeight === height) return;
             height = node.clientHeight;
-            if (followingTail.current) node.scrollTop = node.scrollHeight;
+            if (
+                followingTail.current &&
+                (!chatsSkin || !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1))
+            )
+                node.scrollTop = node.scrollHeight;
         });
         observer.observe(node);
         return () => observer.disconnect();
-    }, []);
+    }, [chatsSkin]);
 
     // Opening a conversation goes to its bottom, or back to where the reader left it.
     useLayoutEffect(() => {
@@ -8156,7 +8194,9 @@ function Timeline({
             return;
         }
 
-        if (isFollowingTail) node.scrollTop = node.scrollHeight;
+        // The windowed list owns tail following in the new look, including stream rows.
+        // Writing here as well would interrupt native scrolling twice per chunk.
+        if (!chatsSkin && isFollowingTail) node.scrollTop = node.scrollHeight;
     }, [
         state.selectedConversationId,
         visibleEvents,
@@ -8166,6 +8206,7 @@ function Timeline({
         state.loadingHistory,
         isFollowingTail,
         showTheWork,
+        chatsSkin,
     ]);
 
     useLayoutEffect(() => {
@@ -8184,6 +8225,7 @@ function Timeline({
         keys: rowKeys,
         estimate: estimateTimelineRow,
         followTail: isFollowingTail,
+        canFollowTail: chatsSkin ? canFollowTail : undefined,
         anchorable: isAnchorableTimelineRow,
         resetKey: state.selectedConversationId,
     });

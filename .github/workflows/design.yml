@@ -46,6 +46,7 @@ jobs:
             # Typing in the new Chats look, at the bottom of a long thread and mid-thread: the
             # timeline never moves, except to keep the last message above a bar that grew a line.
             - run: pnpm design:typing
+            - run: pnpm design:stream-scroll
             - run: pnpm design:chat-recall-developer --strict
             # The activity pill in the new Chats look: 8px above the bar, level with the jump arrow,
             # and fixed while the thread scrolls.

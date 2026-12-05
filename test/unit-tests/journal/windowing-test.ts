@@ -50,11 +50,13 @@ describe("windowRange", () => {
 function List({
     keys,
     followTail,
+    canFollowTail,
     resetKey,
     onWindowed,
 }: {
     keys: string[];
     followTail: boolean;
+    canFollowTail?: () => boolean;
     resetKey?: string;
     onWindowed?: (windowed: ReturnType<typeof useWindowedList>) => void;
 }): React.ReactElement {
@@ -64,6 +66,7 @@ function List({
         keys,
         estimate: () => 50,
         followTail,
+        canFollowTail,
         anchorable: () => true,
         resetKey,
     });
@@ -129,21 +132,29 @@ describe("useWindowedList", () => {
     });
 
     /** A minimal layout: rows are 100 px, spacers their style height, the scroller 500 px tall. */
-    const withLayout = (): void => {
+    const withLayout = (rowHeight = ROW_HEIGHT): void => {
         const heightOf = (element: HTMLElement): number =>
-            element.classList.contains("spacer") ? parseFloat(element.style.height) || 0 : ROW_HEIGHT;
+            element.classList.contains("spacer") ? parseFloat(element.style.height) || 0 : rowHeight;
+        const exactTop = (element: HTMLElement): number => {
+            let top = 0;
+            for (let node = element.previousElementSibling; node; node = node.previousElementSibling) {
+                top += heightOf(node as HTMLElement);
+            }
+            return top;
+        };
+        define(HTMLElement.prototype, "getBoundingClientRect", {
+            value(this: HTMLElement) {
+                return new DOMRect(0, exactTop(this), 100, heightOf(this));
+            },
+        });
         define(HTMLElement.prototype, "offsetHeight", {
             get(this: HTMLElement) {
-                return this.tagName === "LI" ? heightOf(this) : 0;
+                return this.tagName === "LI" ? Math.round(heightOf(this)) : 0;
             },
         });
         define(HTMLElement.prototype, "offsetTop", {
             get(this: HTMLElement) {
-                let top = 0;
-                for (let node = this.previousElementSibling; node; node = node.previousElementSibling) {
-                    top += heightOf(node as HTMLElement);
-                }
-                return top;
+                return Math.round(exactTop(this));
             },
         });
         let scrollTop = 0;
@@ -182,6 +193,17 @@ describe("useWindowedList", () => {
         expect(keys.length).toBeLessThan(30);
         expect(keys.at(-1)).toBe("r999");
         expect(scroller().scrollTop).toBe(scroller().scrollHeight - VIEWPORT);
+    });
+
+    it("retains fractional row heights in the new-look spacer rather than rounding each edge", () => {
+        const height = 100.25;
+        withLayout(height);
+        const keys = rows(30);
+        act(() => root.render(React.createElement(List, { keys, followTail: true, canFollowTail: () => true })));
+        const first = keys.indexOf(mounted()[0]);
+        expect(first).toBe(15);
+        const spacer = container.querySelector<HTMLElement>(".spacer")!;
+        expect(parseFloat(spacer.style.height)).toBe(first * height);
     });
 
     it("mounts the rows at the new position after a scroll", () => {
