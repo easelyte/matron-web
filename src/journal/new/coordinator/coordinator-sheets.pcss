@@ -23,6 +23,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-cs-textarea: 88px;
     --mn-pending-cs-num: 72px;
     --mn-pending-cs-hair: 1px;
+    --mn-pending-chooser-avatar: 40px;
+    --mn-pending-chooser-full: 999px;
     --mn-pending-cs-mono: ui-monospace, "SF Mono", "Fira Code", Menlo, monospace;
 }
 
@@ -130,9 +132,10 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-[data-look="new"] .mn_Cs .mn_Cs_pill_destructive {
-    background: var(--matron-status-failed);
-    color: var(--matron-accent-on);
+[data-look="new"] .mn_Cs .mn_Cs_pill.mn_Cs_pill_destructive {
+    border-color: var(--matron-status-failed);
+    background: var(--matron-surface-card);
+    color: var(--matron-status-failed);
 }
 
 [data-look="new"] .mn_Cs_foot .mn_Cs_leading {
@@ -580,6 +583,11 @@ Please see LICENSE files in the repository root for full details.
     outline-offset: calc(-1 * var(--matron-badge-ring));
 }
 
+/* The search field draws its own ring on its box (primitives); the input inside takes none. */
+[data-look="new"] .mn_Cs .mn_SearchCapsule_input:focus-visible {
+    outline: none;
+}
+
 /* ---------- Phone widths: a bottom sheet ---------- */
 
 @container cs (max-width: 600px) {
@@ -641,4 +649,89 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_Cs_headPillText {
         display: none;
     }
+}
+
+[data-look="new"] .mn_Cs_chooser {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_Cs_chooserIcon {
+    text-align: center;
+    color: var(--matron-text-tertiary);
+    font-size: var(--mn-pending-chooser-avatar);
+}
+
+[data-look="new"] .mn_Cs_chooserIcon .mn_CoordinatorGlyph_eye {
+    fill: var(--matron-surface-raised);
+}
+
+[data-look="new"] .mn_Cs_chooser h3 {
+    margin: 0;
+    text-align: center;
+    font-size: var(--matron-type-title);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_lead {
+    padding: 0;
+    text-align: center;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_filter {
+    padding: 0;
+    gap: var(--matron-space-5);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_list {
+    flex: none;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    overflow: hidden;
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_row {
+    min-height: var(--matron-height-field);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_row:last-child {
+    border-bottom: 0;
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_row:hover:not(:disabled),
+[data-look="new"] .mn_Cs_chooser .mn_Cs_row[aria-current="true"] {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_rowTitle {
+    display: block;
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_chip {
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-5);
+    border: 0;
+    background: var(--matron-surface-sunken);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_chip[aria-pressed="true"] {
+    background: var(--matron-text-primary);
+    color: var(--matron-surface-raised);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_new .mn_Cs_rowTitle {
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_Cs_chooser .mn_Cs_chip {
+    border-radius: var(--mn-pending-chooser-full);
 }
