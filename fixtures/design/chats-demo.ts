@@ -328,3 +328,24 @@ export function chatsDemoHeaderData(
         },
     };
 }
+
+export const ITEM_REF_TITLES: Record<number, string> = {
+    21: "Paint the garden gate",
+    22: "Choose a new colour for the garden shed and prepare a detailed list of supplies for the weekend",
+    23: "Order brushes",
+    24: "Clean the tools",
+};
+
+export function itemRefsEvent(convoId: string): JournalEvent {
+    return {
+        seq: 99,
+        convo_id: convoId,
+        ts: CHATS_DEMO_NOW,
+        sender: "agent:alice",
+        type: "text",
+        payload: {
+            body: "Garden checklist: [#21](matron://item/21), [#22](matron://item/22), [#23](matron://item/23), and [#24](matron://item/24) before Saturday.",
+            from: "assistant",
+        },
+    };
+}

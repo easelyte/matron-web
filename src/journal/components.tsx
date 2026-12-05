@@ -5812,6 +5812,7 @@ function SystemNoticeRow({
                 <MarkdownBody
                     text={body}
                     label={String(event.seq)}
+                    chatMessage
                     onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
                 />
             </div>
@@ -6628,6 +6629,7 @@ export function EventContent({
                     <MarkdownBody
                         text={body}
                         label={String(event.seq)}
+                        chatMessage
                         onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
                     />
                 </div>
@@ -7035,6 +7037,7 @@ function DevHelperRow({ client, child }: { client: MatronJournalClient; child: C
                             <MarkdownBody
                                 text={text}
                                 label={key}
+                                chatMessage
                                 onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
                             />
                         )}
@@ -7143,7 +7146,12 @@ function AgentTurnRow({
     );
     const renderMarkdown = useCallback(
         (text: string, key: string) => (
-            <MarkdownBody text={text} label={key} onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)} />
+            <MarkdownBody
+                text={text}
+                label={key}
+                chatMessage
+                onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
+            />
         ),
         [client],
     );
@@ -7247,6 +7255,7 @@ function AgentTurnRow({
                                         <MarkdownBody
                                             text={text}
                                             label={`narration-${turn.key}`}
+                                            chatMessage
                                             onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
                                         />
                                     )}
