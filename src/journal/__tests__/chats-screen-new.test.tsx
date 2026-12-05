@@ -125,6 +125,72 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("stages dropped files in the new chat tray, with named thumbnails and empty-file errors", async () => {
+        const media = Object.getOwnPropertyDescriptor(window, "matchMedia");
+        Object.defineProperty(window, "matchMedia", {
+            configurable: true,
+            value: (query: string) => ({
+                matches: false,
+                media: query,
+                addEventListener: () => undefined,
+                removeEventListener: () => undefined,
+            }),
+        });
+        const host = (): HTMLElement => container.querySelector<HTMLElement>(".mj_ChatView")!;
+        const files = [
+            new File(["a".repeat(1024)], "notes.txt", { type: "text/plain" }),
+            new File([], "empty.txt", { type: "text/plain" }),
+            new File(["image"], "chart.png", { type: "image/png" }),
+        ];
+        const drag = async (type: string, types = ["Files"], relatedTarget: Node | null = null): Promise<void> => {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperties(event, {
+                dataTransfer: { value: { files, types } },
+                relatedTarget: { value: relatedTarget },
+            });
+            await act(async () => host().dispatchEvent(event));
+        };
+        const create = URL.createObjectURL;
+        const revoke = URL.revokeObjectURL;
+        URL.createObjectURL = jest.fn(() => "blob:fixture-image");
+        URL.revokeObjectURL = jest.fn();
+        try {
+            const client = await render();
+            await drag("dragover");
+            expect(host().querySelector(".mj_DragOverlay")?.hasAttribute("data-look")).toBe(false);
+            await drag("dragleave");
+            await lookOn();
+            await drag("dragover", ["text/plain"]);
+            expect(host().querySelector(".mj_DragOverlay")).toBeNull();
+            await drag("dragover");
+            expect(host().querySelector(".mj_DragOverlay")?.getAttribute("data-look")).toBe("new");
+            await drag("dragleave", ["Files"], body());
+            expect(host().querySelector(".mj_DragOverlay")).not.toBeNull();
+            await drag("drop");
+            expect(host().querySelector(".mj_DragOverlay")).toBeNull();
+            expect(client.getSnapshot().composerAttachments.c1.map((item) => item.file)).toEqual(files);
+            const chips = [...host().querySelectorAll(".mj_StagedAttachment")];
+            expect(chips[0].textContent).toContain("1.0 KB");
+            expect(chips[1].textContent).toContain("That file is empty.");
+            expect(chips[2].querySelector("img")?.getAttribute("src")).toBe("blob:fixture-image");
+            expect(chips[2].textContent).toContain("chart.png");
+            expect(chips[2].textContent).toContain("5 B");
+            await act(async () =>
+                chips[1].querySelector<HTMLButtonElement>('[aria-label="Remove empty.txt"]')!.click(),
+            );
+            expect(client.getSnapshot().composerAttachments.c1.map((item) => item.file.name)).toEqual([
+                "notes.txt",
+                "chart.png",
+            ]);
+        } finally {
+            await act(async () => root.unmount());
+            URL.createObjectURL = create;
+            URL.revokeObjectURL = revoke;
+            if (media) Object.defineProperty(window, "matchMedia", media);
+            else Reflect.deleteProperty(window, "matchMedia");
+        }
+    });
+
     it("opens the message menu, copies the two text forms and inspects the event", async () => {
         const event = { ...EVENTS[0], payload: { body: "**Hello** café" } };
         const copy = jest.spyOn(clipboard, "copyText").mockResolvedValue(true);
