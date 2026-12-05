@@ -191,6 +191,32 @@ export function DeviceSheet({
     );
 }
 
+/** Keep visual and keyboard action order identical in both looks. */
+export function SettingsActions({
+    primary,
+    onClose,
+    extra,
+    focusCancel,
+}: {
+    primary: React.ReactNode;
+    onClose: () => void;
+    extra?: React.ReactNode;
+    focusCancel?: boolean;
+}): React.ReactElement {
+    const fresh = useNewSettings();
+    return (
+        <div className="mj_UploadConfirm_actions">
+            {!fresh && extra}
+            {fresh && primary}
+            <button type="button" data-autofocus={focusCancel || undefined} onClick={onClose}>
+                Cancel
+            </button>
+            {!fresh && primary}
+            {fresh && extra}
+        </div>
+    );
+}
+
 // ── Rename / Tag / Revoke ────────────────────────────────────────────────────────────────────
 
 function RenameSheet({
@@ -252,14 +278,14 @@ function RenameSheet({
                     {error}
                 </p>
             )}
-            <div className="mj_UploadConfirm_actions">
-                <button type="button" onClick={onClose}>
-                    Cancel
-                </button>
-                <button type="submit" className="mj_UploadConfirm_send" disabled={saving || problem !== undefined}>
-                    Rename
-                </button>
-            </div>
+            <SettingsActions
+                onClose={onClose}
+                primary={
+                    <button type="submit" className="mj_UploadConfirm_send" disabled={saving || problem !== undefined}>
+                        Rename
+                    </button>
+                }
+            />
         </DeviceSheet>
     );
 }
@@ -321,14 +347,14 @@ function TagSheet({
                     {error}
                 </p>
             )}
-            <div className="mj_UploadConfirm_actions">
-                <button type="button" onClick={onClose}>
-                    Cancel
-                </button>
-                <button type="submit" className="mj_UploadConfirm_send" disabled={saving}>
-                    Save
-                </button>
-            </div>
+            <SettingsActions
+                onClose={onClose}
+                primary={
+                    <button type="submit" className="mj_UploadConfirm_send" disabled={saving}>
+                        Save
+                    </button>
+                }
+            />
         </DeviceSheet>
     );
 }
@@ -389,20 +415,20 @@ function RevokeSheet({
                     {error}
                 </p>
             )}
-            <div className="mj_UploadConfirm_actions">
-                <button type="button" data-autofocus onClick={onClose}>
-                    Cancel
-                </button>
-                {/* A click only, never a form submit: Enter must not revoke or sign out. */}
-                <button
-                    type="button"
-                    className="mj_DeviceSheet_destructive"
-                    disabled={revoking}
-                    onClick={() => void revoke()}
-                >
-                    {self ? "Sign Out" : "Revoke"}
-                </button>
-            </div>
+            <SettingsActions
+                onClose={onClose}
+                focusCancel
+                primary={
+                    <button
+                        type="button"
+                        className="mj_DeviceSheet_destructive"
+                        disabled={revoking}
+                        onClick={() => void revoke()}
+                    >
+                        {self ? "Sign Out" : "Revoke"}
+                    </button>
+                }
+            />
         </DeviceSheet>
     );
 }
