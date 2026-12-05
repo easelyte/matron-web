@@ -37,3 +37,18 @@ describe("snippetText (sidebar previews)", () => {
         expect(snippetText("")).toBe("");
     });
 });
+
+describe("Markdown list previews", () => {
+    it.each([
+        ["**bold** and *italic*", "bold and italic"],
+        ["_italic_ and __strong__ snake_case_name", "italic and strong snake_case_name"],
+        ["`box_a` and ~~old~~", "box_a and old"],
+        ["[notes](https://example.com) ![diagram](https://example.com/a.png)", "notes diagram"],
+        ["# Heading\n> - first\n  2. second\n+ third", "Heading first second third"],
+        ["**_nested_ [link](https://example.com/a(b))**", "nested link"],
+        ["<b>hello</b> (https://example.com) 👋", "hello 👋"],
+        ["**long**\n".repeat(10000), "long ".repeat(10000).trim()],
+    ])("flattens case %#", (source, expected) => {
+        expect(snippetText(source)).toBe(expected);
+    });
+});

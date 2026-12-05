@@ -18,6 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * sidebar's pages) and the Worth a look rows under the week.
  */
 
+import { snippetText } from "../../plain-text";
 import { PrototypeIcon } from "../prototype-icon";
 import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -198,7 +199,7 @@ function StoryCard({
                 {story.title?.trim() && story.title.trim() !== story.project.title ? (
                     <span className="mn_PxCard_project">{story.project.title}</span>
                 ) : null}
-                {story.sentence ? <span className="mn_PxCard_text">{story.sentence}</span> : null}
+                {story.sentence ? <span className="mn_PxCard_text">{snippetText(story.sentence)}</span> : null}
                 <Marks story={story} />
             </span>
         </button>

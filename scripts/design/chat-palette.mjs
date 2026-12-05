@@ -141,6 +141,10 @@ try {
                 await modal.waitFor({ state: "detached" });
                 assert.equal(await composer.inputValue(), "/status ");
                 await composer.press("Control+Shift+K");
+                // Tab only once the reopened palette has taken focus: a Tab sent while focus is still
+                // in the composer moves through the page before the palette's trap can hold it.
+                await field.waitFor();
+                await page.waitForFunction(() => !!document.activeElement?.closest(".mj_CommandPalette"));
                 // Like the prototype, the page behind is not dimmed; a click outside still closes it.
                 assert.equal(
                     await page.evaluate(
