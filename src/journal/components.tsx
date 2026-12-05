@@ -1983,15 +1983,10 @@ function ConversationListView({
             (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
         ).length;
     }
-    // Use the account's device names when the snapshot/live roster has not named a box.
-    const chatAgents = useMemo(() => {
-        const roster = new Map((state.agentDevices ?? []).map((agent) => [agent.device_id, agent]));
-        for (const agent of state.agents) {
-            if (agent.name?.trim()) roster.set(agent.device_id, agent);
-        }
-        return [...roster.values()];
-    }, [state.agents, state.agentDevices]);
-    // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
+    const chatAgents = useMemo(
+        () => chatsSkin?.chatAgentRoster(state.agentDevices, state.agents) ?? state.agents,
+        [chatsSkin, state.agents, state.agentDevices],
+    );
     const filterBoxes = chatsSkin?.filterBoxes(state.conversations, chatAgents, coordinatorId) ?? [];
     // A box that has left the list (its chats archived or gone) no longer filters anything.
     const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
@@ -2008,17 +2003,8 @@ function ConversationListView({
                   ? archived.filter(inBox)
                   : archived
               : chatsSkin && chatTab !== "archived"
-                ? active.filter(
-                      (conversation) =>
-                          inBox(conversation) &&
-                          chatsSkin.onTab(
-                              chatTab,
-                              chatsSkin.isRoomConversation(conversation),
-                              needsYouCounts.get(conversation.id) ?? 0,
-                          ),
-                  )
+                ? chatsSkin.filterChatTab(active, chatTab, inBox, needsYouCounts)
                 : active;
-    // New look: the count beside each tab (none on All), over the whole list, not the search.
     const chatTabCounts = chatsSkin?.chatTabCounts(
         state.conversations,
         state.archivedIds,
@@ -2203,14 +2189,11 @@ function ConversationListView({
                           .includes(normalized);
                   })
             : [];
-    // New look: pins past the fold, except any that must stay in view (open, unread, needs you).
-    const pinMustShow = ({ conversation }: { conversation?: Conversation }): boolean =>
-        !!conversation &&
-        (state.selectedConversationId === conversation.id ||
-            effectiveUnread(conversation, state.unreadOverrideIds) ||
-            (needsYouCounts.get(conversation.id) ?? 0) > 0);
-    const pinFold = chatsSkin?.foldPins(pinSection, pinsExpanded, pinMustShow) ?? { shown: pinSection, hidden: 0 };
-    const pinsFoldable = chatsSkin && chatsSkin.foldPins(pinSection, false, pinMustShow).hidden > 0;
+    const pinFold = chatsSkin?.foldChatPins(pinSection, pinsExpanded, state, needsYouCounts) ?? {
+        shown: pinSection,
+        hidden: 0,
+        foldable: false,
+    };
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -2301,7 +2284,7 @@ function ConversationListView({
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
                 preview={preview}
-                agents={chatsOn ? chatAgents : state.agents}
+                agents={chatAgents}
                 coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
             />
@@ -2494,16 +2477,7 @@ function ConversationListView({
                                 setNewSessionOpen(true);
                             }}
                         >
-                            {chatsOn ? (
-                                <>
-                                    <Icon>
-                                        <path d="M12 5v14M5 12h14" />
-                                    </Icon>
-                                    <span className="mn_ChatList_newText">New</span>
-                                </>
-                            ) : (
-                                <ComposeIcon />
-                            )}
+                            {chatsSkin ? <chatsSkin.NewChatLabel /> : <ComposeIcon />}
                         </button>
                     </div>
                 </header>
@@ -2617,16 +2591,12 @@ function ConversationListView({
                                           ),
                                 )}
                             </div>
-                            {pinsFoldable && (
-                                <button
-                                    type="button"
-                                    className="mn_ChatList_morePins"
-                                    aria-expanded={pinsExpanded}
-                                    aria-controls="mn-chat-list-pins"
+                            {chatsSkin && pinFold.foldable && (
+                                <chatsSkin.MorePinsButton
+                                    expanded={pinsExpanded}
+                                    hidden={pinFold.hidden}
                                     onClick={() => setPinsExpanded((expanded) => !expanded)}
-                                >
-                                    {pinsExpanded ? "Fewer pinned" : `More pinned (${pinFold.hidden})`}
-                                </button>
+                                />
                             )}
                         </section>
                     )}
@@ -2655,21 +2625,14 @@ function ConversationListView({
                         !hasAnyActive &&
                         archivedTotal > 0 &&
                         !pinSection.length && <p className="mj_ConversationListEmpty">No active conversations.</p>}
-                    {chatsOn && chatTab === "needs" && !visibleRows.length && (
-                        <p className="mj_ConversationListEmpty">
-                            {query.trim() || activeBox !== null ? "No chats match." : "No chat needs you."}
-                        </p>
+                    {chatsSkin && !visibleRows.length && (
+                        <chatsSkin.ChatListEmpty
+                            tab={chatTab}
+                            query={query}
+                            activeBox={activeBox}
+                            hasPins={pinSection.length > 0}
+                        />
                     )}
-                    {chatsOn && chatTab === "rooms" && !visibleRows.length && (
-                        <p className="mj_ConversationListEmpty">
-                            {query.trim() || activeBox !== null ? "No rooms match." : "No rooms yet."}
-                        </p>
-                    )}
-                    {chatsOn &&
-                        chatTab === "all" &&
-                        activeBox !== null &&
-                        !visibleRows.length &&
-                        !pinSection.length && <p className="mj_ConversationListEmpty">No chats on this box.</p>}
                     {tab === "active" &&
                         (!chatsOn || (chatTab === "all" && activeBox === null)) &&
                         hasAnyActive &&
@@ -5814,6 +5777,7 @@ function InlineAudio({
 }): React.ReactElement {
     const autoload = size !== undefined && size <= AUDIO_AUTOLOAD_MAX_BYTES;
     // `clicked` asks for playback once the blob is in; `inView` only loads it.
+    const chatsSkin = useContext(ChatsLookContext);
     const [clicked, setClicked] = useState(false);
     const [inView, setInView] = useState(false);
     const holderRef = useRef<HTMLButtonElement>(null);
@@ -5839,7 +5803,7 @@ function InlineAudio({
     if (!clicked && !(autoload && inView)) {
         return (
             <button ref={holderRef} className="mj_File" onClick={() => setClicked(true)} aria-label={`Play ${name}`}>
-                <AudioFileIcon className="mj_FileIcon" />
+                {chatsSkin ? <chatsSkin.PlayGlyph /> : <AudioFileIcon className="mj_FileIcon" />}
                 <span className="mj_FileName">{name}</span>
                 {sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
             </button>
@@ -8550,7 +8514,7 @@ function Timeline({
                         scrollToBottom();
                     }}
                 >
-                    ↓
+                    {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
                 </button>
             )}
             {menu.state && (

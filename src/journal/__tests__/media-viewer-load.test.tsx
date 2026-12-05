@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { ChatsLookContext, type ChatsSkin } from "../chats-look";
+import { ChatsLookContext, loadChatsSkin, type ChatsSkin } from "../chats-look";
 import type { MatronJournalClient } from "../client";
 import { MediaViewer } from "../media-viewer";
 
@@ -23,7 +23,10 @@ describe.each([false, true])("MediaViewer before its chunk has loaded (new look:
     let outer: jest.Mock;
     let onOuterKey: (event: KeyboardEvent) => void;
 
-    beforeEach(() => {
+    let skin: ChatsSkin | undefined;
+
+    beforeEach(async () => {
+        skin = newLook ? await loadChatsSkin() : undefined;
         (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         jest.spyOn(console, "error").mockImplementation(() => undefined);
         container = document.createElement("div");
@@ -48,7 +51,7 @@ describe.each([false, true])("MediaViewer before its chunk has loaded (new look:
     });
 
     const viewer = (onClose: () => void): React.ReactElement => (
-        <ChatsLookContext.Provider value={newLook ? ({} as ChatsSkin) : undefined}>
+        <ChatsLookContext.Provider value={skin}>
             <MediaViewer
                 client={{} as MatronJournalClient}
                 items={[]}
@@ -69,6 +72,10 @@ describe.each([false, true])("MediaViewer before its chunk has loaded (new look:
         expect(scrim?.classList.contains("mn_MediaViewer")).toBe(newLook);
         expect(scrim?.getAttribute("data-look")).toBe(newLook ? "new" : null);
 
+        expect(scrim?.querySelector(".mj_FilesPreview_status_loading") !== null).toBe(newLook);
+        expect(scrim?.querySelector(".mj_FilesPreview_spinner") !== null).toBe(newLook);
+        expect(scrim?.querySelector(".mj_MediaViewer_header .mj_MediaViewer_close") !== null).toBe(newLook);
+
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(outer).not.toHaveBeenCalled();
@@ -86,6 +93,7 @@ describe.each([false, true])("MediaViewer before its chunk has loaded (new look:
         const scrim = document.querySelector(".mj_MediaViewer_scrim");
         expect(scrim?.classList.contains("mn_MediaViewer")).toBe(newLook);
         expect(scrim?.getAttribute("data-look")).toBe(newLook ? "new" : null);
+        expect(scrim?.querySelector(".mj_FilesPreview_status_error") !== null).toBe(newLook);
         expect(close).toBeDefined();
         expect(close?.classList.contains("mj_MediaViewer_close")).toBe(newLook);
         expect(document.activeElement).toBe(close);

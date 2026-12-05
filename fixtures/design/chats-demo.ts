@@ -186,6 +186,18 @@ export function chatsDemoItems(): TrackerItem[] {
     ];
 }
 
+/** Two open tasks in the selected chat, so its Tasks list can be reordered (`&tasks=1&taskList=1`). */
+export function chatsDemoTasks(): TrackerItem[] {
+    return ["Draft the release notes", "Tag the build"].map(
+        (title, index) =>
+            ({
+                ...demoQuestion(`it_demo_t${index}`, 45 + index, title, CHATS_DEMO_SELECTED, "Daily desk", 5 + index),
+                kind: "task",
+                awaiting: null,
+            }) as TrackerItem,
+    );
+}
+
 function demoQuestion(
     id: string,
     num: number,

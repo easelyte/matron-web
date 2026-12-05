@@ -8,24 +8,15 @@ Please see LICENSE files in the repository root for full details.
 /* The media viewer in the new Chats look. */
 
 [data-look="new"].mn_MediaViewer {
-    --mn-pending-viewer-bar-pad-y: 8px;
-    --mn-pending-viewer-bar-pad-x: 12px;
-    --mn-pending-viewer-tile: 26px;
     --mn-pending-viewer-step: 26px;
     --mn-pending-viewer-step-radius: 6px;
-    --mn-pending-viewer-button-radius: 8px;
-    --mn-pending-viewer-button-pad-x: 9px;
-    --mn-pending-viewer-name-weight: 600;
-    --mn-pending-viewer-button-weight: 500;
-    --mn-pending-viewer-meta-type: 11px;
+    --mn-pending-viewer-hover: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
     --mn-pending-viewer-image-gap: 17px;
     --mn-pending-viewer-image-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
     --mn-pending-viewer-zoom-radius: 14px;
     --mn-pending-viewer-zoom-bottom: 11px;
     --mn-pending-viewer-zoom-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
     --mn-pending-viewer-zoom-pct: 38px;
-    --mn-pending-viewer-ring: color-mix(in srgb, var(--matron-text-primary) 18%, transparent);
-    --mn-pending-viewer-hover: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
 
     padding: 0;
     background: var(--matron-surface-sunken);
@@ -41,58 +32,6 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 0;
     background: var(--matron-surface-sunken);
     box-shadow: none;
-}
-
-/* ---------- The toolbar ---------- */
-
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
-    gap: var(--matron-space-5);
-    min-height: calc(var(--mn-pending-viewer-tile) + 2 * var(--mn-pending-viewer-bar-pad-y));
-    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-    padding: var(--mn-pending-viewer-bar-pad-y) var(--mn-pending-viewer-bar-pad-x);
-    background: var(--matron-surface-card);
-}
-
-[data-look="new"] .mn_MediaViewer_tile {
-    display: inline-flex;
-    width: var(--mn-pending-viewer-tile);
-    height: var(--mn-pending-viewer-tile);
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--matron-radius-row);
-    background: var(--matron-surface-sunken);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
-    color: var(--matron-text-secondary);
-}
-
-[data-look="new"] .mn_MediaViewer_tile svg {
-    width: calc(var(--mn-pending-viewer-tile) / 2);
-    height: calc(var(--mn-pending-viewer-tile) / 2);
-}
-
-[data-look="new"] .mn_MediaViewer_title {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-}
-
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_name {
-    color: var(--matron-text-primary);
-    font-family: inherit;
-    font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-viewer-name-weight);
-    line-height: 1.3;
-}
-
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_meta {
-    display: block;
-    overflow: hidden;
-    color: var(--matron-text-secondary);
-    font-family: inherit;
-    font-size: var(--mn-pending-viewer-meta-type);
-    line-height: 1.3;
-    text-overflow: ellipsis;
 }
 
 [data-look="new"] .mn_MediaViewer_stepper {
@@ -137,43 +76,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MediaViewer_step svg {
     width: var(--matron-space-7);
     height: var(--matron-space-7);
-}
-
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_download {
-    height: var(--mn-pending-viewer-step);
-    gap: var(--matron-space-2);
-    border: 0;
-    border-radius: var(--mn-pending-viewer-button-radius);
-    padding: 0 var(--mn-pending-viewer-button-pad-x);
-    background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--mn-pending-viewer-ring);
-    color: var(--matron-text-primary);
-    font-family: inherit;
-    font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-viewer-button-weight);
-    text-decoration: none;
-}
-
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_download svg {
-    display: none;
-}
-
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_download:hover:not(:disabled) {
-    background: var(--mn-pending-viewer-hover);
-}
-
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_close {
-    width: var(--matron-height-control);
-    height: var(--matron-height-control);
-    border-radius: 50%;
-    background: var(--matron-surface-sunken);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
-    color: var(--matron-text-secondary);
-}
-
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_close:hover {
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-primary);
 }
 
 /* ---------- The file ---------- */
@@ -225,7 +127,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_caption {
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
-    padding: var(--matron-space-4) var(--mn-pending-viewer-bar-pad-x);
+    padding: var(--matron-space-4) var(--matron-space-6);
     background: var(--matron-surface-card);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
@@ -244,52 +146,25 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
-        padding-block-start: calc(var(--mn-pending-viewer-bar-pad-y) + env(safe-area-inset-top, 0));
+        padding-block-start: calc(var(--matron-space-4) + env(safe-area-inset-top, 0));
     }
 }
 
 /* ---------- Phone: Download and Close as round buttons, the stepper on its own row ---------- */
 
 @media (max-width: 599px) {
-    [data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
-        flex-wrap: wrap;
-        row-gap: var(--matron-space-3);
-        padding: calc(var(--matron-space-4) + env(safe-area-inset-top, 0)) var(--matron-space-7) var(--matron-space-3);
-    }
-
     [data-look="new"] .mn_MediaViewer_stepper {
         order: 1;
-        flex-basis: 100%;
-        margin: 0;
+        flex-basis: calc(100% + 2 * var(--matron-space-6));
+        box-sizing: border-box;
+        margin: 0 calc(var(--matron-space-6) * -1);
+        padding: var(--matron-space-3) calc(var(--matron-space-6) + var(--matron-space-1));
+        border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     }
 
     [data-look="new"] .mn_MediaViewer_step {
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
-    }
-
-    [data-look="new"].mn_MediaViewer .mj_MediaViewer_download,
-    [data-look="new"].mn_MediaViewer .mj_MediaViewer_close {
-        width: var(--matron-height-glass);
-        height: var(--matron-height-glass);
-        justify-content: center;
-        border-radius: 50%;
-        padding: 0;
-        background: var(--matron-surface-card);
-        box-shadow: var(--matron-shadow-float);
-    }
-
-    [data-look="new"].mn_MediaViewer .mj_MediaViewer_download svg {
-        display: block;
-    }
-
-    [data-look="new"].mn_MediaViewer .mj_MediaViewer_download span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
     }
 
     [data-look="new"].mn_MediaViewer .mj_MediaViewer_zoomBtn {
@@ -304,18 +179,12 @@ Please see LICENSE files in the repository root for full details.
     inset-block-end: var(--mn-viewer-nav-bottom, 0);
 }
 
-/* A failed chunk uses the same sunken ground and round Close as the loaded viewer. */
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_loadFailed {
-    gap: var(--matron-space-5);
-    padding: var(--matron-space-7);
-    background: var(--matron-surface-sunken);
-    text-align: center;
+/* While bytes are loading, the stage is a status area, not a blank canvas with zoom controls. */
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_stage:has(> .mj_FilesPreview_status) {
+    padding: 0;
 }
 
-[data-look="new"].mn_MediaViewer .mj_MediaViewer_loadFailed .mj_MediaViewer_error {
-    color: var(--matron-text-primary);
-    font-family: inherit;
-    font-size: var(--matron-type-body);
-    font-weight: normal;
-    line-height: 1.5;
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_stage:has(> .mj_FilesPreview_status) .mj_MediaViewer_canvas,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_stage:has(> .mj_FilesPreview_status) .mj_MediaViewer_zoom {
+    display: none;
 }

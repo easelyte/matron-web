@@ -14,11 +14,13 @@ Please see LICENSE files in the repository root for full details.
  * says whether it shows right now (`visible`), so More closes when the bar goes away.
  */
 
+import { PrototypeIcon } from "../prototype-icon";
 import React, { useEffect, useRef, useState } from "react";
 
 import type { NavKey } from "../../NavRail";
 import {
     ChannelLinesIcon,
+    CoordinatorIcon,
     ChatBubbleIcon,
     InboxTrayIcon,
     LensIcon,
@@ -26,7 +28,6 @@ import {
     MemoryMarkIcon,
     BoxesIcon,
 } from "./rail-icons";
-import { KebabIcon, PersonCheckIcon, SettingsIcon } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
 import { registerMoreSheet, type ShellTab } from "./shell-layout";
 
@@ -181,7 +182,7 @@ export function ShellTabBar({
                     tabButton(
                         "coordinator",
                         "Coordinator",
-                        PersonCheckIcon,
+                        CoordinatorIcon,
                         coordinatorUnread,
                         "unread",
                         "unread",
@@ -205,7 +206,7 @@ export function ShellTabBar({
                     onClick={() => setMoreOpen((open) => !open)}
                 >
                     <span className="mn_ShellTab_icon" aria-hidden="true">
-                        <KebabIcon />
+                        <PrototypeIcon name="more" />
                         {moreCount > 0 ? (
                             <Badge count={moreCount} tone="needs-you" />
                         ) : (
@@ -253,7 +254,7 @@ export function ShellTabBar({
                             data-nav="settings"
                             onClick={() => choose(onSettings)}
                         >
-                            <SettingsIcon aria-hidden="true" />
+                            <PrototypeIcon name="gear" />
                             <span className="mn_ShellMore_label">Settings</span>
                         </button>
                     </MoreSheet>

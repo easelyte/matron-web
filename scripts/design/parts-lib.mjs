@@ -160,3 +160,38 @@ export function compareMeasures(app, reference, measures) {
     }
     return { rows, missing };
 }
+
+/** In-page SVG geometry reader, shared by icon checks. */
+export function readIconDrawings(selector) {
+    const keys = [
+        "d",
+        "viewBox",
+        "cx",
+        "cy",
+        "r",
+        "rx",
+        "ry",
+        "x",
+        "y",
+        "width",
+        "height",
+        "points",
+        "x1",
+        "y1",
+        "x2",
+        "y2",
+        "transform",
+    ];
+    return (typeof selector === "string" ? [...document.querySelectorAll(selector)] : selector)
+        .filter((el) => el instanceof SVGSVGElement && el.getBoundingClientRect().width > 0)
+        .map((svg) =>
+            [svg, ...svg.querySelectorAll("path,circle,rect,line,polyline,polygon,ellipse,g")].map((el) => [
+                el.localName,
+                Object.fromEntries(
+                    keys
+                        .filter((key) => el.hasAttribute(key) && !(el === svg && ["width", "height"].includes(key)))
+                        .map((key) => [key, el.getAttribute(key)]),
+                ),
+            ]),
+        );
+}
