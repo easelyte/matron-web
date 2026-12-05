@@ -18,6 +18,10 @@ Please see LICENSE files in the repository root for full details.
      under 600    the phone tab bar, no rail     list and detail stacked                  */
 
 [data-shell="new"] {
+    --mn-pending-more-icon: 18px;
+    --mn-pending-more-chevron: 14px;
+    --mn-pending-more-title-tracking: -0.02em;
+    --mn-pending-more-label-weight: 500;
     --mn-pending-pin-emoji: 15px;
     --mn-pending-history-glyph: 19px;
     --mn-pending-history-stroke: 1.5px;
@@ -449,6 +453,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
+    font-weight: 400;
 }
 
 [data-shell="new"] .mn_RailPin:hover .mn_RailPin_avatar {
@@ -982,14 +987,15 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--matron-shadow-popover);
 }
 
-[data-shell="new"] .mn_ShellMore_row {
+[data-shell="new"] [data-look="new"] .mn_ShellMore_row {
     position: relative;
     display: flex;
     min-height: var(--matron-height-glass);
     align-items: center;
-    gap: var(--matron-space-6);
-    padding: 0 var(--matron-space-7);
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-4) var(--matron-space-7);
     border: 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: transparent;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
@@ -997,18 +1003,47 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 
-[data-shell="new"] .mn_ShellMore_row svg {
-    width: var(--matron-height-tab-icon);
-    height: var(--matron-height-tab-icon);
-    color: var(--matron-text-secondary);
+[data-shell="new"] [data-look="new"] .mn_ShellMore_row svg {
+    color: var(--matron-text-primary);
 }
 
-[data-shell="new"] .mn_ShellMore_label {
+[data-shell="new"] [data-look="new"] .mn_ShellMore_label {
     flex: 1 1 auto;
+    font-weight: var(--mn-pending-more-label-weight);
+}
+
+[data-shell="new"] [data-look="new"] .mn_ShellMore_title {
+    margin: 0;
+    padding: var(--matron-space-4) var(--matron-space-7);
+    font-size: var(--matron-type-root-title);
+    letter-spacing: var(--mn-pending-more-title-tracking);
+    color: var(--matron-text-primary);
+}
+
+[data-shell="new"] [data-look="new"] .mn_ShellMore_row svg {
+    flex: none;
+    width: var(--mn-pending-more-icon);
+    height: var(--mn-pending-more-icon);
+}
+
+[data-shell="new"] [data-look="new"] .mn_ShellMore_row .mn_ShellMore_chevron {
+    width: var(--mn-pending-more-chevron);
+    height: var(--mn-pending-more-chevron);
+}
+
+[data-shell="new"] [data-look="new"] .mn_ShellMore_label small {
+    display: block;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-shell="new"] [data-look="new"] .mn_ShellMore_row:disabled {
+    color: var(--matron-text-secondary);
+    cursor: default;
 }
 
 /* In a More row the count sits at the row's end, not on a glyph corner. */
-[data-shell="new"] .mn_ShellMore_row .mn_ShellBadge {
+[data-shell="new"] [data-look="new"] .mn_ShellMore_row .mn_ShellBadge {
     position: static;
     transform: none;
 }

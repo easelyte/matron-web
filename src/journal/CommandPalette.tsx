@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { SlashPaletteRow } from "./SlashPaletteRow";
 import { useSheetLifecycle } from "./PinDialogs";
 import { isMacPlatform, matchShortcut } from "./shortcuts";
 import { type BotCommand, CLAUDE_BRIDGE_COMMANDS, filterCommands } from "./slash-palette";
@@ -27,8 +28,10 @@ export function CommandPalette({
     commands = CLAUDE_BRIDGE_COMMANDS,
     onPick,
     onClose,
+    newLook = false,
 }: {
     commands?: BotCommand[];
+    newLook?: boolean;
     onPick: (command: BotCommand) => void;
     onClose: () => void;
 }): React.ReactElement {
@@ -91,6 +94,7 @@ export function CommandPalette({
     return createPortal(
         <div
             className="mj_UploadConfirm_scrim mj_CommandPalette_scrim"
+            data-look={newLook ? "new" : undefined}
             role="dialog"
             aria-modal="true"
             aria-label="Slash commands"
@@ -128,8 +132,9 @@ export function CommandPalette({
                 />
                 <div className="mj_CommandPalette_list" id={LISTBOX_ID} role="listbox" aria-label="Commands">
                     {rows.map((command, index) => (
-                        <div
+                        <SlashPaletteRow
                             key={command.trigger}
+                            command={command}
                             id={rowId(index)}
                             ref={index === active ? highlightedRow : undefined}
                             className={`mj_SlashPalette_row${index === active ? " mj_SlashPalette_row_highlighted" : ""}`}
@@ -138,11 +143,7 @@ export function CommandPalette({
                             onMouseEnter={() => setHighlighted(index)}
                             onMouseDown={(event) => event.preventDefault()}
                             onClick={() => onPick(command)}
-                        >
-                            <span className="mj_SlashPalette_trigger">{command.trigger}</span>
-                            {command.argHint && <span className="mj_SlashPalette_argHint">{command.argHint}</span>}
-                            <span className="mj_SlashPalette_summary">{command.summary}</span>
-                        </div>
+                        />
                     ))}
                 </div>
                 {rows.length === 0 && (

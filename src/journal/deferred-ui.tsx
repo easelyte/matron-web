@@ -31,6 +31,7 @@ import type { SignInView } from "./new/signin/types";
 import "./new/signin/signin-frame.pcss";
 import { PinDialog as CurrentPinDialog } from "./PinDialogs";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
+import { isMacPlatform, matchShortcut } from "./shortcuts";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
 type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").SettingsSheet>;
@@ -85,7 +86,9 @@ export function SheetFrame({
     label,
     failed,
     onClose,
+    newLook,
 }: {
+    newLook?: boolean;
     scrimClassName: string;
     sheetClassName: string;
     label: string;
@@ -96,6 +99,7 @@ export function SheetFrame({
     return createPortal(
         <div
             className={scrimClassName}
+            data-look={newLook ? "new" : undefined}
             onClick={(event) => {
                 if (event.target === event.currentTarget) onClose();
             }}
@@ -111,6 +115,40 @@ export function SheetFrame({
         document.body,
     );
 }
+
+type CommandPaletteProps = ComponentProps<typeof import("./CommandPalette").CommandPalette>;
+
+function CommandPaletteFrame({
+    onClose,
+    newLook,
+    failed,
+}: CommandPaletteProps & { failed: boolean }): React.ReactElement {
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent): void => {
+            if (matchShortcut(event, isMacPlatform())?.kind !== "commandPalette") return;
+            event.preventDefault();
+            if (!event.repeat) onClose();
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [onClose]);
+    return (
+        <SheetFrame
+            scrimClassName="mj_UploadConfirm_scrim mj_CommandPalette_scrim"
+            sheetClassName="mj_CommandPalette"
+            label="Slash commands"
+            newLook={newLook}
+            failed={failed}
+            onClose={onClose}
+        />
+    );
+}
+
+export const CommandPalette = deferred<CommandPaletteProps>(
+    () => import(/* webpackChunkName: "command-palette" */ "./CommandPalette").then((module) => module.CommandPalette),
+    (props, failed) => <CommandPaletteFrame {...props} failed={failed} />,
+    false,
+);
 
 type MediaBrowserSheetProps = ComponentProps<typeof import("./media-browser").MediaBrowserSheet>;
 
