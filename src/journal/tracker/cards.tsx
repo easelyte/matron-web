@@ -84,8 +84,7 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
     const payload = event.payload;
     const num = asNumber(payload.num);
     const kind = itemKind(payload);
-    const embed = skin && payload.consent !== "transfer";
-    const handover = payload.consent === "handover";
+    const embed = skin?.itemEmbedClass(payload.consent);
     const open = (): void => client.openTrackerItem(num);
     const title = asString(payload.title).trim();
     const action = asString(payload.action);
@@ -109,11 +108,16 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
 
     return (
         // Keep the comment outside the open-item controls: its markdown may contain independent links and buttons.
-        <div
-            className={`mj_PromptCard mj_TrackerCard${embed ? skin.itemEmbedClass(handover) : ""}${needsYou ? " mj_TrackerCard_needsyou" : ""}`}
-        >
-            {embed ? (
-                <skin.ItemEmbedRow kind={kind} num={num} title={title} handover={handover} open={open} status={pill} />
+        <div className={`mj_PromptCard mj_TrackerCard${embed ?? ""}${needsYou ? " mj_TrackerCard_needsyou" : ""}`}>
+            {skin && embed ? (
+                <skin.ItemEmbedRow
+                    kind={kind}
+                    num={num}
+                    title={title}
+                    consent={payload.consent}
+                    open={open}
+                    status={pill}
+                />
             ) : (
                 <button type="button" className="mj_TrackerCard_row" onClick={open}>
                     <span className="mj_TrackerCard_glyph" aria-hidden="true">

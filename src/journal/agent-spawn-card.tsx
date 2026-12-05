@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { JournalApiError } from "./api";
-import { ChatsLookContext } from "./chats-look";
+import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { APPROVE_ON_DEVICE, approvalKeyNote } from "./tracker/format";
 import { formatClockTime } from "./date-format";
 import {
@@ -38,11 +38,11 @@ export function PromptTerminalGlyph(): React.ReactElement {
 }
 
 /** The same accessible header and plain status rows serve all conversational asks. */
-export function promptCardHeader(ts: number, label: string, needsYou?: boolean): React.ReactElement {
+export function promptCardHeader(ts: number, label: string, badge?: React.ReactNode): React.ReactElement {
     return (
         <div className="mj_PromptHeader">
             <span className="mj_PromptLabel">{label}</span>
-            {needsYou && <span className="mj_CardNeedsYou">Needs you</span>}
+            {badge}
             <time className="mj_PromptTime" dateTime={new Date(ts).toISOString()}>
                 {formatClockTime(ts)}
             </time>
@@ -61,13 +61,13 @@ export function promptStatus(state: string, text: string, textClass = "mj_Muted"
 
 /** Preserve the existing order on the current look; the new chat draws the primary first. */
 export function agentConsentButtons(
-    newLook: boolean,
+    skin: ChatsSkin | undefined,
     pending: boolean,
     onAnswer: (decision: AgentSpawnDecision) => void,
-    denyLabel = newLook ? "Decline" : "Deny",
+    denyLabel = skin?.spawnDenyLabel ?? "Deny",
     needsKey = false,
 ): React.ReactElement {
-    const decisions: AgentSpawnDecision[] = newLook ? ["approve", "deny"] : ["deny", "approve"];
+    const decisions: AgentSpawnDecision[] = skin?.consentDecisions ?? ["deny", "approve"];
     return (
         <div className="mj_PromptOptions">
             {decisions.map((decision) => {
@@ -197,7 +197,7 @@ export function AgentSpawnCard({
     timeline?: boolean;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
-    const compact = timeline && skin;
+    const compact = timeline ? skin : undefined;
     const payload = event.payload;
     const task = asString(payload.task);
     const topic = asString(payload.topic);
@@ -316,12 +316,10 @@ export function AgentSpawnCard({
     const pseudoResolved = resolved || coordinatorAnswered || alreadyAnswered || gone || answeredHere;
 
     return (
-        <div className={`mj_PromptCard mj_PromptCard_spawn${pseudoResolved ? " mj_AskCard_settled" : ""}`}>
-            {promptCardHeader(
-                event.ts,
-                compact ? `${fromName || fromConvoTitle || "Agent"} wants to start a session` : "Agent spawn request",
-                !!compact && !pseudoResolved && !isReadOnly,
-            )}
+        <div className={`mj_PromptCard mj_PromptCard_spawn${compact?.askCardClass(pseudoResolved, true) ?? ""}`}>
+            {compact
+                ? compact.spawnHeader(event.ts, fromName, fromConvoTitle, !pseudoResolved && !isReadOnly)
+                : promptCardHeader(event.ts, "Agent spawn request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptTerminalGlyph />
@@ -370,7 +368,7 @@ export function AgentSpawnCard({
             {!isReadOnly &&
                 !answersElsewhere &&
                 !pseudoResolved &&
-                agentConsentButtons(!!compact, pending, handleAnswer, denyLabel, needsKey)}
+                agentConsentButtons(compact, pending, handleAnswer, denyLabel, needsKey)}
             {pending && promptStatus("pending", "Sending…")}
             {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
             {needsKey && promptStatus("retryable", approvalKeyNote(false))}

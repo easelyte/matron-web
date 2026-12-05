@@ -14,17 +14,18 @@ export function ItemEmbedRow({
     kind,
     num,
     title,
-    handover,
+    consent,
     open,
     status,
 }: {
     kind: TrackerItemKind;
     num: number;
     title: string;
-    handover: boolean;
+    consent: unknown;
     open: () => void;
     status: React.ReactNode;
 }): React.ReactElement {
+    const handover = consent === "handover";
     const Row = handover ? "button" : "div";
     const Title = handover ? "span" : "button";
     return (
@@ -65,6 +66,7 @@ export function ItemEmbedRow({
     );
 }
 
-export function itemEmbedClass(handover: boolean): string {
-    return handover ? " mj_ItemEmbed mj_ItemEmbed_handover" : " mj_ItemEmbed";
+export function itemEmbedClass(consent: unknown): string {
+    if (consent === "transfer") return "";
+    return consent === "handover" ? " mj_ItemEmbed mj_ItemEmbed_handover" : " mj_ItemEmbed";
 }

@@ -5281,6 +5281,7 @@ function PromptCard({
     permission?: boolean;
     isReadOnly?: boolean;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const [freeText, setFreeText] = useState("");
     // Indexes of the options ticked on a pick_many question; nothing is sent until Send.
     const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
@@ -5381,7 +5382,7 @@ function PromptCard({
 
     return (
         <div
-            className={`mj_PromptCard mj_AskCard${permission ? " mj_PromptCard_permission" : ""}${resolved ? " mj_AskCard_settled" : ""}`}
+            className={`mj_PromptCard${permission ? " mj_PromptCard_permission" : ""}${skin?.askCardClass(resolved) ?? ""}`}
         >
             {promptCardHeader(event.ts, permission ? "Permission request" : "Question")}
             <div className="mj_PromptBody">
@@ -5560,7 +5561,7 @@ function AgentChatRequestCard({
     isReadOnly?: boolean;
     onAnswer?: (decision: AgentChatDecision) => Promise<unknown>;
 }): React.ReactElement {
-    const newLook = useChatsLookOn();
+    const skin = useContext(ChatsLookContext);
     const cardKey = agentChatCardKey(event);
     const flightKey = `${answersScope ?? ""}|${cardKey}`;
     const [remembered, setRemembered] = useState(() => rememberedAgentChatAnswer(answersScope, cardKey));
@@ -5631,7 +5632,7 @@ function AgentChatRequestCard({
     if (request.justification) fields.push(["why", "Why", request.justification]);
 
     return (
-        <div className={`mj_PromptCard mj_PromptCard_chat mj_AskCard${settled ? " mj_AskCard_settled" : ""}`}>
+        <div className={`mj_PromptCard mj_PromptCard_chat${skin?.askCardClass(!!settled) ?? ""}`}>
             {promptCardHeader(event.ts, "Agent chat request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
@@ -5647,7 +5648,7 @@ function AgentChatRequestCard({
                     </div>
                 ))}
             </div>
-            {!isReadOnly && !settled && agentConsentButtons(newLook, sending, handleAnswer, "Decline")}
+            {!isReadOnly && !settled && agentConsentButtons(skin, sending, handleAnswer, "Decline")}
             {sending && promptStatus("pending", "Sending…")}
             {!settled && phase.kind === "failed" && (
                 <div className="mj_PromptResolved mj_PromptResolved_failed" role="alert">
