@@ -87,6 +87,21 @@ function bundleSizes() {
     const files = assetFiles.filter((f) => !isPdfWorker(f));
     const pdfWorkerFiles = assetFiles.filter(isPdfWorker);
     const entry = files.filter((f) => html.includes(f));
+    // These interaction-only modules must not move back into the entry or the signed-in skins.
+    // Check the production source maps, not minified symbol names or the chunk IDs (which change).
+    const deferredModules = [
+        "/src/journal/PinDialogs.tsx",
+        "/src/journal/files/preview/FilePreview.tsx",
+        "/src/journal/new-session-sheet.tsx",
+    ];
+    const startup = files.filter(
+        (f) => f.endsWith(".js") && (entry.includes(f) || /^(chats-skin|tasks-skin)\./.test(f)),
+    );
+    const eager = startup.flatMap((f) => {
+        const { sources } = JSON.parse(fs.readFileSync(path.join(assets, `${f}.map`), "utf8"));
+        return deferredModules.filter((module) => sources.some((source) => source.endsWith(module)));
+    });
+    if (eager.length) throw new Error(`Interaction-only modules in startup chunks: ${eager.join(", ")}`);
     const sizeOf = (list) =>
         list.reduce(
             (acc, f) => {
