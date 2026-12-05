@@ -93,6 +93,9 @@ import {
     type JournalBoxStatusFrame,
     type Grant,
     type GrantAnswer,
+    type ShareRequest,
+    type SessionShare,
+    type PersonRoom,
     type BriefingLatest,
     type BriefingRefresh,
     type BriefingState,
@@ -3176,6 +3179,42 @@ export class MatronJournalClient {
     public async answerGrant(grantId: string, answer: GrantAnswer, signal?: AbortSignal): Promise<Grant> {
         if (!this.api) throw new Error("Not signed in.");
         return this.api.answerGrant(grantId, answer, signal);
+    }
+
+    public listGrants(): Promise<Grant[]> {
+        return this.deviceAdminApi().grants();
+    }
+
+    public shareSubject(kind: "mission" | "project", id: string, body: ShareRequest): Promise<Grant> {
+        return this.deviceAdminApi().share(kind, id, body);
+    }
+
+    public revokeGrant(id: string): Promise<void> {
+        return this.deviceAdminApi().revokeGrant(id);
+    }
+
+    public listSessionShares(convoId?: string): Promise<SessionShare[]> {
+        return this.deviceAdminApi().sessionShares(convoId);
+    }
+
+    public shareSession(convoId: string, contact: string): Promise<SessionShare> {
+        return this.deviceAdminApi().shareSession(convoId, contact);
+    }
+
+    public unshareSession(id: string): Promise<void> {
+        return this.deviceAdminApi().unshareSession(id);
+    }
+
+    public answerSessionShare(id: string, decision: GrantAnswer["decision"]): Promise<SessionShare> {
+        return this.deviceAdminApi().answerSessionShare(id, decision);
+    }
+
+    public loadPersonRoom(id: string): Promise<PersonRoom> {
+        return this.deviceAdminApi().personRoom(id);
+    }
+
+    public answerPersonRoom(id: string, decision: GrantAnswer["decision"]): Promise<PersonRoom> {
+        return this.deviceAdminApi().answerPersonRoom(id, decision);
     }
 
     // ── People: contacts, and contacts on other journals by invite link ─────────────────────

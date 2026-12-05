@@ -49,7 +49,14 @@ import {
     type RememberedAgentChatAnswer,
     unanswerableAgentRequestNotice,
 } from "./agent-chat";
-import { parsePeopleCard, PeopleCardView, PromptPeopleGlyph } from "./people-card";
+import { PromptPeopleGlyph } from "./icons";
+import { deferred } from "./lazy";
+import { SharingSheet } from "./new/sharing/deferred";
+const SharingCard = deferred(
+    () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
+    () => <p role="status">Loading request…</p>,
+    false,
+);
 import { isMediaExpiredError, JournalApiError } from "./api";
 import {
     errorMessage,
@@ -3811,6 +3818,7 @@ function HeaderOverflowMenu({
         [],
     );
 
+    const [sharing, setSharing] = useState(false);
     const [pinDialog, setPinDialog] = useState<PinDialogTarget>();
     const id = conversation.id;
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
@@ -4028,6 +4036,24 @@ function HeaderOverflowMenu({
                             {isUnread ? "Mark as read" : "Mark as unread"}
                         </button>
                     )}
+                    {chatsOn &&
+                        conversation.agent_device_id &&
+                        !conversation.parent_convo_id &&
+                        !conversation.kind &&
+                        id !== state.coordinatorConvoId && (
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    close();
+                                    setSharing(true);
+                                }}
+                            >
+                                <PromptPeopleGlyph />
+                                Share session…
+                            </button>
+                        )}
                     {chatsOn && <MenuSeparator />}
                     <button
                         className="mj_ConversationMenu_item"
@@ -4071,6 +4097,13 @@ function HeaderOverflowMenu({
                 >
                     {usage(closeUsage)}
                 </div>
+            )}
+            {sharing && (
+                <SharingSheet
+                    client={client}
+                    target={{ kind: "session", id, title: conversation.title }}
+                    onClose={() => setSharing(false)}
+                />
             )}
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />
@@ -6744,23 +6777,22 @@ export function EventContent({
             // A person-to-person ask (contact, mission share, hand-over, session share, room or
             // talk) is answered on its mirror tracker item: nothing reads a prompt_reply to it, so
             // the card opens that item. A hand-over also answers its grant from the card.
-            const people = parsePeopleCard(event.payload);
-            if (people) {
+            if (
+                [
+                    "contact_request",
+                    "contact_invite",
+                    "mission_share",
+                    "mission_handover",
+                    "session_share",
+                    "person_room",
+                ].includes(asString(event.payload.kind))
+            ) {
                 return (
-                    <PeopleCardView
+                    <SharingCard
                         key={`${event.convo_id}:${event.seq}`}
+                        client={client}
                         event={event}
-                        card={people}
-                        findItem={(convoId, url) => client.findConsentItem(convoId, url)}
-                        onOpenItem={(num) => client.openTrackerItem(num)}
-                        loadGrant={(grantId) => client.loadGrant(grantId)}
-                        // A read-only transcript (a sub-chat or a subagent pane) shows how a
-                        // hand-over stands but never answers it.
-                        answerGrant={isReadOnly ? undefined : (grantId, answer) => client.answerGrant(grantId, answer)}
-                        answerInviteAsk={
-                            isReadOnly ? undefined : (askId, decision) => client.answerInviteAsk(askId, decision)
-                        }
-                        loadConsentItem={(convoId, url) => client.findConsentItemRow(convoId, url)}
+                        readOnly={isReadOnly}
                     />
                 );
             }

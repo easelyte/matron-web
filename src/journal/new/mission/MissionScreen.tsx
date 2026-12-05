@@ -19,7 +19,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronLeftIcon, ClipboardIcon, CloseIcon, KebabIcon, ProjectsIcon } from "../../icons";
+import { ChevronLeftIcon, ClipboardIcon, CloseIcon, KebabIcon, ProjectsIcon, PromptPeopleGlyph } from "../../icons";
 import { MarkdownBody } from "../../markdown";
 import { displayRawTitle } from "../../SessionTag";
 import type {
@@ -59,6 +59,7 @@ export interface MissionScreenProps {
     now: number;
     initialTab?: MissionTab;
     onBack: () => void;
+    onShare?: () => void;
     onOpenProject?: (num: number) => void;
     onOpenItem: (num: number) => void;
     onOpenConversation: (id: string) => void;
@@ -345,6 +346,7 @@ export function MissionScreen({
     onMove,
     onClose,
     onCopyLink,
+    onShare,
     loadClosedItems,
 }: MissionScreenProps): React.ReactElement {
     const { mission } = detail;
@@ -408,6 +410,7 @@ export function MissionScreen({
             : []),
         ...(canMove ? [{ label: "Move to project…", icon: <ProjectsIcon />, onSelect: () => setSheet("move") }] : []),
         ...(onCopyLink ? [{ label: "Copy link", icon: <ClipboardIcon />, onSelect: onCopyLink }] : []),
+        ...(onShare ? [{ label: "Share…", icon: <PromptPeopleGlyph />, onSelect: onShare }] : []),
     ];
 
     const markdown = (text: string, label: string): React.ReactElement => (

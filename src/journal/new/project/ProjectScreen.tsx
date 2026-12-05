@@ -28,6 +28,7 @@ import {
     KebabIcon,
     PlusCircleIcon,
     ProjectsIcon,
+    PromptPeopleGlyph,
 } from "../../icons";
 import type { Mission, Project, ProjectDetail, ProjectFileRow } from "../../types";
 import { formatRelativeTime, oneLine, plural } from "../../tracker/format";
@@ -71,6 +72,7 @@ export interface ProjectScreenProps {
     /** The Latest feed's next pages are in flight. */
     loadingMore?: boolean;
     onBack: () => void;
+    onShare?: () => void;
     onOpenMission: (num: number) => void;
     onOpenItem: (num: number) => void;
     /** "Show more" once every loaded row shows: fetch the next page of every kind that has one. */
@@ -404,6 +406,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
         missions,
         loadingMore = false,
         onBack,
+        onShare,
         onOpenMission,
         onOpenItem,
         onLoadMore,
@@ -497,6 +500,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
               ...(onMerge && merges.length > 0
                   ? [{ label: "Merge into…", icon: <BranchIcon />, onSelect: () => setSheet("merge") }]
                   : []),
+              ...(onShare ? [{ label: "Hand over…", icon: <PromptPeopleGlyph />, onSelect: onShare }] : []),
               ...(onCloseProject
                   ? [
                         {
