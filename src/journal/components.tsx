@@ -4253,7 +4253,11 @@ function useChipFit(
                     : Math.max(naturalTextWidth(heading), contentWidth(meta));
             // The title's stub: `min-width: min(6rem, 100%)` on the title cluster in the CSS.
             const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-            const titleStub = Math.min(titleWant, CHIP_TITLE_STUB_REM * rem);
+            // With the phone status avatar present, the mission chip is on the meta line,
+            // not beside the title. Reserving a title stub there would hide the chip when the
+            // avatar takes its 44px track, even though the title spans both columns.
+            const titleStub =
+                newLook && window.innerWidth <= SHELL_PHONE_MAX ? 0 : Math.min(titleWant, CHIP_TITLE_STUB_REM * rem);
             const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
             // The chip without its name ("#12 +2"), and with all of it, capped like the CSS.
             // What the chip takes without its name: its other parts, one by one. The chip's own
@@ -4545,6 +4549,7 @@ function ChatHeader({
         narrow && hasMeters,
         setFilesFor,
     );
+    const avatar = skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />;
     const rowMeters =
         skin?.visibleHeaderMeters(meters, narrow, step, fit?.vitalsHidden ?? collapse.vitalsHidden) ?? meters;
     return (
@@ -4563,7 +4568,24 @@ function ChatHeader({
                     splitTitle(conversationTitle(conversation)).title || title
                 ) : undefined
             }
-            avatar={skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />}
+            avatar={
+                skin && phoneWide && window.innerWidth <= SHELL_PHONE_MAX && conversation ? (
+                    <skin.PhoneStatusAvatar
+                        key={conversation.id}
+                        avatar={avatar}
+                        client={client}
+                        conversation={conversation}
+                        status={status}
+                        boxStatus={state.boxStatuses[conversation.agent_device_id ?? -1]}
+                        boxName={boxName}
+                        meters={meters}
+                        now={usageNow}
+                        onCompact={usageCompact}
+                    />
+                ) : (
+                    avatar
+                )
+            }
             subtitle={
                 skin ? (
                     <skin.ChatHeaderMeta

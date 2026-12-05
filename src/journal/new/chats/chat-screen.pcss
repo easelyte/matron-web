@@ -10,9 +10,8 @@ Please see LICENSE files in the repository root for full details.
    rule is scoped under [data-look="new"]; values are design tokens, and the ones the design has no
    token for yet are declared once in the next block. */
 
-[data-look="new"].mj_ChatView_body {
-    --mn-pending-cap-gap: 8px;
-    --mn-pending-fade-h: 72px;
+[data-look="new"].mj_ChatView_body,
+[data-look="new"].mn_SessionStatusScrim {
     --mn-pending-usage-bar: 44px;
     --mn-pending-usage-bar-h: 5px;
     --mn-pending-usage-pop-w: 360px;
@@ -32,6 +31,11 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-usage-compact-gap: 4px;
     --mn-pending-usage-bar-radius: 3px;
     --mn-pending-usage-row: 16.8px;
+}
+
+[data-look="new"].mj_ChatView_body {
+    --mn-pending-cap-gap: 8px;
+    --mn-pending-fade-h: 72px;
     --mn-pending-ring-gap: 12%;
     --mn-pending-ring-width: 1.5px;
     --mn-pending-ring-spin: 3.2s;
@@ -1393,7 +1397,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* A phone window (600px and under): the chat fills the screen. */
 @media (max-width: 600px) {
-    /* Back in a 44px circle, no avatar, a 16px title over two lines at most; no glass on the web.
+    /* Back in a 44px circle, a 16px title over two lines at most; no glass on the web.
        On the page colour, so it runs on under the status bar's safe area without a seam. */
     [data-look="new"] .mj_ChatHeader {
         grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1895,5 +1899,30 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_HeaderModelShort {
         line-height: 15px;
         color: var(--matron-text-secondary);
+    }
+}
+
+/* The phone avatar keeps its drawing; only its tap target and grid track are new. */
+@media (max-width: 599px) {
+    [data-look="new"] .mj_ChatHeader:has(> .mn_ChatStatusAvatar):has(> .mj_BackButton) {
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatStatusAvatar {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatStatusAvatar .mn_ChatAvatar {
+        display: grid;
     }
 }
