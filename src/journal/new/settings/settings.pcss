@@ -82,7 +82,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_SetGrid {
     display: grid;
     flex: 1;
-    grid-template-columns: var(--mn-set-nav-width) minmax(0, 1fr);
+    grid-template-columns: min(var(--mn-set-nav-width), calc(100% - 417px)) auto minmax(0, 1fr);
     min-height: 0;
 }
 
@@ -93,7 +93,6 @@ Please see LICENSE files in the repository root for full details.
     min-height: 0;
     padding: var(--matron-space-4);
     overflow: auto;
-    box-shadow: inset calc(-1 * var(--matron-border-hair)) 0 0 var(--matron-line-default);
 }
 
 [data-look="new"] .mn_SetNav_list {
@@ -287,8 +286,8 @@ Please see LICENSE files in the repository root for full details.
         grid-template-columns: minmax(0, 1fr);
     }
 
-    [data-look="new"] .mn_SetNav {
-        box-shadow: none;
+    [data-look="new"] .mn_SetGrid > .mn_ListSplitDivider {
+        display: none;
     }
 
     [data-look="new"] .mn_SetNav_list {

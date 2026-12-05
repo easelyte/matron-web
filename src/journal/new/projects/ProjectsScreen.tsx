@@ -35,6 +35,7 @@ import type {
 } from "../../types";
 import { useLazyMediaUrl } from "../page/lazy-media";
 import { NeedsYouPill } from "../page/parts";
+import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
 import { PillButton } from "../primitives/primitives";
 import {
     finishedAgo,
@@ -404,6 +405,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     const view = props.view ?? localView;
     const setView = props.view === undefined ? setLocalView : props.onView;
     const host = useRef<HTMLDivElement>(null);
+    const split = useListSplit(host, "matron-list-width.projects", 234, 180, 480);
     const [measured, setMeasured] = useState<ProjectsLayout>("wide");
     useLayoutEffect(() => {
         const el = host.current;
@@ -755,8 +757,9 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     </button>
                 </div>
             ) : null}
-            <div className="mn_Px">
+            <div className="mn_Px" style={{ "--mn-projects-side": `${split.width}px` } as React.CSSProperties}>
                 {phone || (stacked && mainShown) ? null : sidebar}
+                {!narrow && <ListSplitDivider split={split} label="Resize projects sidebar" />}
                 {detail != null ? (
                     <div className="mn_PxDetail">{detail}</div>
                 ) : stacked && !mainShown ? null : (

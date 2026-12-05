@@ -7,7 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] {
     --mn-channels-list: var(--matron-width-list);
-    --mn-channels-list-share: 45%;
     --mn-channels-icon: 30px;
     --mn-channels-glyph: 16px;
     --mn-channels-semibold: 600;
@@ -28,8 +27,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Ch {
     display: grid;
-    /* The list keeps at most its prototype width and never more than about half the room. */
-    grid-template-columns: min(var(--mn-channels-list), var(--mn-channels-list-share)) minmax(0, 1fr);
+    grid-template-columns: min(var(--mn-channels-list), calc(100% - 417px)) auto minmax(0, 1fr);
     height: 100%;
     min-height: 0;
 }
@@ -44,7 +42,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChList {
     padding: var(--matron-space-6) var(--matron-space-3);
-    border-right: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
 [data-look="new"] .mn_ChList h1 {
@@ -78,8 +75,8 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
-    [data-look="new"] .mn_ChList {
-        border-right: 0;
+    [data-look="new"] .mn_Ch > .mn_ListSplitDivider {
+        display: none;
     }
 }
 
