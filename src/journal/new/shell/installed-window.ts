@@ -34,9 +34,12 @@ export function isInstalledWindow(win: Window | undefined = globalThis.window): 
     );
 }
 
-function subscribe(onChange: () => void): () => void {
+export function subscribeInstalledWindow(
+    onChange: () => void,
+    win: Window | undefined = globalThis.window,
+): () => void {
     const cleanups = queries.map((query) => {
-        const list = globalThis.window?.matchMedia?.(query);
+        const list = win?.matchMedia?.(query);
         if (list?.addEventListener) {
             list.addEventListener("change", onChange);
             return () => list.removeEventListener?.("change", onChange);
@@ -50,5 +53,5 @@ function subscribe(onChange: () => void): () => void {
 
 /** isInstalledWindow, kept current as the window's display mode changes. */
 export function useInstalledWindow(): boolean {
-    return useSyncExternalStore(subscribe, isInstalledWindow, () => false);
+    return useSyncExternalStore(subscribeInstalledWindow, isInstalledWindow, () => false);
 }

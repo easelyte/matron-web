@@ -177,10 +177,12 @@ describe("the new frame's addresses", () => {
             const buttons = [...container.querySelectorAll<HTMLButtonElement>(".mn_ShellHistory button")];
             expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Back", "Forward"]);
             expect(buttons.every((b) => b.disabled)).toBe(true);
+            expect(document.title).toBe("Matron");
             await act(async () => entry("decisions").click());
             await settle();
             await act(async () => entry("conversations").click());
             await settle();
+            expect(document.title).toBe("Matron");
             expect(container.querySelector<HTMLButtonElement>('.mn_ShellHistory [aria-label="Back"]')!.disabled).toBe(
                 false,
             );

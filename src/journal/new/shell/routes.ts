@@ -48,6 +48,7 @@ import type { MatronJournalClient } from "../../client";
 import { channelsDestination, channelsShown, isChannel } from "../../channels";
 import { parseTrackerLinkPath } from "../../link-path";
 import type { ClientState } from "../../types";
+import { isInstalledWindow, subscribeInstalledWindow } from "./installed-window";
 
 export type ShellScreen = "coordinator" | "projects" | "for-you" | "chats" | "channels" | "memories" | "search" | "ops";
 export type NumberKind = "item" | "mission" | "project";
@@ -538,6 +539,7 @@ export class ShellHistory {
     private tab: string | undefined;
     /** The window title before the shell wrote its own, put back when it stops or signs out. */
     private plainTitle = "";
+    private routeTitle = "";
     private stopClient?: () => void;
 
     public constructor(
@@ -574,6 +576,8 @@ export class ShellHistory {
         this.shown = null;
         this.pending = null;
         this.plainTitle = this.win.document.title.replace(TITLE_COUNT, "");
+        this.routeTitle = this.plainTitle;
+        const stopMode = subscribeInstalledWindow(() => this.setTitle(this.routeTitle), this.win);
         this.stopClient = this.client.subscribe(() => this.onClientChange());
         this.win.addEventListener("popstate", this.onPopState);
         this.win.document.addEventListener("click", this.onClick, true);
@@ -587,7 +591,8 @@ export class ShellHistory {
             this.stopClient = undefined;
             this.win.removeEventListener("popstate", this.onPopState);
             this.win.document.removeEventListener("click", this.onClick, true);
-            this.setTitle(this.plainTitle);
+            stopMode();
+            this.setTitle(this.plainTitle, false);
             this.setSnapshot(null, undefined);
         };
     }
@@ -823,10 +828,11 @@ export class ShellHistory {
         if (how !== "none" || addressTab !== this.snapshot.addressTab) this.setSnapshot(null, addressTab);
     }
 
-    /** Sets the title, keeping the unread count the notifications put in front ("(3) …"). */
-    private setTitle(title: string): void {
+    /** The installed window keeps the app name; tabs name their route. Retain the unread count. */
+    private setTitle(title: string, installed = isInstalledWindow(this.win)): void {
+        this.routeTitle = title;
         const count = TITLE_COUNT.exec(this.win.document.title)?.[0] ?? "";
-        const next = count + title;
+        const next = count + (installed ? this.plainTitle : title);
         if (this.win.document.title !== next) this.win.document.title = next;
     }
 

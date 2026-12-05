@@ -138,14 +138,17 @@ export async function openPage(browser, { viewport, now, theme, url, slow, insta
         serviceWorkers: "block",
     });
     if (installed) {
-        await context.addInitScript(() => {
-            const matchMedia = window.matchMedia.bind(window);
-            window.matchMedia = (query) => {
-                const result = matchMedia(query);
-                if (query === "(display-mode: standalone)") Object.defineProperty(result, "matches", { value: true });
-                return result;
-            };
-        });
+        await context.addInitScript(
+            (mode) => {
+                const matchMedia = window.matchMedia.bind(window);
+                window.matchMedia = (query) => {
+                    const result = matchMedia(query);
+                    if (query === `(display-mode: ${mode})`) Object.defineProperty(result, "matches", { value: true });
+                    return result;
+                };
+            },
+            installed === true ? "standalone" : installed,
+        );
     }
     const page = await context.newPage();
     const host = new URL(url).host;

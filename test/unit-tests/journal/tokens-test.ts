@@ -113,8 +113,14 @@ describe("token layer", () => {
         expect(dark.get("--mj-color-bg-canvas-default")).toBe("#262421");
         const html = readFileSync("src/index.html", "utf8");
         const theme = readFileSync("src/journal/theme.ts", "utf8");
-        expect(html).toContain('"dark" ? "#262421" : "#ffffff"');
-        expect(theme).toContain('"dark" ? "#262421" : "#ffffff"');
+        expect(html).toMatch(/"dark"\s*\?\s*"#262421"\s*:\s*"#ffffff"/);
+        expect(theme).toMatch(/"dark"\s*\?\s*"#262421"\s*:\s*"#ffffff"/);
+
+        const tokens = readFileSync("src/design/matron-tokens.css", "utf8");
+        expect(block(tokens, ':root,:root[data-theme="light"]')).toMatch(/--matron-surface-sunken:\s*#e6e4de;/);
+        expect(block(tokens, ':root[data-theme="dark"]')).toMatch(/--matron-surface-sunken:\s*#0f141c;/);
+        expect(html).toMatch(/"dark"\s*\?\s*"#0f141c"\s*:\s*"#e6e4de"/);
+        expect(theme).toContain('getPropertyValue("--matron-surface-sunken")');
     });
 
     it("uses the Mac brand teal as the accent", () => {
