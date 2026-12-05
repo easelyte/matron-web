@@ -136,8 +136,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* The design's pin search is the flat sunken field at every width, not the phone's glass capsule. */
-@container shell (max-width: 599px) {
-    [data-look="new"] .mn_PinSheet .mn_SearchCapsule_field .mn_SearchCapsule_box {
+@media (max-width: 599px) {
+    [data-look="new"][data-look="new"] .mn_PinSheet .mn_SearchCapsule_field .mn_SearchCapsule_box {
         border: 0;
         border-radius: var(--mn-pending-radius-field);
         background: var(--matron-surface-sunken);
