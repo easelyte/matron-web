@@ -29,7 +29,6 @@ import { onResetPath } from "./reset-link";
 import { getLook, lookAttribute, useLook } from "./look";
 import type { SignInView } from "./new/signin/types";
 import "./new/signin/signin-frame.pcss";
-import { PinDialog as CurrentPinDialog } from "./PinDialogs";
 import { chatOverlayQuery } from "./new/shell/shell-layout";
 import { isMacPlatform, matchShortcut } from "./shortcuts";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
@@ -40,7 +39,7 @@ type MintedInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").M
 type InviteAskSectionProps = ComponentProps<typeof import("./invite-ask").InviteAskSection>;
 type CoordinatorChooserProps = ComponentProps<typeof import("./CoordinatorSheets").CoordinatorChooserSheet>;
 type RoutinesSheetProps = ComponentProps<typeof import("./CoordinatorSheets").RoutinesSheet>;
-type PinDialogProps = ComponentProps<typeof CurrentPinDialog>;
+type PinDialogProps = ComponentProps<typeof import("./PinDialogs").PinDialog>;
 type ChatTasksPaneProps = ComponentProps<typeof import("./tracker/ChatTasksPane").ChatTasksPane>;
 type TrackerPaneProps = ComponentProps<typeof import("./tracker/TrackerPane").TrackerPane>;
 type OpsPaneProps = ComponentProps<typeof import("./ops/OpsPane").OpsPane>;
@@ -215,7 +214,7 @@ const CurrentRoutinesSheet = deferred<RoutinesSheetProps>(
  * with it off they are the sheets above, unchanged.
  */
 const loadNewCoordinatorSheets = (): Promise<typeof import("./new/coordinator/CoordinatorSheetsNew")> =>
-    import(/* webpackChunkName: "coordinator-sheets-new" */ "./new/coordinator/CoordinatorSheetsNew");
+    import("./new/coordinator/CoordinatorSheetsNew");
 
 /** The new look's frame while its chunk is on the way: bare, with Escape to close. */
 function NewSheetFrame({
@@ -248,6 +247,19 @@ const NewRoutinesSheet = deferred<RoutinesSheetProps>(
     () => loadNewCoordinatorSheets().then((module) => module.RoutinesSheetNew),
     (props, failed) => <NewSheetFrame label="Routines" failed={failed} onClose={props.onClose} />,
     false,
+);
+
+const CurrentPinDialog = deferred<PinDialogProps>(
+    () => import("./PinDialogs").then((module) => module.PinDialog),
+    (props, failed) => (
+        <SheetFrame
+            scrimClassName="mj_UploadConfirm_scrim"
+            sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_PinSheet"
+            label={props.target.kind === "move" ? "Move pin" : "Pin"}
+            failed={failed}
+            onClose={props.onClose}
+        />
+    ),
 );
 
 const NewPinDialog = deferred<PinDialogProps>(
@@ -621,10 +633,7 @@ export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projec
 
 /** The New session sheet in the new look: fetched only when look.newsession is `new`. */
 export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
-    () =>
-        import(/* webpackChunkName: "newsession-new" */ "./new/newsession/NewSessionSheetNew").then(
-            (module) => module.NewSessionSheetNew,
-        ),
+    () => import("./new/newsession/NewSessionSheetNew").then((module) => module.NewSessionSheetNew),
     (props, failed) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"

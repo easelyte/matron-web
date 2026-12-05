@@ -125,6 +125,71 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
 }
 
+/* Brackets and adjacent punctuation travel with the link, even in a narrow
+   bullet. An inline flex box breaks only at its outer edges, not around the chip. */
+[data-look="new"] .mn_ItemRef_run:has(> .mj_TrackerLink) {
+    display: inline-flex;
+    align-items: baseline;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow-wrap: normal;
+}
+
+[data-look="new"] .mn_ItemRef_run > .mj_TrackerLink {
+    min-width: 0;
+}
+
+/* The legacy link target is still used in new-look item detail and memory prose. */
+[data-look="new"] .mn_ItemRef_run > .mj_TrackerLink:has(> .mj_TrackerLinkTarget) {
+    display: inline-flex;
+    align-items: baseline;
+}
+
+[data-look="new"] .mn_ItemRef_run .mj_TrackerLinkTarget {
+    min-width: 0;
+}
+
+/* Atomic inline references: the title can shrink, but the number stays with it. */
+[data-look="new"] .mn_ItemRef {
+    --mn-item-ref-weight: 500;
+    display: inline-flex;
+    align-items: baseline;
+    vertical-align: baseline;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    gap: var(--matron-space-1);
+    padding: 0 var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-item-ref-weight);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+}
+[data-look="new"] .mn_ItemRef_number {
+    flex: none;
+    color: var(--matron-accent-fill);
+}
+[data-look="new"] .mn_ItemRef_title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+[data-look="new"] .mj_TrackerLink:has(> .mn_ItemRef) {
+    --mn-item-ref-max: 240px;
+    display: inline-flex;
+    max-width: min(100%, var(--mn-item-ref-max));
+    vertical-align: baseline;
+    text-decoration: none;
+    opacity: 1;
+}
+[data-look="new"] .mj_TrackerLink:hover > .mn_ItemRef {
+    border-color: var(--matron-accent-fill);
+}
+
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_InlineCode {
     background: color-mix(in srgb, var(--matron-text-primary) 8%, transparent);
     padding: 0 var(--matron-space-2);

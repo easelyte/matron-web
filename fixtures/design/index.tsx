@@ -395,6 +395,12 @@ function stubClient(client: MatronJournalClient): void {
     }
     // The box list can stall, fail once (Retry returns the normal fixture), or be empty.
     const roster = params.get("boxPicker");
+    if (roster === "ready") {
+        const devices = opsDevices("fleet") as Array<Record<string, unknown>>;
+        const hot = (opsDevices("problems")[0] as Record<string, unknown>).status;
+        devices[0] = { ...devices[0], status: hot };
+        stub.listAgents = async () => devices.map((device) => ({ ...device, status: parseBoxStatus(device.status) }));
+    }
     if (roster === "loading" || roster === "error" || roster === "empty") {
         const list = client.listAgents.bind(client);
         let first = true;
@@ -804,12 +810,21 @@ function mountChats(): void {
                       ...convo,
                       ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
-                      ...(params.get("usage") === "1"
+                      ...(params.has("richTextChips")
                           ? {
-                                summary: "\u2022 The beta build is out and six of six testers have it installed.",
+                                summary:
+                                    params.get("richTextChips") === "multi"
+                                        ? "• The release is ready. The verification team has checked the package, reviewed the notes, confirmed the build, and recorded the outcome. The next step is to wait for the final decision." +
+                                          "\n• Record the result."
+                                        : "- Status\n\nThe release is ready.",
                                 summary_updated_at: CHATS_DEMO_NOW - 9 * 60_000,
                             }
-                          : {}),
+                          : params.get("usage") === "1"
+                            ? {
+                                  summary: "\u2022 The beta build is out and six of six testers have it installed.",
+                                  summary_updated_at: CHATS_DEMO_NOW - 9 * 60_000,
+                              }
+                            : {}),
                   },
         ),
         agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
@@ -817,24 +832,30 @@ function mountChats(): void {
         ),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: params.has("richText")
-            ? [
-                  {
-                      seq: 1,
-                      convo_id: CHATS_DEMO_SELECTED,
-                      ts: CHATS_DEMO_NOW,
-                      sender: "agent:alice",
-                      type: "text",
-                      payload: { body: RICH_TEXT, from: "assistant" },
-                  },
-              ]
-            : sharingCard
-              ? sharingEvents
-              : selected === CHATS_DEMO_SELECTED
-                ? params.has("long")
-                    ? longThread()
-                    : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
-                : [],
+        events:
+            params.has("richText") || params.has("richTextChips")
+                ? [
+                      {
+                          seq: 1,
+                          convo_id: CHATS_DEMO_SELECTED,
+                          ts: CHATS_DEMO_NOW,
+                          sender: "agent:alice",
+                          type: "text",
+                          payload: {
+                              body: params.has("richTextChips")
+                                  ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
+                                  : RICH_TEXT,
+                              from: "assistant",
+                          },
+                      },
+                  ]
+                : sharingCard
+                  ? sharingEvents
+                  : selected === CHATS_DEMO_SELECTED
+                    ? params.has("long")
+                        ? longThread()
+                        : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
+                    : [],
         pendingMessages: [],
         connection: "online",
         journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
