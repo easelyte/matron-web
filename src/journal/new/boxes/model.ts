@@ -62,7 +62,7 @@ export interface UsageGroup {
     meters: Meter[];
     /**
      * The group's lines were read longer ago than USAGE_STALE_MS (by this provider's own read
-     * time, newest across boxes on the same account): "read 2h ago", and its meters show muted. Null or absent when fresh or undated.
+     * time, refreshed with newer readings on the same account): "read 2h ago", and its meters show muted. Absent when fresh.
      */
     stale?: string | null;
 }
@@ -197,9 +197,10 @@ export function providerAsOf(status: BoxStatus | undefined, provider: "claude" |
     return validTime(combined) ? combined : null;
 }
 
-/** "read 2h ago" when the provider's lines are past USAGE_STALE_MS; null when fresh or undated. */
+/** "read 2h ago" when the provider's lines are past USAGE_STALE_MS; null when fresh. */
 function usageAge(at: number | null, now: number): string | null {
-    if (at === null || now - at <= USAGE_STALE_MS) return null;
+    if (at === null) return "read time unknown";
+    if (now - at <= USAGE_STALE_MS) return null;
     return `read ${formatSampleAge(Math.max(0, now - at))}`;
 }
 
@@ -207,10 +208,12 @@ function usageGroups(status: BoxStatus | undefined, now: number): UsageGroup[] {
     const { claude, codex } = splitLimitLines(status?.limits?.lines);
     const groups: UsageGroup[] = [];
     const meters = (list: BoxLimitLine[], account: string): Meter[] =>
-        list.filter(isWeekLine).map((line) => {
-            const label = weekLabel(line);
-            return { key: line.id, label, name: `${account} ${label}`, percent: percentOf(line.percent) };
-        });
+        list
+            .filter((line) => isWeekLine(line) && !(Date.parse(line.resets_at ?? "") <= now))
+            .map((line) => {
+                const label = weekLabel(line);
+                return { key: line.id, label, name: `${account} ${label}`, percent: percentOf(line.percent) };
+            });
     const claudeMeters = meters(claude, "Claude");
     const codexMeters = meters(codex, "Codex");
     const group = (account: "claude" | "codex", label: string, list: Meter[]): UsageGroup => {
@@ -222,13 +225,17 @@ function usageGroups(status: BoxStatus | undefined, now: number): UsageGroup[] {
     return groups;
 }
 
-/** Near limit from the meters the row shows, naming the fullest one; null when none is near. */
+/** Fresh weekly meters only: expired windows are removed when constructing the groups. */
+export function freshUsageMeters(groups: UsageGroup[]): Meter[] {
+    return groups.flatMap((group) => (group.stale ? [] : group.meters));
+}
+
+/** Near limit from the fresh meters the row shows, naming the fullest one; null when none is near. */
 export function nearLimitOf(groups: UsageGroup[]): NearLimit | null {
     let top: Meter | null = null;
-    for (const group of groups)
-        for (const meter of group.meters)
-            if (meter.percent !== null && meter.percent >= NEAR_LIMIT && (top === null || meter.percent > top.percent!))
-                top = meter;
+    for (const meter of freshUsageMeters(groups))
+        if (meter.percent !== null && meter.percent >= NEAR_LIMIT && (top === null || meter.percent > top.percent!))
+            top = meter;
     return top ? { text: `${top.label} ${top.percent}%`, title: `${top.name} at ${top.percent}%` } : null;
 }
 
@@ -577,24 +584,23 @@ export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]
     });
 }
 
-/** Rows in roster order, near-limit boxes first (stable), for every agent device the journal lists. */
-export function boxRows(
+/** Rows in roster order, for every agent device the journal lists. */
+export function boxRowsInRosterOrder(
     devices: DeviceDTO[],
     statusOf: (device: DeviceDTO) => BoxStatus | undefined,
     defaultsOf: (id: number) => BoxDefaults | undefined,
     now: number,
 ): BoxRow[] {
     const spares = new Map<number, AccountSpare[]>();
-    const newest = new Map<string, { account: string; asOf: number }>();
+    const newest = new Map<string, { account: string; asOf: number; group: UsageGroup }>();
     const statuses = new Map<number, BoxStatus | undefined>();
     for (const device of devices) {
         const status = statusOf(device);
         statuses.set(device.device_id, status);
-        const lines = splitLimitLines(status?.limits?.lines);
-        for (const provider of ["claude", "codex"] as const) {
-            const asOf = providerAsOf(status, provider);
-            if (asOf !== null && lines[provider].length) {
-                keepNewest(newest, { account: accountKey(device.device_id, status, provider), asOf });
+        for (const group of usageGroups(status, now)) {
+            const asOf = providerAsOf(status, group.account);
+            if (asOf !== null) {
+                keepNewest(newest, { account: accountKey(device.device_id, status, group.account), asOf, group });
             }
         }
     }
@@ -603,13 +609,25 @@ export function boxRows(
         const defaults = defaultsOf(device.device_id) ?? device.defaults;
         spares.set(device.device_id, spareOf(device.device_id, status, now, defaults));
         const row = boxRow(device, status, defaults, now);
-        for (const group of row.usage) {
-            const asOf = newest.get(accountKey(device.device_id, status, group.account))?.asOf ?? null;
-            const stale = usageAge(asOf, now);
-            if (stale) group.stale = stale;
-            else delete group.stale;
-        }
+        // Refresh an old account group with the actual newer reading, never just its timestamp.
+        // Keep local fresh values (and the existing per-box Most spare policy).
+        row.usage = row.usage.map((group) =>
+            group.stale ? (newest.get(accountKey(device.device_id, status, group.account))?.group ?? group) : group,
+        );
+        row.nearLimit = nearLimitOf(row.usage);
         return row;
     });
-    return withMostSpare(rows, spares).sort((a, b) => Number(b.nearLimit !== null) - Number(a.nearLimit !== null));
+    return withMostSpare(rows, spares);
+}
+
+/** Near-limit boxes first, stable within each group. */
+export function boxRows(
+    devices: DeviceDTO[],
+    statusOf: (device: DeviceDTO) => BoxStatus | undefined,
+    defaultsOf: (id: number) => BoxDefaults | undefined,
+    now: number,
+): BoxRow[] {
+    return boxRowsInRosterOrder(devices, statusOf, defaultsOf, now).sort(
+        (a, b) => Number(b.nearLimit !== null) - Number(a.nearLimit !== null),
+    );
 }

@@ -32,12 +32,12 @@ import { type MatronJournalClient } from "../../client";
 import { CheckIcon, CloseIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { type AgentKind, readRememberedDefaults, type SessionOptions } from "../../new-session";
-import { BoxUsage, openStarted } from "../../new-session-ui";
+import { openStarted } from "../../new-session-ui";
 import { effectiveStatus } from "../../ops/model";
 import { type BoxDefaults, type DeviceDTO } from "../../types";
 import { useFocusTrap } from "../../use-focus-trap";
 import { BoxChip, PillButton, PopoverMenu, type MenuCloseReason } from "../primitives/primitives";
-import { capacityLine, pickerBoxes, stateWord, type PickerBox } from "./model";
+import { canWake, capacityLine, pickerBoxes, stateWord, type PickerBox } from "./model";
 import "./newsession.pcss";
 
 const BAD_FOLDER = "That folder doesn’t exist on the box.";
@@ -366,7 +366,7 @@ export function NewSessionSheetNew({
     // where it stands, and becomes the pick only when no box was picked yet.
     const wake = async (device: DeviceDTO): Promise<void> => {
         const id = device.device_id;
-        if (wakingRef.current.has(id)) return;
+        if (!boxes.some((box) => box.device.device_id === id && canWake(box.row)) || wakingRef.current.has(id)) return;
         wakingRef.current.add(id);
         setRowWakes((current) => ({ ...current, [id]: "waking" }));
         // Gone = the sheet closed: the same rule as the current look's sheet.
@@ -415,7 +415,6 @@ export function NewSessionSheetNew({
 
     const rosterUnavailable = boxes.length === 0;
     const pickedId = options.step === "none" ? undefined : options.box.device_id;
-    const pickedBox = boxes.find((box) => box.device.device_id === pickedId);
     const boxStop = tabStop(
         boxes,
         (box) => box.device.device_id === pickedId,
@@ -525,7 +524,7 @@ export function NewSessionSheetNew({
                 >
                     <header className="mn_Ns_head">
                         <h2 className="mn_Ns_title" id={sec("title")}>
-                            New Chat
+                            New session
                         </h2>
                         <button
                             type="button"
@@ -600,12 +599,13 @@ export function NewSessionSheetNew({
                                         />
                                     ))}
                                 </div>
-                                {pickedBox && (
-                                    <div className="mn_Ns_usage">
-                                        <BoxUsage status={effectiveStatus(pickedBox.device, boxStatuses)} now={now} />
-                                    </div>
+                                {!anyUp && (
+                                    <p className="mn_Ns_hint">
+                                        {boxes.some((box) => canWake(box.row))
+                                            ? "Wake a box to start a session on it."
+                                            : "No box connected"}
+                                    </p>
                                 )}
-                                {!anyUp && <p className="mn_Ns_hint">Wake a box to start a session on it.</p>}
                             </section>
                         )}
                         {!uncertain && options.step === "loading" && (
@@ -869,6 +869,7 @@ function BoxPick({
     const { row } = box;
     const up = box.device.connected;
     const capacity = capacityLine(box);
+    if (!canWake(row)) wake = undefined;
     return (
         <button
             type="button"
@@ -924,7 +925,7 @@ function BoxTrail({
         <span className="mn_Ns_row mn_Ns_boxTrail" style={{ gridRow: index + 1 }} data-selected={selected || undefined}>
             {box.device.connected ? (
                 selected && <CheckIcon className="mn_Ns_check" />
-            ) : wake === "waking" ? (
+            ) : !canWake(row) ? null : wake === "waking" ? (
                 <span className="mj_Spinner" role="status" aria-label={`Waking ${row.name}`} />
             ) : (
                 <PillButton variant="filled" aria-label={`Wake ${row.name}`} onClick={onWake}>
