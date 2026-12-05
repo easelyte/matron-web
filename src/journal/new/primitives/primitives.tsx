@@ -576,22 +576,28 @@ export function FeedbackToast({
         const timer = window.setTimeout(() => expire.current(), FEEDBACK_TOAST_MS);
         return () => window.clearTimeout(timer);
     }, [feedback]);
+    const notice: Extract<Feedback, { message: string }> =
+        "copyOk" in feedback
+            ? { message: feedback.copyOk ? "Copied" : "Copy failed", failed: !feedback.copyOk }
+            : "sendFailure" in feedback
+              ? { message: `Couldn’t send ${feedback.sendFailure}`, failed: true }
+              : feedback;
     return (
         <Toast
-            tone={feedback.failed ? "failed" : "done"}
+            tone={notice.failed ? "failed" : "done"}
             action={
-                feedback.undo
+                notice.undo
                     ? {
                           label: "Undo",
                           onSelect: () => {
                               expire.current();
-                              feedback.undo?.();
+                              notice.undo?.();
                           },
                       }
                     : undefined
             }
         >
-            {feedback.message}
+            {notice.message}
         </Toast>
     );
 }

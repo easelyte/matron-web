@@ -550,7 +550,7 @@ function mountChats(): void {
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
         ...(params.get("toast") === "1"
-            ? { feedback: { message: "Archived", undoArchive: { id: "fixture-archived" } } }
+            ? { feedback: { kind: "archived", id: "fixture-archived", message: "Archived" } }
             : {}),
         // taskBadge=1 adds a needs-you item to the selected chat without opening the Tasks pane.
         inboxItems:

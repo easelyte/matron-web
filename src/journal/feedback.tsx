@@ -9,7 +9,10 @@ import { createContext, useContext } from "react";
 
 import { useChatsLookOn } from "./chats-look";
 
-export type Feedback = { message: string; failed?: boolean; undo?: () => void };
+export type Feedback =
+    | { message: string; failed?: boolean; undo?: () => void }
+    | { copyOk: boolean }
+    | { sendFailure: "message" | "attachments" };
 export const FeedbackContext = createContext<((feedback: Feedback) => void) | undefined>(undefined);
 
 /** Undefined in the current look: callers keep their existing inline feedback. */
@@ -20,5 +23,5 @@ export function useFeedback(enabled?: boolean): ((feedback: Feedback) => void) |
 }
 
 export function copyFeedback(ok: boolean): Feedback {
-    return { message: ok ? "Copied" : "Copy failed", failed: !ok };
+    return { copyOk: ok };
 }

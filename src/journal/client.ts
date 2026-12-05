@@ -1703,11 +1703,11 @@ export class MatronJournalClient {
     }
 
     public pinConversation(id: string): void {
-        if (this.setFlag(pinnedStore, "pinnedIds", id, true)) this.patch({ feedback: { message: "Pinned" } });
+        if (this.setFlag(pinnedStore, "pinnedIds", id, true)) this.patch({ feedback: { kind: "pinned" } });
     }
 
     public unpinConversation(id: string): void {
-        if (this.setFlag(pinnedStore, "pinnedIds", id, false)) this.patch({ feedback: { message: "Unpinned" } });
+        if (this.setFlag(pinnedStore, "pinnedIds", id, false)) this.patch({ feedback: { kind: "unpinned" } });
     }
 
     // ── Journal pins (only while state.journalPins is non-null) ─────────────
@@ -1721,7 +1721,7 @@ export class MatronJournalClient {
         const editing = this.state.journalPins?.some((row) => row.convo_id === convoId);
         return this.pinRequest((api) => api.putPin(convoId, pin)).then((error) => {
             if (!error && this.api === api)
-                this.patch({ feedback: { message: editing ? "Pin updated" : `Pinned as “${pin.label}”` } });
+                this.patch({ feedback: editing ? { kind: "pinUpdated" } : { kind: "pinNamed", label: pin.label } });
             return error;
         });
     }
@@ -1730,7 +1730,7 @@ export class MatronJournalClient {
     public movePin(convoId: string, toConvoId: string): Promise<string | undefined> {
         const api = this.api;
         return this.pinRequest((api) => api.movePin(convoId, toConvoId)).then((error) => {
-            if (!error && this.api === api) this.patch({ feedback: { message: "Pin moved" } });
+            if (!error && this.api === api) this.patch({ feedback: { kind: "pinMoved" } });
             return error;
         });
     }
@@ -1740,7 +1740,7 @@ export class MatronJournalClient {
         const api = this.api;
         const error = await this.pinRequest((api) => api.deletePin(convoId));
         this.reportPinError(error);
-        if (!error && this.api === api) this.patch({ feedback: { message: "Unpinned" } });
+        if (!error && this.api === api) this.patch({ feedback: { kind: "unpinned" } });
     }
 
     /** One step up or down the Pinned section (PUT /pins with the whole order). */
@@ -6209,9 +6209,7 @@ export class MatronJournalClient {
         this.storeWritable.archive = true;
         this.patch({
             archivedIds: next,
-            feedback: archived
-                ? { message: "Archived. It is under Archived now.", undoArchive: { id: conversationId } }
-                : { message: "Unarchived" },
+            feedback: archived ? { kind: "archived", id: conversationId } : { kind: "unarchived" },
             controlError: undefined,
             preferencesUnavailable: this.storageUnavailable("archive"),
         });

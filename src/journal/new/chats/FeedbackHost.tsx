@@ -27,15 +27,29 @@ export function FeedbackHost({
     const event = state.feedback;
     useEffect(() => {
         if (!event) return;
-        const undo = event.undoArchive;
-        show({
-            message: event.message,
-            undo: undo
-                ? () => {
-                      if (client.getSnapshot().archivedIds.has(undo.id)) client.unarchiveConversation(undo.id);
-                  }
-                : undefined,
-        });
+        switch (event.kind) {
+            case "archived":
+                show({
+                    message: event.message ?? "Archived. It is under Archived now.",
+                    undo: () => {
+                        if (client.getSnapshot().archivedIds.has(event.id)) client.unarchiveConversation(event.id);
+                    },
+                });
+                break;
+            case "pinNamed":
+                show({ message: `Pinned as “${event.label}”` });
+                break;
+            default:
+                show({
+                    message: {
+                        pinned: "Pinned",
+                        unpinned: "Unpinned",
+                        pinUpdated: "Pin updated",
+                        pinMoved: "Pin moved",
+                        unarchived: "Unarchived",
+                    }[event.kind],
+                });
+        }
     }, [client, event, show]);
     useEffect(() => {
         if (state.controlError) show({ message: state.controlError, failed: true });

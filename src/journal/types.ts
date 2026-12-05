@@ -788,7 +788,10 @@ export interface ClientState {
     newConversationIds: Set<string>;
     controlError?: string;
     controlErrorSeq?: number;
-    feedback?: { message: string; undoArchive?: { id: string } };
+    feedback?:
+        | { kind: "pinned" | "unpinned" | "pinUpdated" | "pinMoved" | "unarchived" }
+        | { kind: "pinNamed"; label: string }
+        | { kind: "archived"; id: string; message?: string };
     preferencesUnavailable?: boolean;
     selectedConversationId?: string;
     /** Increments whenever the chat header opens the Rooms tab. */
