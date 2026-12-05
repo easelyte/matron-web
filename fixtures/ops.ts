@@ -535,7 +535,7 @@ function host(mode: OpsFixtureMode): unknown {
             { pid: 1702, name: "python3 uvicorn", rss_bytes: 174 * MB, cpu_pct: 1.2, user: "root" },
             { pid: 5120, name: "codex", rss_bytes: 142 * MB, cpu_pct: 0.2, user: "root" },
             { pid: 733, name: "dockerd", rss_bytes: 96 * MB, cpu_pct: 0.1, user: "root" },
-            { pid: 612, name: "tailscaled", rss_bytes: 58 * MB, cpu_pct: 0.3, user: "root" },
+            { pid: 612, name: "vpnd", rss_bytes: 58 * MB, cpu_pct: 0.3, user: "root" },
             { pid: 540, name: "nginx", rss_bytes: 12 * MB, cpu_pct: 0, user: "www-data" },
         ],
     };
@@ -574,7 +574,7 @@ function timers(mode: OpsFixtureMode): unknown {
             t("ops-watchdog-15m.timer", "Watchdog probes", 900, 6 * M),
             t("matron-codex-prune.timer", "Prune Codex run sinks", 86_400, 13 * H),
             t("ops-production-truth-sync-daily.timer", "Production truth sync", 86_400, 4 * H),
-            t("ops-auto-fix-loop.timer", "Auto-fix loop", 1800, 11 * M, { result: hot ? "running" : "success" }),
+            t("ops-retry-loop.timer", "Retry loop", 1800, 11 * M, { result: hot ? "running" : "success" }),
             t("ops-metrics-anomaly-detector-daily.timer", "Anomaly detector", 86_400, 4 * H + 20 * M),
             t("client-app-backup.timer", "Client app backup", 86_400, 20 * H),
         ],
