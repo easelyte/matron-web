@@ -787,6 +787,12 @@ Please see LICENSE files in the repository root for full details.
         box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     }
 
+    /* Phone rows are 44 high, as on iPhone, so a row's switch or button keeps a full 44 tap band
+       without reaching into the next row. */
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_row {
+        min-height: var(--matron-height-glass);
+    }
+
     [data-look="new"] .mn_Settings .mj_SettingsSheet_group > .mj_SettingsSheet_row {
         margin-inline: 0;
         background: var(--matron-surface-card);
