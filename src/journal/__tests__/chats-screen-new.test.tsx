@@ -867,7 +867,25 @@ describe("new chat screen: the message bar", () => {
         expect(glyphPaths(attach())).toEqual(["M12 5v14M5 12h14"]);
         expect(glyphPaths(mic())).toEqual(["rect 6", "M6 11.5a6 6 0 0 0 12 0M12 17.5V21"]);
         expect(glyphPaths(stop())).toEqual(["rect 11"]);
-        expect(glyphPaths(sendButton())).toEqual(["M12 19V6M6.5 11.5 12 6l5.5 5.5"]);
+        expect(glyphPaths(sendButton())).toEqual(["M12 19V6M6.5 11.5L12 6l5.5 5.5"]);
+    });
+
+    it("uses the prototype jump arrow only in the new look", async () => {
+        await render();
+        const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
+        Object.defineProperties(panel, {
+            scrollHeight: { configurable: true, value: 1000 },
+            clientHeight: { configurable: true, value: 300 },
+        });
+        await act(async () => {
+            panel.scrollTop = 100;
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        });
+        const jump = () => container.querySelector(".mj_JumpToBottom");
+        expect(jump()?.textContent).toBe("↓");
+        await lookOn();
+        expect(jump()?.querySelector("path")?.getAttribute("d")).toBe("M12 5v13M6.5 12.5L12 18l5.5-5.5");
     });
 
     it("lets the field grow to ten lines in the new look", async () => {

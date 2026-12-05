@@ -26,6 +26,18 @@ Please see LICENSE files in the repository root for full details.
     .mj_App_wrapper[data-shell="new"] {
         background: var(--matron-surface-page);
     }
+
+    /* The app reserves the tab bar and bottom inset together. Do not reserve
+       either a second time in the outer frame, even with a hidden composer. */
+    .mj_App_wrapper[data-shell="new"][data-tabbar="on"] {
+        padding-bottom: 0;
+    }
+
+    /* Paint the document itself too: iOS samples it for native status chrome. */
+    :root:has(.mj_App_wrapper[data-shell="new"]),
+    body:has(.mj_App_wrapper[data-shell="new"]) {
+        background: var(--matron-surface-page);
+    }
 }
 
 /* ---------- The full viewer on a phone ---------- */

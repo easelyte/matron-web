@@ -90,7 +90,11 @@ it.each([false, true])("renders the media fixtures and scopes the source sheet (
     expect(container.querySelector('.mj_MediaExpired[role="img"]')?.textContent).toContain("Image expired");
     expect(container.querySelector('.mj_File_expired[role="group"]')?.textContent).toContain("notes.pdf");
     expect(container.querySelector('audio[aria-label="Play voice.wav"]')).not.toBeNull();
-    expect(container.querySelector('button[aria-label="Play recording.wav"]')).not.toBeNull();
+    const play = container.querySelector('button[aria-label="Play recording.wav"]')!;
+    expect(play).not.toBeNull();
+    const paths = [...play.querySelectorAll("path")].map((path) => path.getAttribute("d"));
+    if (newLook) expect(paths).toEqual(["M8 5.5l10 6.5-10 6.5z"]);
+    else expect(paths).not.toContain("M8 5.5l10 6.5-10 6.5z");
 
     const row = container.querySelector('[data-event-id="1"]')!;
     await act(async () => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));

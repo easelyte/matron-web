@@ -18,6 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * sidebar's pages) and the Worth a look rows under the week.
  */
 
+import { PrototypeIcon } from "../prototype-icon";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, ProjectsIcon } from "../../icons";
@@ -108,34 +109,31 @@ export type ProjectsLayout = "wide" | "stacked" | "phone";
 const NARROW_PX = 760;
 const PHONE_PX = 600;
 
-const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8 } as const;
-const ClockIcon = (): React.ReactElement => (
-    <svg {...iconProps} aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-    </svg>
-);
-const HourglassIcon = (): React.ReactElement => (
-    <svg {...iconProps} aria-hidden="true">
-        <path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" />
-    </svg>
-);
-const CheckMarkIcon = (): React.ReactElement => (
-    <svg {...iconProps} aria-hidden="true">
-        <path d="m5 12 4 4 10-10" />
-    </svg>
-);
+const ClockIcon = (): React.ReactElement => <PrototypeIcon name="clock" />;
+const HourglassIcon = (): React.ReactElement => <PrototypeIcon name="hourglass" />;
+const CheckMarkIcon = (): React.ReactElement => <PrototypeIcon name="check" />;
 const TilesIcon = (): React.ReactElement => (
-    <svg {...iconProps} aria-hidden="true">
-        <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
-        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
-        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
-        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <rect x="2" y="2" width="5.5" height="5.5" rx="1.2" />
+        <rect x="10.5" y="2" width="5.5" height="5.5" rx="1.2" />
+        <rect x="2" y="10.5" width="5.5" height="5.5" rx="1.2" />
+        <rect x="10.5" y="10.5" width="5.5" height="5.5" rx="1.2" />
     </svg>
 );
 const ListIcon = (): React.ReactElement => (
-    <svg {...iconProps} strokeLinecap="round" aria-hidden="true">
-        <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+    <svg
+        width="18"
+        height="18"
+        viewBox="0 0 18 18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+    >
+        <path d="M6.5 4.5h9M6.5 9h9M6.5 13.5h9" />
+        <circle cx="2.7" cy="4.5" r=".6" />
+        <circle cx="2.7" cy="9" r=".6" />
+        <circle cx="2.7" cy="13.5" r=".6" />
     </svg>
 );
 

@@ -20,12 +20,18 @@ Please see LICENSE files in the repository root for full details.
 //
 // All rendering reuses the cached `blob:` object URL from `client.mediaUrl` — no re-fetch, no
 // same-origin navigation to /media/:id, and downloads go through `<a href={blob:} download>`.
-import React, { type ComponentProps, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, {
+    type ComponentProps,
+    useCallback,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 
 import { isMediaExpiredError } from "./api";
-import { useChatsLookOn } from "./chats-look";
-import { CloseIcon } from "./icons";
-import { lookAttribute } from "./look";
+import { ChatsLookContext } from "./chats-look";
 import { deferred } from "./lazy";
 import type { MatronJournalClient } from "./client";
 import {
@@ -308,11 +314,11 @@ export function useRenderableObjectUrl(
  * What shows in the viewer's place until its chunk has loaded, or if it could not be fetched: the
  * scrim, so the layer exists from the first frame. It owns Escape like the viewer does (closing
  * only this layer: the subagent pane and media sheet defer while a `.mj_MediaViewer_scrim` is
- * mounted) and holds Tab so focus stays on the opener, which the viewer returns focus to on close.
+ * mounted) and holds Tab on the close control when present, otherwise on the opener.
  * A failed fetch shows why, with a Close; opening the media again retries the fetch.
  */
 export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose: () => void }): React.ReactElement {
-    const newLook = useChatsLookOn();
+    const skin = useContext(ChatsLookContext);
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
     const closeRef = useRef<HTMLButtonElement>(null);
@@ -324,12 +330,12 @@ export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose
                 onCloseRef.current();
             } else if (event.key === "Tab") {
                 event.preventDefault();
-                if (failed) closeRef.current?.focus();
+                if (failed || skin) closeRef.current?.focus();
             }
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [failed]);
+    }, [failed, skin]);
     useEffect(() => {
         if (!failed) return undefined;
         const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -337,17 +343,17 @@ export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose
         return () => {
             if (opener?.isConnected) opener.focus();
         };
-    }, [failed]);
+    }, [failed, skin]);
+    if (skin) return <skin.MediaViewerFrameNew failed={failed} onClose={onClose} closeRef={closeRef} />;
     return (
         <div
-            className={newLook ? "mj_MediaViewer_scrim mn_MediaViewer" : "mj_MediaViewer_scrim"}
-            {...(newLook ? lookAttribute("new") : {})}
+            className="mj_MediaViewer_scrim"
             role="dialog"
-            aria-modal={newLook ? undefined : true}
+            aria-modal
             aria-label="Media viewer"
             aria-busy={!failed}
             onClick={(event) => {
-                if (!newLook && event.target === event.currentTarget) onClose();
+                if (event.target === event.currentTarget) onClose();
             }}
         >
             {failed ? (
@@ -355,21 +361,9 @@ export function MediaViewerFrame({ failed, onClose }: { failed: boolean; onClose
                     <span className="mj_MediaViewer_error" role="alert">
                         Couldn't load the viewer. Check your connection and try again.
                     </span>
-                    {newLook ? (
-                        <button
-                            ref={closeRef}
-                            type="button"
-                            className="mj_MediaViewer_close"
-                            aria-label="Close"
-                            onClick={onClose}
-                        >
-                            <CloseIcon aria-hidden />
-                        </button>
-                    ) : (
-                        <button ref={closeRef} type="button" className="mj_MediaViewer_retry" onClick={onClose}>
-                            Close
-                        </button>
-                    )}
+                    <button ref={closeRef} type="button" className="mj_MediaViewer_retry" onClick={onClose}>
+                        Close
+                    </button>
                 </div>
             ) : null}
         </div>

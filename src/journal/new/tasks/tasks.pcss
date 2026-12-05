@@ -452,6 +452,20 @@ Please see LICENSE files in the repository root for full details.
     min-height: var(--matron-height-glass);
 }
 
+/* The reorder handle shares the draggable row, without changing the drag target. */
+[data-look="new"].mj_ChatTasks .mj_ChatTasks_task:has(> .mn_TaskGrip) {
+    display: flex;
+    align-items: center;
+}
+[data-look="new"].mj_ChatTasks .mn_TaskGrip {
+    flex: none;
+    color: var(--matron-text-tertiary);
+}
+[data-look="new"].mj_ChatTasks .mj_ChatTasks_task:has(> .mn_TaskGrip) > .mj_TrackerItemRow {
+    flex: 1;
+    min-width: 0;
+}
+
 /* The sidebar's empty list and item states use the same compact, left-aligned treatment. */
 [data-look="new"].mj_ChatTasks .mn_TaskEmpty {
     display: grid;

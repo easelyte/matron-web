@@ -55,6 +55,7 @@ import {
     itemRefsEvent,
     chatsDemoHeaderData,
     chatsDemoItems,
+    chatsDemoTasks,
 } from "./chats-demo";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
@@ -327,6 +328,11 @@ function stubClient(client: MatronJournalClient): void {
     const demoUrls = new Map<string, string>();
     client.mediaUrl = (blobRef: string) => {
         if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef);
+        // Exercise the same production loading/error paths without timing a real network request.
+        if (blobRef === "fixture-wide-timeline.svg" || blobRef === "fixture-wakeup-runs.md") {
+            if (params.get("preview") === "loading") return new Promise<string>(() => undefined);
+            if (params.get("preview") === "error") return Promise.reject(new Error("Couldn't load this file"));
+        }
         const bytes = demoFile(blobRef);
         if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
         if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
@@ -616,7 +622,7 @@ function mountChats(): void {
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
-    const taskItems = chatsDemoItems();
+    const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1") {
         stub.loadChatTasks = async () => undefined;

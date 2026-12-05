@@ -24,11 +24,12 @@ import React, {
     useState,
     useSyncExternalStore,
 } from "react";
+import { PrototypeIcon } from "../prototype-icon";
 import { createPortal } from "react-dom";
 
 import { wakeUntilAnswer, type RowWake } from "../../box-wake";
 import { type MatronJournalClient } from "../../client";
-import { CheckIcon, CloseIcon, Icon } from "../../icons";
+import { CheckIcon, CloseIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { type AgentKind, readRememberedDefaults, type SessionOptions } from "../../new-session";
 import { BoxUsage, openStarted } from "../../new-session-ui";
@@ -46,11 +47,7 @@ function boxName(box: DeviceDTO): string {
 }
 
 function FolderIcon(): React.ReactElement {
-    return (
-        <Icon className="mn_Ns_folderIcon">
-            <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" />
-        </Icon>
-    );
+    return <PrototypeIcon name="folder" className="mn_Ns_folderIcon" />;
 }
 
 function useMinuteClock(): number {

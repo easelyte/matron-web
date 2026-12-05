@@ -12,9 +12,10 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { paletteIndex } from "../../boxes";
+import { effectiveUnread } from "../../conversation-flags";
 import { isJoinedRoom, roomRunState } from "../../conversation-rooms";
 import { isAgentRoomTitle } from "../../needs-you";
-import type { AgentRosterEntry, Conversation } from "../../types";
+import type { AgentRosterEntry, ClientState, Conversation } from "../../types";
 
 /** The list tabs, in order. Rooms is a tab of Chats, not a destination of its own. */
 export const CHAT_TABS = ["all", "needs", "rooms", "archived"] as const;
@@ -149,6 +150,48 @@ export function meterTone(percent: number): "ok" | "warn" | "critical" {
     if (percent > 80) return "critical";
     if (percent >= 50) return "warn";
     return "ok";
+}
+
+/** Use the account's device names when the snapshot/live roster has not named a box. */
+export function chatAgentRoster(
+    agentDevices: ClientState["agentDevices"],
+    agents: readonly AgentRosterEntry[],
+): AgentRosterEntry[] {
+    const roster = new Map((agentDevices ?? []).map((agent) => [agent.device_id, agent]));
+    for (const agent of agents) {
+        if (agent.name?.trim()) roster.set(agent.device_id, agent);
+    }
+    return [...roster.values()];
+}
+
+/** The active rows in the selected new-look tab and box. */
+export function filterChatTab(
+    active: Conversation[],
+    tab: Exclude<ChatTab, "archived">,
+    inBox: (conversation: Conversation) => boolean,
+    needsYouCounts: ReadonlyMap<string, number>,
+): Conversation[] {
+    return active.filter(
+        (conversation) =>
+            inBox(conversation) &&
+            onTab(tab, isRoomConversation(conversation), needsYouCounts.get(conversation.id) ?? 0),
+    );
+}
+
+/** Fold pins except those that must stay in view (open, unread, needs you). */
+export function foldChatPins<T extends { conversation?: Conversation }>(
+    pins: readonly T[],
+    expanded: boolean,
+    state: Pick<ClientState, "selectedConversationId" | "unreadOverrideIds">,
+    needsYouCounts: ReadonlyMap<string, number>,
+): { shown: T[]; hidden: number; foldable: boolean } {
+    const mustShow = ({ conversation }: T): boolean =>
+        !!conversation &&
+        (state.selectedConversationId === conversation.id ||
+            effectiveUnread(conversation, state.unreadOverrideIds) ||
+            (needsYouCounts.get(conversation.id) ?? 0) > 0);
+    const folded = foldPins(pins, false, mustShow);
+    return { ...(expanded ? foldPins(pins, true, mustShow) : folded), foldable: folded.hidden > 0 };
 }
 
 /** The row time as the new look writes it: now, 25m, 3h, 2d, 3w. */
