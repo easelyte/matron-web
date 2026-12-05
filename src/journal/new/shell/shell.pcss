@@ -856,6 +856,61 @@ Please see LICENSE files in the repository root for full details.
         flex: none;
     }
 
+    /* Boxes in the new look draws the prototype's phone header: a glass back circle on the title's
+       line ("Boxes" and its count come from the screen itself), and nothing else of the Ops bar
+       (no Updated, Refresh, box chips or history arrows). The page's own summary comes after it. */
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] {
+        position: relative;
+    }
+
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] > .mj_OpsPane_top {
+        position: absolute;
+        z-index: 2;
+        top: var(--matron-space-4);
+        left: var(--matron-space-7);
+        display: block;
+        min-height: 0;
+        padding: 0;
+        pointer-events: none;
+    }
+
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] > .mj_OpsPane_top > :not(.mj_TrackerPane_close) {
+        display: none;
+    }
+
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mj_TrackerPane_close {
+        display: inline-grid;
+        place-items: center;
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-shell-glass-tint), transparent);
+        box-shadow: var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        pointer-events: auto;
+    }
+
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mj_TrackerPane_close > svg:not(.mj_OpsPane_backIcon) {
+        display: none;
+    }
+
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mj_OpsPane_backIcon {
+        display: block;
+        width: var(--matron-type-page);
+        height: var(--matron-type-page);
+    }
+
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mj_OpsPane_column > .mn_BoxesHost {
+        order: -1;
+    }
+
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mn_Boxes_title {
+        box-sizing: border-box;
+        min-height: var(--matron-height-glass);
+        align-items: center;
+        padding-left: calc(var(--matron-height-glass) + var(--matron-space-5));
+    }
+
     /* The tracker's switch is hidden here, so the arrows take the bar's end themselves. */
     [data-shell="new"]:not([data-tabbar="failed"]) .mj_TrackerPane_top:not(.mj_OpsPane_top) > .mn_ShellHistory {
         margin-inline-start: auto;
