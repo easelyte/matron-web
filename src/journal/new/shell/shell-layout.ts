@@ -34,7 +34,6 @@ export const SHELL_RAIL_ICONS_WIDTH = 82;
 /**
  * The widest window on which the list and the opened page stack (shell.pcss, the 777 step): the
  * narrowest where the rail, the list and the detail all fit at their minimums (split.ts), less one.
- * The file preview uses it too: under it a file opens the full viewer directly.
  */
 export const SHELL_STACKED_MAX = SHELL_RAIL_ICONS_WIDTH + SPLIT_LIST_MIN + SPLIT_DETAIL_MIN - 1;
 /** The widest window on which the phone tab bar replaces the rail (shell.pcss, the 599 step). */

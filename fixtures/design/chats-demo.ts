@@ -230,7 +230,7 @@ function demoQuestion(
     } as unknown as TrackerItem;
 }
 
-export function chatsDemoEvents(quiet = false): JournalEvent[] {
+export function chatsDemoEvents(quiet = false, previewImage = false): JournalEvent[] {
     let seq = 0;
     const at = (minutesAgo: number): number => CHATS_DEMO_NOW - minutesAgo * MIN;
     const ev = (type: string, payload: Record<string, unknown>, sender: string, minutesAgo: number): JournalEvent => {
@@ -323,6 +323,9 @@ export function chatsDemoEvents(quiet = false): JournalEvent[] {
             "agent:ash",
             9,
         ),
+        ...(previewImage
+            ? [ev("image", { blob_ref: "fixture-preview-image.png", caption: "Example chart" }, "agent:ash", 5)]
+            : []),
         ev("text", { body: "Nice. Does the running ring respect reduced motion?" }, "user:alice", 3),
         ev(
             "text",

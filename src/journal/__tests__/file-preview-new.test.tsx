@@ -22,10 +22,9 @@ import {
     type FilePreviewRequest,
     type FileLinkIntercept,
 } from "../new/file-preview/open";
-import { fileBadge, fileKindLabel, placePreview, previewRoom } from "../new/file-preview/place";
+import { fileBadge, fileKindLabel, filePreviewRoom, placePreview, previewRoom } from "../new/file-preview/place";
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
-import { SHELL_STACKED_MAX } from "../new/shell/shell-layout";
 import { AttachmentChip } from "../tracker/ItemAttachments";
 import type { TrackerAttachment } from "../types";
 
@@ -56,18 +55,6 @@ function windowWide(width: number): void {
             matches:
                 !query.includes("pointer: coarse") &&
                 Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Number.NaN) >= width,
-            media: query,
-            addEventListener: () => undefined,
-            removeEventListener: () => undefined,
-        }),
-    });
-}
-
-function narrowWindow(narrow: boolean): void {
-    Object.defineProperty(window, "matchMedia", {
-        configurable: true,
-        value: (query: string) => ({
-            matches: narrow && query.includes(`max-width: ${SHELL_STACKED_MAX}px`),
             media: query,
             addEventListener: () => undefined,
             removeEventListener: () => undefined,
@@ -108,10 +95,8 @@ describe("where the file preview goes", () => {
         });
     });
 
-    it("always lies over the item from 778 to 899 wide", () => {
-        expect(placePreview({ windowWidth: 850, room: 2000, hostMin: SPLIT_DETAIL_MIN, preferred: 380 }).mode).toBe(
-            "over",
-        );
+    it.each([1000, 1050, 1099])("always overlays at %ipx even with spare room", (windowWidth) => {
+        expect(placePreview({ windowWidth, room: 2000, hostMin: SPLIT_DETAIL_MIN, preferred: 380 }).mode).toBe("over");
     });
 
     it("measures the room without a side pane beside the chat (1400 wide)", () => {
@@ -135,6 +120,38 @@ describe("where the file preview goes", () => {
         // Beside a 400 side pane the chat still keeps 416 once the panel squeezes it.
         const placed = placePreview({ windowWidth: 1400, room, hostMin: SPLIT_DETAIL_MIN, preferred: 380 });
         expect(room - placed.width).toBeGreaterThanOrEqual(SPLIT_DETAIL_MIN);
+    });
+
+    it("counts only the new Chats list's spare room when placing a file preview", () => {
+        const frame = document.createElement("div");
+        frame.dataset.shell = "new";
+        const row = document.createElement("div");
+        const list = document.createElement("div");
+        list.className = "mj_ConversationListPanel";
+        const host = document.createElement("div");
+        row.append(list, host);
+        frame.append(row);
+        document.body.append(frame);
+        const rects = new Map<Element, Partial<DOMRect>>([
+            [row, { right: 1100, width: 1100 }],
+            [list, { width: 435 }],
+            [host, { left: 517, width: 583 }],
+        ]);
+        jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            return { left: 0, right: 0, width: 0, ...rects.get(this) } as DOMRect;
+        });
+        const room = filePreviewRoom(row, host, null);
+        expect(room).toBe(738);
+        expect(placePreview({ windowWidth: 1100, room, hostMin: SPLIT_DETAIL_MIN, preferred: 380 })).toEqual({
+            mode: "squeeze",
+            width: 322,
+        });
+        expect(previewRoom(row, host, null)).toBe(583);
+        frame.dataset.chatList = "hidden";
+        expect(filePreviewRoom(row, host, null)).toBe(583);
+        delete frame.dataset.chatList;
+        delete frame.dataset.shell;
+        expect(filePreviewRoom(row, host, null)).toBe(583);
     });
 
     it("keeps the width between 320 and 520", () => {
@@ -362,9 +379,8 @@ describe("a file chip with the new file preview", () => {
         expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
     });
 
-    it("opens the viewer directly wherever the frame stacks (777), and previews from 778", async () => {
-        expect(SHELL_STACKED_MAX).toBe(777);
-        windowWide(777);
+    it("opens the viewer directly through 999px, and previews from 1000px", async () => {
+        windowWide(999);
         const own = jest.fn();
         const first = await scene(own);
         await act(async () => first.chip.click());
@@ -372,15 +388,15 @@ describe("a file chip with the new file preview", () => {
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
         await act(async () => root?.unmount());
         container?.remove();
-        windowWide(778);
+        windowWide(1000);
         const second = await scene(own);
         await act(async () => second.chip.click());
         expect(own).toHaveBeenCalledTimes(1);
         expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
     });
 
-    it("under 778 wide, a tap does the chip's own action with no preview step", async () => {
-        narrowWindow(true);
+    it.each([390, 777, 900])("at %ipx, a tap does the chip's own action with no preview step", async (width) => {
+        windowWide(width);
         const own = jest.fn();
         const { chip } = await scene(own);
         await act(async () => chip.click());
@@ -559,6 +575,8 @@ describe("the file preview panel follows the page", () => {
     const notes = { kind: "blob" as const, blobRef: "md1", name: "notes.md", mime: "text/markdown", size: 4096 };
 
     it("restores the displayed preferred width when the page has room again", async () => {
+        jest.replaceProperty(window, "innerWidth", 1280);
+        windowWide(1280);
         const key = "matron-list-width.file-preview";
         localStorage.setItem(key, "520");
         let room = 840;
@@ -578,10 +596,10 @@ describe("the file preview panel follows the page", () => {
         expect(localStorage.getItem(key)).toBe("520");
     });
 
-    it("closes when the window narrows under 778", async () => {
+    it("closes when the window narrows under 1000", async () => {
         const onClose = jest.fn();
         await open(notes, onClose);
-        narrowWindow(true);
+        windowWide(999);
         await act(async () => {
             window.dispatchEvent(new Event("resize"));
             await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));

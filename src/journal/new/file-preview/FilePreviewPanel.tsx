@@ -25,7 +25,7 @@ import {
     chipFor,
     clampWidth,
     opensDirectly,
-    previewRoom,
+    filePreviewRoom,
     extensionOf,
     fileBadge,
     fileKindLabel,
@@ -209,7 +209,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         const measureRef = useRef<() => void>(() => undefined);
 
         // Placement follows the window, the row and the pane beside it: measured, never polled, at
-        // most once a frame. Too narrow for a preview (under 778, a phone), it closes.
+        // most once a frame. Too narrow for a preview (under 1000, a phone), it closes.
         useLayoutEffect(() => {
             if (!row || !host) return undefined;
             const measure = (): void => {
@@ -219,7 +219,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 }
                 const next = placePreview({
                     windowWidth: window.innerWidth,
-                    room: previewRoom(row, host, panelRef.current),
+                    room: filePreviewRoom(row, host, panelRef.current),
                     hostMin: hostMinimum(host, split),
                     preferred: preferredRef.current,
                 });

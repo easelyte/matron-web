@@ -774,7 +774,7 @@ function mountChats(): void {
             : selected === CHATS_DEMO_SELECTED
               ? params.has("long")
                   ? longThread()
-                  : chatsDemoEvents(params.has("quiet"))
+                  : chatsDemoEvents(params.has("quiet"), params.has("previewImage"))
               : [],
         pendingMessages: [],
         connection: "online",

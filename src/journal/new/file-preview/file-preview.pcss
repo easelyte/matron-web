@@ -154,3 +154,23 @@ Please see LICENSE files in the repository root for full details.
     width: var(--matron-type-bar);
     height: var(--matron-type-bar);
 }
+
+/* Let the new Chats list give way before the conversation, only while a preview is beside it.
+   The saved list preference is unchanged. Match the minimums in shell/split.ts. */
+[data-shell="new"]:not([data-chat-list="hidden"]) .mj_App:has(> .mn_FilePreview[data-mode="squeeze"]) {
+    --mn-pending-preview-list-min: 280px;
+    --mn-pending-preview-chat-min: 416px;
+}
+
+[data-shell="new"]:not([data-chat-list="hidden"])
+    .mj_App:has(> .mn_FilePreview[data-mode="squeeze"])
+    > .mj_Sidebar_outerWrapper {
+    flex-shrink: 1;
+    min-width: calc(var(--mn-pending-rail) + var(--mn-pending-preview-list-min));
+}
+
+[data-shell="new"]:not([data-chat-list="hidden"])
+    .mj_App:has(> .mn_FilePreview[data-mode="squeeze"])
+    > .mj_ChatView_wrapper {
+    min-width: var(--mn-pending-preview-chat-min);
+}

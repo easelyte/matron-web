@@ -13,11 +13,11 @@ Please see LICENSE files in the repository root for full details.
  * and the panel) loads in its own chunk, and only while the look is on. With it off, no chip
  * changes behaviour: they carry the attributes and nothing reads them.
  *
- * - 900 wide and up, where the detail keeps 416 beside a list at its 280 minimum (../shell/split.ts):
+ * - 1100 wide and up, where the detail keeps 416 beside a list at its 280 minimum (../shell/split.ts):
  *   the panel sits beside the detail and squeezes it (the list gives way first, then the panel
- *   narrows to 320). With a list beside the item that takes about 1100 wide.
- * - Narrower, and always from 778 to 899: the panel lies over the detail's right edge.
- * - Under 778, and on a phone: no preview. The tap opens the full viewer, as with the look off.
+ *   narrows to 320). Where there is not enough room, the panel overlays the detail instead.
+ * - 1000 to 1099 wide: the panel lies over the detail's right edge.
+ * - Under 1000, and on a phone: no preview. The tap opens the full viewer, as with the look off.
  */
 
 /** A file to preview: an attachment held as a blob, or a file on a box reached by its path. */
