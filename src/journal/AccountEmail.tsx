@@ -19,7 +19,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { JournalApiError, knownErrorMessage } from "./api";
 import { lockedOutMessage } from "./password-rules";
 import type { MatronJournalClient } from "./client";
-import { DeviceSheet } from "./DevicesSettings";
+import { DeviceSheet, SettingsActions } from "./DevicesSettings";
 import { useNewSettings } from "./look";
 import type { AccountEmail, JournalUser } from "./types";
 
@@ -212,29 +212,31 @@ function EmailSheet({
                     {error}
                 </p>
             )}
-            <div className="mj_UploadConfirm_actions">
-                {current && (
+            <SettingsActions
+                onClose={onClose}
+                extra={
+                    current && (
+                        <button
+                            type="button"
+                            className="mj_AccountEmail_remove"
+                            data-action="remove-email"
+                            disabled={busy || passwordMissing}
+                            onClick={() => void run(null)}
+                        >
+                            Remove
+                        </button>
+                    )
+                }
+                primary={
                     <button
-                        type="button"
-                        className="mj_AccountEmail_remove"
-                        data-action="remove-email"
-                        disabled={busy || passwordMissing}
-                        onClick={() => void run(null)}
+                        type="submit"
+                        className="mj_UploadConfirm_send"
+                        disabled={busy || passwordMissing || !email.trim() || email.trim() === current}
                     >
-                        Remove
+                        Save
                     </button>
-                )}
-                <button type="button" onClick={onClose}>
-                    Cancel
-                </button>
-                <button
-                    type="submit"
-                    className="mj_UploadConfirm_send"
-                    disabled={busy || passwordMissing || !email.trim() || email.trim() === current}
-                >
-                    Save
-                </button>
-            </div>
+                }
+            />
         </DeviceSheet>
     );
 }

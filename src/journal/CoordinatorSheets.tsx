@@ -21,6 +21,8 @@ Please see LICENSE files in the repository root for full details.
  * editor replaces the list inside the Routines sheet rather than stacking a second modal.
  */
 
+import "./coordinator-sheets.pcss";
+
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 

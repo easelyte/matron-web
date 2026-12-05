@@ -12,6 +12,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { JournalApiError } from "../api";
 import { MatronJournalClient, type TwoFactorChallenge } from "../client";
 import { MatronApp } from "../components";
+import { reloadLooks } from "../look";
 import { groupedSecret, SecuritySettings } from "../TwoFactor";
 import type { ClientState, MatronConfig, TwoFactorSetup, TwoFactorStatus } from "../types";
 
@@ -76,6 +77,8 @@ beforeEach(() => {
 afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    localStorage.clear();
+    reloadLooks({ fresh: true });
     jest.restoreAllMocks();
 });
 
@@ -305,6 +308,43 @@ describe("Settings → Security", () => {
         expect(toggle.getAttribute("aria-checked")).toBe("false");
         await click(toggle);
         expect(client.twoFactorPolicy).toHaveBeenCalledWith(true);
+    });
+
+    it("confirms the requirement in the new look before making the policy call", async () => {
+        localStorage.setItem("matron-look.settings", "new");
+        reloadLooks({ fresh: true });
+        const client = fakeClient(ON, true);
+        await render(client);
+        const toggle = $<HTMLButtonElement>("[data-setting=two-factor-required]")!;
+        toggle.focus();
+        await click(toggle);
+        expect(client.twoFactorPolicy).not.toHaveBeenCalled();
+        expect($(".mj_DeviceSheet h2")?.textContent).toBe("Require two-factor for everyone?");
+        expect(document.activeElement?.textContent).toBe("Cancel");
+        await click($(".mj_DeviceSheet [aria-label=Close]"));
+        expect(document.activeElement).toBe(toggle);
+        expect(client.twoFactorPolicy).not.toHaveBeenCalled();
+        await click(toggle);
+        await click($(".mj_DeviceSheet .mj_UploadConfirm_send"));
+        expect(client.twoFactorPolicy).toHaveBeenCalledWith(true);
+    });
+
+    it("uses primary-first two-factor actions and a recovery codes heading in the new look", async () => {
+        localStorage.setItem("matron-look.settings", "new");
+        reloadLooks({ fresh: true });
+        const client = fakeClient(ON);
+        await render(client);
+        await click($("[data-action=two-factor-disable]"));
+        expect($(".mj_TwoFactorSheet .mj_UploadConfirm_actions button")?.textContent).toBe("Turn Off");
+        await click($(".mj_DeviceSheet [aria-label=Close]"));
+        await click($("[data-action=two-factor-recovery]"));
+        expect($(".mj_TwoFactorSheet .mj_UploadConfirm_actions button")?.textContent).toBe("Make New Codes");
+        await act(async () => type($<HTMLInputElement>("#mj-two-factor-confirm-password")!, "hunter22"));
+        await act(async () => type($<HTMLInputElement>("#mj-two-factor-confirm-code")!, "123456"));
+        await submitForm($(".mj_TwoFactorSheet"));
+        expect($(".mj_DeviceSheet h2")?.textContent).toBe("Recovery Codes");
+        expect($("[data-recovery-codes]")?.querySelectorAll("li")).toHaveLength(10);
+        expect($<HTMLButtonElement>(".mj_RecoveryCodes_done")?.disabled).toBe(true);
     });
 
     it("says so on a server that cannot store secrets, and keeps only Password on a journal without /2fa", async () => {

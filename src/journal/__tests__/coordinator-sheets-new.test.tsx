@@ -299,7 +299,10 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
 
         await click(button(paused, "Run now"));
         expect(run).toHaveBeenCalledWith("rt_1");
-        expect(sheet.textContent).toContain("Not sent: there is no Coordinator to run it.");
+        expect(document.querySelector(".mn_Toast")?.getAttribute("role")).toBe("alert");
+        expect(document.querySelector(".mn_Toast_text")?.textContent).toBe(
+            "Not sent: there is no Coordinator to run it.",
+        );
 
         await click(button(sheet, "Done"));
         expect(routinesSheet()).toBeNull();
@@ -410,7 +413,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         await type(sheet.querySelector("#mj-routine-title"), "Morning sweep");
         await click(sheet.querySelector('button[data-action="run-routine"]'));
         expect(runRoutine).toHaveBeenCalledWith("rt_1");
-        expect(sheet.textContent).toContain("Sent to the Coordinator.");
+        expect(document.querySelector(".mn_Toast_text")?.textContent).toBe("Sent to the Coordinator.");
         await click(sheet.querySelector('button[data-action="save-routine"]'));
         expect(save).toHaveBeenLastCalledWith("rt_1", "daily-sweep", {
             title: "Morning sweep",
@@ -501,6 +504,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
     });
 
     // ── Pin dialogs ──
+    const pinDialog = (): HTMLElement | null => document.querySelector('[data-look="new"] .mn_DeviceSheet.mn_PinSheet');
 
     it("pins a conversation through savePin, refusing an empty label, and shows a failure", async () => {
         const client = signedInClient({}, { journalPins: [] });
@@ -517,17 +521,19 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
                 onClose={onClose}
             />,
         );
-        const sheet = newDialog()!;
+        const sheet = pinDialog()!;
         expect(sheet.querySelector("h2")!.textContent).toBe("Pin to sidebar");
         expect(sheet.querySelector<HTMLInputElement>("#mj-pin-label")!.value).toBe("Weekly review");
+        expect(document.activeElement).toBe(sheet.querySelector("#mj-pin-label"));
         expect(sheet.querySelector('[data-action="unpin"]')).toBeNull();
+        expect(sheet.querySelector('.mj_NewSessionSheet_head [data-action="save-pin"]')!.textContent).toBe("Pin");
 
         await type(sheet.querySelector("#mj-pin-label"), "   ");
         expect(button(sheet, "Pin")!.disabled).toBe(true);
 
         await type(sheet.querySelector("#mj-pin-label"), "Review");
         await type(sheet.querySelector("#mj-pin-emoji"), " 📌 ");
-        expect(sheet.querySelector(".mn_CsPin_glyph")!.textContent).toBe("📌");
+        expect(sheet.querySelector(".mn_PinSheet_glyph")!.textContent).toBe("📌");
         await click(button(sheet, "Pin"));
         expect(savePin).toHaveBeenCalledWith("c2", { label: "Review", emoji: "📌" });
         expect(sheet.querySelector('[role="alert"]')!.textContent).toBe("Couldn't pin: the journal is unreachable.");
@@ -536,7 +542,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         expect(onClose).toHaveBeenCalled();
     });
 
-    it("edits an existing pin with Save in the head, and offers no Unpin or Move pin inside it", async () => {
+    it("edits an existing pin with Save in the head, before the close button, and offers no Unpin or Move pin inside it", async () => {
         const client = signedInClient({}, { journalPins: [PIN] });
         const savePin = jest.spyOn(client, "savePin").mockResolvedValue(undefined);
         const onClose = jest.fn();
@@ -548,16 +554,16 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
                 onClose={onClose}
             />,
         );
-        const sheet = newDialog()!;
+        const sheet = pinDialog()!;
         expect(sheet.querySelector("h2")!.textContent).toBe("Edit pin");
-        expect(sheet.querySelector('.mn_Cs_head [data-action="save-pin"]')!.textContent).toBe("Save");
+        expect(sheet.querySelector('.mj_NewSessionSheet_head [data-action="save-pin"]')!.textContent).toBe("Save");
         expect(sheet.querySelector<HTMLInputElement>("#mj-pin-label")!.value).toBe("Release");
         expect(sheet.textContent).toContain("The name shows in place of the chat's title.");
         expect(button(sheet, "Unpin")).toBeUndefined();
         expect(button(sheet, "Move pin…")).toBeUndefined();
         expect(button(sheet, "Cancel")).toBeUndefined();
         await type(sheet.querySelector("#mj-pin-label"), "Desk");
-        await act(async () => sheet.querySelector("form")!.requestSubmit());
+        await act(async () => (sheet as HTMLFormElement).requestSubmit());
         await settle();
         expect(savePin).toHaveBeenCalledWith("c1", { label: "Desk", emoji: "" });
         expect(onClose).toHaveBeenCalled();
@@ -588,16 +594,41 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         const opener = container.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
         opener.focus();
         await click(opener);
-        const sheet = newDialog()!;
+        const sheet = pinDialog()!;
         expect(sheet.querySelector("h2")!.textContent).toBe("Move pin");
-        expect(sheet.contains(document.activeElement)).toBe(true);
+        expect(document.activeElement).toBe(sheet.querySelector("input"));
         // The pinned conversation itself is not a target.
         const rows = [...sheet.querySelectorAll<HTMLButtonElement>("button[data-convo]")];
         expect(rows.map((row) => row.dataset.convo)).toEqual(["c_coord", "c2"]);
-        await type(sheet.querySelector("input"), "weekly");
-        await click(sheet.querySelector('button[data-convo="c2"]'));
+        await act(async () => {
+            sheet
+                .querySelector("input")!
+                .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+        });
+        expect(document.activeElement).toBe(rows[0]);
+        await act(async () => {
+            rows[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+        });
+        expect(document.activeElement).toBe(rows[1]);
+        await click(rows[1]);
         expect(movePin).toHaveBeenCalledWith("c1", "c2");
-        expect(newDialog()).toBeNull();
+        expect(pinDialog()).toBeNull();
+        expect(document.activeElement).toBe(opener);
+        await click(opener);
+        const reopened = pinDialog()!;
+        await act(async () =>
+            reopened
+                .querySelector("input")!
+                .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        );
+        expect(pinDialog()).toBeNull();
+        expect(document.activeElement).toBe(opener);
+        await click(opener);
+        const search = pinDialog()!.querySelector("input")!;
+        await type(search, "weekly");
+        await act(async () => search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+        expect(movePin).toHaveBeenCalledTimes(2);
+        expect(movePin).toHaveBeenLastCalledWith("c1", "c2");
         expect(document.activeElement).toBe(opener);
     });
 
@@ -613,7 +644,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
                 onClose={onClose}
             />,
         );
-        const sheet = newDialog()!;
+        const sheet = pinDialog()!;
         expect(sheet.textContent).toContain("“Release” at another conversation");
         await click(sheet.querySelector('button[data-convo="c2"]'));
         expect(sheet.querySelector('[role="alert"]')!.textContent).toBe("That conversation can't be pinned.");

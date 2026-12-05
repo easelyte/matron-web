@@ -193,3 +193,14 @@ export function foldChatPins<T extends { conversation?: Conversation }>(
     const folded = foldPins(pins, false, mustShow);
     return { ...(expanded ? foldPins(pins, true, mustShow) : folded), foldable: folded.hidden > 0 };
 }
+
+/** The row time as the new look writes it: now, 25m, 3h, 2d, 3w. */
+export function relativeAge(ageMs: number): string {
+    const minutes = Math.floor(Math.max(0, ageMs) / 60_000);
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+    const days = Math.floor(hours / 24);
+    return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
+}

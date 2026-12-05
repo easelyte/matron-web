@@ -25,7 +25,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-ns-mono: ui-monospace, "SF Mono", "Fira Code", Menlo, monospace;
     /* The Model button and its menu (the prototype's .b and .menu). */
     --mn-pending-ns-model-height: 26px;
-    --mn-pending-ns-model-height-phone: 30px;
     --mn-pending-ns-model-type-phone: 13.5px;
     --mn-pending-ns-model-pad: 9px;
     --mn-pending-ns-model-line: 18%;
@@ -579,41 +578,12 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-bar);
     }
 
-    /* Keep the compact model pill inside a real 44px target, rather than extending a
-       pseudo-element outside its box where the scrolling sheet can clip the hit area. */
-    [data-look="new"] .mn_Ns_field:has(> .mn_Ns_model) {
-        padding-block: 0;
-    }
-
+    /* A real 44px target: the scrolling sheet body can clip an extended hit area
+       when the model row is at the bottom of the visible body. */
     [data-look="new"] .mn_Ns_model {
         min-width: var(--matron-height-glass);
         height: var(--matron-height-glass);
-        justify-content: center;
-        border-color: transparent;
-        background: transparent;
         font-size: var(--mn-pending-ns-model-type-phone);
-    }
-
-    [data-look="new"] .mn_Ns_model:hover:not(:disabled) {
-        border-color: transparent;
-    }
-
-    [data-look="new"] .mn_Ns_model::after {
-        position: absolute;
-        inset-inline: calc(-1 * var(--matron-border-hair));
-        top: 50%;
-        height: var(--mn-pending-ns-model-height-phone);
-        box-sizing: border-box;
-        border: var(--matron-border-hair) solid
-            color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-ns-model-line), transparent);
-        border-radius: inherit;
-        content: "";
-        translate: 0 -50%;
-        pointer-events: none;
-    }
-
-    [data-look="new"] .mn_Ns_model:hover:not(:disabled)::after {
-        border-color: var(--matron-text-primary);
     }
 
     [data-look="new"] .mn_Ns_segItem {
@@ -621,8 +591,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_Ns_close,
-    [data-look="new"] .mn_Ns_segItem,
-    [data-look="new"] .mn_Ns_model {
+    [data-look="new"] .mn_Ns_segItem {
         position: relative;
     }
 

@@ -176,6 +176,7 @@ interface TrackerLinkTargetProps {
     linkText: string;
     inlineItem?: boolean;
     autoItem?: boolean;
+    ItemRef?: React.ComponentType<{ num: number; title?: string }>;
     children?: React.ReactNode;
 }
 
@@ -186,6 +187,7 @@ export function TrackerLinkTarget({
     linkText,
     inlineItem,
     autoItem,
+    ItemRef,
     children,
 }: TrackerLinkTargetProps): React.ReactElement | null {
     const info = useContext(TrackerLinkInfoContext);
@@ -207,14 +209,9 @@ export function TrackerLinkTarget({
         };
     }, [info, user, num]);
 
-    if (inlineItem || (autoItem && outcome?.status === "found" && outcome.hit.kind === "item")) {
+    if (ItemRef && (inlineItem || (autoItem && outcome?.status === "found" && outcome.hit.kind === "item"))) {
         const title = outcome?.status === "found" ? outcome.hit.title : undefined;
-        return (
-            <span className="mn_ItemRef" title={title}>
-                <span className="mn_ItemRef_number">#{num}</span>
-                {title && <span className="mn_ItemRef_title"> {title}</span>}
-            </span>
-        );
+        return <ItemRef num={num} title={title} />;
     }
 
     return (

@@ -37,6 +37,7 @@
         "design:chat-activity": "node scripts/design/chat-activity.mjs",
         "design:chat-find-usage": "node scripts/design/chat-find-usage.mjs",
         "design:file-preview": "node scripts/design/file-preview.mjs",
+        "design:toasts": "node scripts/design/toasts.mjs",
         "design:chat-surfaces": "node scripts/design/chat-surfaces.mjs",
         "design:chat-find": "node scripts/design/chat-find.mjs",
         "design:chat-header": "node scripts/design/chat-header.mjs",
@@ -49,7 +50,8 @@
         "design:check": "node scripts/design/sync.mjs",
         "design:sync": "node scripts/design/sync.mjs --write",
         "design:item-refs": "node scripts/design/item-refs.mjs",
-        "design:people": "node scripts/design/people.mjs"
+        "design:people": "node scripts/design/people.mjs",
+        "design:ios-tap": "node scripts/design/ios-tap.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",
