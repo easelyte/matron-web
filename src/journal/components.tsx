@@ -110,6 +110,7 @@ import {
     NewWelcomeScreen,
     PinDialog,
     GoToNumberDialog,
+    CommandPalette,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
@@ -119,7 +120,7 @@ import { renderSnippet } from "./snippet";
 
 export { renderSnippet };
 import { type PinDialogTarget } from "./PinDialogs";
-import { CommandPalette } from "./CommandPalette";
+import { SlashPaletteRow } from "./SlashPaletteRow";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
 import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
 import { pinGlyph, successorHintText } from "./pins";
@@ -8675,11 +8676,11 @@ function SlashCommandPalette({
                       ),
                   )
                 : commands.map((command, index) => (
-                      <div key={command.trigger} {...rowProps(index, () => onSelectCommand(command))}>
-                          <span className="mj_SlashPalette_trigger">{command.trigger}</span>
-                          {command.argHint && <span className="mj_SlashPalette_argHint">{command.argHint}</span>}
-                          <span className="mj_SlashPalette_summary">{command.summary}</span>
-                      </div>
+                      <SlashPaletteRow
+                          key={command.trigger}
+                          command={command}
+                          {...rowProps(index, () => onSelectCommand(command))}
+                      />
                   ))}
         </div>
     );
@@ -9984,7 +9985,15 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // ⇧⌘K: the slash palette, for a conversation with a composer on screen (Mac: the chat view's).
     const [paletteOpen, setPaletteOpen] = useState(false);
     const composerConvo =
-        state.selectedConversationId && !state.trackerView?.open && !childMode ? state.selectedConversationId : null;
+        state.selectedConversationId &&
+        !state.trackerView?.open &&
+        !childMode &&
+        (!chatsSkin ||
+            (!addressNotFound &&
+                !state.opsView?.open &&
+                (!(shellLook === "new" && channelsLook === "new") || !state.channelsView?.open)))
+            ? state.selectedConversationId
+            : null;
     useEffect(() => setPaletteOpen(false), [composerConvo]);
     useAppShortcuts(client, {
         enabled: true,
@@ -10247,7 +10256,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     </div>
                     {state.goToNumberOpen && <GoToNumberDialog client={client} />}
                     {paletteOpen && composerConvo && (
-                        <CommandPalette onPick={pickCommand} onClose={() => setPaletteOpen(false)} />
+                        <CommandPalette
+                            newLook={Boolean(chatsSkin)}
+                            onPick={pickCommand}
+                            onClose={() => setPaletteOpen(false)}
+                        />
                     )}
                 </div>
             </TrackerLinkInfoContext.Provider>
