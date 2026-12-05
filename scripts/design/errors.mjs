@@ -42,7 +42,20 @@ try {
                 const css = getComputedStyle(el);
                 const button = el.querySelector("button");
                 const heading = el.querySelector("strong,h2,.mn_Toast_text");
+                const elements = {};
+                if (el.classList.contains("mn_ErrorContent")) {
+                    for (const [name, selector] of Object.entries({
+                        icon: "svg",
+                        title: "strong",
+                        text: "span",
+                        button: "button",
+                    })) {
+                        const rect = el.querySelector(selector).getBoundingClientRect();
+                        elements[name] = { y: rect.y - box.y, height: rect.height };
+                    }
+                }
                 return {
+                    elements,
                     width: Math.round(box.width),
                     height: Math.round(box.height),
                     gap: parseFloat(css.gap),
@@ -71,7 +84,11 @@ try {
                     compare(key + " width", actual.width, ref.width, 2);
                     compare(key + " background", actual.background, ref.background);
                 } else {
-                    compare(key + " height", actual.height, ref.height, 8);
+                    compare(key + " height", actual.height, ref.height, 1);
+                    for (const [name, metrics] of Object.entries(ref.elements)) {
+                        for (const metric of ["y", "height"])
+                            compare(key + " " + name + " " + metric, actual.elements[name][metric], metrics[metric], 1);
+                    }
                 }
             }
             if (mode !== "chunk") {

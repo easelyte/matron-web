@@ -1,5 +1,7 @@
 [data-look="new"].mn_ErrorPage,
 [data-look="new"].mn_ErrorInline {
+    --mn-pending-error-button-height: 26px;
+
     display: grid;
     place-items: center;
     flex: 1;
@@ -30,7 +32,7 @@
 }
 [data-look="new"] .mn_ErrorButton {
     margin-top: var(--matron-space-3);
-    min-height: var(--matron-height-button);
+    min-height: var(--mn-pending-error-button-height);
     padding: 0 var(--matron-space-6);
     border: 0;
     border-radius: var(--matron-radius-chip);
