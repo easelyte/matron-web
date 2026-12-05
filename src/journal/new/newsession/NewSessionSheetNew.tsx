@@ -413,6 +413,7 @@ export function NewSessionSheetNew({
         );
     }, [roster, boxStatuses, storedDefaults, now, isUp]);
 
+    const rosterUnavailable = boxes.length === 0;
     const pickedId = options.step === "none" ? undefined : options.box.device_id;
     const pickedBox = boxes.find((box) => box.device.device_id === pickedId);
     const boxStop = tabStop(
@@ -514,7 +515,14 @@ export function NewSessionSheetNew({
                     if (event.target === event.currentTarget) onClose();
                 }}
             >
-                <div ref={dialogRef} className="mn_Ns" role="dialog" aria-modal="true" aria-labelledby={sec("title")}>
+                <div
+                    ref={dialogRef}
+                    className="mn_Ns"
+                    data-roster-unavailable={rosterUnavailable || undefined}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby={sec("title")}
+                >
                     <header className="mn_Ns_head">
                         <h2 className="mn_Ns_title" id={sec("title")}>
                             New Chat
@@ -531,12 +539,12 @@ export function NewSessionSheetNew({
                     </header>
                     <div className="mn_Ns_body">
                         {roster.step === "loading" && (
-                            <p className="mn_Ns_note" role="status">
+                            <p className="mn_Ns_note mn_Ns_rosterNote" role="status">
                                 <span className="mj_Spinner" aria-hidden="true" /> Loading…
                             </p>
                         )}
                         {roster.step === "error" && (
-                            <p className="mn_Ns_note mn_Ns_error" role="alert">
+                            <p className="mn_Ns_note mn_Ns_rosterNote mn_Ns_error" role="alert">
                                 Couldn’t reach the box.{" "}
                                 <button type="button" className="mn_Ns_link" onClick={load}>
                                     Retry
@@ -544,7 +552,7 @@ export function NewSessionSheetNew({
                             </p>
                         )}
                         {roster.step === "ready" && boxes.length === 0 && (
-                            <p className="mn_Ns_note">No box connected</p>
+                            <p className="mn_Ns_note mn_Ns_rosterNote">No box connected</p>
                         )}
                         {uncertain && (
                             <p className="mn_Ns_note" role="status">
@@ -787,20 +795,22 @@ export function NewSessionSheetNew({
                                         </div>
                                     </div>
                                 </section>
-                                <section className="mn_Ns_section">
-                                    <label className="mn_Ns_sec" htmlFor={sec("task")}>
-                                        First task (optional)
-                                    </label>
-                                    <textarea
-                                        id={sec("task")}
-                                        className="mn_Ns_input mn_Ns_textarea"
-                                        placeholder="What should it start on?"
-                                        value={task}
-                                        readOnly={locked}
-                                        onChange={(event) => setTask(event.target.value)}
-                                    />
-                                </section>
                             </>
+                        )}
+                        {!uncertain && (form || rosterUnavailable) && (
+                            <section className="mn_Ns_section">
+                                <label className="mn_Ns_sec" htmlFor={sec("task")}>
+                                    First task (optional)
+                                </label>
+                                <textarea
+                                    id={sec("task")}
+                                    className="mn_Ns_input mn_Ns_textarea"
+                                    placeholder="What should it start on?"
+                                    value={task}
+                                    readOnly={locked}
+                                    onChange={(event) => setTask(event.target.value)}
+                                />
+                            </section>
                         )}
                     </div>
                     <footer className="mn_Ns_foot">
@@ -821,8 +831,12 @@ export function NewSessionSheetNew({
                                 Try again
                             </PillButton>
                         )}
-                        {form && !uncertain && (
-                            <PillButton variant="filled" disabled={starting} onClick={() => void submit()}>
+                        {(form || rosterUnavailable) && !uncertain && (
+                            <PillButton
+                                variant="filled"
+                                disabled={starting || rosterUnavailable}
+                                onClick={() => void submit()}
+                            >
                                 {starting ? "Starting…" : "Start"}
                             </PillButton>
                         )}

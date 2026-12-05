@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { ChatsLookContext, type ChatsSkin } from "../chats-look";
+import { ChatsLookContext, loadChatsSkin } from "../chats-look";
 import { MarkdownBody } from "../markdown";
 import { TrackerLinkInfoContext, type TrackerLinkInfo, titleMatches } from "../tracker-link-title";
 import type { NumberLookupOutcome } from "../types";
@@ -36,11 +36,12 @@ async function render(
 ): Promise<HTMLDivElement> {
     container = document.createElement("div");
     document.body.append(container);
+    const skin = newLook ? await loadChatsSkin() : undefined;
     const body = <MarkdownBody text={text} label="msg" chatMessage onTrackerLink={onTrackerLink} />;
     await act(async () => {
         root = createRoot(container!);
         root.render(
-            <ChatsLookContext.Provider value={newLook ? ({} as ChatsSkin) : undefined}>
+            <ChatsLookContext.Provider value={skin}>
                 <TrackerLinkInfoContext.Provider value={info}>{body}</TrackerLinkInfoContext.Provider>
             </ChatsLookContext.Provider>,
         );

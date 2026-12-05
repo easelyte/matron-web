@@ -14,100 +14,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_People,
 [data-look="new"] .mn_PeopleSheet,
 [data-look="new"] .mj_PeopleCard {
-    --mn-people-radius-button: 8px;
-    --mn-people-radius-field: 11px;
     --mn-people-weight-medium: 500;
-    --mn-people-weight-semibold: 600;
-    --mn-people-label-tracking: 0.06em;
     --mn-people-mono-tracking: 0.04em;
-    --mn-people-disabled-opacity: 0.45;
-    --mn-people-sheet-width: 480px;
-    --mn-people-close: 28px;
-    --mn-people-tint: 10%;
     --mn-people-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-
-/* ---------- Settings → People ---------- */
-
-[data-look="new"] .mn_People .mj_DevicesList_text {
-    gap: var(--matron-space-1);
-}
-
-[data-look="new"] .mn_People .mj_DevicesList_name {
-    color: var(--matron-text-primary);
-    font-size: var(--matron-type-body);
-    font-weight: var(--mn-people-weight-medium);
-}
-
-[data-look="new"] .mn_People .mj_DevicesList_caption {
-    color: var(--matron-text-secondary);
-    font: inherit;
-    font-size: var(--matron-type-meta);
-    line-height: var(--matron-line-meta);
-}
-
-[data-look="new"] .mn_People .mj_PeopleList_address {
-    font-family: var(--mn-people-mono);
-}
-
-/* A changed key or a journal that stopped answering: the needs-you colour, as the design's
-   warning row has it. */
-[data-look="new"] .mn_People .mj_DevicesList_caption.mj_PeopleList_warning {
-    color: var(--matron-status-needs-you);
-    font-weight: var(--mn-people-weight-medium);
-}
-
-[data-look="new"] .mn_People .mn_PeopleActions {
-    padding: 0;
-    list-style: none;
-}
-
-[data-look="new"] .mn_People .mn_PeopleActions .mj_SettingsSheet_row {
-    justify-content: space-between;
-}
-
-[data-look="new"] .mn_People .mj_SettingsSheet_rowButton {
-    flex: none;
-    cursor: pointer;
-    font-weight: var(--mn-people-weight-medium);
-}
-
-[data-look="new"] .mn_People .mj_PeopleList_subhead {
-    margin: var(--matron-space-3) 0 0;
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-    font-weight: var(--mn-people-weight-semibold);
-    letter-spacing: var(--mn-people-label-tracking);
-    line-height: var(--matron-line-meta);
-}
-
-/* Withdraw: the row button, as every other row in the new Settings. */
-[data-look="new"] .mn_People .mj_DevicesList_actions button {
-    height: var(--matron-height-button);
-    box-sizing: border-box;
-    padding: 0 var(--matron-space-5);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--mn-people-radius-button);
-    background: var(--matron-surface-card);
-    color: var(--matron-text-primary);
-    font: inherit;
-    font-size: var(--matron-type-body);
-    font-weight: var(--mn-people-weight-medium);
-}
-
-[data-look="new"] .mn_People .mj_DevicesList_actions button:hover,
-[data-look="new"] .mn_People .mj_SettingsSheet_rowButton:hover {
-    background: var(--matron-surface-sunken);
-}
-
-[data-look="new"] .mn_People .mj_DevicesList_actions button:focus-visible,
-[data-look="new"] .mn_People .mj_SettingsSheet_rowButton:focus-visible {
-    outline: var(--matron-space-1) solid var(--matron-accent-fill);
-    outline-offset: var(--matron-border-hair);
-}
-
-[data-look="new"] .mn_People .mj_PeopleList_error {
-    color: var(--matron-status-failed);
 }
 
 /* ---------- The accept sheet (the shared sheet styles are in new/settings/sheets.pcss) ---------- */
@@ -116,15 +25,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_headline {
     color: var(--matron-text-primary);
-}
-
-[data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_details {
-    gap: var(--matron-space-3) var(--matron-space-6);
-    padding: var(--matron-space-5) var(--matron-space-6);
-    border-radius: var(--matron-radius-card);
-    background: var(--matron-surface-card);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
-    font: inherit;
 }
 
 [data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_details dt {
@@ -171,4 +71,152 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_InviteLink .mj_InviteLink_actions {
     justify-content: center;
+}
+
+/* The People dialogs share the Settings sheet lifecycle and focus handling, with
+   their own header strip and compact footer. */
+[data-look="new"] .mn_DeviceSheet.mn_PeopleSheet {
+    --mn-people-sheet-width: 520px;
+    --mn-people-sheet-pad: var(--matron-space-6);
+    --mn-people-sheet-head: 45px;
+    --mn-people-sheet-foot: 39px;
+    --mn-people-sheet-button: 26px;
+    --mn-people-sheet-button-font: var(--matron-type-meta);
+    width: min(100%, var(--mn-people-sheet-width));
+    gap: var(--matron-space-5);
+    padding: 0 var(--mn-people-sheet-pad);
+    border: 0;
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_NewSessionSheet_head {
+    box-sizing: border-box;
+    flex: none;
+    min-height: var(--mn-people-sheet-head);
+    margin-inline: calc(-1 * var(--mn-people-sheet-pad));
+    padding: var(--matron-space-3) var(--mn-people-sheet-pad);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_UploadConfirm_title {
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_UploadConfirm_actions {
+    justify-content: flex-end;
+    min-height: var(--mn-people-sheet-foot);
+    box-sizing: border-box;
+    align-items: center;
+}
+
+[data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_UploadConfirm_actions button {
+    height: var(--mn-people-sheet-button);
+    padding-inline: var(--matron-radius-chip);
+    font-size: var(--mn-people-sheet-button-font);
+}
+
+[data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_UploadConfirm_actions button:not(.mj_UploadConfirm_send) {
+    background: var(--matron-surface-raised);
+}
+
+[data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_UploadConfirm_actions button:not(.mj_UploadConfirm_send):hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_LinkDeviceSheet_body {
+    align-items: stretch;
+    text-align: left;
+    gap: var(--matron-space-5);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_InviteLink .mj_InviteLink_url {
+    padding: var(--matron-space-4) var(--matron-space-5);
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_InviteLink .mj_DeviceSheet_muted {
+    text-align: left;
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_InviteLink_actions {
+    align-self: stretch;
+}
+
+[data-look="new"] .mn_PeopleSheet .mn_People_expiry {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-weight: 500;
+}
+
+[data-look="new"] .mn_PeopleSheet .mn_People_who {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-5);
+}
+
+[data-look="new"] .mn_PeopleSheet .mn_People_inviterAvatar {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--matron-kind-decision) 22%, var(--matron-surface-card));
+    font-size: var(--matron-type-title);
+    font-weight: 600;
+}
+
+[data-look="new"] .mn_PeopleSheet .mj_AcceptInvite_details {
+    --mn-people-details-label: 84px;
+    grid-template-columns: var(--mn-people-details-label) minmax(0, 1fr);
+    gap: var(--matron-space-2) var(--matron-space-6);
+    padding: 0;
+    box-shadow: none;
+    background: transparent;
+    align-items: baseline;
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+@media (max-width: 599.9px) {
+    [data-look="new"].mj_DeviceSheet_scrim:has(> .mn_PeopleSheet) {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet {
+        --mn-people-sheet-pad: var(--matron-space-7);
+        --mn-people-sheet-head: 52px;
+        --mn-people-sheet-foot: 52px;
+        --mn-people-sheet-button: 30px;
+        --mn-people-sheet-touch: 46px;
+        --mn-people-sheet-button-font: 13.5px;
+        width: 100%;
+        padding-bottom: env(safe-area-inset-bottom, 0);
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+    }
+
+    [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mj_NewSessionSheet_close {
+        width: var(--mn-people-sheet-button);
+        height: var(--mn-people-sheet-button);
+    }
+
+    [data-look="new"] .mn_DeviceSheet.mn_PeopleSheet .mn_People_who {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mn_PeopleSheet .mj_DeviceSheet_box input {
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions button,
+    [data-look="new"] .mn_PeopleSheet .mj_NewSessionSheet_close {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_PeopleSheet .mj_UploadConfirm_actions button::after,
+    [data-look="new"] .mn_PeopleSheet .mj_NewSessionSheet_close::after {
+        content: "";
+        position: absolute;
+        inset: calc((var(--mn-people-sheet-button) - var(--mn-people-sheet-touch)) / 2);
+    }
 }

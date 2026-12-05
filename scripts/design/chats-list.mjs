@@ -230,6 +230,32 @@ async function measure(browser, url, platform, side) {
               })();
     const { context, page } = opened;
     await page.waitForTimeout(1200);
+    if (side === "app") {
+        // The demo's API rate limits chat belongs to a device missing from the snapshot roster.
+        const fallback = page.locator(".mn_ChatRow").filter({ hasText: "API rate limits" });
+        const chip = fallback.locator(".mn_ChatRow_box");
+        const avatar = fallback.locator(".mn_ChatAvatar");
+        if (
+            (await chip.textContent()) !== "birch" ||
+            (await avatar.textContent()) !== "B" ||
+            (await chip.getAttribute("data-box")) !== (await avatar.getAttribute("data-box"))
+        ) {
+            throw new Error("Chat on a box missing from the roster must show its device name and matching avatar");
+        }
+    }
+    if (side === "app") {
+        const durable = page.locator(".mn_ChatRow").filter({ hasText: "Staging deploy" });
+        const chip = durable.locator(".mn_ChatRow_box");
+        const avatar = durable.locator(".mn_ChatAvatar");
+        if (
+            (await chip.textContent()) !== "box-g" ||
+            (await avatar.textContent()) !== "B" ||
+            (await chip.getAttribute("data-box")) !== (await avatar.getAttribute("data-box")) ||
+            (await page.locator(".mn_BoxFilter_chip").filter({ hasText: "box-g" }).count()) !== 1
+        ) {
+            throw new Error("Chat on a deleted box must show its stored name, matching avatar and filter chip");
+        }
+    }
     const values = await page.evaluate(readParts, {
         origin: "column",
         parts: PARTS,

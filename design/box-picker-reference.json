@@ -1,0 +1,272 @@
+{
+  "web-loading": {
+    "sheet": {
+      "width": 520
+    },
+    "note": {
+      "height": 32.8,
+      "paddingLeft": 12,
+      "paddingTop": 8,
+      "fontSize": 12,
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "columnGap": 6
+    },
+    "retry": null,
+    "task": {
+      "height": 80,
+      "fontSize": 13,
+      "left": 12,
+      "right": 12
+    },
+    "start": {
+      "height": 28,
+      "width": 88,
+      "fontSize": 13,
+      "background": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "colour": [
+        255,
+        255,
+        255,
+        255
+      ]
+    }
+  },
+  "web-error": {
+    "sheet": {
+      "width": 520
+    },
+    "note": {
+      "height": 39.8,
+      "paddingLeft": 12,
+      "paddingTop": 8,
+      "fontSize": 12,
+      "colour": [
+        167,
+        28,
+        28,
+        255
+      ],
+      "columnGap": 6
+    },
+    "retry": {
+      "fontSize": 12,
+      "colour": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "height": 18.8
+    },
+    "task": {
+      "height": 80,
+      "fontSize": 13,
+      "left": 12,
+      "right": 12
+    },
+    "start": {
+      "height": 28,
+      "width": 88,
+      "fontSize": 13,
+      "background": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "colour": [
+        255,
+        255,
+        255,
+        255
+      ]
+    }
+  },
+  "web-empty": {
+    "sheet": {
+      "width": 520
+    },
+    "note": {
+      "height": 32.8,
+      "paddingLeft": 12,
+      "paddingTop": 8,
+      "fontSize": 12,
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "columnGap": 6
+    },
+    "retry": null,
+    "task": {
+      "height": 80,
+      "fontSize": 13,
+      "left": 12,
+      "right": 12
+    },
+    "start": {
+      "height": 28,
+      "width": 88,
+      "fontSize": 13,
+      "background": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "colour": [
+        255,
+        255,
+        255,
+        255
+      ]
+    }
+  },
+  "iphone-loading": {
+    "sheet": {
+      "width": 390
+    },
+    "note": {
+      "height": 32.8,
+      "paddingLeft": 12,
+      "paddingTop": 8,
+      "fontSize": 12,
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "columnGap": 6
+    },
+    "retry": null,
+    "task": {
+      "height": 89.2,
+      "fontSize": 16,
+      "left": 16,
+      "right": 16
+    },
+    "start": {
+      "height": 44,
+      "width": 109,
+      "fontSize": 16,
+      "background": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "colour": [
+        255,
+        255,
+        255,
+        255
+      ]
+    }
+  },
+  "iphone-error": {
+    "sheet": {
+      "width": 390
+    },
+    "note": {
+      "height": 39.8,
+      "paddingLeft": 12,
+      "paddingTop": 8,
+      "fontSize": 12,
+      "colour": [
+        167,
+        28,
+        28,
+        255
+      ],
+      "columnGap": 6
+    },
+    "retry": {
+      "fontSize": 12,
+      "colour": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "height": 18.8
+    },
+    "task": {
+      "height": 89.2,
+      "fontSize": 16,
+      "left": 16,
+      "right": 16
+    },
+    "start": {
+      "height": 44,
+      "width": 109,
+      "fontSize": 16,
+      "background": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "colour": [
+        255,
+        255,
+        255,
+        255
+      ]
+    }
+  },
+  "iphone-empty": {
+    "sheet": {
+      "width": 390
+    },
+    "note": {
+      "height": 32.8,
+      "paddingLeft": 12,
+      "paddingTop": 8,
+      "fontSize": 12,
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "columnGap": 6
+    },
+    "retry": null,
+    "task": {
+      "height": 89.2,
+      "fontSize": 16,
+      "left": 16,
+      "right": 16
+    },
+    "start": {
+      "height": 44,
+      "width": 109,
+      "fontSize": 16,
+      "background": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "colour": [
+        255,
+        255,
+        255,
+        255
+      ]
+    }
+  }
+}

@@ -59,7 +59,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-pill-radius: 10px;
     --mn-pending-pill-pad-left: 9px;
     --mn-pending-pill-pad-right: 11px;
-    --mn-pending-pill-type: 11.5px;
+    --mn-pending-pill-type: var(--matron-type-label);
     --mn-pending-pill-inset: 11px;
     --mn-pending-pill-inset-phone: 13px;
     --mn-pending-type-chat-title: 16px;
@@ -791,7 +791,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: 400;
-    line-height: var(--matron-line-meta);
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mj_SenderName > a {
@@ -803,9 +803,11 @@ Please see LICENSE files in the repository root for full details.
     content: "· ";
 }
 
-[data-look="new"] .mj_SenderName .mj_MessageTimestamp {
+[data-look="new"] .mj_EventTile[data-layout="bubble"] .mj_SenderName .mj_MessageTimestamp {
     color: inherit;
     font-size: inherit;
+    /* The shared timestamp line-height is important in the current look. */
+    line-height: var(--matron-line-body-ratio) !important;
 }
 
 [data-look="new"] .mn_SenderInitial {
@@ -899,6 +901,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: 400;
+    line-height: var(--matron-line-body-ratio);
 }
 
 /* System notes: a centred 11px chip on the sunken surface. */
@@ -912,7 +915,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
-    line-height: var(--matron-line-meta);
+    line-height: var(--matron-line-body-ratio);
 }
 
 /* Tool runs folded into one line: chevron, "N steps", what they did, how long. */
@@ -970,11 +973,15 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_TurnCard_countLabel {
     color: var(--matron-text-primary);
     font-weight: var(--mn-pending-weight-semibold);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mn_StepsSummary {
     margin-left: var(--matron-space-3);
     color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_elapsedTotal,
@@ -1153,6 +1160,7 @@ Please see LICENSE files in the repository root for full details.
     animation: none;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+    line-height: 1;
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(n + 2):not(.mn_ActivityText) {
@@ -1765,5 +1773,34 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 599px) and (pointer: fine) {
     [data-look="new"] .mj_FindInChat input.mj_FindInChat_input {
         font-size: var(--matron-type-body);
+    }
+}
+
+[data-look="new"] .mj_ChatHeader .mj_ChatHeader_truncated {
+    line-height: 1.1;
+    letter-spacing: -0.005em;
+}
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_elapsedTotal {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+[data-look="new"] .mj_CoordinatorNotice_text {
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-body-ratio);
+}
+@media (max-width: 599px) {
+    [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input::placeholder {
+        line-height: normal;
+    }
+
+    [data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,
+    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown_streaming,
+    [data-look="new"] .mj_EventTile .mj_Markdown {
+        font-size: var(--matron-type-row-title);
+        line-height: 1.42;
+    }
+    [data-look="new"] .mj_ChatHeader .mj_HeaderModelShort {
+        line-height: 15px;
+        color: var(--matron-text-secondary);
     }
 }
