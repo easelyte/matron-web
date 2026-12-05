@@ -99,7 +99,9 @@ export function ChatRow({
     const boxName =
         room || coordinator
             ? undefined
-            : agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name?.trim();
+            : agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name?.trim() ||
+              conversation.agent_device_name?.trim() ||
+              undefined;
     const relative = lastTs !== undefined && now !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
     const worker = workerKind(conversation);

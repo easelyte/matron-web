@@ -4950,6 +4950,24 @@ describe("box defaults", () => {
         expect(api.devices).toHaveBeenCalledTimes(1);
     });
 
+    it("skips fetching account devices on reconnect when chats have stored box names", async () => {
+        const { client, api } = boxClient([MAPLE, PHONE, ELM]);
+        const state = internals(client);
+        const signedIn = signedInState(client);
+        const conversations = signedIn.conversations.map((conversation) => ({
+            ...conversation,
+            agent_device_id: MAPLE.device_id,
+            agent_device_name: "maple",
+        }));
+        state.state = { ...signedIn, conversations };
+        state.database = fakeDatabase({ conversations: jest.fn().mockResolvedValue(conversations) });
+        state.connection = { send: jest.fn().mockReturnValue(true) };
+
+        await state.handleReady({ kind: "control", op: "hello_ok" });
+        await state.handleReady({ kind: "control", op: "hello_ok" });
+        expect(api.devices).not.toHaveBeenCalled();
+    });
+
     it("lists the agent boxes that carry defaults, connected first then by name", async () => {
         const { client } = boxClient([MAPLE, PHONE, ELM]);
 
