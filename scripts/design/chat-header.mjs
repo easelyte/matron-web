@@ -707,22 +707,23 @@ const BUTTONS = [
 ];
 const withGauge = (buttons) => [buttons[0], "Usage details", ...buttons.slice(1)];
 const fullLabels = ["Context", "Week", "Fable", "CPU", "RAM"];
+// Header-relative positions and folder widths measured in the 82px-rail prototype.
 const FULL_EXPECTED = {
     1500: {
         labels: fullLabels,
-        labelXs: [331, 488, 488, 632, 632],
-        trackXs: [384, 528, 528, 667, 667],
+        labelXs: [325, 482, 482, 626, 626],
+        trackXs: [378, 522, 522, 661, 661],
         labelWidths: [45, 32, 32, 27, 27],
         labelBases: [33.59, 24.2, 43, 24.2, 43],
         labelTextGaps: [8, 8, 9, 9, 8],
         buttonLabels: BUTTONS,
         chipNameVisible: true,
-        folderW: 106,
+        folderW: 100,
     },
     1440: {
         labels: fullLabels.slice(0, 3),
-        labelXs: [410, 567, 567],
-        trackXs: [463, 607, 607],
+        labelXs: [404, 561, 561],
+        trackXs: [457, 601, 601],
         labelWidths: [45, 32, 32],
         labelBases: [33.59, 24.2, 43],
         labelTextGaps: [8, 8, 9],
@@ -732,8 +733,8 @@ const FULL_EXPECTED = {
     },
     1280: {
         labels: ["Context"],
-        labelXs: [358],
-        trackXs: [411],
+        labelXs: [352],
+        trackXs: [405],
         labelWidths: [45],
         labelBases: [33.59],
         labelTextGaps: [8],
@@ -751,7 +752,7 @@ const FULL_EXPECTED = {
         labels: [],
         buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
         chipNameVisible: false,
-        folderW: 112,
+        folderW: 106,
     },
     900: {
         labels: [],
