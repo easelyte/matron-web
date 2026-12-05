@@ -54,7 +54,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font: inherit;
     font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--mn-pending-weight-semibold);
     line-height: var(--matron-line-meta);
 }
 
@@ -124,7 +124,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-on);
     font: inherit;
     font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-weight: var(--mn-pending-weight-medium);
     cursor: pointer;
 }
 
@@ -188,6 +188,8 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved {
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
+    gap: var(--matron-space-3);
+    cursor: pointer;
 }
 
 /* ---------- Below the card ---------- */
@@ -213,7 +215,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Welcome_card {
-    width: min(var(--mn-pending-si-card-width), 100%);
+    width: min(var(--mn-pending-si-welcome-width), 100%);
     box-sizing: border-box;
     align-items: center;
     text-align: center;
@@ -329,7 +331,43 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved input {
-    accent-color: var(--matron-accent-fill);
+    appearance: none;
+    display: grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    width: var(--matron-type-title);
+    height: var(--matron-type-title);
+    margin: 0;
+    border: var(--matron-border-hair) solid var(--matron-text-tertiary);
+    border-radius: var(--matron-space-1);
+    background: var(--matron-surface-card);
+    color: var(--matron-accent-fill);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved input:checked {
+    border-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved input:checked::before {
+    content: "";
+    width: var(--matron-space-2);
+    height: var(--matron-space-4);
+    box-sizing: border-box;
+    border: solid currentColor;
+    border-width: 0 var(--matron-border-hair) var(--matron-border-hair) 0;
+    transform: rotate(45deg);
+}
+
+@media (forced-colors: active) {
+    [data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved input {
+        appearance: auto;
+    }
+
+    [data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved input:checked::before {
+        content: none;
+    }
 }
 
 [data-look="new"] .mn_SignIn_copyStatus {
@@ -355,4 +393,30 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_SignIn_step input[type="checkbox"]:focus-visible {
     outline: var(--matron-border-hair) solid var(--matron-status-working);
     outline-offset: var(--matron-space-1);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mn_SignIn_input,
+    [data-look="new"] .mn_SignIn_step .mj_LoginField input {
+        height: var(--matron-height-glass);
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_SignIn_submit,
+    [data-look="new"] .mn_SignIn_step .mj_LoginSubmit,
+    [data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_done {
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_SignIn_card button,
+    [data-look="new"]
+        .mn_SignIn_step
+        :is([data-forgot-step], [data-reset-password], [data-two-factor-step="enrol"], [data-two-factor-step="expired"])
+        .mj_TwoFactorStep_back,
+    [data-look="new"] .mn_SignIn_secondary,
+    [data-look="new"] .mn_SignIn_step .mj_TwoFactorSetup_actions :is(button, a),
+    [data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved {
+        min-height: var(--matron-height-glass);
+        min-width: var(--matron-height-glass);
+    }
 }

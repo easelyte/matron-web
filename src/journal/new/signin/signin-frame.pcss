@@ -12,8 +12,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_SignInPage,
 [data-look="new"].mn_Welcome {
-    --mn-pending-si-card-width: 400px;
-    --mn-pending-si-card-pad: 28px;
+    --mn-pending-si-welcome-width: 400px;
+    --mn-pending-si-welcome-pad: 28px;
     --mn-pending-si-logo: 48px;
 }
 
@@ -42,16 +42,23 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_SignIn {
-    width: min(var(--mn-pending-si-card-width), 100%);
+    width: min(calc(var(--matron-width-list) + var(--matron-space-7)), 100%);
     margin: auto;
 }
 
 /* ---------- Card ---------- */
 
 [data-look="new"] .mn_SignIn_card {
-    padding: var(--mn-pending-si-card-pad);
+    box-sizing: border-box;
+    padding: calc(2 * var(--matron-space-7));
+    border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-sheet);
     background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_Welcome_card {
+    padding: var(--mn-pending-si-welcome-pad);
+    border: 0;
     box-shadow:
         inset 0 0 0 var(--matron-border-hair) var(--matron-line-default),
         var(--matron-shadow-glass);
@@ -93,12 +100,14 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
 }
 
-@media (max-width: 480px) {
-    [data-look="new"] .mn_SignIn_card {
+@media (max-width: 599px) {
+    [data-look="new"].mn_SignInPage .mn_SignIn_card {
         padding: var(--matron-space-7);
     }
+}
 
-    [data-look="new"].mn_SignInPage {
-        padding: var(--matron-space-6);
+@media (max-width: 480px) {
+    [data-look="new"] .mn_Welcome_card {
+        padding: var(--matron-space-7);
     }
 }
