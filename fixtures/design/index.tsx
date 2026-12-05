@@ -492,6 +492,21 @@ function mountChats(): void {
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
+    // Find in chat uses the real client with an in-memory stand-in for the journal's search.
+    if (params.get("find") === "1")
+        stub.api = {
+            searchConversation: async (conversationId: string, query: string) => ({
+                hits: client
+                    .getSnapshot()
+                    .events.filter(
+                        (event) =>
+                            event.convo_id === conversationId &&
+                            typeof event.payload.body === "string" &&
+                            event.payload.body.toLowerCase().includes(query.toLowerCase()),
+                    )
+                    .map((event) => ({ convo_id: event.convo_id, seq: event.seq })),
+            }),
+        };
     // The Media, files and links sheet reads the open chat's events.
     stub.conversationEvents = async () => client.getSnapshot().events;
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;

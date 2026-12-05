@@ -141,6 +141,53 @@ describe("new chat screen", () => {
         expect(order()).toEqual(["mj_ChatHeader", "mj_FindInChat", "mj_PinnedSummary"]);
     });
 
+    it("uses the new find glyphs and phone Done label without changing the old controls", async () => {
+        const client = await render();
+        await act(async () => client.openChatSearch());
+        const bar = () => body().querySelector(".mj_FindInChat")!;
+        expect(bar().querySelector(".mn_FindDone")).toBeNull();
+        expect(bar().querySelector(".mj_FindInChat_glyph circle")?.getAttribute("r")).toBe("7");
+        await lookOn();
+        expect(bar().querySelector(".mj_FindInChat_glyph circle")?.getAttribute("r")).toBe("6");
+        const glyphs = [...bar().querySelectorAll("button svg path")].map((path) => path.getAttribute("d"));
+        expect(glyphs).toEqual(["M6 14.5l6-6 6 6", "M6 9.5l6 6 6-6", "M6.5 6.5l11 11M17.5 6.5l-11 11"]);
+        expect(bar().querySelector(".mn_FindDone")?.textContent).toBe("Done");
+        await act(async () => bar().querySelector<HTMLButtonElement>('[aria-label="Done, close search"]')!.click());
+        expect(body().querySelector(".mj_FindInChat")).toBeNull();
+    });
+
+    it("marks the current and other loaded matches, updates them on navigation, and clears them on close", async () => {
+        const find = {
+            conversationId: "c1",
+            query: "e",
+            matchSeqs: [2, 1],
+            index: 0,
+            loading: false,
+            failed: false,
+            focusTick: 0,
+        };
+        const client = await render({ chatSearch: find });
+        const matches = () =>
+            [...body().querySelectorAll("[data-find-match]")].map((row) => [
+                row.getAttribute("data-event-id"),
+                row.getAttribute("data-find-match"),
+            ]);
+        expect(matches()).toEqual([]);
+        await lookOn();
+        expect(matches()).toEqual([
+            ["1", "other"],
+            ["2", "current"],
+        ]);
+        await act(async () => client.stepChatSearch(true));
+        expect(matches()).toEqual([
+            ["1", "current"],
+            ["2", "other"],
+        ]);
+        expect(body().querySelector(".mj_FindInChat_position")?.textContent).toBe("2 of 2");
+        await act(async () => client.endChatSearch());
+        expect(matches()).toEqual([]);
+    });
+
     it("starts the new summary collapsed and resets disclosure on chat switches", async () => {
         await lookOn();
         const summary = "• First line\n• Second line";
