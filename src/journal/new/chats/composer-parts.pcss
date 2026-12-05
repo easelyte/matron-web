@@ -8,7 +8,6 @@ Please see LICENSE files in the repository root for full details.
 /* Composer accessories, pending uploads and the app-wide recording indicator. */
 [data-look="new"].mj_ChatView_body,
 [data-look="new"].mj_VoiceNoteBar {
-    --mn-pending-palette-height: 262px;
     --mn-pending-attachment-width: 160px;
     --mn-pending-voice-note-width: 480px;
     --mn-pending-voice-timer-width: 48px;
@@ -16,52 +15,160 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-attachment-progress: 3px;
 }
 
-/* Slash suggestions sit in a compact raised card above the glass bar. */
+/* The composer and the window palette use the same compact command rows. */
+[data-look="new"] .mj_Composer:has(.mj_SlashPalette) {
+    z-index: 30;
+}
+
 [data-look="new"].mj_ChatView_body .mj_SlashPalette {
+    --mn-pending-slash-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
     right: var(--matron-space-6);
     left: var(--matron-space-6);
-    bottom: calc(100% + var(--matron-space-2));
-    max-height: min(var(--mn-pending-palette-height), 50dvh);
+    bottom: calc(100% + var(--matron-space-3));
+    max-height: min(calc(var(--matron-height-field) * 6), 50dvh);
     padding: var(--matron-space-2);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border: 0;
     border-radius: var(--matron-radius-card);
     background: var(--matron-surface-card);
-    box-shadow: var(--matron-shadow-popover);
+    box-shadow:
+        var(--mn-pending-slash-shadow),
+        0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
 }
 
-[data-look="new"].mj_ChatView_body .mj_SlashPalette_row {
+[data-look="new"] .mj_SlashPalette_row {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: baseline;
-    gap: var(--matron-space-2) var(--matron-space-4);
-    padding: var(--matron-space-3) var(--matron-space-4);
-    border-radius: var(--matron-radius-chip);
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-2) var(--matron-space-4);
+    border-radius: var(--matron-radius-row);
+    min-width: 0;
 }
 
-[data-look="new"].mj_ChatView_body .mj_SlashPalette_row_highlighted {
+[data-look="new"] .mj_SlashPalette_row:hover {
+    background: color-mix(in srgb, var(--matron-surface-selected) 60%, transparent);
+}
+
+[data-look="new"] .mj_SlashPalette_row_highlighted,
+[data-look="new"] .mj_SlashPalette_row_highlighted:hover {
     background: var(--matron-surface-selected);
 }
 
-[data-look="new"].mj_ChatView_body .mj_SlashPalette_trigger {
+[data-look="new"] .mj_SlashPalette_trigger {
+    flex: none;
+    max-width: 100%;
     color: var(--matron-text-primary);
-    font-size: var(--matron-type-meta);
-    line-height: var(--matron-line-meta);
-    white-space: normal;
-    overflow-wrap: anywhere;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: inherit;
+    font-weight: 600;
+    line-height: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-[data-look="new"].mj_ChatView_body .mj_SlashPalette_argHint,
-[data-look="new"].mj_ChatView_body .mj_SlashPalette_summary {
+[data-look="new"] .mj_SlashPalette_argHint,
+[data-look="new"] .mj_SlashPalette_summary {
     color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-    line-height: var(--matron-line-meta);
-    white-space: normal;
-    overflow-wrap: anywhere;
+    font-size: inherit;
+    line-height: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-[data-look="new"].mj_ChatView_body .mj_SlashPalette_summary {
-    flex: 1 1 auto;
+[data-look="new"] .mj_SlashPalette_argHint {
+    flex: none;
+    max-width: 40%;
+    font-family: ui-monospace, Menlo, monospace;
+}
+
+[data-look="new"] .mj_SlashPalette_summary {
+    flex: 1;
+    min-width: 0;
+}
+
+/* On a phone, a tappable two-line suggestion with no argument hint. */
+@media (max-width: 599px) {
+    [data-look="new"].mj_ChatView_body .mj_SlashPalette {
+        left: var(--matron-space-7);
+        right: var(--matron-space-7);
+        max-height: min(calc(var(--matron-height-glass) * 5), 50dvh);
+        border-radius: var(--matron-radius-glass);
+    }
+
+    [data-look="new"] .mj_SlashPalette .mj_SlashPalette_row {
+        min-height: var(--matron-height-glass);
+        align-items: center;
+        align-content: center;
+        flex-wrap: wrap;
+        row-gap: 0;
+        padding: 0 var(--matron-space-6);
+        font-size: var(--matron-type-body);
+    }
+
+    [data-look="new"] .mj_SlashPalette .mj_SlashPalette_argHint {
+        display: none;
+    }
+
+    [data-look="new"] .mj_SlashPalette .mj_SlashPalette_summary {
+        flex-basis: 100%;
+        font-size: var(--matron-type-meta);
+    }
+}
+
+/* Near the top of the window, above the rest of the shell. The portal carries its own look. */
+[data-look="new"].mj_CommandPalette_scrim {
+    z-index: 91;
+    align-items: flex-start;
+    padding: 12dvh var(--matron-space-7) 0;
+    background: color-mix(in srgb, var(--matron-text-primary) 18%, transparent);
+}
+
+[data-look="new"] .mj_CommandPalette {
+    --mn-pending-command-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+    width: min(calc(var(--matron-width-list) * 2), 100%);
+    max-height: min(calc(var(--matron-height-field) * 10.5), 70dvh);
+    border: 0;
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow:
+        var(--mn-pending-command-shadow),
+        0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mj_CommandPalette_input {
+    flex: none;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    color: var(--matron-text-primary);
+    padding: var(--matron-space-6) var(--matron-space-7);
+    font: inherit;
+    font-size: var(--matron-type-title);
+}
+
+[data-look="new"] .mj_CommandPalette_input::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_CommandPalette_list {
+    padding: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_CommandPalette_list .mj_SlashPalette_row {
+    padding: var(--matron-space-3) var(--matron-space-5);
+}
+
+[data-look="new"] .mj_CommandPalette_empty {
+    margin: 0;
+    padding: var(--matron-space-5) var(--matron-space-7);
+    color: var(--matron-text-tertiary);
+    font: inherit;
 }
 
 /* Attachment chips: compact files, square thumbnails, overlaid accessible controls. */
