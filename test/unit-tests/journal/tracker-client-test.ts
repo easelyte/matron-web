@@ -1763,7 +1763,7 @@ describe("MatronJournalClient notices and user settings", () => {
     });
 
     type SettingsInternals = Omit<Internals, "api" | "database"> & {
-        api?: Partial<TrackerApiMock> & { settings?: jest.Mock; patchSettings?: jest.Mock };
+        api?: Partial<TrackerApiMock> & { settings?: jest.Mock; patchSettings?: jest.Mock; devices?: jest.Mock };
         handleFrame(frame: unknown): Promise<void>;
         handleReady(hello?: unknown): Promise<void>;
         database?: unknown;
@@ -2058,7 +2058,10 @@ describe("MatronJournalClient notices and user settings", () => {
             cursor: jest.fn().mockResolvedValue(undefined),
         };
         internal.connection = { send: jest.fn() };
-        internal.api = { items: jest.fn().mockResolvedValue({ items: [item()], next_cursor: null }) };
+        internal.api = {
+            items: jest.fn().mockResolvedValue({ items: [item()], next_cursor: null }),
+            devices: jest.fn().mockResolvedValue({ devices: [] }),
+        };
 
         await internal.handleReady({
             kind: "control",
