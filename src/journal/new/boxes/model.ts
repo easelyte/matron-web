@@ -105,6 +105,8 @@ export interface BoxRow {
     nearLimit: NearLimit | null;
     /** The box has sent a box report at all (only a Matron bridge does). */
     reported: boolean;
+    /** Not connected, and the journal says a request would start it (DeviceDTO.wakeable). */
+    wakeable: boolean;
     /**
      * Set by `boxRows` on the box(es) whose account has the most weekly allowance left per day
      * until its reset; absent or null otherwise (and on a row built alone by `boxRow`).
@@ -310,6 +312,7 @@ export function boxRow(
         usage,
         nearLimit: nearLimitOf(usage),
         reported: status !== undefined,
+        wakeable: !device.connected && device.wakeable === true,
     };
 }
 
