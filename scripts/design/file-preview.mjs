@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * full viewer; glass controls and a separate navigation row on phone.
  *
  * The fixture serves the same synthetic file in ready, pending and rejected states. Open the
- * real app components via the chat chip, not gallery stand-ins. Under 778 there is no side panel.
+ * real app components via the chat chip, not gallery stand-ins. Under 1000 there is no side panel.
  * Run after build:design; any mismatch exits nonzero.
  */
 import fs from "node:fs";

@@ -8,16 +8,18 @@ Please see LICENSE files in the repository root for full details.
 /* Where the file preview panel goes, and the words in its header. Loaded with the panel only. */
 
 import { fileKindFromMime } from "../../types";
-import { SHELL_STACKED_MAX, windowAtMost } from "../shell/shell-layout";
-import { SPLIT_DETAIL_MIN, splitMinimum } from "../shell/split";
+import { windowAtMost } from "../shell/shell-layout";
+import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN, splitMinimum } from "../shell/split";
 
 export const PREVIEW_MIN = 320;
 export const PREVIEW_MAX = 520;
 export const PREVIEW_DEFAULT = 380;
 /** A PDF larger than this is not read for a preview; Open has it in full. */
 export const PDF_BYTES_MAX = 20 * 1024 * 1024;
-/** Under this window width the panel always lies over the detail. */
+/** Under this window width the task sidebar always lies over the detail. */
 export const OVERLAY_BELOW = 900;
+const PREVIEW_OVERLAY_BELOW = 1100;
+const PREVIEW_DIRECT_MAX = 999;
 export type PreviewPlacement = { mode: "squeeze" | "over"; width: number };
 
 /**
@@ -38,7 +40,7 @@ export function placePreview({
 }): PreviewPlacement {
     const wanted = clampWidth(preferred);
     const spare = room - hostMin;
-    if (windowWidth < OVERLAY_BELOW || spare < PREVIEW_MIN) {
+    if (windowWidth < PREVIEW_OVERLAY_BELOW || spare < PREVIEW_MIN) {
         return { mode: "over", width: Math.max(0, Math.min(wanted, room)) };
     }
     return { mode: "squeeze", width: Math.min(wanted, spare) };
@@ -159,11 +161,10 @@ export function isPhone(): boolean {
 }
 
 /**
- * True where a tap goes straight to the full viewer: the new frame's stacked step and below
- * (under 778 wide, whichever frame is on), and on a phone.
+ * True where a tap goes straight to the full viewer: under 1000 wide, and on a phone.
  */
 export function opensDirectly(): boolean {
-    return windowAtMost(SHELL_STACKED_MAX, false) || isPhone();
+    return windowAtMost(PREVIEW_DIRECT_MAX, false) || isPhone();
 }
 
 /**
@@ -179,6 +180,17 @@ export function previewRoom(row: HTMLElement, host: HTMLElement, panel: Element 
         room -= next.getBoundingClientRect().width;
     }
     return room;
+}
+
+/**
+ * The new Chats list gives way down to its minimum before the preview squeezes the conversation.
+ * Other frames and the task sidebar keep their existing room calculation.
+ */
+export function filePreviewRoom(row: HTMLElement, host: HTMLElement, panel: Element | null): number {
+    const room = previewRoom(row, host, panel);
+    if (!row.closest('[data-shell="new"]:not([data-chat-list="hidden"])')) return room;
+    const list = row.querySelector(".mj_ConversationListPanel");
+    return room + Math.max(0, (list?.getBoundingClientRect().width ?? 0) - SPLIT_LIST_MIN);
 }
 
 /** The chip on screen for an attachment, if any (the one that opened it may have re-rendered). */

@@ -249,7 +249,7 @@ export const PAGES = {
         wait: ".mn_TaskDetail .mj_TrackerDetail",
         tabBar: false,
     },
-    // Under 778 a file chip opens the full viewer (look.files): an image, notes with a wide table
+    // Under 1000 a file chip opens the full viewer (look.files): an image, notes with a wide table
     // and code (the markdown preview), and a picture far wider than the screen. Other files
     // download.
     "viewer-image": {
