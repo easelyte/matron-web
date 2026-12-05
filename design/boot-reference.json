@@ -1,0 +1,11 @@
+{
+    "source": "Specs board (prototype reconciliation pending)",
+    "widths": [1440, 1280, 1000, 850, 772, 700, 390],
+    "height": 900,
+    "markSize": 96,
+    "fadeMs": 200,
+    "reducedMotionMs": 0,
+    "light": { "page": "#f7f5f0", "text": "#1b1815" },
+    "dark": { "page": "#141a24", "text": "#e6eaf1" },
+    "manifest": { "theme_color": "#e6e4de", "background_color": "#f7f5f0" }
+}
