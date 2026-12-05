@@ -49,6 +49,7 @@
         "design:chat-message-menu": "node scripts/design/chat-message-menu.mjs",
         "design:chat-recall-developer": "node scripts/design/chat-recall-developer.mjs",
         "design:rich-text": "node scripts/design/rich-text.mjs",
+        "design:rich-text-chips": "node scripts/design/rich-text-chips.mjs",
         "design:chat-header": "node scripts/design/chat-header.mjs",
         "design:tasks-narrow": "node scripts/design/tasks-narrow.mjs",
         "design:phone": "node scripts/design/phone.mjs",
