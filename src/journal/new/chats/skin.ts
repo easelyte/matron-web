@@ -47,6 +47,7 @@ export {
     splitFolderPath,
     usageWord,
 } from "./ChatScreen";
-export { ChatListFilters, ChatRow } from "./ChatListParts";
+export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
 export { ConnectionToast } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
+export { MediaViewerFrameNew } from "./MediaViewerFrameNew";

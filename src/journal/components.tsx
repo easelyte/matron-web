@@ -346,7 +346,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
-import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
+import type { ChatTab } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -1666,8 +1666,8 @@ function ConversationListView({
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
     // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
     // pins fold. The current look keeps Active / Favorites / Archived.
-    const chatsOn = useChatsLookOn();
     const chatsSkin = useContext(ChatsLookContext);
+    const chatsOn = Boolean(chatsSkin);
     const [chatTab, setChatTab] = useState<ChatTab>("all");
     const [boxFilter, setBoxFilter] = useState<number | null>(null);
     useEffect(() => {
@@ -1970,29 +1970,11 @@ function ConversationListView({
             (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
         ).length;
     }
-    // Use the account's device names when the snapshot/live roster has not named a box.
-    const chatAgents = useMemo(() => {
-        const roster = new Map((state.agentDevices ?? []).map((agent) => [agent.device_id, agent]));
-        for (const agent of state.agents) {
-            if (agent.name?.trim()) roster.set(agent.device_id, agent);
-        }
-        return [...roster.values()];
-    }, [state.agents, state.agentDevices]);
-    // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
-    const filterBoxes = chatsOn
-        ? (() => {
-              const boxes = new Map<number, string>();
-              for (const conversation of state.conversations) {
-                  const id = conversation.agent_device_id;
-                  if (id == null || conversation.id === coordinatorId || isRoomConversation(conversation)) continue;
-                  const agent = chatAgents.find((agent) => agent.device_id === id);
-                  const name = agent?.name.trim() || conversation.agent_device_name?.trim();
-                  if (name) boxes.set(id, name);
-                  else if (agent && !boxes.has(id)) boxes.set(id, `Box ${id}`);
-              }
-              return [...boxes].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-          })()
-        : [];
+    const chatAgents = useMemo(
+        () => chatsSkin?.chatAgentRoster(state.agentDevices, state.agents) ?? state.agents,
+        [chatsSkin, state.agents, state.agentDevices],
+    );
+    const filterBoxes = chatsSkin?.chatFilterBoxes(state.conversations, coordinatorId, chatAgents) ?? [];
     // A box that has left the list (its chats archived or gone) no longer filters anything.
     const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
     useEffect(() => {
@@ -2007,33 +1989,17 @@ function ConversationListView({
               ? chatsOn
                   ? archived.filter(inBox)
                   : archived
-              : chatsOn && chatTab !== "archived"
-                ? active.filter(
-                      (conversation) =>
-                          inBox(conversation) &&
-                          onTab(chatTab, isRoomConversation(conversation), needsYouCounts.get(conversation.id) ?? 0),
-                  )
+              : chatsSkin && chatTab !== "archived"
+                ? chatsSkin.filterChatTab(active, chatTab, inBox, needsYouCounts)
                 : active;
-    // New look: the count beside each tab (none on All), over the whole list, not the search.
-    const chatTabCounts = chatsOn
-        ? (() => {
-              // Counted within the box filter, as the rows are; the search does not change them.
-              let needs = 0;
-              let rooms = 0;
-              let archivedInBox = 0;
-              for (const conversation of state.conversations) {
-                  if (!inBox(conversation) || !inChats(conversation)) continue;
-                  if (state.archivedIds.has(conversation.id)) {
-                      archivedInBox++;
-                      continue;
-                  }
-                  if (!isTopLevelRow(conversation)) continue;
-                  if (isRoomConversation(conversation)) rooms++;
-                  if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
-              }
-              return { all: null, needs, rooms, archived: archivedInBox } as Record<ChatTab, number | null>;
-          })()
-        : undefined;
+    const chatTabCounts = chatsSkin?.chatTabCounts(
+        state.conversations,
+        state.archivedIds,
+        needsYouCounts,
+        inBox,
+        inChats,
+        isTopLevelRow,
+    );
     const hasAnyActive = state.conversations.some(
         (conversation) =>
             !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation) && inChats(conversation),
@@ -2210,14 +2176,11 @@ function ConversationListView({
                           .includes(normalized);
                   })
             : [];
-    // New look: pins past the fold, except any that must stay in view (open, unread, needs you).
-    const pinMustShow = ({ conversation }: { conversation?: Conversation }): boolean =>
-        !!conversation &&
-        (state.selectedConversationId === conversation.id ||
-            effectiveUnread(conversation, state.unreadOverrideIds) ||
-            (needsYouCounts.get(conversation.id) ?? 0) > 0);
-    const pinFold = chatsOn ? foldPins(pinSection, pinsExpanded, pinMustShow) : { shown: pinSection, hidden: 0 };
-    const pinsFoldable = chatsOn && foldPins(pinSection, false, pinMustShow).hidden > 0;
+    const pinFold = chatsSkin?.foldChatPins(pinSection, pinsExpanded, state, needsYouCounts) ?? {
+        shown: pinSection,
+        hidden: 0,
+        foldable: false,
+    };
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -2308,7 +2271,7 @@ function ConversationListView({
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
                 preview={preview}
-                agents={chatsOn ? chatAgents : state.agents}
+                agents={chatAgents}
                 coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
             />
@@ -2501,16 +2464,7 @@ function ConversationListView({
                                 setNewSessionOpen(true);
                             }}
                         >
-                            {chatsOn ? (
-                                <>
-                                    <Icon>
-                                        <path d="M12 5v14M5 12h14" />
-                                    </Icon>
-                                    <span className="mn_ChatList_newText">New</span>
-                                </>
-                            ) : (
-                                <ComposeIcon />
-                            )}
+                            {chatsSkin ? <chatsSkin.NewChatLabel /> : <ComposeIcon />}
                         </button>
                     </div>
                 </header>
@@ -2624,16 +2578,12 @@ function ConversationListView({
                                           ),
                                 )}
                             </div>
-                            {pinsFoldable && (
-                                <button
-                                    type="button"
-                                    className="mn_ChatList_morePins"
-                                    aria-expanded={pinsExpanded}
-                                    aria-controls="mn-chat-list-pins"
+                            {chatsSkin && pinFold.foldable && (
+                                <chatsSkin.MorePinsButton
+                                    expanded={pinsExpanded}
+                                    hidden={pinFold.hidden}
                                     onClick={() => setPinsExpanded((expanded) => !expanded)}
-                                >
-                                    {pinsExpanded ? "Fewer pinned" : `More pinned (${pinFold.hidden})`}
-                                </button>
+                                />
                             )}
                         </section>
                     )}
@@ -2662,21 +2612,14 @@ function ConversationListView({
                         !hasAnyActive &&
                         archivedTotal > 0 &&
                         !pinSection.length && <p className="mj_ConversationListEmpty">No active conversations.</p>}
-                    {chatsOn && chatTab === "needs" && !visibleRows.length && (
-                        <p className="mj_ConversationListEmpty">
-                            {query.trim() || activeBox !== null ? "No chats match." : "No chat needs you."}
-                        </p>
+                    {chatsSkin && !visibleRows.length && (
+                        <chatsSkin.ChatListEmpty
+                            tab={chatTab}
+                            query={query}
+                            activeBox={activeBox}
+                            hasPins={pinSection.length > 0}
+                        />
                     )}
-                    {chatsOn && chatTab === "rooms" && !visibleRows.length && (
-                        <p className="mj_ConversationListEmpty">
-                            {query.trim() || activeBox !== null ? "No rooms match." : "No rooms yet."}
-                        </p>
-                    )}
-                    {chatsOn &&
-                        chatTab === "all" &&
-                        activeBox !== null &&
-                        !visibleRows.length &&
-                        !pinSection.length && <p className="mj_ConversationListEmpty">No chats on this box.</p>}
                     {tab === "active" &&
                         (!chatsOn || (chatTab === "all" && activeBox === null)) &&
                         hasAnyActive &&

@@ -103,13 +103,21 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         TooLargePreview,
         INLINE_TEXT_MAX,
         PDF_PAGE_CAP,
-        NewPreviewChrome,
+        MediaErrorContext,
         PreviewStatus,
         TextResourceView,
         useAsyncResource,
         CloseIcon,
         lookAttribute,
     } = parts;
+
+    function PanelMediaError({ error, onRetry }: { error: React.ReactNode; onRetry: () => void }): React.ReactElement {
+        return (
+            <PreviewStatus variant="error" onRetry={onRetry}>
+                {error}
+            </PreviewStatus>
+        );
+    }
 
     /** Saves an object URL from the media cache as `filename`, through a transient download link. */
     function saveBlobUrl(url: string, filename: string): void {
@@ -366,9 +374,9 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                     ) : !loadedMeta ? (
                         <PreviewStatus variant="loading">Loading…</PreviewStatus>
                     ) : (
-                        <NewPreviewChrome.Provider value>
+                        <MediaErrorContext.Provider value={PanelMediaError}>
                             <PreviewBody key={key} api={api} path={apiPath} filename={name} meta={loadedMeta} />
-                        </NewPreviewChrome.Provider>
+                        </MediaErrorContext.Provider>
                     )}
                 </div>
             </aside>

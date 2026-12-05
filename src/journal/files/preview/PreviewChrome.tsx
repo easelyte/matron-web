@@ -75,17 +75,17 @@ export function metaLine(meta: FileMeta): string {
 // Error state for media renderers (image/pdf/media): the uniform message + Retry. The download
 // fallback (a 413 too-large media 413s inline → download still works) is the single DownloadControl
 // FilePreview renders above every renderer, so it is not repeated here.
-/** The side panel uses the shared inline error; the current Files viewer retains its layout. */
-export const NewPreviewChrome = createContext(false);
+interface MediaErrorProps {
+    error: React.ReactNode;
+    onRetry: () => void;
+}
 
-export function MediaError({ error, onRetry }: { error: React.ReactNode; onRetry: () => void }): React.ReactElement {
-    const newLook = useContext(NewPreviewChrome);
-    if (newLook)
-        return (
-            <PreviewStatus variant="error" onRetry={onRetry}>
-                {error}
-            </PreviewStatus>
-        );
+/** A preview surface can supply its own error chrome without changing the shared renderers. */
+export const MediaErrorContext = createContext<React.ComponentType<MediaErrorProps> | undefined>(undefined);
+
+export function MediaError({ error, onRetry }: MediaErrorProps): React.ReactElement {
+    const ErrorChrome = useContext(MediaErrorContext);
+    if (ErrorChrome) return <ErrorChrome error={error} onRetry={onRetry} />;
     return (
         <div className="mj_FilesGeneric" role="alert">
             <p className="mj_FilesGeneric_note">{error}</p>
