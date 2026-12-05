@@ -9996,6 +9996,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     ref={appWrapper}
                     className="mj_App_wrapper"
                     data-shell={shellLook === "new" ? "new" : undefined}
+                    data-installed-window={newShell && installedWindow ? "" : undefined}
                     data-phone-home-screen={phoneHomeScreen ? "" : undefined}
                     data-tabbar={
                         shellLook !== "new"

@@ -206,7 +206,13 @@ export function MicGlyph(): React.ReactElement {
 
 /** Stop: a rounded square. */
 export function StopGlyph(): React.ReactElement {
-    return <PrototypeIcon name="stop" className="mn_StopGlyph" />;
+    // The floating stop control draws a filled square (prototype r15a stopBtn), not the
+    // outlined "stop" from the icon sheet.
+    return (
+        <Icon className="mn_StopGlyph" strokeWidth="1.5" aria-hidden="true">
+            <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" />
+        </Icon>
+    );
 }
 
 /** The 22px initial circle beside an agent's message. */

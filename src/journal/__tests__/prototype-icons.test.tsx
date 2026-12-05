@@ -64,6 +64,6 @@ test("proposal ring glyphs, jump, playback and composer controls", async () => {
             "M12 19V6M6.5 11.5L12 6l5.5 5.5",
         ]),
     );
-    expect(host.querySelector(".mn_StopGlyph rect")?.getAttribute("fill")).toBeNull();
+    expect(host.querySelector(".mn_StopGlyph rect")?.getAttribute("fill")).toBe("currentColor");
     await act(async () => root.unmount());
 });

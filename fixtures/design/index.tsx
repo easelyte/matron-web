@@ -26,6 +26,8 @@ Please see LICENSE files in the repository root for full details.
  *   &view=list                                             For you with no item open, at any width
  *   &view=chats                                            the Chats list: no tracker view, no chat open
  *   &pins=N                                                N journal pins on the fixture's conversations
+ *   ?screen=chats&pins=0                                    Chats demo without rail pins
+ *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
@@ -475,6 +477,16 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        if (params.get("errors") === "project") {
+            state.projectLoadError = { id: String(project.detail.project.num), message: "Fixture load failed" };
+            let attempts = 0;
+            client.loadProject = async () => {
+                if (++attempts > 1)
+                    (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                        projectLoadError: undefined,
+                    });
+            };
+        }
     } else {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
@@ -735,6 +747,7 @@ function mountChats(): void {
         },
     ];
     const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
+    if (params.get("railProjectBadge") === "1") taskItems[0] = { ...taskItems[0], mission_id: "rail-demo" };
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1" || params.get("taskList") === "1") {
         stub.loadChatTasks = async () => undefined;
@@ -790,7 +803,7 @@ function mountChats(): void {
                 : [],
         pendingMessages: [],
         connection: "online",
-        journalPins: CHATS_DEMO_PINS,
+        journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
         ...(params.get("toast") === "1"
             ? { feedback: { kind: "archived", id: "fixture-archived", message: "Archived" } }
             : {}),
@@ -1127,6 +1140,19 @@ async function mountScreen(): Promise<void> {
                 comments,
             };
     }
+    if (params.get("errors") === "inline" && selectedItem) {
+        const detail = state.trackerItem;
+        state.trackerItem = undefined;
+        state.itemLoadError = { id: String(selectedItem.num), message: "Fixture load failed" };
+        let attempts = 0;
+        client.loadItem = async () => {
+            if (++attempts > 1)
+                (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                    trackerItem: detail,
+                    itemLoadError: undefined,
+                });
+        };
+    }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
@@ -1350,13 +1376,39 @@ function readySelector(): string {
     return view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body";
 }
 
-(params.has("gallery")
-    ? mountGallery()
-    : mountScreen()
-          .then(() => waitFor(readySelector()))
-          // The new frame's rail pins and tab bar are lazy chunks too.
-          .then(() => preloadShellChunks())
-          .then(() => shellChunksRendered())
+async function mountErrorFixture(): Promise<void> {
+    const mode = params.get("errors");
+    if (mode === "inline" || mode === "project") {
+        await mountScreen();
+        await waitFor(".mn_ErrorContent");
+        return;
+    }
+    const { ErrorView } = await import("../../src/journal/error-view");
+    const { ApprovalKeySheet } = await import("../../src/journal/tracker/ApprovalKeySheet");
+    const { ChunkUpdatePrompt } = await import("../../src/journal/update-check");
+    const { reportChunkError } = await import("../../src/journal/chunk-error");
+    const root = createRoot(document.getElementById("matron")!);
+    const retry = (): void => root.render(<p>Recovered</p>);
+    if (mode === "chunk") {
+        reportChunkError(new Error("ChunkLoadError"));
+        root.render(<ChunkUpdatePrompt />);
+    } else if (mode === "approve") {
+        root.render(<ApprovalKeySheet title="Review request" body="Allow the requested change?" onBack={retry} />);
+    } else {
+        root.render(<ErrorView page={mode === "page"} retry={retry} />);
+    }
+    await waitFor(mode === "chunk" ? ".mn_Toast" : mode === "approve" ? ".mn_ApprovalSheet" : ".mn_ErrorContent");
+}
+
+(params.has("errors")
+    ? mountErrorFixture()
+    : params.has("gallery")
+      ? mountGallery()
+      : mountScreen()
+            .then(() => waitFor(readySelector()))
+            // The new frame's rail pins and tab bar are lazy chunks too.
+            .then(() => preloadShellChunks())
+            .then(() => shellChunksRendered())
 )
     .then(
         () =>

@@ -21,6 +21,9 @@ Please see LICENSE files in the repository root for full details.
  * a hash of its drawing (viewBox, element names and geometry, whitespace normalised). The
  * reference holds only these numbers and hashes, so it can be committed; the prototype is not
  * needed to compare. Checks emoji and letter pin font sizes at 1440 and 1000.
+ * Checks installed rail fit at 1440 and 900, both themes, with and without pins:
+ * label overflow in the normal and a wider fallback face, the Coordinator's top inset,
+ * and the clearance from each preceding label to the next badge (including Projects).
  * Also checks the installed window's history arrows at 1440 and 1000:
  * appearance against the prototype, placement against the app's fixture headers (the controls
  * beside the arrows can differ). Writes .design-out/rail/<step>.json, and a side-by-side pair
@@ -395,6 +398,78 @@ async function measureProto(browser, step) {
     return { out, shot };
 }
 
+// The prototype Mac frame includes 28px of simulated native window controls. The
+// installed web app's native title bar is outside the document, leaving 27px to
+// the first tile (24px clearance + 3px tile margin). Check the actual label boxes,
+// not just their declared max-width and font size. DejaVu Sans is deliberately
+// wider than Helvetica on Linux; the override also supports Apple system fonts.
+async function measureInstalledFit(browser, base, width, theme, pins) {
+    const { context, page } = await openPage(browser, {
+        viewport: { width, height: HEIGHT },
+        now: NOW,
+        theme,
+        installed: true,
+        url: `${base}/?screen=chats&chat=c-desk&theme=${theme}&platform=web&${LOOKS}&railProjectBadge=1${pins ? "" : "&pins=0"}`,
+    });
+    const read = () =>
+        page.evaluate(() => {
+            const rail = document.querySelector(".mj_NavRail");
+            const box = (e) => e.getBoundingClientRect();
+            const tiles = [...rail.querySelectorAll(".mj_NavRail_entry")];
+            const labels = tiles.map((tile) => {
+                const label = tile.querySelector(".mj_NavRail_label");
+                return { text: label.textContent.trim(), client: label.clientWidth, scroll: label.scrollWidth };
+            });
+            const gaps = tiles.slice(1).flatMap((tile, i) =>
+                [...tile.querySelectorAll(".mj_NavRail_badge, .mn_ShellBadge")].map((badge) => ({
+                    above: labels[i].text,
+                    below: labels[i + 1].text,
+                    gap: box(badge).top - box(tiles[i].querySelector(".mj_NavRail_label")).bottom,
+                })),
+            );
+            return {
+                standalone: matchMedia("(display-mode: standalone)").matches,
+                avatarTop: box(rail.querySelector('[data-nav="coordinator"] .mj_NavRail_icon')).top - box(rail).top,
+                labels,
+                gaps,
+            };
+        });
+    try {
+        const normal = await read();
+        await page.addStyleTag({
+            content:
+                '.mj_NavRail_label { font-family: -apple-system, "DejaVu Sans", Helvetica, sans-serif !important; }',
+        });
+        await page.evaluate(() => document.fonts.ready);
+        const fallback = await read();
+        return { normal, fallback };
+    } finally {
+        await context.close();
+    }
+}
+
+function fitProblems(measured, pins) {
+    const problems = [];
+    for (const [face, facts] of Object.entries(measured)) {
+        if (!facts.standalone) problems.push(`${face}: standalone mode not active`);
+        if (facts.avatarTop < 28) problems.push(`${face}: Coordinator avatar top ${facts.avatarTop}px, want >= 28`);
+        for (const label of facts.labels) {
+            if (!label.client || label.scroll > label.client)
+                problems.push(`${face}: ${label.text} clipped (${label.scroll}/${label.client}px)`);
+        }
+        if (!facts.gaps.length) problems.push(`${face}: no badges measured`);
+        for (const { above, below, gap } of facts.gaps) {
+            if (gap < 4) problems.push(`${face}: ${above} to ${below} badge gap ${gap}px, want >= 4`);
+        }
+        if (!pins) {
+            const gap = facts.gaps.find((g) => g.above === "Coordinator" && g.below === "Projects");
+            if (!gap || gap.gap < 12)
+                problems.push(`${face}: Coordinator to Projects badge gap ${gap?.gap}px, want >= 12`);
+        }
+    }
+    return problems;
+}
+
 // The installed window shares one pair of arrows across these three headers. The prototype's
 // Coordinator does not render a pair, so it uses the same size reference as Chats.
 const HISTORY_SCREENS = {
@@ -562,6 +637,7 @@ async function main() {
     const reference = PROTO ? {} : previous;
     const app = {};
     const historySteps = [];
+    let fitFailures = 0;
     try {
         for (const step of Object.keys(STEPS)) {
             const measured = await measureApp(browser, base, step);
@@ -575,6 +651,19 @@ async function main() {
                 }
             }
             fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured.out, null, 2));
+        }
+        for (const width of [1440, 900]) {
+            for (const theme of ["light", "dark"]) {
+                for (const pins of [false, true]) {
+                    const step = `standalone-${width}-${theme}-${pins ? "pins" : "no-pins"}`;
+                    const measured = await measureInstalledFit(browser, base, width, theme, pins);
+                    fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured, null, 2));
+                    const problems = fitProblems(measured, pins);
+                    fitFailures += problems.length;
+                    console.log(`${problems.length ? "off " : "ok  "} ${step}`);
+                    for (const problem of problems) console.log(`  ${problem}`);
+                }
+            }
         }
         for (const width of [1440, 1000]) {
             let sharedAppearance;
@@ -630,7 +719,8 @@ async function main() {
         for (const line of lines) console.log(line);
     }
     console.log(`rail: ${problems} measure${problems === 1 ? "" : "s"} off the prototype`);
-    if (flag("--strict") && problems > 0) process.exit(1);
+    console.log(`rail: ${fitFailures} installed fit failures`);
+    if (flag("--strict") && problems + fitFailures > 0) process.exit(1);
 }
 
 await main();

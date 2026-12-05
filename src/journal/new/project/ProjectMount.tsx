@@ -20,6 +20,7 @@ import { ProjectScreen } from "./ProjectScreen";
 export function ProjectMount({
     client,
     detail,
+    retryStatus,
     projects,
     missions,
     missionsError,
@@ -30,6 +31,7 @@ export function ProjectMount({
 }: {
     client: MatronJournalClient;
     detail: ProjectDetail;
+    retryStatus?: () => void;
     projects?: Project[];
     missions?: Mission[];
     missionsError?: string;
@@ -45,6 +47,7 @@ export function ProjectMount({
         <ProjectScreen
             key={project.id}
             detail={detail}
+            retryStatus={retryStatus}
             now={now}
             projects={projects}
             missions={missions}

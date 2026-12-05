@@ -63,7 +63,8 @@
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
         "design:ios-tap": "node scripts/design/ios-tap.mjs",
-        "design:boot": "node scripts/design/boot.mjs"
+        "design:boot": "node scripts/design/boot.mjs",
+        "design:errors": "node scripts/design/errors.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

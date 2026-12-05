@@ -50,6 +50,11 @@ export interface WebPushEnvironment {
         registerWebPush(body: Record<string, unknown>): Promise<unknown>;
     };
     scope: string;
+    /**
+     * The build's offline-shell off switch (OFFLINE_SHELL_OFF=1). Push still registers sw.js, as
+     * sw.js?push, so that worker knows push uses it and keeps its registration.
+     */
+    shellOff?: boolean;
 }
 /**
  * The worker's scope for a build's public path, or null when the assets are served from another
@@ -79,6 +84,7 @@ function defaultEnvironment(): WebPushEnvironment {
         Notification: typeof Notification === "undefined" ? undefined : Notification,
         api: (session) => new JournalApi(session.serverUrl, session.token),
         scope: scope ?? "/",
+        shellOff: process.env.OFFLINE_SHELL_OFF === "1",
     };
 }
 
@@ -182,7 +188,9 @@ export class WebPushRegistrar {
                 c.charCodeAt(0),
             );
             if (bytes.length !== 65 || bytes[0] !== 4) throw new Error("Invalid Web Push key");
-            const workerUrl = env.scope === "/" ? "sw.js" : env.scope.replace(/\/*$/, "/") + "sw.js";
+            const workerUrl =
+                (env.scope === "/" ? "sw.js" : env.scope.replace(/\/*$/, "/") + "sw.js") +
+                (env.shellOff ? "?push" : "");
             const registration = await env.serviceWorker.register(workerUrl, { scope: env.scope });
             await untilActive(registration);
             let subscription = await registration.pushManager.getSubscription();

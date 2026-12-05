@@ -12,9 +12,16 @@ import { ChatsLookContext, loadChatsSkin, type ChatsSkin } from "../chats-look";
 import type { MatronJournalClient } from "../client";
 import { MediaViewer } from "../media-viewer";
 
-// The viewer's chunk cannot be fetched (offline): the import rejects.
+// Fail the import while offline; the final test allows a retry to succeed.
+let mockFailures = Infinity;
+const mockLoads = jest.fn();
 jest.mock("../media-viewer-panel", () => {
-    throw new Error("Loading chunk media-viewer-panel failed");
+    mockLoads();
+    if (mockFailures > 0) {
+        mockFailures -= 1;
+        throw new Error("Loading chunk media-viewer-panel failed");
+    }
+    return { MediaViewer: () => <div className="test-panel">viewer</div> };
 });
 
 describe.each([false, true])("MediaViewer before its chunk has loaded (new look: %s)", (newLook) => {
@@ -104,4 +111,36 @@ describe.each([false, true])("MediaViewer before its chunk has loaded (new look:
         expect(onClose).toHaveBeenCalledTimes(2);
         expect(outer).not.toHaveBeenCalled();
     });
+});
+
+it("fetches the chunk again when the media is opened after a failed load", async () => {
+    mockFailures = 1;
+    mockLoads.mockClear();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const viewer = (
+        <MediaViewer
+            client={{} as MatronJournalClient}
+            items={[]}
+            initialMediaId="img-1"
+            opener={null}
+            onClose={jest.fn()}
+        />
+    );
+    try {
+        await act(async () => root.render(viewer));
+        expect(container.querySelector('.mj_MediaViewer_scrim [role="alert"]')).not.toBeNull();
+        expect(mockLoads).toHaveBeenCalledTimes(1);
+        await act(async () => root.render(<></>));
+        await act(async () => root.render(viewer));
+        expect(mockLoads).toHaveBeenCalledTimes(2);
+        expect(container.querySelector(".test-panel")?.textContent).toBe("viewer");
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+        act(() => root.unmount());
+        container.remove();
+        error.mockRestore();
+    }
 });

@@ -1,0 +1,145 @@
+[data-look="new"] {
+    --mn-pending-toast-radius: 18px;
+    --mn-pending-toast-origin: 0px;
+    --mn-pending-toast-glow: 10px;
+    --mn-pending-layer-toast: 1100;
+    --mn-pending-weight-semibold: 600;
+    --mn-glass-tint: var(--matron-glass-tint-light);
+}
+:root[data-theme="dark"] [data-look="new"] {
+    --mn-glass-tint: var(--matron-glass-tint-dark);
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"] {
+        --mn-glass-tint: var(--matron-glass-tint-dark);
+    }
+}
+[data-look="new"] .mn_Toast_action {
+    font-family: inherit;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+/* ---------- Glass ---------- */
+
+[data-look="new"] .mn_Glass,
+[data-look="new"].mn_Glass {
+    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
+        var(--matron-shadow-glass);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+[data-look="new"] .mn_Glass_card {
+    border-radius: var(--matron-radius-card);
+}
+
+[data-look="new"] .mn_Glass_capsule,
+[data-look="new"].mn_Glass_capsule {
+    border-radius: var(--matron-radius-glass);
+}
+
+[data-look="new"] .mn_Glass_sheet,
+[data-look="new"].mn_Glass_sheet {
+    border-radius: var(--matron-radius-sheet);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        var(--matron-shadow-popover);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-look="new"] .mn_Glass,
+    [data-look="new"].mn_Glass {
+        background: var(--matron-surface-raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+/* ---------- Toast ---------- */
+
+[data-look="new"].mn_ToastRegion {
+    position: fixed;
+    top: calc(var(--mn-toast-top, var(--mn-pending-toast-origin)) + var(--matron-space-4));
+    right: var(--mn-toast-right, var(--mn-pending-toast-origin));
+    left: var(--mn-toast-left, var(--mn-pending-toast-origin));
+    z-index: var(--mn-pending-layer-toast);
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 var(--matron-space-4);
+    pointer-events: none;
+}
+
+/* Clear of the composer and the phone tab bar, so nothing it covers is a control. */
+[data-look="new"].mn_ToastRegion_bottom {
+    top: auto;
+    bottom: calc(var(--matron-height-tab) + 2 * var(--matron-space-7) + env(safe-area-inset-bottom));
+    justify-content: center;
+}
+
+[data-look="new"] .mn_Toast {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-6);
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: var(--matron-height-send);
+    padding: 0 var(--matron-space-6);
+    border: 0;
+    border-radius: var(--mn-pending-toast-radius);
+    line-height: 1.3;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    box-shadow:
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        inset 0 0 var(--mn-pending-toast-glow) var(--matron-glass-rim-glow),
+        var(--matron-shadow-glass);
+    pointer-events: auto;
+}
+
+[data-look="new"] .mn_Toast_text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_Toast_action {
+    margin-left: auto;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+    color: var(--matron-accent-fill);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_ToastRegion {
+        left: 0;
+        right: 0;
+        padding: 0 var(--matron-space-7);
+        justify-content: center;
+    }
+}
+
+[data-look="new"] .mn_Toast_dismiss {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-pill);
+    height: var(--matron-height-pill);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-title);
+    cursor: pointer;
+}
