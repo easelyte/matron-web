@@ -6831,6 +6831,8 @@ export function EventContent({
     }
 }
 
+type FindMatch = "current" | "other";
+
 function EventRow({
     client,
     event,
@@ -6844,6 +6846,7 @@ function EventRow({
     continuation = false,
     lastInSection = true,
     searchHighlighted = false,
+    findMatch,
     inRoom = false,
     rowHandlers,
 }: {
@@ -6859,6 +6862,7 @@ function EventRow({
     continuation?: boolean;
     lastInSection?: boolean;
     searchHighlighted?: boolean;
+    findMatch?: FindMatch;
     /** The conversation has another person in it: headers say which side wrote each message. */
     inRoom?: boolean;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
@@ -6878,6 +6882,7 @@ function EventRow({
             data-layout="bubble"
             data-self={own}
             data-event-id={event.seq}
+            data-find-match={findMatch}
             {...handlers}
             onClickCapture={handlers.onClickCapture}
         >
@@ -6983,12 +6988,14 @@ function TurnBlock({
     event,
     rowHandlers,
     highlighted,
+    findMatch,
     live = true,
     children,
 }: {
     event: JournalEvent;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
     highlighted: boolean;
+    findMatch?: FindMatch;
     /** Announce new content politely; off where the child is already an alert. */
     live?: boolean;
     children: React.ReactNode;
@@ -7000,6 +7007,7 @@ function TurnBlock({
             ref={ref}
             className={`mj_TurnBlock${highlighted ? " mj_EventRow_searchHighlighted" : ""}`}
             data-event-id={event.seq}
+            data-find-match={findMatch}
             aria-live={live ? "polite" : undefined}
             aria-atomic={live ? "true" : undefined}
             {...handlers}
@@ -7091,6 +7099,7 @@ function AgentTurnRow({
     isReadOnly,
     resolvedAction,
     highlightedSeq,
+    findMatches,
     rowHandlers,
     inRoom = false,
     helpers = NO_HELPERS,
@@ -7119,6 +7128,7 @@ function AgentTurnRow({
     isReadOnly: boolean;
     resolvedAction: (itemId: string) => "send" | "cancel" | "expired" | undefined;
     highlightedSeq?: number;
+    findMatches?: ReadonlyMap<number, FindMatch>;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
     const first = turn.events[0];
@@ -7180,7 +7190,13 @@ function AgentTurnRow({
         [client, helpers, openHelper, renderStepDetail, renderMarkdown],
     );
     const block = (event: JournalEvent): React.ReactElement => (
-        <TurnBlock key={event.seq} event={event} rowHandlers={rowHandlers} highlighted={highlightedSeq === event.seq}>
+        <TurnBlock
+            key={event.seq}
+            event={event}
+            rowHandlers={rowHandlers}
+            highlighted={highlightedSeq === event.seq}
+            findMatch={findMatches?.get(event.seq)}
+        >
             <EventContent
                 client={client}
                 event={event}
@@ -7210,8 +7226,30 @@ function AgentTurnRow({
                 : turn.items,
         [headlineRunning, live.running, turn.items],
     );
+    const visibleMatchSeqs = findMatches
+        ? new Set([...breaks, ...turn.answer, ...turn.errors].map((event) => event.seq))
+        : undefined;
+    const hiddenMatches = findMatches
+        ? turn.events
+              .filter(
+                  (event) =>
+                      !visibleMatchSeqs?.has(event.seq) &&
+                      (helperThread ||
+                          event.type !== "text" ||
+                          isOperatorEvent(event) ||
+                          asString(event.payload.fallback_for) ||
+                          !subtaskDescription(asString(event.payload.body))),
+              )
+              .map((event) => findMatches.get(event.seq))
+        : [];
+    const hiddenMatch = hiddenMatches.includes("current")
+        ? "current"
+        : hiddenMatches.includes("other")
+          ? "other"
+          : undefined;
     return (
         <li
+            data-find-match={hiddenMatch}
             className={`mj_EventTile mj_EventTile_lastInSection mj_AgentTurn${helperThread ? " mj_AgentTurn_helper" : ""}${
                 highlightedSeq !== undefined &&
                 turn.events.some((event) => event.seq === highlightedSeq) &&
@@ -7278,6 +7316,7 @@ function AgentTurnRow({
                                         event={event}
                                         rowHandlers={rowHandlers}
                                         highlighted={highlightedSeq === event.seq}
+                                        findMatch={findMatches?.get(event.seq)}
                                     >
                                         <SubtaskLine client={client} convoId={event.convo_id} description={description}>
                                             <div className="mj_Markdown">
@@ -7306,6 +7345,7 @@ function AgentTurnRow({
                                 event={event}
                                 rowHandlers={rowHandlers}
                                 highlighted={highlightedSeq === event.seq}
+                                findMatch={findMatches?.get(event.seq)}
                                 live={false}
                             >
                                 <TurnErrorRow
@@ -7325,12 +7365,21 @@ function AgentTurnRow({
 }
 
 /** A bridge system notice (`.mj_SystemNotice`): one tertiary meta line, no avatar. */
-function TurnNoticeRow({ event, highlighted }: { event: JournalEvent; highlighted: boolean }): React.ReactElement {
+function TurnNoticeRow({
+    event,
+    highlighted,
+    findMatch,
+}: {
+    event: JournalEvent;
+    highlighted: boolean;
+    findMatch?: FindMatch;
+}): React.ReactElement {
     const body = asString(event.payload.body);
     return (
         <li
             className={`mj_SystemNotice${highlighted ? " mj_EventRow_searchHighlighted" : ""}`}
             data-event-id={event.seq}
+            data-find-match={findMatch}
             aria-live="polite"
             title={body}
         >
@@ -7752,6 +7801,19 @@ function Timeline({
     isReadOnly?: boolean;
 }): React.ReactElement {
     const chatsSkin = useContext(ChatsLookContext);
+    // Search results are durable until the bar closes, including rows mounted later by windowing.
+    // Old-look jumps retain their existing transient flash.
+    const search =
+        chatsSkin && state.chatSearch?.conversationId === state.selectedConversationId ? state.chatSearch : undefined;
+    const findMatches = useMemo(
+        () =>
+            search
+                ? new Map<number, FindMatch>(
+                      search.matchSeqs.map((seq, index) => [seq, index === search.index ? "current" : "other"]),
+                  )
+                : undefined,
+        [search],
+    );
     // The new look names a streaming reply as its agent's last message was named, so the name
     // does not change when the reply lands; "agent" before the agent has written anything.
     const streamName = useMemo(() => {
@@ -8430,7 +8492,7 @@ function Timeline({
             const target = live ? rowFor() : null;
             if (target) {
                 if (!flashed) {
-                    flash(target);
+                    if (findMatches?.get(focusTarget.seq) !== "current") flash(target);
                     flashed = true;
                 }
                 const top = focusScrollTop(node, target);
@@ -8449,7 +8511,16 @@ function Timeline({
             for (const type of userScroll) node.removeEventListener(type, stop);
         };
         place();
-    }, [client, focusTarget, state.selectedConversationId, visibleEvents, rowKeys, reveal, cancelPendingScrollFrame]);
+    }, [
+        client,
+        focusTarget,
+        state.selectedConversationId,
+        visibleEvents,
+        rowKeys,
+        reveal,
+        cancelPendingScrollFrame,
+        findMatches,
+    ]);
     useEffect(
         () => () => {
             focusRun.current += 1;
@@ -8530,11 +8601,19 @@ function Timeline({
                                     helpers={turnHelpers.get(row.turn.key)}
                                     helperThread={helperThread}
                                     expandHeadlines={expandedHelperTurns.has(row.turn.key)}
+                                    findMatches={findMatches}
                                 />
                             );
                         }
                         if (row.kind === "notice") {
-                            return <TurnNoticeRow key={row.key} event={row.event} highlighted={false} />;
+                            return (
+                                <TurnNoticeRow
+                                    key={row.key}
+                                    event={row.event}
+                                    highlighted={false}
+                                    findMatch={findMatches?.get(row.event.seq)}
+                                />
+                            );
                         }
                         if (row.kind === "helper") {
                             return <DevHelperRow key={row.key} client={client} child={row.child} />;
@@ -8552,6 +8631,7 @@ function Timeline({
                                     itemCards={itemCards}
                                     isReadOnly={isReadOnly}
                                     resolvedAction={resolvedAction}
+                                    findMatch={findMatches?.get(row.event.seq)}
                                     continuation={row.continuation}
                                     lastInSection={row.lastInSection}
                                     inRoom={roomWithPerson}
@@ -10156,7 +10236,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const channelChat = channelsOn && channelOnScreen(state);
     const findInChat =
         state.chatSearch && state.chatSearch.conversationId === state.selectedConversationId ? (
-            <FindInChatBar client={client} search={state.chatSearch} />
+            <FindInChatBar client={client} search={state.chatSearch} newLook={Boolean(chatsSkin)} />
         ) : null;
     // Remount disclosure when either the conversation or its look changes.
     const pinnedSummary = (

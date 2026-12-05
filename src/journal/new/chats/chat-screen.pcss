@@ -1563,3 +1563,197 @@ Please see LICENSE files in the repository root for full details.
         min-height: var(--matron-height-glass);
     }
 }
+
+/* ---------- Find in chat ---------- */
+
+[data-look="new"] .mj_FindInChat {
+    --mn-pending-find-pad-y: 5px;
+    --mn-pending-find-field-pad: 9px;
+    --mn-pending-find-field-radius: 7px;
+    --mn-pending-find-count-width: 56px;
+    --mn-pending-find-control: 20px;
+    --mn-pending-find-control-radius: 6px;
+    --mn-pending-find-done-width: 38px;
+    --mn-pending-find-glow-size: 10px;
+    --mn-pending-find-glass-blur: 14px;
+    --mn-pending-find-glass-line: color-mix(in srgb, var(--matron-text-primary) 9%, transparent);
+    --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.95);
+    --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.34);
+    gap: var(--matron-space-4);
+    padding: var(--mn-pending-find-pad-y) var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+:root[data-theme="dark"] [data-look="new"] .mj_FindInChat {
+    --mn-pending-find-glass-line: color-mix(in srgb, white 12%, transparent);
+    --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.3);
+    --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) [data-look="new"] .mj_FindInChat {
+        --mn-pending-find-glass-line: color-mix(in srgb, white 12%, transparent);
+        --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.3);
+        --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.05);
+    }
+}
+
+[data-look="new"] .mj_FindInChat_glyph {
+    width: var(--matron-type-title);
+    height: var(--matron-type-title);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_FindInChat_input {
+    box-sizing: border-box;
+    height: var(--matron-height-button);
+    padding: 0 var(--mn-pending-find-field-pad);
+    border-radius: var(--mn-pending-find-field-radius);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-height-button);
+}
+
+[data-look="new"] .mj_FindInChat_input::placeholder {
+    color: var(--matron-text-tertiary);
+    opacity: 1;
+    line-height: normal;
+}
+
+[data-look="new"] .mj_FindInChat_position {
+    min-width: var(--mn-pending-find-count-width);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_FindInChat_button {
+    position: relative;
+    width: var(--mn-pending-find-control);
+    height: var(--mn-pending-find-control);
+    border-radius: var(--mn-pending-find-control-radius);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: 1;
+}
+
+[data-look="new"] .mj_FindInChat_button svg {
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_FindInChat_button:hover:not(:disabled) {
+    background: var(--matron-line-default);
+}
+
+[data-look="new"] .mj_FindInChat_button:disabled {
+    opacity: 0.5;
+}
+
+[data-look="new"] .mj_FindInChat_button:focus-visible {
+    outline-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_FindDone {
+    display: none;
+}
+
+/* Persistent outlines on each matched message, not a tint on its entire row.
+   Retain the incoming bubble's own inset hairline beneath the search ring. */
+[data-look="new"] [data-find-match="other"] {
+    --mn-find-ring: 0 0 0 2px color-mix(in srgb, var(--matron-kind-question) 55%, transparent);
+}
+
+[data-look="new"] [data-find-match="current"] {
+    --mn-find-ring: 0 0 0 2.5px var(--matron-kind-question);
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"][data-find-match] .mj_EventTile_line,
+[data-look="new"] .mj_SystemNotice[data-find-match],
+[data-look="new"] .mj_TurnBlock[data-find-match]:not(:has(> .mj_Markdown)),
+[data-look="new"] .mj_AgentTurn[data-find-match] > .mj_EventTile_line {
+    box-shadow: var(--mn-find-ring);
+}
+
+[data-look="new"] .mj_TurnBlock[data-find-match] > .mj_Markdown,
+[data-look="new"] .mj_EventTile[data-self="false"][data-find-match]:not(.mj_AgentTurn) .mj_EventTile_content {
+    box-shadow:
+        var(--mn-find-ring),
+        inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mj_FindInChat {
+        padding: var(--matron-space-3) var(--matron-space-7);
+        border: 0;
+        background: transparent;
+    }
+
+    [data-look="new"] .mj_FindInChat_glyph {
+        display: none;
+    }
+
+    [data-look="new"] .mj_FindInChat_input {
+        height: var(--matron-height-glass);
+        padding: 0 var(--matron-space-6);
+        border-radius: var(--matron-radius-glass);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 0 0 var(--matron-border-hair) var(--mn-pending-find-glass-line),
+            inset 0 var(--matron-border-hair) 0 var(--mn-pending-find-glass-spec),
+            inset 0 0 var(--mn-pending-find-glow-size) var(--mn-pending-find-glass-glow);
+        backdrop-filter: blur(var(--mn-pending-find-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"] .mj_FindInChat_button {
+        width: var(--matron-height-field);
+        height: var(--matron-height-field);
+    }
+
+    /* The visual controls are 40px (Done is 38px wide); expand their hit areas to 44px
+       without changing the design's spacing or overlapping adjacent controls. */
+    [data-look="new"] .mj_FindInChat_button::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        transform: translate(-50%, -50%);
+    }
+
+    [data-look="new"] .mj_FindInChat_button:last-child {
+        width: var(--mn-pending-find-done-width);
+        height: var(--matron-height-glass);
+        padding: 0 var(--matron-space-2);
+        border-radius: 0;
+        color: var(--matron-accent-fill);
+        font-weight: 600;
+        line-height: var(--matron-line-meta);
+    }
+
+    [data-look="new"] .mj_FindInChat_button:last-child:hover:not(:disabled) {
+        background: transparent;
+        text-decoration: underline;
+    }
+
+    [data-look="new"] .mj_FindInChat_button:last-child svg {
+        display: none;
+    }
+
+    [data-look="new"] .mn_FindDone {
+        display: inline;
+    }
+}
+
+/* The prototype's 13px field at phone width in a desktop window. Touch devices retain the
+   app-wide 16px input text to prevent Safari from zooming the viewport when it takes focus. */
+@media (max-width: 599px) and (pointer: fine) {
+    [data-look="new"] .mj_FindInChat input.mj_FindInChat_input {
+        font-size: var(--matron-type-body);
+    }
+}
