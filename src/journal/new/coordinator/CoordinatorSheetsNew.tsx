@@ -1093,11 +1093,11 @@ function PinEmojiPicker({
     const [query, setQuery] = useState("");
     const [active, setActive] = useState(0);
     const trigger = useRef<HTMLButtonElement>(null);
+    // The first-letter tile is the design's reset; it hides while a search is typed.
+    const searching = query.trim() !== "";
     const options = [
-        ["", "Use first letter"],
-        ...PIN_EMOJI.filter(
-            ([glyph, name]) => !query.trim() || (glyph + " " + name).includes(query.trim().toLowerCase()),
-        ),
+        ...(searching ? [] : [["", "Use first letter"]]),
+        ...PIN_EMOJI.filter(([glyph, name]) => !searching || (glyph + " " + name).includes(query.trim().toLowerCase())),
     ];
     return (
         <div
@@ -1174,6 +1174,11 @@ function PinEmojiPicker({
                             {glyph || letter}
                         </button>
                     ))}
+                    {options.length === 0 && (
+                        <p className="mn_PinPicker_none" role="status">
+                            Nothing matches “{query.trim()}”.
+                        </p>
+                    )}
                 </div>
             )}
             {!open && emoji && (

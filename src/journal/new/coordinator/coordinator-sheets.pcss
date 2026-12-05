@@ -581,6 +581,11 @@ Please see LICENSE files in the repository root for full details.
     outline-offset: calc(-1 * var(--matron-badge-ring));
 }
 
+/* The search field draws its own ring on its box (primitives); the input inside takes none. */
+[data-look="new"] .mn_Cs .mn_SearchCapsule_input:focus-visible {
+    outline: none;
+}
+
 /* ---------- Phone widths: a bottom sheet ---------- */
 
 @container cs (max-width: 600px) {

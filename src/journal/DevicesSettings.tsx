@@ -962,6 +962,9 @@ export function LinkDeviceSheet({
         }
     };
 
+    // The new look draws no close button in the head, so every phase but the decision (which has
+    // Deny) ends in a Close button.
+    const fresh = useNewSettings();
     const approve = (
         <button
             type="button"
@@ -1030,6 +1033,11 @@ export function LinkDeviceSheet({
                             {phase.message}
                         </p>
                         <div className="mj_UploadConfirm_actions">
+                            {fresh && (
+                                <button type="button" onClick={onClose}>
+                                    Close
+                                </button>
+                            )}
                             <button type="button" onClick={() => void restart()}>
                                 Try again
                             </button>
@@ -1037,6 +1045,13 @@ export function LinkDeviceSheet({
                     </>
                 )}
             </div>
+            {fresh && phase.kind !== "claimed" && phase.kind !== "error" && (
+                <div className="mj_UploadConfirm_actions">
+                    <button type="button" onClick={onClose}>
+                        Close
+                    </button>
+                </div>
+            )}
         </DeviceSheet>
     );
 }
