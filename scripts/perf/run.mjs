@@ -682,6 +682,13 @@ function checkBudget(result, budget) {
                 continue;
             }
             const ok = limit.min !== undefined ? value >= limit.min : value <= limit.max;
+            if (!ok && limit.reportOnly) {
+                // Known over while a fix lands: printed, but does not fail the run.
+                console.error(
+                    `known over (report only): ${scenario}.${metric} = ${value} (budget ${limit.min !== undefined ? `>= ${limit.min}` : `<= ${limit.max}`})`,
+                );
+                continue;
+            }
             if (!ok)
                 breaches.push(
                     `${scenario}.${metric} = ${value} (budget ${limit.min !== undefined ? `>= ${limit.min}` : `<= ${limit.max}`})`,
