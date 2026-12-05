@@ -441,6 +441,51 @@ export function remarkBareItemLinks() {
     };
 }
 
+// Keep brackets and adjacent sentence punctuation outside the clickable anchor,
+// but inside its atomic inline run. This applies on every new rich-text surface.
+function keepItemRefPunctuation() {
+    return (tree: HighlightNode): void => {
+        const pending = [tree];
+        while (pending.length) {
+            const node = pending.pop()!;
+            const children = node.children;
+            if (!children) continue;
+            for (let i = 0; i < children.length; i++) {
+                const child = children[i];
+                pending.push(child);
+                if (child.tagName !== "a") continue;
+                const href = child.properties?.href;
+                if (typeof href !== "string") continue;
+                const tracker = parseMatronHref(href);
+                if (tracker?.kind !== "item" && tracker?.kind !== "link") continue;
+                const previous = children[i - 1];
+                const next = children[i + 1];
+                const opening = previous?.type === "text" ? previous.value?.match(/[(\[“‘]+$/u)?.[0] : undefined;
+                const closing = next?.type === "text" ? next.value?.match(/^[,.;:!?)\]”’"']+/u)?.[0] : undefined;
+                if (!opening && !closing) continue;
+                children[i] = {
+                    type: "element",
+                    tagName: "span",
+                    properties: { className: ["mn_ItemRef_run"] },
+                    children: [
+                        ...(opening ? [{ type: "text", value: opening }] : []),
+                        child,
+                        ...(closing ? [{ type: "text", value: closing }] : []),
+                    ],
+                };
+                if (closing) {
+                    next.value = next.value!.slice(closing.length);
+                    if (!next.value) children.splice(i + 1, 1);
+                }
+                if (opening) {
+                    previous.value = previous.value!.slice(0, -opening.length);
+                    if (!previous.value) children.splice(--i, 1);
+                }
+            }
+        }
+    };
+}
+
 interface CodeBlockProps extends ComponentPropsWithoutRef<"pre">, ExtraProps {
     source: string;
 }
@@ -784,13 +829,8 @@ function MarkdownBodyComponent({
                 remarkPlugins={onTrackerLink && !isDocument ? [remarkGfm, remarkBareItemLinks] : [remarkGfm]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
-                    ...(skin && chatMessage && onTrackerLink && !isDocument
-                        ? [
-                              [skin.keepItemRefPunctuation, parseMatronHref] as [
-                                  typeof skin.keepItemRefPunctuation,
-                                  typeof parseMatronHref,
-                              ],
-                          ]
+                    ...((richText || (skin && chatMessage)) && onTrackerLink && !isDocument
+                        ? [keepItemRefPunctuation]
                         : []),
                 ]}
                 {...markdown}

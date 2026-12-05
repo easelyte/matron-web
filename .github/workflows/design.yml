@@ -55,6 +55,7 @@ jobs:
             - run: pnpm design:chat-palette --strict
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
+            - run: pnpm design:phone-usage-sheet
             - run: pnpm design:file-preview
             - run: pnpm design:preview-narrow
             - run: pnpm design:toasts
@@ -65,6 +66,7 @@ jobs:
             # gaps, bar sizes, and a height that settles after a scroll.
             - run: pnpm design:chat-header --strict
             - run: pnpm design:rich-text
+            - run: pnpm design:rich-text-chips --strict
             - run: pnpm design:sheet --look current
             - run: pnpm design:sheet --look new
             - run: pnpm design:gallery --look current

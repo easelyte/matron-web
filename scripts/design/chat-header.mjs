@@ -649,7 +649,10 @@ for (const theme of ["light", "dark"])
         await page.evaluate(() => document.fonts.ready);
         const measured = await page.evaluate(METRICS, APP);
         const actual = summarize(measured);
-        for (const [key, want] of Object.entries({ ...EXPECTED[width], titleX: fullGeometry[width].titleX })) {
+        // The new phone entry point adds a 44px avatar tap target and one existing 8px
+        // column gap. All other header geometry (and every desktop position) stays pinned.
+        const titleX = fullGeometry[width].titleX + (width === 390 ? 44 + 8 : 0);
+        for (const [key, want] of Object.entries({ ...EXPECTED[width], titleX })) {
             if ((SKIP[width] ?? []).includes(key)) continue;
             checked++;
             if (!close(actual[key], want))
