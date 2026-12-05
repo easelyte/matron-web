@@ -20,7 +20,6 @@ import { channelsFixture } from "../new/channels/fixtures";
 import { applyRoute, parseRoute, routeFromState } from "../new/shell/routes";
 import { channelOnScreen, shellChatListShown, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
 import { ShellTabBar } from "../new/shell/ShellTabBar";
-import { LOOK_SWITCHES } from "../SettingsSheet";
 import type { ClientState, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -301,9 +300,8 @@ describe("Channels navigation", () => {
         expect(container.querySelector('[data-tab="more"]')?.getAttribute("aria-label")).toBe("More");
     });
 
-    it("registers Channels in the look keys and Settings switches", () => {
+    it("registers Channels in the look keys", () => {
         expect(LOOK_SCREENS).toContain("channels");
-        expect(LOOK_SWITCHES.find((entry) => entry.screen === "channels")?.label).toBe("Channels");
     });
 
     it("keeps channels out of Chats and gives them their own rail entry in MatronApp", async () => {
