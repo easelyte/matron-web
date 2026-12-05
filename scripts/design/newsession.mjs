@@ -15,16 +15,40 @@ const write = args.includes("--write");
 const proto = args.includes("--proto") ? args[args.indexOf("--proto") + 1] : null;
 if (write && !proto) throw new Error("--write requires --proto <file>");
 const file = "design/newsession-reference.json";
-const reference = write ? { _source: "Prototype HTML measurements" } : JSON.parse(fs.readFileSync(file, "utf8"));
+const reference = write
+    ? { _source: "Prototype HTML build 46859e7f measurements; phone close size uses the 44px touch requirement" }
+    : JSON.parse(fs.readFileSync(file, "utf8"));
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 
 const parts = {
+    header: { app: ".mn_Ns_head", proto: ".fw .shin .srow" },
+    close: { app: ".mn_Ns_close", proto: ".fw .shin .ib.xc", origin: "header" },
+    closeIcon: { app: ".mn_Ns_close svg", proto: ".fw .shin .ib.xc svg", origin: "close" },
     sheet: { app: ".mn_Ns", proto: ".fw .shin" },
     wake: { app: ".mn_Ns_boxTrail button", proto: "[data-bxwakebtn]" },
     start: { app: ".mn_Ns_foot button", proto: "[data-a=nsstart]" },
 };
 const measures = {
+    close: [
+        ["width", 0],
+        ["height", 0],
+        ["right", 1],
+        ["background", "colour"],
+        ["colour", "colour"],
+        ["borderWidth", 0],
+        ["borderRadius", 0],
+        ["insetRing", false],
+        ["shadow", false],
+        ["outlineColour", false],
+        ["headerCenterY", 1],
+    ],
+    closeIcon: [
+        ["width", 0],
+        ["height", 0],
+        ["centerX", 1],
+        ["centerY", 1],
+    ],
     wake: [
         ["background", "colour"],
         ["borderColour", "colour"],
@@ -113,14 +137,60 @@ try {
                     await page.locator(".mn_Ns_body").evaluate((el) => (el.scrollTop = 0));
                 }
                 const reading = await page.evaluate(readPicker, side);
-                const styles = await page.evaluate(readParts, { parts, measures, side, phone, origin: "sheet" });
-                if (shots) await page.screenshot({ path: shots + "/ns-" + side + "-" + key + ".png" });
+                const standard = Object.fromEntries(
+                    Object.entries(measures).map(([part, list]) => [
+                        part,
+                        list.filter(
+                            ([name]) => !["outlineColour", "centerX", "centerY", "headerCenterY"].includes(name),
+                        ),
+                    ]),
+                );
+                const styles = await page.evaluate(readParts, {
+                    parts,
+                    measures: standard,
+                    side,
+                    phone,
+                    origin: "sheet",
+                });
+                const extra = await page.evaluate(
+                    ({ parts, side }) => {
+                        const close = document.querySelector(parts.close[side]);
+                        if (!close) return null;
+                        const icon = close.querySelector("svg");
+                        if (!icon) return null;
+                        const r = close.getBoundingClientRect();
+                        const i = icon.getBoundingClientRect();
+                        const h = close.parentElement.getBoundingClientRect();
+                        const shadow = getComputedStyle(close).boxShadow;
+                        return {
+                            outlineColour: shadow.match(/rgba?\([^)]*\)/)?.[0] ?? "none",
+                            centerX: i.x + i.width / 2 - r.x - r.width / 2,
+                            centerY: i.y + i.height / 2 - r.y - r.height / 2,
+                            headerCenterY: r.y + r.height / 2 - h.y - h.height / 2,
+                        };
+                    },
+                    { parts, side },
+                );
+                if (extra) {
+                    styles.close.outlineColour = extra.outlineColour;
+                    styles.close.headerCenterY = extra.headerCenterY;
+                    styles.closeIcon.centerX = extra.centerX;
+                    styles.closeIcon.centerY = extra.centerY;
+                }
+                if (shots)
+                    await page.screenshot({ path: shots + "/ns-" + side + "-" + key + ".png", animations: "disabled" });
                 if (write) {
                     if (!reading.dots.length || new Set(reading.dots).size !== 1)
                         throw new Error(key + ": inconsistent prototype dots");
-                    if (!reading.near || !styles.wake || !styles.start)
+                    if (!reading.near || !styles.wake || !styles.start || !styles.close || !styles.closeIcon)
                         throw new Error(key + ": required prototype parts are missing");
                     reference[key] = { ...reading, dots: reading.dots[0], ...styles };
+                    // The page draws a 32px circle even on phones; retain the raw reading
+                    // and enforce the requested real 44px phone target.
+                    if (phone) {
+                        reference[key].prototypeCloseSize = [styles.close.width, styles.close.height];
+                        reference[key].close.width = reference[key].close.height = 44;
+                    }
                     continue;
                 }
                 const want = reference[key];

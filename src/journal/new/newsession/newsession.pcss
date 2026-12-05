@@ -79,6 +79,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_Ns_head {
+    padding-block: var(--matron-space-3);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
@@ -99,16 +100,22 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     align-items: center;
     justify-content: center;
-    width: var(--matron-height-pill);
-    height: var(--matron-height-pill);
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
     margin: 0;
     padding: 0;
-    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border: 0;
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     border-radius: 50%;
-    background: var(--matron-surface-card);
+    background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
-    font-size: var(--matron-type-meta);
+    font-size: var(--matron-type-bar);
     cursor: pointer;
+}
+
+/* Keep the prototype glyph’s stroke at its drawn width even at 16px. */
+[data-look="new"] .mn_Ns_close svg path {
+    vector-effect: non-scaling-stroke;
 }
 
 [data-look="new"] .mn_Ns_close:disabled {
@@ -226,7 +233,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Ns_boxTrail .mn_PillButton {
     height: var(--mn-pending-ns-model-height);
     border-color: var(--matron-line-default);
-    background: var(--matron-surface-raised);
+    background: transparent;
     color: var(--matron-text-secondary);
 }
 
@@ -559,8 +566,8 @@ Please see LICENSE files in the repository root for full details.
         min-height: var(--matron-height-glass);
     }
 
-    /* 44 tap areas: Start and the pickers grow to it; the close
-       button, the segments and the switch keep their look with an invisible 44 hit area. */
+    /* 44 tap areas: Start, Close and the pickers grow to it;
+       the segments and switch keep their look with an invisible 44 hit area. */
     [data-look="new"] .mn_Ns_foot .mn_PillButton {
         width: 100%;
         font-size: var(--matron-type-bar);
@@ -572,9 +579,13 @@ Please see LICENSE files in the repository root for full details.
         height: var(--matron-height-glass);
     }
 
-    /* The header is tall enough for the close button's hit area: the sheet clips at its top. */
     [data-look="new"] .mn_Ns_head {
-        padding-block: var(--matron-space-5);
+        padding: var(--matron-space-3) var(--matron-space-7);
+    }
+
+    [data-look="new"] .mn_Ns_close {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
     }
 
     /* 16 or more, or iOS zooms the page when a field takes focus. */
@@ -594,12 +605,10 @@ Please see LICENSE files in the repository root for full details.
         min-width: var(--matron-height-glass);
     }
 
-    [data-look="new"] .mn_Ns_close,
     [data-look="new"] .mn_Ns_segItem {
         position: relative;
     }
 
-    [data-look="new"] .mn_Ns_close::before,
     [data-look="new"] .mn_Ns_segItem::before,
     [data-look="new"] .mn_Ns_switch::before,
     [data-look="new"] .mn_Ns_row .mn_PillButton::before {
