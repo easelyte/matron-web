@@ -46,7 +46,8 @@
         "ratchet:update": "node scripts/design/ratchet.mjs --update",
         "design:check": "node scripts/design/sync.mjs",
         "design:sync": "node scripts/design/sync.mjs --write",
-        "design:item-refs": "node scripts/design/item-refs.mjs"
+        "design:item-refs": "node scripts/design/item-refs.mjs",
+        "design:people": "node scripts/design/people.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

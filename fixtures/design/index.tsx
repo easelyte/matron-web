@@ -42,6 +42,7 @@ import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 
 import { MatronJournalClient } from "../../src/journal/client";
+import type { Contact } from "../../src/journal/contacts";
 import {
     CHATS_DEMO_AGENTS,
     CHATS_DEMO_CONVERSATIONS,
@@ -492,6 +493,79 @@ function mountChats(): void {
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
+    // People settings: in-memory journal replies for the design check.
+    if (params.has("people-settings")) {
+        const mode = params.get("people-settings");
+        stub.loadSettings = async () => undefined;
+        stub.accountEmail = async () => ({ email: null });
+        const link = `https://example.com/contact#v=1&j=example.com&u=bob&t=${"A".repeat(43)}&fp=gs462nr3vwew6cbb2cxzvrtide`;
+        const contact = (id: string, name: string, state: Contact["state"]): Contact => ({
+            id,
+            address: name + "@example.com",
+            peer_user: name,
+            display_name: name,
+            peer_journal: "example.com",
+            state,
+        });
+        let contacts =
+            mode === "empty"
+                ? []
+                : [
+                      contact("ct_a", "alice", "active"),
+                      contact("ct_b", "bob", "pending_in"),
+                      contact("ct_c", "box-a", "blocked"),
+                      ...(mode === "warning" ? [{ ...contact("ct_d", "box-b", "active"), key_changed: true }] : []),
+                  ];
+        let invites =
+            mode === "empty"
+                ? []
+                : [
+                      {
+                          id: "inv_a",
+                          state: "open" as const,
+                          created_at: Date.now(),
+                          expires_at: Date.now() + 7 * 86400000,
+                      },
+                  ];
+        let failed = mode === "error";
+        stub.listContacts = async () => {
+            if (failed) {
+                failed = false;
+                throw new Error("offline");
+            }
+            return contacts;
+        };
+        stub.listContactInvites = async () => invites;
+        stub.contactAction = async (id: string, action: string) => {
+            const row = contacts.find((c) => c.id === id)!;
+            const updated = {
+                ...row,
+                state: action === "block" ? "blocked" : action === "approve" ? "active" : "removed",
+            } as Contact;
+            contacts = contacts.filter((c) => c.id !== id);
+            if (updated.state !== "removed") contacts.push(updated);
+            return updated;
+        };
+        stub.withdrawContactInvite = async () => {
+            invites = [];
+        };
+        stub.createContactInvite = async () => {
+            const invite = {
+                id: "inv_new",
+                state: "open" as const,
+                created_at: Date.now(),
+                expires_at: Date.now() + 7 * 86400000,
+            };
+            invites = [invite, ...invites];
+            return { invite, link };
+        };
+        stub.openContactInviteLink = async () => ({
+            inviter: { address: "bob@example.com", name: "bob", journal: "example.com", fingerprint: "GS46 2NR3" },
+            key_changed: false,
+            contact: null,
+        });
+        stub.acceptContactInvite = async () => contact("ct_b", "bob", "pending_out");
+    }
     // Find in chat uses the real client with an in-memory stand-in for the journal's search.
     if (params.get("find") === "1")
         stub.api = {

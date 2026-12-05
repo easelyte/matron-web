@@ -1277,3 +1277,29 @@ describe("JournalApi password reset and account email", () => {
         });
     });
 });
+
+describe("JournalApi contact actions", () => {
+    beforeEach(() => {
+        globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+        fetchMock.mockReset();
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        delete (window as Window & { electron?: unknown }).electron;
+    });
+
+    it.each([
+        ["remove", "", "DELETE"],
+        ["block", "/block", "POST"],
+        ["unblock", "/unblock", "POST"],
+        ["approve", "/answer", "POST"],
+        ["decline", "/answer", "POST"],
+    ] as const)("sends %s to the contact route", async (action, suffix, method) => {
+        const contact = { id: "ct_1", address: "bob", state: "active" };
+        fetchMock.mockResolvedValue(jsonResponse({ contact }));
+        const api = new JournalApi("https://example.com", "token");
+        await expect(api.contactAction("ct_1", action)).resolves.toEqual(contact);
+        expect(String(fetchMock.mock.calls[0][0])).toBe("https://example.com/contacts/ct_1" + suffix);
+        expect(fetchMock.mock.calls[0][1].method).toBe(method);
+        if (suffix === "/answer") expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ decision: action });
+        else expect(fetchMock.mock.calls[0][1].body).toBeUndefined();
+    });
+});

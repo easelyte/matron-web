@@ -3184,6 +3184,10 @@ export class MatronJournalClient {
         return this.deviceAdminApi().contacts();
     }
 
+    public contactAction(id: string, action: "remove" | "block" | "unblock" | InviteAskDecision): Promise<Contact> {
+        return this.deviceAdminApi().contactAction(id, action);
+    }
+
     /** Mints an invite; `link` is the form to share (https when the journal makes one). */
     public async createContactInvite(): Promise<{ invite: ContactInvite; link: string }> {
         const minted = await this.deviceAdminApi().createContactInvite();
