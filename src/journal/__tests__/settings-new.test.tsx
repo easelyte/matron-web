@@ -195,7 +195,8 @@ describe("Settings in the new look", () => {
 
         await search("zzzz");
         expect(shownGroups()).toEqual([]);
-        expect(sheet().textContent).toContain("No settings match.");
+        expect(sheet().querySelector(".mn_EmptyState")?.textContent).toBe("No settings match.");
+        expect(sheet().querySelector('.mn_EmptyState svg[data-empty-icon="search"]')).not.toBeNull();
     });
 
     it("lists the groups a broad search matches instead of mounting them all", async () => {
@@ -238,7 +239,10 @@ describe("Settings in the new look", () => {
         await act(async () => navItem("forYou").click());
         const group = sheet().querySelector<HTMLElement>('.mn_SetGroup[data-group="forYou"]')!;
         expect(group.childElementCount).toBe(0);
-        expect(group.nextElementSibling?.textContent).toContain("Nothing to set here on this server.");
+        expect(group.nextElementSibling?.querySelector(".mn_EmptyState")?.textContent).toBe(
+            "Nothing to set here on this server.",
+        );
+        expect(group.nextElementSibling?.querySelector('.mn_EmptyState svg[data-empty-icon="file"]')).not.toBeNull();
     });
 
     it("goes back to the list from a group (the narrow layout's back button)", async () => {
@@ -257,6 +261,7 @@ describe("Settings in the new look", () => {
         await act(async () => sheet().querySelector<HTMLButtonElement>('button[data-setting="old-look"]')!.click());
         expect(sheet().getAttribute("data-look")).toBeNull();
         expect(sheet().querySelector(".mn_Settings")).toBeNull();
+        expect(sheet().querySelector(".mn_EmptyState")).toBeNull();
         expect(sheet().querySelector(".mj_SettingsSheet_head")).not.toBeNull();
         for (const screen of LOOK_SCREENS) {
             expect(getLook(screen)).toBe("current");

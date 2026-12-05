@@ -105,6 +105,24 @@ describe("media browser sheet look", () => {
         expect(scrim.getAttribute("data-look")).toBe("new");
     });
 
+    it.each([true, false])("shows all three empty tabs with new look %s", async (look) => {
+        const scrim = await openSheet(look);
+        const tabs = [...scrim.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["Media", "Files", "Links"]);
+        for (const [index, title, icon] of [
+            [0, "No media yet", "image"],
+            [1, "No files yet", "file"],
+            [2, "No links yet", "link"],
+        ] as const) {
+            await act(async () => tabs[index].click());
+            const empty = scrim.querySelector(look ? ".mn_EmptyState" : ".mj_MediaBrowser_empty");
+            expect(empty?.textContent).toBe(title);
+            expect(empty?.querySelector("svg")).not.toBeNull();
+            expect(empty?.querySelector(`svg[data-empty-icon="${icon}"]`) !== null).toBe(look);
+            expect(scrim.querySelector(".mn_EmptyState") !== null).toBe(look);
+        }
+    });
+
     it("adds nothing while the look is off", async () => {
         const scrim = await openSheet(false);
         expect(scrim).not.toBeNull();

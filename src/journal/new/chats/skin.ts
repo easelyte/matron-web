@@ -67,3 +67,5 @@ export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters }
 export { ItemRef } from "./item-ref";
 export { withBlockedLinks, keepItemRefPunctuation } from "./markdown-parts";
 export { VoicePlayer } from "./VoicePlayer";
+
+export { EmptyState } from "../primitives/EmptyState";

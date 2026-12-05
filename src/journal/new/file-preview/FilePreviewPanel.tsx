@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * a box through the Files API. Resizable from its left edge, 320 to 520, remembered across page loads.
  */
 
+import { EmptyState } from "../primitives/EmptyState";
 import { usePersistedSplit } from "../../use-persisted-split";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -430,7 +431,6 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
     function PdfPages({ api, path, meta }: RendererProps): React.ReactElement {
         const pagesRef = useRef<HTMLDivElement>(null);
         const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-        const [reload, setReload] = useState(0);
         useEffect(() => {
             const controller = new AbortController();
             let cancelled = false;
@@ -488,15 +488,11 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 observer?.disconnect();
                 doc?.destroy();
             };
-        }, [api, path, meta.mtime, reload]);
+        }, [api, path, meta.mtime]);
+        if (status === "error") return <EmptyState icon="file">Couldn't show this PDF</EmptyState>;
         return (
             <>
                 {status === "loading" ? <PreviewStatus variant="loading">Loading…</PreviewStatus> : null}
-                {status === "error" ? (
-                    <PreviewStatus variant="error" onRetry={() => setReload((count) => count + 1)}>
-                        Couldn't show this PDF
-                    </PreviewStatus>
-                ) : null}
                 <div ref={pagesRef} className="mn_FilePreview_pages" />
             </>
         );
