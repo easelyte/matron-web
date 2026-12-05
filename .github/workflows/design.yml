@@ -22,7 +22,7 @@ jobs:
                   node-version: 22
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
-            - run: pnpm exec playwright install --with-deps chromium
+            - run: pnpm exec playwright install --with-deps chromium webkit
             - run: pnpm build:design
             # Screenshots of each design state at the frame sizes, light and dark, named like the
             # frames of the design commit pinned in design.lock: the current look and the new look.
@@ -41,6 +41,7 @@ jobs:
             # height, no overflow, no page errors, nothing past the local server.
             - run: pnpm design:shell
             - run: pnpm design:top-bar --strict
+            - run: pnpm design:pwa-insets
             # Typing in the new Chats look, at the bottom of a long thread and mid-thread: the
             # timeline never moves, except to keep the last message above a bar that grew a line.
             - run: pnpm design:typing

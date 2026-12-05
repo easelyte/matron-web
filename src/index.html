@@ -3,6 +3,8 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="theme-color" content="#e6e4de" />
         <meta name="description" content="Matron — chat with agents" />
         <meta property="og:title" content="Matron" />
@@ -27,11 +29,19 @@
                 if (override === "new" || override === "current") shell = override;
                 const resolved = preference ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
                 document.documentElement.dataset.theme = resolved;
+                if (shell === "current" || resolved === "light")
+                    document
+                        .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+                        ?.setAttribute("content", "default");
                 document.querySelector('meta[name="theme-color"]').content =
                     shell === "new"
-                        ? resolved === "dark"
-                            ? "#0f141c"
-                            : "#e6e4de"
+                        ? matchMedia("(max-width: 599px)").matches
+                            ? resolved === "dark"
+                                ? "#141a24"
+                                : "#f7f5f0"
+                            : resolved === "dark"
+                              ? "#0f141c"
+                              : "#e6e4de"
                         : resolved === "dark"
                           ? "#262421"
                           : "#ffffff";

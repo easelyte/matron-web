@@ -30,6 +30,7 @@
         "design:composer-width": "node scripts/design/composer-width.mjs",
         "design:projects-pages": "node scripts/design/projects-pages.mjs",
         "design:rail": "node scripts/design/rail.mjs",
+        "design:pwa-insets": "node scripts/design/pwa-insets.mjs",
         "design:pwa": "node scripts/design/pwa.mjs",
         "design:shell": "node scripts/design/shell.mjs",
         "design:top-bar": "node scripts/design/top-bar.mjs",

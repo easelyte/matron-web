@@ -469,14 +469,14 @@ export async function audit(page, insets) {
             const bar = document.querySelector('[data-testid="shell-tab-bar"] .mn_ShellTabBar');
             if (bar && visible(bar)) {
                 const gap = vh - bar.getBoundingClientRect().bottom;
-                if (gap < 18 + insets.bottom - 0.5)
-                    out.inset.push(`tab bar ${r(gap)} above the bottom, want ${18 + insets.bottom}`);
+                if (Math.abs(gap - (8 + insets.bottom)) > 0.5)
+                    out.inset.push(`tab bar ${r(gap)} above the bottom, want ${8 + insets.bottom}`);
             }
             const search = document.querySelector(".mn_ShellSearch");
             if (search && visible(search)) {
                 const gap = vh - search.getBoundingClientRect().bottom;
-                if (gap < 18 + insets.bottom - 0.5)
-                    out.inset.push(`search circle ${r(gap)} above the bottom, want ${18 + insets.bottom}`);
+                if (Math.abs(gap - (8 + insets.bottom)) > 0.5)
+                    out.inset.push(`search circle ${r(gap)} above the bottom, want ${8 + insets.bottom}`);
             }
             // Anything fixed or sticky at the top: its first interactive or text child below the inset.
             for (const el of document.body.querySelectorAll("*")) {
