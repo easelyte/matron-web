@@ -49,7 +49,8 @@
         "design:sync": "node scripts/design/sync.mjs --write",
         "design:item-refs": "node scripts/design/item-refs.mjs",
         "design:chat-cards": "node scripts/design/chat-cards.mjs",
-        "design:people": "node scripts/design/people.mjs"
+        "design:people": "node scripts/design/people.mjs",
+        "design:ios-tap": "node scripts/design/ios-tap.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

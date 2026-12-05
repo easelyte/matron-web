@@ -208,6 +208,49 @@
         },
         "acceptAvatar": {
             "h": 32
+        },
+        "removeScrim": {
+            "align": "center",
+            "bg": "rgba(0, 0, 0, 0.267)"
+        },
+        "removeSheet": {
+            "w": 480,
+            "pad": "12px 16px 16px",
+            "gap": "12px",
+            "rad": "16px",
+            "bg": "rgb(255, 255, 255)"
+        },
+        "removeTitle": {
+            "font": "16px",
+            "weight": "600",
+            "line": "22.4px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "removeBody": {
+            "font": "13px",
+            "line": "18.2px"
+        },
+        "removeFooter": {
+            "gap": "8px",
+            "h": 28
+        },
+        "removeCancel": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)"
+        },
+        "removeButton": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(255, 255, 255)",
+            "bg": "rgb(167, 28, 28)"
         }
     },
     "1440-dark": {
@@ -419,6 +462,49 @@
         },
         "acceptAvatar": {
             "h": 32
+        },
+        "removeScrim": {
+            "align": "center",
+            "bg": "rgba(0, 0, 0, 0.333)"
+        },
+        "removeSheet": {
+            "w": 480,
+            "pad": "12px 16px 16px",
+            "gap": "12px",
+            "rad": "16px",
+            "bg": "rgb(38, 49, 67)"
+        },
+        "removeTitle": {
+            "font": "16px",
+            "weight": "600",
+            "line": "22.4px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "removeBody": {
+            "font": "13px",
+            "line": "18.2px"
+        },
+        "removeFooter": {
+            "gap": "8px",
+            "h": 28
+        },
+        "removeCancel": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(28, 36, 49)"
+        },
+        "removeButton": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(22, 24, 26)",
+            "bg": "rgb(239, 159, 159)"
         }
     },
     "1000-light": {
@@ -1054,6 +1140,49 @@
             "font": "12px",
             "pad": "0px",
             "gap": "4px 12px"
+        },
+        "removeScrim": {
+            "align": "flex-end",
+            "bg": "rgba(0, 0, 0, 0.267)"
+        },
+        "removeSheet": {
+            "w": 390,
+            "pad": "12px 16px 16px",
+            "gap": "12px",
+            "rad": "16px 16px 0px 0px",
+            "bg": "rgb(255, 255, 255)"
+        },
+        "removeTitle": {
+            "font": "16px",
+            "weight": "600",
+            "line": "22.4px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "removeBody": {
+            "font": "13px",
+            "line": "18.2px"
+        },
+        "removeFooter": {
+            "gap": "8px",
+            "h": 28
+        },
+        "removeCancel": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)"
+        },
+        "removeButton": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(255, 255, 255)",
+            "bg": "rgb(167, 28, 28)"
         }
     },
     "390-dark": {
@@ -1267,6 +1396,49 @@
             "font": "12px",
             "pad": "0px",
             "gap": "4px 12px"
+        },
+        "removeScrim": {
+            "align": "flex-end",
+            "bg": "rgba(0, 0, 0, 0.333)"
+        },
+        "removeSheet": {
+            "w": 390,
+            "pad": "12px 16px 16px",
+            "gap": "12px",
+            "rad": "16px 16px 0px 0px",
+            "bg": "rgb(38, 49, 67)"
+        },
+        "removeTitle": {
+            "font": "16px",
+            "weight": "600",
+            "line": "22.4px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "removeBody": {
+            "font": "13px",
+            "line": "18.2px"
+        },
+        "removeFooter": {
+            "gap": "8px",
+            "h": 28
+        },
+        "removeCancel": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(28, 36, 49)"
+        },
+        "removeButton": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(22, 24, 26)",
+            "bg": "rgb(239, 159, 159)"
         }
     }
 }
