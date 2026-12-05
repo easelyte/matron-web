@@ -125,6 +125,50 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("recalls only locally sent messages and Escape cancels the walk in the new look", async () => {
+        const client = await render();
+        await lookOn();
+        jest.spyOn(client, "sendMessage").mockResolvedValue(true);
+        const field = container.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input")!;
+        const press = async (key: string, modifiers: KeyboardEventInit = {}) => {
+            await act(async () =>
+                field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...modifiers })),
+            );
+        };
+        const type = async (value: string) => {
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        };
+        await press("ArrowUp");
+        expect(field.value).toBe("");
+        for (const message of ["First line\nSecond line", "Newest message"]) {
+            await type(message);
+            await act(async () => sendButton()?.click());
+            expect(field.value).toBe("");
+        }
+        await press("ArrowUp", { shiftKey: true });
+        expect(field.value).toBe("");
+        await press("ArrowUp");
+        expect(field.value).toBe("Newest message");
+        await press("ArrowUp");
+        expect(field.value).toBe("First line\nSecond line");
+        await press("ArrowUp");
+        expect(field.value).toBe("First line\nSecond line");
+        await press("ArrowDown");
+        expect(field.value).toBe("Newest message");
+        await press("ArrowDown");
+        expect(field.value).toBe("");
+        await press("ArrowUp");
+        await press("Escape");
+        expect(field.value).toBe("");
+        await press("ArrowUp");
+        await type("Edited draft");
+        await press("ArrowDown");
+        expect(field.value).toBe("Edited draft");
+    });
+
     it("stages dropped files in the new chat tray, with named thumbnails and empty-file errors", async () => {
         const media = Object.getOwnPropertyDescriptor(window, "matchMedia");
         Object.defineProperty(window, "matchMedia", {

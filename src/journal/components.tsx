@@ -9059,6 +9059,18 @@ function Composer({
                                                 return;
                                             }
                                         }
+                                        if (
+                                            chatsSkin &&
+                                            convoId &&
+                                            event.key === "Escape" &&
+                                            !open &&
+                                            sentHistory.isNavigating
+                                        ) {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            showRecalled(sentHistory.cancelRecall(convoId));
+                                            return;
+                                        }
                                         if (open) {
                                             const count = suggestions.length || commands.length;
                                             if (event.key === "ArrowDown") {

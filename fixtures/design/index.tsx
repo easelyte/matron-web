@@ -508,6 +508,12 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    // Recall exercises successful sends from the actual composer without a network journal.
+    if (params.has("recall")) {
+        stub.sendMessage = async () => true;
+        stub.loadSettings = async () => undefined;
+        stub.accountEmail = async () => ({ email: null });
+    }
     // The touch check opens chats through the same client action as the production rows and pins.
     // There is no journal database in the harness, so supply the selected chat locally.
     if (params.get("tap") === "1") {
