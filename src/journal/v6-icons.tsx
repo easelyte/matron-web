@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import React from "react";
+import { AdaptiveIcon } from "./adaptive-icon";
 
 type Shape = { c?: [number, number, number][]; p?: string[]; dots?: boolean };
 
@@ -56,7 +57,9 @@ export type V6IconName = keyof typeof SHAPES;
 export function V6Icon({ name, className }: { name: V6IconName; className?: string }): React.ReactElement {
     const shape: Shape = SHAPES[name];
     return (
-        <svg
+        <AdaptiveIcon
+            drawing={name}
+            raw
             className={`mj_V6Icon mj_V6Icon_${name}${className ? ` ${className}` : ""}`}
             viewBox="0 0 24 24"
             aria-hidden="true"
@@ -74,6 +77,6 @@ export function V6Icon({ name, className }: { name: V6IconName; className?: stri
             {shape.p?.map((d) => (
                 <path key={d} d={d} />
             ))}
-        </svg>
+        </AdaptiveIcon>
     );
 }

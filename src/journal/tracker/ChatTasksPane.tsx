@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
  * chunk; until it is here the pane does what it does today.
  */
 
+import { PrototypeIcon } from "../new/prototype-icon";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
@@ -362,6 +363,7 @@ function TaskSection({
         const dropped = !active || active === document.body || (listRef.current?.contains(active) ?? false);
         if (wrap && dropped && !wrap.contains(active)) wrap.querySelector<HTMLElement>("button")?.focus();
     }, [tasks]);
+    const newLook = useTasksLook();
     const [dragging, setDragging] = useState<string | null>(null);
     // Where the dragged task would land: before the task at this index (tasks.length = the end).
     const [dropAt, setDropAt] = useState<number | null>(null);
@@ -434,6 +436,7 @@ function TaskSection({
                             void client.moveChatTask(task.id, next);
                         }}
                     >
+                        {movable && newLook && <PrototypeIcon name="grip" className="mn_TaskGrip" />}
                         {renderRow(task, movable ? hintId : undefined)}
                     </div>
                 ))}

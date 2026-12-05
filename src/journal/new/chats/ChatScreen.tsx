@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import React, { useEffect, useRef, useState } from "react";
+import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
 import { CloseIcon, CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
@@ -141,72 +142,34 @@ export function usageWord(meter: { id?: string | null; label: string }): string 
 
 /** The Usage details button's gauge. */
 export function GaugeGlyph(): React.ReactElement {
-    return (
-        <Icon strokeWidth="1.5" aria-hidden="true">
-            <path d="M4.6 17a8.2 8.2 0 1 1 14.8 0" />
-            <path d="M12 14.2l3.4-4" />
-            <circle cx="12" cy="14.4" r="1.2" fill="currentColor" stroke="none" />
-        </Icon>
-    );
+    return <PrototypeIcon name="gauge" />;
 }
 
 /** The header's Tasks, Files, Compact and ⋯ drawings, at the design's 1.5 stroke. */
 export function TasksGlyph(): React.ReactElement {
-    return (
-        <Icon strokeWidth="1.5" aria-hidden="true">
-            <rect x="4.5" y="4.5" width="15" height="15" rx="4" />
-            <path d="M8.5 12.2l2.4 2.4 4.6-5" />
-        </Icon>
-    );
+    return <PrototypeIcon name="tasks" />;
 }
 
 export function FilesGlyph(): React.ReactElement {
-    return (
-        <Icon strokeWidth="1.5" aria-hidden="true">
-            <rect x="4" y="5" width="16" height="14" rx="2.5" />
-            <circle cx="9" cy="10" r="1.6" />
-            <path d="M4.5 17l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5" />
-        </Icon>
-    );
+    return <PrototypeIcon name="image" />;
 }
 
 /** The mission chip's glyph: three stacked layers. */
 export function MissionGlyph(): React.ReactElement {
-    return (
-        <Icon className="mj_MissionChip_flag" strokeWidth="1.5" aria-hidden="true">
-            <path d="M12 4l8 4-8 4-8-4z" />
-            <path d="M4 12l8 4 8-4" />
-            <path d="M4 16l8 4 8-4" />
-        </Icon>
-    );
+    return <PrototypeIcon name="projects" className="mj_MissionChip_flag" />;
 }
 
 export function CompactGlyph(): React.ReactElement {
-    return (
-        <Icon strokeWidth="1.5" aria-hidden="true">
-            <path d="M5 9h5V4M19 9h-5V4M5 15h5v5M19 15h-5v5" />
-        </Icon>
-    );
+    return <PrototypeIcon name="compress" />;
 }
 
 export function MoreGlyph(): React.ReactElement {
-    return (
-        <Icon strokeWidth="1.5" aria-hidden="true">
-            <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
-            <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
-            <circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none" />
-        </Icon>
-    );
+    return <PrototypeIcon name="more" />;
 }
 
 /** The Rooms button's glyph: two people. */
 export function RoomsGlyph(): React.ReactElement {
-    return (
-        <Icon strokeWidth="1.5" aria-hidden="true">
-            <circle cx="9" cy="9" r="3" />
-            <path d="M3.5 18a5.5 5.5 0 0 1 11 0M16 7.5a2.7 2.7 0 0 1 0 5.2M17.5 14.2a5 5 0 0 1 3 4" />
-        </Icon>
-    );
+    return <PrototypeIcon name="users" />;
 }
 
 /** Opens Find in chat. */
@@ -228,39 +191,22 @@ export function HeaderSearchButton({ onClick }: { onClick: () => void }): React.
 /* The bar's glyphs: the design's own drawings, at its 1.5 stroke. */
 
 export function SendGlyph(): React.ReactElement {
-    return (
-        <Icon className="mn_SendGlyph" strokeWidth="1.5" aria-hidden="true">
-            <path d="M12 19V6M6.5 11.5 12 6l5.5 5.5" />
-        </Icon>
-    );
+    return <PrototypeIcon name="send" className="mn_SendGlyph" />;
 }
 
 /** Attach: a plain plus, no circle. */
 export function AttachGlyph(): React.ReactElement {
-    return (
-        <Icon className="mn_BarGlyph" strokeWidth="1.5" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-        </Icon>
-    );
+    return <PrototypeIcon name="plus" className="mn_BarGlyph" />;
 }
 
 /** Voice note: the mic capsule on its stand. */
 export function MicGlyph(): React.ReactElement {
-    return (
-        <Icon className="mn_BarGlyph" strokeWidth="1.5" aria-hidden="true">
-            <rect x="9" y="4" width="6" height="10" rx="3" />
-            <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21" />
-        </Icon>
-    );
+    return <PrototypeIcon name="mic" className="mn_BarGlyph" />;
 }
 
 /** Stop: a rounded square. */
 export function StopGlyph(): React.ReactElement {
-    return (
-        <Icon className="mn_StopGlyph" strokeWidth="1.5" aria-hidden="true">
-            <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" />
-        </Icon>
-    );
+    return <PrototypeIcon name="stop" className="mn_StopGlyph" />;
 }
 
 /** The 22px initial circle beside an agent's message. */
@@ -391,7 +337,10 @@ function UsageDetailRow({
     return (
         <div className={`mn_UsageDetail${stale ? " mn_UsageDetail_stale" : ""}`}>
             <div className="mn_UsageDetail_head">
-                <b>{usageWord(meter) ?? meter.label}</b>
+                <b>
+                    {meter.id === "context" && norm !== null && <UsageRing percent={norm} />}
+                    {usageWord(meter) ?? meter.label}
+                </b>
                 <span className="mn_UsageDetail_value">{detail && !stale ? `${value} \u00b7 ${detail}` : value}</span>
                 {onCompact && meter.id === "context" && (
                     <button type="button" className="mn_UsageDetail_compact" onClick={onCompact}>
@@ -469,6 +418,36 @@ export function UsagePanel({
                 )}
             </div>
         </div>
+    );
+}
+
+export const JumpGlyph = (): React.ReactElement => <PrototypeIcon name="arrdn" />;
+export const PlayGlyph = (): React.ReactElement => <PrototypeIcon name="play" className="mj_FileIcon" />;
+
+function UsageRing({ percent }: { percent: number }): React.ReactElement {
+    const r = 8.5,
+        c = 2 * Math.PI * r;
+    return (
+        <svg
+            className="mn_UsageRing"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            strokeWidth="2.4"
+            aria-hidden="true"
+        >
+            <circle cx="12" cy="12" r={r} stroke="var(--matron-line-default)" />
+            <circle
+                cx="12"
+                cy="12"
+                r={r}
+                stroke="var(--matron-accent-fill)"
+                strokeLinecap="round"
+                strokeDasharray={`${((c * percent) / 100).toFixed(1)} ${c.toFixed(1)}`}
+                transform="rotate(-90 12 12)"
+            />
+        </svg>
     );
 }
 

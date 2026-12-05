@@ -915,6 +915,12 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-tab-icon);
 }
 
+/* The tab bar's drawings are the prototype's 1.5 stroke. */
+[data-shell="new"] .mn_ShellTab_icon svg:not(.mn_CoordinatorGlyph),
+[data-shell="new"] .mn_ShellSearch svg {
+    stroke-width: var(--mn-pending-rail-glyph-stroke);
+}
+
 [data-shell="new"] .mn_ShellTab {
     display: flex;
     min-width: var(--mn-pending-tab-cell);
@@ -935,6 +941,11 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_ShellTab_icon {
     position: relative;
     display: flex;
+}
+
+/* The Coordinator tab's robot cuts its eyes out in the tab bar's own colour. */
+[data-shell="new"] .mn_ShellTab .mn_CoordinatorGlyph_eye {
+    fill: var(--matron-surface-card);
 }
 
 [data-shell="new"] .mn_ShellTab_label {

@@ -19,6 +19,7 @@ pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, 
 pnpm design:ios-tap        # WebKit + iPhone touch profile; install WebKit with Playwright first
 pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
 pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any
+pnpm design:icons         # every mapped icon on the new look's screens vs the prototype's drawing (needs build:design, the design checkout and --proto <proposal.html>)
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
