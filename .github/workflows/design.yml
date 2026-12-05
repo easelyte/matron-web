@@ -55,6 +55,7 @@ jobs:
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
             - run: pnpm design:file-preview
+            - run: pnpm design:preview-narrow
             - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
             - run: pnpm design:chat-find
@@ -80,6 +81,7 @@ jobs:
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:menus --strict
             - run: node scripts/design/tasks-empty.mjs --strict
+            - run: pnpm design:tasks-narrow
             - run: node scripts/design/box-picker.mjs --strict
             # The message bar in each chat view (a chat, the Coordinator, an agent room, a For you item,
             # an item in a chat's Tasks sidebar) at 1440, 1280, 1000, 772, 700 and 390: its column less
@@ -101,6 +103,7 @@ jobs:
             # continue-on-error so it gates.
             - run: pnpm build
             - run: pnpm design:boot --strict
+            - run: pnpm design:errors --strict
             - run: pnpm design:pwa
               continue-on-error: true
             - run: pnpm design:self-test

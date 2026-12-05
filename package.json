@@ -40,12 +40,14 @@
         "design:chat-activity": "node scripts/design/chat-activity.mjs",
         "design:chat-find-usage": "node scripts/design/chat-find-usage.mjs",
         "design:file-preview": "node scripts/design/file-preview.mjs",
+        "design:preview-narrow": "node scripts/design/preview-narrow.mjs",
         "design:toasts": "node scripts/design/toasts.mjs",
         "design:chat-surfaces": "node scripts/design/chat-surfaces.mjs",
         "design:chat-find": "node scripts/design/chat-find.mjs",
         "design:chat-message-menu": "node scripts/design/chat-message-menu.mjs",
         "design:chat-recall-developer": "node scripts/design/chat-recall-developer.mjs",
         "design:chat-header": "node scripts/design/chat-header.mjs",
+        "design:tasks-narrow": "node scripts/design/tasks-narrow.mjs",
         "design:phone": "node scripts/design/phone.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
@@ -60,7 +62,8 @@
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
         "design:ios-tap": "node scripts/design/ios-tap.mjs",
-        "design:boot": "node scripts/design/boot.mjs"
+        "design:boot": "node scripts/design/boot.mjs",
+        "design:errors": "node scripts/design/errors.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

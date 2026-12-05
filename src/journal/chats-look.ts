@@ -17,6 +17,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 
+import { reportChunkError } from "./chunk-error";
 import { useLook } from "./look";
 
 export type ChatsSkin = typeof import("./new/chats/skin");
@@ -36,6 +37,7 @@ export function loadChatsSkin(): Promise<ChatsSkin> {
         },
         (error: unknown) => {
             pending = undefined;
+            reportChunkError(error);
             throw error;
         },
     );
