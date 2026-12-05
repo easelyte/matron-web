@@ -7,7 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
-import type { PrototypeIconName } from "./new/prototype-icon";
 
 type Renderer = typeof import("./new/prototype-icon").PrototypeIcon;
 let renderer: Renderer | undefined;
@@ -23,33 +22,27 @@ export function AdaptiveIcon({
     raw,
     ...props
 }: React.SVGProps<SVGSVGElement> & {
-    drawing?: PrototypeIconName;
+    /** A prototype drawing's name, or a V6 icon's name (the new look's module maps it, or declines). */
+    drawing?: string;
     raw?: boolean;
 }): React.ReactElement {
     const ref = useRef<SVGSVGElement>(null);
     const [newRenderer, setRenderer] = useState<Renderer>();
     useLayoutEffect(() => {
-        const root = ref.current?.closest("[data-look]");
-        const fresh = root?.getAttribute("data-look") === "new";
-        if (!fresh || !drawing) {
-            if (newRenderer) setRenderer(undefined);
-            return;
-        }
-        if (newRenderer) return;
+        if (!drawing || ref.current?.closest("[data-look]")?.getAttribute("data-look") !== "new")
+            return setRenderer(undefined);
+        if (renderer) return setRenderer(() => renderer);
         let active = true;
-        if (renderer) setRenderer(() => renderer);
-        else
-            void import("./new/prototype-icon").then((module) => {
-                renderer = module.PrototypeIcon;
-                if (active) setRenderer(() => renderer);
-            });
+        // The module registers its renderer as it loads.
+        void import("./new/prototype-icon").then(() => active && setRenderer(() => renderer));
         return () => {
             active = false;
         };
     });
     const New = newRenderer;
-    return New && drawing ? (
-        <New {...props} name={drawing} ref={ref} />
+    const picked = New && drawing && New.pick(drawing);
+    return New && picked ? (
+        <New {...props} name={picked} ref={ref} />
     ) : raw ? (
         <svg {...props} ref={ref} />
     ) : (

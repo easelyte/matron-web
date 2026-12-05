@@ -10,10 +10,9 @@ import { AdaptiveIcon } from "./adaptive-icon";
 
 type IconProps = React.SVGProps<SVGSVGElement>;
 
-export const Icon = React.forwardRef<SVGSVGElement, IconProps>(function Icon({ children, ...props }, ref) {
+export function Icon({ children, ...props }: IconProps): React.ReactElement {
     return (
         <svg
-            ref={ref}
             viewBox="0 0 24 24"
             width="1em"
             height="1em"
@@ -28,7 +27,7 @@ export const Icon = React.forwardRef<SVGSVGElement, IconProps>(function Icon({ c
             {children}
         </svg>
     );
-});
+}
 
 /** The 15px glyph that leads a prompt card's line or marks a choice. Not aria-hidden, as before. */
 export function PromptGlyph({ strokeWidth = "1.7", ...props }: IconProps): React.ReactElement {
@@ -104,14 +103,6 @@ export function PulseIcon(props: IconProps): React.ReactElement {
     );
 }
 
-export function MarkReadIcon(props: IconProps): React.ReactElement {
-    return (
-        <AdaptiveIcon drawing="check" {...props}>
-            <path d="m5 12 4 4 10-10" />
-        </AdaptiveIcon>
-    );
-}
-
 export function CheckIcon(props: IconProps): React.ReactElement {
     return (
         <AdaptiveIcon drawing="check" {...props}>
@@ -119,6 +110,8 @@ export function CheckIcon(props: IconProps): React.ReactElement {
         </AdaptiveIcon>
     );
 }
+
+export const MarkReadIcon = CheckIcon;
 
 export function InactiveIcon(props: IconProps): React.ReactElement {
     return (
@@ -254,9 +247,9 @@ export function StopIcon(props: IconProps): React.ReactElement {
 
 export function TrashIcon(props: IconProps): React.ReactElement {
     return (
-        <AdaptiveIcon drawing="trash" {...props}>
+        <Icon {...props}>
             <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6" />
-        </AdaptiveIcon>
+        </Icon>
     );
 }
 
@@ -427,11 +420,11 @@ export function ChevronRightIcon(props: IconProps): React.ReactElement {
 
 export function DownloadIcon(props: IconProps): React.ReactElement {
     return (
-        <AdaptiveIcon drawing="download" {...props}>
+        <Icon {...props}>
             <path d="M12 3v12" />
             <path d="m7 11 5 4 5-4" />
             <path d="M5 20h14" />
-        </AdaptiveIcon>
+        </Icon>
     );
 }
 

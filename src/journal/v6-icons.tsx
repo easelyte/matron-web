@@ -12,7 +12,6 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { AdaptiveIcon } from "./adaptive-icon";
-import type { PrototypeIconName } from "./new/prototype-icon";
 
 type Shape = { c?: [number, number, number][]; p?: string[]; dots?: boolean };
 
@@ -55,34 +54,11 @@ const SHAPES = {
 
 export type V6IconName = keyof typeof SHAPES;
 
-const NEW_SHAPES: Partial<Record<V6IconName, PrototypeIconName>> = {
-    terminal: "terminal",
-    globe: "globe",
-    check: "check",
-    file: "file",
-    search: "search",
-    shield: "shield",
-    branch: "branch",
-    x: "x",
-    alert: "alert",
-    gear: "gear",
-    chevR: "chevR",
-    chevL: "chevL",
-    chev: "chevD",
-    pencil: "edit",
-    history: "clock",
-    dots: "more",
-    plus: "plus",
-    chat: "convos",
-    memory: "memories",
-};
-
 export function V6Icon({ name, className }: { name: V6IconName; className?: string }): React.ReactElement {
     const shape: Shape = SHAPES[name];
-    const drawing = NEW_SHAPES[name];
     return (
         <AdaptiveIcon
-            drawing={drawing}
+            drawing={name}
             raw
             className={`mj_V6Icon mj_V6Icon_${name}${className ? ` ${className}` : ""}`}
             viewBox="0 0 24 24"

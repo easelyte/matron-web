@@ -76,4 +76,20 @@ export function PrototypeIcon({
     );
 }
 
+// V6 icon names whose prototype drawing has another name; the same name otherwise.
+const V6_ALIAS: Record<string, PrototypeIconName> = {
+    chev: "chevD",
+    pencil: "edit",
+    history: "clock",
+    dots: "more",
+    chat: "convos",
+    memory: "memories",
+};
+
+/** The prototype drawing for a name, or undefined where the prototype has none. */
+PrototypeIcon.pick = (name: string): PrototypeIconName | undefined => {
+    const picked = V6_ALIAS[name] ?? name;
+    return picked in prototypeDrawings ? (picked as PrototypeIconName) : undefined;
+};
+
 registerPrototypeIcon(PrototypeIcon);
