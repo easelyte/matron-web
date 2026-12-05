@@ -117,6 +117,7 @@ import {
     CommandPalette,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
+import { JumpToBottom } from "./jump-to-bottom";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
@@ -8587,9 +8588,7 @@ function Timeline({
                 </button>
             )}
             {!isFollowingTail && (
-                <button
-                    className="mj_JumpToBottom"
-                    aria-label="Jump to bottom"
+                <JumpToBottom
                     onClick={() => {
                         pendingPlace.current = undefined;
                         setFollow(true);
@@ -8597,7 +8596,7 @@ function Timeline({
                     }}
                 >
                     {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
-                </button>
+                </JumpToBottom>
             )}
             {menu.state && (
                 <EventRowMenu

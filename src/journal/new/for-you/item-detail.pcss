@@ -751,6 +751,13 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
 }
 
+/* Anchor to the composer, including when it grows with a draft or attachments. */
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer .mj_JumpToBottom {
+    top: auto;
+    right: calc(var(--matron-space-5) + var(--matron-border-hair));
+    bottom: calc(100% + var(--matron-space-4));
+}
+
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_row {
     align-items: center;
     gap: var(--matron-space-3);

@@ -12,7 +12,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { JournalApiError } from "../api";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
-import { getLook, LOOK_SCREENS, lookStorageKey, reloadLooks } from "../look";
+import { reloadLooks } from "../look";
 import { getSnapshot, setTheme } from "../theme";
 import { plainToolCards } from "../step-phrases";
 import type { ClientState, Conversation, DeviceDTO, ServerFrame, Session, UserDefaults } from "../types";
@@ -136,21 +136,11 @@ describe("Settings sheet (Mac grouped form)", () => {
         expect(plainToolCards()).toBe(false);
     });
 
-    it("switches every screen to the new look from old Appearance, saved for the next load", async () => {
-        reloadLooks({ fresh: true });
+    it("does not offer a look switch in Appearance", async () => {
         await openSettings();
-        const toggle = sheet()!.querySelector<HTMLButtonElement>('button[data-setting="old-look"]')!;
-        expect(toggle.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
-        expect(toggle.closest(".mj_SettingsSheet_row")!.textContent).toContain("Use the old look");
-        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        expect(sheet()!.querySelector('[data-setting="old-look"]')).toBeNull();
         expect(sheet()!.querySelectorAll('[data-setting^="look-"]')).toHaveLength(0);
-        await act(async () => toggle.click());
-        for (const screen of LOOK_SCREENS) {
-            expect(getLook(screen)).toBe("new");
-            expect(localStorage.getItem(lookStorageKey(screen))).toBe("new");
-        }
-        await act(async () => reloadLooks({ fresh: true }));
-        for (const screen of LOOK_SCREENS) expect(getLook(screen)).toBe("new");
+        expect(sheet()!.textContent).not.toContain("Use the old look");
     });
 
     it("signs out from the sheet and closes on Escape", async () => {

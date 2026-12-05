@@ -200,6 +200,8 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     const agents = devices ?? [];
     // Boxes in the new look replaces the box cards; the rest of the page stays as it is.
     const boxesLook = useLook("boxes");
+    // The new frame names this page Boxes, as its rail and tab bar do.
+    const opsTitle = useLook("shell") === "new" ? "Boxes" : "Ops";
     const noBridge = devices !== null && targets.length === 0;
 
     return (
@@ -208,13 +210,13 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                 <button
                     type="button"
                     className="mj_IconButton mj_TrackerPane_close"
-                    aria-label="Close ops"
+                    aria-label={`Close ${opsTitle.toLowerCase()}`}
                     onClick={() => client.closeOpsView()}
                 >
                     <CloseIcon />
                     <ChevronLeftIcon className="mj_OpsPane_backIcon" aria-hidden="true" />
                 </button>
-                <h1 className="mj_TrackerPane_title">Ops</h1>
+                <h1 className="mj_TrackerPane_title">{opsTitle}</h1>
                 {targets.length > 1 ? (
                     <div className="mj_Seg mj_OpsBoxSwitch" role="tablist" aria-label="Box">
                         {targets.map((d) => (

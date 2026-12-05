@@ -96,8 +96,8 @@ describe("tool-indicator lines → steps", () => {
         expect(indicatorStep("🌐 The docs say otherwise")).toBeNull();
         expect(indicatorStep("🔧 `x` is broken, fixing `y` next")).toBeNull();
         expect(indicatorStep("🔍 hardcoded workspace|WORKSPACE_ROOT")).toMatchObject({ tool: "Grep" });
-        expect(indicatorStep("🔧 `sed -n 1,60p anton/core/paths.py | grep -n…")).toBeNull();
-        expect(indicatorStep("🔧 `sed -n 1,60p anton/core/paths.py | grep -n…", "s", true)).toMatchObject({
+        expect(indicatorStep("🔧 `sed -n 1,60p app/core/paths.py | grep -n…")).toBeNull();
+        expect(indicatorStep("🔧 `sed -n 1,60p app/core/paths.py | grep -n…", "s", true)).toMatchObject({
             tool: "Bash",
         });
     });
@@ -126,7 +126,7 @@ describe("tool-indicator lines → steps", () => {
     });
 
     it("reads a piped read by its first stage, and web searches as searches", () => {
-        const step = indicatorStep("🔧 `sed -n 1,60p anton/core/paths.py | grep -n PATHS`")!;
+        const step = indicatorStep("🔧 `sed -n 1,60p app/core/paths.py | grep -n PATHS`")!;
         expect(liveLine(step)).toBe("Reading paths.py…");
         expect(stepSentence(payloadStep({ tool: "WebSearch", pattern: "matron release notes" })!)).toBe(
             "Searched the web for matron release notes",
@@ -142,7 +142,7 @@ describe("sidebar preview (Developer view off)", () => {
     });
 
     it("reads a tool call as its activity: progressive while running, past once done", () => {
-        expect(previewLine(row("🔧 `sed -n 1,60p anton/core/paths.py | grep -n PATHS`"))).toBe("Reading paths.py…");
+        expect(previewLine(row("🔧 `sed -n 1,60p app/core/paths.py | grep -n PATHS`"))).toBe("Reading paths.py…");
         expect(previewLine(row("🔧 `cat docs/filesystem-layout.md /root/.claud", "running"))).toBe("Reading .claud…");
         expect(previewLine(row("🔍 WORKSPACE_ROOT", "done"))).toBe("Searched the code for “WORKSPACE_ROOT”");
         expect(previewLine(row("$ pnpm vitest run", "running"))).toBe("Running the tests…");
@@ -370,12 +370,12 @@ describe("subagent card + sidebar child row (rendered)", () => {
             title: "Wave 2: units",
             parent_convo_id: "p",
             created_at: T0 + 3_000,
-            snippet: "🔧 `sed -n 1,60p anton/core/paths.py | grep -n PATHS`",
+            snippet: "🔧 `sed -n 1,60p app/core/paths.py | grep -n PATHS`",
         });
         const childEvents = [
             text(child.id, "Starting.", 4),
-            text(child.id, "📖 /r/anton/core/paths.py", 5),
-            text(child.id, "🔧 `sed -n 1,60p anton/core/paths.py | grep -n PATHS`", 6),
+            text(child.id, "📖 /r/app/core/paths.py", 5),
+            text(child.id, "🔧 `sed -n 1,60p app/core/paths.py | grep -n PATHS`", 6),
         ];
         const instance = new MatronJournalClient();
         (instance as unknown as { state: ClientState }).state = {
