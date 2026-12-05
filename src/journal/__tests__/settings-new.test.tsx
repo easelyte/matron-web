@@ -148,11 +148,13 @@ describe("Settings in the new look", () => {
 
     it("shows a group when its side-list entry is chosen, and runs the same switches", async () => {
         const putCoordinatorConsent = jest.fn().mockResolvedValue({ convo_id: null, consent: false });
+        const putCoordinatorTransferConsent = jest.fn().mockResolvedValue({ transfer_consent: true });
         await openSettings(
             signedInClient({
                 coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
                 approvalKeys: jest.fn().mockResolvedValue({ enabled: true, keys: [] }),
                 putCoordinatorConsent,
+                putCoordinatorTransferConsent,
             }),
         );
 
@@ -163,6 +165,19 @@ describe("Settings in the new look", () => {
         expect(consent.getAttribute("aria-checked")).toBe("true");
         await act(async () => consent.click());
         expect(putCoordinatorConsent).toHaveBeenCalledWith(false);
+        const transfer = sheet().querySelector<HTMLButtonElement>(
+            'button[data-setting="coordinator-transfer-consent"]',
+        )!;
+        expect(transfer.getAttribute("role")).toBe("switch");
+        expect(transfer.getAttribute("aria-checked")).toBe("false");
+        expect(transfer.closest(".mj_SettingsSheet_row")?.previousElementSibling).toBe(
+            consent.closest(".mj_SettingsSheet_row"),
+        );
+        await act(async () => transfer.click());
+        expect(putCoordinatorTransferConsent).toHaveBeenCalledWith(true);
+        expect(putCoordinatorConsent).toHaveBeenCalledTimes(1);
+        expect(transfer.getAttribute("aria-checked")).toBe("true");
+        expect(consent.getAttribute("aria-checked")).toBe("false");
     });
 
     it("locks the Coordinator switches and says where to change them when the account has an approval key", async () => {

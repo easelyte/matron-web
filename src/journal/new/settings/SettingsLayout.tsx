@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * Settings in the new look. The sheet keeps the current look's sections and their logic
- * (SettingsSheet.tsx builds them); this lays them out. Loaded only in the new look.
+ * (SettingsSheet.tsx builds them, including both Coordinator consent switches); this lays
+ * them out. Loaded only in the new look.
  *
  * Wide: a side list of groups and the chosen group beside it. Narrow (a container query, so
  * nothing measures the window): the list of groups alone, and a group in its place once opened,
