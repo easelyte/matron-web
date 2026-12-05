@@ -32,17 +32,19 @@ export {
     ChatHeaderMeta,
     CompactGlyph,
     FilesGlyph,
+    findGlyphs,
     GaugeGlyph,
     HeaderSearchButton,
     MicGlyph,
     MissionGlyph,
     MoreGlyph,
-    NarrowHeaderItems,
+    narrowHeaderItems,
     RoomsGlyph,
     SendGlyph,
     SenderInitial,
     StopGlyph,
     UsagePanel,
+    UsageGaugeButton,
     TasksGlyph,
     splitFolderPath,
     usageWord,
@@ -52,4 +54,7 @@ export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 export { BrowserRestartSheet } from "./BrowserRestartSheet";
 
+export { FeedbackHost } from "./FeedbackHost";
+export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
+export { ItemRef } from "./item-ref";
 export { withBlockedLinks, keepItemRefPunctuation } from "./markdown-parts";

@@ -261,6 +261,16 @@ describe("the tasks look's switch and chunk", () => {
         expect(on(element)).toBe("true");
     });
 
+    it("reuses a skin preloaded before the signed-in tree mounts", async () => {
+        setLook("tasks", "new");
+        const load = jest.fn(() => Promise.resolve(() => null));
+        const use = makeTasksLook(load);
+        await use.preload();
+        const element = await mount(<Probe use={use} />);
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(on(element)).toBe("true");
+    });
+
     it("keeps today's look when its chunk cannot be fetched", async () => {
         setLook("tasks", "new");
         const load = jest.fn(() => Promise.reject(new Error("offline")));

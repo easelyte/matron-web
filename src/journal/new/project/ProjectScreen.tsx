@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * query), else one column with Needs you first.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 
 import {
     BranchIcon,
@@ -55,7 +55,8 @@ import { mergeTargets } from "../../tracker/ProjectFiling";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import { useLazyMediaUrl } from "../page/lazy-media";
 import { Card, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
-import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
+import type { Feedback } from "../../feedback";
+import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { addableMissions, decisionWord, feedDot, fileBadge, missionDot, NEEDS_SHOWN } from "./model";
 import "./project.pcss";
 
@@ -429,13 +430,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
     const [sheet, setSheet] = useState<SheetKind | null>(null);
     const [asked, setAsked] = useState<"no" | "asking" | "yes" | "failed">("no");
-    const [showAsked, setShowAsked] = useState(false);
-    useEffect(() => {
-        if (asked !== "yes") return;
-        setShowAsked(true);
-        const timer = setTimeout(() => setShowAsked(false), 4000);
-        return () => clearTimeout(timer);
-    }, [asked]);
+    const [feedback, setFeedback] = useState<Feedback>();
     const relative = (ms: number): string => formatRelativeTime(ms, now);
 
     const openMissions = detail.missions.filter((mission) => mission.state === "open");
@@ -477,7 +472,9 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const ask = async (): Promise<void> => {
         if (!onAskCoordinator || (asked !== "no" && asked !== "failed")) return;
         setAsked("asking");
-        setAsked((await onAskCoordinator()) ? "yes" : "failed");
+        const ok = await onAskCoordinator();
+        setAsked(ok ? "yes" : "failed");
+        setFeedback({ message: ok ? "Asked the Coordinator." : "Couldn't reach the Coordinator.", failed: !ok });
     };
 
     const menuItems: MenuItem[] = open
@@ -729,14 +726,6 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         <p className="mn_PjNote" role="status">
                             Asking…
                         </p>
-                    ) : asked === "yes" && showAsked ? (
-                        <p className="mn_PjNote" role="status">
-                            Asked the Coordinator.
-                        </p>
-                    ) : asked === "failed" ? (
-                        <p className="mn_SheetError" role="alert">
-                            Couldn't reach the Coordinator.
-                        </p>
                     ) : null}
                 </header>
                 <Card
@@ -765,6 +754,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     </div>
                 </div>
             </div>
+            {feedback && <FeedbackToast feedback={feedback} onExpire={() => setFeedback(undefined)} />}
             {menuAt ? (
                 <PopoverMenu
                     className="mn_Menu_wide"

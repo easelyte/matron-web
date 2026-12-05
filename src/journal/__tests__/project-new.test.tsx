@@ -425,9 +425,9 @@ describe("ProjectScreen", () => {
             click(byText('[role="menuitem"]', "Asking…"));
             expect(onAskCoordinator).toHaveBeenCalledTimes(1);
             await act(async () => finish(true));
-            expect(text(".mn_PjNote")).toEqual(["Asked the Coordinator."]);
-            act(() => jest.advanceTimersByTime(4000));
-            expect(text(".mn_PjNote")).toEqual([]);
+            expect(document.querySelector(".mn_Toast_text")?.textContent).toBe("Asked the Coordinator.");
+            act(() => jest.advanceTimersByTime(4200));
+            expect(document.querySelector(".mn_Toast")).toBeNull();
             click(document.querySelector('[aria-label="Project actions"]'));
             click(byText('[role="menuitem"]', "Asked the Coordinator"));
             expect(onAskCoordinator).toHaveBeenCalledTimes(1);
