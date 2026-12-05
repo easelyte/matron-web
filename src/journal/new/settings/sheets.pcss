@@ -17,9 +17,13 @@ Please see LICENSE files in the repository root for full details.
     --mn-sheet-weight-medium: 500;
     --mn-sheet-weight-semibold: 600;
     --mn-sheet-disabled-opacity: 0.45;
-    --mn-sheet-sheet-width: 480px;
+    --mn-sheet-sheet-width: 520px;
     --mn-sheet-close: 28px;
     --mn-sheet-tint: 10%;
+    --mn-sheet-max-height: 86dvh;
+    --mn-sheet-grabber: 36px;
+    --mn-sheet-grabber-height: 4px;
+    --mn-sheet-grabber-radius: 2px;
     --mn-sheet-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --mn-sheet-mono-tracking: 0.04em;
 }
@@ -31,6 +35,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_DeviceSheet {
     width: min(100%, var(--mn-sheet-sheet-width));
+    max-height: var(--mn-sheet-max-height);
     gap: var(--matron-space-6);
     padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-7);
     border: var(--matron-border-hair) solid var(--matron-line-default);
@@ -66,6 +71,11 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_DeviceSheet p {
     font: inherit;
+}
+
+/* The prototype sets a sheet's explanatory text in the primary ink. */
+[data-look="new"] .mn_DeviceSheet p:not([class]) {
+    color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_muted {
@@ -235,4 +245,146 @@ Please see LICENSE files in the repository root for full details.
     border-color: var(--matron-line-default);
     background: var(--matron-surface-card);
     color: var(--matron-status-failed);
+}
+
+/* Settings dialogs: sunken title strip, stacked fields and distinct action row. */
+[data-look="new"] .mn_DeviceSheet {
+    --mn-sheet-body-top: 14px;
+    gap: var(--matron-space-6);
+    padding: 0 var(--matron-space-7) var(--matron-space-7);
+}
+
+[data-look="new"] .mn_DeviceSheet > .mj_NewSessionSheet_head {
+    margin-inline: calc(-1 * var(--matron-space-7));
+    padding: var(--mn-sheet-body-top) var(--matron-space-7);
+    background: var(--matron-surface-sunken);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+}
+
+[data-look="new"] .mn_DeviceSheet > .mj_UploadConfirm_actions {
+    margin-top: var(--matron-space-3);
+    padding-top: var(--matron-space-6);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_DeviceSheet label {
+    margin-bottom: var(--matron-space-2);
+    font-weight: var(--mn-sheet-weight-medium);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_warning {
+    padding: 0;
+    background: transparent;
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes,
+[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup,
+[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_body {
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: start;
+    gap: var(--matron-space-2) var(--matron-space-7);
+    padding: var(--matron-space-4) var(--matron-space-6);
+    list-style-position: inside;
+    border: 0;
+    font-size: var(--matron-type-body);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup_actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3);
+    font: inherit;
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup_actions :is(button, a),
+[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_done {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-sheet-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-weight: var(--mn-sheet-weight-medium);
+    text-decoration: none;
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_done {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_done:disabled {
+    opacity: var(--mn-sheet-disabled-opacity);
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_saved {
+    gap: var(--matron-space-4);
+    margin: 0;
+    font: inherit;
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_AccountEmail_remove {
+    margin-right: 0;
+}
+
+[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_code,
+[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup_secret {
+    padding: var(--matron-space-4) var(--matron-space-6);
+}
+
+/* Like the prototype's phone sheets, keep the dialog above the home indicator. */
+@media (max-width: 599.9px) {
+    [data-look="new"].mj_DeviceSheet_scrim:has(> .mn_DeviceSheet) {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    [data-look="new"] .mn_DeviceSheet {
+        width: 100%;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        padding-bottom: calc(var(--matron-space-7) + env(safe-area-inset-bottom));
+    }
+
+    [data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_list {
+        overflow-wrap: anywhere;
+    }
+
+    /* The prototype's phone sheets carry a grabber at the top edge. The pin sheets draw their own. */
+    [data-look="new"] .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet) {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet) > .mj_NewSessionSheet_head {
+        padding-top: calc(var(--mn-sheet-body-top) + var(--matron-space-3));
+    }
+
+    [data-look="new"] .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet)::before {
+        content: "";
+        position: absolute;
+        top: var(--matron-space-3);
+        left: 50%;
+        width: var(--mn-sheet-grabber);
+        height: var(--mn-sheet-grabber-height);
+        transform: translateX(-50%);
+        border-radius: var(--mn-sheet-grabber-radius);
+        background: var(--matron-line-default);
+    }
+}
+
+/* A dark scheme keeps the native checkbox in the accent colour. */
+[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_saved input {
+    accent-color: var(--matron-accent-fill);
 }
