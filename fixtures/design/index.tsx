@@ -32,6 +32,7 @@ Please see LICENSE files in the repository root for full details.
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
  */
 
+import { setTheme } from "../../src/journal/theme";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
@@ -152,7 +153,7 @@ const params = new URLSearchParams(window.location.search);
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 const look = params.get("look") === "new" ? "new" : "current";
 const platform = params.get("platform") ?? "web";
-document.documentElement.setAttribute("data-theme", theme);
+setTheme(theme);
 // Not data-look: the app scopes new-look styles under [data-look="new"] on each screen's own root.
 document.documentElement.setAttribute("data-harness-look", look);
 document.documentElement.setAttribute("data-platform", platform);
