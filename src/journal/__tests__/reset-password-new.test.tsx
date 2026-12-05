@@ -144,6 +144,7 @@ describe("reset-password page", () => {
             expect($(".mn_SignIn_card [data-reset-password=done] [role=status]")?.textContent).toBe(
                 PASSWORD_RESET_DONE,
             );
+            expect($(".mn_SignIn_message[role=status] svg")).not.toBeNull();
             await act(async () => button("Sign in").click());
             await settle();
             expect(window.location.pathname).toBe("/app/");
@@ -170,6 +171,7 @@ describe("reset-password page", () => {
             expect($(".mn_SignIn_card [data-reset-password=invalid] [role=alert]")?.textContent).toBe(
                 RESET_LINK_INVALID,
             );
+            expect($(".mn_SignIn_message[role=alert] svg")).not.toBeNull();
             await act(async () => button("Forgot password?").click());
             await settle();
             expect($(".mn_SignIn_step #mj_LoginForm_identifier")).not.toBeNull();

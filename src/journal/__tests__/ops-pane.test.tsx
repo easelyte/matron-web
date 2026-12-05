@@ -507,3 +507,24 @@ describe("quota warning in the summary", () => {
         await unmount();
     });
 });
+
+describe("page title", () => {
+    afterEach(() => setLook("shell", "current"));
+    const quiet = (): Reply => ({ ok: true, result: { active: [], resolved_24h: [], timers: [], cron: [] } });
+
+    it("is Ops in the current frame", async () => {
+        setLook("shell", "current");
+        const { container, unmount } = await mount(fakeClient(quiet));
+        expect(container.querySelector("h1")?.textContent).toBe("Ops");
+        expect(container.querySelector('[aria-label="Close ops"]')).not.toBeNull();
+        await unmount();
+    });
+
+    it("is Boxes in the new frame, as its rail and tab bar name it", async () => {
+        setLook("shell", "new");
+        const { container, unmount } = await mount(fakeClient(quiet));
+        expect(container.querySelector("h1")?.textContent).toBe("Boxes");
+        expect(container.querySelector('[aria-label="Close boxes"]')).not.toBeNull();
+        await unmount();
+    });
+});
