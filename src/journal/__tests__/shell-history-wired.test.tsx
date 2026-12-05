@@ -260,7 +260,7 @@ describe("the new frame's addresses", () => {
         const client = signedInClient([convo("c1")]);
         const stopShell = new ShellHistory(client).start();
         await settle();
-        expect(document.title).toBe("Ops — Matron");
+        expect(document.title).toBe("Boxes — Matron");
         const stopNotifications = notificationsFor(client).start();
         stopShell();
         stopNotifications();

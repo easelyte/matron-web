@@ -95,7 +95,7 @@ const SCREEN_TITLES: Record<ShellScreen, string> = {
     channels: "Channels",
     memories: "Memories",
     search: "Search",
-    ops: "Ops",
+    ops: "Boxes",
     more: "More",
 };
 
