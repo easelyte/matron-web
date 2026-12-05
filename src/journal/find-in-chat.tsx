@@ -13,8 +13,9 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useRef, useState } from "react";
 
+import type { ChatsSkin } from "./chats-look";
 import type { MatronJournalClient } from "./client";
-import { ChevronDownIcon, ChevronUpIcon, CloseIcon, Icon, SearchIcon } from "./icons";
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, SearchIcon } from "./icons";
 import { isMacPlatform, modalDialogOpen } from "./jump-to-message";
 import type { ChatSearchState } from "./types";
 
@@ -58,11 +59,11 @@ export function findPositionLabel(search: ChatSearchState): string {
 export function FindInChatBar({
     client,
     search,
-    newLook = false,
+    skin,
 }: {
     client: MatronJournalClient;
     search: ChatSearchState;
-    newLook?: boolean;
+    skin?: ChatsSkin;
 }): React.ReactElement {
     const [text, setText] = useState(search.query);
     const input = useRef<HTMLInputElement>(null);
@@ -97,14 +98,7 @@ export function FindInChatBar({
                 close();
             }}
         >
-            {newLook ? (
-                <Icon className="mj_FindInChat_glyph" viewBox="0.5 0.5 24 24" strokeWidth="1.5">
-                    <circle cx="11" cy="11" r="6" />
-                    <path d="M15.5 15.5L20 20" />
-                </Icon>
-            ) : (
-                <SearchIcon className="mj_FindInChat_glyph" aria-hidden />
-            )}
+            {skin ? skin.findGlyphs.search : <SearchIcon className="mj_FindInChat_glyph" aria-hidden />}
             <input
                 ref={input}
                 className="mj_FindInChat_input"
@@ -134,13 +128,7 @@ export function FindInChatBar({
                 disabled={!canOlder}
                 onClick={() => void client.stepChatSearch(true)}
             >
-                {newLook ? (
-                    <Icon viewBox="0 -0.5 24 24" strokeWidth="1.5">
-                        <path d="M6 14.5l6-6 6 6" />
-                    </Icon>
-                ) : (
-                    <ChevronUpIcon aria-hidden />
-                )}
+                {skin ? skin.findGlyphs.older : <ChevronUpIcon aria-hidden />}
             </button>
             <button
                 type="button"
@@ -150,31 +138,16 @@ export function FindInChatBar({
                 disabled={!canNewer}
                 onClick={() => void client.stepChatSearch(false)}
             >
-                {newLook ? (
-                    <Icon viewBox="0 0.5 24 24" strokeWidth="1.5">
-                        <path d="M6 9.5l6 6 6-6" />
-                    </Icon>
-                ) : (
-                    <ChevronDownIcon aria-hidden />
-                )}
+                {skin ? skin.findGlyphs.newer : <ChevronDownIcon aria-hidden />}
             </button>
             <button
                 type="button"
                 className="mj_FindInChat_button"
-                aria-label={newLook ? "Done, close search" : "Close search"}
+                aria-label={skin ? "Done, close search" : "Close search"}
                 title="Done (Esc)"
                 onClick={close}
             >
-                {newLook ? (
-                    <>
-                        <Icon strokeWidth="1.5">
-                            <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
-                        </Icon>
-                        <span className="mn_FindDone">Done</span>
-                    </>
-                ) : (
-                    <CloseIcon aria-hidden />
-                )}
+                {skin ? skin.findGlyphs.close : <CloseIcon aria-hidden />}
             </button>
         </div>
     );

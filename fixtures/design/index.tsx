@@ -592,6 +592,11 @@ function mountChats(): void {
         });
         stub.acceptContactInvite = async () => contact("ct_b", "bob", "pending_out");
     }
+    // Go to number (Ctrl+J) answers the same titles; a number with none says nothing carries it.
+    stub.lookupNumber = async (num: number) => {
+        const title = ITEM_REF_TITLES[num];
+        return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
+    };
     // Find in chat uses the real client with an in-memory stand-in for the journal's search.
     if (params.get("find") === "1")
         stub.api = {
@@ -652,6 +657,9 @@ function mountChats(): void {
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
+        ...(params.get("toast") === "1"
+            ? { feedback: { kind: "archived", id: "fixture-archived", message: "Archived" } }
+            : {}),
         // taskBadge=1 adds a needs-you item to the selected chat without opening the Tasks pane.
         inboxItems:
             params.get("taskBadge") === "1"

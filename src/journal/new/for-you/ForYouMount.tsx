@@ -14,6 +14,8 @@ Please see LICENSE files in the repository root for full details.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
+import { copyFeedback, type Feedback } from "../../feedback";
+import { FeedbackToast } from "../primitives/primitives";
 import { copyText } from "../../clipboard";
 import type { ClientState, TrackerComment, TrackerItem, TrackerResolution } from "../../types";
 import { fromTrackerItem, rowOffersItemAnswers, type ForYouItem, type ForYouTab } from "./model";
@@ -99,6 +101,7 @@ export function ForYouMount({
     state: ClientState;
     detail?: React.ReactNode;
 }): React.ReactElement {
+    const [feedback, setFeedback] = useState<Feedback>();
     const agents = state.agents;
     const missions = state.missions;
     const names = useMemo(() => {
@@ -187,7 +190,10 @@ export function ForYouMount({
                     return;
                 case "copy-link": {
                     const session = client.getSnapshot().session;
-                    if (session) void copyText(itemLink(session.serverUrl, session.username, num));
+                    if (session)
+                        void copyText(itemLink(session.serverUrl, session.username, num)).then((ok) =>
+                            setFeedback(copyFeedback(ok)),
+                        );
                     return;
                 }
                 case "mark-done": {
@@ -237,20 +243,23 @@ export function ForYouMount({
     ];
 
     return (
-        <ForYouScreen
-            items={items}
-            doneItems={doneItems}
-            counts={doneItems ? undefined : { done: null }}
-            now={Date.now()}
-            selectedNum={state.trackerView?.selectedItemId ?? null}
-            detail={detail}
-            onOpen={onOpen}
-            onAnswer={answer}
-            onMenu={onMenu}
-            onTabChange={onTabChange}
-            busy={busy}
-            listStatus={listStatus}
-            notices={notices}
-        />
+        <>
+            <ForYouScreen
+                items={items}
+                doneItems={doneItems}
+                counts={doneItems ? undefined : { done: null }}
+                now={Date.now()}
+                selectedNum={state.trackerView?.selectedItemId ?? null}
+                detail={detail}
+                onOpen={onOpen}
+                onAnswer={answer}
+                onMenu={onMenu}
+                onTabChange={onTabChange}
+                busy={busy}
+                listStatus={listStatus}
+                notices={notices}
+            />
+            {feedback && <FeedbackToast feedback={feedback} onExpire={() => setFeedback(undefined)} />}
+        </>
     );
 }

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import * as clipboard from "../clipboard";
 import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
@@ -1050,5 +1051,90 @@ describe("new chat screen: the activity pill", () => {
         });
         await lookOn();
         expect(container.querySelector('[data-spec="chat.activity"]')).toBeNull();
+    });
+});
+
+describe("ordinary new-look feedback", () => {
+    const toast = (): HTMLElement | null => document.querySelector(".mn_Toast");
+    it("shows an archive Undo after the originating chat closes, then unarchives it", async () => {
+        const client = await render();
+        await lookOn();
+        await act(async () => client.archiveConversation("c1"));
+        expect(client.getSnapshot().archivedIds.has("c1")).toBe(true);
+        expect(toast()?.textContent).toContain("Archived");
+        expect(toast()?.querySelector(".mn_Toast_action")?.textContent).toBe("Undo");
+        await act(async () => toast()?.querySelector<HTMLButtonElement>(".mn_Toast_action")?.click());
+        expect(client.getSnapshot().archivedIds.has("c1")).toBe(false);
+        expect(toast()?.textContent).toBe("Unarchived");
+    });
+
+    it("replaces ordinary feedback and expires 4200ms after the latest notice", async () => {
+        const client = await render();
+        await lookOn();
+        jest.useFakeTimers();
+        try {
+            await act(async () => client.pinConversation("c1"));
+            expect(toast()?.textContent).toBe("Pinned");
+            await act(async () => jest.advanceTimersByTime(4000));
+            await act(async () => client.unpinConversation("c1"));
+            expect(toast()?.textContent).toBe("Unpinned");
+            await act(async () => jest.advanceTimersByTime(4199));
+            expect(toast()?.textContent).toBe("Unpinned");
+            await act(async () => jest.advanceTimersByTime(1));
+            expect(toast()).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("uses a toast for code copy success and failure without relabelling the button", async () => {
+        const copy = jest.spyOn(clipboard, "copyText").mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        try {
+            await render({
+                events: [{ ...EVENTS[1], payload: { body: "\u0060\u0060\u0060js\nconst x = 1;\n\u0060\u0060\u0060" } }],
+            });
+            await lookOn();
+            const button = container.querySelector<HTMLButtonElement>('[aria-label="Copy code"]')!;
+            await act(async () => button.click());
+            expect(toast()?.textContent).toBe("Copied");
+            expect(button.textContent).toBe("copy");
+            await act(async () => button.click());
+            expect(toast()?.textContent).toBe("Copy failed");
+            expect(toast()?.getAttribute("role")).toBe("alert");
+        } finally {
+            copy.mockRestore();
+        }
+    });
+
+    it("reports an outbox write failure without erasing the draft", async () => {
+        const client = await render();
+        await lookOn();
+        const send = jest.spyOn(client, "sendMessage").mockRejectedValue(new Error("Storage full"));
+        const field = container.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input")!;
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        try {
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "hello");
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => sendButton()?.click());
+            expect(send).toHaveBeenCalledWith("hello", "c1");
+            expect(toast()?.textContent).toBe("Couldn’t send message");
+            expect(field.value).toBe("hello");
+        } finally {
+            warn.mockRestore();
+            send.mockRestore();
+        }
+    });
+
+    it("uses one alert for an operation error; current look keeps its inline error", async () => {
+        const client = await render();
+        await act(async () => patchState(client, { controlError: "Couldn't update pins" }));
+        expect(toast()).toBeNull();
+        expect(container.querySelector(".mj_ConnectionError")?.textContent).toContain("Couldn't update pins");
+        await lookOn();
+        expect(toast()?.getAttribute("role")).toBe("alert");
+        expect(toast()?.textContent).toBe("Couldn't update pins");
+        expect(container.querySelector(".mj_ConnectionError")).toBeNull();
     });
 });

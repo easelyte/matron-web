@@ -570,49 +570,6 @@ Please see LICENSE files in the repository root for full details.
     justify-content: space-between;
 }
 
-/* The design's pin editor: the preview beside the name field, the hint under the field. */
-[data-look="new"] .mn_CsPin_top {
-    display: grid;
-    grid-template-columns: var(--matron-height-field) minmax(0, 1fr);
-    column-gap: var(--matron-space-6);
-    row-gap: var(--matron-space-3);
-    align-items: center;
-}
-
-[data-look="new"] .mn_CsPin_top .mn_Cs_input {
-    min-height: var(--matron-height-field);
-}
-
-[data-look="new"] .mn_CsPin_hint {
-    grid-column: 2;
-    font-size: var(--matron-type-label);
-}
-
-[data-look="new"] .mn_Cs_srOnly {
-    position: absolute;
-    width: var(--mn-pending-cs-hair);
-    height: var(--mn-pending-cs-hair);
-    margin: calc(-1 * var(--mn-pending-cs-hair));
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-}
-
-[data-look="new"] .mn_CsPin_glyph {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--matron-height-field);
-    height: var(--matron-height-field);
-    border-radius: 50%;
-    background: var(--matron-surface-sunken);
-    font-size: var(--matron-type-title);
-    font-weight: var(--mn-pending-weight-semibold);
-}
-
 /* ---------- Focus ---------- */
 
 [data-look="new"] .mn_Cs button:focus-visible,

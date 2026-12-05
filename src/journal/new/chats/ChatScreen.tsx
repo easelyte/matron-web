@@ -11,10 +11,11 @@ Please see LICENSE files in the repository root for full details.
  * the Chats look is on; with the look off none of this is loaded.
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { PrototypeIcon } from "../prototype-icon";
 
-import { CloseIcon, CompactIcon, ConversationsIcon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
+import type { MatronJournalClient } from "../../client";
+import { CloseIcon, CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
 import {
     compactTokens,
     formatSampleAge,
@@ -447,5 +448,103 @@ function UsageRing({ percent }: { percent: number }): React.ReactElement {
                 transform="rotate(-90 12 12)"
             />
         </svg>
+    );
+}
+
+// The Find bar's new-look glyphs (the old bar keeps its own icons).
+export const findGlyphs = {
+    search: (
+        <Icon className="mj_FindInChat_glyph" viewBox="0.5 0.5 24 24" strokeWidth="1.5">
+            <circle cx="11" cy="11" r="6" />
+            <path d="M15.5 15.5L20 20" />
+        </Icon>
+    ),
+    older: (
+        <Icon viewBox="0 -0.5 24 24" strokeWidth="1.5">
+            <path d="M6 14.5l6-6 6 6" />
+        </Icon>
+    ),
+    newer: (
+        <Icon viewBox="0 0.5 24 24" strokeWidth="1.5">
+            <path d="M6 9.5l6 6 6-6" />
+        </Icon>
+    ),
+    close: (
+        <>
+            <Icon strokeWidth="1.5">
+                <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+            </Icon>
+            <span className="mn_FindDone">Done</span>
+        </>
+    ),
+};
+
+/** The new look's Usage details button: a gauge that opens every meter, as the bars' popover does. */
+export function UsageGaugeButton({
+    Disclosure,
+    panel,
+}: {
+    Disclosure: React.ComponentType<React.ComponentProps<typeof import("../../components").HeaderDisclosure>>;
+    /** What the popover shows: every meter, as the new look's usage details. */
+    panel: React.ReactNode;
+}): React.ReactElement {
+    const ref = useRef<HTMLSpanElement>(null);
+    return (
+        <span ref={ref} className="mn_UsageGauge" tabIndex={-1}>
+            <Disclosure
+                className="mj_HeaderUsageDisclosure mn_UsageGauge_disclosure"
+                triggerClassName="mj_IconButton mn_UsageGauge_trigger"
+                panelClassName="mj_HeaderMenu mj_UsagePopover mn_UsagePopover"
+                label="Usage details"
+                headerRef={ref}
+                trigger={<GaugeGlyph />}
+            >
+                {panel}
+            </Disclosure>
+        </span>
+    );
+}
+
+/** Bind the folded controls to the ⋯ menu only while at least one control is folded. */
+export function narrowHeaderItems(
+    client: MatronJournalClient,
+    conversationId: string | undefined,
+    foldRooms: boolean,
+    foldFiles: boolean,
+    foldCompact: boolean,
+    hasCompact: boolean,
+    hasUsage: boolean,
+    openFiles: (id: string) => void,
+):
+    | ((
+          pick: (run: () => void) => void,
+          menu: { dismiss: () => void; openRooms: () => void; openUsage: () => void },
+      ) => React.ReactNode)
+    | undefined {
+    if (!conversationId || !(foldRooms || foldFiles || foldCompact)) return undefined;
+    return (pick, menu) => (
+        <NarrowHeaderItems
+            onRooms={foldRooms ? menu.openRooms : undefined}
+            onFiles={
+                foldFiles
+                    ? () => {
+                          menu.dismiss();
+                          openFiles(conversationId);
+                      }
+                    : undefined
+            }
+            onCompact={
+                foldCompact && hasCompact
+                    ? () =>
+                          pick(
+                              () =>
+                                  void client.sendMessage("/snap-compact").catch((error) => {
+                                      console.warn("Snap-compact command failed to send:", error);
+                                  }),
+                          )
+                    : undefined
+            }
+            onUsage={hasUsage ? menu.openUsage : undefined}
+        />
     );
 }

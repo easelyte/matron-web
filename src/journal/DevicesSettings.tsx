@@ -44,6 +44,7 @@ import {
     tagCharFromDraft,
 } from "./devices";
 import { type Look, lookAttribute, useLook, useNewSettings } from "./look";
+import "./devices-settings.pcss";
 import "./new/settings/sheets.pcss";
 import { SheetHead } from "./PinDialogs";
 import type { DeviceDTO, Session } from "./types";
@@ -95,11 +96,14 @@ export function DeviceSheet({
     look,
     onClose,
     onSubmit,
+    headAction,
     children,
 }: {
     id: string;
     title: string;
     className?: string;
+    /** A button in the head, before the close button. */
+    headAction?: React.ReactNode;
     /** "alertdialog" for a confirmation that interrupts (revoke / sign out). */
     role?: "dialog" | "alertdialog";
     /** The id of the text a screen reader should read with the title. */
@@ -113,14 +117,21 @@ export function DeviceSheet({
     const settingsLook = useLook("settings");
     const fresh = (look ?? settingsLook) === "new";
     const formRef = useRef<HTMLFormElement>(null);
+    const [initialOpener] = useState(() =>
+        document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    );
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
 
     useEffect(() => {
-        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const opener = fresh
+            ? initialOpener
+            : document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : null;
         const form = formRef.current;
         const first = form?.querySelector<HTMLElement>("[data-autofocus]") ?? form;
-        first?.focus();
+        if (!fresh || !form?.contains(document.activeElement)) first?.focus();
         const onKey = (event: KeyboardEvent): void => {
             if (event.key === "Escape") {
                 event.preventDefault();
@@ -172,11 +183,37 @@ export function DeviceSheet({
                     onSubmit?.();
                 }}
             >
-                <SheetHead id={id} title={title} onClose={onClose} />
+                <SheetHead id={id} title={title} onClose={onClose} action={headAction} />
                 {children}
             </form>
         </div>,
         document.body,
+    );
+}
+
+/** Keep visual and keyboard action order identical in both looks. */
+export function SettingsActions({
+    primary,
+    onClose,
+    extra,
+    focusCancel,
+}: {
+    primary: React.ReactNode;
+    onClose: () => void;
+    extra?: React.ReactNode;
+    focusCancel?: boolean;
+}): React.ReactElement {
+    const fresh = useNewSettings();
+    return (
+        <div className="mj_UploadConfirm_actions">
+            {!fresh && extra}
+            {fresh && primary}
+            <button type="button" data-autofocus={focusCancel || undefined} onClick={onClose}>
+                Cancel
+            </button>
+            {!fresh && primary}
+            {fresh && extra}
+        </div>
     );
 }
 
@@ -241,14 +278,14 @@ function RenameSheet({
                     {error}
                 </p>
             )}
-            <div className="mj_UploadConfirm_actions">
-                <button type="button" onClick={onClose}>
-                    Cancel
-                </button>
-                <button type="submit" className="mj_UploadConfirm_send" disabled={saving || problem !== undefined}>
-                    Rename
-                </button>
-            </div>
+            <SettingsActions
+                onClose={onClose}
+                primary={
+                    <button type="submit" className="mj_UploadConfirm_send" disabled={saving || problem !== undefined}>
+                        Rename
+                    </button>
+                }
+            />
         </DeviceSheet>
     );
 }
@@ -310,14 +347,14 @@ function TagSheet({
                     {error}
                 </p>
             )}
-            <div className="mj_UploadConfirm_actions">
-                <button type="button" onClick={onClose}>
-                    Cancel
-                </button>
-                <button type="submit" className="mj_UploadConfirm_send" disabled={saving}>
-                    Save
-                </button>
-            </div>
+            <SettingsActions
+                onClose={onClose}
+                primary={
+                    <button type="submit" className="mj_UploadConfirm_send" disabled={saving}>
+                        Save
+                    </button>
+                }
+            />
         </DeviceSheet>
     );
 }
@@ -378,20 +415,20 @@ function RevokeSheet({
                     {error}
                 </p>
             )}
-            <div className="mj_UploadConfirm_actions">
-                <button type="button" data-autofocus onClick={onClose}>
-                    Cancel
-                </button>
-                {/* A click only, never a form submit: Enter must not revoke or sign out. */}
-                <button
-                    type="button"
-                    className="mj_DeviceSheet_destructive"
-                    disabled={revoking}
-                    onClick={() => void revoke()}
-                >
-                    {self ? "Sign Out" : "Revoke"}
-                </button>
-            </div>
+            <SettingsActions
+                onClose={onClose}
+                focusCancel
+                primary={
+                    <button
+                        type="button"
+                        className="mj_DeviceSheet_destructive"
+                        disabled={revoking}
+                        onClick={() => void revoke()}
+                    >
+                        {self ? "Sign Out" : "Revoke"}
+                    </button>
+                }
+            />
         </DeviceSheet>
     );
 }
