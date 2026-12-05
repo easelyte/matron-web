@@ -249,7 +249,7 @@ import {
 } from "./new/shell/shell-layout";
 import { splitListWidth } from "./new/shell/split";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
-import { useInstalledWindow, useShellHistory } from "./new/shell/routes";
+import { MoreNavigationContext, useInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -1740,6 +1740,7 @@ function ConversationListView({
     // Channels is its own destination only in the new frame with its own look on.
     const channelsOn = useLook("channels") === "new" && shellLook === "new";
     const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
+    const moreNavigation = useContext(MoreNavigationContext);
     const listPanelRef = useRef<HTMLElement>(null);
     useFocusPageWhenChatListHides(listPanelRef, shellLook !== "new" || shellChatListShown(state));
     // The Coordinator's sheets (chooser, its new chat, Routines), one at a time. Opened from
@@ -2462,7 +2463,7 @@ function ConversationListView({
             {shellLook === "new" && (
                 <ShellTabBar
                     tab={shellTab(state)}
-                    visible={phoneWide && shellTabBarVisible(state, isPhoneHomeScreen())}
+                    visible={phoneWide && (moreNavigation?.more || shellTabBarVisible(state, isPhoneHomeScreen()))}
                     counts={navCounts}
                     coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
                     coordinator
@@ -9209,6 +9210,7 @@ function StagedAttachmentChip({
     onRemove: () => void;
     onRetry: () => void;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const { file, state } = attachment;
     const isImage = file.type.startsWith("image/") && !attachment.unsendable;
     const [previewUrl, setPreviewUrl] = useState<string>();
@@ -9222,7 +9224,7 @@ function StagedAttachmentChip({
     // A failed image shows as a named chip, so the reason it failed is on screen, not only in a tooltip.
     const thumbnail = isImage && state !== "failed" ? previewUrl : undefined;
     const percent = Math.round(Math.min(Math.max(attachment.progress ?? 0, 0), 1) * 100);
-    const size = formatBytes(file.size) ?? "";
+    const size = skin ? skin.attachmentSize(file.size) : (formatBytes(file.size) ?? "");
     const status =
         state === "uploading"
             ? `uploading, ${percent} percent`
@@ -9248,15 +9250,15 @@ function StagedAttachmentChip({
             {thumbnail ? (
                 <img className="mj_StagedAttachment_thumb" src={thumbnail} alt="" />
             ) : (
-                <>
-                    <KindIcon className="mj_StagedAttachment_icon" aria-hidden />
-                    <span className="mj_StagedAttachment_meta">
-                        <span className="mj_StagedAttachment_name">{file.name}</span>
-                        <span className="mj_StagedAttachment_detail">
-                            {state === "failed" ? (attachment.error ?? "Upload failed") : size}
-                        </span>
+                <KindIcon className="mj_StagedAttachment_icon" aria-hidden />
+            )}
+            {(!thumbnail || skin) && (
+                <span className="mj_StagedAttachment_meta">
+                    <span className="mj_StagedAttachment_name">{file.name}</span>
+                    <span className="mj_StagedAttachment_detail">
+                        {state === "failed" ? (attachment.error ?? "Upload failed") : size}
                     </span>
-                </>
+                </span>
             )}
             {busy && (
                 <span className="mj_StagedAttachment_progress" aria-hidden="true">
@@ -9850,6 +9852,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     }, [phoneHomeScreen]);
     // Without its tab bar (the chunk failed to load) a phone keeps the rail: see shell.pcss.
     const tabBarStatus = useDeferredStatus(ShellTabBar);
+    const { more, dismissMore } = shellHistory;
+    useEffect(() => {
+        if (shellLook === "new" && more && (!shellSteps.phone || tabBarStatus === "failed")) dismissMore();
+    }, [shellLook, more, shellSteps.phone, tabBarStatus, dismissMore]);
     const slot = historySlot(
         {
             trackerOpen: Boolean(state.trackerView?.open),
@@ -9894,19 +9900,23 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
 
     const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
+    const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode && !channelChat);
+    useEffect(() => {
+        if (chatsSkin) setDragActive(false);
+    }, [chatsSkin, state.selectedConversationId, dropAllowed]);
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
             onDragOver={(event) => {
                 if (!isFileDrag(event)) return;
                 event.preventDefault();
-                setDragActive(true);
+                if (dropAllowed) setDragActive(true);
             }}
             onDrop={(event) => {
                 if (!isFileDrag(event)) return;
                 event.preventDefault();
                 setDragActive(false);
-                if (childMode) return;
+                if (childMode || !dropAllowed) return;
                 const files = [...event.dataTransfer.files];
                 if (files.length > 0) client.stageFiles(files);
             }}
@@ -9917,8 +9927,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             }}
             onDragEnd={() => setDragActive(false)}
         >
-            {dragActive && (
-                <div className="mj_DragOverlay" aria-hidden="true">
+            {dragActive && dropAllowed && (
+                <div className="mj_DragOverlay" {...(chatsSkin ? lookAttribute("new") : {})} aria-hidden="true">
                     Drop files to attach
                 </div>
             )}
@@ -9986,7 +9996,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             ? undefined
                             : tabBarStatus === "failed"
                               ? "failed"
-                              : shellTabBarVisible(state, phoneHomeScreen)
+                              : more || shellTabBarVisible(state, phoneHomeScreen)
                                 ? "on"
                                 : undefined
                     }
@@ -10086,18 +10096,25 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         </MarkdownPreviewContext.Provider>
     );
     return (
-        <ShellHistoryContext.Provider value={shellHistoryArrows}>
-            <ChatsLookContext.Provider value={chatsSkin}>
-                <FeedbackContext.Provider value={showFeedback}>
-                    {app}
-                    {chatsSkin ? (
-                        <chatsSkin.FeedbackHost client={client} state={state} feedback={feedback} show={showFeedback} />
-                    ) : feedback ? (
-                        <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
-                    ) : null}
-                </FeedbackContext.Provider>
-            </ChatsLookContext.Provider>
-        </ShellHistoryContext.Provider>
+        <MoreNavigationContext.Provider value={shellLook === "new" ? shellHistory : undefined}>
+            <ShellHistoryContext.Provider value={shellHistoryArrows}>
+                <ChatsLookContext.Provider value={chatsSkin}>
+                    <FeedbackContext.Provider value={showFeedback}>
+                        {app}
+                        {chatsSkin ? (
+                            <chatsSkin.FeedbackHost
+                                client={client}
+                                state={state}
+                                feedback={feedback}
+                                show={showFeedback}
+                            />
+                        ) : feedback ? (
+                            <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
+                        ) : null}
+                    </FeedbackContext.Provider>
+                </ChatsLookContext.Provider>
+            </ShellHistoryContext.Provider>
+        </MoreNavigationContext.Provider>
     );
 }
 

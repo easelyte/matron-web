@@ -8,14 +8,14 @@ Please see LICENSE files in the repository root for full details.
 /*
  * The new app frame's phone tab bar (design shell spec SH-5), shown under 600 wide in place of
  * the rail: a floating glass capsule with Coordinator, For you, Chats and More, and a detached
- * Search circle at its end. More opens a sheet with the other destinations, carrying the same
+ * Search circle at its end. More opens a page with the other destinations, carrying the same
  * counts as their rail tiles (SH-4). The parent owns the routing; this component only reports
  * taps. CSS shows it only under 600 wide; shell-layout.ts says on which pages. The parent also
  * says whether it shows right now (`visible`), so More closes when the bar goes away.
  */
 
 import { PrototypeIcon } from "../prototype-icon";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { NavKey } from "../../NavRail";
 import {
@@ -28,8 +28,8 @@ import {
     MemoryMarkIcon,
     BoxesIcon,
 } from "./rail-icons";
-import { useFocusTrap } from "../../use-focus-trap";
-import { registerMoreSheet, type ShellTab } from "./shell-layout";
+import { registerMorePage, type ShellTab } from "./shell-layout";
+import { MoreNavigationContext } from "./routes";
 
 export { NewNavRail } from "./NewNavRail";
 
@@ -83,15 +83,44 @@ const MORE_ROWS: ReadonlyArray<MoreRow> = [
     { key: "ops", label: "Boxes", Icon: BoxesIcon, noun: "", tone: "needs-you" },
 ];
 
-/** More's sheet: modal while open, so Tab stays inside it (focus goes to its first row). */
-function MoreSheet({ children }: { children: React.ReactNode }): React.ReactElement {
-    const sheet = useRef<HTMLDivElement>(null);
-    useFocusTrap(sheet);
+/** A normal page: focus starts at its title, then follows the rows and tab bar. */
+function MorePage({
+    children,
+    restoreFocus,
+}: {
+    children: React.ReactNode;
+    restoreFocus: () => void;
+}): React.ReactElement {
+    const page = useRef<HTMLElement>(null);
+    const title = useRef<HTMLHeadingElement>(null);
+    useLayoutEffect(() => {
+        title.current?.focus();
+        const node = page.current;
+        return () => {
+            if (node?.contains(document.activeElement)) restoreFocus();
+        };
+    }, [restoreFocus]);
     return (
-        <div ref={sheet} className="mn_ShellMore" data-look="new" role="dialog" aria-modal="true" aria-label="More">
-            <h2 className="mn_ShellMore_title">More</h2>
-            {children}
-        </div>
+        <section
+            ref={page}
+            className="mn_ShellMore"
+            data-look="new"
+            aria-labelledby="mn-more-title"
+            onKeyDown={(event) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(".mn_ShellMore_row")];
+                const index = rows.indexOf(document.activeElement as HTMLButtonElement);
+                const next = event.key === "ArrowDown" ? index + 1 : index - 1;
+                if (!rows[next]) return;
+                event.preventDefault();
+                rows[next].focus();
+            }}
+        >
+            <h1 ref={title} tabIndex={-1} id="mn-more-title" className="mn_ShellMore_title">
+                More
+            </h1>
+            <div className="mn_ShellMore_rows">{children}</div>
+        </section>
     );
 }
 
@@ -107,8 +136,13 @@ export function ShellTabBar({
     onSettings,
 }: ShellTabBarProps): React.ReactElement {
     const rows = channels ? [...MORE_ROWS.slice(0, 2), CHANNELS_ROW, ...MORE_ROWS.slice(2)] : MORE_ROWS;
-    const [moreOpen, setMoreOpen] = useState(false);
+    const navigation = useContext(MoreNavigationContext);
+    const [localMoreOpen, setLocalMoreOpen] = useState(false);
+    const moreOpen = navigation?.more ?? localMoreOpen;
+    const openLocalMore = useCallback(() => setLocalMoreOpen(true), []);
+    const openMore = navigation?.openMore ?? openLocalMore;
     const moreButton = useRef<HTMLButtonElement>(null);
+    const restoreFocus = useCallback(() => moreButton.current?.focus(), []);
     const moreCount = MORE_ROWS.reduce((sum, row) => sum + (counts[row.key] ?? 0), 0);
     // Channels' unread posts badge More too, or an alert would show nowhere on a phone. What needs
     // you wins the badge; unread channel posts show when nothing does. The name says both.
@@ -119,34 +153,38 @@ export function ShellTabBar({
         ...(moreUnread > 0 ? [`${moreUnread} unread`] : []),
     ].join(", ");
 
-    // A hidden bar (a wider window, or a page without it) takes its sheet with it.
+    // A hidden bar (a wider window, or a page without it) takes its page with it.
     useEffect(() => {
-        if (!visible) setMoreOpen(false);
+        if (!visible) setLocalMoreOpen(false);
     }, [visible]);
-    const sheetOpen = moreOpen && visible;
+    const pageOpen = moreOpen && visible;
+    const activeTab = pageOpen ? "more" : tab;
 
     // While shown, the bar lets other screens open More (Projects' phone Back goes there).
     useEffect(() => {
         if (!visible) return undefined;
-        registerMoreSheet(() => setMoreOpen(true));
-        return () => registerMoreSheet(null);
-    }, [visible]);
+        registerMorePage(openMore);
+        return () => registerMorePage(null);
+    }, [visible, openMore]);
 
+    const backFromMore = navigation?.backFromMore;
     useEffect(() => {
-        if (!sheetOpen) return;
+        if (!pageOpen) return;
         const onKey = (event: KeyboardEvent): void => {
-            if (event.key !== "Escape") return;
+            if (event.key !== "Escape" || event.defaultPrevented) return;
             event.preventDefault();
-            setMoreOpen(false);
+            if (backFromMore) backFromMore();
+            else setLocalMoreOpen(false);
             moreButton.current?.focus();
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [sheetOpen]);
+    }, [pageOpen, backFromMore]);
 
     const choose = (run: () => void): void => {
-        setMoreOpen(false);
         run();
+        navigation?.leaveMore();
+        setLocalMoreOpen(false);
     };
 
     const tabButton = (
@@ -162,9 +200,12 @@ export function ShellTabBar({
             type="button"
             className="mn_ShellTab"
             data-tab={key}
-            aria-current={tab === key ? "page" : undefined}
+            aria-current={activeTab === key ? "page" : undefined}
             aria-label={named(label, count, noun)}
-            onClick={onClick}
+            onClick={(event) => {
+                if (pageOpen) event.currentTarget.focus();
+                onClick();
+            }}
         >
             <span className="mn_ShellTab_icon" aria-hidden="true">
                 <Icon />
@@ -177,99 +218,115 @@ export function ShellTabBar({
     );
 
     return (
-        <div className="mn_ShellTabBarHost" data-testid="shell-tab-bar">
-            <nav className="mn_ShellTabBar" aria-label="Sections">
-                {coordinator &&
-                    tabButton(
-                        "coordinator",
-                        "Coordinator",
-                        CoordinatorIcon,
-                        coordinatorUnread,
-                        "unread",
-                        "unread",
-                        () => choose(onCoordinator),
-                    )}
-                {tabButton("for-you", "For you", InboxTrayIcon, counts.decisions ?? 0, "need you", "needs-you", () =>
-                    choose(() => onSelect("decisions")),
-                )}
-                {tabButton("chats", "Chats", ChatBubbleIcon, counts.conversations ?? 0, "unread", "unread", () =>
-                    choose(() => onSelect("conversations")),
-                )}
-                <button
-                    ref={moreButton}
-                    type="button"
-                    className="mn_ShellTab"
-                    data-tab="more"
-                    aria-current={tab === "more" ? "page" : undefined}
-                    aria-label={moreLabel}
-                    aria-haspopup="dialog"
-                    aria-expanded={sheetOpen}
-                    onClick={() => setMoreOpen((open) => !open)}
-                >
-                    <span className="mn_ShellTab_icon" aria-hidden="true">
-                        <PrototypeIcon name="more" />
-                        {moreCount > 0 ? (
-                            <Badge count={moreCount} tone="needs-you" />
-                        ) : (
-                            <Badge count={moreUnread} tone="unread" />
-                        )}
-                    </span>
-                    <span className="mn_ShellTab_label" aria-hidden="true">
-                        More
-                    </span>
-                </button>
-            </nav>
-            <button
-                type="button"
-                className="mn_ShellSearch"
-                aria-label="Search"
-                aria-current={tab === "search" ? "page" : undefined}
-                onClick={() => choose(() => onSelect("search"))}
-            >
-                <LensIcon aria-hidden="true" />
-            </button>
-            {sheetOpen && (
-                <>
-                    <div className="mn_ShellMore_scrim" aria-hidden="true" onClick={() => setMoreOpen(false)} />
-                    <MoreSheet>
-                        {rows.map(({ key, label, Icon, noun, tone }) => {
-                            const count = counts[key] ?? 0;
-                            return (
-                                <button
-                                    key={key}
-                                    type="button"
-                                    className="mn_ShellMore_row"
-                                    data-nav={key}
-                                    aria-label={named(label, count, noun)}
-                                    onClick={() => choose(() => onSelect(key))}
-                                >
-                                    <Icon aria-hidden="true" />
-                                    <span className="mn_ShellMore_label">
-                                        {label}
-                                        {key === "projects" && <small>Weeks view and project pages</small>}
-                                        {key === "channels" && <small>Alerts and Digests</small>}
-                                    </span>
-                                    <Badge count={count} tone={tone} />
-                                    <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
-                                </button>
-                            );
-                        })}
-                        <button
-                            type="button"
-                            className="mn_ShellMore_row"
-                            data-nav="settings"
-                            aria-label="Settings"
-                            onClick={() => choose(onSettings)}
-                        >
+        <>
+            {pageOpen && (
+                <MorePage restoreFocus={restoreFocus}>
+                    {rows.map(({ key, label, Icon, noun, tone }) => {
+                        const count = counts[key] ?? 0;
+                        return (
+                            <button
+                                key={key}
+                                type="button"
+                                className="mn_ShellMore_row"
+                                data-nav={key}
+                                aria-label={named(label, count, noun)}
+                                onClick={() => {
+                                    moreButton.current?.focus();
+                                    choose(() => onSelect(key));
+                                }}
+                            >
+                                <span className="mn_ShellMore_glyph" aria-hidden="true">
+                                    <Icon />
+                                </span>
+                                <span className="mn_ShellMore_label">
+                                    {label}
+                                    {key === "projects" && <small>Weeks view and project pages</small>}
+                                    {key === "channels" && <small>Alerts and Digests</small>}
+                                </span>
+                                <Badge count={count} tone={tone} />
+                                <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
+                            </button>
+                        );
+                    })}
+                    <button
+                        type="button"
+                        className="mn_ShellMore_row"
+                        data-nav="settings"
+                        aria-label="Settings"
+                        onClick={() => {
+                            moreButton.current?.focus();
+                            choose(onSettings);
+                        }}
+                    >
+                        <span className="mn_ShellMore_glyph" aria-hidden="true">
                             <PrototypeIcon name="gear" />
-                            <span className="mn_ShellMore_label">
-                                Settings<small>Account, notifications, devices</small>
-                            </span>
-                            <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
-                        </button>
-                    </MoreSheet>
-                </>
+                        </span>
+                        <span className="mn_ShellMore_label">
+                            Settings<small>Account, notifications, devices</small>
+                        </span>
+                        <PrototypeIcon name="chevR" className="mn_ShellMore_chevron" />
+                    </button>
+                </MorePage>
             )}
-        </div>
+            <div className="mn_ShellTabBarHost" data-testid="shell-tab-bar">
+                <nav className="mn_ShellTabBar" aria-label="Sections">
+                    {coordinator &&
+                        tabButton(
+                            "coordinator",
+                            "Coordinator",
+                            CoordinatorIcon,
+                            coordinatorUnread,
+                            "unread",
+                            "unread",
+                            () => choose(onCoordinator),
+                        )}
+                    {tabButton(
+                        "for-you",
+                        "For you",
+                        InboxTrayIcon,
+                        counts.decisions ?? 0,
+                        "need you",
+                        "needs-you",
+                        () => choose(() => onSelect("decisions")),
+                    )}
+                    {tabButton("chats", "Chats", ChatBubbleIcon, counts.conversations ?? 0, "unread", "unread", () =>
+                        choose(() => onSelect("conversations")),
+                    )}
+                    <button
+                        ref={moreButton}
+                        type="button"
+                        className="mn_ShellTab"
+                        data-tab="more"
+                        aria-current={activeTab === "more" ? "page" : undefined}
+                        aria-label={moreLabel}
+                        onClick={openMore}
+                    >
+                        <span className="mn_ShellTab_icon" aria-hidden="true">
+                            <PrototypeIcon name="more" />
+                            {moreCount > 0 ? (
+                                <Badge count={moreCount} tone="needs-you" />
+                            ) : (
+                                <Badge count={moreUnread} tone="unread" />
+                            )}
+                        </span>
+                        <span className="mn_ShellTab_label" aria-hidden="true">
+                            More
+                        </span>
+                    </button>
+                </nav>
+                <button
+                    type="button"
+                    className="mn_ShellSearch"
+                    aria-label="Search"
+                    aria-current={activeTab === "search" ? "page" : undefined}
+                    onClick={(event) => {
+                        if (pageOpen) event.currentTarget.focus();
+                        choose(() => onSelect("search"));
+                    }}
+                >
+                    <LensIcon aria-hidden="true" />
+                </button>
+            </div>
+        </>
     );
 }

@@ -3002,8 +3002,6 @@ export class MatronJournalClient {
             briefing?: boolean;
         } = {},
     ): void {
-        this.closeOpsView();
-        this.closeChannelsView();
         const prev = this.state.trackerView;
         const view = opts.view ?? prev?.view ?? "inbox";
         // An open briefing survives only an update in the same view that touches no other
@@ -3036,6 +3034,10 @@ export class MatronJournalClient {
         // user has since left.
         this.focusToken += 1;
         this.patch({ trackerView: next, ...(this.state.focusTarget ? { focusTarget: undefined } : {}) });
+        // Close the others after opening this one, so the address goes straight here and does
+        // not stop at the chat list on the way (Ops and Channels outrank the tracker until then).
+        this.closeOpsView();
+        this.closeChannelsView();
         this.sendViewing();
     }
 
@@ -3070,10 +3072,11 @@ export class MatronJournalClient {
     // `ops_snapshot` agent RPC per section); only live `box_status` reports land in the store.
 
     public openOpsView(): void {
+        // Open first, close the rest after: Ops outranks the other views in the address, so the
+        // address goes straight to /app/ops instead of stopping at the chat list on the way.
+        if (!this.state.opsView?.open) this.patch({ opsView: { open: true } });
         this.closeTrackerView();
         this.closeChannelsView();
-        if (this.state.opsView?.open) return;
-        this.patch({ opsView: { open: true } });
     }
 
     public closeOpsView(): void {
@@ -3087,10 +3090,10 @@ export class MatronJournalClient {
     // conversations already in the store, so nothing is fetched.
 
     public openChannelsView(): void {
+        // Open first, close the rest after, so the address does not stop at the chat list.
+        if (!this.state.channelsView?.open) this.patch({ channelsView: { open: true } });
         this.closeTrackerView();
         this.closeOpsView();
-        if (this.state.channelsView?.open) return;
-        this.patch({ channelsView: { open: true } });
     }
 
     public closeChannelsView(): void {
