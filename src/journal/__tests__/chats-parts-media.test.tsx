@@ -120,6 +120,9 @@ it.each([false, true])("renders the media fixtures and scopes the source sheet (
 
     const row = container.querySelector('[data-event-id="1"]')!;
     await act(async () => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    expect(
+        [...container.querySelectorAll('.mj_EventRowMenu [role="menuitem"]')].map((item) => item.textContent),
+    ).toEqual(["View source"]);
     const source = [...container.querySelectorAll<HTMLButtonElement>('.mj_EventRowMenu [role="menuitem"]')].find(
         (button) => button.textContent === "View source",
     )!;

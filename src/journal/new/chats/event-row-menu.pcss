@@ -1,0 +1,55 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The message menu is narrower than the conversation menu, with its own full-bleed rule. */
+[data-look="new"].mj_HeaderMenu.mj_EventRowMenu {
+    --mn-pending-event-menu-width: 200px;
+    --mn-menu-phone-width: 230px;
+    --mn-pending-event-menu-glyph: 15px;
+    --mn-pending-event-menu-row-radius: 5px;
+    --mn-pending-event-menu-row-padding: 5px 9px;
+    width: min(var(--mn-pending-event-menu-width), calc(100vw - 2 * var(--matron-space-4)));
+    padding: var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+}
+
+[data-look="new"].mj_EventRowMenu .mj_ConversationMenu_item {
+    display: flex;
+    gap: var(--matron-space-4);
+    min-height: 0;
+    padding: var(--mn-pending-event-menu-row-padding);
+    border-radius: var(--mn-pending-event-menu-row-radius);
+}
+
+[data-look="new"].mj_EventRowMenu .mj_ConversationMenu_item svg {
+    width: var(--mn-pending-event-menu-glyph);
+    height: var(--mn-pending-event-menu-glyph);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"].mj_EventRowMenu .mj_ConversationMenu_item:focus-visible {
+    outline: calc(2 * var(--matron-border-hair)) solid var(--matron-accent-fill);
+    outline-offset: calc(-2 * var(--matron-border-hair));
+}
+
+[data-look="new"].mj_EventRowMenu .mj_MenuSeparator {
+    margin: var(--matron-space-2) calc(-1 * var(--matron-space-2));
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mj_HeaderMenu.mj_EventRowMenu:not(.mn_Menu_opaque) {
+        width: min(var(--mn-menu-phone-width), calc(100vw - 2 * var(--matron-space-4)));
+        border-radius: var(--matron-radius-card);
+    }
+
+    [data-look="new"].mj_EventRowMenu .mj_ConversationMenu_item {
+        min-height: var(--matron-height-glass);
+        padding: 0 var(--matron-space-6);
+        gap: var(--matron-space-5);
+        font-size: var(--matron-type-row-title);
+    }
+}
