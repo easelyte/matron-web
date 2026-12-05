@@ -49,6 +49,8 @@ import {
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
+    ITEM_REF_TITLES,
+    itemRefsEvent,
     chatsDemoHeaderData,
     chatsDemoItems,
 } from "./chats-demo";
@@ -485,6 +487,10 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    stub.trackerLinkInfo = async (_user: string | null, num: number) => {
+        const title = ITEM_REF_TITLES[num];
+        return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
+    };
     // The Media, files and links sheet reads the open chat's events.
     stub.conversationEvents = async () => client.getSnapshot().events;
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
@@ -518,7 +524,10 @@ function mountChats(): void {
                           : {}),
                   },
         ),
-        agents: CHATS_DEMO_AGENTS,
+        agents:
+            params.get("header") === "reference"
+                ? CHATS_DEMO_AGENTS.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent))
+                : CHATS_DEMO_AGENTS,
         selectedConversationId: params.has("list") ? undefined : selected,
         events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
         pendingMessages: [],
@@ -530,7 +539,7 @@ function mountChats(): void {
                 ? [...taskItems, { ...taskItems[0], id: "it_demo_badge", num: 45, origin_convo_id: selected }]
                 : taskItems,
         ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED
-            ? chatsDemoHeaderData(params.get("usage") === "1")
+            ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference")
             : {}),
         ...(params.get("usage") === "1"
             ? {
@@ -557,7 +566,7 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
     const now = CHATS_DEMO_NOW;
     if (parts === "timeline")
         return {
-            events: timelinePartsEvents(now, convoId),
+            events: [...timelinePartsEvents(now, convoId), itemRefsEvent(convoId)],
             toolStreams: { [timelinePartsToolStream.messageRef]: timelinePartsToolStream },
             sessionStatus: { context: timelinePartsContext },
         };
@@ -705,16 +714,64 @@ async function mountScreen(): Promise<void> {
                           created_at: now - 60_000,
                       },
                   ];
-        tracker.trackerItem = {
-            item: {
-                ...selectedItem,
-                body: opened?.item.body ?? selectedItem.body,
-                attachments: opened?.item.attachments ?? selectedItem.attachments,
-                comment_count: comments.length || selectedItem.comment_count,
-                last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
-            },
-            comments,
+        // Synthetic thread cases for the answer-row layout check.
+        const answerCase = params.get("answer-case");
+        const answerBodies: Record<string, string> = {
+            short: "Which option?",
+            long: "We can take either approach. ".repeat(24) + "Which should we choose?",
+            bullets:
+                "Here are the options:\n\n- " +
+                "The first option fits the next release. ".repeat(8) +
+                "\n- Another option needs more review.",
+            numbered:
+                "Choose a plan:\n\n1. " +
+                "Review the proposed changes first. ".repeat(8) +
+                "\n2. Ship the smaller change.",
+            mission: "Choose a plan for [the mission](matron://mission/21).",
+            code: "Choose a format:\n\n```js\nconst example = " + "'sample'.repeat(10);".repeat(5) + "\n```",
+            table:
+                "Choose an option:\n\n| Option | Notes |\n| --- | --- |\n| A | " +
+                "A longer description ".repeat(12) +
+                " |\n| B | Short |",
         };
+        if (answerCase && answerBodies[answerCase]) {
+            const body = answerBodies[answerCase];
+            const opening = params.get("answer-at") === "opening";
+            const actions = ["Keep it", "Split it"];
+            tracker.trackerItem = {
+                item: {
+                    ...selectedItem,
+                    body: opening ? body : "Initial context.",
+                    actions: opening ? actions : [],
+                    attachments: [],
+                },
+                comments: opening
+                    ? []
+                    : [
+                          {
+                              id: "fixture-question",
+                              item_id: selectedItem.id,
+                              author: "agent",
+                              device_id: 0,
+                              kind: "comment",
+                              body,
+                              attachments: [],
+                              created_at: now - 60_000,
+                              actions,
+                          },
+                      ],
+            };
+        } else
+            tracker.trackerItem = {
+                item: {
+                    ...selectedItem,
+                    body: opened?.item.body ?? selectedItem.body,
+                    attachments: opened?.item.attachments ?? selectedItem.attachments,
+                    comment_count: comments.length || selectedItem.comment_count,
+                    last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
+                },
+                comments,
+            };
     }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");

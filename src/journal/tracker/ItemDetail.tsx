@@ -68,7 +68,7 @@ import {
     kindLabel,
     needsUser,
     offeredItemActions,
-    answeredSet,
+    retiredActionSets,
     newestActionSet,
     resolveActionLabel,
     ROUTE_ELSEWHERE_LABEL,
@@ -1172,6 +1172,8 @@ export function ItemDetail({
         if (refocusAfter) refocusReplyRef.current = item.id;
         setBusy(true);
         setReplyFailure(null);
+        const retire = beginRetirement(liveSet);
+        let delivered = false;
         try {
             let sentFiles = 0;
             for (const comment of planReply(body, files, attemptedRef.current)) {
@@ -1187,6 +1189,7 @@ export function ItemDetail({
                     });
                     return;
                 }
+                delivered = true;
                 if (comment.carriesText) setReply("");
                 forgetSent(batch);
                 setStaged((current) => current.filter((entry) => !batch.includes(entry)));
@@ -1194,6 +1197,7 @@ export function ItemDetail({
                 sentFiles += batch.length;
             }
         } finally {
+            retire(delivered);
             setBusy(false);
         }
     };
@@ -1308,10 +1312,14 @@ export function ItemDetail({
             tapKeysRef.current.set(comment.id, slot);
         }
         setBusy(true);
+        const retire = beginRetirement(comment.id);
+        let delivered = false;
         try {
             const ok = await client.commentItem(item.num, { action: label, reply_to: comment.id }, slot.key);
+            delivered = ok;
             if (ok) tapKeysRef.current.delete(comment.id);
         } finally {
+            retire(delivered);
             setBusy(false);
         }
     };
@@ -1331,11 +1339,15 @@ export function ItemDetail({
             selectionKeysRef.current.set(slotId, slot);
         }
         setBusy(true);
+        const retire = beginRetirement(slotId);
+        let delivered = false;
         try {
             const write: TrackerCommentWrite = replyTo ? { selected, reply_to: replyTo } : { selected };
             const ok = await client.commentItem(item.num, write, slot.key);
+            delivered = ok;
             if (ok && selectionKeysRef.current.get(slotId) === slot) selectionKeysRef.current.delete(slotId);
         } finally {
+            retire(delivered);
             setBusy(false);
         }
     };
@@ -1366,19 +1378,29 @@ export function ItemDetail({
         [sendingAction?.itemId === item.id ? sendingAction.label : null, item.chosen_action].find(
             (label): label is string => !!label && offeredActions.includes(label),
         ) ?? null;
-    // The new look keeps one set of answers live: the newest set (the item's own, then each
-    // comment that offers some, oldest first), and only while it is unanswered. Every earlier set
-    // is superseded: one that was answered stays where it was posed as the record of that answer;
-    // one that never was shows only a note there, so a single row of buttons can ever be tapped.
-    // The current look leaves every set live while open.
-    const itemAnswered = !!chosenAction || (item.chosen_actions?.length ?? 0) > 0;
-    const newest = newestActionSet(item, offeredActions, thread, itemAnswered);
+    // Retire only the answered set, including while its write is in flight. Keep successful
+    // writes retired while a refetch catches up; a failed write restores the same set for retry.
+    const [optimisticallyRetired, setOptimisticallyRetired] = useState<ReadonlySet<string>>(() => new Set());
+    const beginRetirement = (id: string | null): ((ok: boolean) => void) => {
+        if (variant !== "new" || !id) return () => undefined;
+        setOptimisticallyRetired((current) => new Set([...current, id]));
+        return (ok) => {
+            if (!ok)
+                setOptimisticallyRetired((current) => {
+                    const next = new Set(current);
+                    next.delete(id);
+                    return next;
+                });
+        };
+    };
+    const retired = retiredActionSets(item, thread);
+    const isRetired = (id: string): boolean => variant === "new" && (retired.has(id) || optimisticallyRetired.has(id));
+    const newest = newestActionSet(item, offeredActions, thread);
     const newestSet: string | null = newest?.id ?? null;
-    const newestAnswered = newest?.answered ?? false;
-    const liveSet = variant === "new" && newestAnswered ? null : newestSet;
+    const liveSet = newestSet && isRetired(newestSet) ? null : newestSet;
     const isRecord = (setId: string): boolean => variant === "new" && setId !== liveSet;
     const isSuperseded = (setId: string): boolean => variant === "new" && newestSet !== null && setId !== newestSet;
-    const itemReplaced = offeredActions.length > 0 && isSuperseded(item.id) && !itemAnswered;
+    const itemReplaced = offeredActions.length > 0 && isSuperseded(item.id);
     const tapItemAction = async (label: string): Promise<void> => {
         if (busy || !offeredActions.includes(label) || label === chosenAction) return;
         let slot = itemTapKeyRef.current;
@@ -1388,10 +1410,14 @@ export function ItemDetail({
         }
         setBusy(true);
         setSendingAction({ itemId: item.id, label });
+        const retire = beginRetirement(item.id);
+        let delivered = false;
         try {
             const ok = await client.commentItem(item.num, { action: label, body: label }, slot.key);
+            delivered = ok;
             if (ok && itemTapKeyRef.current === slot) itemTapKeyRef.current = null;
         } finally {
+            retire(delivered);
             setSendingAction(null);
             setBusy(false);
         }
@@ -1803,7 +1829,7 @@ export function ItemDetail({
                     </p>
                 ) : null}
 
-                {itemReplaced ? (
+                {isRetired(item.id) ? null : itemReplaced ? (
                     <ReplacedActions className="mj_TrackerActions_superseded" />
                 ) : item.multi_select ? (
                     <MultiSelectActions
@@ -1834,13 +1860,13 @@ export function ItemDetail({
                                 key={comment.id}
                                 client={client}
                                 item={item}
-                                comment={comment}
+                                comment={isRetired(comment.id) ? { ...comment, actions: [] } : comment}
                                 author={commentAuthor(comment, conversations, agents)}
                                 onOpenConvo={openConvo}
                                 onTrackerLink={onTrackerLink}
                                 actionsDisabled={busy}
                                 actionsReadOnly={item.state === "closed" || isRecord(comment.id)}
-                                actionsReplaced={isSuperseded(comment.id) && !answeredSet(comment)}
+                                actionsReplaced={isSuperseded(comment.id)}
                                 onTap={tap}
                                 onSendSelection={sendSelection}
                             />

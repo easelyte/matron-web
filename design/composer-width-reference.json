@@ -42,5 +42,5 @@
         }
     },
     "cardWidth": 960,
-    "uncapped": ["coordinator"]
+    "uncapped": ["chat", "coordinator", "room", "for-you", "tasks"]
 }

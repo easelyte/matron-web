@@ -76,6 +76,7 @@ export default () => ({
         new HtmlWebpackPlugin({ template: "./fixtures/index.html", filename: "index.html" }),
         // The app build defines these; the fixtures page needs them too or it throws on load.
         new webpack.DefinePlugin({
+            "process.env.MATRON_FIXTURES": JSON.stringify("true"),
             "process.env.VERSION": JSON.stringify("fixtures"),
             "process.env.PUBLIC_PATH": JSON.stringify("/"),
         }),

@@ -14,9 +14,8 @@ Please see LICENSE files in the repository root for full details.
  *   add --strict to exit non-zero on any bar off by more than a pixel
  *
  * Run after `pnpm build:design`. In the prototype the bar is its chat column less a gutter on each
- * side (8 on the window, 16 on a phone), and a card width of 960 caps it everywhere except the
- * Coordinator, which spans its column. The reference holds those gutters per view and width, and
- * the card cap; the app's bar must be the app's own column less the same gutters, to within 1px,
+ * side (8 on the window, 16 on a phone), with no card-width cap in any view.
+ * The reference holds those gutters per view and width; the app's bar must be the app's own column less the same gutters, to within 1px,
  * and centred. Views: an ordinary chat, the Coordinator, an agent room, a For you item thread and an
  * item opened in a chat's Tasks sidebar. Channels have no bar. Writes
  * .design-out/composer-width/results.json.
@@ -195,9 +194,9 @@ try {
                 reference.views[view][width] = round((got.column - got.width) / 2);
             }
         }
-        // The card width caps the bar everywhere but the Coordinator, which has none.
+        // The composer is uncapped in every view.
         reference.cardWidth = 960;
-        reference.uncapped = ["coordinator"];
+        reference.uncapped = Object.keys(VIEWS);
         fs.mkdirSync(path.dirname(REFERENCE), { recursive: true });
         fs.writeFileSync(REFERENCE, JSON.stringify(reference, null, 2) + "\n");
         console.log(`wrote ${REFERENCE}`);
