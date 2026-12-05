@@ -9,6 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // Status text ALWAYS derives from the structured item/comment fields (never a raw comment body),
 // so a privacy-elided body never leaks and the labels stay consistent across surfaces.
 
+import { snippetText } from "../plain-text";
 import { dateTimeFormat } from "../date-format";
 import type {
     Mission,
@@ -445,7 +446,7 @@ export function formatRelativeTime(ms: number | null | undefined, now: number = 
 
 /** Collapse newlines to spaces for a single-line row preview. */
 export function oneLine(text: string): string {
-    return text.replace(/\s*\n+\s*/g, " ").trim();
+    return snippetText(text);
 }
 
 const SIZE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];

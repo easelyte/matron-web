@@ -202,10 +202,10 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyRow_open {
     display: grid;
     grid-template-areas:
-        "glyph head head"
-        "glyph summary button"
-        "glyph meta button";
-    grid-template-columns: var(--mn-pending-glyph) minmax(0, 1fr) auto;
+        "glyph head"
+        "glyph summary"
+        "glyph meta";
+    grid-template-columns: var(--mn-pending-glyph) minmax(0, 1fr);
     column-gap: var(--matron-space-5);
     row-gap: var(--matron-space-1);
     box-sizing: border-box;
@@ -321,8 +321,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* FY-9: the mission sits on the meta line at every list width, a step further from the meta than
-   the meta's own parts are from each other. It takes the room left up to the button's gap (or the
-   row's edge when there is no button) and only then ends in an ellipsis; the meta itself never
+   the meta's own parts are from each other. It takes the room left up to the row's edge and only then ends in an ellipsis; the meta itself never
    shrinks. */
 [data-look="new"] .mn_FyRow_meta > :not(.mn_FyRow_mission) {
     flex: none;
@@ -342,43 +341,22 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--mn-pending-mission-line);
 }
 
-/* A row without a button: the summary and the meta line run to the row's edge. */
-[data-look="new"] .mn_FyRow_open:not(:has(.mn_FyRow_buttonRoom)) {
-    grid-template-areas:
-        "glyph head head"
-        "glyph summary summary"
-        "glyph meta meta";
-}
-
-/* FY-10: one button, in the right column across lines 2 and 3, clear of the summary. */
-/* Centred on lines 2 and 3 (FY-10): half the difference between those lines and the button,
-   above the row's bottom padding. */
+/* A separate action line keeps even a long answer clear of the preview and meta. */
 [data-look="new"] .mn_FyRow_button {
-    position: absolute;
-    right: var(--matron-space-6);
-    bottom: calc(
-        var(--matron-space-3) +
-            (
-                var(--matron-line-meta) + var(--matron-space-1) + var(--mn-pending-meta-height) -
-                    var(--matron-height-pill)
-            ) /
-            2
-    );
+    position: relative;
+    display: flex;
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--matron-space-6));
+    min-height: var(--matron-height-pill);
+    height: auto;
+    margin: var(--matron-space-2) var(--matron-space-6) var(--matron-space-3) auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
 }
 
-/* An invisible copy of the button's label holds its column open inside the row, so the latest
-   message and the meta line end a gap before the button (FY-8) without measuring anything. */
-[data-look="new"] .mn_FyRow_buttonRoom {
-    grid-area: button;
-    align-self: center;
-    box-sizing: border-box;
-    height: var(--matron-height-pill);
-    padding: 0 var(--matron-space-5);
-    border: var(--matron-border-hair) solid transparent;
-    font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
-    white-space: nowrap;
-    visibility: hidden;
+[data-look="new"] .mn_FyRow:has(.mn_FyRow_button) {
+    display: flow-root;
 }
 
 /* FY-13: closed and spare rows. */

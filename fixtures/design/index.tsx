@@ -1049,6 +1049,27 @@ async function mountScreen(): Promise<void> {
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
         getJson<DesignState>(`/design/fixtures/${screen}/state-${stateName}.json`),
     ]);
+    if (params.has("row-cases")) {
+        const body = "# **Verdict:** re-check `box_a` and [notes](https://example.com). " + "More context. ".repeat(40);
+        data.items = [
+            "Approve",
+            "Go: re-check, then cut over after confirming all checks and reviewing the results ".repeat(3),
+        ].map((label, index) => ({
+            id: index + 1,
+            kind: "question",
+            status: "needs-you",
+            title: index ? "Long recommended answer" : "Short recommended answer",
+            body,
+            latest_message: body,
+            mission_id: null,
+            box: "box-a",
+            agent: "alice",
+            created_at: st.clock.now,
+            comment_count: 3,
+            options: [label, "Wait"],
+            recommended_index: 0,
+        }));
+    }
     const now = Date.parse(st.clock.now);
     if (Math.abs(Date.now() - now) > 60_000) {
         // The driver freezes the clock; a free-running clock means ages drift between runs.
@@ -1065,6 +1086,12 @@ async function mountScreen(): Promise<void> {
     const client = new MatronJournalClient();
     stubClient(client);
     stubSpawnRequests(client, data);
+    if (params.has("row-cases")) {
+        client.readItem = async (num) => {
+            const item = byNum.get(num);
+            return item ? { item, comments: [] } : null;
+        };
+    }
     // The current look shows the list or one item, never both: only its detail states open one.
     // The new look shows the selected item beside the list on Mac and web, as the frames do, where
     // the two fit side by side (SH-15: from 760 wide); narrower, the list alone, as on iPhone.

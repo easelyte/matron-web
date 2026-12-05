@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { snippetText } from "../../plain-text";
 import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useRef } from "react";
 
@@ -62,7 +63,7 @@ export function ChannelsList({
                             ) : null}
                         </span>
                         <span className="mn_ChSnippet" data-unread={row.unread > 0}>
-                            {row.snippet}
+                            {snippetText(row.snippet)}
                         </span>
                     </span>
                     <span className="mn_ChTrailing">

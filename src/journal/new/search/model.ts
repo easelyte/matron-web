@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * same fields, the same request, the same order as the current Search page.
  */
 
+import { snippetText } from "../../plain-text";
 import { snippetBeyondTitle } from "../../tracker/SearchPage";
 import type {
     Conversation,
@@ -132,7 +133,7 @@ export function conversationRow(conversation: Conversation): SearchRow {
         key: `conversation:${conversation.id}`,
         icon: "chat",
         title: { plain: conversation.title || "Untitled" },
-        meta: conversation.snippet ? { plain: conversation.snippet } : null,
+        meta: conversation.snippet ? { plain: snippetText(conversation.snippet) } : null,
         why: null,
         target: { kind: "conversation", id: conversation.id },
     };

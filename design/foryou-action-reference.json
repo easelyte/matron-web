@@ -1,0 +1,28 @@
+{
+    "390": {
+        "width": 71,
+        "height": 24,
+        "right": 12,
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "paddingLeft": 10,
+        "paddingTop": 0,
+        "radius": 8,
+        "border": 1,
+        "prototypeGap": 10
+    },
+    "1280": {
+        "width": 71,
+        "height": 24,
+        "right": 12,
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "paddingLeft": 10,
+        "paddingTop": 0,
+        "radius": 8,
+        "border": 1,
+        "prototypeGap": 10
+    }
+}

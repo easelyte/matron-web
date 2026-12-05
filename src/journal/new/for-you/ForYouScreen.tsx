@@ -18,6 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * Row ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
+import { snippetText } from "../../plain-text";
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, ProjectsIcon, SearchIcon } from "../../icons";
@@ -150,7 +151,7 @@ const Row = React.memo(function Row({
                     <span className="mn_FyRow_title">{row.title}</span>
                     <span className="mn_FyRow_time">{row.time}</span>
                 </span>
-                <span className="mn_FyRow_summary">{row.latestMessage}</span>
+                <span className="mn_FyRow_summary">{snippetText(row.latestMessage)}</span>
                 <span className="mn_FyRow_meta">
                     <span className="mn_FyRow_num">#{row.num}</span>
                     {row.status && <span className="mn_FyRow_status">{row.status}</span>}
@@ -180,11 +181,6 @@ const Row = React.memo(function Row({
                         </span>
                     )}
                 </span>
-                {row.button && (
-                    <span className="mn_FyRow_buttonRoom" aria-hidden="true">
-                        {row.button.label}
-                    </span>
-                )}
             </button>
             {row.button && (
                 <PillButton
