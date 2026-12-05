@@ -17,6 +17,9 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
+import { DeviceSheet } from "../../DevicesSettings";
+import { GoToNumberDialog } from "../../GoToNumberDialog";
+import "./pin-sheets.pcss";
 import type { MatronJournalClient } from "../../client";
 import {
     AlarmIcon,
@@ -56,10 +59,6 @@ import { type ClientState, type Conversation, conversationTitle } from "../../ty
 import { useFocusTrap } from "../../use-focus-trap";
 import { PillButton, SearchCapsule } from "../primitives/primitives";
 import "./coordinator-sheets.pcss";
-
-function cx(...names: Array<string | false | undefined>): string {
-    return names.filter(Boolean).join(" ");
-}
 
 // ── Frame ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -948,8 +947,7 @@ export function PinDialogNew({
 }
 
 /**
- * Pin to sidebar / Edit pin, after the design's pin editor: Pin (or Save) and the close button in
- * the head, then the pin's preview beside its name, the hint, and the emoji.
+ * Pin to sidebar / Edit pin: the shared sheet, with the pin's preview, label and emoji.
  */
 function PinEditSheetNew({
     client,
@@ -985,67 +983,64 @@ function PinEditSheetNew({
     };
 
     return (
-        <Frame
+        <DeviceSheet
+            id="mj-pin-sheet-title"
             title={existing ? "Edit pin" : "Pin to sidebar"}
+            look="new"
+            className="mn_PinSheet"
             onClose={onClose}
-            tools={
-                <PillButton
-                    variant="filled"
-                    className="mn_Cs_pill"
+            onSubmit={() => void save()}
+            headAction={
+                <button
+                    type="submit"
+                    className="mj_UploadConfirm_send mn_PinSheet_save"
                     data-action="save-pin"
                     disabled={saving || !trimmed}
-                    onClick={() => void save()}
                 >
                     {existing ? "Save" : "Pin"}
-                </PillButton>
+                </button>
             }
         >
-            <form
-                className="mn_CsEd"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    void save();
-                }}
-            >
-                <div className="mn_Cs_body mn_CsEd_body">
-                    <div className="mn_CsPin_top">
-                        <span className="mn_CsPin_glyph" aria-hidden="true">
-                            {pinGlyph({ label: trimmed || "?", emoji: emoji.trim() })}
-                        </span>
-                        <label className="mn_Cs_srOnly" htmlFor="mj-pin-label">
-                            Name
-                        </label>
-                        <input
-                            id="mj-pin-label"
-                            type="text"
-                            className="mn_Cs_input"
-                            value={label}
-                            maxLength={PIN_LABEL_MAX}
-                            placeholder="Name"
-                            autoFocus
-                            autoComplete="off"
-                            onChange={(event) => setLabel(event.target.value)}
-                        />
-                        <p className="mn_CsEd_help mn_CsPin_hint">
-                            The name shows in place of the chat&apos;s title. With no emoji chosen, its first letter
-                            shows.
-                        </p>
-                    </div>
-                    <Field label="Emoji (optional)" htmlFor="mj-pin-emoji">
-                        <input
-                            id="mj-pin-emoji"
-                            type="text"
-                            className="mn_Cs_input"
-                            value={emoji}
-                            maxLength={16}
-                            autoComplete="off"
-                            onChange={(event) => setEmoji(event.target.value)}
-                        />
-                    </Field>
-                    <ErrorLine>{error}</ErrorLine>
+            <div>
+                <div className="mn_PinSheet_preview">
+                    <span className="mn_PinSheet_glyph" aria-hidden="true">
+                        {pinGlyph({ label: trimmed || "?", emoji: emoji.trim() })}
+                    </span>
+                    <label className="mn_PinSheet_srOnly" htmlFor="mj-pin-label">
+                        Name
+                    </label>
+                    <input
+                        id="mj-pin-label"
+                        type="text"
+                        value={label}
+                        maxLength={PIN_LABEL_MAX}
+                        placeholder="Name"
+                        data-autofocus
+                        autoComplete="off"
+                        onChange={(event) => setLabel(event.target.value)}
+                    />
                 </div>
-            </form>
-        </Frame>
+                <p className="mj_DeviceSheet_muted">
+                    The name shows in place of the chat&apos;s title. With no emoji chosen, its first letter shows.
+                </p>
+            </div>
+            <div>
+                <label htmlFor="mj-pin-emoji">Emoji (optional)</label>
+                <input
+                    id="mj-pin-emoji"
+                    type="text"
+                    value={emoji}
+                    maxLength={16}
+                    autoComplete="off"
+                    onChange={(event) => setEmoji(event.target.value)}
+                />
+            </div>
+            {error && (
+                <p className="mj_UploadConfirm_error" role="alert">
+                    {error}
+                </p>
+            )}
+        </DeviceSheet>
     );
 }
 
@@ -1084,36 +1079,75 @@ function MovePinSheetNew({
     };
 
     return (
-        <Frame title="Move pin" onClose={onClose}>
-            <div className="mn_Cs_body">
-                {pin && <p className="mn_Cs_lead">Point “{pin.label}” at another conversation.</p>}
+        <DeviceSheet id="mj-pin-move-title" title="Move pin" look="new" className="mn_PinSheet" onClose={onClose}>
+            {pin && <p className="mj_DeviceSheet_muted">Point “{pin.label}” at another conversation.</p>}
+            <div
+                onKeyDown={(event) => {
+                    if (!(event.target instanceof HTMLInputElement) || event.nativeEvent.isComposing) return;
+                    const rows = Array.from(
+                        event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>(
+                            "button[data-convo]:not(:disabled)",
+                        ),
+                    );
+                    if (!rows.length) return;
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                        rows[0].click();
+                    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                        event.preventDefault();
+                        rows[event.key === "ArrowDown" ? 0 : rows.length - 1].focus();
+                    }
+                }}
+            >
                 <ChooserFilter inputId="mn-pin-move-search" placeholder="Search" chooser={chooser} />
-                {candidates.length === 0 ? (
-                    <p className="mn_Cs_note">No conversations to move the pin to.</p>
-                ) : (
-                    <div role="list" aria-label="Conversations" className="mn_Cs_list">
-                        {candidates.map((conversation) => (
-                            <button
-                                key={conversation.id}
-                                type="button"
-                                role="listitem"
-                                className={cx("mn_Cs_row", "mn_Cs_rowButton")}
-                                data-convo={conversation.id}
-                                disabled={moving}
-                                onClick={() => void move(conversation.id)}
-                            >
-                                <span className="mn_Cs_rowTitle">{displayTitle(conversation)}</span>
-                            </button>
-                        ))}
-                    </div>
-                )}
             </div>
-            <footer className="mn_Cs_foot">
-                <ErrorLine>{error}</ErrorLine>
-                <PillButton variant="outline" className="mn_Cs_pill" onClick={onClose}>
+            {candidates.length === 0 ? (
+                <p className="mj_DeviceSheet_muted">No conversations to move the pin to.</p>
+            ) : (
+                <div
+                    role="list"
+                    aria-label="Conversations"
+                    className="mn_PinSheet_list"
+                    onKeyDown={(event) => {
+                        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                        const rows = Array.from(
+                            event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+                        );
+                        const index = rows.indexOf(document.activeElement as HTMLButtonElement);
+                        if (index < 0) return;
+                        event.preventDefault();
+                        rows[(index + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length]?.focus();
+                    }}
+                >
+                    {candidates.map((conversation) => (
+                        <button
+                            key={conversation.id}
+                            type="button"
+                            role="listitem"
+                            className="mn_PinSheet_row"
+                            data-convo={conversation.id}
+                            disabled={moving}
+                            onClick={() => void move(conversation.id)}
+                        >
+                            <span className="mn_PinSheet_title">{displayTitle(conversation)}</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+            {error && (
+                <p className="mj_UploadConfirm_error" role="alert">
+                    {error}
+                </p>
+            )}
+            <div className="mj_UploadConfirm_actions">
+                <button type="button" onClick={onClose}>
                     Cancel
-                </PillButton>
-            </footer>
-        </Frame>
+                </button>
+            </div>
+        </DeviceSheet>
     );
+}
+
+export function GoToNumberDialogNew({ client }: { client: MatronJournalClient }): React.ReactElement {
+    return <GoToNumberDialog client={client} Sheet={DeviceSheet} />;
 }
