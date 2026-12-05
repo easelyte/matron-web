@@ -68,6 +68,23 @@ describe("new session picker model", () => {
         expect(capacityLine(a)).toBe("2 live · Week 91% · 88 GiB free");
     });
 
+    it("drops expired or undated usage without inventing a percentage", () => {
+        const status = weekly(91);
+        const expired = {
+            ...status,
+            limits: {
+                ...status.limits!,
+                lines: [{ id: "week_all", label: "Week", percent: 91, resets_at: new Date(NOW).toISOString() }],
+            },
+        };
+        const undated = { ...status, limits: { ...status.limits!, as_of: 0 } };
+        for (const report of [expired, undated]) {
+            const [box] = rows([[device(1, "box-a"), report]]);
+            expect(box.row.nearLimit).toBeNull();
+            expect(capacityLine(box)).toBe("2 live · 88 GiB free");
+        }
+    });
+
     it("takes Most spare from the Boxes model, keeping the roster's order", () => {
         const entries: Array<[DeviceDTO, BoxStatus | undefined]> = [
             [device(1, "box-a"), weekly(60)],
@@ -120,9 +137,9 @@ const OPTIONS: SessionOptions = {
     ],
 };
 
-const BOX_A = device(10, "box-a", { status: weekly(91) });
+const BOX_A = device(10, "box-a", { status: weekly(91), wakeable: true });
 const BOX_B = device(11, "box-b", { status: weekly(30) });
-const BOX_C = device(12, "box-c", { connected: false, status: weekly(10) });
+const BOX_C = device(12, "box-c", { connected: false, status: weekly(10), wakeable: true });
 const BOX_D = device(13, "box-d", { status: weekly(60) });
 
 async function render(element: React.ReactElement): Promise<{ container: HTMLDivElement; root: Root }> {
@@ -255,8 +272,59 @@ describe("New session sheet, new look", () => {
         expect(c.pick.disabled).toBe(true);
         expect(c.q('button[aria-label="Wake box-c"]')).not.toBeNull();
         expect(a.q('button[aria-label^="Wake"]')).toBeNull();
-        // The picked box's full report, with its reset lines and age.
-        expect(dialog.querySelector(".mn_Ns_usage")?.textContent).toContain("Week (all models) 91%");
+        expect(dialog.querySelector(".mn_Ns_usage")).toBeNull();
+        expect(dialog.querySelector(".mj_NewSessionSheet_usage")).toBeNull();
+        expect(dialog.textContent).toContain("New session");
+    });
+
+    it("only offers Wake for asleep boxes with an explicit wakeable flag", async () => {
+        const client = new MatronJournalClient();
+        const probe = jest.spyOn(client, "probeAgent");
+        const dialog = await open(client, {
+            boxes: [
+                BOX_A,
+                BOX_C,
+                device(20, "false", { connected: false, status: weekly(10), wakeable: false }),
+                device(21, "missing", { connected: false, status: weekly(10) }),
+                device(22, "offline", { connected: false, wakeable: true }),
+            ],
+        });
+        expect(
+            [...dialog.querySelectorAll('button[aria-label^="Wake "]')].map((b) => b.getAttribute("aria-label")),
+        ).toEqual(["Wake box-c"]);
+        expect(boxRowFor(dialog, "offline").q(".mn_Ns_state")?.textContent).toBe("Offline");
+        expect(probe).not.toHaveBeenCalled();
+    });
+
+    it("does not suggest waking when all boxes are offline", async () => {
+        const dialog = await open(new MatronJournalClient(), {
+            boxes: [
+                device(20, "offline", { connected: false, wakeable: true }),
+                device(21, "offline2", { connected: false }),
+            ],
+        });
+        expect(dialog.querySelector(".mn_Ns_hint")?.textContent).toBe("No box connected");
+        expect(dialog.querySelector('button[aria-label^="Wake "]')).toBeNull();
+    });
+
+    it("ignores stale and expired usage in the displayed capacity and badge", async () => {
+        jest.useFakeTimers().setSystemTime(NOW);
+        const status = weekly(91);
+        status.limits = {
+            as_of: NOW,
+            claude: { as_of: NOW - 3_600_001 },
+            codex: { as_of: NOW },
+            lines: [
+                ...status.limits!.lines,
+                { id: "codex:secondary", label: "Weekly", percent: 95, resets_at: new Date(NOW).toISOString() },
+                { id: "codex:week_other", label: "Week other", percent: 42 },
+            ],
+        };
+        const dialog = await open(new MatronJournalClient(), { boxes: [{ ...BOX_A, status }] });
+        const row = boxRowFor(dialog, "box-a");
+        expect(row.q(".mn_Ns_meta")?.textContent).not.toMatch(/91%|95%/);
+        expect(row.q(".mn_Ns_meta")?.textContent).toContain("42%");
+        expect(row.q(".mn_Ns_tag_near")).toBeNull();
     });
 
     it("loads the other box's folders when another box is picked", async () => {
@@ -429,6 +497,8 @@ describe("New session sheet, new look", () => {
         expect(options).not.toHaveBeenCalled();
         await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Wake box-c"]')!.click());
         expect(boxRowFor(dialog, "box-c").q(".mn_Ns_state")?.textContent).toBe("Waking…");
+        expect(dialog.querySelector('[aria-label="Waking box-c"]')).not.toBeNull();
+        expect(dialog.querySelector('[aria-label="Wake box-c"]')).toBeNull();
         await act(async () => jest.advanceTimersByTimeAsync(3_000));
         expect(probe).toHaveBeenCalledTimes(2);
         expect(boxRowFor(dialog, "box-c").q(".mn_Ns_state")?.textContent).toBe("Online");
@@ -444,6 +514,8 @@ describe("New session sheet, new look", () => {
         const row = boxRowFor(dialog, "box-c");
         expect(row.q(".mn_Ns_state")?.textContent).toBe("Didn’t wake");
         expect(row.q('button[aria-label="Wake box-c"]')?.textContent).toBe("Try again");
+        await act(async () => (row.q('button[aria-label="Wake box-c"]') as HTMLButtonElement).click());
+        expect(client.probeAgent).toHaveBeenCalledTimes(2);
         // The box that was picked stays picked.
         expect(boxRowFor(dialog, "box-a").q('[role="radio"]')?.getAttribute("aria-checked")).toBe("true");
     });
