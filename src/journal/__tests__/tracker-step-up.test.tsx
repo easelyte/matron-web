@@ -9,6 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // sends the user to the iPhone or Mac app for the signed tap, and keeps every button that needs no
 // signature (a consent request's Decline) working here.
 
+import { DetailVariantContext } from "../tracker/detail-variant";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -150,6 +151,25 @@ describe("Buttons that need the approval key", () => {
             "This needs your approval key. Answer it on your iPhone or Mac.",
         );
         await act(async () => merge.click());
+        expect(client.commentItem).not.toHaveBeenCalled();
+    });
+
+    it("opens the approval key sheet without submitting a signed answer in the new look", async () => {
+        const client = fakeClient();
+        const { container } = await mount(
+            <DetailVariantContext.Provider value="new">
+                <ItemDetail
+                    item={chatAsk()}
+                    comments={[]}
+                    client={client as unknown as MatronJournalClient}
+                    onBack={jest.fn()}
+                />
+            </DetailVariantContext.Provider>,
+        );
+        await act(async () => button(container, ".mj_TrackerItemActions button", "Approve")!.click());
+        const sheet = document.querySelector('[aria-label="Approval key"]')!;
+        expect(sheet.textContent).toContain("Approving needs your approval key.");
+        expect(sheet.textContent).toContain("Decline");
         expect(client.commentItem).not.toHaveBeenCalled();
     });
 

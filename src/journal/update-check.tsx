@@ -14,6 +14,9 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useState } from "react";
 
+import { useChunkError, dismissErrorSplash } from "./chunk-error";
+import { UpdateToast } from "./new/chats/UpdateToast";
+import { getLook } from "./look";
 import type { ChatsSkin } from "./chats-look";
 import { appBase } from "./new/shell/routes";
 
@@ -87,8 +90,9 @@ export function useNewVersion(): string | undefined {
 /** "New version available · Reload": the new Chats look's toast when its skin is given, else a thin banner. */
 export function UpdatePrompt({ skin }: { skin?: ChatsSkin }): React.ReactElement | null {
     const latest = useNewVersion();
+    const chunkFailed = useChunkError();
     const [dismissed, setDismissed] = useState<string>();
-    if (!latest || latest === dismissed) return null;
+    if ((chunkFailed && getLook("shell") === "new") || !latest || latest === dismissed) return null;
     const reload = (): void => window.location.reload();
     const dismiss = (): void => setDismissed(latest);
     if (skin) return <skin.UpdateToast onReload={reload} onDismiss={dismiss} />;
@@ -103,4 +107,13 @@ export function UpdatePrompt({ skin }: { skin?: ChatsSkin }): React.ReactElement
             </button>
         </div>
     );
+}
+
+/** A failed import can leave the skin unavailable, so this prompt is in the entry bundle. */
+export function ChunkUpdatePrompt(): React.ReactElement | null {
+    const failed = useChunkError();
+    useEffect(() => {
+        if (failed) dismissErrorSplash();
+    }, [failed]);
+    return failed ? <UpdateToast onReload={() => window.location.reload()} /> : null;
 }

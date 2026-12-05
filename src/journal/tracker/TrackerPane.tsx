@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * all fetching + mutation lives on the client.
  */
 
+import { ErrorView } from "../error-view";
 import React, { lazy, Suspense, useEffect, useRef } from "react";
 
 import type { MatronJournalClient } from "../client";
@@ -248,6 +249,7 @@ export function TrackerPane({
         // The selected item's load failed with nothing loaded to show. Re-tapping its inbox row
         // would not reload it (the selection doesn't change), so say so here and offer a retry.
         if (view === "inbox" && selectedItemLoadFailed) {
+            if (forYouHostsDetail) return <ErrorView retry={retryItem} />;
             return (
                 <div className="mj_TrackerEmpty" role="status">
                     <p className="mj_TrackerEmpty_title">Couldn't load this item</p>
@@ -366,7 +368,7 @@ export function TrackerPane({
                 // A failed refresh keeps the last good page but says so, as the item detail does.
                 return (
                     <>
-                        {state.projectLoadError?.id === String(selectedProjectId) ? (
+                        {projectsLook !== "new" && state.projectLoadError?.id === String(selectedProjectId) ? (
                             <div className="mj_TrackerStaleNotice" role="status">
                                 Couldn't refresh this project, so it may be out of date.{" "}
                                 <button
@@ -382,6 +384,11 @@ export function TrackerPane({
                             <ProjectMount
                                 client={client}
                                 detail={state.trackerProject}
+                                retryStatus={
+                                    state.projectLoadError?.id === String(selectedProjectId)
+                                        ? () => void client.loadProject(selectedProjectId)
+                                        : undefined
+                                }
                                 projects={state.projects}
                                 missions={state.missions}
                                 missionsError={state.missionsError}
