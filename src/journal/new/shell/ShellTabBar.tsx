@@ -51,6 +51,7 @@ export interface ShellTabBarProps {
     onCoordinator: () => void;
     onSelect: (key: NavKey) => void;
     onSettings: () => void;
+    onMore?: () => void;
 }
 
 function Badge({ count, tone }: { count: number; tone: "needs-you" | "unread" }): React.ReactElement | null {
@@ -134,6 +135,7 @@ export function ShellTabBar({
     onCoordinator,
     onSelect,
     onSettings,
+    onMore,
 }: ShellTabBarProps): React.ReactElement {
     const rows = channels ? [...MORE_ROWS.slice(0, 2), CHANNELS_ROW, ...MORE_ROWS.slice(2)] : MORE_ROWS;
     const navigation = useContext(MoreNavigationContext);
@@ -299,7 +301,10 @@ export function ShellTabBar({
                         data-tab="more"
                         aria-current={activeTab === "more" ? "page" : undefined}
                         aria-label={moreLabel}
-                        onClick={openMore}
+                        onClick={() => {
+                            onMore?.();
+                            openMore();
+                        }}
                     >
                         <span className="mn_ShellTab_icon" aria-hidden="true">
                             <PrototypeIcon name="more" />

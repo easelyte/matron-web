@@ -34,7 +34,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* Default iOS status chrome is outside the viewport. Only the bottom inset
-       remains; the composer provides its own 8px clearance above the tabs. */
+       remains; the composer provides its own 8px clearance above the inset. */
     .mj_App_wrapper[data-shell="new"][data-phone-home-screen] {
         padding-top: 0;
         --mn-pending-tab-bar-bottom: 0px;
@@ -109,5 +109,24 @@ Please see LICENSE files in the repository root for full details.
         width: max(100%, var(--matron-height-glass));
         height: max(100%, var(--matron-height-glass));
         translate: -50% -50%;
+    }
+}
+
+/* The phone Settings list shares the section tabs. A pushed settings group
+   still fills the screen, like other detail pages. */
+@media (max-width: 599px) {
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]):has(.mn_Settings[data-page="list"])
+        .mj_SettingsScrim {
+        bottom: calc(var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0));
+        background: var(--matron-surface-page);
+    }
+
+    [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]):has(.mn_Settings[data-page="list"])
+        .mn_SettingsSheet {
+        padding-bottom: 0;
+    }
+
+    :root:has(.mj_MediaViewer_scrim, .mj_MdPreview) [data-shell="new"] .mn_ShellTabBarHost {
+        display: none;
     }
 }
