@@ -1303,7 +1303,8 @@ function toolPhrase(words: string[], vars: Map<string, string[]>, simple?: Simpl
         case "host":
         case "ping":
         case "traceroute":
-        case "vpn":
+        case "tailscale":
+        case "wg":
         case "openssl":
         case "nc":
         case "ufw":

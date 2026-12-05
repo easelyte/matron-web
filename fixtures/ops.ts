@@ -535,7 +535,7 @@ function host(mode: OpsFixtureMode): unknown {
             { pid: 1702, name: "python3 uvicorn", rss_bytes: 174 * MB, cpu_pct: 1.2, user: "root" },
             { pid: 5120, name: "codex", rss_bytes: 142 * MB, cpu_pct: 0.2, user: "root" },
             { pid: 733, name: "dockerd", rss_bytes: 96 * MB, cpu_pct: 0.1, user: "root" },
-            { pid: 612, name: "vpnd", rss_bytes: 58 * MB, cpu_pct: 0.3, user: "root" },
+            { pid: 612, name: "wg-quick", rss_bytes: 58 * MB, cpu_pct: 0.3, user: "root" },
             { pid: 540, name: "nginx", rss_bytes: 12 * MB, cpu_pct: 0, user: "www-data" },
         ],
     };
