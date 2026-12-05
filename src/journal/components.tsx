@@ -196,7 +196,7 @@ import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
 import { isChannel } from "./channels";
-import { useLook } from "./look";
+import { getLook, useLook } from "./look";
 import { useTasksLook } from "./tasks-look";
 import {
     SHELL_PHONE_MAX,
@@ -346,8 +346,15 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { copyFeedback, type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
-import type { ChatTab } from "./new/chats/model";
+import {
+    CHAT_PANE_NARROW_PX,
+    CHATS_FIELD_MAX_PX,
+    ChatsLookContext,
+    loadChatsSkin,
+    useChatsLook,
+    useChatsLookOn,
+} from "./chats-look";
+import { type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -488,6 +495,14 @@ function formatBytes(value: unknown): string | undefined {
     return `${(value / 1024 / 1024).toFixed(1)} MiB`;
 }
 
+/** Start only the skins needed by the first signed-in screen, independently of the login request. */
+function preloadSignedInSkins(): Promise<unknown> {
+    return Promise.allSettled([
+        ...(getLook("chats") === "new" ? [loadChatsSkin()] : []),
+        ...(getLook("tasks") === "new" ? [useTasksLook.preload()] : []),
+    ]);
+}
+
 function LoginScreen({
     client,
     state,
@@ -522,6 +537,9 @@ function LoginScreen({
     const canSubmit = !busy && effectiveServer.trim() !== "" && username.trim() !== "" && password !== "";
     const brand = state.config.brand || "Matron";
     const look = useLook("signin");
+    useEffect(() => {
+        void preloadSignedInSkins();
+    }, []);
 
     const submit = async (event: FormEvent): Promise<void> => {
         event.preventDefault();
@@ -1453,8 +1471,8 @@ interface ConversationRowProps {
     needsYou: number;
     isNew: boolean;
     timestamp: string;
-    /** The render clock, for the new look's relative row time. */
-    now?: number;
+    /** The displayed age, rather than a changing clock that invalidates every memoised row. */
+    age?: string;
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
@@ -1479,7 +1497,7 @@ const ConversationRow = React.memo(function ConversationRow({
     needsYou,
     isNew,
     timestamp,
-    now,
+    age,
     collapsedCount,
     collapsedUnread,
     agents,
@@ -1505,7 +1523,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 isNew={isNew}
                 timestamp={timestamp}
                 lastTs={conversation.last_ts ?? conversation.created_at}
-                now={now}
+                age={age}
                 collapsedCount={collapsedCount}
                 collapsedUnread={collapsedUnread}
                 preview={preview}
@@ -2284,7 +2302,7 @@ function ConversationListView({
                 needsYou={needsYou}
                 isNew={isNew}
                 timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
-                now={renderNow}
+                age={chatsOn ? relativeAge(renderNow - (conversation.last_ts ?? conversation.created_at)) : undefined}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
@@ -9866,7 +9884,19 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
     // Settings, the tracker and the other sheets load in their own chunks: fetch them once the
     // first screen is up, so they open instantly later.
-    useEffect(() => preloadDeferredUi(), []);
+    useEffect(() => {
+        let cancelled = false;
+        let cancelIdle: (() => void) | undefined;
+        // Do not start unrelated lazy downloads while the first screen is still waiting for
+        // its skin; the idle loader then waits for a quiet moment.
+        void preloadSignedInSkins().then(() => {
+            if (!cancelled) cancelIdle = preloadDeferredUi();
+        });
+        return () => {
+            cancelled = true;
+            cancelIdle?.();
+        };
+    }, []);
     const drafts = useMemo(() => makeDraftStore(state.session), [state.session]);
     const sendingConvos = useRef<Set<string>>(new Set());
     const draftRevisions = useRef<Map<string, number>>(new Map());

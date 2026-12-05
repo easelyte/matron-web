@@ -44,6 +44,7 @@ import {
     tagCharFromDraft,
 } from "./devices";
 import { type Look, lookAttribute, useLook, useNewSettings } from "./look";
+import "./devices-settings.pcss";
 import "./new/settings/sheets.pcss";
 import { SheetHead } from "./PinDialogs";
 import type { DeviceDTO, Session } from "./types";
