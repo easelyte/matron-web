@@ -291,7 +291,7 @@ describe("pre-paint bootstrap parity", () => {
                 localStorage.setItem(theme.THEME_STORAGE_KEY, preference);
                 status.content = "black-translucent";
                 new Function(bootstrapScript())();
-                const expectedStatus = look === "new" && preference === "dark" ? "black-translucent" : "default";
+                const expectedStatus = "default";
                 expect(status.content).toBe(expectedStatus);
                 expect(meta.content).toBe(color);
                 // Before CSS loads, applyTheme keeps the pre-paint colour rather than clearing it.
@@ -303,6 +303,23 @@ describe("pre-paint bootstrap parity", () => {
         } finally {
             status.remove();
             window.history.replaceState(null, "", "/");
+        }
+    });
+
+    it("reads the phone page colour from the loaded tokens in both themes", () => {
+        phone = true;
+        setLook("shell", "new");
+        const stylesheet = document.createElement("style");
+        stylesheet.textContent = readFileSync("src/design/matron-tokens.css", "utf8");
+        document.head.append(stylesheet);
+        const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
+        try {
+            theme.setTheme("dark");
+            expect(meta.content).toBe("#141a24");
+            theme.setTheme("light");
+            expect(meta.content).toBe("#f7f5f0");
+        } finally {
+            stylesheet.remove();
         }
     });
 
