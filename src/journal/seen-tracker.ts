@@ -411,10 +411,15 @@ export function observeSeenRows({
     const isRow = (node: Node): node is Element => node instanceof Element && node.hasAttribute(SEEN_ROW_ATTRIBUTE);
     // New-look disclosure groups are a single windowed list row, with independently
     // visible journal rows inside. A collapsed detail has no intersecting children.
-    const eventRows = (node: Node): Element[] => {
+    // Called only after `mutations` below exists; `watch` is false for removed nodes.
+    const eventRows = (node: Node, watch = true): Element[] => {
         if (isRow(node)) return [node];
-        if (node instanceof Element && node.classList.contains("mj_SystemGroupRow"))
+        if (node instanceof Element && node.classList.contains("mj_SystemGroupRow")) {
+            // Watch inside this group only, not the whole list: streaming text elsewhere
+            // must not wake the observer.
+            if (watch) mutations.observe(node, { childList: true, subtree: true });
             return Array.from(node.querySelectorAll(`[${SEEN_ROW_ATTRIBUTE}]`));
+        }
         return [];
     };
     const mutations = new MutationObserver((records) => {
@@ -429,7 +434,7 @@ export function observeSeenRows({
                 for (const row of eventRows(node)) intersection.observe(row);
             });
             record.removedNodes.forEach((node) => {
-                for (const row of eventRows(node)) {
+                for (const row of eventRows(node, false)) {
                     intersection.unobserve(row);
                     removed = intersecting.delete(row) || removed;
                 }
@@ -438,8 +443,8 @@ export function observeSeenRows({
         if (removed) report();
     });
 
+    mutations.observe(list, { childList: true });
     for (const child of Array.from(list.children)) for (const row of eventRows(child)) intersection.observe(row);
-    mutations.observe(list, { childList: true, subtree: !!list.closest('[data-look="new"]') });
     root.addEventListener("scroll", scheduleReport, { passive: true });
     window.addEventListener("resize", scheduleReport);
 
