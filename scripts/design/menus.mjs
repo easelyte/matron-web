@@ -4,8 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/* Shared menu geometry and colours. Message copy/source, mission history, item detail, move/filer row and model chooser
- * have no matching drawing: use the opaque web variant at every width. Rooms opens
+/* Shared menu geometry and colours. Mission history, item detail, move/filer row and model chooser
+ * have no matching drawing: use the opaque web variant at every width. The message menu now has
+ * its own drawing and strict check (chat-message-menu.mjs), rather than this shared fallback. Rooms opens
  * the Chats Rooms tab instead of a menu. Mission history retains its multi-line content.
  * Unpin uses the destructive colour.
  * Glass compares tint, blur and saturation; the optional SVG refraction is not implemented.
@@ -30,7 +31,6 @@ const looks =
 const cases = [
     ["chat-row", "chats&list=1", ".mn_ChatRow", "right", "rowctx"],
     ["chat-dots", "chats&list=1", ".mj_ConversationMenu_trigger", "keyboard", "rowctx"],
-    ["message", "chats", ".mj_EventTile", "right-last", "opaque"],
     ["header", "chats", ".mj_HeaderOverflowTrigger", "click", "rowctx"],
     ["coordinator", "chats&coordinator=1", ".mj_HeaderOverflowTrigger", "click", "coordmenu"],
     ["notify", "channels", ".mj_NotifyBell_trigger", "click", "notify"],
@@ -258,12 +258,7 @@ try {
                     const page = opened.page;
                     if (name === "model") await page.locator(".mn_ChatList_new").click({ timeout: 3500 });
                     const triggers = page.locator(trigger).filter({ visible: true });
-                    const target =
-                        action === "right-last"
-                            ? triggers.last()
-                            : action === "right-second"
-                              ? triggers.nth(1)
-                              : triggers.first();
+                    const target = action === "right-second" ? triggers.nth(1) : triggers.first();
                     const open = async () => {
                         if (action === "keyboard") {
                             await target.focus({ timeout: 3500 });
@@ -310,8 +305,7 @@ try {
                     );
                     // These fixtures have no destructive action, while mission
                     // history rows contain richer content instead of a single icon and label.
-                    if (["header", "message", "model", "mission-chip", "move-row"].includes(name))
-                        expected.destructive = null;
+                    if (["header", "model", "mission-chip", "move-row"].includes(name)) expected.destructive = null;
                     if (["model", "mission-chip", "tracker-item", "move-row"].includes(name)) expected.separator = null;
                     if (name === "tracker-item" || name === "move-row") {
                         delete expected.icon;
@@ -349,7 +343,6 @@ try {
                             [
                                 "chat-row",
                                 "chat-dots",
-                                "message",
                                 "header",
                                 "coordinator",
                                 "for-you",

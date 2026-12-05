@@ -33,6 +33,34 @@ Please see LICENSE files in the repository root for full details.
         padding-bottom: 0;
     }
 
+    /* Default iOS status chrome is outside the viewport. Only the bottom inset
+       remains; the composer provides its own 8px clearance above the tabs. */
+    .mj_App_wrapper[data-shell="new"][data-phone-home-screen] {
+        padding-top: 0;
+        --mn-pending-tab-bar-bottom: 0px;
+        --mn-pending-tab-content-gap: 0px;
+    }
+
+    [data-shell="new"][data-phone-home-screen] .mn_ShellTabBar,
+    [data-shell="new"][data-phone-home-screen] .mn_ShellSearch {
+        background: var(--matron-surface-page);
+        box-shadow: none;
+        backdrop-filter: none;
+    }
+
+    [data-shell="new"][data-phone-home-screen][data-keyboard-open] {
+        height: var(--mn-keyboard-height);
+        padding-bottom: 0;
+    }
+
+    [data-shell="new"][data-phone-home-screen][data-keyboard-open] .mj_App {
+        padding-bottom: 0;
+    }
+
+    [data-shell="new"][data-phone-home-screen][data-keyboard-open] .mn_ShellTabBarHost {
+        display: none;
+    }
+
     /* Paint the document itself too: iOS samples it for native status chrome. */
     :root:has(.mj_App_wrapper[data-shell="new"]),
     body:has(.mj_App_wrapper[data-shell="new"]) {
