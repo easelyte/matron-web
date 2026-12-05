@@ -1,9 +1,10 @@
 {
-    "source": "Specs board (prototype reconciliation pending)",
+    "source": "Specs board reconciled with the prototype",
     "widths": [1440, 1280, 1000, 850, 772, 700, 390],
     "height": 900,
     "markSize": 96,
-    "fadeMs": 200,
+    "fadeMs": 900,
+    "minHoldMs": 250,
     "handoffMs": 3000,
     "markAsset": "/icons/mark.svg",
     "reducedMotionMs": 0,
