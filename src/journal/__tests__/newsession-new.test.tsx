@@ -385,6 +385,8 @@ describe("New session sheet, new look", () => {
         const options = jest.spyOn(client, "sessionOptions").mockRejectedValueOnce(new Error("down"));
         const dialog = await open(client);
         expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Couldn’t reach the box.");
+        expect((byText(dialog, "button", "Start") as HTMLButtonElement).disabled).toBe(true);
+        await act(async () => typeInto(dialog.querySelector("textarea")!, "Review the notes"));
         list.mockResolvedValue([BOX_A]);
         await act(async () => byText(dialog, "button", "Retry").click());
         expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Couldn’t reach the box.");
@@ -392,12 +394,29 @@ describe("New session sheet, new look", () => {
         options.mockResolvedValue(OPTIONS);
         await act(async () => byText(dialog, "button", "Retry").click());
         expect(dialog.querySelector(".mn_Ns_folders")).not.toBeNull();
+        expect((byText(dialog, "button", "Start") as HTMLButtonElement).disabled).toBe(false);
+        expect(dialog.querySelector("textarea")?.value).toBe("Review the notes");
+    });
+
+    it("keeps Start disabled while the box list loads, then enables it when the form is ready", async () => {
+        const client = new MatronJournalClient();
+        let finish!: (boxes: DeviceDTO[]) => void;
+        jest.spyOn(client, "listAgents").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+        const start = jest.spyOn(client, "startSessionRpc");
+        const dialog = await open(client);
+        expect(dialog.querySelector('[role="status"]')?.textContent).toContain("Loading…");
+        const button = byText(dialog, "button", "Start") as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        button.click();
+        expect(start).not.toHaveBeenCalled();
+        await act(async () => finish([BOX_A]));
+        expect((byText(dialog, "button", "Start") as HTMLButtonElement).disabled).toBe(false);
     });
 
     it("says so when the account has no box", async () => {
         const dialog = await open(new MatronJournalClient(), { boxes: [] });
         expect(dialog.textContent).toContain("No box connected");
-        expect(dialog.querySelector(".mn_Ns_foot")?.textContent).toBe("");
+        expect((byText(dialog, "button", "Start") as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("wakes a sleeping box from its row and picks it when no box was up", async () => {
