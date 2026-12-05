@@ -33,19 +33,15 @@ Please see LICENSE files in the repository root for full details.
         padding-bottom: 0;
     }
 
-    /* Default iOS status chrome is outside the viewport. Only the bottom inset
-       remains; the composer provides its own 8px clearance above the inset. */
+    /* The installed page keeps the status bar's inset: where the system draws its status band over
+       the page (env top above 0), the frame's own padding (mobile.pcss) leaves the headers below
+       it; where the band is outside the viewport the inset is 0 and nothing changes. Only the
+       bottom is the page's: the tab bar sits on the home-indicator inset, and the message bar
+       has its own side-equal gap. The tab bar and the search circle stay the floating glass
+       pill and circle, as on the Chats list. */
     .mj_App_wrapper[data-shell="new"][data-phone-home-screen] {
-        padding-top: 0;
         --mn-pending-tab-bar-bottom: 0px;
         --mn-pending-tab-content-gap: 0px;
-    }
-
-    [data-shell="new"][data-phone-home-screen] .mn_ShellTabBar,
-    [data-shell="new"][data-phone-home-screen] .mn_ShellSearch {
-        background: var(--matron-surface-page);
-        box-shadow: none;
-        backdrop-filter: none;
     }
 
     [data-shell="new"][data-phone-home-screen][data-keyboard-open] {

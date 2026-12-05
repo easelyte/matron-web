@@ -189,6 +189,14 @@ Please see LICENSE files in the repository root for full details.
     list-style: none;
 }
 
+/* On a phone the list starts 8 under the tab underline (the prototype's list top inset): the title
+   and tabs are a glass header, and the first row clears it. */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_FyRows {
+        padding-top: var(--matron-space-4);
+    }
+}
+
 [data-look="new"] .mn_FyRow {
     position: relative;
     border-radius: var(--matron-radius-row);

@@ -1,0 +1,243 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The installed iPhone page's chrome (strict). Every screen is opened as an installed web app
+ * (navigator.standalone) with the status bar's and the home indicator's insets emulated
+ * (top 59 at 390x844, 47 and 59 at 430x932, bottom 34), light and dark, and checked for:
+ *
+ *   header   the title block (the topmost text, button or drawing of a glass-header screen) starts at
+ *            least HEADER_GAP below the status band, so the glass never covers the first line
+ *            (the prototype puts the back circle 6 under the status bar, a root title 8)
+ *   tabs     on every list screen the tab bar is the floating glass pill (rounded, translucent,
+ *            shadowed, in from both sides) with the search circle as its own 62 circle, both
+ *            sitting on the home-indicator inset once, not a flat strip across the screen
+ *   bar      the message bar of a chat and the reply bar of an item are as far above the bottom
+ *            edge as in from the sides (within 1)
+ *   list     For you's first row starts the prototype's 8 under the tab underline
+ *
+ *   node scripts/design/phone-chrome.mjs [--shots dir] [--only name,name]   (after `pnpm build:design`)
+ *
+ * Prints every failure with its measurement and exits non-zero when there is one.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+import { DESIGN, ensureDesign, readJson, serve } from "./lib.mjs";
+import { INSETS, PAGES, openPhone } from "./phone.mjs";
+
+const RUNS = [
+    { size: { width: 390, height: 844 }, top: 59 },
+    { size: { width: 430, height: 932 }, top: 47 },
+    { size: { width: 430, height: 932 }, top: 59 },
+];
+const THEMES = ["light", "dark"];
+/** The least room between the status band and the title block (the prototype's 6 under the band, less rounding). */
+export const HEADER_GAP = 4;
+/** The prototype's gap between For you's tab underline and its first row. */
+export const LIST_INSET = 8;
+const TAB_BAR = 62;
+
+/** The screens with a glass header: the title block sits under the status band. */
+const HEADERS = [
+    "chats",
+    "chat",
+    "coordinator",
+    "for-you",
+    "for-you-item",
+    "tasks",
+    "projects",
+    "project",
+    "mission",
+    "boxes",
+    "settings",
+    "memories",
+    "channels",
+    "more",
+    "search",
+    "settings-people",
+];
+const BARS = { chat: ".mj_Composer_wrapper:visible", coordinator: ".mj_Composer_wrapper:visible" };
+BARS["for-you-item"] = ".mn_FyDetail .mj_TrackerComposer_row:visible";
+
+async function facts(tab) {
+    return tab.evaluate(
+        ({ bar }) => {
+            const vh = innerHeight;
+            const vw = innerWidth;
+            const shown = (el) => {
+                const b = el.getBoundingClientRect();
+                if (b.width === 0 || b.height === 0 || b.bottom <= 0 || b.top >= vh) return false;
+                const cs = getComputedStyle(el);
+                return cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) !== 0;
+            };
+            // The topmost thing a reader sees: text, a control or a drawing, not a background.
+            let top = Infinity;
+            let topName = "";
+            for (const el of document.body.querySelectorAll("*")) {
+                if (el.closest("[aria-hidden='true'], .mn_ShellTabBarHost, [inert]")) continue;
+                if (!shown(el)) continue;
+                const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+                const visual = el.matches("button, input, textarea, svg, img, [role='tab']");
+                if (!own && !visual) continue;
+                // A text's own line box, not the padding of the element that holds it.
+                let t = el.getBoundingClientRect().top;
+                if (own && !visual) {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    t = Math.max(t, range.getBoundingClientRect().top);
+                }
+                if (t < top) {
+                    top = t;
+                    topName = `${el.tagName.toLowerCase()}.${(el.getAttribute("class") || "").split(/\s+/)[0]} "${(el.textContent || "").trim().slice(0, 24)}"`;
+                }
+            }
+            const rect = (el) => el?.getBoundingClientRect();
+            const tabs = document.querySelector('[data-testid="shell-tab-bar"] .mn_ShellTabBar');
+            const search = document.querySelector('[data-testid="shell-tab-bar"] .mn_ShellSearch');
+            const tb = rect(tabs);
+            const sb = rect(search);
+            const tcs = tabs && getComputedStyle(tabs);
+            const scs = search && getComputedStyle(search);
+            const alpha = (c) => {
+                // rgb(r, g, b), rgba(r, g, b, a) or color(srgb r g b / a).
+                const slash = /\/\s*([\d.]+)\s*\)/.exec(c);
+                if (slash) return Number(slash[1]);
+                const m = /^rgba\(([^)]+)\)/.exec(c);
+                return m ? Number(m[1].split(",")[3]) : 1;
+            };
+            const glass = (cs) => ({
+                alpha: alpha(cs.backgroundColor),
+                shadow: cs.boxShadow !== "none",
+                blur: cs.backdropFilter !== "none" && cs.backdropFilter !== "",
+                radius: parseFloat(cs.borderTopLeftRadius),
+            });
+            const barEl = bar ? [...document.querySelectorAll(bar.replace(":visible", ""))].find(shown) : null;
+            const bb = rect(barEl);
+            const rows = document.querySelector(".mn_FyRows");
+            const first = rows?.querySelector(".mn_FyRow");
+            const underline = document.querySelector(".mn_FyTabs");
+            return {
+                top,
+                topName,
+                tabs: tb && {
+                    left: tb.left,
+                    right: vw - tb.right,
+                    bottom: vh - tb.bottom,
+                    height: tb.height,
+                    ...glass(tcs),
+                },
+                search: sb && {
+                    width: sb.width,
+                    height: sb.height,
+                    left: sb.left,
+                    right: vw - sb.right,
+                    bottom: vh - sb.bottom,
+                    ...glass(scs),
+                },
+                gapBetween: tb && sb ? sb.left - tb.right : null,
+                bar: bb && { left: bb.left, right: vw - bb.right, bottom: vh - bb.bottom, height: bb.height },
+                firstRowInset:
+                    first && underline ? first.getBoundingClientRect().top - underline.getBoundingClientRect().bottom : null,
+            };
+        },
+        { bar: BARS[tab.__name] ?? null },
+    );
+}
+
+async function main() {
+    const args = process.argv.slice(2);
+    const opt = (name) => {
+        const i = args.indexOf(name);
+        return i >= 0 ? args[i + 1] : undefined;
+    };
+    const shots = opt("--shots");
+    const only = opt("--only")?.split(",");
+    ensureDesign();
+    const list = readJson(path.join(DESIGN, "fixtures", "for-you", "state-list.json"));
+    if (shots) fs.mkdirSync(shots, { recursive: true });
+    const { server, base } = await serve();
+    const browser = await chromium.launch();
+    const problems = [];
+    try {
+        for (const [name, page] of Object.entries(PAGES)) {
+            if (only && !only.includes(name)) continue;
+            if (!HEADERS.includes(name) && !page.tabBar && !BARS[name]) continue;
+            for (const { size, top } of RUNS) {
+                for (const theme of THEMES) {
+                    const now = page.params.startsWith("screen=chats") ? "2026-06-10T10:42:00Z" : list.clock.now;
+                    const insets = { ...INSETS, top };
+                    const { context, tab } = await openPhone(browser, base, page, {
+                        size,
+                        theme,
+                        now,
+                        standalone: true,
+                        insets,
+                    });
+                    try {
+                        tab.__name = name;
+                        const f = await facts(tab);
+                        const id = `${name} ${size.width}x${size.height} top ${top} ${theme}`;
+                        const bad = (message) => problems.push(`${id}: ${message}`);
+                        const near = (a, b) => Math.abs(a - b) <= 1;
+                        if (HEADERS.includes(name) && f.top < top + HEADER_GAP)
+                            bad(`title block starts at ${f.top.toFixed(1)} (${f.topName}), want >= ${top + HEADER_GAP}`);
+                        if (page.tabBar) {
+                            const t = f.tabs;
+                            if (!t) bad("no tab bar");
+                            else {
+                                if (!near(t.height, TAB_BAR)) bad(`tab bar ${t.height} high, want ${TAB_BAR}`);
+                                if (t.left < 16 || t.right < 16) bad(`tab bar not in from the sides (${t.left}, ${t.right})`);
+                                if (t.alpha >= 1 || !t.shadow || !t.blur)
+                                    bad(
+                                        `tab bar is a flat strip (alpha ${t.alpha}, shadow ${t.shadow}, blur ${t.blur}), want glass`,
+                                    );
+                                if (t.radius < TAB_BAR / 2 - 1) bad(`tab bar corner ${t.radius}, want a ${TAB_BAR / 2} pill`);
+                                if (!near(t.bottom, insets.bottom)) bad(`tab bar ${t.bottom} above the bottom, want the ${insets.bottom} inset`);
+                                if (t.left <= 0) bad("tab bar touches the left edge");
+                            }
+                            const s = f.search;
+                            if (!s) bad("no search circle");
+                            else {
+                                if (!near(s.width, TAB_BAR) || !near(s.height, TAB_BAR)) bad(`search ${s.width}x${s.height}, want a ${TAB_BAR} circle`);
+                                if (s.alpha >= 1 || !s.shadow || !s.blur) bad("search circle is flat, want glass");
+                                if (!(f.gapBetween > 0)) bad(`search circle is not separate (gap ${f.gapBetween})`);
+                                if (!near(s.bottom, insets.bottom)) bad(`search ${s.bottom} above the bottom, want ${insets.bottom}`);
+                            }
+                        }
+                        if (BARS[name]) {
+                            const b = f.bar;
+                            if (!b) bad("no message bar");
+                            else if (!near(b.bottom, b.left) || !near(b.left, b.right))
+                                bad(`bar gaps left ${b.left} right ${b.right} bottom ${b.bottom}, want equal`);
+                        }
+                        if (name === "for-you" && !near(f.firstRowInset, LIST_INSET))
+                            bad(`first row ${f.firstRowInset} under the tab underline, want ${LIST_INSET}`);
+                        if (shots)
+                            await tab.screenshot({
+                                path: path.join(shots, `${name}--${size.width}-${top}--${theme}.png`),
+                                animations: "disabled",
+                                caret: "hide",
+                            });
+                    } finally {
+                        await context.close();
+                    }
+                }
+            }
+            console.log(`checked ${name}`);
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+    for (const p of problems) console.error(`FAIL ${p}`);
+    console.log(`${problems.length} problems`);
+    if (problems.length) process.exitCode = 1;
+}
+
+await main();
