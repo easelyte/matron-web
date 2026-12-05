@@ -435,6 +435,18 @@ export function chatsDemoHeaderData(
         sessionStatus: {
             model: "claude-opus",
             effort: "high",
+            ...(full
+                ? {
+                      model_options: [
+                          { value: "claude-opus", label: "Opus" },
+                          { value: "sonnet", label: "Sonnet" },
+                      ],
+                      effort_levels: [
+                          { value: "high", label: "High" },
+                          { value: "medium", label: "Medium" },
+                      ],
+                  }
+                : {}),
             workdir: reference ? "/srv/demo-webapp1" : "/srv/web-client",
             context: full
                 ? { tokens: 410_000, window: 1_000_000, pct: 41 }
