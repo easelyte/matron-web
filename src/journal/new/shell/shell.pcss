@@ -36,6 +36,8 @@ Please see LICENSE files in the repository root for full details.
     /* Every tile is 70 by 52, with its glyph and optional label centred vertically. */
     --mn-pending-rail-tile: 52px;
     --mn-pending-rail-tile-gap: 3px;
+    --mn-pending-rail-installed-top: 27px;
+    --mn-pending-rail-no-pins-gap: 10px;
     --mn-pending-rail-tile-short: var(--mn-pending-rail-tile);
     --mn-pending-rail-avatar-tile: var(--mn-pending-rail-tile);
     --mn-pending-rail-avatar-tile-short: var(--mn-pending-rail-tile);
@@ -93,8 +95,9 @@ Please see LICENSE files in the repository root for full details.
     /* The glyph on the rail's active shape: white in light, the page colour in dark, as the
        prototype has it. The system-dark case is in shell-phone.pcss. */
     --mn-rail-on-glyph: var(--matron-accent-on);
-    /* The rail labels' tracking, the prototype's: "Coordinator" still fits the 62px label box in the design face. */
-    --mn-pending-rail-label-tracking: -0.01em;
+    /* The prototype uses -0.01em, but Coordinator overflows its 62px box even in Inter.
+       Retain the 11px label size and allow for wider system faces. */
+    --mn-pending-rail-label-tracking: -0.025em;
 
     container: shell / inline-size;
 }
@@ -118,6 +121,12 @@ Please see LICENSE files in the repository root for full details.
     padding-right: var(--mn-pending-hairline);
     background: var(--mn-rail-bg);
     box-shadow: inset calc(-1 * var(--mn-pending-hairline)) 0 0 var(--matron-line-default);
+}
+
+/* The Mac frame reserves 28px for window controls, then 24px and the 3px tile margin.
+   A standalone browser window supplies its own native title bar outside the document. */
+[data-shell="new"][data-installed-window] .mj_NavRail {
+    padding-top: var(--mn-pending-rail-installed-top);
 }
 
 [data-shell="new"] .mj_NavRail_entry {
@@ -206,6 +215,11 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-pending-rail-avatar-tile);
     margin-top: 0;
     gap: var(--mn-pending-rail-avatar-gap);
+}
+
+/* Without pins there is no separator block to provide breathing room before Projects. */
+[data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"]:has(+ .mj_NavRail_entry) {
+    margin-bottom: var(--mn-pending-rail-no-pins-gap);
 }
 
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_icon {

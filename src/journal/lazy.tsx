@@ -15,6 +15,10 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { Component, Suspense, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 
+import { reportChunkError } from "./chunk-error";
+import { getLook } from "./look";
+import { ErrorView } from "./error-view";
+
 const registry: DeferredComponent<unknown>[] = [];
 
 /** A chunk that could not be fetched. Other render errors are not caught here. */
@@ -47,6 +51,7 @@ export function deferred<P extends object>(
     load: () => Promise<ComponentType<P>>,
     fallback: (props: P, failed: boolean) => ReactNode,
     idlePreload = true,
+    inlineError = false,
 ): DeferredComponent<P> {
     let loaded: ComponentType<P> | undefined;
     let pending: Promise<ComponentType<P>> | undefined;
@@ -71,6 +76,7 @@ export function deferred<P extends object>(
             },
             (error: unknown) => {
                 pending = undefined;
+                reportChunkError(error);
                 setStatus("failed");
                 if (typeof window !== "undefined") {
                     window.removeEventListener("online", retryOnline);
@@ -107,7 +113,16 @@ export function deferred<P extends object>(
         });
         const Resolved = mount.failed && loaded ? loaded : mount.Resolved;
         return (
-            <LoadBoundary fallback={fallback(props, true)} loaded={current === "loaded"}>
+            <LoadBoundary
+                fallback={
+                    inlineError && getLook("shell") === "new" ? (
+                        <ErrorView retry={() => void preload().catch(() => undefined)} />
+                    ) : (
+                        fallback(props, true)
+                    )
+                }
+                loaded={current === "loaded"}
+            >
                 <Suspense fallback={fallback(props, false)}>
                     <Resolved {...props} />
                 </Suspense>
