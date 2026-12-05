@@ -97,6 +97,7 @@ export function DeviceSheet({
     onClose,
     onSubmit,
     headAction,
+    showClose,
     children,
 }: {
     id: string;
@@ -104,6 +105,8 @@ export function DeviceSheet({
     className?: string;
     /** A button in the head, before the close button. */
     headAction?: React.ReactNode;
+    /** New-look sheets opt in to a header close button; the current look always has one. */
+    showClose?: boolean;
     /** "alertdialog" for a confirmation that interrupts (revoke / sign out). */
     role?: "dialog" | "alertdialog";
     /** The id of the text a screen reader should read with the title. */
@@ -134,6 +137,8 @@ export function DeviceSheet({
         if (!fresh || !form?.contains(document.activeElement)) first?.focus();
         const onKey = (event: KeyboardEvent): void => {
             if (event.key === "Escape") {
+                // A nested picker handles Escape before the surrounding dialog.
+                if (fresh && (event.target as HTMLElement | null)?.closest?.("[data-escape-local]")) return;
                 event.preventDefault();
                 event.stopPropagation();
                 onCloseRef.current();
@@ -145,7 +150,7 @@ export function DeviceSheet({
                 ...formRef.current.querySelectorAll<HTMLElement>(
                     "button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]",
                 ),
-            ];
+            ].filter((element) => !fresh || element.tabIndex >= 0);
             if (focusable.length === 0) return;
             const head = focusable[0];
             const tail = focusable[focusable.length - 1];
@@ -172,6 +177,13 @@ export function DeviceSheet({
             aria-modal="true"
             aria-labelledby={id}
             aria-describedby={describedBy}
+            onClick={
+                fresh
+                    ? (event) => {
+                          if (event.target === event.currentTarget) onClose();
+                      }
+                    : undefined
+            }
             {...(fresh ? lookAttribute("new") : {})}
         >
             <form
@@ -183,7 +195,13 @@ export function DeviceSheet({
                     onSubmit?.();
                 }}
             >
-                <SheetHead id={id} title={title} onClose={onClose} action={headAction} />
+                <SheetHead
+                    id={id}
+                    title={title}
+                    onClose={onClose}
+                    action={headAction}
+                    showClose={!fresh || (showClose ?? className?.includes("mn_PeopleSheet") ?? false)}
+                />
                 {children}
             </form>
         </div>,
@@ -203,16 +221,13 @@ export function SettingsActions({
     extra?: React.ReactNode;
     focusCancel?: boolean;
 }): React.ReactElement {
-    const fresh = useNewSettings();
     return (
         <div className="mj_UploadConfirm_actions">
-            {!fresh && extra}
-            {fresh && primary}
+            {extra}
             <button type="button" data-autofocus={focusCancel || undefined} onClick={onClose}>
                 Cancel
             </button>
-            {!fresh && primary}
-            {fresh && extra}
+            {primary}
         </div>
     );
 }
@@ -849,8 +864,6 @@ export function LinkDeviceSheet({
     const [phase, setPhase] = useState<LinkPhase>({ kind: "loading" });
     const [notice, setNotice] = useState<string>();
     const [submitting, setSubmitting] = useState(false);
-    // The new look puts Approve first, as the design does (in the DOM, so the keyboard meets it first).
-    const approveFirst = useNewSettings();
     // Bumped by every stop: a session start or poll from before it abandons on its next step.
     const generation = useRef(0);
     const pollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -988,7 +1001,6 @@ export function LinkDeviceSheet({
                             to your account. Only approve if this is your device.
                         </p>
                         <div className="mj_UploadConfirm_actions mj_LinkDeviceSheet_decide">
-                            {approveFirst && approve}
                             <button
                                 type="button"
                                 className="mj_DeviceSheet_destructive"
@@ -997,7 +1009,7 @@ export function LinkDeviceSheet({
                             >
                                 Deny
                             </button>
-                            {!approveFirst && approve}
+                            {approve}
                         </div>
                         <p className="mj_DeviceSheet_muted">
                             This signs a computer into <strong>your</strong> account — only approve if it&apos;s yours,

@@ -53,7 +53,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_title {
     font: inherit;
-    font-size: var(--matron-type-bar);
+    font-size: var(--matron-type-body);
     font-weight: var(--mn-sheet-weight-semibold);
 }
 
@@ -231,19 +231,13 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_DeviceSheet_destructive,
 [data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_DeviceSheet_destructive:hover:not(:disabled) {
     border-color: var(--matron-status-failed);
-    background: var(--matron-status-failed);
-    color: var(--matron-accent-on);
-}
-
-[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_AccountEmail_remove {
+    background: var(--matron-surface-card);
     color: var(--matron-status-failed);
 }
 
-/* Deny beside Approve (Link a Device): outlined, so Approve stays the one filled answer. */
-[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_decide button.mj_DeviceSheet_destructive,
-[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_decide button.mj_DeviceSheet_destructive:hover:not(:disabled) {
-    border-color: var(--matron-line-default);
-    background: var(--matron-surface-card);
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_AccountEmail_remove,
+[data-look="new"] .mn_DeviceSheet .mj_UploadConfirm_actions button.mj_AccountEmail_remove:hover:not(:disabled) {
+    border-color: var(--matron-status-failed);
     color: var(--matron-status-failed);
 }
 

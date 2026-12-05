@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * Coordinator chooser, the Routines sheet with its editor, and the sidebar-pin dialogs (Pin to
  * sidebar / Edit pin, Move pin). Same props, client calls, validation and errors as the current
  * sheets (CoordinatorSheets.tsx, PinDialogs.tsx); restyled after the design's sheets: a sunken
- * head with the title and a round close, hairline rows, outline pills, switches, and a bottom
+ * head with the title and a close where shown, hairline rows, outline pills, switches, and a bottom
  * sheet on phone widths. This module and its styles load only when the new look is on.
  */
 
@@ -59,6 +59,7 @@ import { type ClientState, type Conversation, conversationTitle } from "../../ty
 import { useFocusTrap } from "../../use-focus-trap";
 import type { Feedback } from "../../feedback";
 import { FeedbackToast, PillButton, SearchCapsule } from "../primitives/primitives";
+import { CoordinatorIcon } from "../shell/rail-icons";
 import "./coordinator-sheets.pcss";
 
 // ── Frame ─────────────────────────────────────────────────────────────────────────────────────
@@ -91,7 +92,14 @@ function Frame({
     const titleId = useId();
     useFocusTrap(scrimRef);
     return createPortal(
-        <div {...lookAttribute("new")} ref={scrimRef} className="mn_CsScrim">
+        <div
+            {...lookAttribute("new")}
+            ref={scrimRef}
+            className="mn_CsScrim"
+            onClick={(event) => {
+                if (!(event.target as HTMLElement).closest(".mn_Cs")) onClose();
+            }}
+        >
             <div className="mn_CsPlace">
                 <div
                     ref={sheetRef}
@@ -253,8 +261,25 @@ export function CoordinatorChooserSheetNew({
     };
 
     return (
-        <Frame title="Coordinator" testId="coordinator-chooser" onClose={onClose}>
-            <div className="mn_Cs_body">
+        <Frame title="Coordinator" testId="coordinator-chooser" showClose={false} onClose={onClose}>
+            <div
+                className="mn_Cs_body mn_Cs_chooser"
+                onKeyDownCapture={(event) => {
+                    if (event.key === "Escape") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onClose();
+                    }
+                }}
+            >
+                {!current && (
+                    <>
+                        <div className="mn_Cs_chooserIcon">
+                            <CoordinatorIcon />
+                        </div>
+                        <h3>No Coordinator yet</h3>
+                    </>
+                )}
                 <p className="mn_Cs_lead">
                     Pick the conversation that hands out your work as missions. The journal sends it your routines.
                 </p>
@@ -875,7 +900,7 @@ function RoutineEditorNew({
                             Cancel
                         </PillButton>
                         <PillButton
-                            variant="filled"
+                            variant="outline"
                             className="mn_Cs_pill mn_Cs_pill_destructive"
                             data-action="confirm-delete"
                             onClick={() => void remove()}
@@ -981,6 +1006,7 @@ function PinEditSheetNew({
             title={existing ? "Edit pin" : "Pin to sidebar"}
             look="new"
             className="mn_PinSheet"
+            showClose
             onClose={onClose}
             onSubmit={() => void save()}
             headAction={
@@ -996,7 +1022,7 @@ function PinEditSheetNew({
         >
             <div>
                 <div className="mn_PinSheet_preview">
-                    <span className="mn_PinSheet_glyph" aria-hidden="true">
+                    <span className="mn_PinSheet_glyph" data-emoji={Boolean(emoji)} aria-hidden="true">
                         {pinGlyph({ label: trimmed || "?", emoji: emoji.trim() })}
                     </span>
                     <label className="mn_PinSheet_srOnly" htmlFor="mj-pin-label">
@@ -1013,27 +1039,149 @@ function PinEditSheetNew({
                         onChange={(event) => setLabel(event.target.value)}
                     />
                 </div>
-                <p className="mj_DeviceSheet_muted">
+                <p className="mj_DeviceSheet_muted mn_PinSheet_nameHint">
                     The name shows in place of the chat&apos;s title. With no emoji chosen, its first letter shows.
                 </p>
             </div>
-            <div>
-                <label htmlFor="mj-pin-emoji">Emoji (optional)</label>
-                <input
-                    id="mj-pin-emoji"
-                    type="text"
-                    value={emoji}
-                    maxLength={16}
-                    autoComplete="off"
-                    onChange={(event) => setEmoji(event.target.value)}
-                />
-            </div>
+            <PinEmojiPicker emoji={emoji} letter={pinGlyph({ label: trimmed || "?", emoji: "" })} onPick={setEmoji} />
             {error && (
                 <p className="mj_UploadConfirm_error" role="alert">
                     {error}
                 </p>
             )}
         </DeviceSheet>
+    );
+}
+
+const PIN_EMOJI = [
+    ["🛟", "lifebuoy help support"],
+    ["🚀", "rocket release launch"],
+    ["🔧", "wrench tools fix"],
+    ["📦", "package box ship"],
+    ["🧪", "test lab experiment"],
+    ["🔒", "lock security"],
+    ["📊", "chart analytics"],
+    ["🧠", "brain research"],
+    ["🎨", "design art palette"],
+    ["💬", "chat speech"],
+    ["📚", "docs books"],
+    ["🛠", "tools build"],
+    ["🌐", "web globe"],
+    ["🐞", "bug"],
+    ["⚙️", "settings gear"],
+    ["🔔", "bell"],
+    ["⭐", "star"],
+    ["🔥", "fire urgent"],
+    ["🌱", "sprout new"],
+    ["🧭", "compass"],
+    ["🏁", "finish flag"],
+    ["📌", "pin"],
+    ["🧹", "cleanup broom"],
+    ["💡", "idea"],
+];
+
+function PinEmojiPicker({
+    emoji,
+    letter,
+    onPick,
+}: {
+    emoji: string;
+    letter: string;
+    onPick: (value: string) => void;
+}): React.ReactElement {
+    const [open, setOpen] = useState(true);
+    const [query, setQuery] = useState("");
+    const [active, setActive] = useState(0);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const options = [
+        ["", "Use first letter"],
+        ...PIN_EMOJI.filter(
+            ([glyph, name]) => !query.trim() || (glyph + " " + name).includes(query.trim().toLowerCase()),
+        ),
+    ];
+    return (
+        <div
+            className="mn_PinPicker"
+            data-escape-local={open ? "" : undefined}
+            onKeyDownCapture={(event) => {
+                if (event.key === "Escape" && open) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setOpen(false);
+                    trigger.current?.focus();
+                }
+            }}
+        >
+            <div className="mn_PinPicker_tools">
+                <button ref={trigger} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+                    Emoji
+                </button>
+                {open && (
+                    <div
+                        className="mn_PinPicker_search"
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter") event.preventDefault();
+                        }}
+                    >
+                        <SearchCapsule
+                            label="Search emoji"
+                            placeholder="Search"
+                            value={query}
+                            onChange={(value) => {
+                                setQuery(value);
+                                setActive(0);
+                            }}
+                        />
+                    </div>
+                )}
+            </div>
+            {open && (
+                <div
+                    className="mn_PinPicker_grid"
+                    role="group"
+                    aria-label="Emoji picker"
+                    onKeyDown={(event) => {
+                        const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+                        const index = buttons.indexOf(event.target as HTMLButtonElement);
+                        if (index < 0) return;
+                        const columns =
+                            getComputedStyle(event.currentTarget).gridTemplateColumns.split(" ").length || 1;
+                        const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[
+                            event.key
+                        ];
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            buttons[index].click();
+                        } else if (delta !== undefined) {
+                            event.preventDefault();
+                            const next = Math.max(0, Math.min(buttons.length - 1, index + delta));
+                            setActive(next);
+                            buttons[next].focus();
+                        }
+                    }}
+                >
+                    {options.map(([glyph, name], index) => (
+                        <button
+                            key={name}
+                            type="button"
+                            aria-label={name}
+                            title={name}
+                            aria-pressed={emoji === glyph}
+                            tabIndex={index === active ? 0 : -1}
+                            onFocus={() => setActive(index)}
+                            onClick={() => onPick(glyph)}
+                        >
+                            {glyph || letter}
+                        </button>
+                    ))}
+                </div>
+            )}
+            {!open && emoji && (
+                <button type="button" onClick={() => onPick("")}>
+                    Use first letter
+                </button>
+            )}
+        </div>
     );
 }
 

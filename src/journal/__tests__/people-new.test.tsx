@@ -209,6 +209,7 @@ describe("Settings → People", () => {
         await act(async () => sheet()!.querySelector<HTMLButtonElement>(".mj_UploadConfirm_send")!.click());
         expect(api.createContactInvite).toHaveBeenCalledTimes(1);
         expect(sheet()!.classList.contains("mn_PeopleSheet")).toBe(true);
+        expect(sheet()!.querySelector('[aria-label="Close"]')).not.toBeNull();
         expect(scrimLook()).toBe("new");
         expect(sheet()!.querySelector("[data-invite-link]")!.textContent).toBe(LINK);
     });
@@ -258,6 +259,7 @@ describe("Settings → People", () => {
         );
         const cancel = sheet()!.querySelector<HTMLButtonElement>("[data-autofocus]")!;
         expect(cancel.textContent).toBe("Cancel");
+        expect(sheet()!.querySelector('[aria-label="Close"]')).toBeNull();
         expect(document.activeElement).toBe(cancel);
         expect(scrimLook()).toBe("new");
         expect(api.contactAction).not.toHaveBeenCalled();
@@ -345,6 +347,7 @@ describe("The accept sheet", () => {
         await looks(["chats"]);
         await act(async () => root.render(<MatronApp client={client} />));
         expect(sheet()!.classList.contains("mn_PeopleSheet")).toBe(true);
+        expect(sheet()!.querySelector('[aria-label="Close"]')).not.toBeNull();
         expect(scrimLook()).toBe("new");
     });
 

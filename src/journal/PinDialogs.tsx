@@ -50,12 +50,14 @@ export function SheetHead({
     title,
     onClose,
     action,
+    showClose = true,
 }: {
     id: string;
     title: string;
     onClose: () => void;
     /** A button between the title and the close button (the new look's Pin / Save). */
     action?: React.ReactNode;
+    showClose?: boolean;
 }): React.ReactElement {
     return (
         <div className="mj_NewSessionSheet_head">
@@ -63,9 +65,11 @@ export function SheetHead({
                 {title}
             </h2>
             {action}
-            <button type="button" className="mj_NewSessionSheet_close" aria-label="Close" onClick={onClose}>
-                <CloseIcon width="16" height="16" strokeWidth="2" />
-            </button>
+            {showClose && (
+                <button type="button" className="mj_NewSessionSheet_close" aria-label="Close" onClick={onClose}>
+                    <CloseIcon width="16" height="16" strokeWidth="2" />
+                </button>
+            )}
         </div>
     );
 }

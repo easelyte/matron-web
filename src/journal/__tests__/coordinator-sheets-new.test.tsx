@@ -194,6 +194,9 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         expect(document.querySelector(".mj_PinSheet")).toBeNull();
         expect(chooser()!.textContent).toContain("Pick the conversation that hands out your work as missions");
         expect(chooser()!.textContent).toContain("New coordinator chat…");
+        expect(chooser()!.querySelector("h3")?.textContent).toBe("No Coordinator yet");
+        expect(chooser()!.querySelector('[aria-label="Close"]')).toBeNull();
+        expect(chooser()!.querySelector('[role="list"]')?.firstElementChild?.textContent).toBe("New coordinator chat…");
         // No current Coordinator: nothing to release.
         expect(chooser()!.querySelector('[data-action="release-coordinator"]')).toBeNull();
 
@@ -532,7 +535,20 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         expect(button(sheet, "Pin")!.disabled).toBe(true);
 
         await type(sheet.querySelector("#mj-pin-label"), "Review");
-        await type(sheet.querySelector("#mj-pin-emoji"), " 📌 ");
+        await type(sheet.querySelector('[aria-label="Search emoji"]'), "pin");
+        const clear = sheet.querySelector<HTMLButtonElement>('[aria-label="Use first letter"]')!;
+        clear.focus();
+        await act(async () => clear.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+        const pin = sheet.querySelector<HTMLButtonElement>('[aria-label="pin"]')!;
+        expect(document.activeElement).toBe(pin);
+        await act(async () => pin.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+        await act(async () => pin.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+        expect(sheet.querySelector('[aria-label="Emoji picker"]')).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+        await click(button(sheet, "Use first letter"));
+        expect(sheet.querySelector(".mn_PinSheet_glyph")!.textContent).toBe("R");
+        await click(button(sheet, "Emoji"));
+        await click(sheet.querySelector('[aria-label="pin"]'));
         expect(sheet.querySelector(".mn_PinSheet_glyph")!.textContent).toBe("📌");
         await click(button(sheet, "Pin"));
         expect(savePin).toHaveBeenCalledWith("c2", { label: "Review", emoji: "📌" });
@@ -562,6 +578,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         expect(button(sheet, "Unpin")).toBeUndefined();
         expect(button(sheet, "Move pin…")).toBeUndefined();
         expect(button(sheet, "Cancel")).toBeUndefined();
+        expect(sheet.querySelector('[aria-label="Close"]')).not.toBeNull();
         await type(sheet.querySelector("#mj-pin-label"), "Desk");
         await act(async () => (sheet as HTMLFormElement).requestSubmit());
         await settle();
@@ -596,6 +613,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         await click(opener);
         const sheet = pinDialog()!;
         expect(sheet.querySelector("h2")!.textContent).toBe("Move pin");
+        expect(sheet.querySelector('[aria-label="Close"]')).toBeNull();
         expect(document.activeElement).toBe(sheet.querySelector("input"));
         // The pinned conversation itself is not a target.
         const rows = [...sheet.querySelectorAll<HTMLButtonElement>("button[data-convo]")];

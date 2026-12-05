@@ -321,7 +321,8 @@ describe("Settings → Security", () => {
         expect(client.twoFactorPolicy).not.toHaveBeenCalled();
         expect($(".mj_DeviceSheet h2")?.textContent).toBe("Require two-factor for everyone?");
         expect(document.activeElement?.textContent).toBe("Cancel");
-        await click($(".mj_DeviceSheet [aria-label=Close]"));
+        expect($(".mj_DeviceSheet [aria-label=Close]")).toBeNull();
+        await click($(".mj_DeviceSheet .mj_UploadConfirm_actions button"));
         expect(document.activeElement).toBe(toggle);
         expect(client.twoFactorPolicy).not.toHaveBeenCalled();
         await click(toggle);
@@ -329,16 +330,25 @@ describe("Settings → Security", () => {
         expect(client.twoFactorPolicy).toHaveBeenCalledWith(true);
     });
 
-    it("uses primary-first two-factor actions and a recovery codes heading in the new look", async () => {
+    it("uses cancel-first two-factor actions and a recovery codes heading in the new look", async () => {
         localStorage.setItem("matron-look.settings", "new");
         reloadLooks({ fresh: true });
         const client = fakeClient(ON);
         await render(client);
         await click($("[data-action=two-factor-disable]"));
-        expect($(".mj_TwoFactorSheet .mj_UploadConfirm_actions button")?.textContent).toBe("Turn Off");
-        await click($(".mj_DeviceSheet [aria-label=Close]"));
+        expect(
+            [...document.querySelectorAll(".mj_TwoFactorSheet .mj_UploadConfirm_actions button")].map(
+                (b) => b.textContent,
+            ),
+        ).toEqual(["Cancel", "Turn Off"]);
+        expect($(".mj_DeviceSheet [aria-label=Close]")).toBeNull();
+        await click($(".mj_DeviceSheet .mj_UploadConfirm_actions button"));
         await click($("[data-action=two-factor-recovery]"));
-        expect($(".mj_TwoFactorSheet .mj_UploadConfirm_actions button")?.textContent).toBe("Make New Codes");
+        expect(
+            [...document.querySelectorAll(".mj_TwoFactorSheet .mj_UploadConfirm_actions button")].map(
+                (b) => b.textContent,
+            ),
+        ).toEqual(["Cancel", "Make New Codes"]);
         await act(async () => type($<HTMLInputElement>("#mj-two-factor-confirm-password")!, "hunter22"));
         await act(async () => type($<HTMLInputElement>("#mj-two-factor-confirm-code")!, "123456"));
         await submitForm($(".mj_TwoFactorSheet"));
