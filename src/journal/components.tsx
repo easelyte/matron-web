@@ -1458,6 +1458,7 @@ interface ConversationRowProps {
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
+    coordinator?: boolean;
     actions: ConversationRowActions;
 }
 
@@ -1482,6 +1483,7 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedCount,
     collapsedUnread,
     agents,
+    coordinator,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const name = pin ? pin.label : conversationTitle(conversation);
@@ -1508,6 +1510,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 collapsedUnread={collapsedUnread}
                 preview={preview}
                 agents={agents}
+                coordinator={coordinator}
                 actions={actions}
             />
         );
@@ -1968,14 +1971,28 @@ function ConversationListView({
             (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
         ).length;
     }
+    // Use the account's device names when the snapshot/live roster has not named a box.
+    const chatAgents = useMemo(() => {
+        const roster = new Map((state.agentDevices ?? []).map((agent) => [agent.device_id, agent]));
+        for (const agent of state.agents) {
+            if (agent.name?.trim()) roster.set(agent.device_id, agent);
+        }
+        return [...roster.values()];
+    }, [state.agents, state.agentDevices]);
     // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
     const filterBoxes = chatsOn
-        ? state.agents
-              .filter((agent) =>
-                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
-              )
-              .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
-              .sort((a, b) => a.name.localeCompare(b.name))
+        ? (() => {
+              const boxes = new Map<number, string>();
+              for (const conversation of state.conversations) {
+                  const id = conversation.agent_device_id;
+                  if (id == null || conversation.id === coordinatorId || isRoomConversation(conversation)) continue;
+                  const agent = chatAgents.find((agent) => agent.device_id === id);
+                  const name = agent?.name.trim() || conversation.agent_device_name?.trim();
+                  if (name) boxes.set(id, name);
+                  else if (agent && !boxes.has(id)) boxes.set(id, `Box ${id}`);
+              }
+              return [...boxes].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+          })()
         : [];
     // A box that has left the list (its chats archived or gone) no longer filters anything.
     const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
@@ -2292,7 +2309,8 @@ function ConversationListView({
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
                 preview={preview}
-                agents={state.agents}
+                agents={chatsOn ? chatAgents : state.agents}
+                coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
             />
         );
@@ -4605,7 +4623,9 @@ function ChatHeader({
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
     const skin = useContext(ChatsLookContext);
     const boxName = skin
-        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim()
+        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim() ||
+          state.agentDevices?.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim() ||
+          conversation?.agent_device_name?.trim()
         : undefined;
     const room = Boolean(skin && conversation && skin.isRoomConversation(conversation));
     const compactButton = status?.context && (
@@ -10018,9 +10038,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useEffect(() => {
         if (!chatsSkin) showFeedback(undefined);
     }, [chatsSkin]);
-    useEffect(() => {
-        if (chatsSkin && state.connection === "online") void client.loadChatHeaderBoxes();
-    }, [client, chatsSkin, state.connection, state.session]);
     // The new tasks look, once its chunk is here: its styles for the chat's item cards are scoped
     // under the wrapper's attribute (the tracker and the tasks pane switch their own markup).
     const tasksLook = useTasksLook();
