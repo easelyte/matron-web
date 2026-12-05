@@ -16,6 +16,7 @@ import {
     MARKDOWN_MAX,
     MARKDOWN_MAX_LINES,
     MarkdownBody,
+    RichTextContext,
     loadHighlighter,
 } from "../../../src/journal/markdown";
 import type { TrackerLinkHandler } from "../../../src/journal/types";
@@ -41,13 +42,19 @@ const rendered: RenderedMarkdown[] = [];
 // on the first render, as before. markdown-lazy-highlight-test.ts covers the loading itself.
 beforeAll(() => loadHighlighter());
 
-async function renderMarkdown(text: string, streaming = false): Promise<HTMLDivElement> {
+async function renderMarkdown(text: string, streaming = false, richText = false): Promise<HTMLDivElement> {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
     rendered.push({ container, root });
     await act(async () => {
-        root.render(React.createElement(MarkdownBody, { text, streaming, label: "test-message" }));
+        root.render(
+            React.createElement(
+                RichTextContext.Provider,
+                { value: richText },
+                React.createElement(MarkdownBody, { text, streaming, label: "test-message" }),
+            ),
+        );
     });
     return container;
 }
@@ -218,6 +225,23 @@ test("renders one code-block header with language and a wired copy button", asyn
     expect(button).not.toBeNull();
     await act(async () => button!.click());
     expect(copyTextMock).toHaveBeenCalledWith("const answer = 42;\n");
+});
+
+test.each([
+    ["bash", "bash"],
+    ["", "text"],
+])("new look code fence %s has a language and Copy code label", async (fence, label) => {
+    jest.useFakeTimers();
+    copyTextMock.mockResolvedValue(true);
+    const container = await renderMarkdown("\`\`\`" + fence + "\nrelease status\n\`\`\`", false, true);
+    const button = container.querySelector<HTMLButtonElement>('button[aria-label="Copy code"]')!;
+    expect(container.querySelector(".mj_CodeBlock_lang")?.textContent).toBe(label);
+    expect(button.textContent).toBe("Copy code");
+    await act(async () => button.click());
+    expect(copyTextMock).toHaveBeenCalledWith("release status\n");
+    expect(button.textContent).toBe("copied");
+    await act(async () => jest.advanceTimersByTime(1_500));
+    expect(button.textContent).toBe("Copy code");
 });
 
 test("copies the exact raw fenced source and gates the success label on copyText", async () => {

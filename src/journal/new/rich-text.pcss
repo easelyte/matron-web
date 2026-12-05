@@ -8,6 +8,12 @@ Please see LICENSE files in the repository root for full details.
 /* Shared by the lazy chat, item detail and memory skins. Keep prose's emergency
    wrapping outside tables: the scroll region, not a cell, absorbs long words. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) {
+    --mn-rich-code-radius: 7px;
+    --mn-rich-code-pad-block: 5px;
+    --mn-rich-code-pad-inline: 9px;
+    --mn-rich-mono: ui-monospace, Menlo, monospace;
+    --mn-rich-label-line: 1.42;
+
     min-width: 0;
 }
 
@@ -26,12 +32,6 @@ Please see LICENSE files in the repository root for full details.
     font-weight: 600;
     line-height: 1.25;
     color: var(--matron-text-primary);
-}
-
-[data-look="new"]
-    :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body)
-    :is(h1, h2, h3, h4, h5, h6):first-child {
-    margin-top: 0;
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) h1 {
@@ -129,27 +129,52 @@ Please see LICENSE files in the repository root for full details.
     background: color-mix(in srgb, var(--matron-text-primary) 8%, transparent);
     padding: 0 var(--matron-space-2);
     border-radius: var(--matron-space-2);
-    font-size: inherit;
+    font-family: var(--mn-rich-mono);
+    font-size: var(--matron-type-meta);
+    line-height: var(--mn-rich-label-line);
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock {
     background: var(--matron-surface-sunken);
-    border-color: var(--matron-line-default);
-    border-radius: var(--matron-radius-chip);
+    border: 0;
+    border-radius: var(--mn-rich-code-radius);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     white-space: pre;
     font-size: var(--matron-type-label);
     line-height: 1.5;
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_header {
-    background: var(--matron-surface-sunken);
-    border-color: var(--matron-line-default);
+    background: transparent;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     padding: var(--matron-space-1) var(--matron-space-4);
+    font: 400 var(--matron-type-label)/var(--mn-rich-label-line) var(--mj-font-family-ui);
+    /* The prototype's small header label uses i3, including in dark mode. */
+    color: var(--matron-text-tertiary);
+    align-items: stretch;
+    white-space: normal;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_lang {
+    font: inherit;
+    color: inherit;
+}
+
+[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock_copy {
+    display: flex;
+    align-items: center;
+    font: 500 var(--matron-type-meta)/var(--mn-rich-label-line) var(--mj-font-family-ui);
+    color: var(--matron-accent-fill);
+    background: transparent;
+    padding: var(--matron-border-hair) var(--matron-space-3);
+    margin-top: var(--mn-rich-code-pad-block);
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .mj_CodeBlock > code {
     background: transparent;
-    padding: var(--matron-space-3) var(--matron-space-4);
+    font-family: var(--mn-rich-mono);
+    color: var(--matron-text-primary);
+    padding: var(--mn-rich-code-pad-block) var(--mn-rich-code-pad-inline);
 }
 
 [data-look="new"] .mn_MarkdownTable {

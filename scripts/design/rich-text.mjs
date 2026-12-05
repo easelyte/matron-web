@@ -52,6 +52,7 @@ try {
                         };
                         const heading = [...root.querySelectorAll("h1,h2,h3,h4")].map((el) => ({
                             tag: el.tagName,
+                            first: el === el.parentElement.firstElementChild,
                             ...style(el, ["fontSize", "fontWeight", "lineHeight", "marginTop", "color"]),
                         }));
                         const tables = [...root.querySelectorAll("table")].map((table) => {
@@ -115,6 +116,65 @@ try {
                                 ),
                             };
                         });
+                        const block = root.querySelector(".mj_CodeBlock");
+                        const header = block.querySelector(".mj_CodeBlock_header");
+                        const label = header.querySelector(".mj_CodeBlock_lang");
+                        const button = header.querySelector("button");
+                        const typeKeys = ["fontFamily", "fontSize", "fontWeight", "lineHeight", "color"];
+                        const bounds = header.getBoundingClientRect();
+                        const code = {
+                            block: style(block, [
+                                "backgroundColor",
+                                "borderWidth",
+                                "borderRadius",
+                                "boxShadow",
+                                "margin",
+                            ]),
+                            header: style(header, [
+                                ...typeKeys,
+                                "backgroundColor",
+                                "padding",
+                                "borderWidth",
+                                "borderBottomColor",
+                                "borderBottomStyle",
+                            ]),
+                            label: { text: label?.textContent, ...style(label, typeKeys) },
+                            button: {
+                                text: button.textContent,
+                                ...style(button, [
+                                    ...typeKeys,
+                                    "backgroundColor",
+                                    "padding",
+                                    "borderWidth",
+                                    "marginTop",
+                                    "minHeight",
+                                ]),
+                                height: button.getBoundingClientRect().height,
+                            },
+                            aligned:
+                                Math.abs(
+                                    label.getBoundingClientRect().left -
+                                        bounds.left -
+                                        parseFloat(getComputedStyle(header).paddingLeft),
+                                ) < 1 &&
+                                Math.abs(
+                                    bounds.right -
+                                        button.getBoundingClientRect().right -
+                                        parseFloat(getComputedStyle(header).paddingRight),
+                                ) < 1,
+                            body: style(block.querySelector("code"), [
+                                ...typeKeys,
+                                "backgroundColor",
+                                "padding",
+                                "whiteSpace",
+                            ]),
+                            inline: style(root.querySelector(".mj_InlineCode"), [
+                                ...typeKeys,
+                                "backgroundColor",
+                                "padding",
+                                "borderRadius",
+                            ]),
+                        };
                         const timeline = root.closest(".mj_ChatView_messagePanel, .mj_TrackerDetail_scroll");
                         const probe = document.createElement("span");
                         root.append(probe);
@@ -124,6 +184,7 @@ try {
                         probe.remove();
                         return {
                             expected,
+                            code,
                             newLook: !!root.closest('[data-look="new"]'),
                             heading,
                             tables,
@@ -187,6 +248,56 @@ try {
                                         t.header.fontWeight === "600",
                                 ),
                         );
+                        // Current-look code styles captured before changing the new skin.
+                        const dark = theme === "dark";
+                        const secondary = dark ? "rgb(154, 148, 139)" : "rgb(107, 101, 92)";
+                        const { block, header, label, button, body, inline, aligned } = m.code;
+                        check(
+                            `${name} old code block unchanged`,
+                            block.backgroundColor === (dark ? "rgb(38, 36, 33)" : "rgb(255, 255, 255)") &&
+                                block.borderWidth === "1px" &&
+                                block.borderRadius === "6px" &&
+                                block.boxShadow === "none" &&
+                                block.margin === "12px 0px",
+                        );
+                        check(
+                            `${name} old code header and label unchanged`,
+                            header.backgroundColor === (dark ? surface : "rgb(247, 245, 240)") &&
+                                header.padding === "6px 12px" &&
+                                header.borderWidth === "0px 0px 1px" &&
+                                header.borderBottomColor === (dark ? "rgb(51, 48, 43)" : "rgb(231, 226, 217)") &&
+                                label.text === "bash" &&
+                                label.color === secondary &&
+                                label.fontSize === "11px" &&
+                                label.lineHeight === "16px" &&
+                                label.fontFamily.includes("monospace") &&
+                                aligned,
+                        );
+                        check(
+                            `${name} old copy button unchanged`,
+                            m.copy &&
+                                button.text === "copy" &&
+                                button.fontSize === "11px" &&
+                                button.fontWeight === "400" &&
+                                button.color === secondary &&
+                                button.lineHeight === "14px" &&
+                                button.padding === "0px" &&
+                                button.backgroundColor === "rgba(0, 0, 0, 0)" &&
+                                button.minHeight === "auto",
+                        );
+                        check(
+                            `${name} old block and inline code type unchanged`,
+                            body.fontSize === "12px" &&
+                                body.lineHeight === "16px" &&
+                                body.padding === "12px" &&
+                                body.backgroundColor === "rgba(0, 0, 0, 0)" &&
+                                body.fontFamily === "monospace" &&
+                                inline.fontSize === "13.5px" &&
+                                inline.lineHeight === "20.25px" &&
+                                inline.padding === "1px 4px" &&
+                                inline.borderRadius === "4px" &&
+                                inline.backgroundColor === (dark ? "rgb(51, 48, 43)" : "rgb(230, 228, 222)"),
+                        );
                         check(`${name} old image remains a link`, !m.elements.find(([s]) => s === "img")[1]);
                         continue;
                     }
@@ -211,7 +322,84 @@ try {
                     }
                     check(
                         `${name} heading margin`,
-                        m.heading[0]?.marginTop === "0px" && m.heading.slice(1).every((h) => h.marginTop === "10px"),
+                        m.heading[0]?.first && m.heading.every((h) => h.marginTop === "10px"),
+                    );
+                    // Computed from the final prototype at both widths and in both themes.
+                    const dark = theme === "dark";
+                    const sunken = dark ? "rgb(15, 20, 28)" : "rgb(230, 228, 222)";
+                    const line = dark ? "rgb(44, 54, 70)" : "rgb(216, 209, 197)";
+                    const secondary = dark ? "rgb(173, 182, 195)" : "rgb(92, 87, 79)";
+                    const accent = dark ? "rgb(110, 205, 220)" : "rgb(10, 96, 109)";
+                    const transparent = "rgba(0, 0, 0, 0)";
+                    const mono = "ui-monospace, Menlo, monospace";
+                    const { block, header, label, button, body, inline, aligned } = m.code;
+                    check(
+                        `${name} code block surface and spacing`,
+                        block.backgroundColor === sunken &&
+                            block.borderWidth === "0px" &&
+                            block.borderRadius === "7px" &&
+                            block.margin === "0px 0px 8px" &&
+                            block.boxShadow === `${line} 0px 0px 0px 1px inset`,
+                    );
+                    check(
+                        `${name} code header`,
+                        header.fontSize === "11px" &&
+                            header.fontWeight === "400" &&
+                            header.lineHeight === "15.62px" &&
+                            header.color === secondary &&
+                            header.padding === "2px 8px" &&
+                            header.backgroundColor === transparent &&
+                            header.borderWidth === "0px 0px 1px" &&
+                            header.borderBottomColor === line &&
+                            header.borderBottomStyle === "solid",
+                    );
+                    check(
+                        `${name} code language label and alignment`,
+                        label.text === "bash" &&
+                            label.fontSize === "11px" &&
+                            label.color === secondary &&
+                            label.fontFamily === header.fontFamily &&
+                            label.lineHeight === header.lineHeight &&
+                            aligned,
+                    );
+                    check(
+                        `${name} code copy button`,
+                        m.copy &&
+                            button.text === "Copy code" &&
+                            button.fontSize === "12px" &&
+                            button.fontWeight === "500" &&
+                            button.color === accent &&
+                            button.padding === "1px 6px" &&
+                            button.backgroundColor === transparent &&
+                            button.borderWidth === "0px" &&
+                            button.lineHeight === "17.04px" &&
+                            button.marginTop === "5px" &&
+                            button.fontFamily === header.fontFamily &&
+                            (width === 390
+                                ? button.minHeight === "44px" && button.height >= 44
+                                : button.minHeight === "auto"),
+                    );
+                    check(
+                        `${name} code body`,
+                        body.color === (dark ? "rgb(230, 234, 241)" : "rgb(27, 24, 21)") &&
+                            body.fontFamily === mono &&
+                            body.fontSize === "11px" &&
+                            body.lineHeight === "16.5px" &&
+                            body.padding === "5px 9px" &&
+                            body.backgroundColor === transparent &&
+                            body.whiteSpace === "pre",
+                    );
+                    check(
+                        `${name} inline code`,
+                        inline.fontFamily === mono &&
+                            inline.fontSize === "12px" &&
+                            inline.lineHeight === "17.04px" &&
+                            inline.padding === "0px 4px" &&
+                            inline.borderRadius === "4px" &&
+                            inline.backgroundColor ===
+                                (dark
+                                    ? "color(srgb 0.901961 0.917647 0.945098 / 0.08)"
+                                    : "color(srgb 0.105882 0.0941176 0.0823529 / 0.08)"),
                     );
                     check(`${name} three tables`, m.tables.length === 3);
                     check(

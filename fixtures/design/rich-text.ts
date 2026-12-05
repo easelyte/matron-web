@@ -30,7 +30,7 @@ The **build is ready** for verification. The *remaining work* is in [#21](matron
 
 See the [release guide](https://example.com/release). Run \`release status\`.
 
-\`\`\`text
+\`\`\`bash
 release status --build 42
 release notes --draft
 \`\`\`

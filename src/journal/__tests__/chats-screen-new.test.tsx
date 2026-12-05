@@ -1327,9 +1327,10 @@ describe("ordinary new-look feedback", () => {
             const button = container.querySelector<HTMLButtonElement>('[aria-label="Copy code"]')!;
             await act(async () => button.click());
             expect(toast()?.textContent).toBe("Copied");
-            expect(button.textContent).toBe("copy");
+            expect(button.textContent).toBe("Copy code");
             await act(async () => button.click());
             expect(toast()?.textContent).toBe("Copy failed");
+            expect(button.textContent).toBe("Copy code");
             expect(toast()?.getAttribute("role")).toBe("alert");
         } finally {
             copy.mockRestore();

@@ -475,7 +475,8 @@ function fencedCodeSource(node: ExtraProps["node"], source: string): string | un
 
 function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.ReactElement {
     const raw = fencedCodeSource(node, source) ?? (node ? toString(node) : "");
-    const language = fenceLanguage(node, source);
+    const richText = useContext(RichTextContext);
+    const language = fenceLanguage(node, source) ?? (richText ? "text" : undefined);
     const feedback = useFeedback();
     const [copyLabel, setCopyLabel] = useState("copy");
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -518,7 +519,7 @@ function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.
             <span className="mj_CodeBlock_header">
                 {language ? <span className="mj_CodeBlock_lang">{language}</span> : null}
                 <button className="mj_CodeBlock_copy" type="button" aria-label="Copy code" onClick={handleCopy}>
-                    {copyLabel}
+                    {richText && copyLabel === "copy" ? "Copy code" : copyLabel}
                 </button>
             </span>
             {children}
