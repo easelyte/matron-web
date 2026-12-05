@@ -395,8 +395,8 @@ describe("new look voice review", () => {
         return renderComposer(false, makeClient(), review);
     }
 
-    it("Stop opens review by default, releases the microphone, and Send delivers the blob", async () => {
-        const { container, client } = await newComposer();
+    it("with review on, Stop opens review, releases the microphone, and Send delivers the blob", async () => {
+        const { container, client } = await newComposer(true);
         const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
         await click(container, "Record voice message");
         await click(container, "Stop recording");
@@ -409,6 +409,17 @@ describe("new look voice review", () => {
         expect(send.mock.calls[0][0].size).toBeGreaterThan(0);
         expect(send.mock.calls[0][1]).toBe("A");
         expect(button(container, "Record voice message")).toBeTruthy();
+    });
+
+    it("ships with review off: Stop sends at once", async () => {
+        expect(voiceRecorder.VOICE_REVIEW_DEFAULT).toBe(false);
+        const { container, client } = await newComposer();
+        const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        await click(container, "Record voice message");
+        await click(container, "Stop and send voice message");
+        await advance(0);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(container.querySelector('button[aria-label="Play"]')).toBeNull();
     });
 
     it("the switch off sends immediately without review", async () => {
@@ -435,7 +446,7 @@ describe("new look voice review", () => {
     });
 
     it("reaches the recording limit in review without sending unconfirmed audio", async () => {
-        const { container, client } = await newComposer();
+        const { container, client } = await newComposer(true);
         const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
         await click(container, "Record voice message");
         // A tab returning after the cap reconciles wall-clock time without replaying all 3000 samples.
@@ -454,7 +465,7 @@ describe("new look voice review", () => {
     });
 
     it("keeps the review bound to its original conversation when navigating away", async () => {
-        const { container, client } = await newComposer();
+        const { container, client } = await newComposer(true);
         const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
         await click(container, "Record voice message");
         await click(container, "Stop recording");

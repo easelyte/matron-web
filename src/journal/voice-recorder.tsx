@@ -41,7 +41,7 @@ import {
 export type { VoiceRecordingContext, VoiceState } from "./voice-note-session";
 
 /** Product switch for the new chat composer only; the harness can override it. */
-export const VOICE_REVIEW_DEFAULT = true;
+export const VOICE_REVIEW_DEFAULT = false;
 export const VoiceReviewContext = createContext(VOICE_REVIEW_DEFAULT);
 
 export interface VoiceRecorder {
