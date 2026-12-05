@@ -52,6 +52,7 @@ export {
 export { ChatListFilters, ChatRow } from "./ChatListParts";
 export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
+export { BrowserRestartSheet } from "./BrowserRestartSheet";
 
 export { quietSystemEvent, quietTranscript } from "./quiet-system";
 export { quietLine, quietNoticePresentation, breakQuietSection } from "./QuietLine";

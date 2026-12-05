@@ -81,6 +81,7 @@ import {
 } from "./system-notice";
 import { dateTimeFormat, formatClockTime } from "./date-format";
 import {
+    BrowserToolsMenuRow,
     AcceptInviteSheet,
     ChatTasksPane,
     CoordinatorChooserSheet,
@@ -238,7 +239,6 @@ import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { FilePreviewHost } from "./new/file-preview/host";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
-import { browserRestartCommand, browserToolsState } from "./browser-tools";
 import { foldReleasedActions, type ReleasedAction } from "./queued-release";
 import { paneCoversChat, SubChatPane, type SubChatRow, useChatArea } from "./subchat-pane";
 import { chatSidePane, subtaskDescription } from "./subtask";
@@ -347,14 +347,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { copyFeedback, type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import {
-    CHAT_PANE_NARROW_PX,
-    CHATS_FIELD_MAX_PX,
-    ChatsLookContext,
-    loadChatsSkin,
-    useChatsLook,
-    useChatsLookOn,
-} from "./chats-look";
+import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, loadChatsSkin, useChatsLook } from "./chats-look";
 import { type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -3800,23 +3793,20 @@ function HeaderOverflowMenu({
     );
 
     const [pinDialog, setPinDialog] = useState<PinDialogTarget>();
+    const [browserConfirm, setBrowserConfirm] = useState(false);
     const id = conversation.id;
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
     const isPinned = state.pinnedIds.has(id);
     const isFavorite = state.favoriteIds.has(id);
     // The new look has no Favorites.
-    const chatsOn = useChatsLookOn();
+    const chatsSkin = useContext(ChatsLookContext);
+    const chatsOn = !!chatsSkin;
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
-    // "Enable browser tools" restarts the session with the extra. Shown only while it is off or a
-    // request is in flight, and never on a bridge that reports no extras. A Codex session gets
-    // the bridge's own refusal reply.
-    const browserState = browserToolsState(
-        state.events,
-        conversation.session_state === "running",
-        state.sessionStatus?.extras,
-    );
-    const showBrowserRow = browserState === "idle" || browserState === "queued" || browserState === "restarting";
+    // Warm the action before its menu opens; the initial bundle does not need its controller.
+    useEffect(() => {
+        void BrowserToolsMenuRow.preload().catch(() => undefined);
+    }, []);
     const act = (run: () => void): void => {
         const opener = openerRef.current;
         close();
@@ -3865,6 +3855,14 @@ function HeaderOverflowMenu({
             >
                 {glyph ?? <KebabIcon aria-hidden />}
             </button>
+            {chatsSkin && browserConfirm && (
+                <chatsSkin.BrowserRestartSheet
+                    client={client}
+                    state={state}
+                    conversation={conversation}
+                    onDone={() => setBrowserConfirm(false)}
+                />
+            )}
             {open && (
                 <div
                     className={`mj_HeaderMenu mj_ConversationMenu${extras ? " mj_ConversationMenu_withSections" : ""}`}
@@ -3903,35 +3901,21 @@ function HeaderOverflowMenu({
                             setUsageOpen(true);
                         },
                     })}
-                    {showBrowserRow && (
-                        <button
-                            className="mj_ConversationMenu_item"
-                            type="button"
-                            role="menuitem"
-                            aria-disabled={browserState !== "idle" || undefined}
-                            onClick={() => {
-                                if (browserState === "idle")
-                                    act(
-                                        () =>
-                                            void client.sendMessage(
-                                                browserRestartCommand(state.sessionStatus?.extras),
-                                                id,
-                                            ),
-                                    );
-                            }}
-                        >
-                            <Icon>
-                                <circle cx="12" cy="12" r="9" />
-                                <ellipse cx="12" cy="12" rx="4" ry="9" />
-                                <path d="M3 12h18" />
-                            </Icon>
-                            {browserState === "idle"
-                                ? "Enable browser tools"
-                                : browserState === "queued"
-                                  ? "Browser tools: restarting after this step"
-                                  : "Browser tools: restarting…"}
-                        </button>
-                    )}
+                    <BrowserToolsMenuRow
+                        client={client}
+                        state={state}
+                        conversation={conversation}
+                        act={act}
+                        onConfirm={
+                            chatsOn
+                                ? () => {
+                                      close();
+                                      openerRef.current?.focus();
+                                      setBrowserConfirm(true);
+                                  }
+                                : undefined
+                        }
+                    />
                     {state.journalPins ? (
                         journalPinned ? (
                             <>
