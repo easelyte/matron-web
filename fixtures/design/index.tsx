@@ -59,6 +59,7 @@ import {
     chatsDemoItems,
     chatsDemoTasks,
 } from "./chats-demo";
+import { RICH_TEXT } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
 import { parseBoxStatus } from "../../src/journal/api";
@@ -509,7 +510,7 @@ function longThread(): JournalEvent[] {
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
  *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
- *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread. */
+ *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -782,13 +783,24 @@ function mountChats(): void {
         ),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: sharingCard
-            ? sharingEvents
-            : selected === CHATS_DEMO_SELECTED
-              ? params.has("long")
-                  ? longThread()
-                  : chatsDemoEvents(params.has("quiet"), params.has("previewImage"))
-              : [],
+        events: params.has("richText")
+            ? [
+                  {
+                      seq: 1,
+                      convo_id: CHATS_DEMO_SELECTED,
+                      ts: CHATS_DEMO_NOW,
+                      sender: "agent:alice",
+                      type: "text",
+                      payload: { body: RICH_TEXT, from: "assistant" },
+                  },
+              ]
+            : sharingCard
+              ? sharingEvents
+              : selected === CHATS_DEMO_SELECTED
+                ? params.has("long")
+                    ? longThread()
+                    : chatsDemoEvents(params.has("quiet"), params.has("previewImage"))
+                : [],
         pendingMessages: [],
         connection: "online",
         journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
@@ -1120,7 +1132,7 @@ async function mountScreen(): Promise<void> {
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
-                    body: opened?.item.body ?? selectedItem.body,
+                    body: params.has("richText") ? RICH_TEXT : (opened?.item.body ?? selectedItem.body),
                     attachments: opened?.item.attachments ?? selectedItem.attachments,
                     comment_count: comments.length || selectedItem.comment_count,
                     last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
