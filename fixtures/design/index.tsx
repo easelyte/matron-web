@@ -55,6 +55,7 @@ import {
     itemRefsEvent,
     chatsDemoHeaderData,
     chatsDemoItems,
+    chatsDemoTasks,
 } from "./chats-demo";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
@@ -621,7 +622,7 @@ function mountChats(): void {
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
-    const taskItems = chatsDemoItems();
+    const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1") {
         stub.loadChatTasks = async () => undefined;
@@ -657,7 +658,12 @@ function mountChats(): void {
         ),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
+        events:
+            selected === CHATS_DEMO_SELECTED
+                ? params.has("long")
+                    ? longThread()
+                    : chatsDemoEvents(params.has("quiet"))
+                : [],
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,

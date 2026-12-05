@@ -5598,12 +5598,14 @@ function SystemNoticeRow({
     notice: SystemNotice;
     body: string;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
+    const presentation = skin?.quietNoticePresentation(event, notice);
     return (
-        <details className="mj_SystemNotice" data-notice-kind={notice.kind}>
+        <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
             <summary title={notice.summary}>
                 <ChevronDownIcon className="mj_SystemNotice_chevron" aria-hidden="true" />
                 <span className="mj_SystemNotice_icon" aria-hidden="true">
-                    {notice.icon}
+                    {presentation?.icon ?? notice.icon}
                 </span>
                 <span className="mj_SystemNotice_summary">{notice.summary}</span>
                 <time className="mj_SystemNotice_time" dateTime={new Date(event.ts).toISOString()}>
@@ -5775,6 +5777,7 @@ function InlineAudio({
 }): React.ReactElement {
     const autoload = size !== undefined && size <= AUDIO_AUTOLOAD_MAX_BYTES;
     // `clicked` asks for playback once the blob is in; `inView` only loads it.
+    const chatsSkin = useContext(ChatsLookContext);
     const [clicked, setClicked] = useState(false);
     const [inView, setInView] = useState(false);
     const holderRef = useRef<HTMLButtonElement>(null);
@@ -5800,7 +5803,7 @@ function InlineAudio({
     if (!clicked && !(autoload && inView)) {
         return (
             <button ref={holderRef} className="mj_File" onClick={() => setClicked(true)} aria-label={`Play ${name}`}>
-                <AudioFileIcon className="mj_FileIcon" />
+                {chatsSkin ? <chatsSkin.PlayGlyph /> : <AudioFileIcon className="mj_FileIcon" />}
                 <span className="mj_FileName">{name}</span>
                 {sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
             </button>
@@ -6400,7 +6403,10 @@ export function EventContent({
     isReadOnly?: boolean;
     resolvedAction?: (itemId: string) => ReleasedAction | undefined;
 }): React.ReactElement | null {
+    const skin = useContext(ChatsLookContext);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
+    const quiet = skin?.quietLine(event, client);
+    if (quiet) return quiet;
     switch (event.type) {
         case "text": {
             // A tracker fallback text (payload.fallback_for set) is the plain-text mirror the
@@ -6670,7 +6676,8 @@ function EventRow({
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
-    const noticeRow = isSystemNoticeEvent(event);
+    const skin = useContext(ChatsLookContext);
+    const noticeRow = isSystemNoticeEvent(event) || skin?.quietSystemEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
     const handlers = rowHandlers(event, () => liRef.current);
@@ -7664,35 +7671,18 @@ function Timeline({
         | undefined
     >(undefined);
     const historyScrollRestored = useRef(false);
-    const { queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs } = useMemo(() => {
-        const queuedReleasePromptSeqs = new Set<number>();
-        const legacyQueuePromptSeqs = new Set<number>();
-        const permissionRequestSeqs = new Set<number>();
-        for (const event of state.events) {
-            if (event.type === "permission_request") {
-                permissionRequestSeqs.add(event.seq);
-                continue;
-            }
-            if (event.type !== "prompt") continue;
-            if (asString(event.payload.kind) === "queued_release") queuedReleasePromptSeqs.add(event.seq);
-            else if (isLegacyQueuePrompt(event)) legacyQueuePromptSeqs.add(event.seq);
-        }
-        return { queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs };
-    }, [state.events]);
-    // One card per tracker item, at its latest card marker, in its latest state (foldItemCards).
-    const itemCards = useMemo(() => foldItemCards(state.events), [state.events]);
+    const {
+        visibleEvents: unfoldedEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    } = useMemo(() => foldTranscript(state.events), [state.events]);
     const visibleEvents = useMemo(
-        () =>
-            state.events.filter(
-                (event) =>
-                    !isFoldedTranscriptEvent(event, {
-                        queuedReleasePromptSeqs,
-                        legacyQueuePromptSeqs,
-                        permissionRequestSeqs,
-                        itemCards,
-                    }),
-            ),
-        [state.events, queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs, itemCards],
+        () => chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents,
+        [unfoldedEvents, chatsSkin],
     );
     // Side labels (ours / theirs) only make sense once another person has written into the room;
     // two of the user's own agents keep their box names. Computed once per event list, not per row.
@@ -7730,48 +7720,22 @@ function Timeline({
                     key: `${conversation}:e-${item.event.seq}`,
                     kind: "event",
                     event: item.event,
-                    continuation: previous?.kind === "event" && sameSection(previous.event, item.event) && !newDay,
-                    lastInSection: next?.kind !== "event" || !sameSection(item.event, next.event),
+                    continuation:
+                        previous?.kind === "event" &&
+                        sameSection(previous.event, item.event) &&
+                        !chatsSkin?.breakQuietSection(previous.event, item.event) &&
+                        !newDay,
+                    lastInSection:
+                        next?.kind !== "event" ||
+                        !sameSection(item.event, next.event) ||
+                        Boolean(chatsSkin?.breakQuietSection(item.event, next.event)),
                 });
             } else {
                 out.push({ key: `${conversation}:m-${item.message.localId}`, kind: "pending", message: item.message });
             }
         });
         return out;
-    }, [timeline, state.selectedConversationId]);
-    const answeredPromptReplies = useMemo(() => {
-        const replies = new Map<string, { choice?: string }>();
-        for (const event of state.events) {
-            if (event.type !== "prompt_reply") continue;
-            const targetSeq = asNumber(event.payload.target_seq, Number.NaN);
-            if (!Number.isSafeInteger(targetSeq) || targetSeq < 0) continue;
-            const choice = asString(event.payload.choice, asString(event.payload.label)) || undefined;
-            replies.set(`${event.convo_id}:${targetSeq}`, { choice });
-        }
-        return replies;
-    }, [state.events]);
-    // Durable, journaled resolution of an agent_spawn ask — no local persistence (§ design
-    // "Resolution state"). A card whose request_id has an entry here is resolved across
-    // restarts and devices because the spawn_outcome event is journaled, not client state.
-    const spawnOutcomes = useMemo(() => {
-        const outcomes = new Map<string, EventPayload>();
-        for (const event of state.events) {
-            if (event.type !== "spawn_outcome") continue;
-            // A non-string request_id (malformed/missing) must never coerce into the map — a
-            // bare `String(...)` here produces a junk "undefined" key that a card whose own
-            // request_id happens to stringify the same way could spuriously match (Task-1
-            // review scope D).
-            if (typeof event.payload.request_id !== "string") continue;
-            outcomes.set(event.payload.request_id, event.payload);
-        }
-        return outcomes;
-    }, [state.events]);
-    // Agent-chat cards settled by the timeline itself (the consent item's closing marker): a
-    // decision made on another device, or the ask lapsing.
-    const agentChatResolutions = useMemo(() => readAgentChatResolutions(state.events), [state.events]);
-    // The Coordinator's answers to chat and spawn cards (`consent_decision`), for their badges.
-    const coordinatorDecisions = useMemo(() => readCoordinatorDecisions(state.events), [state.events]);
-    const releasedActions = useMemo(() => foldReleasedActions(state.events), [state.events]);
+    }, [timeline, state.selectedConversationId, chatsSkin]);
     const resolvedAction = useCallback(
         (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId),
         [releasedActions],
@@ -7785,7 +7749,10 @@ function Timeline({
     const sessionState = client.selectedConversation()?.session_state;
 
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
-    const turns = useMemo(() => (showTheWork ? [] : assembleTurns(visibleEvents)), [showTheWork, visibleEvents]);
+    const turns = useMemo(
+        () => (showTheWork ? [] : assembleTurns(visibleEvents, chatsSkin?.quietSystemEvent)),
+        [showTheWork, visibleEvents, chatsSkin],
+    );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
     // turn — or, with Developer view on, the event — they were started in.
@@ -7959,7 +7926,7 @@ function Timeline({
                 return;
             }
             lastTs = row.event.ts;
-            if (row.kind === "notice") {
+            if (row.kind === "notice" && !chatsSkin) {
                 out.push({ key: `${conversation}:e-${row.event.seq}`, kind: "notice", event: row.event });
                 return;
             }
@@ -7978,7 +7945,7 @@ function Timeline({
             out.push(row);
         }
         return out;
-    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId]);
+    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const scrollToBottom = useCallback((): void => {
         const node = scrollRef.current;
@@ -8547,7 +8514,7 @@ function Timeline({
                         scrollToBottom();
                     }}
                 >
-                    ↓
+                    {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
                 </button>
             )}
             {menu.state && (
@@ -9720,10 +9687,8 @@ export function PinnedSummary({
     );
 }
 
-// The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
-// the same folding (answered prompts, released queue items, decided permissions, restated item
-// cards, spawn and chat-request outcomes).
-function subChatTranscript(events: JournalEvent[], client: MatronJournalClient): SubChatRow[] {
+/** Shared transcript state: fold replies and card outcomes before hiding display-only events. */
+function foldTranscript(events: readonly JournalEvent[]) {
     const queuedReleasePromptSeqs = new Set<number>();
     const legacyQueuePromptSeqs = new Set<number>();
     const permissionRequestSeqs = new Set<number>();
@@ -9748,33 +9713,60 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient):
     const itemCards = foldItemCards(events);
     const agentChatResolutions = readAgentChatResolutions(events);
     const coordinatorDecisions = readCoordinatorDecisions(events);
+    const visibleEvents = events.filter(
+        (event) =>
+            !isFoldedTranscriptEvent(event, {
+                queuedReleasePromptSeqs,
+                legacyQueuePromptSeqs,
+                permissionRequestSeqs,
+                itemCards,
+            }),
+    );
+    return {
+        visibleEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    };
+}
+
+// The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
+// the same folding (answered prompts, released queue items, decided permissions, restated item
+// cards, spawn and chat-request outcomes).
+function subChatTranscript(
+    events: JournalEvent[],
+    client: MatronJournalClient,
+    filter?: (events: JournalEvent[]) => JournalEvent[],
+): SubChatRow[] {
+    const {
+        visibleEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    } = foldTranscript(events);
     const resolvedAction = (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId);
-    return events
-        .filter(
-            (event) =>
-                !isFoldedTranscriptEvent(event, {
-                    queuedReleasePromptSeqs,
-                    legacyQueuePromptSeqs,
-                    permissionRequestSeqs,
-                    itemCards,
-                }),
-        )
-        .map((event) => ({
-            event,
-            content: (
-                <EventContent
-                    client={client}
-                    event={event}
-                    answeredPromptReplies={answeredPromptReplies}
-                    spawnOutcomes={spawnOutcomes}
-                    agentChatResolutions={agentChatResolutions}
-                    coordinatorDecisions={coordinatorDecisions}
-                    itemCards={itemCards}
-                    isReadOnly
-                    resolvedAction={resolvedAction}
-                />
-            ),
-        }));
+    return (filter?.(visibleEvents) ?? visibleEvents).map((event) => ({
+        event,
+        content: (
+            <EventContent
+                client={client}
+                event={event}
+                answeredPromptReplies={answeredPromptReplies}
+                spawnOutcomes={spawnOutcomes}
+                agentChatResolutions={agentChatResolutions}
+                coordinatorDecisions={coordinatorDecisions}
+                itemCards={itemCards}
+                isReadOnly
+                resolvedAction={resolvedAction}
+            />
+        ),
+    }));
 }
 
 // Settings, files and task detail can use their new looks independently of Chats.
@@ -10209,7 +10201,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 parentId={sidePane.parentId}
                                 childId={sidePane.childId}
                                 area={chatArea}
-                                transcript={subChatTranscript}
+                                transcript={(events, client) =>
+                                    subChatTranscript(events, client, chatsSkin?.quietTranscript)
+                                }
                             />
                         ) : sidePane?.kind === "tasks" && state.chatTasks ? (
                             <ChatTasksPane

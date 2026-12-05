@@ -115,13 +115,19 @@ export function isUnrenderableNoticeEvent(event: JournalEvent): boolean {
     return NOTICE_PARSERS.has(event.type) && coordinatorEventNotice(event) === null;
 }
 
-export function CoordinatorEventNotice({ event }: { event: JournalEvent }): React.ReactElement | null {
+export function CoordinatorEventNotice({
+    event,
+    warningClass,
+}: {
+    event: JournalEvent;
+    warningClass?: string;
+}): React.ReactElement | null {
     const notice = coordinatorEventNotice(event);
     if (!notice) return null;
     const Glyph = GLYPHS[notice.glyph];
     return (
         <div
-            className={`mj_TrackerMissionNotice mj_CoordinatorNotice${event.type === "consent_decision" ? " mj_CoordinatorNotice_twoLines" : ""}`}
+            className={`mj_TrackerMissionNotice mj_CoordinatorNotice${event.type === "consent_decision" ? " mj_CoordinatorNotice_twoLines" : ""}${notice.glyph === "warning" && warningClass ? warningClass : ""}`}
             data-notice={event.type}
             title={notice.text}
         >

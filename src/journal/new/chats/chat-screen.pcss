@@ -498,7 +498,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_UsageDetail_head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--matron-space-4);
     height: var(--mn-pending-usage-line);
     margin-bottom: var(--matron-space-2);
@@ -507,8 +507,18 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_UsageDetail_head > b {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
     color: var(--matron-text-primary);
     font-weight: 600;
+}
+
+/* The context ring sits beside the label at the label's height. */
+[data-look="new"] .mn_UsageDetail_head .mn_UsageRing {
+    flex: none;
+    width: var(--matron-space-7);
+    height: var(--matron-space-7);
 }
 
 [data-look="new"] .mn_UsagePopover .mn_UsageDetail_value {
@@ -894,18 +904,82 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
-/* System notes: a centred 11px chip on the sunken surface. */
+/* Quiet system notes share the prototype's small sunken row. */
 [data-look="new"] .mj_SystemNotice,
-[data-look="new"] .mj_TrackerMissionNotice {
+[data-look="new"] .mj_TrackerMissionNotice,
+[data-look="new"] .mj_QuietLine {
+    display: flex;
+    align-items: center;
     align-self: center;
+    gap: calc(var(--matron-space-5) / 2);
     width: fit-content;
-    margin: var(--matron-space-3) auto 0;
-    padding: var(--matron-space-1) var(--matron-space-4);
-    border-radius: var(--matron-radius-chip);
+    max-width: 100%;
+    margin: 0 auto;
+    padding: var(--matron-border-hair) var(--matron-space-5);
+    border: 0;
+    border-radius: var(--matron-radius-row);
     background: var(--matron-surface-sunken);
-    color: var(--matron-text-secondary);
+    color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    line-height: var(--matron-line-body-ratio);
+    font-weight: 400;
+    line-height: 1.4;
+}
+
+[data-look="new"] .mj_SystemNotice {
+    display: block;
+}
+
+[data-look="new"] .mj_SystemNotice summary {
+    gap: calc(var(--matron-space-5) / 2);
+    padding: 0;
+}
+
+[data-look="new"] .mj_SystemNotice:not([open]) :is(.mj_SystemNotice_chevron, .mj_SystemNotice_time) {
+    display: none;
+}
+
+[data-look="new"] :is(.mj_SystemNotice_icon, .mj_TrackerMissionNotice_flag, .mj_CoordinatorNotice_glyph) {
+    font-size: 11px;
+}
+
+[data-look="new"] :is(.mj_QuietLine, .mj_TrackerMissionNotice, .mj_SystemNotice_icon) svg {
+    width: 11px;
+    height: 11px;
+    flex: none;
+}
+
+[data-look="new"] .mj_QuietLine_failed {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mj_CoordinatorNotice_twoLines .mj_CoordinatorNotice_text {
+    display: block;
+    white-space: nowrap;
+}
+
+[data-look="new"] :is(.mj_QuietNotice_text, .mj_QuietLine > span) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_QuietLine .mj_TextButton {
+    font: inherit;
+    padding: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    text-decoration: underline;
+}
+
+[data-look="new"] .mj_EventTile_systemNotice[data-self="false"] .mj_EventTile_line {
+    padding: 0;
+    min-height: 0;
+    border: 0;
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_EventTile_content {
+    padding: 0;
 }
 
 /* Tool runs folded into one line: chevron, "N steps", what they did, how long. */
@@ -1474,6 +1548,13 @@ Please see LICENSE files in the repository root for full details.
         padding: var(--matron-space-2) var(--mn-pending-bar-pad-x);
     }
 
+    /* The shell already reserves the bottom safe area when tabs are visible
+       (Coordinator). Its 10px content clearance and this 8px margin match the
+       web-phone prototype’s 18px gap between the capsules. */
+    [data-shell="new"][data-tabbar="on"] [data-look="new"] .mj_Composer_wrapper {
+        margin-bottom: var(--mn-pending-cap-gap);
+    }
+
     /* The message field's text is 16: iOS zooms into a field under 16 when it takes focus. Its
        line grows to match, still centred in the 44px field. */
     [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input {
@@ -1795,7 +1876,7 @@ Please see LICENSE files in the repository root for full details.
 }
 @media (max-width: 599px) {
     [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input::placeholder {
-        line-height: normal;
+        line-height: inherit;
     }
 
     [data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,

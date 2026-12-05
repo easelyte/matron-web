@@ -73,7 +73,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-pin-popover-max: 100vh;
     --mn-pending-tab-bar: 62px;
     --mn-pending-tab-bar-side: 20px;
-    --mn-pending-tab-bar-bottom: 18px;
+    --mn-pending-tab-bar-bottom: var(--matron-space-4);
+    /* Keep a little room between the scrolling content and the floating tabs. */
+    --mn-pending-tab-content-gap: 10px;
     --mn-pending-tab-cell: 50px;
     --mn-pending-sheet-max: 70vh;
     /* The chat's back button and the header room it needs, as the phone layout has them. */
@@ -864,7 +866,8 @@ Please see LICENSE files in the repository root for full details.
 
     [data-shell="new"][data-tabbar="on"] .mj_App {
         padding-bottom: calc(
-            var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0)
+            var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + var(--mn-pending-tab-content-gap) +
+                env(safe-area-inset-bottom, 0)
         );
     }
 
@@ -915,6 +918,12 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-tab-icon);
 }
 
+/* The tab bar's drawings are the prototype's 1.5 stroke. */
+[data-shell="new"] .mn_ShellTab_icon svg:not(.mn_CoordinatorGlyph),
+[data-shell="new"] .mn_ShellSearch svg {
+    stroke-width: var(--mn-pending-rail-glyph-stroke);
+}
+
 [data-shell="new"] .mn_ShellTab {
     display: flex;
     min-width: var(--mn-pending-tab-cell);
@@ -935,6 +944,11 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_ShellTab_icon {
     position: relative;
     display: flex;
+}
+
+/* The Coordinator tab's robot cuts its eyes out in the tab bar's own colour. */
+[data-shell="new"] .mn_ShellTab .mn_CoordinatorGlyph_eye {
+    fill: var(--matron-surface-card);
 }
 
 [data-shell="new"] .mn_ShellTab_label {

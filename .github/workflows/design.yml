@@ -42,6 +42,7 @@ jobs:
             # height, no overflow, no page errors, nothing past the local server.
             - run: pnpm design:shell
             - run: pnpm design:top-bar --strict
+            - run: pnpm design:pwa-insets
             # Typing in the new Chats look, at the bottom of a long thread and mid-thread: the
             # timeline never moves, except to keep the last message above a bar that grew a line.
             - run: pnpm design:typing
@@ -57,6 +58,7 @@ jobs:
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
             # gaps, bar sizes, and a height that settles after a scroll.
             - run: pnpm design:chat-header --strict
+            - run: pnpm design:chat-cards --strict
             - run: pnpm design:sheet --look current
             - run: pnpm design:sheet --look new
             - run: pnpm design:gallery --look current

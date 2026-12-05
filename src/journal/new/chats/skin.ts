@@ -35,6 +35,8 @@ export {
     FilesGlyph,
     findGlyphs,
     GaugeGlyph,
+    JumpGlyph,
+    PlayGlyph,
     HeaderSearchButton,
     MicGlyph,
     MissionGlyph,
@@ -56,6 +58,8 @@ export { UpdateToast } from "./UpdateToast";
 export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
+export { quietSystemEvent, quietTranscript } from "./quiet-system";
+export { quietLine, quietNoticePresentation, breakQuietSection } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
 export { ItemRef } from "./item-ref";

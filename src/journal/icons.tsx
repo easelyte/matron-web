@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React from "react";
+import { AdaptiveIcon } from "./adaptive-icon";
 
 type IconProps = React.SVGProps<SVGSVGElement>;
 
@@ -36,39 +37,39 @@ export function PromptGlyph({ strokeWidth = "1.7", ...props }: IconProps): React
 export function SettingsIcon(props: IconProps): React.ReactElement {
     // v3 mock uses a sliders/faders glyph (not the cog) for settings.
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="gear" {...props}>
             <path d="M4 8h9M17 8h3M4 16h3M11 16h9" />
             <circle cx="15" cy="8" r="2" />
             <circle cx="9" cy="16" r="2" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function ComposeIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="edit" {...props}>
             <path d="M12 20h8" />
             <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function FileEditIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon width={16} height={16} {...props}>
+        <AdaptiveIcon drawing="edit" width={16} height={16} {...props}>
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
             <path d="M14 2v6h6" />
             <path d="M15.5 12.5a2.1 2.1 0 0 1 3 3L12 22l-4 1 1-4Z" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function SearchIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="search" {...props}>
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-4-4" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -102,21 +103,15 @@ export function PulseIcon(props: IconProps): React.ReactElement {
     );
 }
 
-export function MarkReadIcon(props: IconProps): React.ReactElement {
+export function CheckIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="check" {...props}>
             <path d="m5 12 4 4 10-10" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
-export function CheckIcon(props: IconProps): React.ReactElement {
-    return (
-        <Icon {...props}>
-            <path d="m5 12 4 4 10-10" />
-        </Icon>
-    );
-}
+export const MarkReadIcon = CheckIcon;
 
 export function InactiveIcon(props: IconProps): React.ReactElement {
     return (
@@ -165,18 +160,18 @@ export function FailedIcon(props: IconProps): React.ReactElement {
 
 export function PinIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="pin" {...props}>
             <path d="M9 4h6l-1 6 3 3H7l3-3-1-6Z" />
             <path d="M12 16v4" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function StarIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="star" {...props}>
             <path d="M12 4l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.9 7.2 19l.9-5.4L4.2 9.7l5.4-.8L12 4Z" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -217,19 +212,19 @@ export function UnarchiveIcon(props: IconProps): React.ReactElement {
 
 export function KebabIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props} fill="currentColor" stroke="none">
+        <AdaptiveIcon drawing="more" {...props} fill="currentColor" stroke="none">
             <circle cx="5" cy="12" r="1.5" />
             <circle cx="12" cy="12" r="1.5" />
             <circle cx="19" cy="12" r="1.5" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function ChevronLeftIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="chevL" {...props}>
             <path d="m15 18-6-6 6-6" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -244,9 +239,9 @@ export function MicOnIcon(props: IconProps): React.ReactElement {
 
 export function StopIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props} fill="currentColor" stroke="none">
+        <AdaptiveIcon drawing="inlineStop" {...props} fill="currentColor" stroke="none">
             <rect x="6" y="6" width="12" height="12" rx="1" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -268,27 +263,27 @@ export function SendIcon(props: IconProps): React.ReactElement {
 
 export function CompactIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="compress" {...props}>
             {/* two arrows collapsing inward — compress, matches apple's arrow.down.right.and.arrow.up.left */}
             <path d="M9 9 4 4M4 8V4h4" />
             <path d="m15 15 5 5M20 16v4h-4" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function ChevronDownIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="chevD" {...props}>
             <path d="m6 9 6 6 6-6" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function ChevronUpIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="chevU" {...props}>
             <path d="m18 15-6-6-6 6" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -303,19 +298,19 @@ export function ArrowUpToLineIcon(props: IconProps): React.ReactElement {
 
 export function CloseIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="x" {...props}>
             <path d="M18 6 6 18M6 6l12 12" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 // Document glyph for the upload file-info row (folded-corner sheet, design *-upload-* statics).
 export function FileIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="file" {...props}>
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
             <path d="M14 2v6h6" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -387,10 +382,10 @@ export function ArchiveFileIcon(props: IconProps): React.ReactElement {
 export function ClipboardIcon(props: IconProps): React.ReactElement {
     // Plain "Copy" — a clipboard/overlapping-sheets glyph (design light-message-menu).
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="copy" {...props}>
             <rect x="9" y="9" width="11" height="11" rx="2" />
             <path d="M15 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -417,9 +412,9 @@ export function CodeBracketsIcon(props: IconProps): React.ReactElement {
 // zoom + download affordances the lightbox needs.
 export function ChevronRightIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="chevR" {...props}>
             <path d="m9 18 6-6-6-6" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -474,48 +469,48 @@ export function ResetIcon(props: IconProps): React.ReactElement {
 /** Clockwise circular arrow (↻): ask for a fresh copy. */
 export function RefreshIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="refresh" {...props}>
             <path d="M20 12a8 8 0 1 1-2.34-5.66" />
             <path d="M20 4v4h-4" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 /* Nav rail entries (the Mac's SF Symbols redrawn in this set's 24px stroke style). */
 export function ProjectsIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="projects" {...props}>
             <path d="M5 21V4" />
             <path d="M5 4h12l-2 4 2 4H5" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function DecisionsIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="scales" {...props}>
             <circle cx="12" cy="12" r="9" />
             <path d="m8 12 3 3 5-6" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function ConversationsIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="convos" {...props}>
             <path d="M4 5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2V7a2 2 0 0 1 1-2z" />
             <path d="M18 9h1a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3v3l-4-3h-3" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function MemoriesIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="brain" {...props}>
             <path d="M12 4v16" />
             <path d="M9.5 4A3 3 0 0 0 6 7a3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3.5 3H12V4z" />
             <path d="M14.5 4A3 3 0 0 1 18 7a3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3.5 3H12V4z" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -580,19 +575,19 @@ export function AlarmIcon(props: IconProps): React.ReactElement {
 
 export function WarningTriangleIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="warn" {...props}>
             <path d="M10.3 4.2 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" />
             <path d="M12 9.5v4M12 17h.01" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function ShieldCheckIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="shield" {...props}>
             <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" />
             <path d="m9 12 2 2 4-4.5" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -620,12 +615,12 @@ export function MediaBrowserIcon(props: IconProps): React.ReactElement {
 export function BranchIcon(props: IconProps): React.ReactElement {
     // A subagent: one line splitting into two.
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="branch" {...props}>
             <path d="M6 3v12" />
             <circle cx="6" cy="18" r="2.5" />
             <circle cx="18" cy="6" r="2.5" />
             <path d="M18 8.5a9 9 0 0 1-9 9" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
@@ -640,18 +635,18 @@ export function LinkIcon(props: IconProps): React.ReactElement {
 
 export function BellIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="bell" {...props}>
             <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
             <path d="M10 20.5a2 2 0 0 0 4 0" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 
 export function BellSlashIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="bellx" {...props}>
             <path d="M8.5 5.9A6 6 0 0 1 18 11v4M6 11v5l-1.5 2H17" />
             <path d="M10 20.5a2 2 0 0 0 4 0M3 3l18 18" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
