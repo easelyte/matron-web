@@ -172,6 +172,39 @@ describe("media viewer in the new Chats look", () => {
         }
     });
 
+    it.each([true, false])("shows PDF failure under the correct look (%s)", async (skinned) => {
+        const skin = skinned ? await loadChatsSkin() : undefined;
+        const failedClient = {
+            mediaUrl: jest.fn().mockRejectedValue(new Error("Invalid PDF")),
+        } as unknown as MatronJournalClient;
+        const items: MediaItem[] = [
+            { mediaId: "pdf", kind: "pdf", fileKind: "pdf", isImageEvent: false, filename: "report.pdf" },
+        ];
+        await act(async () =>
+            root.render(
+                <ChatsLookContext.Provider value={skin}>
+                    <MediaViewer
+                        client={failedClient}
+                        items={items}
+                        initialMediaId="pdf"
+                        opener={null}
+                        onClose={() => {}}
+                    />
+                </ChatsLookContext.Provider>,
+            ),
+        );
+        expect(scrim().hasAttribute("data-look")).toBe(skinned);
+        if (skinned) {
+            const empty = scrim().querySelector(".mn_EmptyState");
+            expect(empty?.textContent).toBe("Couldn't show this PDF");
+            expect(empty?.querySelector('svg[data-empty-icon="file"]')).not.toBeNull();
+        } else {
+            expect(scrim().querySelector(".mj_MediaViewer_error")?.textContent).toBe("Invalid PDF");
+            expect(scrim().querySelector(".mj_MediaViewer_retry")).not.toBeNull();
+            expect(scrim().querySelector(".mn_EmptyState")).toBeNull();
+        }
+    });
+
     it("styles only under the new look, on the sunken ground", () => {
         const css = readFileSync(join(__dirname, "../new/chats/media-viewer.pcss"), "utf8").replace(
             /\/\*[\s\S]*?\*\//g,

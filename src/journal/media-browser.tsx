@@ -241,7 +241,11 @@ export function MediaBrowserSheet({
     } else if (tab === "media") {
         body =
             entries.media.length === 0 ? (
-                <EmptyTab icon={<MediaBrowserIcon aria-hidden />} title="No media yet" />
+                chatsSkin ? (
+                    <chatsSkin.EmptyState icon="image">No media yet</chatsSkin.EmptyState>
+                ) : (
+                    <EmptyTab icon={<MediaBrowserIcon aria-hidden />} title="No media yet" />
+                )
             ) : (
                 <div className="mj_MediaBrowser_grid">
                     {entries.media.map((item, index) => (
@@ -264,7 +268,11 @@ export function MediaBrowserSheet({
     } else if (tab === "files") {
         body =
             entries.files.length === 0 ? (
-                <EmptyTab icon={<FileIcon aria-hidden />} title="No files yet" />
+                chatsSkin ? (
+                    <chatsSkin.EmptyState icon="file">No files yet</chatsSkin.EmptyState>
+                ) : (
+                    <EmptyTab icon={<FileIcon aria-hidden />} title="No files yet" />
+                )
             ) : (
                 <MediaViewerContext.Provider value={fileViewerValue}>
                     <MarkdownPreviewContext.Provider value={fileMarkdownValue}>
@@ -281,7 +289,11 @@ export function MediaBrowserSheet({
     } else {
         body =
             entries.links.length === 0 ? (
-                <EmptyTab icon={<LinkIcon aria-hidden />} title="No links yet" />
+                chatsSkin ? (
+                    <chatsSkin.EmptyState icon="link">No links yet</chatsSkin.EmptyState>
+                ) : (
+                    <EmptyTab icon={<LinkIcon aria-hidden />} title="No links yet" />
+                )
             ) : (
                 <ul className="mj_MediaBrowser_list mj_MediaBrowser_links">
                     {entries.links.map((link) => (
