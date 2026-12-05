@@ -645,6 +645,21 @@ function mountChats(): void {
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
+        ...(params.get("connection") === "reconnecting" ? { connection: "connecting" as const } : {}),
+        ...(params.get("blockedLink") === "1"
+            ? {
+                  events: [
+                      {
+                          seq: 1,
+                          convo_id: selected,
+                          ts: CHATS_DEMO_NOW - 1000,
+                          sender: "agent:claude",
+                          type: "text",
+                          payload: { body: "[Blocked fixture](example:blocked)" },
+                      },
+                  ],
+              }
+            : {}),
     };
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
