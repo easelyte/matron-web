@@ -23,3 +23,5 @@ export function TasksSkin(): null {
 
 export { TaskSidebarDetail, type TaskSidebarDetailProps } from "./TaskSidebarDetail";
 export { TaskSidebarPlacement } from "./TaskSidebarPlacement";
+
+export { TaskSidebarEmpty } from "./TaskSidebarEmpty";

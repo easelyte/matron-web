@@ -22,12 +22,13 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
+import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "./files-link";
 import type { Highlighter } from "./highlighter";
 import { parseOwnTrackerUrl } from "./link-path";
 import { parseContactLink } from "./contact-link";
-import { ChatsLookContext } from "./chats-look";
+import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { TrackerLinkTarget } from "./tracker-link-title";
 import type { MatronLinkKind, TrackerLinkHandler } from "./types";
 
@@ -176,7 +177,7 @@ export function markdownToPlainText(source: string): string {
         .trim();
 }
 
-interface HighlightNode {
+export interface HighlightNode {
     type: string;
     tagName?: string;
     value?: string;
@@ -470,6 +471,7 @@ function fencedCodeSource(node: ExtraProps["node"], source: string): string | un
 function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.ReactElement {
     const raw = fencedCodeSource(node, source) ?? (node ? toString(node) : "");
     const language = fenceLanguage(node, source);
+    const feedback = useFeedback();
     const [copyLabel, setCopyLabel] = useState("copy");
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const mountedRef = useRef(true);
@@ -494,6 +496,10 @@ function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.
         clearCopyTimer();
         const copied = await copyText(raw);
         if (!mountedRef.current || operation !== copyOperationRef.current) return;
+        if (feedback) {
+            feedback(copyFeedback(copied));
+            return;
+        }
         setCopyLabel(copied ? "copied" : "copy failed");
         clearCopyTimer();
         timerRef.current = setTimeout(() => {
@@ -567,7 +573,7 @@ function trackerLinkNumber(
 const isModifiedClick = (event: React.MouseEvent): boolean =>
     event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, chatsOn = false) {
+function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin) {
     return {
         pre(props) {
             return <CodeBlock {...props} source={source} />;
@@ -610,8 +616,9 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, chats
                                 user={target.user}
                                 num={target.num}
                                 linkText={hastText(node)}
-                                inlineItem={chatsOn && tracker.kind === "item"}
-                                autoItem={chatsOn && tracker.kind === "link"}
+                                inlineItem={tracker.kind === "item"}
+                                autoItem={tracker.kind === "link"}
+                                ItemRef={skin?.ItemRef}
                             >
                                 {children}
                             </TrackerLinkTarget>
@@ -703,7 +710,6 @@ function MarkdownBodyComponent({
 }: MarkdownBodyProps): React.ReactElement {
     const isDocument = variant === "document";
     const skin = useContext(ChatsLookContext);
-    const chatsOn = Boolean(skin);
     // Re-render once the highlighter arrives; the props-only memo below does not block this.
     useSyncExternalStore(subscribeHighlighter, highlighterReady, highlighterReady);
     if (exceedsMarkdownRenderLimit(text)) {
@@ -711,7 +717,7 @@ function MarkdownBodyComponent({
     }
 
     const urlTransform = onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform;
-    const components = componentsFor(text, onTrackerLink, chatsOn && chatMessage);
+    const components = componentsFor(text, onTrackerLink, chatMessage ? skin : undefined);
     const markdown =
         skin && chatMessage && !isDocument
             ? skin.withBlockedLinks(components, urlTransform)

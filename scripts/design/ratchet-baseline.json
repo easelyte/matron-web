@@ -15,9 +15,17 @@
         "colour": 0,
         "spacing": 5
     },
+    "src/journal/coordinator-sheets.pcss": {
+        "colour": 0,
+        "spacing": 26
+    },
     "src/journal/coordinator.pcss": {
         "colour": 0,
-        "spacing": 29
+        "spacing": 3
+    },
+    "src/journal/devices-settings.pcss": {
+        "colour": 0,
+        "spacing": 13
     },
     "src/journal/goto-number.tsx": {
         "colour": 1,
@@ -37,7 +45,7 @@
     },
     "src/journal/shell.pcss": {
         "colour": 4,
-        "spacing": 127
+        "spacing": 114
     },
     "src/journal/subagents.pcss": {
         "colour": 0,

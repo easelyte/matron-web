@@ -13,9 +13,9 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
+import { dateTimeFormat } from "../../date-format";
 import { workerKind } from "../../client";
 import type { ConversationRowActions } from "../../components";
-import { dateTimeFormat } from "../../date-format";
 import {
     BranchIcon,
     ChevronLeftIcon,
@@ -52,25 +52,15 @@ export interface ChatRowProps {
     needsYou: number;
     isNew: boolean;
     timestamp: string;
-    /** Relative time on the right; absent shows the clock label. */
-    relativeTime?: string;
+    /** Last activity and its displayed relative age; absent shows the clock label. */
+    lastTs?: number;
+    age?: string;
     collapsedCount: number;
     collapsedUnread: boolean;
     preview: string;
     agents: ClientState["agents"];
     coordinator?: boolean;
     actions: ConversationRowActions;
-}
-
-/** The row time as the new look writes it: now, 25m, 3h, 2d, 3w. */
-export function relativeAge(ageMs: number): string {
-    const minutes = Math.floor(Math.max(0, ageMs) / 60_000);
-    if (minutes < 1) return "now";
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h`;
-    const days = Math.floor(hours / 24);
-    return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
 
 /** One chat or room row: box avatar with the running ring, title, state line, preview, time and badges. */
@@ -86,7 +76,8 @@ export function ChatRow({
     needsYou,
     isNew,
     timestamp,
-    relativeTime,
+    lastTs,
+    age,
     collapsedCount,
     collapsedUnread,
     preview,
@@ -101,7 +92,7 @@ export function ChatRow({
             : agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name?.trim() ||
               conversation.agent_device_name?.trim() ||
               undefined;
-    const lastTs = conversation.last_ts ?? conversation.created_at;
+    const relative = lastTs !== undefined && age !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
     const worker = workerKind(conversation);
     const autoTitle = conversation.auto_title;
@@ -189,12 +180,15 @@ export function ChatRow({
                     <span
                         className="mn_ChatRow_time"
                         title={
-                            relativeTime !== undefined
-                                ? dateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(lastTs)
+                            relative
+                                ? dateTimeFormat(undefined, {
+                                      dateStyle: "medium",
+                                      timeStyle: "short",
+                                  }).format(lastTs)
                                 : undefined
                         }
                     >
-                        {relativeTime ?? timestamp}
+                        {relative ? age : timestamp}
                     </span>
                     {(isNew || needsYou > 0 || conversation.unread_count > 0 || overrideUnread) && (
                         <span className="mn_ChatRow_badges">
