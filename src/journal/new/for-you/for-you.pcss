@@ -25,6 +25,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_ForYouHost {
     --mn-bold-family: "Matron Inter Bold", var(--mj-font-family-ui);
     --mn-pending-row-title-line: 19.5px;
+    --mn-pending-row-title-tracking: -0.003em;
+    --mn-pending-mission-line: 15px;
+    --mn-pending-root-title-tracking: -0.02em;
     --mn-pending-tab-height: 37.2px;
     --mn-pending-tab-underline: 2px;
     --mn-pending-tab-height-narrow: 40px;
@@ -161,6 +164,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
     font-weight: var(--mn-pending-weight-medium);
     cursor: pointer;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_FyTab_selected {
@@ -170,10 +174,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_FyTab_count {
-    color: var(--matron-accent-fill);
+    color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-pending-weight-medium);
     font-variant-numeric: tabular-nums;
+    line-height: var(--matron-line-meta);
 }
 
 /* ---------- Rows (FY-4 to FY-13) ---------- */
@@ -239,6 +244,7 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--mn-pending-row-title-line);
     white-space: nowrap;
     text-overflow: ellipsis;
+    letter-spacing: var(--mn-pending-row-title-tracking);
 }
 
 [data-look="new"] .mn_FyRow_time {
@@ -246,6 +252,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     white-space: nowrap;
+    line-height: var(--mn-pending-meta-height);
 }
 
 [data-look="new"] .mn_FyRow_summary {
@@ -331,6 +338,8 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    font-size: var(--matron-type-label);
+    line-height: var(--mn-pending-mission-line);
 }
 
 /* A row without a button: the summary and the meta line run to the row's edge. */
@@ -553,5 +562,15 @@ Please see LICENSE files in the repository root for full details.
         width: max(100%, var(--matron-height-glass));
         height: max(100%, var(--matron-height-glass));
         translate: -50% -50%;
+    }
+}
+
+[data-look="new"] .mn_FyTab_selected .mn_FyTab_count {
+    color: var(--matron-accent-fill);
+}
+@container fy (max-width: 700px) {
+    [data-look="new"] .mn_FyHeader_title {
+        line-height: var(--matron-height-glass);
+        letter-spacing: var(--mn-pending-root-title-tracking);
     }
 }

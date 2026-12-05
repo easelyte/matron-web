@@ -71,8 +71,9 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_TrackerItemRow_title {
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
-    font-weight: var(--mn-pending-weight-semibold);
-    line-height: var(--matron-line-item-title);
+    font-weight: var(--mn-pending-weight-bold);
+    line-height: 1.3;
+    letter-spacing: -0.003em;
 }
 
 [data-look="new"] .mj_TrackerItemRow_notice .mj_TrackerItemRow_title {
@@ -82,6 +83,10 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_TrackerItemRow_num {
     color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    font-weight: 400;
+    letter-spacing: normal;
 }
 
 [data-look="new"] .mj_TrackerItemRow_body {
@@ -93,7 +98,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_TrackerItemRow_meta {
     gap: var(--matron-space-4);
     color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
+    font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
 }
 
@@ -337,8 +342,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks .mj_ChatTasks_title {
     color: var(--matron-text-primary);
-    font-size: var(--matron-type-title);
+    font-size: var(--matron-type-row-title);
     font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"].mj_ChatTasks .mj_TrackerSection_header {
@@ -346,6 +352,8 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+    letter-spacing: 0.07em;
 }
 
 /* An item opened inside the sidebar, in place of the list. */
@@ -437,4 +445,18 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerToggleTab {
     min-height: var(--matron-height-glass);
+}
+
+[data-look="new"].mj_ChatTasks .mj_TrackerToggleTab {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+    color: var(--matron-text-primary);
+}
+@media (max-width: 599px) {
+    [data-look="new"].mj_ChatTasks .mj_ChatTasks_title {
+        font-weight: 400;
+    }
+    [data-look="new"] .mj_TrackerItemRow_title {
+        font-weight: var(--mn-pending-weight-semibold);
+    }
 }
