@@ -28,7 +28,7 @@ test("hide delivered routines and queue notices, not uncertain prompts or failur
         event(6, "prompt", { kind: "queued_release" }),
         event(7, "text", { body: "[Session ended (exit 1)]" }),
     );
-    expect(quietTranscript(events).map((e) => e.seq)).toEqual([1, 2, 3, 4, 6, 7]);
+    expect(quietTranscript(events).map((e) => e.seq)).toEqual([2, 3, 4, 6, 7]);
 });
 
 test("only matched notices disappear", () => {

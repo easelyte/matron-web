@@ -54,7 +54,8 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
         if (
             event.type === "routine" &&
             p.action === "fired" &&
-            (p.outcome === "applied now" || p.outcome === "delivered")
+            typeof p.outcome === "string" &&
+            /^(?:applied\b|delivered$)/.test(p.outcome)
         )
             return false;
         if (event.type !== "text" || isOperatorEvent(event)) return true;
