@@ -11,6 +11,8 @@ Please see LICENSE files in the repository root for full details.
  * the screen's markup reads these through the skin context.
  */
 
+import { isSystemNoticeEvent } from "../../system-notice";
+import { displaySender, type JournalEvent } from "../../types";
 import { changedFiles, classify, isShellStep, stepsOf, type TurnItem } from "../../turn-grouping";
 
 const MODEL_FAMILIES = ["opus", "sonnet", "haiku"] as const;
@@ -72,4 +74,26 @@ export function stepsSummary(items: readonly TurnItem[]): string {
         helpers && `Started ${plural(helpers, "helper", "helpers")}`,
     ].filter((part): part is string => Boolean(part));
     return parts.join(" · ");
+}
+
+/** The model an agent's own message says it was written by, when the event carries one. */
+function ownAgentModel(event: JournalEvent): string | undefined {
+    if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) return undefined;
+    const model = event.payload?.model;
+    return typeof model === "string" && model.trim() ? model : undefined;
+}
+
+export function messageAgentName(event: JournalEvent): string {
+    const model = ownAgentModel(event);
+    return model ? agentName(model, event.sender) : displaySender(event.sender);
+}
+
+/** Name a streaming reply as the agent's last message was named. */
+export function streamAgentName(events: readonly JournalEvent[]): string {
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+        const event = events[index];
+        if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) continue;
+        return messageAgentName(event);
+    }
+    return "agent";
 }

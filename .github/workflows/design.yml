@@ -50,6 +50,7 @@ jobs:
             - run: pnpm design:chat-activity --strict
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
+            - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
             - run: pnpm design:chat-find
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
