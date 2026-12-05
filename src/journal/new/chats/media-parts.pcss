@@ -203,3 +203,66 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SubChatHeader .mj_HeaderState_running {
     color: var(--matron-status-working);
 }
+
+[data-look="new"] .mn_VoicePlayer {
+    --mn-pending-voice-icon: 14px;
+    --mn-pending-voice-chip-tint: 14%;
+    --mn-pending-voice-chip-radius: 50%;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    gap: var(--matron-space-4);
+    width: min(calc(var(--matron-width-list) * 0.85), var(--mn-pending-bubble-max));
+    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+}
+
+[data-look="new"] .mn_VoicePlayer_play {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: var(--matron-height-button);
+    height: var(--matron-height-button);
+    padding: 0;
+    border: 0;
+    border-radius: var(--mn-pending-voice-chip-radius);
+    background: color-mix(in srgb, currentColor var(--mn-pending-voice-chip-tint), transparent);
+    color: inherit;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_VoicePlayer_play svg {
+    width: var(--mn-pending-voice-icon);
+    height: var(--mn-pending-voice-icon);
+}
+
+[data-look="new"] .mn_VoicePlayer_wave {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--matron-height-button);
+}
+
+[data-look="new"] .mn_VoicePlayer_wave i {
+    flex: none;
+    width: var(--matron-space-1);
+    border-radius: var(--matron-space-1);
+    background: currentColor;
+    opacity: 0.5;
+}
+
+[data-look="new"] .mn_VoicePlayer_duration {
+    flex: none;
+    font-size: var(--matron-type-label);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mn_VoicePlayer {
+    border-radius: var(--mn-pending-bubble-radius);
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+}

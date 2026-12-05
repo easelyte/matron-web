@@ -9,6 +9,8 @@ import { FILE_VIEWER_OPEN } from "../files-link";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { ChatsLookContext } from "../chats-look";
+import * as skin from "../new/chats/skin";
 import type { MatronJournalClient } from "../client";
 import type { EventPayload, JournalEvent } from "../types";
 import {
@@ -111,6 +113,60 @@ describe("ItemCard", () => {
         expect(card?.classList.contains("mj_TrackerCard_needsyou")).toBe(true);
         expect(container.querySelector(".mj_TrackerStatusPill")?.textContent).toBe("Needs you");
         expect(container.querySelector(".mj_TrackerCard_num")?.textContent).toBe("#3");
+    });
+
+    it("labels new-look item embeds and leaves their title button actionable; transfer stays unchanged", async () => {
+        const client = fakeClient();
+        const payload = { action: "created", kind: "decision", num: 5, title: "Review examples", awaiting: "user" };
+        const { container, root } = await mount(
+            <ChatsLookContext.Provider value={skin}>
+                <ItemCard client={client as unknown as MatronJournalClient} event={event("item", payload)} />
+                <ItemCard
+                    client={client as unknown as MatronJournalClient}
+                    event={event("item", { ...payload, consent: "handover" })}
+                />
+                <ItemCard
+                    client={client as unknown as MatronJournalClient}
+                    event={event("item", { ...payload, consent: "transfer" })}
+                />
+            </ChatsLookContext.Provider>,
+        );
+        expect(container.querySelectorAll(".mj_ItemEmbed")).toHaveLength(2);
+        expect(container.querySelector(".mj_ItemEmbed_kind")?.textContent).toBe("Decision · ");
+        expect(container.querySelector(".mj_ItemEmbed_offer")?.textContent).toBe("Handover offer");
+        const link = container.querySelector<HTMLAnchorElement>(".mj_ItemEmbed a")!;
+        expect(link.textContent).toBe("#5");
+        await act(async () => link.click());
+        expect(client.openTrackerItem).toHaveBeenCalledWith(5);
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>(".mj_ItemEmbed .mj_TrackerCard_title")!.click(),
+        );
+        expect(client.openTrackerItem).toHaveBeenCalledTimes(2);
+        const button = container.querySelector<HTMLButtonElement>(".mj_ItemEmbed_handover button")!;
+        await act(async () => button.click());
+        expect(client.openTrackerItem).toHaveBeenCalledTimes(3);
+        expect(container.querySelectorAll(".mj_TrackerCard_num")[2].textContent).toBe("#5");
+        await act(async () => root.unmount());
+    });
+
+    it("shows a circled question glyph and opens the item by its number link", async () => {
+        const client = fakeClient();
+        const { container, root } = await mount(
+            <ChatsLookContext.Provider value={skin}>
+                <ItemCard
+                    client={client as unknown as MatronJournalClient}
+                    event={event("item", { action: "created", kind: "question", num: 7, title: "Pick one" })}
+                />
+            </ChatsLookContext.Provider>,
+        );
+        expect(container.querySelector(".mn_KindGlyph_question circle")).not.toBeNull();
+        expect(container.querySelector(".mj_ItemEmbed_kind")?.textContent).toBe("Question · ");
+        const link = container.querySelector<HTMLAnchorElement>(".mj_TrackerCard_num a")!;
+        expect(link.textContent).toBe("#7");
+        expect(link.closest("button")).toBeNull();
+        await act(async () => link.click());
+        expect(client.openTrackerItem).toHaveBeenCalledWith(7);
+        await act(async () => root.unmount());
     });
 
     it("renders a closed item without the orange border even when it still records awaiting-user", async () => {

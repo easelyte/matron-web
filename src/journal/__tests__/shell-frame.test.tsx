@@ -357,6 +357,8 @@ describe("the phone tab bar", () => {
             "ops",
             "settings",
         ]);
+        expect(sheet()!.querySelectorAll(".mn_ShellMore_chevron")).toHaveLength(4);
+        expect(sheet()!.querySelector('[data-nav="integrations"]')).toBeNull();
         expect(document.activeElement).toBe(sheet()!.querySelector("button"));
         await act(async () => {
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

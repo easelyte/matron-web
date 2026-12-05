@@ -285,6 +285,9 @@ describe("Channels navigation", () => {
         expect(more.getAttribute("aria-label")).toBe("More, 2 need you, 3 unread");
         expect(more.querySelector(".mn_ShellBadge")?.textContent).toBe("2");
         await act(async () => more.click());
+        expect(
+            [...container.querySelectorAll(".mn_ShellMore [data-nav]")].map((item) => item.getAttribute("data-nav")),
+        ).toEqual(["projects", "memories", "channels", "ops", "settings"]);
         const row = container.querySelector<HTMLButtonElement>('.mn_ShellMore [data-nav="channels"]');
         expect(row?.getAttribute("aria-label")).toBe("Channels, 3 unread");
         expect(row?.querySelector(".mn_ShellBadge")?.textContent).toBe("3");
