@@ -12,6 +12,7 @@ import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 
+import { registerAppWorker, runsInstalled, unregisterAppWorker } from "./app-worker";
 import { MatronJournalClient } from "./client";
 import { MatronApp } from "./components";
 import "../design/matron-tokens.css";
@@ -33,3 +34,23 @@ createRoot(container).render(
     </React.StrictMode>,
 );
 void client.initialise();
+
+window.addEventListener(
+    "load",
+    () =>
+        // The off switch is fixed at build time, so a normal build carries none of its code.
+        process.env.OFFLINE_SHELL_OFF === "1"
+            ? void unregisterAppWorker(
+                  navigator.serviceWorker,
+                  process.env.PUBLIC_PATH || "/",
+                  "caches" in window ? window.caches : undefined,
+              )
+            : registerAppWorker({
+                  serviceWorker: navigator.serviceWorker,
+                  publicPath: process.env.PUBLIC_PATH || "/",
+                  production: process.env.NODE_ENV === "production",
+                  standalone: runsInstalled(window),
+                  pageUrl: location.href,
+              }),
+    { once: true },
+);
