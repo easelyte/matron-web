@@ -411,15 +411,15 @@ describe("new look voice review", () => {
         expect(button(container, "Record voice message")).toBeTruthy();
     });
 
-    it("ships with review off: Stop sends at once", async () => {
-        expect(voiceRecorder.VOICE_REVIEW_DEFAULT).toBe(false);
+    it("ships with review on: Stop opens review instead of sending", async () => {
+        expect(voiceRecorder.VOICE_REVIEW_DEFAULT).toBe(true);
         const { container, client } = await newComposer();
         const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
         await click(container, "Record voice message");
-        await click(container, "Stop and send voice message");
+        await click(container, "Stop recording");
         await advance(0);
-        expect(send).toHaveBeenCalledTimes(1);
-        expect(container.querySelector('button[aria-label="Play"]')).toBeNull();
+        expect(send).not.toHaveBeenCalled();
+        expect(button(container, "Play")).toBeTruthy();
     });
 
     it("the switch off sends immediately without review", async () => {
