@@ -1055,10 +1055,15 @@ Please see LICENSE files in the repository root for full details.
     cursor: default;
 }
 
-/* In a More row the count sits at the row's end, not on a glyph corner. */
+/* In a More row the count sits on the glyph's top-right corner, as on the tab bar. */
+[data-shell="new"] [data-look="new"] .mn_ShellMore_glyph {
+    position: relative;
+}
+
 [data-shell="new"] [data-look="new"] .mn_ShellMore_row .mn_ShellBadge {
-    position: static;
-    transform: none;
+    top: 0;
+    left: calc(var(--mn-pending-more-icon) + var(--matron-badge-offset-x));
+    --mn-rail-bg: var(--matron-surface-page);
 }
 
 /* ---------- Installed window: Back and Forward (SH-8) ---------- */
