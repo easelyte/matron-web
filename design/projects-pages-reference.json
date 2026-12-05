@@ -24,6 +24,19 @@
           255
         ]
       },
+      "lede": {
+        "left": 32,
+        "height": 19.6,
+        "fontSize": 14,
+        "fontWeight": 400,
+        "lineHeight": 19.6,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "back": null,
       "newMission": null,
       "headIcon": null,
@@ -316,6 +329,33 @@
           255
         ]
       },
+      "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "sideNavOn": {
         "background": [
           17,
@@ -365,6 +405,19 @@
         "left": 142,
         "fontSize": 13,
         "fontWeight": 400,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "lede": {
+        "left": 32,
+        "height": 39.2,
+        "fontSize": 14,
+        "fontWeight": 400,
+        "lineHeight": 19.6,
         "colour": [
           92,
           87,
@@ -664,6 +717,33 @@
           255
         ]
       },
+      "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "sideNavOn": {
         "background": [
           17,
@@ -713,6 +793,19 @@
         "left": 142,
         "fontSize": 13,
         "fontWeight": 400,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "lede": {
+        "left": 32,
+        "height": 39.2,
+        "fontSize": 14,
+        "fontWeight": 400,
+        "lineHeight": 19.6,
         "colour": [
           92,
           87,
@@ -929,6 +1022,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
       "sideGap": null
@@ -950,6 +1045,19 @@
         "left": 16,
         "fontSize": 15,
         "fontWeight": 400,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "lede": {
+        "left": 16,
+        "height": 39.2,
+        "fontSize": 14,
+        "fontWeight": 400,
+        "lineHeight": 19.6,
         "colour": [
           92,
           87,
@@ -1165,7 +1273,48 @@
       "sideProject": null,
       "sideProjectTitle": null,
       "sideProjectNeed": null,
-      "sideNav": null,
+      "sideNav": {
+        "left": 16,
+        "right": 16,
+        "height": 48,
+        "borderRadius": 0,
+        "paddingLeft": 6,
+        "fontSize": 15,
+        "fontWeight": 400,
+        "colour": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "right": 45,
+        "height": 21,
+        "fontSize": 15,
+        "fontWeight": 400,
+        "lineHeight": 21,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 16,
+        "height": 39.4,
+        "fontSize": 11,
+        "fontWeight": 600,
+        "letterSpacing": 0.9,
+        "textTransform": "uppercase",
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "sideNavOn": null,
       "sideMore": null,
       "sideGap": null
@@ -1184,6 +1333,14 @@
           173,
           182,
           195,
+          255
+        ]
+      },
+      "lede": {
+        "colour": [
+          175,
+          184,
+          198,
           255
         ]
       },
@@ -1387,6 +1544,22 @@
           230,
           234,
           241,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
           255
         ]
       },
@@ -1430,6 +1603,14 @@
           255
         ]
       },
+      "lede": {
+        "colour": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
       "newMission": null,
       "headIcon": null,
       "needPill": null,
@@ -1633,6 +1814,22 @@
           255
         ]
       },
+      "sideNavCount": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
       "sideNavOn": {
         "background": [
           102,
@@ -1670,6 +1867,14 @@
           173,
           182,
           195,
+          255
+        ]
+      },
+      "lede": {
+        "colour": [
+          175,
+          184,
+          198,
           255
         ]
       },
@@ -1827,6 +2032,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null
     },
@@ -1844,6 +2051,14 @@
           173,
           182,
           195,
+          255
+        ]
+      },
+      "lede": {
+        "colour": [
+          175,
+          184,
+          198,
           255
         ]
       },
@@ -2000,7 +2215,30 @@
       "sideProject": null,
       "sideProjectTitle": null,
       "sideProjectNeed": null,
-      "sideNav": null,
+      "sideNav": {
+        "colour": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
       "sideNavOn": null,
       "sideMore": null
     }
@@ -2020,6 +2258,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "back": null,
       "newMission": {
         "height": 26,
@@ -2581,6 +2820,33 @@
           27,
           24,
           21,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
+        "colour": [
+          92,
+          87,
+          79,
           255
         ]
       },
@@ -2614,6 +2880,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "back": null,
       "newMission": {
         "height": 26,
@@ -3178,6 +3445,33 @@
           255
         ]
       },
+      "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "sideNavOn": null,
       "sideMore": {
         "height": 30.8,
@@ -3208,6 +3502,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "back": {
         "fontSize": 13
       },
@@ -3689,6 +3984,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
       "sideGap": null
@@ -3707,6 +4004,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "back": {
         "fontSize": 15
       },
@@ -4065,6 +4363,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
       "sideGap": null
@@ -4079,6 +4379,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": {
         "background": [
           38,
@@ -4455,6 +4756,22 @@
           230,
           234,
           241,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
           255
         ]
       },
@@ -4478,6 +4795,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": {
         "background": [
           38,
@@ -4857,6 +5175,22 @@
           255
         ]
       },
+      "sideNavCount": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
       "sideNavOn": null,
       "sideMore": {
         "colour": [
@@ -4877,6 +5211,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": {
         "background": [
           38,
@@ -5207,6 +5542,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null
     },
@@ -5220,6 +5557,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
       "headIcon": null,
       "needPill": {
@@ -5468,6 +5806,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null
     }
@@ -5487,6 +5827,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "back": null,
       "newMission": null,
       "headIcon": {
@@ -5950,6 +6291,33 @@
           27,
           24,
           21,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
+        "colour": [
+          92,
+          87,
+          79,
           255
         ]
       },
@@ -5983,6 +6351,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "back": null,
       "newMission": null,
       "headIcon": {
@@ -6449,6 +6818,33 @@
           255
         ]
       },
+      "sideNavCount": {
+        "right": 23,
+        "height": 16.8,
+        "fontSize": 12,
+        "fontWeight": 400,
+        "lineHeight": 16.8,
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "sideCaption": {
+        "left": 10,
+        "height": 31.4,
+        "fontSize": 11,
+        "fontWeight": 400,
+        "letterSpacing": 0.7,
+        "textTransform": "uppercase",
+        "colour": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
       "sideNavOn": null,
       "sideMore": {
         "height": 30.8,
@@ -6479,6 +6875,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "back": {
         "fontSize": 13
       },
@@ -6862,6 +7259,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
       "sideGap": null
@@ -6880,6 +7279,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "back": {
         "fontSize": 15
       },
@@ -7253,6 +7653,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null,
       "sideGap": null
@@ -7267,6 +7669,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
       "headIcon": {
         "colour": [
@@ -7567,6 +7970,22 @@
           230,
           234,
           241,
+          255
+        ]
+      },
+      "sideNavCount": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
           255
         ]
       },
@@ -7590,6 +8009,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
       "headIcon": {
         "colour": [
@@ -7893,6 +8313,22 @@
           255
         ]
       },
+      "sideNavCount": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
+      "sideCaption": {
+        "colour": [
+          173,
+          182,
+          195,
+          255
+        ]
+      },
       "sideNavOn": null,
       "sideMore": {
         "colour": [
@@ -7913,6 +8349,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
       "headIcon": {
         "colour": [
@@ -8167,6 +8604,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null
     },
@@ -8180,6 +8619,7 @@
         ]
       },
       "range": null,
+      "lede": null,
       "newMission": null,
       "headIcon": null,
       "needPill": {
@@ -8427,6 +8867,8 @@
       "sideProjectTitle": null,
       "sideProjectNeed": null,
       "sideNav": null,
+      "sideNavCount": null,
+      "sideCaption": null,
       "sideNavOn": null,
       "sideMore": null
     }

@@ -174,10 +174,10 @@ describe("ProjectsScreen", () => {
         return full;
     }
 
-    it("shows the week's story cards, and opens a story's project", () => {
+    it("shows the week's lede and story cards, and opens a story's project", () => {
         const props = render();
         expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("This week");
-        expect(container.querySelector(".mn_PxLede")).toBeNull();
+        expect(container.querySelector(".mn_PxLede")!.textContent).toContain("Battery drain");
         const cards = container.querySelectorAll(".mn_PxGrid .mn_PxCard");
         expect(cards).toHaveLength(3);
         expect(cards[0].querySelector(".mn_PxCard_project")!.textContent).toBe("App reliability");
@@ -413,8 +413,12 @@ describe("ProjectsScreen", () => {
         expect(container.querySelector(".mn_PxBar_pick")!.textContent).toBe("This week");
         expect(container.querySelector(".mn_PxCard")).not.toBeNull();
         expect(container.querySelector(".mn_PxFoot")!.textContent).toContain("Went quiet");
-        expect(container.querySelector(".mn_PxFoot .mn_PxNav_count")).toBeNull();
-        expect(container.querySelector(".mn_PxFoot .mn_PxSide_caption")).toBeNull();
+        expect([...container.querySelectorAll(".mn_PxFoot .mn_PxNav_count")].map((el) => el.textContent)).toEqual([
+            "3",
+            "2",
+            "1",
+        ]);
+        expect(container.querySelector(".mn_PxFoot .mn_PxSide_caption")!.textContent).toBe("Worth a look");
     });
 
     it("narrow: the picker offers the sidebar's pages and opens one", () => {

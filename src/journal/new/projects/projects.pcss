@@ -249,7 +249,8 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-space-6);
 }
 
-[data-look="new"] .mn_PxSide .mn_PxSide_caption {
+[data-look="new"] .mn_PxSide .mn_PxSide_caption,
+[data-look="new"] .mn_PxFoot .mn_PxSide_caption {
     padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-2);
     font-weight: normal;
     letter-spacing: 0.06em;
@@ -296,6 +297,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_PxMain .mn_Seg_item svg {
     display: none;
+}
+
+[data-look="new"] .mn_PxLede {
+    margin: 0 0 var(--matron-space-7);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-title);
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_PxStatus {
@@ -710,13 +718,29 @@ Please see LICENSE files in the repository root for full details.
     margin-top: var(--matron-space-4);
 }
 
+[data-look="new"] .mn_PxFoot .mn_PxSide_caption {
+    padding: var(--mn-projects-head-gap) 0 var(--matron-space-3);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: 0.08em;
+}
+
 [data-look="new"] .mn_PxFoot_row {
     display: flex;
     align-items: center;
     gap: var(--matron-space-5);
     height: var(--mn-projects-foot-row);
+    padding: 0 var(--matron-space-3);
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
     font-size: var(--matron-type-row-title);
+}
+
+[data-look="new"] .mn_PxFoot .mn_PxSide_caption + .mn_PxFoot_row {
+    border-top: 0;
+}
+
+[data-look="new"] .mn_PxFoot .mn_PxNav_count {
+    font-size: inherit;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_PxFoot_row svg {

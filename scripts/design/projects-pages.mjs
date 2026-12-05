@@ -76,6 +76,7 @@ export const PARTS = {
         scope: "document",
     },
     range: { app: ".mn_PxHead_range", proto: ".phd .lo" },
+    lede: { app: ".mn_PxLede", proto: ".r27lede" },
     back: { app: ".mn_Back", proto: ".stkbar .stkback, .nav .back", scope: "document" },
     newMission: { app: ".mn_PageHead .mn_PillButton", proto: ".dh2 button.b" },
     headIcon: { app: ".mn_PageHead .mn_IconButton", proto: ".dh2 .ib" },
@@ -151,6 +152,24 @@ export const PARTS = {
     sideNav: {
         app: ".mn_PxNav:not(.mn_PxWeek_row .mn_PxNav):not(.mn_PxNav_more)",
         proto: ".pnav > .pn:not(.more)",
+        appPhone: ".mn_PxFoot_row",
+        protoPhone: ".pfoot .pfr",
+        scope: "document",
+        origin: "side",
+    },
+    sideNavCount: {
+        app: ".mn_PxSide .mn_PxNav_count",
+        proto: ".pnav > .pn em",
+        appPhone: ".mn_PxFoot .mn_PxNav_count",
+        protoPhone: ".pfoot .pfr em",
+        scope: "document",
+        origin: "side",
+    },
+    sideCaption: {
+        app: ".mn_PxSide .mn_PxSide_caption",
+        proto: ".pnav .pcap",
+        appPhone: ".mn_PxFoot .mn_PxSide_caption",
+        protoPhone: ".pfoot .pcap",
         scope: "document",
         origin: "side",
     },
@@ -264,6 +283,7 @@ const accepted = (screen, platform, measure) =>
 export const MEASURES = {
     pageTitle: [["left", 1], ...TEXT],
     range: [["left", 1], ...SMALL],
+    lede: [["left", 1], ["height", 1], ...TEXT],
     back: [["fontSize", 0.5]],
     newMission: CHIP,
     headIcon: [
@@ -398,6 +418,8 @@ export const MEASURES = {
     sideProjectTitle: [["left", 1], ...TEXT],
     sideProjectNeed: SMALL,
     sideNav: [...ROW, ["fontSize", 0.5], ["fontWeight", 0], ["colour", "colour"]],
+    sideNavCount: [["right", 1], ["height", 1], ...TEXT],
+    sideCaption: LABEL,
     sideNavOn: [["background", "colour"], ["borderRadius", 1], ...SMALL],
     sideMore: [["height", 1], ...SMALL],
     sideGap: [["height", 1]],
@@ -515,6 +537,9 @@ try {
                 if (absent) {
                     failures++;
                     lines.push(`  shown but absent in the design: ${part} (${absent.why})`);
+                } else if (["lede", "sideNavCount", "sideCaption"].includes(part)) {
+                    failures++;
+                    lines.push(`  missing in ${where === "app" ? "the app" : "the prototype"}: ${part}`);
                 } else if (where === "prototype" && accepted(screen, platform, part)) {
                     lines.push(`  accepted: ${part} (${accepted(screen, platform, part).why})`);
                 } else {

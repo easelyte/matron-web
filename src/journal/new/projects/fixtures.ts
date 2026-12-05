@@ -77,7 +77,7 @@ export function timelineFixture(now: number): TimelineFixture {
         start: weeks[0].start,
         end: weeks[0].end,
         final: false,
-        lede: "Battery drain is nearly fixed and the new look reached two more screens. One question on the heartbeat waits on you.",
+        lede: "Battery drain is nearly fixed, the new look reached two more screens, and the heartbeat needs your review.",
         stories: [
             {
                 title: "Hidden tabs stop draining the battery",
