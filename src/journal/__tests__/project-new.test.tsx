@@ -106,7 +106,7 @@ describe("ProjectScreen", () => {
     it("hides desktop-only cards and folds on phone widths", () => {
         const css = readFileSync("src/journal/new/project/project.pcss", "utf8");
         expect(css).toMatch(
-            /@container page \(max-width: 599px\) \{[^}]*\[data-look="new"\] \.mn_ProjectHost \.mn_PjLatestCard,\s*\[data-look="new"\] \.mn_ProjectHost \.mn_PjFilesCard,\s*\[data-look="new"\] \.mn_ProjectHost \.mn_PjFolds \{\s*display: none;/,
+            /@container page \(max-width: 599px\) \{[^}]*\[data-look="new"\] \.mn_ProjectHost \.mn_PjLatestCard,\s*\[data-look="new"\] \.mn_ProjectHost \.mn_PjFolds \{\s*display: none;/,
         );
     });
 

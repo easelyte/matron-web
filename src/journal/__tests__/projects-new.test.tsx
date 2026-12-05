@@ -174,10 +174,10 @@ describe("ProjectsScreen", () => {
         return full;
     }
 
-    it("shows the week's lede and story cards, and opens a story's project", () => {
+    it("shows the week's story cards, and opens a story's project", () => {
         const props = render();
         expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("This week");
-        expect(container.querySelector(".mn_PxLede")!.textContent).toContain("Battery drain");
+        expect(container.querySelector(".mn_PxLede")).toBeNull();
         const cards = container.querySelectorAll(".mn_PxGrid .mn_PxCard");
         expect(cards).toHaveLength(3);
         expect(cards[0].querySelector(".mn_PxCard_project")!.textContent).toBe("App reliability");
@@ -226,6 +226,9 @@ describe("ProjectsScreen", () => {
             "Visual refresh",
             "Release train",
             "Help pages",
+            "Faster search",
+            "Offline drafts",
+            "Background updates and notifications",
         ]);
         expect(rows[0].querySelector(".mn_PxSideProject_need")!.textContent).toBe("5");
         act(() => (rows[2] as HTMLButtonElement).click());
@@ -248,7 +251,7 @@ describe("ProjectsScreen", () => {
         const disclosures = container.querySelectorAll<HTMLButtonElement>(".mn_PxDisc");
         act(() => disclosures[1].click());
         const weeks = container.querySelectorAll(".mn_PxWeek");
-        expect(weeks[0].querySelectorAll(".mn_PxSideProject")).toHaveLength(4);
+        expect(weeks[0].querySelectorAll(".mn_PxSideProject")).toHaveLength(7);
         expect(weeks[1].querySelectorAll(".mn_PxSideProject")).toHaveLength(3);
         act(() => disclosures[1].click());
         expect(onForgetWeek).toHaveBeenCalledWith(timeline.weeks[1].week);
@@ -410,6 +413,8 @@ describe("ProjectsScreen", () => {
         expect(container.querySelector(".mn_PxBar_pick")!.textContent).toBe("This week");
         expect(container.querySelector(".mn_PxCard")).not.toBeNull();
         expect(container.querySelector(".mn_PxFoot")!.textContent).toContain("Went quiet");
+        expect(container.querySelector(".mn_PxFoot .mn_PxNav_count")).toBeNull();
+        expect(container.querySelector(".mn_PxFoot .mn_PxSide_caption")).toBeNull();
     });
 
     it("narrow: the picker offers the sidebar's pages and opens one", () => {

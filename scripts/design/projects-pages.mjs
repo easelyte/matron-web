@@ -76,7 +76,6 @@ export const PARTS = {
         scope: "document",
     },
     range: { app: ".mn_PxHead_range", proto: ".phd .lo" },
-    lede: { app: ".mn_PxLede", proto: null },
     back: { app: ".mn_Back", proto: ".stkbar .stkback, .nav .back", scope: "document" },
     newMission: { app: ".mn_PageHead .mn_PillButton", proto: ".dh2 button.b" },
     headIcon: { app: ".mn_PageHead .mn_IconButton", proto: ".dh2 .ib" },
@@ -155,20 +154,18 @@ export const PARTS = {
         scope: "document",
         origin: "side",
     },
-    sideNavCount: { app: ".mn_PxNav_count", proto: ".pnav > .pn em", scope: "document", origin: "side" },
     sideNavOn: { app: ".mn_PxNav_on", proto: ".pnav .pn.on", scope: "document", origin: "side" },
     sideMore: { app: ".mn_PxNav_more", proto: ".pnav .pn.more", scope: "document", origin: "side" },
     sideGap: { app: ".mn_PxSide_gap", proto: ".pnav .pgap", scope: "document", origin: "side" },
-    sideCaption: { app: ".mn_PxSide_caption", proto: ".pnav .pcap", scope: "document", origin: "side" },
 };
 
 /** Parts the design intentionally omits on specific platforms. */
 export const ABSENT = [
     {
         screen: "project",
-        parts: ["cardLatest", "cardFiles", "foldRow", "feedRow", "daySection"],
+        parts: ["cardLatest", "foldRow", "feedRow", "daySection"],
         platforms: /^iphone/,
-        why: "the design shows Latest, Files and the folds on desktop only",
+        why: "the design shows Latest and the folds on desktop only",
     },
 ];
 
@@ -252,6 +249,10 @@ export const ACCEPTED = [
     { screen: "projects", measure: "tile.height", platforms: /./, why: "the project-name line on tiles (kept extra)" },
     { screen: "project", measure: "fileTile.height", platforms: /./, why: "the design's mock thumbnails" },
     // Extras kept by decision, and how the parts map.
+    { screen: "project", measure: "newMission", platforms: /^iphone/, why: "kept: a way to act" },
+    { screen: "project", measure: "headIcon", platforms: /^iphone/, why: "kept: a way to act" },
+    { screen: "mission", measure: "newMission", platforms: /^iphone/, why: "kept: a way to act" },
+    { screen: "mission", measure: "headIcon", platforms: /^iphone/, why: "kept: a way to act" },
     { screen: "mission", measure: "seg.right", platforms: /^web/, why: "the menu kept right of the switch" },
     { screen: "mission", measure: "pageTitle.left", platforms: /^web/, why: "the design's title includes the number" },
 ];
@@ -263,7 +264,6 @@ const accepted = (screen, platform, measure) =>
 export const MEASURES = {
     pageTitle: [["left", 1], ...TEXT],
     range: [["left", 1], ...SMALL],
-    lede: [["fontSize", 0.5]],
     back: [["fontSize", 0.5]],
     newMission: CHIP,
     headIcon: [
@@ -319,7 +319,7 @@ export const MEASURES = {
     tileMarkYou: [["colour", "colour"]],
     tileMarkDone: [["colour", "colour"]],
     tileMarkNext: [["colour", "colour"]],
-    also: [["left", 1], ["height", 1], ...SMALL],
+    also: [["left", 1], ["height", 1], ["paddingLeft", 1], ["paddingTop", 1], ...SMALL],
     cardStatus: CARD,
     cardNeeds: CARD,
     cardLatest: CARD,
@@ -398,11 +398,9 @@ export const MEASURES = {
     sideProjectTitle: [["left", 1], ...TEXT],
     sideProjectNeed: SMALL,
     sideNav: [...ROW, ["fontSize", 0.5], ["fontWeight", 0], ["colour", "colour"]],
-    sideNavCount: SMALL,
     sideNavOn: [["background", "colour"], ["borderRadius", 1], ...SMALL],
     sideMore: [["height", 1], ...SMALL],
     sideGap: [["height", 1]],
-    sideCaption: [["left", 1], ["height", 1], ...LABEL.filter(([n]) => n !== "left" && n !== "height")],
 };
 
 /** Measures read in the dark theme: the colours that must follow it. */
@@ -517,6 +515,8 @@ try {
                 if (absent) {
                     failures++;
                     lines.push(`  shown but absent in the design: ${part} (${absent.why})`);
+                } else if (where === "prototype" && accepted(screen, platform, part)) {
+                    lines.push(`  accepted: ${part} (${accepted(screen, platform, part).why})`);
                 } else {
                     lines.push(`  missing in ${where === "app" ? "the app" : "the prototype"}: ${part}`);
                 }

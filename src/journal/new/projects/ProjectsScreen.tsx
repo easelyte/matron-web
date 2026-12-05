@@ -648,7 +648,6 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
         else
             body = (
                 <>
-                    {weekData.lede ? <p className="mn_PxLede">{weekData.lede}</p> : null}
                     <div className={view === "tiles" ? "mn_PxGrid" : "mn_PxList"}>
                         {weekData.stories.map((story) => (
                             <StoryCard
@@ -662,7 +661,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     </div>
                     {weekData.also.length > 0 ? (
                         <button type="button" className="mn_PxAlso" onClick={() => go({ kind: "all" })}>
-                            Also moved: {weekData.also.map((p) => p.title).join(", ")}
+                            <span>Also moved: {weekData.also.map((p) => p.title).join(", ")}</span>
                             <ChevronRightIcon aria-hidden="true" />
                         </button>
                     ) : null}
@@ -713,16 +712,13 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
             );
     }
 
-    const footRow = (target: ProjectsPage, label: string, count: number | null, icon: React.ReactNode) => (
+    const footRow = (target: ProjectsPage, label: string, icon: React.ReactNode) => (
         <button key={target.kind} type="button" className="mn_PxFoot_row" onClick={() => go(target)}>
             <span className="mn_PxFoot_icon">{icon}</span>
             <span className="mn_PxNav_label">{label}</span>
-            {count != null ? <span className="mn_PxNav_count">{count}</span> : null}
             <ChevronRightIcon aria-hidden="true" />
         </button>
     );
-    const quietTotal = quiet && quiet !== "error" ? quiet.total : null;
-    const longTotal = long && long !== "error" ? long.total : null;
     const pickerLabel = page.kind === "week" && week ? weekLabel(week, now) : pageTitle(page, week, now);
 
     const detail = props.detail;
@@ -785,11 +781,10 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                         {body}
                         {phone && page.kind === "week" ? (
                             <div className="mn_PxFoot">
-                                {footRow({ kind: "all" }, "All projects", openProjects, <ProjectsIcon />)}
-                                <h3 className="mn_Section mn_PxSide_caption">Worth a look</h3>
-                                {footRow({ kind: "quiet" }, "Went quiet", quietTotal, <ClockIcon />)}
-                                {footRow({ kind: "long" }, "Open a long time", longTotal, <HourglassIcon />)}
-                                {footRow({ kind: "finished" }, "Finished", null, <CheckMarkIcon />)}
+                                {footRow({ kind: "all" }, "All projects", <ProjectsIcon />)}
+                                {footRow({ kind: "quiet" }, "Went quiet", <ClockIcon />)}
+                                {footRow({ kind: "long" }, "Open a long time", <HourglassIcon />)}
+                                {footRow({ kind: "finished" }, "Finished", <CheckMarkIcon />)}
                             </div>
                         ) : null}
                     </section>

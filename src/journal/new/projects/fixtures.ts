@@ -68,7 +68,7 @@ export function timelineFixture(now: number): TimelineFixture {
             "Release train, App reliability and Help pages moved.",
             "Search got faster and Offline drafts started.",
         ][i],
-        moved: [4, 3, 2][i],
+        moved: [7, 3, 2][i],
         written: i !== 1,
     }));
 
@@ -110,7 +110,12 @@ export function timelineFixture(now: number): TimelineFixture {
                 marks: { for_you: 1, done: 1, next: false },
             },
         ],
-        also: [{ ...docs, moved: 2 }],
+        also: [
+            { ...docs, moved: 2 },
+            { ...search, moved: 1 },
+            { ...offline, moved: 1 },
+            { ...ref("pj_sync", 46, "Background updates and notifications"), moved: 1 },
+        ],
     };
 
     const lastWeek: TimelineWeek = {
