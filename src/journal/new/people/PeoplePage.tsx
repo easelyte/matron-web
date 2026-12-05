@@ -5,7 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { SharingSheet } from "../sharing/deferred";
 import React, { useRef, useState } from "react";
 import type { MatronJournalClient } from "../../client";
 import {
@@ -172,7 +171,6 @@ export function PeoplePage({
     onInvite: () => void;
     onPaste: () => void;
 }): React.ReactElement {
-    const [sharing, setSharing] = useState(false);
     const [busy, setBusy] = useState<string>();
     const [actionError, setActionError] = useState<string>();
     const [review, setReview] = useState<Contact>();
@@ -191,10 +189,6 @@ export function PeoplePage({
     };
     return (
         <>
-            <button className="mn_People_button" onClick={() => setSharing(true)}>
-                Sharing
-            </button>
-            {sharing && <SharingSheet client={client} onClose={() => setSharing(false)} />}
             <div className="mn_People_group">
                 {error ? (
                     <div className="mn_People_error" role="alert">

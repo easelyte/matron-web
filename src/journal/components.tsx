@@ -51,7 +51,6 @@ import {
 } from "./agent-chat";
 import { PromptPeopleGlyph } from "./icons";
 import { deferred } from "./lazy";
-import { SharingSheet } from "./new/sharing/deferred";
 const SharingCard = deferred(
     () => import("./new/sharing/SharingCard").then((m) => m.SharingCard),
     () => <p role="status">Loading request…</p>,
@@ -3818,7 +3817,6 @@ function HeaderOverflowMenu({
         [],
     );
 
-    const [sharing, setSharing] = useState(false);
     const [pinDialog, setPinDialog] = useState<PinDialogTarget>();
     const id = conversation.id;
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
@@ -4036,24 +4034,6 @@ function HeaderOverflowMenu({
                             {isUnread ? "Mark as read" : "Mark as unread"}
                         </button>
                     )}
-                    {chatsOn &&
-                        conversation.agent_device_id &&
-                        !conversation.parent_convo_id &&
-                        !conversation.kind &&
-                        id !== state.coordinatorConvoId && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    close();
-                                    setSharing(true);
-                                }}
-                            >
-                                <PromptPeopleGlyph />
-                                Share session…
-                            </button>
-                        )}
                     {chatsOn && <MenuSeparator />}
                     <button
                         className="mj_ConversationMenu_item"
@@ -4097,13 +4077,6 @@ function HeaderOverflowMenu({
                 >
                     {usage(closeUsage)}
                 </div>
-            )}
-            {sharing && (
-                <SharingSheet
-                    client={client}
-                    target={{ kind: "session", id, title: conversation.title }}
-                    onClose={() => setSharing(false)}
-                />
             )}
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />

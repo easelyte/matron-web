@@ -72,8 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     padding: var(--matron-space-3) var(--matron-space-5);
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
 }
-[data-look="new"] .mn_SharingCard button,
-[data-look="new"] .mn_SharingSheet button {
+[data-look="new"] .mn_SharingCard button {
     min-height: var(--matron-height-button);
     padding: 0 var(--matron-space-5);
     border: var(--matron-border-hair) solid var(--matron-line-default);
@@ -84,67 +83,19 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     cursor: pointer;
 }
 [data-look="new"] .mn_SharingCard button.mn_SharingPrimary,
-[data-look="new"] .mn_SharingSheet button.mn_SharingPrimary,
 [data-look="new"] .mn_SharingCard button.mj_PromptOption_affirmative {
     background: var(--matron-accent-fill);
     border-color: var(--matron-accent-fill);
     color: var(--matron-accent-on);
     font-weight: 500;
 }
-[data-look="new"] .mn_SharingCard button:disabled,
-[data-look="new"] .mn_SharingSheet button:disabled {
+[data-look="new"] .mn_SharingCard button:disabled {
     opacity: 0.5;
     cursor: default;
 }
 [data-look="new"] .mn_SharingError {
     padding: var(--matron-space-3) var(--matron-space-5);
 }
-[data-look="new"] .mn_SharingSheet,
-[data-look="new"] .mn_SharingSheet form,
-[data-look="new"] .mn_SharingSheet label {
-    display: flex;
-    flex-direction: column;
-    gap: var(--matron-space-4);
-}
-[data-look="new"] .mn_SharingSheet label.mn_SharingKeep {
-    flex-direction: row;
-    align-items: center;
-}
-[data-look="new"] .mn_SharingSheet select,
-[data-look="new"] .mn_SharingSheet textarea {
-    font: inherit;
-    color: var(--matron-text-primary);
-    background: var(--matron-surface-card);
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    border-radius: var(--matron-radius-row);
-    padding: var(--matron-space-3);
-}
-[data-look="new"] .mn_SharingSheet p,
-[data-look="new"] .mn_SharingSheet h3 {
-    margin: 0;
-}
-[data-look="new"] .mn_SharingRow {
-    display: flex;
-    align-items: center;
-    gap: var(--matron-space-4);
-    justify-content: space-between;
-    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-    padding-block: var(--matron-space-4);
-}
-[data-look="new"] .mn_SharingRow div {
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-[data-look="new"] .mn_SharingRow small {
-    display: block;
-    color: var(--matron-text-secondary);
-}
-[data-look="new"] .mn_SharingConfirm {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--matron-space-3);
-}
-
 [data-look="new"] .mn_SharingCard button {
     min-height: var(--mn-sharing-button-height);
     border-radius: var(--mn-sharing-button-radius);
@@ -291,8 +242,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 [data-look="new"] .mn_SharingNeed + time {
     margin-left: 0;
 }
-[data-look="new"] .mn_SharingCard input[role="switch"],
-[data-look="new"] .mn_SharingSheet input[role="switch"] {
+[data-look="new"] .mn_SharingCard input[role="switch"] {
     --mn-sharing-switch-width: 30px;
     --mn-sharing-switch-height: 17px;
     --mn-sharing-switch-knob: 13px;
@@ -307,8 +257,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     position: relative;
     cursor: pointer;
 }
-[data-look="new"] .mn_SharingCard input[role="switch"]::after,
-[data-look="new"] .mn_SharingSheet input[role="switch"]::after {
+[data-look="new"] .mn_SharingCard input[role="switch"]::after {
     content: "";
     position: absolute;
     inset: var(--matron-space-1) auto auto var(--matron-space-1);
@@ -317,12 +266,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
     border-radius: 50%;
     background: var(--matron-text-tertiary);
 }
-[data-look="new"] .mn_SharingCard input[role="switch"]:checked,
-[data-look="new"] .mn_SharingSheet input[role="switch"]:checked {
+[data-look="new"] .mn_SharingCard input[role="switch"]:checked {
     background: var(--matron-accent-fill);
 }
-[data-look="new"] .mn_SharingCard input[role="switch"]:checked::after,
-[data-look="new"] .mn_SharingSheet input[role="switch"]:checked::after {
+[data-look="new"] .mn_SharingCard input[role="switch"]:checked::after {
     left: auto;
     right: var(--matron-space-1);
     background: var(--matron-accent-on);

@@ -6,7 +6,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MatronJournalClient } from "../client";
 import { NewSharingCard } from "../new/sharing/SharingCard";
-import { SharingSheet } from "../new/sharing/SharingSheet";
 import { parsePeopleCard } from "../people-card";
 import { displayAddress } from "../new/sharing/address";
 import type { Grant, JournalEvent } from "../types";
@@ -151,126 +150,7 @@ it("submits a room answer", async () => {
     await click("Approve");
     expect(answer).toHaveBeenCalledWith("pr_fixture", "approve");
 });
-it("requires a separate revoke confirmation and reloads the list", async () => {
-    const list = jest
-        .spyOn(client, "listGrants")
-        .mockResolvedValueOnce([{ ...grant, direction: "out" }])
-        .mockResolvedValue([]);
-    jest.spyOn(client, "listSessionShares").mockResolvedValue([]);
-    const revoke = jest.spyOn(client, "revokeGrant").mockResolvedValue(undefined);
-    await act(async () => root.render(<SharingSheet client={client} onClose={() => undefined} />));
-    await click("Revoke");
-    expect(revoke).not.toHaveBeenCalled();
-    await click("Cancel");
-    expect(revoke).not.toHaveBeenCalled();
-    await click("Revoke");
-    await click("Revoke access");
-    expect(revoke).toHaveBeenCalledWith(grant.id);
-    expect(list).toHaveBeenCalledTimes(2);
-});
-it("creates a mission share with the chosen contact and level", async () => {
-    jest.spyOn(client, "listContacts").mockResolvedValue([
-        { id: "ct_fixture", address: "bob@example.test", peer_user: "bob", state: "active" },
-    ]);
-    jest.spyOn(client, "listGrants").mockResolvedValue([]);
-    const create = jest.spyOn(client, "shareSubject").mockResolvedValue(grant);
-    await act(async () =>
-        root.render(
-            <SharingSheet
-                client={client}
-                target={{ kind: "mission", id: "ms_fixture", title: "Release checklist" }}
-                onClose={() => undefined}
-            />,
-        ),
-    );
-    const [person, level] = Array.from(document.querySelectorAll("select"));
-    await act(async () => {
-        person.value = "ct_fixture";
-        person.dispatchEvent(new Event("change", { bubbles: true }));
-        level.value = "contribute";
-        level.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await click("Share");
-    expect(create).toHaveBeenCalledWith("mission", "ms_fixture", { contact: "ct_fixture", level: "contribute" });
-});
 it("uses journal addresses for local names and preserves remote names", () => {
     expect(displayAddress("alice", "https://example.test")).toBe("alice@example.test");
     expect(displayAddress("bob@other.test", "https://example.test")).toBe("bob@other.test");
-});
-
-it("sends the project hand-over brief and keep level, without offering unsupported read access", async () => {
-    jest.spyOn(client, "listContacts").mockResolvedValue([
-        { id: "ct_fixture", address: "bob", peer_user: "bob", state: "active" },
-    ]);
-    jest.spyOn(client, "listGrants").mockResolvedValue([]);
-    const create = jest
-        .spyOn(client, "shareSubject")
-        .mockResolvedValue({ ...grant, level: "owner", subject_kind: "project" });
-    await act(async () =>
-        root.render(
-            <SharingSheet
-                client={client}
-                target={{ kind: "project", id: "pj_fixture", title: "Release" }}
-                onClose={() => undefined}
-            />,
-        ),
-    );
-    const selects = Array.from(document.querySelectorAll("select"));
-    expect(selects).toHaveLength(1);
-    expect(button("Offer hand-over").disabled).toBe(true);
-    await act(async () => {
-        selects[0].value = "ct_fixture";
-        selects[0].dispatchEvent(new Event("change", { bubbles: true }));
-        const textarea = document.querySelector("textarea")!;
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-            textarea,
-            "Review the package.",
-        );
-        textarea.dispatchEvent(new Event("input", { bubbles: true }));
-        document.querySelector<HTMLInputElement>('[role="switch"]')!.click();
-    });
-    await click("Offer hand-over");
-    expect(create).toHaveBeenCalledWith("project", "pj_fixture", {
-        contact: "ct_fixture",
-        level: "owner",
-        brief: "Review the package.",
-        keep_level: "read",
-    });
-});
-it("creates and removes session shares from the same sheet", async () => {
-    jest.spyOn(client, "listContacts").mockResolvedValue([
-        { id: "ct_fixture", address: "bob", peer_user: "bob", state: "active" },
-    ]);
-    const row = {
-        id: "ss_fixture",
-        state: "active",
-        convo_id: "chat-fixture",
-        title: "Release checklist",
-        contact: "bob",
-    };
-    jest.spyOn(client, "listSessionShares")
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([row])
-        .mockResolvedValue([]);
-    const create = jest.spyOn(client, "shareSession").mockResolvedValue(row);
-    const revoke = jest.spyOn(client, "unshareSession").mockResolvedValue(undefined);
-    await act(async () =>
-        root.render(
-            <SharingSheet
-                client={client}
-                target={{ kind: "session", id: "chat-fixture", title: "Release checklist" }}
-                onClose={() => undefined}
-            />,
-        ),
-    );
-    const select = document.querySelector("select")!;
-    await act(async () => {
-        select.value = "ct_fixture";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await click("Share");
-    expect(create).toHaveBeenCalledWith("chat-fixture", "ct_fixture");
-    await click("Revoke");
-    await click("Revoke access");
-    expect(revoke).toHaveBeenCalledWith(row.id);
 });

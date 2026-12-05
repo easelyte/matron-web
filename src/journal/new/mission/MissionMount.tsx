@@ -13,7 +13,6 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useEffect, useState } from "react";
 
-import { SharingSheet } from "../sharing/deferred";
 import type { MatronJournalClient } from "../../client";
 import { copyText } from "../../clipboard";
 import { moveTargets } from "../../tracker/ProjectFiling";
@@ -41,7 +40,6 @@ export function MissionMount({
     now?: number;
 }): React.ReactElement {
     const { mission } = detail;
-    const [sharing, setSharing] = useState(false);
     const onJump = useCallback(
         (milestone: Milestone) => void client.focusMessage(milestone.convo_id, milestone.seq),
         [client],
@@ -63,7 +61,6 @@ export function MissionMount({
         <>
             <MissionScreen
                 key={mission.id}
-                onShare={() => setSharing(true)}
                 detail={detail}
                 project={project}
                 now={now}
@@ -79,13 +76,6 @@ export function MissionMount({
                 onCopyLink={onCopyLink}
                 loadClosedItems={(cursor) => client.fetchMissionClosedItems(mission, cursor)}
             />
-            {sharing && (
-                <SharingSheet
-                    client={client}
-                    target={{ kind: "mission", id: mission.id, title: mission.title }}
-                    onClose={() => setSharing(false)}
-                />
-            )}
             {notice && (
                 <Toast tone={notice.ok ? "done" : "failed"} onDismiss={() => setNotice(null)}>
                     {notice.message}

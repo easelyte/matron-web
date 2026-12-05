@@ -33,6 +33,15 @@ try {
         try {
             await page.locator(selectors.card).waitFor();
             await page.locator(selectors.button).waitFor();
+            const kind = {
+                share: "mission_share",
+                handover: "mission_handover",
+                session: "session_share",
+                room: "person_room",
+            }[card];
+            count++;
+            if ((await page.locator(selectors.card).getAttribute("data-card")) !== kind)
+                failures.push(`${key}: wrong system card kind`);
             const gallery = expected.gallery;
             const bounds = await page.locator(selectors.card).evaluate((el) => {
                 const r = el.getBoundingClientRect();

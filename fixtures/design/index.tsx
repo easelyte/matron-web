@@ -586,7 +586,8 @@ function mountChats(): void {
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
-    const sharingCard = params.get("sharing-card");
+    const requestedCard = params.get("sharing-card");
+    const sharingCard = ["share", "handover", "session", "room"].find((kind) => kind === requestedCard);
     const sharingState = params.get("sharing-state") || "pending";
     const sharePayload =
         sharingCard === "handover"
