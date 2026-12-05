@@ -32,6 +32,8 @@ export {
     CompactGlyph,
     FilesGlyph,
     GaugeGlyph,
+    JumpGlyph,
+    PlayGlyph,
     HeaderSearchButton,
     MicGlyph,
     MissionGlyph,

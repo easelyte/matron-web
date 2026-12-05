@@ -25,6 +25,7 @@ import { checkPwa } from "./pwa.mjs";
 import { darkAudit } from "./phone.mjs";
 import { PAGES, layoutProblems, networkProblems, pinProblems, shellUrl, sweepProblems } from "./shell.mjs";
 import { checkRows } from "./shoot.mjs";
+import { normalizePath, iconHash } from "./icon-hash.mjs";
 
 let failures = 0;
 function expect(name, cond, detail = "") {
@@ -35,6 +36,11 @@ function expect(name, cond, detail = "") {
 ensureDesign();
 
 // 1. Comparison primitives.
+expect("icon path normalises separators and decimals", normalizePath("M1.0,2l-.5 3") === "M 1 2 l -0.5 3");
+expect(
+    "icon hash rejects a geometry change",
+    iconHash([["path", { d: "M1 2" }]]) !== iconHash([["path", { d: "M1 3" }]]),
+);
 expect("colour compare rejects a one-step change", !same("colour", "rgb(10, 96, 109)", "#0a606e"));
 expect("colour compare accepts hex against rgb", same("colour", "rgb(10, 96, 109)", "#0a606d"));
 expect("length compare rejects 1px off", !same("length", "15px", "16px"));

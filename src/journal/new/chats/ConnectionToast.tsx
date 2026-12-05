@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import React from "react";
+import { PrototypeIcon } from "../prototype-icon";
 
 import { Toast } from "../primitives/primitives";
 
@@ -27,6 +28,11 @@ export function ConnectionToast({
         <Toast
             tone={connection === "offline" ? "failed" : "working"}
             placement="bottom"
+            icon={
+                connection === "offline" ? (
+                    <PrototypeIcon name="wifix" className="mn_StatusGlyph mn_StatusGlyph_failed" />
+                ) : undefined
+            }
             action={{ label: "Reconnect", onSelect: onReconnect }}
         >
             <span title={error}>{connection === "offline" ? "Offline" : "Reconnecting…"}</span>

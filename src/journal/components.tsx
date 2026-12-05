@@ -5973,6 +5973,7 @@ function InlineAudio({
 }): React.ReactElement {
     const autoload = size !== undefined && size <= AUDIO_AUTOLOAD_MAX_BYTES;
     // `clicked` asks for playback once the blob is in; `inView` only loads it.
+    const chatsSkin = useContext(ChatsLookContext);
     const [clicked, setClicked] = useState(false);
     const [inView, setInView] = useState(false);
     const holderRef = useRef<HTMLButtonElement>(null);
@@ -5998,7 +5999,7 @@ function InlineAudio({
     if (!clicked && !(autoload && inView)) {
         return (
             <button ref={holderRef} className="mj_File" onClick={() => setClicked(true)} aria-label={`Play ${name}`}>
-                <AudioFileIcon className="mj_FileIcon" />
+                {chatsSkin ? <chatsSkin.PlayGlyph /> : <AudioFileIcon className="mj_FileIcon" />}
                 <span className="mj_FileName">{name}</span>
                 {sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
             </button>
@@ -8759,7 +8760,7 @@ function Timeline({
                         scrollToBottom();
                     }}
                 >
-                    ↓
+                    {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
                 </button>
             )}
             {menu.state && (

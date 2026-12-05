@@ -17,6 +17,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
+import { AdaptiveIcon } from "../adaptive-icon";
 import { Icon } from "../icons";
 
 import type { TrackerItemKind, TrackerMilestoneKind, TrackerMissionState } from "../types";
@@ -30,59 +31,76 @@ function Glyph({ children, ...props }: GlyphProps & { children: React.ReactNode 
 /** Question item — orange (needs-you semantic). A speech bubble carrying a question mark. */
 export function QuestionGlyph(props: GlyphProps): React.ReactElement {
     return (
-        <Glyph {...props} className={`mj_TrackerGlyph mj_TrackerGlyph_question ${props.className ?? ""}`.trim()}>
+        <AdaptiveIcon
+            drawing="kind_q"
+            {...props}
+            className={`mj_TrackerGlyph mj_TrackerGlyph_question ${props.className ?? ""}`.trim()}
+        >
             <path d="M4 5h16v11H9l-4 3v-3H4z" />
             <path d="M9.6 9.2a2.4 2.4 0 0 1 4.4 1.3c0 1.6-2 1.7-2 3" />
             <path d="M12 15.2h.01" />
-        </Glyph>
+        </AdaptiveIcon>
     );
 }
 
 /** Task item — teal accent. A checkable square. */
 export function TaskGlyph(props: GlyphProps): React.ReactElement {
     return (
-        <Glyph {...props} className={`mj_TrackerGlyph mj_TrackerGlyph_task ${props.className ?? ""}`.trim()}>
+        <AdaptiveIcon
+            drawing="kind_t"
+            {...props}
+            className={`mj_TrackerGlyph mj_TrackerGlyph_task ${props.className ?? ""}`.trim()}
+        >
             <rect x="4" y="4" width="16" height="16" rx="3" />
             <path d="m8.5 12 2.5 2.5 4.5-5" />
-        </Glyph>
+        </AdaptiveIcon>
     );
 }
 
 /** Decision item — purple. A fork / branch. */
 export function DecisionGlyph(props: GlyphProps): React.ReactElement {
     return (
-        <Glyph {...props} className={`mj_TrackerGlyph mj_TrackerGlyph_decision ${props.className ?? ""}`.trim()}>
+        <AdaptiveIcon
+            drawing="kind_d"
+            {...props}
+            className={`mj_TrackerGlyph mj_TrackerGlyph_decision ${props.className ?? ""}`.trim()}
+        >
             <circle cx="6" cy="5" r="2" />
             <circle cx="6" cy="19" r="2" />
             <circle cx="18" cy="9" r="2" />
             <path d="M6 7v10M6 12h6a4 4 0 0 0 4-4V11" />
-        </Glyph>
+        </AdaptiveIcon>
     );
 }
 
 /** Notice item (something to read) — secondary. An eye: read it, nothing to decide. */
 export function NoticeGlyph(props: GlyphProps): React.ReactElement {
     return (
-        <Glyph {...props} className={`mj_TrackerGlyph mj_TrackerGlyph_notice ${props.className ?? ""}`.trim()}>
+        <AdaptiveIcon
+            drawing="kind_n"
+            {...props}
+            className={`mj_TrackerGlyph mj_TrackerGlyph_notice ${props.className ?? ""}`.trim()}
+        >
             <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
             <circle cx="12" cy="12" r="3" />
-        </Glyph>
+        </AdaptiveIcon>
     );
 }
 
-/** Mission — a flag. Accent when open, secondary when closed (set by class). */
+/** Mission — a flag; the new look draws the prototype's stacked layers. Accent when open, secondary when closed (set by class). */
 export function MissionGlyph({
     state = "open",
     ...props
 }: GlyphProps & { state?: TrackerMissionState }): React.ReactElement {
     return (
-        <Glyph
+        <AdaptiveIcon
+            drawing="projects"
             {...props}
             className={`mj_TrackerGlyph mj_TrackerGlyph_mission_${state} ${props.className ?? ""}`.trim()}
         >
             <path d="M6 4v16" />
             <path d="M6 5h11l-2 3.5L17 12H6z" />
-        </Glyph>
+        </AdaptiveIcon>
     );
 }
 

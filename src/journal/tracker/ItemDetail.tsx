@@ -17,6 +17,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { PrototypeIcon } from "../new/prototype-icon";
 import { createPortal } from "react-dom";
 
 import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from "../agent-spawn-card";
@@ -31,7 +32,6 @@ import {
     ChevronLeftIcon,
     ClipboardIcon,
     CloseIcon,
-    Icon,
     KebabIcon,
     PlusCircleIcon,
     SendIcon,
@@ -450,19 +450,11 @@ function SpawnConsentCard({
 
 /** The new look's attach and send glyphs (FD-11): a paperclip and an up arrow. */
 function PaperclipGlyph(): React.ReactElement {
-    return (
-        <Icon>
-            <path d="M19.5 11.5l-7.6 7.6a4.5 4.5 0 0 1-6.4-6.4l7.6-7.6a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.1-2.1l7-7" />
-        </Icon>
-    );
+    return <PrototypeIcon name="clip" />;
 }
 
 function SendUpGlyph(): React.ReactElement {
-    return (
-        <Icon strokeWidth="2.2">
-            <path d="M12 19V6M6.5 11.5L12 6l5.5 5.5" />
-        </Icon>
-    );
+    return <PrototypeIcon name="send" />;
 }
 
 /** The new look's label over an approval's task, with a Copy for the task's text. */
@@ -2003,6 +1995,7 @@ export function ItemDetail({
                             recorder={voice}
                             className="mj_ComposerControl mj_ComposerMic mj_TrackerComposer_mic"
                             label="Record a voice reply"
+                            icon={variant === "new" ? <PrototypeIcon name="mic" /> : undefined}
                         />
                         <button
                             type="button"

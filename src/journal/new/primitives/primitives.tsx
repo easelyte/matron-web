@@ -16,10 +16,11 @@ Please see LICENSE files in the repository root for full details.
  * stays until its owner removes it, and the menu listens for outside presses only while open.
  */
 
+import { PrototypeIcon } from "../prototype-icon";
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { CheckIcon, CloseIcon, Icon, SearchIcon } from "../../icons";
+import { CloseIcon, SearchIcon } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
 import "./primitives.pcss";
 
@@ -97,71 +98,38 @@ export function StatusPill({
 
 export type ItemKind = "question" | "task" | "decision" | "notice" | "approval";
 
-const KIND_PATHS: Record<ItemKind, React.ReactNode> = {
-    question: (
-        <>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" />
-            <path d="M12 17h.01" />
-        </>
-    ),
-    task: (
-        <>
-            <rect x="4" y="4" width="16" height="16" rx="3" />
-            <path d="m8.5 12 2.5 2.5 4.5-5" />
-        </>
-    ),
-    decision: (
-        <>
-            <path d="M12 4v16M7 20h10M5 7h14" />
-            <path d="m5 7-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z" />
-        </>
-    ),
-    notice: (
-        <>
-            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-            <circle cx="12" cy="12" r="3" />
-        </>
-    ),
-    approval: (
-        <>
-            <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
-            <path d="m9 12 2 2 4-4" />
-        </>
-    ),
-};
+const KIND_ICONS = {
+    question: "kind_q",
+    task: "kind_t",
+    decision: "kind_d",
+    notice: "kind_n",
+    approval: "kind_c",
+} as const;
+const STATUS_ICONS = {
+    "needs-you": "status_need",
+    working: "status_work",
+    done: "status_done",
+    failed: "status_fail",
+} as const;
 
-/** The 18 glyph that leads an item row, in the tertiary text colour. */
 export function KindGlyph({ kind, label }: { kind: ItemKind; label?: string }): React.ReactElement {
     return (
-        <Icon
+        <PrototypeIcon
+            name={KIND_ICONS[kind]}
             className={cx("mn_KindGlyph", `mn_KindGlyph_${kind}`)}
             role={label ? "img" : undefined}
             aria-label={label}
-            aria-hidden={label ? undefined : true}
-        >
-            {KIND_PATHS[kind]}
-        </Icon>
+        />
     );
 }
-
-/** A small status mark: a ring for needs-you, a pulse-free dot for working, a check, a cross. */
 export function StatusGlyph({ status, label }: { status: StatusTone; label?: string }): React.ReactElement {
-    const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true as const };
-    const className = cx("mn_StatusGlyph", `mn_StatusGlyph_${status}`);
-    if (status === "done") return <CheckIcon className={className} {...a11y} />;
-    if (status === "failed") return <CloseIcon className={className} {...a11y} />;
     return (
-        <Icon className={className} {...a11y}>
-            {status === "needs-you" ? (
-                <>
-                    <circle cx="12" cy="12" r="8" />
-                    <circle cx="12" cy="12" r="3" fill="currentColor" />
-                </>
-            ) : (
-                <circle cx="12" cy="12" r="5" fill="currentColor" stroke="none" />
-            )}
-        </Icon>
+        <PrototypeIcon
+            name={STATUS_ICONS[status] ?? "status_need"}
+            className={cx("mn_StatusGlyph", `mn_StatusGlyph_${status}`)}
+            role={label ? "img" : undefined}
+            aria-label={label}
+        />
     );
 }
 
@@ -477,12 +445,14 @@ export function Toast({
     action,
     onDismiss,
     placement = "top",
+    icon,
 }: Children & {
     tone?: StatusTone;
     action?: { label: string; onSelect: () => void };
     onDismiss?: () => void;
     /** "bottom" centres it above the composer and tab bar, for a toast that can stay up a while. */
     placement?: "top" | "bottom";
+    icon?: React.ReactNode;
 }): React.ReactElement {
     return createPortal(
         <div {...NEW_LOOK} className={cx("mn_ToastRegion", placement === "bottom" && "mn_ToastRegion_bottom")}>
@@ -490,7 +460,7 @@ export function Toast({
                 className={cx("mn_Toast mn_Glass mn_Glass_capsule", `mn_Toast_${tone}`)}
                 role={tone === "failed" ? "alert" : "status"}
             >
-                <StatusGlyph status={tone} />
+                {icon ?? <StatusGlyph status={tone} />}
                 <span className="mn_Toast_text">{children}</span>
                 {action && (
                     <button type="button" className="mn_Toast_action" onClick={action.onSelect}>
