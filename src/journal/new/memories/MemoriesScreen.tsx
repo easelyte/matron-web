@@ -52,7 +52,7 @@ import {
     type ScopeSuggestions,
 } from "../../tracker/memory-scope";
 import type { Memory } from "../../types";
-import { SearchCapsule } from "../primitives/primitives";
+import { PillButton, SearchCapsule, Sheet } from "../primitives/primitives";
 import { ShellHistoryArrows, TrackerHeadArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
 import {
     authorLabel,
@@ -620,33 +620,28 @@ function MemoryView({
                     </span>
                 </div>
                 {confirming && (
-                    <div className="mn_MemConfirm" role="alertdialog" aria-label="Delete this memory?">
-                        <p className="mn_MemConfirm_text">
-                            Delete this memory? Agents stop seeing it at their next session.
-                        </p>
-                        <div className="mn_MemConfirm_actions">
-                            <button
-                                type="button"
-                                className="mn_MemButton"
-                                aria-disabled={busy || undefined}
-                                onClick={() => {
-                                    if (!busy) setConfirming(false);
-                                }}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                className="mn_MemButton mn_MemButton_dangerFill"
-                                aria-disabled={busy || undefined}
-                                onClick={() => {
-                                    if (!busy) void remove();
-                                }}
-                            >
-                                {busy ? "Deleting…" : "Delete"}
-                            </button>
-                        </div>
-                    </div>
+                    <Sheet
+                        confirmation
+                        busy={busy}
+                        title="Delete this memory?"
+                        onClose={() => setConfirming(false)}
+                        footer={
+                            <>
+                                <PillButton variant="outline" disabled={busy} onClick={() => setConfirming(false)}>
+                                    Cancel
+                                </PillButton>
+                                <PillButton
+                                    className="mn_PillButton_danger"
+                                    disabled={busy}
+                                    onClick={() => void remove()}
+                                >
+                                    {busy ? "Deleting…" : "Delete"}
+                                </PillButton>
+                            </>
+                        }
+                    >
+                        <p className="mn_SheetText">“{memory.description}” will stop being loaded into new sessions.</p>
+                    </Sheet>
                 )}
                 <h2 className="mn_MemView_title">{memory.description}</h2>
                 <p className="mn_MemView_name">{memory.name}</p>
