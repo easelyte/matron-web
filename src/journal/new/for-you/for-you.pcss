@@ -341,22 +341,60 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--mn-pending-mission-line);
 }
 
-/* A separate action line keeps even a long answer clear of the preview and meta. */
-[data-look="new"] .mn_FyRow_button {
-    position: relative;
-    display: flex;
-    width: fit-content;
-    max-width: calc(100% - 2 * var(--matron-space-6));
-    min-height: var(--matron-height-pill);
-    height: auto;
-    margin: var(--matron-space-2) var(--matron-space-6) var(--matron-space-3) auto;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: center;
+/* FY-10: reserve the action column on lines two and three, leaving the title and time full-width.
+   The sibling button remains independently clickable; its invisible copy sizes the same column. */
+[data-look="new"] .mn_FyRow:has(.mn_FyRow_button) {
+    container-type: inline-size;
 }
 
-[data-look="new"] .mn_FyRow:has(.mn_FyRow_button) {
-    display: flow-root;
+[data-look="new"] .mn_FyRow_open:has(.mn_FyRow_buttonRoom) {
+    grid-template-areas:
+        "glyph head head"
+        "glyph summary button"
+        "glyph meta button";
+    grid-template-columns: var(--mn-pending-glyph) minmax(0, 1fr) auto;
+}
+
+[data-look="new"] .mn_FyRow_meta {
+    overflow: hidden;
+}
+
+[data-look="new"] .mn_FyRow_button,
+[data-look="new"] .mn_FyRow_buttonRoom {
+    box-sizing: border-box;
+    max-width: 45cqw;
+}
+
+[data-look="new"] .mn_FyRow_button {
+    position: absolute;
+    right: var(--matron-space-6);
+    bottom: calc(
+        var(--matron-space-3) +
+            (
+                var(--matron-line-meta) + var(--matron-space-1) + var(--mn-pending-meta-height) -
+                    var(--matron-height-pill)
+            ) /
+            2
+    );
+}
+
+[data-look="new"] .mn_FyRow_button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_FyRow_buttonRoom {
+    grid-area: button;
+    align-self: center;
+    height: var(--matron-height-pill);
+    padding: 0 var(--matron-space-5);
+    border: var(--matron-border-hair) solid transparent;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+    overflow: hidden;
+    visibility: hidden;
 }
 
 /* FY-13: closed and spare rows. */

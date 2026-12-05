@@ -1051,6 +1051,11 @@ async function mountScreen(): Promise<void> {
     ]);
     if (params.has("row-cases")) {
         const body = "# **Verdict:** re-check `box_a` and [notes](https://example.com). " + "More context. ".repeat(40);
+        data.missions.push({
+            id: "row-case",
+            number: 99,
+            name: "Review the release checklist and follow-up checks ".repeat(12),
+        });
         data.items = [
             "Approve",
             "Go: re-check, then cut over after confirming all checks and reviewing the results ".repeat(3),
@@ -1061,7 +1066,7 @@ async function mountScreen(): Promise<void> {
             title: index ? "Long recommended answer" : "Short recommended answer",
             body,
             latest_message: body,
-            mission_id: null,
+            mission_id: "row-case",
             box: "box-a",
             agent: "alice",
             created_at: st.clock.now,

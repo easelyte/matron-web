@@ -14,7 +14,7 @@ pnpm design:gallery        # one PNG per component state, both themes
 pnpm design:fingerprint    # token values read off real components vs the expected tokens
 pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
 pnpm design:for-you --strict # For you row type and spacing at 1440, 1000 and 390
-pnpm design:foryou-actions --strict # Action pill metrics, plain previews and wrapping at 390, 700 and 1280
+pnpm design:foryou-actions --strict # Action pill geometry, plain previews and ellipsis at 390, 700 and 1280
 pnpm design:shell          # the new app frame at each width step: .design-out/shell/
 pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
 pnpm design:ios-tap        # WebKit + iPhone touch profile; install WebKit with Playwright first

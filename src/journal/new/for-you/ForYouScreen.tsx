@@ -181,15 +181,22 @@ const Row = React.memo(function Row({
                         </span>
                     )}
                 </span>
+                {row.button && (
+                    <span className="mn_FyRow_buttonRoom" aria-hidden="true">
+                        {row.button.label}
+                    </span>
+                )}
             </button>
             {row.button && (
                 <PillButton
                     className="mn_FyRow_button"
                     variant={row.button.filled ? "filled" : "outline"}
                     disabled={busy}
+                    title={row.button.label}
+                    aria-label={row.button.label}
                     onClick={() => (item.needsDetail ? onOpen(row.num) : onAnswer(row.num, row.button!.label))}
                 >
-                    {row.button.label}
+                    <span>{row.button.label}</span>
                 </PillButton>
             )}
         </li>
