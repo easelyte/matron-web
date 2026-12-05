@@ -20,6 +20,8 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] {
     --mn-pending-more-icon: 18px;
     --mn-pending-more-chevron: 14px;
+    --mn-pending-more-title-tracking: -0.02em;
+    --mn-pending-more-label-weight: 500;
     --mn-pending-pin-emoji: 15px;
     --mn-pending-history-glyph: 19px;
     --mn-pending-history-stroke: 1.5px;
@@ -449,6 +451,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
+    font-weight: 400;
 }
 
 [data-shell="new"] .mn_RailPin:hover .mn_RailPin_avatar {
@@ -998,17 +1001,19 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_row svg {
-    color: var(--matron-text-secondary);
+    color: var(--matron-text-primary);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_label {
     flex: 1 1 auto;
+    font-weight: var(--mn-pending-more-label-weight);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_title {
     margin: 0;
     padding: var(--matron-space-4) var(--matron-space-7);
-    font-size: var(--matron-type-page);
+    font-size: var(--matron-type-root-title);
+    letter-spacing: var(--mn-pending-more-title-tracking);
     color: var(--matron-text-primary);
 }
 
