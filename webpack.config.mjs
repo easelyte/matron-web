@@ -168,7 +168,23 @@ export default (_environment, arguments_) => {
         },
         plugins: [
             new MiniCssExtractPlugin({ filename: "assets/[name].[contenthash:8].css" }),
-            new HtmlWebpackPlugin({ template: "./src/index.html", minify: !development, chunks: ["main"] }),
+            new HtmlWebpackPlugin({
+                template: "./src/index.html",
+                minify: development
+                    ? false
+                    : {
+                          collapseWhitespace: true,
+                          keepClosingSlash: true,
+                          removeComments: true,
+                          removeRedundantAttributes: true,
+                          removeScriptTypeAttributes: true,
+                          removeStyleLinkTypeAttributes: true,
+                          useShortDoctype: true,
+                          minifyCSS: true,
+                          minifyJS: true,
+                      },
+                chunks: ["main"],
+            }),
             // Bundles served from another origin (an absolute PUBLIC_PATH) must be allowed too.
             new ContentSecurityPolicyPlugin(/^https?:\/\//.test(publicPath) ? [new URL(publicPath).origin] : []),
             new CopyWebpackPlugin({

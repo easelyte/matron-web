@@ -59,7 +59,8 @@
         "design:chat-cards": "node scripts/design/chat-cards.mjs",
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
-        "design:ios-tap": "node scripts/design/ios-tap.mjs"
+        "design:ios-tap": "node scripts/design/ios-tap.mjs",
+        "design:boot": "node scripts/design/boot.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

@@ -21,6 +21,7 @@ import React, {
 import { createPortal } from "react-dom";
 
 import matronLogo from "../../res/matron-logo-simple.svg";
+import { dismissBootSplash } from "./boot-splash";
 import { namedPastedFiles } from "./pasted-files";
 import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset-link";
 // Loaded for its side effect: applies the saved theme and follows the system setting from first paint on.
@@ -10129,6 +10130,9 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
     // Where a reset link sent the user next: the sign-in screen (or its Forgot password? step) for
     // the link's own journal, which may not be the one this browser last signed in to.
     const [afterReset, setAfterReset] = useState<{ server: string; forgot: boolean }>();
+    useEffect(() => {
+        if (state.phase !== "loading") dismissBootSplash();
+    }, [state.phase]);
     if (state.phase === "loading")
         return (
             <div className="mj_App_splash mj_Loading">
@@ -10137,6 +10141,7 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
                 ) : (
                     <img src={matronLogo} alt="Matron" />
                 )}
+                <span role="status">Connecting…</span>
             </div>
         );
     const resetServer = state.config.journal_server_url?.trim() || window.location.origin;
