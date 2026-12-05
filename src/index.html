@@ -25,6 +25,31 @@
         />
         <script>
             (() => {
+                // Capture failures before the initial app scripts run.
+                const controller = new AbortController();
+                const options = { signal: controller.signal, capture: true };
+                const boot = () => document.getElementById("boot-splash");
+                const finish = () => {
+                    boot()?.remove();
+                    controller.abort();
+                };
+                const dismiss = () => {
+                    const splash = boot();
+                    if (!splash || splash.dataset.leaving) return;
+                    if (matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+                    else {
+                        splash.dataset.leaving = "1";
+                        setTimeout(finish, 200);
+                    }
+                };
+                const fail = () => {
+                    document.documentElement.classList.add("boot-error");
+                    finish();
+                };
+                addEventListener("error", fail, options);
+                addEventListener("unhandledrejection", fail, options);
+                addEventListener("boot-ready", dismiss, options);
+                requestAnimationFrame(() => setTimeout(dismiss, 3000));
                 let preference = null;
                 let shell = "new";
                 try {
@@ -59,9 +84,57 @@
                 else document.documentElement.dataset.themeUser = preference;
             })();
         </script>
+        <style>
+            :root:has(#boot-splash) {
+                color-scheme: light dark;
+                --boot-page: light-dark(#f7f5f0, #141a24);
+                --boot-text: light-dark(#1b1815, #e6eaf1);
+            }
+            :root[data-theme="light"]:has(#boot-splash) {
+                color-scheme: light;
+            }
+            :root[data-theme="dark"]:has(#boot-splash) {
+                color-scheme: dark;
+            }
+            :is(html, body):has(#boot-splash) {
+                background: var(--boot-page);
+                margin: 0;
+            }
+            #boot-splash {
+                position: fixed;
+                inset: 0;
+                z-index: 9999;
+                display: grid;
+                place-items: center;
+                background: var(--boot-page);
+                color: var(--boot-text);
+                transition: opacity 200ms;
+            }
+            .boot-error #boot-splash {
+                display: none;
+            }
+            #boot-splash span {
+                width: 96px;
+                height: 96px;
+                background: currentColor;
+                mask: url("<%= htmlWebpackPlugin.files.publicPath %>icons/mark.svg") center / contain no-repeat;
+            }
+            #boot-splash[data-leaving] {
+                opacity: 0;
+                pointer-events: none;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #boot-splash {
+                    transition: none;
+                }
+            }
+        </style>
         <title>Matron</title>
     </head>
     <body>
+        <div id="boot-splash" aria-hidden="true">
+            <span></span>
+        </div>
         <div id="matron"></div>
     </body>
 </html>

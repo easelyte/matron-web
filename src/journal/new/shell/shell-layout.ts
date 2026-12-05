@@ -138,12 +138,11 @@ export function isPhoneHomeScreen(): boolean {
 
 /**
  * Whether the phone tab bar shows (SH-5): on the tab roots and list pages (a mission and a project
- * among them), and on the Coordinator, whose message field sits above it. It hides on a chat, an
+ * among them). It hides on every chat (including Coordinator), an
  * item, a memory and the new-memory form (an empty memory name), where the page's own Back leads
- * out. The iPhone home-screen app keeps the tabs on ordinary chats as well.
+ * out.
  */
-export function shellTabBarVisible(state: ClientState, phoneHomeScreen = false): boolean {
-    if (coordinatorOnScreen(state)) return true;
+export function shellTabBarVisible(state: ClientState): boolean {
     const tracker = state.trackerView;
     if (tracker?.open) {
         return !tracker.selectedItemId && tracker.selectedMemoryName === undefined;
@@ -151,7 +150,7 @@ export function shellTabBarVisible(state: ClientState, phoneHomeScreen = false):
     if (state.opsView?.open) return true;
     // Channels shows the bar on its list; an open channel is a pushed page, like a chat.
     if (channelsShown(state)) return !channelOnScreen(state);
-    return phoneHomeScreen || !state.selectedConversationId;
+    return !state.selectedConversationId;
 }
 
 /**

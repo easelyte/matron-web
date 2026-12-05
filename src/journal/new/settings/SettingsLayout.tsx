@@ -51,12 +51,14 @@ export function SettingsLayout({
     phoneDeveloper,
     onClose,
     onSignOut,
+    onListPageChange,
 }: {
     groups: Record<SettingsGroupKey, React.ReactNode>;
     initialGroup?: SettingsGroupKey;
     phoneDeveloper?: React.ReactNode;
     onClose: () => void;
     onSignOut: () => void;
+    onListPageChange?: (list: boolean) => void;
 }): React.ReactElement {
     const [selected, setSelectedState] = useState<SettingsGroupKey>(initialGroup ?? lastGroup ?? FIRST_GROUP);
     const setSelected = (key: SettingsGroupKey): void => {
@@ -70,6 +72,7 @@ export function SettingsLayout({
     const deferredQuery = useDeferredValue(query);
 
     const searching = deferredQuery.trim() !== "";
+    useEffect(() => onListPageChange?.(!opened && !searching), [opened, searching, onListPageChange]);
     const matches = matchGroups(deferredQuery);
     const single = searching && matches.length === 1 ? matches[0] : undefined;
     const current = searching ? single : SETTINGS_GROUPS.find((group) => group.key === selected);

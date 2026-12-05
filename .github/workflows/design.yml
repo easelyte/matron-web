@@ -101,6 +101,7 @@ jobs:
             # journal requests from a cache. Reported until the installable-app work lands; then drop
             # continue-on-error so it gates.
             - run: pnpm build
+            - run: pnpm design:boot --strict
             - run: pnpm design:pwa
               continue-on-error: true
             - run: pnpm design:self-test
