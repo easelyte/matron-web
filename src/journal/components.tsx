@@ -108,6 +108,7 @@ import {
     NewNavRail,
     ChannelsMount,
     ChannelChatHeader,
+    ChannelEmptyPosts,
     NewSessionSheetNew,
     NewSignInScreen,
     NewWelcomeScreen,
@@ -9967,7 +9968,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
                 {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
-                <Timeline client={client} state={state} isReadOnly={childMode} />
+                {channelChat && state.events.length === 0 && !state.hasOlderHistory && !state.loadingHistory ? (
+                    <ChannelEmptyPosts />
+                ) : (
+                    <Timeline client={client} state={state} isReadOnly={childMode} />
+                )}
                 {/* Channels are read-only in the new look: no message bar under them. */}
                 {channelChat ? null : childMode ? (
                     <ReadOnlyHint />

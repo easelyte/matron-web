@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useRef } from "react";
 
 import { BellIcon, ChevronLeftIcon } from "../../icons";
@@ -34,6 +35,11 @@ export function ChannelsList({
     return (
         <section className="mn_ChList" aria-label="Channels">
             <h1>Channels</h1>
+            {rows.length > 0 && !selectedId ? (
+                <div className="mn_ChPickStack">
+                    <ScreenEmpty icon="convos">Pick a channel</ScreenEmpty>
+                </div>
+            ) : null}
             {rows.map((row) => (
                 <button
                     key={row.id}
@@ -70,9 +76,7 @@ export function ChannelsList({
                 </button>
             ))}
             {rows.length === 0 ? (
-                <p className="mn_ChNote">
-                    No channels yet. Channels carry alerts and digests from your agents' scripts.
-                </p>
+                <ScreenEmpty icon="bell">No channels yet.</ScreenEmpty>
             ) : (
                 <p className="mn_ChNote">Channels carry alerts and digests from your agents.</p>
             )}
@@ -181,7 +185,7 @@ export function ChannelsScreen({
             <div className="mn_Ch" style={{ "--mn-channels-list": `${split.width}px` } as React.CSSProperties}>
                 <ChannelsList rows={rows} selectedId={selectedId} now={now} onOpen={onOpen} />
                 <ListSplitDivider split={split} label="Resize channels list" />
-                <div className="mn_ChDetail">{detail ?? <p className="mn_ChEmpty">Pick a channel</p>}</div>
+                <div className="mn_ChDetail">{detail ?? <ScreenEmpty icon="convos">Pick a channel</ScreenEmpty>}</div>
             </div>
         </div>
     );

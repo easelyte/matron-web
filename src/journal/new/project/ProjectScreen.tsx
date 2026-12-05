@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * query), else one column with Needs you first.
  */
 
+import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useMemo, useRef, useState } from "react";
 
 import {
@@ -517,7 +518,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const needsShown = allNeeds ? needsYou : needsYou.slice(0, NEEDS_SHOWN);
     const needsCard = (
         <Card title="Needs you" count={needsYou.length} tone="need" className="mn_PjNeedsCard">
-            {needsYou.length === 0 ? <p className="mn_Empty">Nothing waiting.</p> : null}
+            {needsYou.length === 0 ? <ScreenEmpty icon="okc">Nothing waiting.</ScreenEmpty> : null}
             {needsShown.map((item) => (
                 <NeedRow key={item.id} item={item} now={now} onOpen={onOpenItem} />
             ))}
@@ -535,7 +536,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
             count={`${openMissions.length} open${closedMissions.length ? ` · ${closedMissions.length} closed` : ""}`}
             className="mn_PjMissionsCard"
         >
-            {openMissions.length === 0 ? <p className="mn_Empty">No open missions.</p> : null}
+            {openMissions.length === 0 ? <ScreenEmpty icon="projects">No open missions.</ScreenEmpty> : null}
             {openMissions.map((mission) => (
                 <MissionRow key={mission.id} mission={mission} now={now} onOpen={onOpenMission} />
             ))}
@@ -562,7 +563,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const latestCard = (
         <Card title="Latest" className="mn_PjLatestCard">
             {rows.length === 0 && !loadingMore ? (
-                <p className="mn_Empty">Nothing has happened on this project yet.</p>
+                <ScreenEmpty icon="clock">Nothing has happened on this project yet.</ScreenEmpty>
             ) : null}
             {activityDays(rows, now).map((day) => (
                 <div key={day.key} className="mn_PjDay">
@@ -625,7 +626,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     ))}
                 </div>
             </Card>
-        ) : null;
+        ) : (
+            <Card title="Files and images" className="mn_PjFilesCard">
+                <ScreenEmpty icon="image">No files yet</ScreenEmpty>
+            </Card>
+        );
 
     const decisions = detail.decisions;
     const folds = (
@@ -649,10 +654,12 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     ))}
                 </Fold>
             ) : null}
-            <Fold title="Sessions on it now" count={String(sessionCount)} icon={<ProjectsIcon />}>
-                {boxEntries.length === 0 ? (
-                    <p className="mn_Empty">No sessions are working on it.</p>
-                ) : (
+            {boxEntries.length === 0 ? (
+                <Card title="Sessions on it now">
+                    <ScreenEmpty icon="convos">No sessions are working on it.</ScreenEmpty>
+                </Card>
+            ) : (
+                <Fold title="Sessions on it now" count={String(sessionCount)} icon={<ProjectsIcon />}>
                     <p className="mn_PjBoxes">
                         {boxEntries.map(([box, count]) => (
                             <span key={box} className="mn_PjBox">
@@ -660,8 +667,8 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                             </span>
                         ))}
                     </p>
-                )}
-            </Fold>
+                </Fold>
+            )}
             {showsAboutFold(project) ? (
                 <Fold title="About this project" icon={<FileIcon />}>
                     <p className="mn_PjAbout">{project.body}</p>
@@ -729,7 +736,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     ) : null}
                 </header>
                 <Card
-                    title={project.status ? "Status" : "About"}
+                    title={project.status || !project.body.trim() ? "Status" : "About"}
                     trailing={
                         project.status && project.status_updated_at ? (
                             <span className="mn_Card_by">
@@ -740,7 +747,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     }
                     className="mn_StatusCard"
                 >
-                    <div className="mn_Prose mn_PjStatus">{headlineText(project)}</div>
+                    {project.status?.trim() || project.body.trim() ? (
+                        <div className="mn_Prose mn_PjStatus">{headlineText(project)}</div>
+                    ) : (
+                        <ScreenEmpty icon="file">No status yet.</ScreenEmpty>
+                    )}
                 </Card>
                 <div className="mn_Cols">
                     <div className="mn_Col">

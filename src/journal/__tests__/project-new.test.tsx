@@ -121,6 +121,32 @@ describe("ProjectScreen", () => {
         );
     });
 
+    it("shows the empty project panels with a status, label and glyph", () => {
+        const { detail } = projectFixture(NOW);
+        render({
+            detail: {
+                ...detail,
+                project: { ...detail.project, status: null, body: "" },
+                missions: [],
+                needs_you: [],
+                recent_milestones: [],
+                sessions_by_box: {},
+                decisions: undefined,
+                files: undefined,
+                milestones: undefined,
+            },
+        });
+        expect(text(".mn_ScreenEmpty > span")).toEqual([
+            "No status yet.",
+            "Nothing waiting.",
+            "Nothing has happened on this project yet.",
+            "No open missions.",
+            "No files yet",
+            "No sessions are working on it.",
+        ]);
+        expect(document.querySelectorAll(".mn_ScreenEmpty > svg")).toHaveLength(6);
+    });
+
     it("shows three items that need you, then all of them", () => {
         const props = render();
         expect(text(".mn_PjNeedsCard .mn_Num")).toEqual(["#301", "#302", "#311"]);

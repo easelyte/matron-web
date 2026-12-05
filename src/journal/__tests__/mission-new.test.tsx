@@ -306,6 +306,12 @@ describe("MissionScreen", () => {
         expect(document.querySelector('[role="switch"]')).toBeNull();
     });
 
+    it("shows a milestone empty state with its flag", () => {
+        render({ detail: detail({ milestones: [] }) });
+        expect(text(".mn_MilestonesCard .mn_ScreenEmpty > span")).toEqual(["No milestones yet."]);
+        expect(document.querySelector(".mn_MilestonesCard .mn_ScreenEmpty > svg")).not.toBeNull();
+    });
+
     it("pages milestones five at a time", () => {
         const many = Array.from({ length: 7 }, (_, i) => milestone({ num: i + 1, created_at: NOW - i * MIN }));
         render({ detail: detail({ milestones: many }) });
@@ -426,6 +432,7 @@ describe("MissionScreen", () => {
         });
         expect(text(".mn_StateTag")).toEqual(["Handed to bob"]);
         expect(document.querySelector(".mn_ClosedCard")!.textContent).toContain("Done and shipped.");
+        expect(text(".mn_MissionHost .mn_ScreenEmpty > span")).toContain("Closed");
         expect(document.querySelector(".mn_CardActions")).toBeNull();
         expect(document.querySelector('[aria-label="Mission actions"]')).toBeNull();
     });
