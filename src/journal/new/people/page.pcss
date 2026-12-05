@@ -373,3 +373,17 @@ Please see LICENSE files in the repository root for full details.
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* The shared Settings confirmation becomes a bottom sheet on phones. */
+@media (max-width: 599.9px) {
+    [data-look="new"].mj_DeviceSheet_scrim:has(> .mn_PeopleRemove) {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    [data-look="new"] .mn_DeviceSheet.mn_PeopleRemove {
+        width: 100%;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        padding-bottom: max(var(--matron-space-7), env(safe-area-inset-bottom, 0px));
+    }
+}
