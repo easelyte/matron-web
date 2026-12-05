@@ -10138,6 +10138,7 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
                 ) : (
                     <img src={matronLogo} alt="Matron" />
                 )}
+                <span role="status">Connecting…</span>
             </div>
         );
     const resetServer = state.config.journal_server_url?.trim() || window.location.origin;

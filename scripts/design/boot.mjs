@@ -41,9 +41,17 @@ try {
             );
             check(
                 `no JS ${theme} mark`,
-                await splash.locator("svg").evaluate((el) => getComputedStyle(el).fill),
+                await splash.locator("span").evaluate((el) => getComputedStyle(el).backgroundColor),
                 css(ref[theme].text),
             );
+            const mark = await splash.locator("span").screenshot();
+            const pixels = await sharp(mark).removeAlpha().raw().toBuffer();
+            const ink = rgb(ref[theme].text);
+            let matching = 0;
+            for (let i = 0; i < pixels.length; i += 3) {
+                if (ink.every((channel, j) => Math.abs(pixels[i + j] - channel) <= 8)) matching++;
+            }
+            check(`no JS ${theme} visible mark pixels`, matching > 100, true);
         } finally {
             await page.close();
         }
@@ -82,12 +90,13 @@ try {
                     const splash = page.locator("#boot-splash");
                     await splash.waitFor();
                     const initial = await splash.evaluate((el) => {
-                        const mark = el.querySelector("svg");
+                        const mark = el.querySelector("span");
                         const r = mark.getBoundingClientRect();
                         const s = el.getBoundingClientRect();
                         return {
                             bg: getComputedStyle(el).backgroundColor,
-                            fill: getComputedStyle(mark).fill,
+                            fill: getComputedStyle(mark).backgroundColor,
+                            mask: new URL(getComputedStyle(mark).maskImage.slice(5, -2)).pathname,
                             width: r.width,
                             height: r.height,
                             x: r.x + r.width / 2 - innerWidth / 2,
@@ -100,6 +109,7 @@ try {
                     for (const [key, value] of Object.entries({
                         bg: css(expected.page),
                         fill: css(expected.text),
+                        mask: ref.markAsset,
                         width: ref.markSize,
                         height: ref.markSize,
                         x: 0,
@@ -166,6 +176,65 @@ try {
                     await page.close();
                 }
             }
+        }
+    }
+    // A saved session whose initial snapshot never returns must expose the app's loading view.
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+        const page = await browser.newPage({ reducedMotion, serviceWorkers: "block" });
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        page.on("console", (message) => {
+            if (message.type() === "error") errors.push(message.text());
+        });
+        await page.addInitScript(() => {
+            localStorage.setItem(
+                "matron_journal_session_v1",
+                JSON.stringify({
+                    serverUrl: location.origin + "/journal",
+                    token: "test-token",
+                    userId: 1,
+                    deviceId: 1,
+                    username: "test",
+                }),
+            );
+        });
+        await page.route("**/config.json", (route) => route.fulfill({ json: {} }));
+        let release;
+        const hung = new Promise((resolve) => {
+            release = resolve;
+        });
+        await page.route("**/journal/**", async (route) => {
+            await hung;
+            await route.fulfill({ json: {} }).catch(() => {});
+        });
+        try {
+            const requested = page.waitForRequest("**/journal/**");
+            await page.goto(server.url, { waitUntil: "commit" });
+            const splash = page.locator("#boot-splash");
+            await splash.waitFor();
+            await page.getByRole("status").filter({ hasText: "Connecting…" }).waitFor();
+            check(`hung ${reducedMotion} journal requested`, (await requested).url().includes("/journal/"), true);
+            await page.waitForFunction(
+                () =>
+                    !document.querySelector("#boot-splash") ||
+                    document.querySelector("#boot-splash").hasAttribute("data-leaving"),
+            );
+            const elapsed = await page.evaluate(() => performance.now());
+            check(
+                `hung ${reducedMotion} deadline`,
+                elapsed >= ref.handoffMs - 100 && elapsed < ref.handoffMs + 500,
+                true,
+            );
+            await splash.waitFor({ state: "detached" });
+            check(
+                `hung ${reducedMotion} connecting visible`,
+                await page.getByText("Connecting…", { exact: true }).isVisible(),
+                true,
+            );
+            check(`hung ${reducedMotion} console errors`, errors.join("; "), "");
+        } finally {
+            await page.close();
+            release();
         }
     }
 } finally {

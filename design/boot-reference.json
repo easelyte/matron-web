@@ -4,6 +4,8 @@
     "height": 900,
     "markSize": 96,
     "fadeMs": 200,
+    "handoffMs": 3000,
+    "markAsset": "/icons/mark.svg",
     "reducedMotionMs": 0,
     "light": { "page": "#f7f5f0", "text": "#1b1815" },
     "dark": { "page": "#141a24", "text": "#e6eaf1" },
