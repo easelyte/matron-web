@@ -5,31 +5,45 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/*
- * The connection warning in the new Chats look: the same message and Reconnect button as the
- * current banner, shown as a glass toast. The shell decides when it shows (see ConnectionBanner).
- */
-
 import React from "react";
 
-import { Toast } from "../primitives/primitives";
-
+/** An in-flow warning strip, above the chat timeline (B29/C28). */
 export function ConnectionToast({
     connection,
     error,
-    onReconnect,
 }: {
     connection: "offline" | "connecting";
     error?: string;
-    onReconnect: () => void;
 }): React.ReactElement {
+    const offline = connection === "offline";
     return (
-        <Toast
-            tone={connection === "offline" ? "failed" : "working"}
-            placement="bottom"
-            action={{ label: "Reconnect", onSelect: onReconnect }}
+        <div
+            data-look="new"
+            className={`mn_ConnectionStrip mn_ConnectionStrip_${connection}`}
+            role={offline ? "alert" : "status"}
+            title={error}
         >
-            <span title={error}>{connection === "offline" ? "Offline" : "Reconnecting…"}</span>
-        </Toast>
+            {offline && (
+                <>
+                    <svg
+                        aria-hidden="true"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    >
+                        <path d="M4 9.5a12 12 0 0 1 16 0M7 13a8 8 0 0 1 10 0" />
+                        <circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" />
+                        <path d="M4 4l16 16" />
+                    </svg>
+                    <b>Offline.</b>{" "}
+                </>
+            )}
+            Reconnecting…
+        </div>
     );
 }

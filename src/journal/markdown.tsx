@@ -10,13 +10,19 @@ import React, {
     Component,
     memo,
     useEffect,
+    useContext,
     useRef,
     useState,
     useSyncExternalStore,
     type ComponentPropsWithoutRef,
     type ReactNode,
 } from "react";
-import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
+import ReactMarkdown, {
+    defaultUrlTransform,
+    type Components,
+    type ExtraProps,
+    type UrlTransform,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -26,7 +32,7 @@ import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "./file
 import type { Highlighter } from "./highlighter";
 import { parseOwnTrackerUrl } from "./link-path";
 import { parseContactLink } from "./contact-link";
-import { useChatsLookOn } from "./chats-look";
+import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { TrackerLinkTarget } from "./tracker-link-title";
 import type { MatronLinkKind, TrackerLinkHandler } from "./types";
 
@@ -601,7 +607,13 @@ function trackerLinkNumber(
 const isModifiedClick = (event: React.MouseEvent): boolean =>
     event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, chatsOn = false): Components {
+function componentsFor(
+    source: string,
+    onTrackerLink?: TrackerLinkHandler,
+    skin?: ChatsSkin,
+    blockedUrls?: WeakMap<object, string>,
+): Components {
+    const chatsOn = Boolean(skin);
     return {
         pre(props) {
             return <CodeBlock {...props} source={source} />;
@@ -615,6 +627,8 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, chats
             );
         },
         a({ node, href, children, ...props }) {
+            const blocked = node && blockedUrls?.get(node);
+            if (skin && blocked) return <skin.BlockedLink url={blocked}>{children}</skin.BlockedLink>;
             const tracker = href !== undefined ? parseMatronHref(href) : null;
             // An https link is a working web link where there is no in-app handler; only the
             // custom scheme has to render inert.
@@ -736,7 +750,16 @@ function MarkdownBodyComponent({
     chatMessage = false,
 }: MarkdownBodyProps): React.ReactElement {
     const isDocument = variant === "document";
-    const chatsOn = useChatsLookOn();
+    const skin = useContext(ChatsLookContext);
+    const chatsOn = Boolean(skin);
+    const blockedUrls = skin && chatMessage && !isDocument ? new WeakMap<object, string>() : undefined;
+    const safeTransform = onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform;
+    const urlTransform: UrlTransform = (url, key, node) => {
+        const safe = safeTransform(url);
+        // Preserve rejected destinations as data outside the href, never as a DOM URL.
+        if (blockedUrls && node.tagName === "a" && key === "href" && url && !safe) blockedUrls.set(node, url);
+        return safe;
+    };
     // Re-render once the highlighter arrives; the props-only memo below does not block this.
     useSyncExternalStore(subscribeHighlighter, highlighterReady, highlighterReady);
     if (exceedsMarkdownRenderLimit(text)) {
@@ -751,11 +774,11 @@ function MarkdownBodyComponent({
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
                     ...(chatsOn && chatMessage && onTrackerLink && !isDocument ? [keepItemRefPunctuation] : []),
                 ]}
-                urlTransform={onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform}
+                urlTransform={urlTransform}
                 components={
                     isDocument
                         ? documentComponentsFor(text)
-                        : componentsFor(text, onTrackerLink, chatsOn && chatMessage)
+                        : componentsFor(text, onTrackerLink, chatMessage ? skin : undefined, blockedUrls)
                 }
             >
                 {text}

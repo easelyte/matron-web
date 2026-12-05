@@ -10249,6 +10249,14 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         />
     );
 
+    const connectionInChat = Boolean(
+        chatsSkin &&
+        state.selectedConversationId &&
+        !addressNotFound &&
+        !state.trackerView?.open &&
+        !state.opsView?.open &&
+        (!(channelsOn && state.channelsView?.open) || channelChat),
+    );
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
@@ -10307,6 +10315,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />
                 {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
+                {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                 <Timeline client={client} state={state} isReadOnly={childMode} />
                 {/* Channels are read-only in the new look: no message bar under them. */}
                 {channelChat ? null : childMode ? (
@@ -10346,7 +10355,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    <ConnectionBanner client={client} state={state} skin={chatsSkin} />
+                    {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                     <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
