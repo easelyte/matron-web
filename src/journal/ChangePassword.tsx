@@ -19,7 +19,7 @@ import React, { useRef, useState } from "react";
 
 import { JournalApiError, knownErrorMessage } from "./api";
 import type { MatronJournalClient } from "./client";
-import { DeviceSheet } from "./DevicesSettings";
+import { DeviceSheet, SettingsActions } from "./DevicesSettings";
 import { useNewSettings } from "./look";
 import { lockedOutMessage, passwordProblem } from "./password-rules";
 
@@ -200,14 +200,14 @@ function ChangePasswordSheet({
                     {error}
                 </p>
             )}
-            <div className="mj_UploadConfirm_actions">
-                <button type="button" onClick={onClose}>
-                    Cancel
-                </button>
-                <button type="submit" className="mj_UploadConfirm_send" disabled={busy || empty}>
-                    Change Password
-                </button>
-            </div>
+            <SettingsActions
+                onClose={onClose}
+                primary={
+                    <button type="submit" className="mj_UploadConfirm_send" disabled={busy || empty}>
+                        Change Password
+                    </button>
+                }
+            />
         </DeviceSheet>
     );
 }
