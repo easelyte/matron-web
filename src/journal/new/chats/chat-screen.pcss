@@ -1161,14 +1161,6 @@ Please see LICENSE files in the repository root for full details.
     top: auto;
     right: var(--mn-send-right);
     bottom: var(--mn-pending-cap-gap);
-    z-index: 3;
-    width: var(--matron-height-send);
-    height: var(--matron-height-send);
-    background: var(--matron-surface-card);
-    box-shadow:
-        0 0 0 var(--matron-border-hair) var(--matron-line-default),
-        var(--matron-shadow-float);
-    color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mj_StopTurn ~ .mj_JumpToBottom,
@@ -1181,8 +1173,6 @@ Please see LICENSE files in the repository root for full details.
     right: calc(var(--mn-send-right) + 2 * (var(--matron-height-send) + var(--mn-pending-cap-gap)));
 }
 
-[data-look="new"] .mj_JumpToBottom:hover,
-[data-look="new"] .mj_JumpToLastOwn:hover,
 [data-look="new"] .mj_StopTurn:hover {
     background: var(--matron-surface-sunken);
 }

@@ -45,6 +45,41 @@ try {
                         .locator(look === "detail" ? ".mj_TrackerItemBody" : ".mj_Markdown")
                         .filter({ has: page.getByRole("heading", { name: "Release readiness" }) });
                     await prose.waitFor();
+                    if (look === "detail") {
+                        const scroll = page.locator(".mj_TrackerDetail_scroll");
+                        const jump = page.locator(".mn_FyDetail .mj_JumpToBottom");
+                        const composer = page.locator(".mj_TrackerComposer");
+                        await scroll.evaluate((el) => {
+                            el.scrollTop = el.scrollHeight;
+                        });
+                        await jump.waitFor({ state: "hidden" });
+                        await scroll.evaluate((el) => {
+                            el.scrollTop = 100;
+                        });
+                        await jump.waitFor();
+                        const j = await jump.boundingBox();
+                        const c = await composer.boundingBox();
+                        check(name + " jump size", j.width === 36 && j.height === 36);
+                        check(name + " jump above composer", Math.abs(c.y - j.y - j.height - 8) <= 1);
+                        check(name + " jump at composer right", c.x + c.width - j.x - j.width < 16);
+                        const hit = await jump.evaluate((el) => {
+                            const r = el.getBoundingClientRect();
+                            return document.elementFromPoint(r.x + r.width / 2, r.y - 3) === el;
+                        });
+                        check(name + " jump 44px touch target", hit);
+                        await page.screenshot({ path: path.join(out, `jump-${width}-${theme}.png`) });
+                        await jump.click();
+                        await jump.waitFor({ state: "hidden" });
+                        check(
+                            name + " jump reaches bottom",
+                            await scroll.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1),
+                        );
+                        const latest = await page.locator(".mj_TrackerComment").last().boundingBox();
+                        check(name + " latest comment above composer", latest.y + latest.height <= c.y);
+                        await scroll.evaluate((el) => {
+                            el.scrollTop = 0;
+                        });
+                    }
                     const m = await prose.evaluate((root) => {
                         const style = (el, keys) => {
                             const s = getComputedStyle(el);
