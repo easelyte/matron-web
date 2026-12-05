@@ -1,0 +1,251 @@
+{
+  "_source": "Prototype HTML build 46859e7f measurements",
+  "web-light": {
+    "dots": 1,
+    "outsideDots": 0,
+    "capacity": "N live · N GB free",
+    "near": true,
+    "label": "Start session",
+    "close": {
+      "width": 32,
+      "height": 32,
+      "right": 12,
+      "background": [
+        230,
+        228,
+        222,
+        255
+      ],
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "borderWidth": 0,
+      "borderRadius": 50,
+      "insetRing": true,
+      "shadow": "0px 0px 0px 1px",
+      "outlineColour": "rgb(216, 209, 197)",
+      "headerCenterY": -0.5
+    },
+    "closeIcon": {
+      "width": 16,
+      "height": 16,
+      "centerX": 0,
+      "centerY": 0
+    },
+    "wake": {
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "borderColour": [
+        216,
+        209,
+        197,
+        255
+      ],
+      "borderWidth": 1,
+      "height": 26
+    },
+    "start": {
+      "background": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "width": 156,
+      "height": 28
+    }
+  },
+  "web-dark": {
+    "dots": 1,
+    "outsideDots": 0,
+    "capacity": "N live · N GB free",
+    "near": true,
+    "label": "Start session",
+    "close": {
+      "width": 32,
+      "height": 32,
+      "right": 12,
+      "background": [
+        15,
+        20,
+        28,
+        255
+      ],
+      "colour": [
+        175,
+        184,
+        198,
+        255
+      ],
+      "borderWidth": 0,
+      "borderRadius": 50,
+      "insetRing": true,
+      "shadow": "0px 0px 0px 1px",
+      "outlineColour": "rgb(44, 54, 70)",
+      "headerCenterY": -0.5
+    },
+    "closeIcon": {
+      "width": 16,
+      "height": 16,
+      "centerX": 0,
+      "centerY": 0
+    },
+    "wake": {
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "borderColour": [
+        44,
+        54,
+        70,
+        255
+      ],
+      "borderWidth": 1,
+      "height": 26
+    },
+    "start": {
+      "background": [
+        110,
+        205,
+        220,
+        255
+      ],
+      "width": 156,
+      "height": 28
+    }
+  },
+  "iphone-light": {
+    "dots": 1,
+    "outsideDots": 0,
+    "capacity": "N live · N GB free",
+    "near": true,
+    "label": "Start session",
+    "close": {
+      "width": 32,
+      "height": 32,
+      "right": 16,
+      "background": [
+        230,
+        228,
+        222,
+        255
+      ],
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "borderWidth": 0,
+      "borderRadius": 50,
+      "insetRing": true,
+      "shadow": "0px 0px 0px 1px",
+      "outlineColour": "rgb(216, 209, 197)",
+      "headerCenterY": -0.5
+    },
+    "closeIcon": {
+      "width": 16,
+      "height": 16,
+      "centerX": 0,
+      "centerY": 0
+    },
+    "wake": {
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "borderColour": [
+        216,
+        209,
+        197,
+        255
+      ],
+      "borderWidth": 1,
+      "height": 44
+    },
+    "start": {
+      "background": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "width": 346,
+      "height": 44
+    }
+  },
+  "iphone-dark": {
+    "dots": 1,
+    "outsideDots": 0,
+    "capacity": "N live · N GB free",
+    "near": true,
+    "label": "Start session",
+    "close": {
+      "width": 32,
+      "height": 32,
+      "right": 16,
+      "background": [
+        15,
+        20,
+        28,
+        255
+      ],
+      "colour": [
+        175,
+        184,
+        198,
+        255
+      ],
+      "borderWidth": 0,
+      "borderRadius": 50,
+      "insetRing": true,
+      "shadow": "0px 0px 0px 1px",
+      "outlineColour": "rgb(44, 54, 70)",
+      "headerCenterY": -0.5
+    },
+    "closeIcon": {
+      "width": 16,
+      "height": 16,
+      "centerX": 0,
+      "centerY": 0
+    },
+    "wake": {
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "borderColour": [
+        44,
+        54,
+        70,
+        255
+      ],
+      "borderWidth": 1,
+      "height": 44
+    },
+    "start": {
+      "background": [
+        110,
+        205,
+        220,
+        255
+      ],
+      "width": 346,
+      "height": 44
+    }
+  }
+}

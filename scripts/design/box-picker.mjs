@@ -16,6 +16,7 @@ const proto = args.includes("--proto") ? args[args.indexOf("--proto") + 1] : nul
 if (write && !proto) throw new Error("--write requires --proto");
 const referenceFile = "design/box-picker-reference.json";
 const reference = write ? {} : JSON.parse(fs.readFileSync(referenceFile, "utf8"));
+const readyReference = JSON.parse(fs.readFileSync("design/newsession-reference.json", "utf8"));
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const parts = {
@@ -120,7 +121,12 @@ try {
                     phone,
                     origin: "sheet",
                 });
-                const { rows, missing } = compareMeasures(reading, reference[key], tolerances);
+                // Start session uses the same width whether the roster is available or not.
+                const expected = {
+                    ...reference[key],
+                    start: { ...reference[key].start, width: readyReference[platform + "-light"].start.width },
+                };
+                const { rows, missing } = compareMeasures(reading, expected, tolerances);
                 for (const row of rows.filter((row) => row.off)) {
                     console.log(key, row.measure, row.app, "expected", row.prototype);
                     failures++;
