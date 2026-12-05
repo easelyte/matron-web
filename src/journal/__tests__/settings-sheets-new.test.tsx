@@ -166,6 +166,9 @@ describe("Settings sheets in each look", () => {
                 expect(actions.indexOf(cancel)).toBeLessThan(actions.indexOf(primary));
             }
             expect(Boolean(sheet().querySelector('[aria-label="Close"]'))).toBe(!fresh);
+            // Without a head X, a visible Cancel or Close is the way out.
+            if (fresh)
+                expect(actions.some((button) => ["Cancel", "Close"].includes(button.textContent ?? ""))).toBe(true);
             const first = sheet().querySelector("[data-autofocus]");
             if (first) expect(document.activeElement).toBe(first);
             await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));

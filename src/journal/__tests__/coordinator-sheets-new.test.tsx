@@ -535,11 +535,14 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         expect(button(sheet, "Pin")!.disabled).toBe(true);
 
         await type(sheet.querySelector("#mj-pin-label"), "Review");
+        await type(sheet.querySelector('[aria-label="Search emoji"]'), "zzzz");
+        expect(sheet.querySelector(".mn_PinPicker_none")!.textContent).toBe("Nothing matches “zzzz”.");
         await type(sheet.querySelector('[aria-label="Search emoji"]'), "pin");
-        const clear = sheet.querySelector<HTMLButtonElement>('[aria-label="Use first letter"]')!;
-        clear.focus();
-        await act(async () => clear.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+        // A search hides the first-letter tile and leaves the matches only.
+        expect(sheet.querySelector('[aria-label="Use first letter"]')).toBeNull();
         const pin = sheet.querySelector<HTMLButtonElement>('[aria-label="pin"]')!;
+        pin.focus();
+        await act(async () => pin.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
         expect(document.activeElement).toBe(pin);
         await act(async () => pin.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
         await act(async () => pin.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
