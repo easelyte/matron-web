@@ -489,6 +489,18 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    // The touch check opens chats through the same client action as the production rows and pins.
+    // There is no journal database in the harness, so supply the selected chat locally.
+    if (params.get("tap") === "1") {
+        stub.selectConversation = async (id: string) => {
+            (client as unknown as { patch: (state: Partial<ClientState>) => void }).patch({
+                selectedConversationId: id,
+                trackerView: undefined,
+                opsView: undefined,
+                events: id === CHATS_DEMO_SELECTED ? chatsDemoEvents() : [],
+            });
+        };
+    }
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
@@ -646,6 +658,20 @@ function mountChats(): void {
         ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
         ...(params.get("connection") === "reconnecting" ? { connection: "connecting" as const } : {}),
+        ...(params.get("tapLink") === "1"
+            ? {
+                  events: [
+                      {
+                          seq: 1,
+                          convo_id: selected,
+                          ts: CHATS_DEMO_NOW,
+                          sender: "agent:alice",
+                          type: "text",
+                          payload: { body: "[Fixture link](#tap-destination)" },
+                      },
+                  ],
+              }
+            : {}),
         ...(params.get("blockedLink") === "1"
             ? {
                   events: [
