@@ -303,3 +303,19 @@ Please see LICENSE files in the repository root for full details.
     inset-inline-start: var(--mn-viewer-nav-start, 0);
     inset-block-end: var(--mn-viewer-nav-bottom, 0);
 }
+
+/* A failed chunk uses the same sunken ground and round Close as the loaded viewer. */
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_loadFailed {
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-sunken);
+    text-align: center;
+}
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_loadFailed .mj_MediaViewer_error {
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: normal;
+    line-height: 1.5;
+}
