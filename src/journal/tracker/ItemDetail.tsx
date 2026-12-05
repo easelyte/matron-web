@@ -17,7 +17,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { ApprovalKeySheet } from "./ApprovalKeySheet";
-import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PrototypeIcon } from "../new/prototype-icon";
 import { createPortal } from "react-dom";
 
@@ -26,6 +26,7 @@ import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, bodyTooLongMessage } from ".
 import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } from "../client";
 import { copyFeedback, useFeedback } from "../feedback";
 import { copyText } from "../clipboard";
+import { JumpToBottom } from "../jump-to-bottom";
 import { isSendKey } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
@@ -44,6 +45,7 @@ import { MediaViewer, MediaViewerContext, type MediaViewerContextValue } from ".
 import { namedPastedFiles } from "../pasted-files";
 import {
     asString,
+    isNearBottom,
     type SpawnConsentRows,
     spawnOutcomeKind,
     spawnOutcomeSnippet,
@@ -1531,6 +1533,22 @@ export function ItemDetail({
     // opened while its session is already busy starts at the top, like any other.
     const working = useWorkingLabel(item.working);
     const scrollRef = useRef<HTMLDivElement>(null);
+    const [showJump, setShowJump] = useState(false);
+    const updateJump = (): void => {
+        const node = scrollRef.current;
+        setShowJump(Boolean(node && !isNearBottom(node.scrollTop, node.scrollHeight, node.clientHeight, 1)));
+    };
+    // The scroll box stays the same size when comments or images arrive. Watch its contents too.
+    useLayoutEffect(() => {
+        if (variant !== "new") return;
+        updateJump();
+        const node = scrollRef.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(updateJump);
+        observer.observe(node);
+        for (const child of node.children) observer.observe(child);
+        return () => observer.disconnect();
+    }, [variant, item, thread, working]);
     const showsWorking = working !== null;
     const shownFor = useRef<{ id: string; shown: boolean } | null>(null);
     useEffect(() => {
@@ -1678,7 +1696,11 @@ export function ItemDetail({
                 ) : null}
             </div>
 
-            <div className="mj_TrackerDetail_scroll" ref={scrollRef}>
+            <div
+                className="mj_TrackerDetail_scroll"
+                ref={scrollRef}
+                onScroll={variant === "new" ? updateJump : undefined}
+            >
                 {variant === "new" && (missionNum || fieldOrigin || filedBy || factLabels.length > 0) ? (
                     <dl className="mj_TrackerFields">
                         {missionNum ? (
@@ -1903,6 +1925,18 @@ export function ItemDetail({
             </div>
 
             <div className="mj_TrackerComposer" ref={voice.containerRef}>
+                {variant === "new" && showJump && (
+                    <JumpToBottom
+                        onClick={() => {
+                            const node = scrollRef.current;
+                            if (!node) return;
+                            const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+                            node.scrollTo({ top: node.scrollHeight, behavior: reduce ? "instant" : "smooth" });
+                        }}
+                    >
+                        <PrototypeIcon name="arrdn" />
+                    </JumpToBottom>
+                )}
                 <VoiceErrorBanner recorder={voice} newLook={variant === "new"} />
                 {heldVoice.map((held) => (
                     <div key={held.entry.id} className="mj_TrackerComposer_heldVoice" role="status">
