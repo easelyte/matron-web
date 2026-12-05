@@ -174,6 +174,7 @@ export function PeoplePage({
     const [busy, setBusy] = useState<string>();
     const [actionError, setActionError] = useState<string>();
     const [review, setReview] = useState<Contact>();
+    const [removing, setRemoving] = useState<Contact>();
     const act = async (contact: Contact, action: Action): Promise<void> => {
         setBusy(contact.id);
         setActionError(undefined);
@@ -222,7 +223,10 @@ export function PeoplePage({
                                 key={contact.id}
                                 contact={contact}
                                 busy={busy !== undefined}
-                                onAction={(action) => void act(contact, action)}
+                                onAction={(action) => {
+                                    if (action === "remove") setRemoving(contact);
+                                    else void act(contact, action);
+                                }}
                                 onReview={() => {
                                     setActionError(undefined);
                                     setReview(contact);
@@ -318,6 +322,34 @@ export function PeoplePage({
                         )}
                     </div>
                 </>
+            )}
+            {removing && (
+                <DeviceSheet
+                    id="mn-contact-remove-title"
+                    title={`Remove ${removing.display_name?.trim() || removing.address}?`}
+                    look="new"
+                    className="mn_PeopleRemove"
+                    role="alertdialog"
+                    describedBy="mn-contact-remove-body"
+                    onClose={() => setRemoving(undefined)}
+                >
+                    <p id="mn-contact-remove-body">You&apos;ll need a new invite to reconnect.</p>
+                    <div className="mj_UploadConfirm_actions">
+                        <button type="button" data-autofocus onClick={() => setRemoving(undefined)}>
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            className="mj_DeviceSheet_destructive"
+                            onClick={() => {
+                                setRemoving(undefined);
+                                void act(removing, "remove");
+                            }}
+                        >
+                            Remove
+                        </button>
+                    </div>
+                </DeviceSheet>
             )}
             {review && (
                 <DeviceSheet

@@ -225,24 +225,77 @@ describe("Settings → People", () => {
             await act(async () => button.click());
         };
         await action("Block");
+        expect(api.contactAction).toHaveBeenCalledTimes(1);
+        expect(sheet()).toBeNull();
         expect(api.contactAction).toHaveBeenCalledWith(BOB.id, "block");
         expect(peopleGroup().querySelector('[data-state="blocked"]')).not.toBeNull();
         await action("Unblock");
+        expect(api.contactAction).toHaveBeenCalledTimes(2);
+        expect(sheet()).toBeNull();
         expect(api.contactAction).toHaveBeenCalledWith(BOB.id, "unblock");
         expect(peopleGroup().textContent).toContain("No contacts yet");
     });
 
-    it("removes a contact", async () => {
-        await looks(["settings"]);
-        const { client, api } = signedInClient();
-        await openSettings(client);
-        await act(async () => peopleGroup().querySelector<HTMLButtonElement>(".mn_People_more")!.click());
+    async function askRemove(): Promise<HTMLButtonElement> {
+        const more = peopleGroup().querySelector<HTMLButtonElement>(".mn_People_more")!;
+        await act(async () => more.click());
         const remove = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
             (b) => b.textContent === "Remove",
         )!;
         await act(async () => remove.click());
+        return more;
+    }
+
+    it.each(["Cancel", "Escape"])("opens a removal confirmation and cancels with %s", async (dismiss) => {
+        await looks(["settings"]);
+        const { client, api } = signedInClient();
+        await openSettings(client);
+        const more = await askRemove();
+        const dialog = document.querySelector('[role="alertdialog"]')!;
+        expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent).toBe("Remove bob?");
+        expect(document.getElementById(dialog.getAttribute("aria-describedby")!)!.textContent).toBe(
+            "You'll need a new invite to reconnect.",
+        );
+        const cancel = sheet()!.querySelector<HTMLButtonElement>("[data-autofocus]")!;
+        expect(cancel.textContent).toBe("Cancel");
+        expect(document.activeElement).toBe(cancel);
+        expect(scrimLook()).toBe("new");
+        expect(api.contactAction).not.toHaveBeenCalled();
+        await act(async () => {
+            if (dismiss === "Cancel") cancel.click();
+            else window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        });
+        expect(sheet()).toBeNull();
+        expect(document.activeElement).toBe(more);
+        expect(api.contactAction).not.toHaveBeenCalled();
+    });
+
+    it("removes a contact only after confirmation", async () => {
+        await looks(["settings"]);
+        const { client, api } = signedInClient();
+        api.contacts.mockResolvedValueOnce([{ ...BOB, display_name: " " }]);
+        await openSettings(client);
+        await askRemove();
+        expect(sheet()!.textContent).toContain("Remove bob@b.example?");
+        expect(api.contactAction).not.toHaveBeenCalled();
+        const remove = sheet()!.querySelector<HTMLButtonElement>(".mj_DeviceSheet_destructive")!;
+        expect(remove.textContent).toBe("Remove");
+        await act(async () => remove.click());
+        expect(api.contactAction).toHaveBeenCalledTimes(1);
         expect(api.contactAction).toHaveBeenCalledWith(BOB.id, "remove");
+        expect(sheet()).toBeNull();
         expect(peopleGroup().textContent).toContain("No contacts yet");
+    });
+
+    it("shows removal errors in the People page as before", async () => {
+        await looks(["settings"]);
+        const { client, api } = signedInClient();
+        api.contactAction.mockRejectedValueOnce(new Error("failed"));
+        await openSettings(client);
+        await askRemove();
+        await act(async () => sheet()!.querySelector<HTMLButtonElement>(".mj_DeviceSheet_destructive")!.click());
+        expect(sheet()).toBeNull();
+        expect(peopleGroup().querySelector('[role="alert"]')!.textContent).toBe("Something went wrong. Try again.");
     });
 
     it.each(["Accept", "Decline"])("answers a pending request with %s", async (label) => {
