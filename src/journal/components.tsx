@@ -27,12 +27,12 @@ import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset
 import "./theme";
 import {
     AgentSpawnCard,
-    AgentConsentButtons,
+    agentConsentButtons,
     isAnswerableAgentSpawn,
     PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS,
     PromptTerminalGlyph,
-    PromptCardHeader,
-    PromptStatus,
+    promptCardHeader,
+    promptStatus,
 } from "./agent-spawn-card";
 import { INITIAL_SGR_STATE, parseAnsi, stripLeadingSgrFragment } from "./ansi";
 import {
@@ -5383,7 +5383,7 @@ function PromptCard({
         <div
             className={`mj_PromptCard mj_AskCard${permission ? " mj_PromptCard_permission" : ""}${resolved ? " mj_AskCard_settled" : ""}`}
         >
-            <PromptCardHeader ts={event.ts} label={permission ? "Permission request" : "Question"} />
+            {promptCardHeader(event.ts, permission ? "Permission request" : "Question")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     {permission ? <PromptTerminalGlyph /> : <PromptMailGlyph />}
@@ -5459,8 +5459,8 @@ function PromptCard({
                     </button>
                 </form>
             )}
-            {pending && <PromptStatus state="pending" text="Sending…" />}
-            {retryable && <PromptStatus state="retryable" text="Reply not confirmed — tap to retry" />}
+            {pending && promptStatus("pending", "Sending…")}
+            {retryable && promptStatus("retryable", "Reply not confirmed — tap to retry")}
             {resolved && (
                 <div
                     className={`mj_PromptResolved${durablyAllowed ? " mj_PromptResolved_allowed" : ""}${durablyDenied ? " mj_PromptResolved_denied" : ""}`}
@@ -5473,7 +5473,7 @@ function PromptCard({
                     </span>
                 </div>
             )}
-            {advisoryExpired && <PromptStatus state="expired" text="May have expired" textClass="mj_Expired" />}
+            {advisoryExpired && promptStatus("expired", "May have expired", "mj_Expired")}
         </div>
     );
 }
@@ -5560,6 +5560,7 @@ function AgentChatRequestCard({
     isReadOnly?: boolean;
     onAnswer?: (decision: AgentChatDecision) => Promise<unknown>;
 }): React.ReactElement {
+    const newLook = useChatsLookOn();
     const cardKey = agentChatCardKey(event);
     const flightKey = `${answersScope ?? ""}|${cardKey}`;
     const [remembered, setRemembered] = useState(() => rememberedAgentChatAnswer(answersScope, cardKey));
@@ -5631,7 +5632,7 @@ function AgentChatRequestCard({
 
     return (
         <div className={`mj_PromptCard mj_PromptCard_chat mj_AskCard${settled ? " mj_AskCard_settled" : ""}`}>
-            <PromptCardHeader ts={event.ts} label="Agent chat request" />
+            {promptCardHeader(event.ts, "Agent chat request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptPeopleGlyph />
@@ -5646,10 +5647,8 @@ function AgentChatRequestCard({
                     </div>
                 ))}
             </div>
-            {!isReadOnly && !settled && (
-                <AgentConsentButtons pending={sending} denyLabel="Decline" timeline onAnswer={handleAnswer} />
-            )}
-            {sending && <PromptStatus state="pending" text="Sending…" />}
+            {!isReadOnly && !settled && agentConsentButtons(newLook, sending, handleAnswer, "Decline")}
+            {sending && promptStatus("pending", "Sending…")}
             {!settled && phase.kind === "failed" && (
                 <div className="mj_PromptResolved mj_PromptResolved_failed" role="alert">
                     <span className="mj_PromptGlyph" aria-hidden="true" />
@@ -5674,9 +5673,7 @@ function AgentChatRequestCard({
                     <span className="mj_Answered">{agentChatOutcomeText(settled, coordinatorDecision)}</span>
                 </div>
             )}
-            {settled?.kind === "expired" && (
-                <PromptStatus state="expired" text="This request is no longer waiting for an answer." />
-            )}
+            {settled?.kind === "expired" && promptStatus("expired", "This request is no longer waiting for an answer.")}
         </div>
     );
 }

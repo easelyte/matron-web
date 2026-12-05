@@ -13,7 +13,7 @@ Please see LICENSE files in the repository root for full details.
  * tracker surface via the client.
  */
 
-import React from "react";
+import React, { useContext } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { ChevronRightIcon } from "../icons";
@@ -31,7 +31,7 @@ import {
 } from "../types";
 import { contributorWords, itemStatusText, kindLabel, milestoneKindLabel, oneLine } from "./format";
 import { MilestoneGlyph, TrackerGlyph } from "./glyphs";
-import { useChatsLookOn } from "../chats-look";
+import { ChatsLookContext } from "../chats-look";
 import { inlineRefsToText } from "./inline-attachments";
 
 const ITEM_KINDS: readonly TrackerItemKind[] = ["task", "question", "decision", "notice"];
@@ -80,11 +80,13 @@ function parseComment(value: unknown): MarkerComment | null {
 
 /** `item` marker with action created|closed — a full card with the status pill. */
 export function ItemCard({ client, event }: { client: MatronJournalClient; event: JournalEvent }): React.ReactElement {
-    const newLook = useChatsLookOn();
+    const skin = useContext(ChatsLookContext);
     const payload = event.payload;
     const num = asNumber(payload.num);
     const kind = itemKind(payload);
-    const handover = newLook && payload.consent === "handover";
+    const embed = skin && payload.consent !== "transfer";
+    const handover = payload.consent === "handover";
+    const open = (): void => client.openTrackerItem(num);
     const title = asString(payload.title).trim();
     const action = asString(payload.action);
     const closed = action === "closed";
@@ -97,33 +99,31 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
     });
     const comment = closed ? parseComment(payload.comment) : null;
 
-    return (
-        // The card is a plain container and only its header row is the open-item button: the comment
-        // body renders markdown (links, code-block copy buttons), and interactive content may not
-        // nest inside a <button>. As a sibling, a link click opens its own target, not this item.
-        <div
-            className={`mj_PromptCard mj_TrackerCard${payload.consent === "transfer" ? "" : " mj_ItemEmbed"}${payload.consent === "handover" ? " mj_ItemEmbed_handover" : ""}${needsYou ? " mj_TrackerCard_needsyou" : ""}`}
+    const pill = (
+        <span
+            className={`mj_TrackerStatusPill ${needsYou ? "mj_TrackerStatusPill_needsyou" : "mj_TrackerStatusPill_muted"}`}
         >
-            <button type="button" className="mj_TrackerCard_row" onClick={() => client.openTrackerItem(num)}>
-                <span className="mj_TrackerCard_glyph" aria-hidden="true">
-                    <TrackerGlyph kind={kind} />
-                </span>
-                <span className="mj_TrackerCard_num">
-                    {newLook && payload.consent !== "transfer" && (
-                        <span className="mj_ItemEmbed_kind">{handover ? "Item" : kindLabel(kind)} · </span>
-                    )}
-                    #{num}
-                </span>
-                {handover && <span className="mj_ItemEmbed_offer">Handover offer</span>}
-                <span className="mj_TrackerCard_title">{title || kindLabel(kind)}</span>
-                <span
-                    className={`mj_TrackerStatusPill ${
-                        needsYou ? "mj_TrackerStatusPill_needsyou" : "mj_TrackerStatusPill_muted"
-                    }`}
-                >
-                    {status}
-                </span>
-            </button>
+            {status}
+        </span>
+    );
+
+    return (
+        // Keep the comment outside the open-item controls: its markdown may contain independent links and buttons.
+        <div
+            className={`mj_PromptCard mj_TrackerCard${embed ? skin.itemEmbedClass(handover) : ""}${needsYou ? " mj_TrackerCard_needsyou" : ""}`}
+        >
+            {embed ? (
+                <skin.ItemEmbedRow kind={kind} num={num} title={title} handover={handover} open={open} status={pill} />
+            ) : (
+                <button type="button" className="mj_TrackerCard_row" onClick={open}>
+                    <span className="mj_TrackerCard_glyph" aria-hidden="true">
+                        <TrackerGlyph kind={kind} />
+                    </span>
+                    <span className="mj_TrackerCard_num">#{num}</span>
+                    <span className="mj_TrackerCard_title">{title || kindLabel(kind)}</span>
+                    {pill}
+                </button>
+            )}
             {comment ? (
                 <div className="mj_TrackerCard_comment">
                     {comment.body ? (

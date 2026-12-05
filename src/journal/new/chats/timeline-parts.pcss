@@ -442,7 +442,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_CardNeedsYou {
-    display: inline;
     font-weight: 600;
     line-height: 18px;
     color: var(--matron-text-primary);
@@ -491,14 +490,12 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-meta);
 }
 
-[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_SpawnDetails {
+[data-look="new"] .mj_ChatView_timeline :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetails {
     padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
-    gap: var(--matron-space-2);
 }
 
-[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_SpawnDetail_label {
+[data-look="new"] .mj_ChatView_timeline :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetail_label {
     flex-basis: 68px;
-    font-weight: 500;
     text-transform: uppercase;
 }
 
@@ -543,25 +540,19 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-on);
 }
 
-[data-look="new"] .mj_ChatView_timeline .mj_AskCard_settled {
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard_settled,
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard_settled .mj_PromptHeader {
     background: transparent;
     border-color: transparent;
 }
 
-[data-look="new"] .mj_ChatView_timeline .mj_AskCard_settled .mj_PromptHeader {
-    background: transparent;
-}
-
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_row {
     display: grid;
+    box-sizing: border-box;
     grid-template-columns: 13px 1fr auto;
     gap: 0 var(--matron-space-3);
     padding: var(--matron-space-2) var(--mn-card-pad-inline) 0;
     color: var(--matron-text-primary);
-}
-
-[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_kind {
-    display: inline;
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_num {
@@ -573,6 +564,10 @@ Please see LICENSE files in the repository root for full details.
     grid-column: 1 / -1;
     grid-row: 2;
     display: block;
+    border: 0;
+    text-align: left;
+    cursor: pointer;
+    overflow-wrap: anywhere;
     margin: var(--matron-space-2) calc(-1 * var(--mn-card-pad-inline)) 0;
     padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
     background: var(--matron-surface-card);
@@ -698,19 +693,19 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerGlyph_question {
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mn_KindGlyph_question {
     color: var(--matron-kind-question);
 }
 
-[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerGlyph_decision {
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mn_KindGlyph_decision {
     color: var(--matron-kind-decision);
 }
 
-[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerGlyph_task {
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mn_KindGlyph_task {
     color: var(--matron-kind-task);
 }
 
-[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerGlyph_notice {
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mn_KindGlyph_notice {
     color: var(--matron-kind-notice);
 }
 
@@ -725,13 +720,20 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_title {
-    overflow-wrap: anywhere;
-}
-
 [data-look="new"]
     .mj_ChatView_timeline
     .mj_AskCard.mj_AskCard_settled
     :is(.mj_PromptQuestion, .mj_PromptResolved .mj_Answered, .mj_PromptResolved .mj_PromptGlyph) {
     color: var(--matron-text-secondary) !important;
+}
+
+[data-look="new"] .mj_ItemEmbed .mj_TrackerCard_num a {
+    color: var(--matron-accent-fill);
+    text-decoration: underline;
+}
+
+[data-look="new"] .mj_PromptCard_spawn .mn_ChatMeta_box {
+    --mn-pending-head-dot: 7px;
+    --mn-pending-head-dot-gap: 5px;
+    --mn-pending-weight-medium: 500;
 }
