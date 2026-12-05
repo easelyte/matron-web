@@ -224,6 +224,11 @@ export const prototypeDrawings = {
             <path d="M12 14v6" />
         </>
     ),
+    pause: (
+        <>
+            <path d="M9 6v12M15 6v12" />
+        </>
+    ),
     play: (
         <>
             <path d="M8 5.5l10 6.5-10 6.5z" />
