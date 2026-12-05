@@ -1,5 +1,6 @@
 {
     "1440-light-share": {
+        "kind": "mission_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -38,6 +39,7 @@
         }
     },
     "1440-light-handover": {
+        "kind": "mission_handover",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -76,6 +78,7 @@
         }
     },
     "1440-light-session": {
+        "kind": "session_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -114,6 +117,7 @@
         }
     },
     "1440-light-room": {
+        "kind": "person_room",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -152,6 +156,7 @@
         }
     },
     "1440-dark-share": {
+        "kind": "mission_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -190,6 +195,7 @@
         }
     },
     "1440-dark-handover": {
+        "kind": "mission_handover",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -228,6 +234,7 @@
         }
     },
     "1440-dark-session": {
+        "kind": "session_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -266,6 +273,7 @@
         }
     },
     "1440-dark-room": {
+        "kind": "person_room",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -304,6 +312,7 @@
         }
     },
     "1000-light-share": {
+        "kind": "mission_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -342,6 +351,7 @@
         }
     },
     "1000-light-handover": {
+        "kind": "mission_handover",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -380,6 +390,7 @@
         }
     },
     "1000-light-session": {
+        "kind": "session_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -418,6 +429,7 @@
         }
     },
     "1000-light-room": {
+        "kind": "person_room",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -456,6 +468,7 @@
         }
     },
     "1000-dark-share": {
+        "kind": "mission_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -494,6 +507,7 @@
         }
     },
     "1000-dark-handover": {
+        "kind": "mission_handover",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -532,6 +546,7 @@
         }
     },
     "1000-dark-session": {
+        "kind": "session_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -570,6 +585,7 @@
         }
     },
     "1000-dark-room": {
+        "kind": "person_room",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -608,6 +624,7 @@
         }
     },
     "390-light-share": {
+        "kind": "mission_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -646,6 +663,7 @@
         }
     },
     "390-light-handover": {
+        "kind": "mission_handover",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -684,6 +702,7 @@
         }
     },
     "390-light-session": {
+        "kind": "session_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -722,6 +741,7 @@
         }
     },
     "390-light-room": {
+        "kind": "person_room",
         "card": {
             "radius": "12px",
             "bg": "rgb(255, 255, 255)",
@@ -760,6 +780,7 @@
         }
     },
     "390-dark-share": {
+        "kind": "mission_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -798,6 +819,7 @@
         }
     },
     "390-dark-handover": {
+        "kind": "mission_handover",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -836,6 +858,7 @@
         }
     },
     "390-dark-session": {
+        "kind": "session_share",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",
@@ -874,6 +897,7 @@
         }
     },
     "390-dark-room": {
+        "kind": "person_room",
         "card": {
             "radius": "12px",
             "bg": "rgb(28, 36, 49)",

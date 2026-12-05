@@ -33,14 +33,8 @@ try {
         try {
             await page.locator(selectors.card).waitFor();
             await page.locator(selectors.button).waitFor();
-            const kind = {
-                share: "mission_share",
-                handover: "mission_handover",
-                session: "session_share",
-                room: "person_room",
-            }[card];
             count++;
-            if ((await page.locator(selectors.card).getAttribute("data-card")) !== kind)
+            if ((await page.locator(selectors.card).getAttribute("data-card")) !== expected.kind)
                 failures.push(`${key}: wrong system card kind`);
             const gallery = expected.gallery;
             const bounds = await page.locator(selectors.card).evaluate((el) => {
@@ -63,7 +57,7 @@ try {
             if (bounds.left < 0 || bounds.right > Number(width) + 1 || bounds.overflow > 1 || bounds.width > 761)
                 failures.push(`${key}: card exceeds the timeline bounds`);
             for (const [part, fields] of Object.entries(expected)) {
-                if (part === "gallery") continue;
+                if (part === "gallery" || part === "kind") continue;
                 const measured = await page
                     .locator(selectors[part])
                     .first()
