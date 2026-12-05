@@ -13,6 +13,8 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
+import { useLook } from "../../look";
+import { copyFeedback, useFeedback } from "../../feedback";
 import { copyText } from "../../clipboard";
 import { CheckIcon, ClipboardIcon, DownloadIcon } from "../../icons";
 import type { FileMeta, FilesApiLike } from "../filesApi";
@@ -50,6 +52,7 @@ function useCopy(text: string | undefined): {
     error?: string;
     announcement: string;
 } {
+    const feedback = useFeedback(useLook("files") === "new");
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState<string | undefined>(undefined);
     const [announcement, setAnnouncement] = useState("");
@@ -70,6 +73,10 @@ function useCopy(text: string | undefined): {
         // (plain-http) origin where the async clipboard API does not exist.
         void copyText(text).then((ok) => {
             if (!mounted.current) return;
+            if (feedback) {
+                feedback(copyFeedback(ok));
+                return;
+            }
             if (timer.current) clearTimeout(timer.current);
             if (ok) {
                 setCopied(true);
@@ -84,7 +91,7 @@ function useCopy(text: string | undefined): {
                 setError("Couldn't copy to the clipboard. Select the text and copy it manually.");
             }
         });
-    }, [text]);
+    }, [text, feedback]);
     return { copy, copied, error, announcement };
 }
 
@@ -107,6 +114,10 @@ export function PreviewToolbar({
     meta?: FileMeta;
     copySource?: CopySource;
 }): React.ReactElement {
+    const feedback = useFeedback(useLook("files") === "new");
+    useEffect(() => {
+        if (download.error && feedback) feedback({ message: download.error, failed: true });
+    }, [download.error, feedback]);
     const copyReady = copySource?.status === "loaded" ? (copySource.text ?? "") : undefined;
     const copy = useCopy(copyReady);
     const copyBlocked = copySource ? copyUnavailableReason(copySource) : undefined;
@@ -151,7 +162,7 @@ export function PreviewToolbar({
             <span className="mj_FilesPreview_live" role="status" aria-live="polite">
                 {copy.announcement}
             </span>
-            {download.error ? (
+            {download.error && !feedback ? (
                 <p className="mj_FilesPreview_actionError mj_FilesPreview_downloadError" role="alert">
                     {download.error}
                 </p>

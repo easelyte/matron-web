@@ -188,7 +188,7 @@ import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
-import { preloadDeferredUi, useDeferredStatus } from "./lazy";
+import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
 import { createLongPressController, type LongPressController } from "./longPress";
 
 import { MarkdownBody, markdownToPlainText } from "./markdown";
@@ -345,6 +345,7 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
+import { copyFeedback, type Feedback, FeedbackContext, useFeedback } from "./feedback";
 import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
 import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
 import { lookAttribute } from "./look";
@@ -2550,7 +2551,7 @@ function ConversationListView({
                         {PREFERENCES_UNAVAILABLE_ERROR}
                     </div>
                 )}
-                {state.controlError && (
+                {!chatsSkin && state.controlError && (
                     <div className="mj_ConnectionError" role="status">
                         {state.controlError}
                     </div>
@@ -7800,6 +7801,7 @@ function Timeline({
     state: ClientState;
     isReadOnly?: boolean;
 }): React.ReactElement {
+    const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     // Search results are durable until the bar closes, including rows mounted later by windowing.
     // Old-look jumps retain their existing transient flash.
@@ -8780,7 +8782,9 @@ function Timeline({
                                 type="button"
                                 role="menuitem"
                                 onClick={() => {
-                                    void copyText(markdownToPlainText(asString(menu.state!.target.payload.body)));
+                                    void copyText(markdownToPlainText(asString(menu.state!.target.payload.body))).then(
+                                        (ok) => feedback?.(copyFeedback(ok)),
+                                    );
                                     menu.close();
                                 }}
                             >
@@ -8793,7 +8797,9 @@ function Timeline({
                                 role="menuitem"
                                 onClick={() => {
                                     // The journal stores the markdown source in payload.body.
-                                    void copyText(asString(menu.state!.target.payload.body));
+                                    void copyText(asString(menu.state!.target.payload.body)).then((ok) =>
+                                        feedback?.(copyFeedback(ok)),
+                                    );
                                     menu.close();
                                 }}
                             >
@@ -8969,6 +8975,7 @@ function Composer({
     const textarea = useRef<HTMLTextAreaElement | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const convoId = state.selectedConversationId;
+    const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     const convoIdRef = useRef(convoId);
     convoIdRef.current = convoId;
@@ -9221,6 +9228,7 @@ function Composer({
             if (folder) store.record(folder);
         } catch (error) {
             console.warn("matron: attachments not sent", error);
+            feedback?.({ message: "Couldn’t send attachments", failed: true });
             if (caption) restoreDraft(cid, submitted);
         } finally {
             sendingConvos.current.delete(cid);
@@ -9248,6 +9256,7 @@ function Composer({
             }
         } catch (error) {
             console.warn("matron: message not queued (outbox write failed)", error);
+            feedback?.({ message: "Couldn’t send message", failed: true });
         } finally {
             sendingConvos.current.delete(cid);
         }
@@ -9259,20 +9268,22 @@ function Composer({
                 // The new look's working line along the bar runs while the chat's agent works.
                 data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
             >
-                {state.connectionError && state.connectionErrorSeq !== dismissedSeq && (
-                    <div className="mj_ConnectionError">
-                        <span role="status">{state.connectionError}</span>
-                        <button
-                            className="mj_ConnectionError_dismiss"
-                            type="button"
-                            aria-label="Dismiss error"
-                            title="Dismiss error"
-                            onClick={() => setDismissedSeq(state.connectionErrorSeq)}
-                        >
-                            <CloseIcon />
-                        </button>
-                    </div>
-                )}
+                {(!chatsSkin || state.connection !== "online") &&
+                    state.connectionError &&
+                    state.connectionErrorSeq !== dismissedSeq && (
+                        <div className="mj_ConnectionError">
+                            <span role="status">{state.connectionError}</span>
+                            <button
+                                className="mj_ConnectionError_dismiss"
+                                type="button"
+                                aria-label="Dismiss error"
+                                title="Dismiss error"
+                                onClick={() => setDismissedSeq(state.connectionErrorSeq)}
+                            >
+                                <CloseIcon />
+                            </button>
+                        </div>
+                    )}
                 <VoiceErrorBanner recorder={voice} />
                 {nonDurable && (
                     <div className="mj_DraftNonDurable" role="status">
@@ -9593,6 +9604,7 @@ function EventSourceSheet({
     opener: HTMLElement | null;
     onClose: () => void;
 }): React.ReactElement {
+    const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     const sheetRef = useRef<HTMLDivElement>(null);
     const doneRef = useRef<HTMLButtonElement>(null);
@@ -9703,7 +9715,7 @@ function EventSourceSheet({
                         type="button"
                         className="mj_Btn mj_Btn_primary mj_EventSource_copy"
                         ref={doneRef}
-                        onClick={() => void copyText(json)}
+                        onClick={() => void copyText(json).then((ok) => feedback?.(copyFeedback(ok)))}
                     >
                         <ClipboardIcon aria-hidden />
                         Copy JSON
@@ -9979,7 +9991,16 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient):
         }));
 }
 
+// Settings, files and task detail can use their new looks independently of Chats.
+const DeferredFeedbackToast = deferred(
+    () =>
+        import(/* webpackChunkName: "feedback" */ "./new/primitives/primitives").then((module) => module.FeedbackToast),
+    () => null,
+    false,
+);
+
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
+    const [feedback, showFeedback] = useState<Feedback>();
     const shellLook = useLook("shell");
     const channelsLook = useLook("channels");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
@@ -9994,6 +10015,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
     // The new Chats look's skin, once loaded; undefined renders the current look.
     const chatsSkin = useChatsLook();
+    useEffect(() => {
+        if (!chatsSkin) showFeedback(undefined);
+    }, [chatsSkin]);
     useEffect(() => {
         if (chatsSkin && state.connection === "online") void client.loadChatHeaderBoxes();
     }, [client, chatsSkin, state.connection, state.session]);
@@ -10434,7 +10458,16 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
     return (
         <ShellHistoryContext.Provider value={shellHistoryArrows}>
-            <ChatsLookContext.Provider value={chatsSkin}>{app}</ChatsLookContext.Provider>
+            <ChatsLookContext.Provider value={chatsSkin}>
+                <FeedbackContext.Provider value={showFeedback}>
+                    {app}
+                    {chatsSkin ? (
+                        <chatsSkin.FeedbackHost client={client} state={state} feedback={feedback} show={showFeedback} />
+                    ) : feedback ? (
+                        <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
+                    ) : null}
+                </FeedbackContext.Provider>
+            </ChatsLookContext.Provider>
         </ShellHistoryContext.Provider>
     );
 }

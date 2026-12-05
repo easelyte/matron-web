@@ -21,6 +21,7 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
+import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "./files-link";
 import type { Highlighter } from "./highlighter";
@@ -504,6 +505,7 @@ function fencedCodeSource(node: ExtraProps["node"], source: string): string | un
 function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.ReactElement {
     const raw = fencedCodeSource(node, source) ?? (node ? toString(node) : "");
     const language = fenceLanguage(node, source);
+    const feedback = useFeedback();
     const [copyLabel, setCopyLabel] = useState("copy");
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const mountedRef = useRef(true);
@@ -528,6 +530,10 @@ function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.
         clearCopyTimer();
         const copied = await copyText(raw);
         if (!mountedRef.current || operation !== copyOperationRef.current) return;
+        if (feedback) {
+            feedback(copyFeedback(copied));
+            return;
+        }
         setCopyLabel(copied ? "copied" : "copy failed");
         clearCopyTimer();
         timerRef.current = setTimeout(() => {

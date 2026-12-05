@@ -49,3 +49,5 @@ export {
 export { ChatListFilters, ChatRow } from "./ChatListParts";
 export { ConnectionToast } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
+
+export { FeedbackHost } from "./FeedbackHost";

@@ -785,6 +785,8 @@ export interface ClientState {
      */
     newConversationIds: Set<string>;
     controlError?: string;
+    controlErrorSeq?: number;
+    feedback?: { message: string; undoArchive?: { id: string } };
     preferencesUnavailable?: boolean;
     selectedConversationId?: string;
     /** Increments whenever the chat header opens the Rooms tab. */
