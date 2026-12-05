@@ -545,7 +545,12 @@ function mountChats(): void {
                 ? CHATS_DEMO_AGENTS.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent))
                 : CHATS_DEMO_AGENTS,
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
+        events:
+            selected === CHATS_DEMO_SELECTED
+                ? params.has("long")
+                    ? longThread()
+                    : chatsDemoEvents(params.has("quiet"))
+                : [],
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,

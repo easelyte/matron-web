@@ -61,7 +61,7 @@ describe("new Chats timeline parts", () => {
                 "mj_QueuedReleaseCard",
                 "mj_PromptCard_chat",
                 "mj_PromptCard_spawn",
-                "mj_SpawnOutcomeRow",
+                "mj_QuietLine",
                 "mj_CoordinatorNotice",
                 "mj_CompactNudge",
             ]) {

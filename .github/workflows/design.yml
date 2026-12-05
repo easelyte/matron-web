@@ -53,6 +53,7 @@ jobs:
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
             # gaps, bar sizes, and a height that settles after a scroll.
             - run: pnpm design:chat-header --strict
+            - run: pnpm design:chat-cards --strict
             - run: pnpm design:sheet --look current
             - run: pnpm design:sheet --look new
             - run: pnpm design:gallery --look current

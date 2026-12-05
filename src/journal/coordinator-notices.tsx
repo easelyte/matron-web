@@ -125,7 +125,7 @@ export function CoordinatorEventNotice({ event }: { event: JournalEvent }): Reac
             data-notice={event.type}
             title={notice.text}
         >
-            <Glyph className="mj_CoordinatorNotice_glyph" />
+            <Glyph className="mj_CoordinatorNotice_glyph" data-warning={notice.glyph === "warning" ? "" : undefined} />
             <span className="mj_CoordinatorNotice_text">{notice.text}</span>
         </div>
     );
