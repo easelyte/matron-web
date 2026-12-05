@@ -29,6 +29,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
+ *   &voiceReview=1|0                                      enable/disable the new chat recorder's review step
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
@@ -66,6 +67,7 @@ import { parseBoxStatus } from "../../src/journal/api";
 import { parseSessionOptions } from "../../src/journal/new-session-options";
 import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
 import { MatronApp } from "../../src/journal/components";
+import { VoiceReviewContext, VOICE_REVIEW_DEFAULT } from "../../src/journal/voice-recorder";
 import { composerPartsState } from "../../src/journal/new/chats/parts-fixtures-composer";
 import { mediaPartsEvents } from "../../src/journal/new/chats/parts-fixtures-media";
 import {
@@ -549,6 +551,9 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    if (params.has("voiceReview")) {
+        stub.sendVoiceNote = async () => "sent";
+    }
     // Recall exercises successful sends from the actual composer without a network journal.
     if (params.has("recall")) {
         stub.sendMessage = async () => true;
@@ -906,7 +911,13 @@ function mountChats(): void {
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
-    createRoot(container).render(<MatronApp client={client} />);
+    createRoot(container).render(
+        <VoiceReviewContext.Provider
+            value={params.has("voiceReview") ? params.get("voiceReview") === "1" : VOICE_REVIEW_DEFAULT}
+        >
+            <MatronApp client={client} />
+        </VoiceReviewContext.Provider>,
+    );
 }
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {

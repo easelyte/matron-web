@@ -11,6 +11,9 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { MatronJournalClient } from "../../../src/journal/client";
 import { MatronApp } from "../../../src/journal/components";
+import { loadChatsSkin } from "../../../src/journal/chats-look";
+import { reloadLooks, setLook } from "../../../src/journal/look";
+import * as voiceRecorder from "../../../src/journal/voice-recorder";
 import type { ClientState, Conversation, PendingMessage, Session } from "../../../src/journal/types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -235,13 +238,17 @@ function makeClient(): MatronJournalClient {
     return client;
 }
 
-async function renderComposer(strict = false, client = makeClient()): Promise<Rendered> {
+async function renderComposer(strict = false, client = makeClient(), review?: boolean): Promise<Rendered> {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
     const app = React.createElement(MatronApp, { client });
+    const content =
+        review !== undefined && voiceRecorder.VoiceReviewContext
+            ? React.createElement(voiceRecorder.VoiceReviewContext.Provider, { value: review }, app)
+            : app;
     await act(async () => {
-        root.render(strict ? React.createElement(StrictMode, null, app) : app);
+        root.render(strict ? React.createElement(StrictMode, null, content) : content);
     });
     rendered = { client, container, root };
     return rendered;
@@ -322,6 +329,7 @@ beforeAll(() => {
 beforeEach(() => {
     jest.useFakeTimers();
     localStorage.clear();
+    reloadLooks({ fresh: true });
     harness = new MediaHarness();
     MockRecorder.harness = harness;
 
@@ -378,6 +386,118 @@ afterEach(async () => {
     } else {
         Reflect.deleteProperty(window, "cancelAnimationFrame");
     }
+});
+
+describe("new look voice review", () => {
+    async function newComposer(review?: boolean): Promise<Rendered> {
+        setLook("chats", "new");
+        await loadChatsSkin();
+        return renderComposer(false, makeClient(), review);
+    }
+
+    it("with review on, Stop opens review, releases the microphone, and Send delivers the blob", async () => {
+        const { container, client } = await newComposer(true);
+        const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        await click(container, "Record voice message");
+        await click(container, "Stop recording");
+        await advance(0);
+        expect(send).not.toHaveBeenCalled();
+        expect(harness.streams[0].track.stop).toHaveBeenCalled();
+        expect(button(container, "Play")).toBeTruthy();
+        await click(container, "Send voice message");
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][0].size).toBeGreaterThan(0);
+        expect(send.mock.calls[0][1]).toBe("A");
+        expect(button(container, "Record voice message")).toBeTruthy();
+    });
+
+    it("ships with review off: Stop sends at once", async () => {
+        expect(voiceRecorder.VOICE_REVIEW_DEFAULT).toBe(false);
+        const { container, client } = await newComposer();
+        const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        await click(container, "Record voice message");
+        await click(container, "Stop and send voice message");
+        await advance(0);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(container.querySelector('button[aria-label="Play"]')).toBeNull();
+    });
+
+    it("the switch off sends immediately without review", async () => {
+        const { container, client } = await newComposer(false);
+        const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        await click(container, "Record voice message");
+        expect(container.querySelector(".mn_VoiceRecording")).not.toBeNull();
+        await click(container, "Stop and send voice message");
+        await advance(0);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(button(container, "Record voice message")).toBeTruthy();
+    });
+
+    it("discards a finalized review without sending, leaving the draft intact", async () => {
+        const { container, client } = await newComposer(true);
+        const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        await typeDraft(container, "caption");
+        await click(container, "Record voice message");
+        await click(container, "Stop recording");
+        await advance(0);
+        await click(container, "Discard recording");
+        expect(send).not.toHaveBeenCalled();
+        expect(composerTextarea(container).value).toBe("caption");
+    });
+
+    it("reaches the recording limit in review without sending unconfirmed audio", async () => {
+        const { container, client } = await newComposer(true);
+        const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        await click(container, "Record voice message");
+        // A tab returning after the cap reconciles wall-clock time without replaying all 3000 samples.
+        await act(async () => {
+            jest.setSystemTime(Date.now() + 5 * 60 * 1000);
+            document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await advance(1);
+        expect(harness.latest.state).toBe("inactive");
+        expect(harness.streams[0].track.stop).toHaveBeenCalled();
+        expect(send).not.toHaveBeenCalled();
+        expect(button(container, "Play")).toBeTruthy();
+        expect(container.querySelector(".mj_VoiceRecording_time")?.textContent).toBe("5:00");
+        await click(container, "Send voice message");
+        expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the review bound to its original conversation when navigating away", async () => {
+        const { container, client } = await newComposer(true);
+        const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        await click(container, "Record voice message");
+        await click(container, "Stop recording");
+        await advance(0);
+        await select(client, "B");
+        expect(indicatorText(container)).toContain("Review recording");
+        expect(container.querySelector(".mj_VoiceNoteBar .mj_VoiceRecording_dot")).toBeNull();
+        expect(send).not.toHaveBeenCalled();
+        await select(client, "A");
+        expect(button(container, "Play")).toBeTruthy();
+        expect(indicatorText(container)).toBeNull();
+        await click(container, "Send voice message");
+        expect(send.mock.calls[0][1]).toBe("A");
+    });
+
+    it("re-record discards the first blob and only sends the second recording", async () => {
+        const { container, client } = await newComposer(true);
+        const send = jest.spyOn(client, "sendVoiceNote").mockResolvedValue("sent");
+        harness.queue({ finalChunk: "first" });
+        harness.queue({ finalChunk: "second recording" });
+        await click(container, "Record voice message");
+        await click(container, "Stop recording");
+        await advance(0);
+        await click(container, "Re-record");
+        expect(harness.instances).toHaveLength(2);
+        expect(send).not.toHaveBeenCalled();
+        await click(container, "Stop recording");
+        await advance(0);
+        await click(container, "Send voice message");
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][0].size).toBe("second recording".length);
+    });
 });
 
 describe("Composer voice recording", () => {
