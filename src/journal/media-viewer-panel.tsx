@@ -73,10 +73,13 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
     stageRef: React.RefObject<HTMLDivElement | null>;
     onWheel: (event: React.WheelEvent) => void;
     onPointerDown: (event: React.PointerEvent) => void;
-    onDoubleClick: () => void;
+    onDoubleClick: (event: React.MouseEvent) => void;
     onContentMeasured: (naturalWidth: number, renderedWidth: number) => void;
 } {
     const [state, setState] = useState<ZoomState>({ scale: 1, x: 0, y: 0 });
+    // The pointer handler needs the live scale synchronously; a setState updater may run later.
+    const stateRef = useRef(state);
+    stateRef.current = state;
     const stageRef = useRef<HTMLDivElement | null>(null);
     // natural px / fitted-on-screen px — used to place the "100%" anchor and the % readout.
     const geometry = useRef<{ actualScale: number; min: number; max: number }>({ actualScale: 2, min: 1, max: 8 });
@@ -86,6 +89,9 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
         return Math.min(max, Math.max(min, scale));
     }, []);
 
+    // Bumped when the content is measured, so the % readout re-renders with the real fit scale
+    // instead of showing the default until the next zoom.
+    const [measured, setMeasured] = useState(0);
     const onContentMeasured = useCallback((naturalWidth: number, renderedWidth: number): void => {
         if (naturalWidth > 0 && renderedWidth > 0) {
             const actualScale = naturalWidth / renderedWidth;
@@ -94,6 +100,7 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
                 min: Math.min(1, actualScale),
                 max: Math.max(1, actualScale) * 4,
             };
+            setMeasured((n) => n + 1);
         }
     }, []);
 
@@ -115,6 +122,7 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
 
     const onWheel = useCallback(
         (event: React.WheelEvent): void => {
+            if ((event.target as Element).closest?.(".mj_MediaViewer_zoom")) return;
             event.preventDefault();
             const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
             setState((s) => {
@@ -132,16 +140,12 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
 
     const onPointerDown = useCallback((event: React.PointerEvent): void => {
         if (event.button !== 0) return;
+        // The zoom buttons sit inside the stage: a press on them is a click, never a pan (a pan
+        // would capture the pointer and swallow the button's click).
+        if ((event.target as Element).closest?.(".mj_MediaViewer_zoom")) return;
         const start = { x: event.clientX, y: event.clientY };
-        const origin = { x: 0, y: 0 };
-        let dragging = false;
-        setState((s) => {
-            origin.x = s.x;
-            origin.y = s.y;
-            dragging = s.scale > 1.001;
-            return s;
-        });
-        if (!dragging) return;
+        const origin = { x: stateRef.current.x, y: stateRef.current.y };
+        if (stateRef.current.scale <= 1.001) return;
         event.preventDefault();
         const target = event.currentTarget;
         target.setPointerCapture?.(event.pointerId);
@@ -164,7 +168,8 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
         const { actualScale } = geometry.current;
         const fitPercent = actualScale > 0 ? 1 / actualScale : 1;
         return Math.round(state.scale * fitPercent * 100) || Math.round(state.scale * 100);
-    }, [state.scale]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` stands for geometry.current
+    }, [state.scale, measured]);
 
     return {
         api,
@@ -174,7 +179,12 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
         stageRef,
         onWheel,
         onPointerDown,
-        onDoubleClick: toggleFit,
+        // Two quick clicks on + or − are a double click that bubbles to the stage; only a
+        // double click on the content itself toggles fit.
+        onDoubleClick: (event: React.MouseEvent): void => {
+            if ((event.target as Element).closest?.(".mj_MediaViewer_zoom")) return;
+            toggleFit();
+        },
         onContentMeasured,
     };
 }
