@@ -47,6 +47,7 @@
         "design:chat-message-menu": "node scripts/design/chat-message-menu.mjs",
         "design:chat-recall-developer": "node scripts/design/chat-recall-developer.mjs",
         "design:chat-header": "node scripts/design/chat-header.mjs",
+        "design:tasks-narrow": "node scripts/design/tasks-narrow.mjs",
         "design:phone": "node scripts/design/phone.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
