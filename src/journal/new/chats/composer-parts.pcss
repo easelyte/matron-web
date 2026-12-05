@@ -120,12 +120,13 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* Near the top of the window, above the rest of the shell. The portal carries its own look. */
+/* Near the top of the window, above the rest of the shell. The portal carries its own look.
+   No dimming: the layer stays transparent but still takes the click outside that closes the palette. */
 [data-look="new"].mj_CommandPalette_scrim {
     z-index: 91;
     align-items: flex-start;
     padding: 12dvh var(--matron-space-7) 0;
-    background: color-mix(in srgb, var(--matron-text-primary) 18%, transparent);
+    background: transparent;
 }
 
 [data-look="new"] .mj_CommandPalette {

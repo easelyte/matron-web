@@ -141,6 +141,24 @@ try {
                 await modal.waitFor({ state: "detached" });
                 assert.equal(await composer.inputValue(), "/status ");
                 await composer.press("Control+Shift+K");
+                // Like the prototype, the page behind is not dimmed; a click outside still closes it.
+                assert.equal(
+                    await page.evaluate(
+                        () => getComputedStyle(document.querySelector(".mj_CommandPalette_scrim")).backgroundColor,
+                    ),
+                    "rgba(0, 0, 0, 0)",
+                    "window palette must not dim the page",
+                );
+                // Focus stays inside the palette.
+                for (let i = 0; i < 4; i += 1) await page.keyboard.press("Tab");
+                assert.equal(
+                    await page.evaluate(() => !!document.activeElement?.closest(".mj_CommandPalette")),
+                    true,
+                    "focus must stay in the window palette",
+                );
+                await page.mouse.click(4, 856);
+                await modal.waitFor({ state: "detached" });
+                await composer.press("Control+Shift+K");
                 await field.fill("no-such-command");
                 assert.match(await modal.getByRole("status").textContent(), /No command starts with/);
                 await field.press("Escape");
