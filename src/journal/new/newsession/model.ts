@@ -54,7 +54,7 @@ export function capacityLine(box: PickerBox): string {
     const { row } = box;
     const parts: string[] = [];
     if (row.live) parts.push(`${row.live} live`);
-    if (box.fullest) parts.push(`${box.fullest.label} ${box.fullest.percent}%`);
+    if (box.fullest && !row.nearLimit) parts.push(`${box.fullest.label} ${box.fullest.percent}%`);
     if (row.disk) parts.push(`${row.disk.free} free`);
     return parts.join(" · ");
 }

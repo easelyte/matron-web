@@ -225,11 +225,17 @@ describe("pre-paint bootstrap parity", () => {
             window.history.replaceState(null, "", "/");
         });
 
-        function expectTheme(expected: "light" | "dark", preference: string | null): void {
+        function expectTheme(expected: "light" | "dark", preference: string | null, bootstrap = false): void {
             expect(document.documentElement.dataset.theme).toBe(expected);
             expect(document.documentElement.dataset.themeUser).toBe(preference ?? undefined);
             expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe(
-                expected === "dark" ? darkColor : lightColor,
+                bootstrap
+                    ? expected === "dark"
+                        ? "#0f141c"
+                        : "#e6e4de"
+                    : expected === "dark"
+                      ? darkColor
+                      : lightColor,
             );
         }
 
@@ -251,7 +257,7 @@ describe("pre-paint bootstrap parity", () => {
             systemPrefersDark = dark;
 
             expect(() => new Function(bootstrapScript())()).not.toThrow();
-            expectTheme(expected, stored === "light" || stored === "dark" ? stored : null);
+            expectTheme(expected, stored === "light" || stored === "dark" ? stored : null, true);
 
             reloadLooks({ fresh: true });
             expectRuntimeTheme(expected, stored === "light" || stored === "dark" ? stored : null);
@@ -265,7 +271,7 @@ describe("pre-paint bootstrap parity", () => {
             systemPrefersDark = true;
 
             expect(() => new Function(bootstrapScript())()).not.toThrow();
-            expectTheme("dark", null);
+            expectTheme("dark", null, true);
 
             reloadLooks({ fresh: true });
             expectRuntimeTheme("dark", null);
@@ -275,7 +281,7 @@ describe("pre-paint bootstrap parity", () => {
     it.each([
         ["new", "#141a24", "#f7f5f0"],
         ["current", "#262421", "#ffffff"],
-    ] as const)("matches phone chrome for the %s shell before CSS loads", (look, dark, light) => {
+    ] as const)("uses new phone chrome at bootstrap and %s runtime chrome", (look, dark, light) => {
         phone = true;
         window.history.replaceState(null, "", `?look.shell=${look}`);
         reloadLooks({ fresh: true });
@@ -293,8 +299,8 @@ describe("pre-paint bootstrap parity", () => {
                 new Function(bootstrapScript())();
                 const expectedStatus = "default";
                 expect(status.content).toBe(expectedStatus);
-                expect(meta.content).toBe(color);
-                // Before CSS loads, applyTheme keeps the pre-paint colour rather than clearing it.
+                expect(meta.content).toBe(preference === "dark" ? "#141a24" : "#f7f5f0");
+                // The new shell keeps the pre-paint colour until tokens load; the old test shell uses its own colour.
                 status.content = "";
                 theme.applyTheme(preference);
                 expect(meta.content).toBe(color);
