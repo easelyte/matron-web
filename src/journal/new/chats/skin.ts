@@ -52,6 +52,7 @@ export {
 export { ChatListFilters, ChatRow } from "./ChatListParts";
 export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
+export { BrowserRestartSheet } from "./BrowserRestartSheet";
 
 export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";

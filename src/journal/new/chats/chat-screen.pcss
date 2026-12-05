@@ -1766,6 +1766,21 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+/* The new-look browser tools restart confirmation. */
+[data-look="new"].mn_Sheet_confirm:has(.mn_BrowserRestartText) .mn_Sheet_body {
+    padding: var(--matron-space-5) var(--matron-space-6);
+}
+
+[data-look="new"] .mn_BrowserRestartText {
+    color: var(--matron-text-secondary);
+    margin: 0;
+}
+
+@media (min-width: 600px) {
+    [data-look="new"].mn_Sheet_confirm:has(.mn_BrowserRestartText) .mn_Sheet_header {
+        min-height: var(--matron-height-glass);
+    }
+}
 [data-look="new"] .mj_ChatHeader .mj_ChatHeader_truncated {
     line-height: 1.1;
     letter-spacing: -0.005em;
