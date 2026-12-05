@@ -822,6 +822,27 @@ if (peopleParam === "out" || peopleParam === "talk") {
     events.splice(0, events.length, ...lead, card);
 }
 
+// ?people=invite-ask: the user's agent asks for a contact invite link, answered on the card itself
+// (Approve mints the link, which the card then shows once).
+if (peopleParam === "invite-ask") {
+    const card: JournalEvent = {
+        seq: 3,
+        convo_id: "c1",
+        ts: T + 2 * 60_000,
+        sender: "agent:box-a",
+        type: "permission_request",
+        payload: {
+            kind: "contact_invite",
+            direction: "out",
+            ask_id: "ask_1",
+            justification: "carol is on another Matron and wants to share the docs site mission.",
+            from_device_id: 1,
+            from_name: "box-a",
+        },
+    };
+    events.splice(0, events.length, card);
+}
+
 // ?people=share-in: alice's new read share waiting in the People conversation; ?people=share-raise:
 // alice asking to raise the read share the user already has to contribute.
 if (peopleParam === "share-in" || peopleParam === "share-raise") {
@@ -1021,6 +1042,28 @@ if (subScenario) {
         false;
 }
 
+// ?files=1: the files on item 1755 for the file preview (see the mediaUrl override below).
+const FIXTURE_FILES = [
+    {
+        blob_ref: "fixture-file-notes",
+        mime: "text/markdown",
+        name: "divider-notes.md",
+        text: "# Divider notes\n\nThe divider keeps **8 px** of hit area on each side.\n\n- Drag to resize\n- Double-click to reset\n- Arrow keys when focused\n",
+    },
+    {
+        blob_ref: "fixture-file-table",
+        mime: "text/csv",
+        name: "benchmark.csv",
+        text: "run,width,list,detail,ms\n1,1280,435,465,12\n2,1100,280,420,11\n3,1000,280,320,13\n4,900,280,240,12\n",
+    },
+    {
+        blob_ref: "fixture-file-log",
+        mime: "text/plain",
+        name: "build-output.log",
+        text: "[09:14:01] build started\n[09:14:03] 412 modules\n[09:14:07] ERROR one chunk over budget\n[09:14:08] build finished\n",
+    },
+];
+
 // ?screen=login mounts the signed-out sign-in screen instead (unify step 2); ?fixed adds a
 // config.json-style fixed server so the hidden-server-field variant can be shot too.
 const fixtureParams = new URLSearchParams(window.location.search);
@@ -1031,6 +1074,21 @@ const signedOutState: ClientState = {
 };
 // The client keeps its state private; mirror the test harness's internal override.
 (client as unknown as { state: ClientState }).state = fixtureParams.get("screen") === "login" ? signedOutState : state;
+// With ?screen=login: &forgot=1 says the server sends mail (Forgot password? shows), and
+// &twofactor=1 answers a right password with the two-factor code step. ?welcome=1 opens the
+// signed-in app with no chat selected: the welcome screen.
+if (fixtureParams.get("forgot") === "1") {
+    (client as unknown as { forgotPasswordEnabled: () => Promise<boolean> }).forgotPasswordEnabled = async () => true;
+}
+if (fixtureParams.get("twofactor") === "1") {
+    (client as unknown as { login: () => Promise<unknown> }).login = async () => ({
+        kind: "code",
+        serverUrl: window.location.origin,
+        username: "alice",
+        ticket: "t".repeat(64),
+    });
+}
+if (fixtureParams.get("welcome") === "1") state.selectedConversationId = undefined;
 
 // ?links=1: an agent message whose tracker links show what each number points at — a bare link
 // (title shown), a link that carries the right title (kind only), one whose title belongs to
@@ -1223,6 +1281,17 @@ if (fixtureParams.get("links") === "1") {
         const stub = client as unknown as Record<string, unknown>;
         stub.loadChatTasks = async () => undefined;
         stub.createChatItem = async () => ({ ok: true });
+        // The new tasks look (`&look.tasks=new`) reads an item opened in the pane; with &files=1,
+        // #211 carries the file preview's files.
+        stub.readItem = async (num: number) => {
+            const item = items.find((entry) => entry.num === num);
+            if (!item) return null;
+            const files =
+                fixtureParams.get("files") === "1" && num === 211
+                    ? FIXTURE_FILES.map(({ text, ...file }) => ({ ...file, size: text.length }))
+                    : [];
+            return { item: { ...item, attachments: files }, comments: [] };
+        };
         (state as unknown as Record<string, unknown>).chatTasks = {
             open: true,
             scope: tasksMode === "all" ? "all" : "c1",
@@ -1908,7 +1977,14 @@ if (trackerMode === "inbox" || trackerMode === "item") {
                                       size: 2_300_000,
                                   },
                               ]
-                            : [],
+                            : fixtureParams.get("files") === "1"
+                              ? FIXTURE_FILES.map(({ blob_ref, mime, name, text }) => ({
+                                    blob_ref,
+                                    mime,
+                                    name,
+                                    size: text.length,
+                                }))
+                              : [],
                     meta: null,
                     created_at: now - 20 * 60_000,
                     device_name: "build-box",
@@ -2289,7 +2365,8 @@ let opsMode: OpsFixtureMode | null = null;
     section,
 ) => sectionStateFromReply(section, await opsReply(opsMode ?? "ok", id, section));
 // Boxes: the usage history, and a Wake that finds the box booting.
-(client as unknown as { usageHistory: () => Promise<unknown> }).usageHistory = async () => opsUsageHistory();
+(client as unknown as { usageHistory: () => Promise<unknown> }).usageHistory = async () =>
+    opsUsageHistory(opsMode ?? "fleet");
 (client as unknown as { probeAgent: () => Promise<unknown> }).probeAgent = async () => "booting";
 // The offer carries the agent switch and the model / effort pickers; `?newSessionAgents=1`
 // offers Claude only (no switch), as a box without Codex does.
@@ -2585,11 +2662,13 @@ let opsMode: OpsFixtureMode | null = null;
         users = users.map((user) => (user.id === id ? { ...user, email } : user));
         return users.find((user) => user.id === id);
     };
-    // Password reset: the server mails links; a reset link whose token is "spent" has been used.
+    // Password reset: the server mails links; a reset link whose token is "spent" has been used,
+    // and one whose token is "weak" turns down any new password as too weak.
     stub.forgotPasswordEnabled = async () => true;
     stub.forgotPassword = async () => undefined;
     stub.resetPassword = async (_server: string, token: string) => {
         if (token === "spent") throw new JournalApiError("This link has expired.", 400, "invalid_token");
+        if (token === "weak") throw new JournalApiError("Too weak.", 400, "weak_password");
     };
 }
 
@@ -3221,6 +3300,36 @@ if (fixtureParams.get("boxes") === "1") {
         56: status(4, 3, 88, 21, 3),
         63: status(7, 3, 5, 162, 6),
     } as ClientState["boxStatuses"];
+    // The new look's sheet (?look.newsession=new) also lists a box that is asleep, and reads the
+    // picked box's folders, models and effort levels.
+    if (fixtureParams.get("look.newsession") === "new") {
+        stub.listAgents = async () => [
+            box(52, "box-a"),
+            box(56, "box-b"),
+            box(63, "box-c"),
+            { ...box(70, "box-d"), connected: false, last_seen_at: now - 3 * 3_600_000 },
+        ];
+        stub.sessionOptions = async () => ({
+            folders: [
+                { path: "~/work/web", last_used: now - 3_600_000 },
+                { path: "~/work/bridge", last_used: now - 86_400_000 },
+                { path: "~/work/android", last_used: null },
+            ],
+            models: [
+                { value: "opus", label: "Opus" },
+                { value: "sonnet", label: "Sonnet" },
+            ],
+            defaultModel: "opus",
+            agents: ["claude", "codex"],
+            defaultAgent: "claude",
+            defaultFolder: "~/work/web",
+            effortOptions: ["low", "medium", "high", "xhigh", "max"].map((value) => ({
+                value,
+                label: value === "xhigh" ? "X-High" : value[0].toUpperCase() + value.slice(1),
+            })),
+        });
+        stub.probeAgent = async () => "booting";
+    }
 }
 
 (window as unknown as { __matron: unknown }).__matron = {
@@ -3314,6 +3423,24 @@ if (fixtureParams.get("boxes") === "1") {
         }),
 };
 
+// ?files=1: a markdown note, a table and a log on item 1755, for the file preview
+// (`&look.files=new`). Their bytes come from here, not the network.
+if (fixtureParams.get("files") === "1") {
+    const fixtureMediaUrl = client.mediaUrl.bind(client);
+    // One object URL per file, as the client's own media cache keeps.
+    const fileUrls = new Map<string, string>();
+    client.mediaUrl = async (mediaId: string): Promise<string> => {
+        const file = FIXTURE_FILES.find((entry) => entry.blob_ref === mediaId);
+        if (!file) return fixtureMediaUrl(mediaId);
+        let url = fileUrls.get(mediaId);
+        if (!url) {
+            url = URL.createObjectURL(new Blob([file.text], { type: file.mime }));
+            fileUrls.set(mediaId, url);
+        }
+        return url;
+    };
+}
+
 const container = document.getElementById("matron");
 if (!container) throw new Error("fixture container missing");
 // ?settings=1: Settings → Coordinator with both approval switches, and (with &lock=1) an approval
@@ -3326,6 +3453,79 @@ if (fixtureParams.get("settings") === "1") {
         patch({ coordinatorConsent: { enabled: true }, coordinatorTransferConsent: { enabled: false } });
     stub.loadApprovalKeys = async () => patch({ approvalKeyLock: fixtureParams.get("lock") === "1" });
     stub.setCoordinatorTransferConsent = async (enabled: boolean) => patch({ coordinatorTransferConsent: { enabled } });
+}
+
+// ?contacts=1: Settings → People with three contacts (one on another journal whose key changed, one
+// whose journal stopped answering) and an open invite. Minting, opening and accepting answer as the
+// journal would, with made-up links. ?invite=accept opens the accept sheet for such a link.
+// ?people=invite-ask answers its card's Approve with a minted link.
+{
+    const stub = client as unknown as Record<string, unknown>;
+    const fixtureLink = `https://other.example.com/contact#v=1&j=other.example.com&u=carol&t=${"A".repeat(43)}&fp=gs462nr3vwew6cbb2cxzvrtide`;
+    if (fixtureParams.get("contacts") === "1" || fixtureParams.has("invite")) {
+        const day = 86_400_000;
+        const now = Date.UTC(2026, 10, 7, 12);
+        stub.listContacts = async () => [
+            { id: "ct_1", address: "bob", peer_user: "bob", display_name: "bob", state: "active" },
+            {
+                id: "ct_2",
+                address: "carol@other.example.com",
+                peer_user: "carol",
+                peer_journal: "other.example.com",
+                display_name: "carol",
+                state: "active",
+                key_changed: true,
+            },
+            {
+                id: "ct_3",
+                address: "dave@far.example.com",
+                peer_user: "dave",
+                peer_journal: "far.example.com",
+                display_name: "dave",
+                state: "active",
+                unreachable_since: now - 3 * day,
+            },
+            {
+                id: "ct_4",
+                address: "erin@far.example.com",
+                peer_user: "erin",
+                peer_journal: "far.example.com",
+                display_name: "erin",
+                state: "pending_out",
+            },
+        ];
+        stub.listContactInvites = async () => [
+            { id: "inv_1", state: "open", created_at: now - day, expires_at: now + 6 * day },
+        ];
+        stub.createContactInvite = async () => ({
+            invite: { id: "inv_2", state: "open", created_at: now, expires_at: now + 7 * day },
+            link: fixtureLink,
+        });
+        stub.withdrawContactInvite = async () => ({ id: "inv_1", state: "revoked", created_at: now, expires_at: now });
+        stub.openContactInviteLink = async () => ({
+            inviter: {
+                address: "carol@other.example.com",
+                name: "carol",
+                journal: "other.example.com",
+                fingerprint: "gs46 2nr3 vwew 6cbb 2cxz vrti de",
+            },
+            key_changed: fixtureParams.get("keychanged") === "1",
+            contact: null,
+        });
+        stub.acceptContactInvite = async () => ({
+            id: "ct_5",
+            address: "carol@other.example.com",
+            state: "pending_out",
+        });
+    }
+    if (peopleParam === "invite-ask") {
+        stub.findConsentItemRow = async () => ({ num: 31, state: "open" });
+        stub.answerInviteAsk = async (_id: string, decision: string) => ({
+            ask: { id: "ask_1", state: decision === "approve" ? "approved" : "declined" },
+            link: fixtureLink,
+        });
+    }
+    if (fixtureParams.get("invite") === "accept") client.openContactInvite(fixtureLink);
 }
 
 createRoot(container).render(<MatronApp client={client} />);

@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The new app frame's keys wired into the app: Alt+digit in a browser tab, Ctrl/Cmd+digit in the
- * installed window, `?` for the shortcut list, and today's keys while the frame is off.
+ * installed window, `?` for the shortcut list, Ctrl/Cmd+F for find in chat, and today's keys while the
+ * frame is off.
  */
 
 import { act } from "react";
@@ -94,8 +95,10 @@ async function render(client: MatronJournalClient): Promise<void> {
     await act(async () => root.render(<MatronApp client={client} />));
 }
 
-function press(init: KeyboardEventInit, target: EventTarget = document.body): void {
-    target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+function press(init: KeyboardEventInit, target: EventTarget = document.body): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    return event;
 }
 
 function installed(on: boolean): () => void {
@@ -195,5 +198,91 @@ describe("the new frame's keys", () => {
         expect(client.getSnapshot().goToNumberOpen).toBe(true);
         expect(document.getElementById("mj-goto-title")).not.toBeNull();
         expect(client.getSnapshot().trackerView?.view).not.toBe("search");
+    });
+});
+
+describe("find in chat under the new frame", () => {
+    const realPlatform = Object.getOwnPropertyDescriptor(Navigator.prototype, "platform")!;
+    afterEach(() => {
+        Object.defineProperty(Navigator.prototype, "platform", realPlatform);
+    });
+    const platform = (value: string): void => {
+        Object.defineProperty(Navigator.prototype, "platform", { get: () => value, configurable: true });
+    };
+    const bar = (): NodeListOf<Element> => container.querySelectorAll(".mj_FindInChat");
+
+    async function chatOpen(): Promise<MatronJournalClient> {
+        setLook("shell", "new");
+        const client = signedInClient([convo("c1")], { selectedConversationId: "c1" });
+        await render(client);
+        await settle();
+        return client;
+    }
+
+    /** Ctrl/Cmd+F on the open chat opens the bar, once per press, and keeps the key from the browser. */
+    async function expectFindOpens(client: MatronJournalClient, key: KeyboardEventInit): Promise<void> {
+        let event!: KeyboardEvent;
+        await act(async () => {
+            event = press(key);
+        });
+        expect(event.defaultPrevented).toBe(true);
+        // One press, one open: a second listener answering too would bump the focus request again.
+        expect(client.getSnapshot().chatSearch).toMatchObject({ conversationId: "c1", query: "", focusTick: 1 });
+        expect(bar()).toHaveLength(1);
+    }
+
+    /** Ctrl+F away from a chat stays the browser's: no bar, no preventDefault. */
+    async function expectFindLeftAlone(client: MatronJournalClient): Promise<void> {
+        let event!: KeyboardEvent;
+        await act(async () => {
+            event = press({ key: "f", code: "KeyF", ctrlKey: true });
+        });
+        expect(event.defaultPrevented).toBe(false);
+        expect(client.getSnapshot().chatSearch).toBeUndefined();
+        expect(bar()).toHaveLength(0);
+    }
+
+    it("opens the bar on Ctrl+F with a chat on screen", async () => {
+        platform("Linux x86_64");
+        await expectFindOpens(await chatOpen(), { key: "f", code: "KeyF", ctrlKey: true });
+    });
+
+    it("opens the bar on Cmd+F on a Mac", async () => {
+        platform("MacIntel");
+        await expectFindOpens(await chatOpen(), { key: "f", code: "KeyF", metaKey: true });
+    });
+
+    it("leaves Ctrl+F to the browser with the tracker open", async () => {
+        platform("Linux x86_64");
+        const client = await chatOpen();
+        await act(async () => press({ key: "£", code: "Digit3", altKey: true }));
+        expect(client.getSnapshot().trackerView?.open).toBe(true);
+        await expectFindLeftAlone(client);
+    });
+
+    it("leaves Ctrl+F to the browser with Ops open", async () => {
+        platform("Linux x86_64");
+        const client = await chatOpen();
+        await act(async () => press({ key: "™", code: "Digit6", altKey: true }));
+        expect(client.getSnapshot().opsView?.open).toBe(true);
+        await expectFindLeftAlone(client);
+    });
+
+    it("does the same in the installed window", async () => {
+        platform("Linux x86_64");
+        const restore = installed(true);
+        try {
+            const client = await chatOpen();
+            await expectFindOpens(client, { key: "f", code: "KeyF", ctrlKey: true });
+            await act(async () => client.endChatSearch());
+            await act(async () => press({ key: "6", code: "Digit6", ctrlKey: true }));
+            expect(client.getSnapshot().opsView?.open).toBe(true);
+            await expectFindLeftAlone(client);
+            await act(async () => press({ key: "3", code: "Digit3", ctrlKey: true }));
+            expect(client.getSnapshot().trackerView?.open).toBe(true);
+            await expectFindLeftAlone(client);
+        } finally {
+            restore();
+        }
     });
 });

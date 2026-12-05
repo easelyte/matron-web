@@ -1781,8 +1781,8 @@ textarea {
     background: var(--mj-color-border-subtle);
 }
 
-/* Archive/Unarchive is the destructive group — a hairline above it, not a gap. */
-.mj_ConversationMenu_item:last-child:not(:only-child) {
+/* The current look draws the Archive/Unarchive group break on its last row. */
+.mj_ConversationMenu_item:last-child:not(:only-child):where(:not(.mj_HeaderMenu[data-look="new"] *)) {
     margin-top: 4px;
     border-top: 1px solid var(--mj-color-border-subtle);
     padding-top: 8px;
@@ -5193,6 +5193,13 @@ button.mj_File {
     flex-direction: column;
     align-items: center;
     gap: var(--mj-space-2x);
+}
+
+/* The viewer's chunk could not be fetched: a small card on the scrim. */
+.mj_MediaViewer_loadFailed {
+    border-radius: var(--mj-radius-card);
+    background: var(--mj-color-bg-canvas-raised);
+    padding: var(--mj-space-4x);
 }
 
 .mj_MediaViewer_retry {

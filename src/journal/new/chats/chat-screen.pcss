@@ -1,0 +1,1759 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The chat screen in the new Chats look: header, timeline, composer and the controls that float
+   above it, as a skin over the current components (the chat body carries data-look="new"). Every
+   rule is scoped under [data-look="new"]; values are design tokens, and the ones the design has no
+   token for yet are declared once in the next block. */
+
+[data-look="new"].mj_ChatView_body {
+    --mn-pending-cap-gap: 8px;
+    --mn-pending-fade-h: 72px;
+    --mn-pending-usage-bar: 44px;
+    --mn-pending-usage-bar-h: 5px;
+    --mn-pending-usage-pop-w: 360px;
+    --mn-pending-usage-pop-gap: 6px;
+    --mn-pending-usage-pop-shadow: 0 14px 40px rgba(0, 0, 0, 0.267);
+    --mn-pending-usage-sheet-shadow: 0 16px 50px rgba(0, 0, 0, 0.4);
+    --mn-pending-usage-pad-x: 16px;
+    --mn-pending-usage-sheet-pad-x: 18px;
+    --mn-pending-usage-sheet-pad-bottom: 34px;
+    --mn-pending-usage-track-h: 8px;
+    --mn-pending-usage-line: 18px;
+    --mn-pending-usage-grab-w: 36px;
+    --mn-pending-usage-grab-h: 5px;
+    --mn-pending-usage-grab-radius: 3px;
+    --mn-pending-usage-sheet-head-h: 52px;
+    --mn-pending-usage-label-ls: 0.05em;
+    --mn-pending-usage-compact-gap: 4px;
+    --mn-pending-usage-bar-radius: 3px;
+    --mn-pending-usage-row: 16.8px;
+    --mn-pending-ring-gap: 12%;
+    --mn-pending-ring-width: 1.5px;
+    --mn-pending-ring-spin: 3.2s;
+    --mn-pending-avatar-header: 36px;
+    --mn-pending-avatar-msg: 22px;
+    --mn-pending-avatar-gap: 7px;
+    --mn-pending-bubble-indent: 29px;
+    --mn-pending-bubble-radius: 14px;
+    --mn-pending-bubble-pad-y: 5px;
+    --mn-pending-bubble-pad-x: 10px;
+    --mn-pending-bubble-line: 1.42;
+    --mn-pending-bubble-max: 86%;
+    --mn-pending-steps-radius: 7px;
+    --mn-pending-steps-pad-y: 3px;
+    --mn-pending-bar-radius: 28px;
+    --mn-pending-bar-pad-x: 10px;
+    --mn-pending-field-lines: 10;
+    --mn-pending-field-share: 40vh;
+    --mn-pending-stop-glyph: 22px;
+    --mn-pending-stop-ring: 2px;
+    --mn-pending-bar-control: 26px;
+    --mn-pending-bar-control-phone: 30px;
+    --mn-pending-field-line: 16px;
+    --mn-pending-field-line-phone: 20px;
+    --mn-pending-pill-radius: 10px;
+    --mn-pending-pill-pad-left: 9px;
+    --mn-pending-pill-pad-right: 11px;
+    --mn-pending-pill-type: 11.5px;
+    --mn-pending-pill-inset: 11px;
+    --mn-pending-pill-inset-phone: 13px;
+    --mn-pending-type-chat-title: 16px;
+    --mn-pending-head-gap: 10px;
+    --mn-pending-card-head-tint: 45%;
+    --mn-pending-card-head-ink: 85%;
+    --mn-pending-hover-ink: 3%;
+
+    /* Derived: the floating bar's width and where Send sits under it. */
+    --mn-bar-width: calc(100% - 2 * var(--mn-pending-cap-gap));
+    --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-bar-pad-x));
+    /* The activity pill's left edge, just inside the bar's. */
+    --mn-pill-left: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-pill-inset));
+
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+}
+
+/* ---------- Running ring ---------- */
+
+/* The ring round a running chat's avatar: a gap of 12% of the avatar (as in the list), the top in the working
+   colour and the right side at 45%, turning; still and even at 65% when motion is reduced. */
+[data-look="new"] .mn_RunRing {
+    position: relative;
+}
+
+[data-look="new"] .mn_RunRing::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--mn-pending-ring-gap) * -1);
+    border: var(--mn-pending-ring-width) solid transparent;
+    border-top-color: var(--matron-status-working);
+    border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
+    border-radius: 50%;
+    animation: mn-ring-spin var(--mn-pending-ring-spin) linear infinite;
+    pointer-events: none;
+}
+
+@keyframes mn-ring-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mn_RunRing::after {
+        border-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
+        animation: none;
+    }
+}
+
+/* ---------- Header ---------- */
+
+[data-look="new"] .mj_ChatHeader {
+    /* The header's own values (prototype .chx at a 1280 window): 18px between avatar, text
+       and controls; a 15px title over a 12px line, 4px apart; 6px button corners. */
+    --mn-pending-head-col-gap: 18px;
+    --mn-pending-head-title-lh: 16.5px;
+    --mn-pending-head-meta-lh: 15px;
+    --mn-pending-head-dot: 7px;
+    --mn-pending-head-dot-gap: 5px;
+    --mn-pending-head-flag: 10px;
+    --mn-pending-head-button-radius: 6px;
+    --mn-pending-head-badge-x: 20.5px;
+    --mn-pending-head-badge-y: -5px;
+    --mn-pending-head-phone-title-lh: 17.6px;
+    --mn-pending-head-phone-pad-top: 6px;
+
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 0;
+    gap: var(--mn-pending-head-col-gap);
+    padding: var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mj_ChatHeader:hover {
+    background: var(--matron-surface-card);
+}
+
+/* The Usage details gauge sits in the button row like any icon button. */
+[data-look="new"] .mj_ChatHeader .mn_UsageGauge,
+[data-look="new"] .mj_ChatHeader .mn_UsageGauge_disclosure {
+    position: relative;
+    display: inline-flex;
+    outline: none;
+}
+
+[data-look="new"].mj_ChatView_body .mn_ChatAvatar {
+    display: grid;
+    width: var(--mn-pending-avatar-header);
+    height: var(--mn-pending-avatar-header);
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--mn-box, var(--matron-text-secondary));
+    font-size: var(--matron-type-title);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"].mj_ChatView_body .mn_ChatAvatar_room {
+    background: var(--matron-surface-sunken);
+    box-shadow: none;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-height-tab-icon);
+}
+
+[data-look="new"].mj_ChatView_body .mn_ChatAvatar_room svg {
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
+}
+
+/* The text block: the title (and the mission chip beside it) over the meta line, 4px apart, as
+   tall as the 36px avatar. */
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleCluster {
+    min-height: 0;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--mn-pending-head-title-lh);
+}
+
+/* One line with an ellipsis above a phone window (the 700px rule's two-line wrap is a phone's). */
+@media (min-width: 601px) {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleCluster .mj_ChatHeader_heading {
+        display: block;
+        -webkit-line-clamp: none;
+        line-clamp: none;
+        overflow-wrap: normal;
+        white-space: nowrap;
+    }
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    gap: var(--matron-space-4);
+    margin-top: 0;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--mn-pending-head-meta-lh);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderMeta > :not(:first-child)::before {
+    content: none;
+}
+
+[data-look="new"] .mn_ChatMeta_box {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--mn-pending-head-dot-gap, var(--matron-space-2));
+    color: var(--matron-text-secondary);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_ChatMeta_dot {
+    flex: none;
+    width: var(--mn-pending-head-dot, var(--mn-pending-dot));
+    height: var(--mn-pending-head-dot, var(--mn-pending-dot));
+    border-radius: 50%;
+    background: var(--mn-box, var(--matron-text-tertiary));
+}
+
+[data-look="new"] .mn_ChatMeta_part {
+    flex: none;
+}
+
+/* The folder: its prefix gives way first, the last segment stays whole. */
+[data-look="new"] .mn_ChatMeta_path {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-family: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", monospace;
+}
+
+[data-look="new"] .mn_ChatMeta_pathHead {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_ChatMeta_pathTail {
+    flex: none;
+}
+
+/* Mission chip: plain text on the title line, 8px after the title: the projects glyph, "#num"
+   and the name (down to glyph and number when tight). The meta line runs under both. */
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(auto, 1fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+    gap: var(--matron-space-2) var(--matron-space-4);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_HeaderTitleCluster {
+    display: contents;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_ChatHeader_heading {
+    grid-row: 1;
+    grid-column: 1;
+    min-width: 0;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderMeta {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    /* The second line must not widen the title's track. */
+    contain: inline-size;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderTitleDisclosure {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: start;
+    max-width: 100%;
+}
+
+[data-look="new"] .mj_MissionChip_trigger {
+    display: flex;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    padding: 0;
+    border-radius: var(--mn-pending-head-button-radius, var(--mn-pending-radius-button));
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-weight: normal;
+    line-height: var(--mn-pending-head-meta-lh, var(--matron-line-meta));
+}
+
+[data-look="new"] .mj_MissionChip_flag,
+[data-look="new"] .mj_MissionChip_num,
+[data-look="new"] .mj_MissionChip_more {
+    flex: none;
+}
+
+[data-look="new"] .mj_MissionChip_name {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+[data-look="new"] .mj_MissionChip_trigger:hover {
+    background: transparent;
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_MissionChip_flag {
+    width: var(--mn-pending-head-flag, var(--matron-type-meta));
+    height: var(--mn-pending-head-flag, var(--matron-type-meta));
+}
+
+[data-look="new"] .mj_MissionChip_chevron {
+    display: none;
+}
+
+/* The meters share label, track, and percent columns across each pair. A lone
+   Context spans both rows; when Session is reported it pairs with Context.
+   The extra space between groups is 16px + the ordinary 8px column gap. */
+[data-look="new"] .mj_ChatHeader .mj_UsageBars {
+    display: grid;
+    grid-auto-columns: max-content var(--mn-pending-usage-bar) max-content;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: var(--matron-space-1) var(--matron-space-4);
+}
+
+[data-look="new"]
+    .mj_ChatHeader
+    .mj_UsageBars:has(> .mj_UsageRow:last-child:nth-child(odd))
+    > .mn_UsageRow_context:first-child {
+    grid-row: 1 / -1;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageBars > .mj_UsageRow:nth-child(n + 3) .mj_UsageLabel,
+[data-look="new"]
+    .mj_ChatHeader
+    .mj_UsageBars:has(> .mn_UsageRow_context:first-child):has(> .mj_UsageRow:last-child:nth-child(odd))
+    > .mj_UsageRow:nth-child(2)
+    .mj_UsageLabel {
+    margin-left: var(--matron-space-7);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageCluster_collapsed .mj_UsageBars {
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageCluster {
+    height: auto;
+    padding: 0;
+    /* With the 4px between controls, 18px (the header's column gap) from the bars to the buttons. */
+    margin-right: calc(var(--mn-pending-head-col-gap) - var(--matron-space-2));
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageRow {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: span 3;
+    align-items: center;
+    gap: var(--matron-space-4);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+    line-height: var(--mn-pending-usage-row);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageLabel {
+    color: var(--matron-text-secondary);
+    text-align: left;
+    font-weight: normal;
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageTrack {
+    width: var(--mn-pending-usage-bar);
+    height: var(--mn-pending-usage-bar-h);
+    border-radius: var(--mn-pending-usage-bar-radius);
+    background: var(--matron-usage-track);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageFill_low {
+    background: var(--matron-usage-ok);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageFill_medium {
+    background: var(--matron-usage-warn);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageFill_high {
+    background: var(--matron-usage-critical);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsagePercent {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mj_ChatHeader .mj_UsageReset,
+[data-look="new"] .mj_ChatHeader .mj_HeaderDivider {
+    display: none;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_UsageGridTrigger {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_UsageGauge_disclosure > .mn_UsagePopover,
+[data-look="new"] .mj_ChatHeader .mn_UsageGridDisclosure > .mn_UsagePopover {
+    /* The anchor is centered in the 60px header content. Start after its bottom border. */
+    --mn-pending-usage-below-header: 31px;
+    top: calc(50% + var(--mn-pending-usage-below-header));
+}
+
+/* Keep the hover disclosure connected across the space below the trigger. */
+[data-look="new"] .mj_ChatHeader .mn_UsageGridDisclosure:has(.mn_UsagePopover)::after,
+[data-look="new"] .mj_ChatHeader .mn_UsageGauge_disclosure:has(.mn_UsagePopover)::after {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: 100%;
+    height: var(--matron-height-control);
+    content: "";
+}
+
+[data-look="new"] .mj_HeaderOverflow .mn_OverflowRoomsMenu {
+    --mn-pending-rooms-menu-width: 340px;
+    width: min(var(--mn-pending-rooms-menu-width), calc(100vw - 2 * var(--matron-space-7)));
+    gap: var(--matron-space-1);
+}
+
+/* Usage details (the gauge's popover; a bottom sheet on a phone): Context with Compact, each limit
+   with its reset, then the box's CPU and RAM. Rows are a bold name and a quiet value over an 8px
+   bar, 10px apart. */
+[data-look="new"] .mn_UsagePopover {
+    top: calc(100% + var(--mn-pending-usage-pop-gap));
+    right: 0;
+    width: min(var(--mn-pending-usage-pop-w), calc(100vw - 2 * var(--matron-space-7)));
+    max-height: 80vh;
+    gap: 0;
+    padding: 0;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--mn-pending-usage-pop-shadow);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_UsagePanel {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_UsagePanel_grab,
+[data-look="new"] .mn_UsagePanel_sheetHead {
+    display: none;
+}
+
+[data-look="new"] .mn_UsagePanel_sheetHead > b {
+    font-weight: 600;
+}
+
+[data-look="new"] .mn_UsagePanel_body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+    padding: var(--matron-space-5) var(--mn-pending-usage-pad-x) var(--mn-pending-usage-pad-x);
+}
+
+[data-look="new"] .mn_UsageDetail_head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-4);
+    height: var(--mn-pending-usage-line);
+    margin-bottom: var(--matron-space-2);
+    font-size: var(--matron-type-body);
+    line-height: 1.4;
+}
+
+[data-look="new"] .mn_UsageDetail_head > b {
+    color: var(--matron-text-primary);
+    font-weight: 600;
+}
+
+[data-look="new"] .mn_UsagePopover .mn_UsageDetail_value {
+    overflow: visible;
+    margin-left: auto;
+    color: var(--matron-text-secondary);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_UsagePopover .mn_UsageDetail_compact {
+    display: inline-flex;
+    min-height: 0;
+    align-items: center;
+    align-self: center;
+    height: var(--mn-pending-usage-line);
+    gap: var(--mn-pending-usage-compact-gap);
+    line-height: var(--mn-pending-usage-line);
+    margin-left: var(--matron-space-1);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: 500;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_UsageDetail_compact svg {
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_UsageDetail_track {
+    height: var(--mn-pending-usage-track-h);
+    overflow: hidden;
+    border-radius: var(--matron-space-2);
+    background: var(--matron-usage-track);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-usage-ring);
+}
+
+[data-look="new"] .mn_UsageDetail_fill {
+    display: block;
+    height: 100%;
+}
+
+[data-look="new"] .mn_UsageDetail_fill_low {
+    background: var(--matron-usage-ok);
+}
+
+[data-look="new"] .mn_UsageDetail_fill_medium {
+    background: var(--matron-usage-warn);
+}
+
+[data-look="new"] .mn_UsageDetail_fill_high {
+    background: var(--matron-usage-critical);
+}
+
+[data-look="new"] .mn_UsageDetail_stale {
+    opacity: 0.55;
+}
+
+[data-look="new"] .mn_UsagePanel_vitals {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-5);
+    padding-top: var(--matron-space-5);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_UsagePanel_vitalsTitle {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: 500;
+    letter-spacing: var(--mn-pending-usage-label-ls);
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+@media (max-width: 700px) {
+    /* A phone: the same details as a bottom sheet with a handle and a Session status row. */
+    [data-look="new"] .mn_UsagePopover {
+        position: fixed;
+        inset: auto 0 0;
+        width: auto;
+        max-height: 85vh;
+        padding: 0 0 var(--mn-pending-usage-sheet-pad-bottom);
+        border: 0;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        box-shadow:
+            0 0 0 100vmax var(--matron-surface-scrim),
+            var(--mn-pending-usage-sheet-shadow);
+    }
+
+    [data-look="new"] .mn_UsagePanel_grab {
+        display: block;
+        width: var(--mn-pending-usage-grab-w);
+        height: var(--mn-pending-usage-grab-h);
+        flex: none;
+        margin: var(--matron-space-3) auto var(--matron-space-2);
+        border-radius: var(--mn-pending-usage-grab-radius);
+        background: var(--matron-line-default);
+    }
+
+    [data-look="new"] .mn_UsagePanel_sheetHead {
+        display: flex;
+        min-height: var(--mn-pending-usage-sheet-head-h);
+        box-sizing: border-box;
+        flex: none;
+        align-items: center;
+        gap: var(--matron-space-5);
+        padding: var(--matron-space-3) var(--mn-pending-usage-pad-x);
+        background: var(--matron-surface-sunken);
+        font-size: var(--matron-type-body);
+        line-height: 1.4;
+    }
+
+    [data-look="new"] .mn_UsagePanel_sheetHead > b {
+        font-weight: 600;
+    }
+
+    [data-look="new"] .mn_UsagePopover .mn_UsagePanel_sheetHead > span {
+        margin-left: var(--matron-space-4);
+        color: var(--matron-text-secondary);
+    }
+
+    [data-look="new"] .mn_UsagePopover .mn_UsagePanel_close {
+        display: inline-grid;
+        width: var(--matron-height-control);
+        min-height: 0;
+        height: var(--matron-height-control);
+        margin-left: auto;
+        place-items: center;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--matron-surface-sunken);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+        color: var(--matron-text-secondary);
+    }
+
+    [data-look="new"] .mn_UsagePanel_close svg {
+        width: var(--matron-type-bar);
+        height: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_UsagePanel_body {
+        padding: var(--matron-space-6) var(--mn-pending-usage-sheet-pad-x) var(--matron-space-2);
+    }
+}
+
+/* Controls: 32px buttons with 22px glyphs, 4px apart. */
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton,
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton {
+    width: var(--matron-height-control);
+    min-width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    padding: 0;
+    border: 0;
+    border-radius: var(--mn-pending-head-button-radius);
+    background: transparent;
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton:hover,
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton:hover {
+    background: color-mix(in srgb, var(--matron-text-primary) 6%, transparent);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton svg,
+[data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton svg {
+    width: var(--matron-height-tab-icon);
+    height: var(--matron-height-tab-icon);
+}
+
+/* Rooms: an icon button with its count on the glyph's corner. */
+[data-look="new"] .mj_ChatHeader .mn_RoomsTrigger {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+}
+
+[data-look="new"] .mj_ChatHeader .mn_RoomsBadge,
+[data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
+    position: absolute;
+    top: var(--mn-pending-head-badge-y);
+    left: var(--mn-pending-head-badge-x);
+    display: grid;
+    right: auto;
+    padding: 0;
+    min-width: var(--matron-height-badge);
+    height: var(--matron-height-badge);
+    place-items: center;
+    border-radius: var(--matron-height-badge);
+    background: var(--matron-badge-needs-you);
+    box-shadow: 0 0 0 var(--matron-badge-ring) var(--matron-surface-card);
+    color: var(--matron-surface-page);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-height-badge);
+    pointer-events: none;
+}
+
+/* The Tasks counter is a number only, anchored to the glyph rather than the button. */
+[data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge svg {
+    display: none;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mj_ChatHeader .mj_ChatTasksToggle .mj_TrackerNeedsYouBadge {
+        top: calc(-1 * var(--matron-border-hair));
+    }
+}
+
+/* One pane (under 700px): Back comes in, in the row before the avatar. */
+@media (max-width: 700px) {
+    [data-look="new"] .mj_ChatHeader {
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_BackButton {
+        position: static;
+        width: var(--matron-height-control);
+        height: var(--matron-height-control);
+    }
+}
+
+/* ---------- Sub-agent bar ---------- */
+
+[data-look="new"] .mj_SubagentStrip {
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-page);
+}
+
+[data-look="new"] .mj_SubagentStripLabel {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mj_SubagentPill {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+}
+
+/* ---------- Timeline ---------- */
+
+/* The bottom padding clears the fade above the bar, so the last line is read at full contrast. */
+[data-look="new"] .mj_ChatView_messageList {
+    padding: 0 var(--matron-space-6) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
+}
+
+[data-look="new"] .mj_EventTile[data-layout="bubble"],
+[data-look="new"] .mj_EventTile[data-layout="bubble"].mj_EventTile_lastInSection {
+    margin: var(--matron-space-3) 0 0;
+}
+
+/* Agent: "Opus · 10:42" with a 22px initial circle, the bubble indented under the name. */
+[data-look="new"] .mj_SenderName {
+    gap: var(--mn-pending-avatar-gap);
+    margin: 0 0 var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: 400;
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_SenderName > a {
+    margin-left: calc(var(--matron-space-2) - var(--mn-pending-avatar-gap));
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_SenderName > a::before {
+    content: "· ";
+}
+
+[data-look="new"] .mj_SenderName .mj_MessageTimestamp {
+    color: inherit;
+    font-size: inherit;
+}
+
+[data-look="new"] .mn_SenderInitial {
+    display: grid;
+    width: var(--mn-pending-avatar-msg);
+    height: var(--mn-pending-avatar-msg);
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_EventTile_line {
+    max-width: none;
+    padding: 0 0 0 var(--mn-pending-bubble-indent);
+}
+
+[data-look="new"] .mj_AgentTurn_blocks {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_AgentTurn_blocks > * {
+    max-width: 100%;
+}
+
+[data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock,
+[data-look="new"] .mj_AgentTurn_blocks > .mj_TurnCard {
+    align-self: stretch;
+}
+
+[data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown_streaming {
+    width: fit-content;
+    max-width: var(--mn-pending-bubble-max);
+    box-sizing: border-box;
+    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+    border-radius: var(--mn-pending-bubble-radius);
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--mn-pending-bubble-line);
+}
+
+/* Own: right-aligned, own-bubble fill, no avatar and no time inside the bubble. */
+[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
+[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
+    max-width: var(--mn-pending-bubble-max);
+    min-height: 0;
+    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+    border: 0;
+    border-radius: var(--mn-pending-bubble-radius);
+    background: var(--matron-surface-own-bubble);
+    box-shadow: none;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--mn-pending-bubble-line);
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line > a {
+    display: none;
+}
+
+[data-look="new"] .mj_SendingLabel {
+    display: block;
+    margin-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    text-align: right;
+}
+
+/* Date separator: 11px tertiary text between hairlines. */
+[data-look="new"] .mj_DateDivider {
+    gap: var(--matron-space-6);
+    margin: var(--matron-space-6) 0 var(--matron-space-3);
+}
+
+[data-look="new"] .mj_DateDivider_rule {
+    height: var(--matron-border-hair);
+    background: var(--matron-line-default);
+}
+
+[data-look="new"] .mj_DateDivider_label {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: 400;
+}
+
+/* System notes: a centred 11px chip on the sunken surface. */
+[data-look="new"] .mj_SystemNotice,
+[data-look="new"] .mj_TrackerMissionNotice {
+    align-self: center;
+    width: fit-content;
+    margin: var(--matron-space-3) auto 0;
+    padding: var(--matron-space-1) var(--matron-space-4);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+}
+
+/* Tool runs folded into one line: chevron, "N steps", what they did, how long. */
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard):not(.is-open) {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 0;
+    align-items: center;
+    gap: var(--matron-space-3);
+    padding: var(--mn-pending-steps-pad-y) var(--matron-space-4);
+    border-radius: var(--mn-pending-steps-radius);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle:hover {
+    background: var(--matron-surface-sunken);
+}
+
+/* Only the turn's own toggle leads with its chevron; step rows are a grid that keeps it last. */
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle .mj_TurnCard_chevron {
+    order: -1;
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_chevron {
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_TurnCard_done:not(.mj_SubagentCard) .mj_TurnCard_glyph,
+[data-look="new"] .mj_TurnCard_stopped:not(.mj_SubagentCard) .mj_TurnCard_glyph,
+[data-look="new"] .mj_TurnCard_running:not(.mj_SubagentCard) .mj_TurnCard_chevron,
+[data-look="new"] .mj_TurnCard_slow:not(.mj_SubagentCard) .mj_TurnCard_chevron,
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_stopSpace,
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_sep {
+    display: none;
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_TurnCard_countLabel {
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_StepsSummary {
+    margin-left: var(--matron-space-3);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_elapsedTotal,
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_elapsed {
+    margin-left: var(--matron-space-5);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_TurnCard_running .mj_TurnCard_live,
+[data-look="new"] .mj_TurnCard_slow .mj_TurnCard_live {
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_TurnCard_running .mj_TurnCard_glyph,
+[data-look="new"] .mj_TurnCard_slow .mj_TurnCard_glyph {
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard).is-open {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+
+/* Cards (items, milestones, approvals): no coloured stripes, a light heading bar, radius 12. */
+[data-look="new"] .mj_PromptCard,
+[data-look="new"] .mj_SubagentCard {
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: none;
+}
+
+[data-look="new"] .mj_PromptHeader {
+    margin: calc(var(--matron-space-6) * -1) calc(var(--matron-space-7) * -1) 0;
+    padding: var(--matron-space-3) var(--matron-space-7);
+    background: color-mix(
+        in srgb,
+        var(--matron-surface-sunken) var(--mn-pending-card-head-tint),
+        var(--matron-surface-card)
+    );
+}
+
+[data-look="new"] .mj_PromptLabel {
+    color: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-card-head-ink), transparent);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_TrackerCard_row {
+    background: color-mix(
+        in srgb,
+        var(--matron-surface-sunken) var(--mn-pending-card-head-tint),
+        var(--matron-surface-card)
+    );
+    color: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-card-head-ink), transparent);
+}
+
+/* ---------- Floating controls above the bar ---------- */
+
+/* Stop: a glass circle the size of Send, 8px above the bar, centred over Send. */
+[data-look="new"] .mj_StopTurn {
+    top: auto;
+    right: var(--mn-send-right);
+    bottom: var(--mn-pending-cap-gap);
+    z-index: 3;
+    width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow: var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+[data-look="new"] .mj_StopTurn svg {
+    width: var(--mn-pending-stop-glyph);
+    height: var(--mn-pending-stop-glyph);
+}
+
+/* While the turn runs, the running ring turns round Stop (2px, on its edge). */
+[data-look="new"] .mj_StopTurn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: var(--mn-pending-stop-ring) solid transparent;
+    border-top-color: var(--matron-status-working);
+    border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
+    border-radius: 50%;
+    animation: mn-ring-spin var(--mn-pending-ring-spin) linear infinite;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mj_StopTurn::after {
+        border-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
+        animation: none;
+    }
+}
+
+/* Send's size to the eye, a 44px target to the finger. */
+[data-look="new"] .mj_StopTurn::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--matron-height-send) - var(--matron-height-glass)) / 2 - var(--matron-border-hair));
+    border-radius: 50%;
+}
+
+/* Jump to latest: bottom right, 8px left of Stop when Stop shows. */
+[data-look="new"] .mj_JumpToBottom,
+[data-look="new"] .mj_JumpToLastOwn {
+    top: auto;
+    right: var(--mn-send-right);
+    bottom: var(--mn-pending-cap-gap);
+    z-index: 3;
+    width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    background: var(--matron-surface-card);
+    box-shadow:
+        0 0 0 var(--matron-border-hair) var(--matron-line-default),
+        var(--matron-shadow-float);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_StopTurn ~ .mj_JumpToBottom,
+[data-look="new"] .mj_JumpToLastOwn {
+    right: calc(var(--mn-send-right) + var(--matron-height-send) + var(--mn-pending-cap-gap));
+}
+
+[data-look="new"] .mj_StopTurn ~ .mj_JumpToLastOwn {
+    top: auto;
+    right: calc(var(--mn-send-right) + 2 * (var(--matron-height-send) + var(--mn-pending-cap-gap)));
+}
+
+[data-look="new"] .mj_JumpToBottom:hover,
+[data-look="new"] .mj_JumpToLastOwn:hover,
+[data-look="new"] .mj_StopTurn:hover {
+    background: var(--matron-surface-sunken);
+}
+
+/* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb …". */
+[data-look="new"] .mj_TypingIndicator.mj_Activity {
+    position: absolute;
+    bottom: var(--mn-pending-cap-gap);
+    left: var(--mn-pill-left);
+    z-index: 3;
+    display: inline-flex;
+    max-width: calc(100% - 2 * var(--mn-pill-left) - 3 * var(--matron-height-send));
+    height: var(--matron-height-pill);
+    box-sizing: border-box;
+    align-items: center;
+    gap: var(--matron-space-3);
+    overflow: hidden;
+    margin: 0;
+    padding: 0 var(--mn-pending-pill-pad-right) 0 var(--mn-pending-pill-pad-left);
+    border-radius: var(--mn-pending-pill-radius);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-secondary);
+    font-size: var(--mn-pending-pill-type);
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:first-child {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    margin: 0;
+    background: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    animation: none;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(n + 2):not(.mn_ActivityText) {
+    display: none;
+}
+
+/* ---------- Composer: a floating glass bar ---------- */
+
+[data-look="new"] .mj_Composer {
+    position: relative;
+    z-index: 1;
+    min-height: 0;
+    background: transparent;
+}
+
+/* Content fades out to the page colour above the bar instead of being cut at its edge. */
+[data-look="new"] .mj_Composer::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: var(--mn-pending-fade-h);
+    background: linear-gradient(to bottom, transparent, var(--matron-surface-page));
+    pointer-events: none;
+}
+
+[data-look="new"] .mj_Composer_wrapper {
+    width: var(--mn-bar-width);
+    box-sizing: border-box;
+    margin: 0 auto var(--mn-pending-cap-gap);
+    padding: var(--matron-space-4) var(--mn-pending-bar-pad-x);
+    border: 0;
+    border-radius: var(--mn-pending-bar-radius);
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+        var(--matron-shadow-glass);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-look="new"] .mj_Composer_wrapper {
+        background: var(--matron-surface-raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+/* The row: attach, the field, mic, Send, 8px apart. The buttons stay on the bottom line as the
+   field grows upwards. */
+[data-look="new"].mj_ChatView_body .mj_ComposerRow {
+    align-items: flex-end;
+    gap: var(--matron-space-4);
+}
+
+/* The field sits in the bar itself: no shell, no focus ring. */
+[data-look="new"].mj_ChatView_body .mj_ComposerField,
+[data-look="new"].mj_ChatView_body .mj_ComposerField:focus-within {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+/* One line is 44px with its 16px line centred, so the gap above the text always equals the gap
+   below it, however far the field grows (10 lines, or 40% of the window). */
+[data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input {
+    display: block;
+    min-height: var(--matron-height-glass);
+    max-height: min(
+        var(--mn-pending-field-share),
+        calc(
+            var(--mn-pending-field-lines) * var(--mn-pending-field-line) + var(--matron-height-glass) -
+                var(--mn-pending-field-line)
+        )
+    );
+    box-sizing: border-box;
+    padding: calc((var(--matron-height-glass) - var(--mn-pending-field-line)) / 2) var(--matron-space-6);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--mn-pending-field-line);
+}
+
+[data-look="new"] .mj_ComposerInput_input::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+/* Attach and mic: 26px with an 18px glyph, centred on Send's line. */
+[data-look="new"].mj_ChatView_body .mj_ComposerControl {
+    width: var(--mn-pending-bar-control);
+    min-width: var(--mn-pending-bar-control);
+    height: var(--mn-pending-bar-control);
+    margin-bottom: calc((var(--matron-height-glass) - var(--mn-pending-bar-control)) / 2);
+    border-radius: 50%;
+    color: var(--matron-text-secondary);
+    font-size: var(--mn-pending-glyph);
+}
+
+[data-look="new"].mj_ChatView_body .mj_ComposerControl .mn_BarGlyph {
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
+}
+
+/* Send: a 36px accent circle, always in place; dimmed while there is nothing to send. */
+[data-look="new"].mj_ChatView_body .mj_ComposerSend,
+[data-look="new"].mj_ChatView_body .mj_ComposerSend:hover,
+[data-look="new"].mj_ChatView_body .mj_ComposerSend:disabled:hover {
+    width: var(--matron-height-send);
+    min-width: var(--matron-height-send);
+    height: var(--matron-height-send);
+    margin-bottom: calc((var(--matron-height-glass) - var(--matron-height-send)) / 2);
+    border-radius: 50%;
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+/* Empty, Send keeps its full colour: it never fades or moves. */
+[data-look="new"].mj_ChatView_body .mj_ComposerSend:disabled {
+    opacity: 1;
+}
+
+[data-look="new"].mj_ChatView_body .mj_ComposerSend .mn_SendGlyph {
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
+}
+
+/* ---------- Rooms ---------- */
+
+/* Every message is an agent row; the other side's rule down the edge goes. */
+[data-look="new"] .mj_EventTile:has(> .mj_SenderName_theirs) {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+}
+
+[data-look="new"] .mj_SenderName_room .mj_SenderName_displayName,
+[data-look="new"] .mj_SenderName_theirs .mj_SenderName_displayName {
+    color: var(--matron-text-secondary);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mj_SenderName_side {
+    border-color: var(--matron-line-default);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_line {
+    padding-left: var(--mn-pending-bubble-indent);
+}
+
+[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_TurnBlock > .mj_Markdown,
+[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_content > .mj_Markdown {
+    width: fit-content;
+    max-width: var(--mn-pending-bubble-max);
+    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
+    border-radius: var(--mn-pending-bubble-radius);
+    background: var(--matron-surface-raised);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+/* ---------- Phone ---------- */
+
+/* A phone window (600px and under): the chat fills the screen. */
+@media (max-width: 600px) {
+    /* Back in a 44px circle, no avatar, a 16px title over two lines at most; no glass on the web.
+       On the page colour, so it runs on under the status bar's safe area without a seam. */
+    [data-look="new"] .mj_ChatHeader {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 0 var(--matron-space-4);
+        padding: var(--mn-pending-head-phone-pad-top) var(--matron-space-7) var(--matron-space-4);
+        border-bottom: 0;
+        background: var(--matron-surface-page);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_BackButton {
+        position: static;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        border-radius: 50%;
+        color: var(--matron-text-primary);
+    }
+
+    /* Back and the controls are glass, like the message bar. */
+    [data-look="new"] .mj_ChatHeader .mj_BackButton,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+            var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    /* Keep the glass on its own layer: filtering the controls themselves traps their
+       menus behind the transcript and makes the fixed usage sheet relative to the capsule. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+        position: relative;
+        z-index: 4;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        pointer-events: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
+        color: var(--matron-text-primary);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatAvatar {
+        display: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
+        font-size: var(--mn-pending-type-chat-title);
+        line-height: var(--mn-pending-head-phone-title-lh);
+    }
+
+    /* The mission chip joins the meta line, as its number alone, and the folder gives way. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow {
+        grid-template-columns: minmax(0, max-content) auto;
+        column-gap: var(--matron-space-3);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_ChatHeader_heading {
+        grid-column: 1 / -1;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow .mj_HeaderMeta {
+        grid-column: 1;
+        width: auto;
+        contain: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleRow > .mj_MissionChip {
+        grid-row: 2;
+        grid-column: 2;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_MissionChip_name,
+    [data-look="new"] .mj_ChatHeader .mj_MissionChip_more,
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_path {
+        display: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mn_ChatMeta_box {
+        font-size: var(--matron-type-meta);
+    }
+
+    /* Usage stays in the ⋯ menu on a phone. */
+    [data-look="new"] .mj_ChatHeader .mn_UsageGauge {
+        display: none;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
+        gap: var(--matron-space-3);
+        font-size: var(--matron-type-label);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_MissionChip_trigger {
+        font-size: var(--matron-type-label);
+    }
+
+    /* The controls: search, tasks and more, in one 44px row. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls {
+        height: var(--matron-height-glass);
+        box-sizing: border-box;
+        gap: 0;
+        padding: 0 var(--matron-space-2);
+        border-radius: var(--matron-radius-glass);
+    }
+
+    /* 36 cells in the 44 capsule (SH-7), each taking taps across the capsule's full height. */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
+        position: relative;
+        width: var(--matron-height-send);
+        min-width: var(--matron-height-send);
+        height: var(--matron-height-send);
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: var(--matron-height-glass);
+        translate: 0 -50%;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton svg {
+        width: var(--mn-pending-glyph);
+        height: var(--mn-pending-glyph);
+    }
+}
+
+/* A narrow chat pane: the timeline's side padding tightens. */
+@container mj-chat (max-width: 700px) {
+    [data-look="new"] .mj_ChatView_messageList {
+        padding-inline: var(--matron-space-5);
+    }
+}
+
+/* A phone-size window (under 600px, where the app shows its tab bar): the bar is a glass capsule
+   16px in from the edges. A narrow chat pane in a wider window keeps the desktop bar. */
+@media (max-width: 599px) {
+    /* It floats clear of the home indicator: the frame leaves the bottom inset to the composer
+       (mobile.pcss), and the capsule has no background below it to run under there. */
+    [data-look="new"] .mj_Composer_wrapper {
+        width: auto;
+        margin: 0 var(--matron-space-7) calc(var(--mn-pending-cap-gap) + env(safe-area-inset-bottom, 0px));
+        padding: var(--matron-space-2) var(--mn-pending-bar-pad-x);
+    }
+
+    /* The message field's text is 16: iOS zooms into a field under 16 when it takes focus. Its
+       line grows to match, still centred in the 44px field. */
+    [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input {
+        padding: calc((var(--matron-height-glass) - var(--mn-pending-field-line-phone)) / 2) var(--matron-space-6);
+        font-size: var(--matron-type-bar);
+        line-height: var(--mn-pending-field-line-phone);
+    }
+
+    /* A file chip is a 44 row, so each one in a list of files takes its own taps. */
+    [data-look="new"] .mj_File {
+        min-height: var(--matron-height-glass);
+    }
+
+    /* Touch targets: the title's details trigger, the steps toggle and the bar's attach and voice
+       buttons keep their size and take taps across a 44 square around them (Stop has its own). */
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleDisclosure,
+    [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle,
+    [data-look="new"].mj_ChatView_body .mj_ComposerControl {
+        position: relative;
+    }
+
+    [data-look="new"] .mj_ChatHeader .mj_HeaderTitleDisclosure::after,
+    [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle::after,
+    [data-look="new"].mj_ChatView_body .mj_ComposerControl::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        translate: -50% -50%;
+    }
+
+    [data-look="new"].mj_ChatView_body .mj_ComposerControl {
+        --mn-pending-bar-control: var(--mn-pending-bar-control-phone);
+    }
+
+    [data-look="new"].mj_ChatView_body > * {
+        --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
+        --mn-send-right: calc(var(--matron-space-7) + var(--mn-pending-bar-pad-x));
+        --mn-pill-left: calc(var(--matron-space-7) + var(--mn-pending-pill-inset-phone));
+    }
+}
+
+/* Pinned summary: a compact, single-line disclosure, with the full digest on demand. */
+[data-look="new"] .mj_PinnedSummary {
+    --mn-pending-summary-shadow: 0 1px 3px rgba(0, 0, 0, 0.133);
+
+    flex: none;
+    margin: var(--matron-space-4) var(--matron-space-7);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow: var(--mn-pending-summary-shadow);
+}
+[data-look="new"] .mj_PinnedSummary_bar {
+    gap: var(--matron-space-4);
+    min-width: 0;
+    padding: var(--matron-space-4) var(--matron-space-6);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+[data-look="new"] .mj_PinnedSummary_bar:hover {
+    background: var(--matron-surface-sunken);
+}
+[data-look="new"] .mj_PinnedSummary_pin,
+[data-look="new"] .mj_PinnedSummary_item::before,
+[data-look="new"] .mj_PinnedSummary_more {
+    color: var(--matron-accent-fill);
+}
+[data-look="new"] .mj_PinnedSummary_chev {
+    color: var(--matron-text-tertiary);
+}
+[data-look="new"] .mj_PinnedSummary_item {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+[data-look="new"] .mj_PinnedSummary_label,
+[data-look="new"] .mj_PinnedSummary_meta {
+    font-size: var(--matron-type-label);
+    color: var(--matron-text-tertiary);
+}
+[data-look="new"] .mj_PinnedSummary_lead {
+    font-size: var(--matron-type-body);
+    color: var(--matron-text-secondary);
+    line-height: var(--matron-line-body-ratio);
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_PinnedSummary {
+        margin-inline: var(--matron-space-5);
+    }
+    [data-look="new"] .mj_PinnedSummary_bar {
+        min-height: var(--matron-height-glass);
+    }
+}
+
+/* ---------- Find in chat ---------- */
+
+[data-look="new"] .mj_FindInChat {
+    --mn-pending-find-pad-y: 5px;
+    --mn-pending-find-field-pad: 9px;
+    --mn-pending-find-field-radius: 7px;
+    --mn-pending-find-count-width: 56px;
+    --mn-pending-find-control: 20px;
+    --mn-pending-find-control-radius: 6px;
+    --mn-pending-find-done-width: 38px;
+    --mn-pending-find-glow-size: 10px;
+    --mn-pending-find-glass-blur: 14px;
+    --mn-pending-find-glass-line: color-mix(in srgb, var(--matron-text-primary) 9%, transparent);
+    --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.95);
+    --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.34);
+    gap: var(--matron-space-4);
+    padding: var(--mn-pending-find-pad-y) var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+:root[data-theme="dark"] [data-look="new"] .mj_FindInChat {
+    --mn-pending-find-glass-line: color-mix(in srgb, white 12%, transparent);
+    --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.3);
+    --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) [data-look="new"] .mj_FindInChat {
+        --mn-pending-find-glass-line: color-mix(in srgb, white 12%, transparent);
+        --mn-pending-find-glass-spec: rgba(255, 255, 255, 0.3);
+        --mn-pending-find-glass-glow: rgba(255, 255, 255, 0.05);
+    }
+}
+
+[data-look="new"] .mj_FindInChat_glyph {
+    width: var(--matron-type-title);
+    height: var(--matron-type-title);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_FindInChat_input {
+    box-sizing: border-box;
+    height: var(--matron-height-button);
+    padding: 0 var(--mn-pending-find-field-pad);
+    border-radius: var(--mn-pending-find-field-radius);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-height-button);
+}
+
+[data-look="new"] .mj_FindInChat_input::placeholder {
+    color: var(--matron-text-tertiary);
+    opacity: 1;
+    line-height: normal;
+}
+
+[data-look="new"] .mj_FindInChat_position {
+    min-width: var(--mn-pending-find-count-width);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_FindInChat_button {
+    position: relative;
+    width: var(--mn-pending-find-control);
+    height: var(--mn-pending-find-control);
+    border-radius: var(--mn-pending-find-control-radius);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: 1;
+}
+
+[data-look="new"] .mj_FindInChat_button svg {
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_FindInChat_button:hover:not(:disabled) {
+    background: var(--matron-line-default);
+}
+
+[data-look="new"] .mj_FindInChat_button:disabled {
+    opacity: 0.5;
+}
+
+[data-look="new"] .mj_FindInChat_button:focus-visible {
+    outline-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_FindDone {
+    display: none;
+}
+
+/* Persistent outlines on each matched message, not a tint on its entire row.
+   Retain the incoming bubble's own inset hairline beneath the search ring. */
+[data-look="new"] [data-find-match="other"] {
+    --mn-find-ring: 0 0 0 2px color-mix(in srgb, var(--matron-kind-question) 55%, transparent);
+}
+
+[data-look="new"] [data-find-match="current"] {
+    --mn-find-ring: 0 0 0 2.5px var(--matron-kind-question);
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"][data-find-match] .mj_EventTile_line,
+[data-look="new"] .mj_SystemNotice[data-find-match],
+[data-look="new"] .mj_TurnBlock[data-find-match]:not(:has(> .mj_Markdown)),
+[data-look="new"] .mj_AgentTurn[data-find-match] > .mj_EventTile_line {
+    box-shadow: var(--mn-find-ring);
+}
+
+[data-look="new"] .mj_TurnBlock[data-find-match] > .mj_Markdown,
+[data-look="new"] .mj_EventTile[data-self="false"][data-find-match]:not(.mj_AgentTurn) .mj_EventTile_content {
+    box-shadow:
+        var(--mn-find-ring),
+        inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"] .mj_FindInChat {
+        padding: var(--matron-space-3) var(--matron-space-7);
+        border: 0;
+        background: transparent;
+    }
+
+    [data-look="new"] .mj_FindInChat_glyph {
+        display: none;
+    }
+
+    [data-look="new"] .mj_FindInChat_input {
+        height: var(--matron-height-glass);
+        padding: 0 var(--matron-space-6);
+        border-radius: var(--matron-radius-glass);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+        box-shadow:
+            inset 0 0 0 var(--matron-border-hair) var(--mn-pending-find-glass-line),
+            inset 0 var(--matron-border-hair) 0 var(--mn-pending-find-glass-spec),
+            inset 0 0 var(--mn-pending-find-glow-size) var(--mn-pending-find-glass-glow);
+        backdrop-filter: blur(var(--mn-pending-find-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"] .mj_FindInChat_button {
+        width: var(--matron-height-field);
+        height: var(--matron-height-field);
+    }
+
+    /* The visual controls are 40px (Done is 38px wide); expand their hit areas to 44px
+       without changing the design's spacing or overlapping adjacent controls. */
+    [data-look="new"] .mj_FindInChat_button::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        transform: translate(-50%, -50%);
+    }
+
+    [data-look="new"] .mj_FindInChat_button:last-child {
+        width: var(--mn-pending-find-done-width);
+        height: var(--matron-height-glass);
+        padding: 0 var(--matron-space-2);
+        border-radius: 0;
+        color: var(--matron-accent-fill);
+        font-weight: 600;
+        line-height: var(--matron-line-meta);
+    }
+
+    [data-look="new"] .mj_FindInChat_button:last-child:hover:not(:disabled) {
+        background: transparent;
+        text-decoration: underline;
+    }
+
+    [data-look="new"] .mj_FindInChat_button:last-child svg {
+        display: none;
+    }
+
+    [data-look="new"] .mn_FindDone {
+        display: inline;
+    }
+}
+
+/* The prototype's 13px field at phone width in a desktop window. Touch devices retain the
+   app-wide 16px input text to prevent Safari from zooming the viewport when it takes focus. */
+@media (max-width: 599px) and (pointer: fine) {
+    [data-look="new"] .mj_FindInChat input.mj_FindInChat_input {
+        font-size: var(--matron-type-body);
+    }
+}

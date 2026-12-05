@@ -19,11 +19,17 @@ Please see LICENSE files in the repository root for full details.
  *   two-boxes  — a second (asleep) box, so the box switch shows; the first box's vitals are 2h old.
  *   fleet      — the Boxes screen's fleet: box-a and box-b online on two logins (box-b has the
  *                most weekly allowance to spare), box-c asleep; with a usage history.
+ *   usage-data — the fleet with the newer usage fields: per-provider read times (box-a's Codex
+ *                meters are three hours old next to fresh Claude ones), two Codex logins (box-a
+ *                and box-c share one), bob's 5-hour window spent (so his roomy week is not Most
+ *                spare), and a dated usage history with an unknown week, a missing week, an
+ *                uncertain week and a per-model week that is not counted as waste.
  *   loading    — the snapshot never answers (skeletons).
  *   empty      — no agent boxes at all.
  */
 
-export type OpsFixtureMode = "ok" | "problems" | "old-bridge" | "two-boxes" | "fleet" | "loading" | "empty";
+export type OpsFixtureMode =
+    "ok" | "problems" | "old-bridge" | "two-boxes" | "fleet" | "usage-data" | "loading" | "empty";
 
 const NOW = Date.now();
 const M = 60_000;
@@ -156,8 +162,242 @@ function fleetDevices(): unknown[] {
     ];
 }
 
+/** One box of the usage-data fleet: Claude and Codex lines each read at their own time. */
+function usageDataStatus(o: {
+    email: string;
+    week: number;
+    fable: number;
+    session: number;
+    claudeAge: number;
+    codexId: string;
+    codexEmail?: string;
+    codexPlan: string;
+    codexWeek: number;
+    codexAge: number;
+}): Record<string, unknown> {
+    const claudeAt = NOW - o.claudeAge;
+    const codexAt = NOW - o.codexAge;
+    return {
+        reported_at: NOW - 2 * M,
+        activity: { live_sessions: 1, last_hour: [] },
+        limits: {
+            // Deprecated: the older of the two.
+            as_of: Math.min(claudeAt, codexAt),
+            claude: { as_of: claudeAt },
+            codex: { as_of: codexAt },
+            lines: [
+                { id: "session", label: "Session", percent: o.session, resets_at: iso(NOW + 2 * H) },
+                { id: "week_all", label: "Week (all models)", percent: o.week, resets_at: iso(NOW + 4 * D) },
+                { id: "week_fable", label: "Week (Fable)", percent: o.fable, resets_at: iso(NOW + 4 * D) },
+                { id: "codex:codex:primary", label: "Codex · 5-hour", percent: 8, resets_at: iso(NOW + 3 * H) },
+                {
+                    id: "codex:codex:secondary",
+                    label: "Codex · Weekly",
+                    percent: o.codexWeek,
+                    resets_at: iso(NOW + 5 * D),
+                },
+            ],
+        },
+        disk: { free_bytes: 120 * GB, total_bytes: 400 * GB },
+        account: { email: o.email, org_id: "org-example" },
+        codex_account: { id: o.codexId, ...(o.codexEmail ? { email: o.codexEmail } : {}), plan: o.codexPlan },
+        vitals: { cpu_pct: 18, ram_pct: 44, sampled_at_ms: NOW - 20_000 },
+    };
+}
+
+function usageDataDevices(): unknown[] {
+    const agent = { kind: "agent", is_self: false, connected: true, last_seen_at: NOW - 20_000 };
+    const fable = { agent: "claude", model: "fable", effort: null };
+    return [
+        {
+            ...agent,
+            device_id: 31,
+            name: "box-a",
+            // Fresh Claude meters next to Codex ones read three hours ago.
+            status: usageDataStatus({
+                email: "alice@example.com",
+                week: 62,
+                fable: 30,
+                session: 40,
+                claudeAge: 2 * M,
+                codexId: "acct-1",
+                codexPlan: "plus",
+                codexWeek: 70,
+                codexAge: 3 * H,
+            }),
+            defaults: fable,
+        },
+        {
+            ...agent,
+            device_id: 32,
+            name: "box-b",
+            // The roomiest week, but its 5-hour window is spent: not Most spare.
+            status: usageDataStatus({
+                email: "bob@example.com",
+                week: 15,
+                fable: 5,
+                session: 98,
+                claudeAge: 3 * M,
+                codexId: "acct-2",
+                codexEmail: "bob@example.com",
+                codexPlan: "pro",
+                codexWeek: 55,
+                codexAge: 3 * M,
+            }),
+            defaults: fable,
+        },
+        {
+            ...agent,
+            device_id: 33,
+            name: "box-c",
+            // On box-a's Codex login, read just now.
+            status: usageDataStatus({
+                email: "carol@example.com",
+                week: 35,
+                fable: 12,
+                session: 20,
+                claudeAge: 1 * M,
+                codexId: "acct-1",
+                codexPlan: "plus",
+                codexWeek: 25,
+                codexAge: 1 * M,
+            }),
+            defaults: fable,
+        },
+    ];
+}
+
+/** GET /usage/history with dated weeks: unknown, missing and uncertain weeks, waste per meter. */
+function usageDataHistory(): unknown {
+    // The week in progress resets in four days; finished weeks are counted back from it.
+    const reset = NOW + 4 * D;
+    const start = reset - 7 * D;
+    type Week = number | "unknown" | null | { unused: number; gapH: number };
+    const meter = (
+        id: string,
+        label: string,
+        primary: boolean,
+        countsAsWaste: boolean,
+        weeks: Week[],
+        current: number,
+    ) => {
+        // `weeks` is oldest first, ending one week before the week in progress.
+        const dated = weeks.map((w, i) => {
+            const back = weeks.length - i;
+            const weekStart = start - back * 7 * D;
+            return { w, weekStart, resetAt: weekStart + 7 * D };
+        });
+        const windows = dated
+            .filter((d) => typeof d.w === "number" || (d.w !== null && typeof d.w === "object"))
+            .map(({ w, weekStart, resetAt }) => {
+                const unused = typeof w === "number" ? w : (w as { unused: number }).unused;
+                const gapH = typeof w === "number" ? 1 : (w as { gapH: number }).gapH;
+                return {
+                    resets_at: iso(resetAt),
+                    reset_at: resetAt,
+                    week_start: weekStart,
+                    percent: 100 - unused,
+                    unused,
+                    peak: 100 - unused,
+                    first_at: weekStart + H,
+                    last_at: resetAt - gapH * H,
+                    last_reading_gap_s: gapH * 3600,
+                };
+            })
+            .reverse();
+        const unknown = dated
+            .filter((d) => d.w === "unknown")
+            .map(({ weekStart, resetAt }) => ({ resets_at: iso(resetAt), reset_at: resetAt, week_start: weekStart }))
+            .reverse();
+        const values = windows.map((w) => w.unused);
+        return {
+            id,
+            label,
+            primary,
+            counts_as_waste: countsAsWaste,
+            current: {
+                resets_at: iso(reset),
+                reset_at: reset,
+                week_start: start,
+                percent: 100 - current,
+                unused: current,
+                as_of: NOW,
+            },
+            windows,
+            unknown_windows: unknown,
+            ...(values.length ? { average_unused: Math.round(values.reduce((a, b) => a + b, 0) / values.length) } : {}),
+        };
+    };
+    const alice: Week[] = [null, null, 31, 22, "unknown", 40, 12, { unused: 9, gapH: 14 }, 25, null, 14, 20];
+    const bob: Week[] = [72, 65, 80, 58, 61, "unknown", 77, 69, { unused: 55, gapH: 30 }, 70, 66, 74];
+    return {
+        now: NOW,
+        weeks: 12,
+        accounts: [
+            {
+                key: "claude:login:alice@example.com",
+                agent: "claude",
+                email: "alice@example.com",
+                boxes: ["box-a"],
+                meters: [
+                    meter("week_all", "Week (all models)", true, true, alice, 38),
+                    meter(
+                        "week_fable",
+                        "Week (Fable)",
+                        false,
+                        false,
+                        alice.map((w) => (typeof w === "number" ? Math.min(100, w + 60) : w)),
+                        70,
+                    ),
+                ],
+            },
+            {
+                key: "claude:login:bob@example.com",
+                agent: "claude",
+                email: "bob@example.com",
+                boxes: ["box-b"],
+                meters: [meter("week_all", "Week (all models)", true, true, bob, 85)],
+            },
+            {
+                key: "codex:account:acct-1",
+                agent: "codex",
+                plan: "plus",
+                boxes: ["box-a", "box-c"],
+                meters: [
+                    meter(
+                        "codex:codex:secondary",
+                        "Codex · Weekly",
+                        true,
+                        true,
+                        [44, 51, 38, 60, 47, 52, 41, 39, 55, 49, { unused: 46, gapH: 20 }, 50],
+                        75,
+                    ),
+                ],
+            },
+            {
+                key: "codex:account:acct-2",
+                agent: "codex",
+                email: "bob@example.com",
+                plan: "pro",
+                boxes: ["box-b"],
+                meters: [
+                    meter(
+                        "codex:codex:secondary",
+                        "Codex · Weekly",
+                        true,
+                        true,
+                        [null, null, null, null, null, null, 30, 28, "unknown", 35, 22, 41],
+                        45,
+                    ),
+                ],
+            },
+        ],
+    };
+}
+
 /** GET /usage/history for the fleet: two Claude logins (one with a Fable week) and a Codex box. */
-export function opsUsageHistory(): unknown {
+export function opsUsageHistory(mode: OpsFixtureMode = "fleet"): unknown {
+    if (mode === "usage-data") return usageDataHistory();
     const reset = NOW + 4 * D;
     const series = (unused: Array<number | null>) =>
         unused
@@ -226,6 +466,7 @@ export function opsUsageHistory(): unknown {
 export function opsDevices(mode: OpsFixtureMode): unknown[] {
     if (mode === "empty") return [];
     if (mode === "fleet") return fleetDevices();
+    if (mode === "usage-data") return usageDataDevices();
     const bridge = {
         device_id: 1,
         kind: "agent",

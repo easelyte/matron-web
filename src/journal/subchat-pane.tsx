@@ -8,14 +8,17 @@ Please see LICENSE files in the repository root for full details.
 /*
  * A subagent's transcript in a pane beside its parent chat, as on the Mac: read-only, with no
  * composer. It opens 380px wide and its left edge drags wider (never narrower than that, and never
- * leaving the chat less than 420px); the width is not remembered. When the chat area is narrower
+ * leaving the chat less than 420px); the width is remembered. When the chat area is narrower
  * than 820px the pane covers the chat instead, with a back button in place of the close button.
  * A Subtask line inside the pane switches the pane to that sibling, and a menu in the header
  * switches between siblings when there are several.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { usePersistedSplit } from "./use-persisted-split";
+import { ChatsLookContext } from "./chats-look";
+import { lookAttribute } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ChevronLeftIcon, CloseIcon } from "./icons";
 import { buildMediaCorpus, MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "./media-viewer";
@@ -106,7 +109,7 @@ export function paneCoversChat(area: ChatArea | undefined): boolean {
 
 // Overlays that own Escape while they are open; the covering pane defers to them.
 const PANE_ESCAPE_OWNERS =
-    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mj_SettingsScrim, .mj_HeaderMenu, [role='menu']";
+    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_HeaderMenu, [role='menu']";
 
 function isNearBottom(node: HTMLElement): boolean {
     return node.scrollHeight - node.scrollTop - node.clientHeight < 80;
@@ -128,6 +131,7 @@ export function SubChatPane({
     /** The rows to show, read-only: the chat's own filtering and folding of the transcript. */
     transcript: (events: JournalEvent[], client: MatronJournalClient) => SubChatRow[];
 }): React.ReactElement {
+    const chatsSkin = useContext(ChatsLookContext);
     const covering = paneCoversChat(area);
     const child = conversations.find((conversation) => conversation.id === childId);
     const siblings = useMemo(() => childrenOf(conversations, parentId), [conversations, parentId]);
@@ -231,15 +235,18 @@ export function SubChatPane({
         return () => document.removeEventListener("keydown", onKey);
     }, [covering, client]);
 
-    const [width, setWidth] = useState(SIDE_PANE_MIN_WIDTH);
-    const areaWidth = area?.room;
-    const shownWidth = areaWidth === undefined ? width : clampSidePaneWidth(width, areaWidth);
-    const stopDragging = useRef<() => void>(() => undefined);
-    useEffect(() => () => stopDragging.current(), []);
-    const maxWidth = areaWidth === undefined ? SIDE_PANE_MIN_WIDTH : clampSidePaneWidth(Infinity, areaWidth);
+    const areaWidth = area?.room ?? 0;
+    const split = usePersistedSplit(
+        "matron-list-width.subchat",
+        SIDE_PANE_MIN_WIDTH,
+        (width) => clampSidePaneWidth(width, areaWidth),
+        area ? -1 : 0,
+    );
+    const shownWidth = split.width;
+    const maxWidth = clampSidePaneWidth(Infinity, areaWidth);
     // The handle sits on the pane's left edge: left widens the pane, right narrows it.
     const onResizeKey = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-        if (areaWidth === undefined) return;
+        if (!area) return;
         const step = event.shiftKey ? 64 : 16;
         let next: number | undefined;
         if (event.key === "ArrowLeft") next = shownWidth + step;
@@ -248,24 +255,7 @@ export function SubChatPane({
         else if (event.key === "End") next = maxWidth;
         if (next === undefined) return;
         event.preventDefault();
-        setWidth(clampSidePaneWidth(next, areaWidth));
-    };
-    const onResizeStart = (event: React.PointerEvent<HTMLDivElement>): void => {
-        if (event.button !== 0 || areaWidth === undefined) return;
-        event.preventDefault();
-        const right = event.clientX + shownWidth;
-        const onMove = (move: PointerEvent): void => setWidth(clampSidePaneWidth(right - move.clientX, areaWidth));
-        const stop = (): void => {
-            window.removeEventListener("pointermove", onMove);
-            window.removeEventListener("pointerup", stop);
-            window.removeEventListener("pointercancel", stop);
-            stopDragging.current = () => undefined;
-        };
-        stopDragging.current();
-        stopDragging.current = stop;
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", stop);
-        window.addEventListener("pointercancel", stop);
+        split.resize(next);
     };
 
     const style: React.CSSProperties =
@@ -283,13 +273,14 @@ export function SubChatPane({
                     aria-valuenow={shownWidth}
                     aria-valuemin={SIDE_PANE_MIN_WIDTH}
                     aria-valuemax={maxWidth}
-                    onPointerDown={onResizeStart}
+                    {...split.handle}
                     onKeyDown={onResizeKey}
                 >
                     <div />
                 </div>
             )}
             <aside
+                {...(chatsSkin ? lookAttribute("new") : {})}
                 ref={asideRef}
                 className={`mj_SubChatPane${covering ? " mj_SubChatPane_covering" : ""}`}
                 style={style}

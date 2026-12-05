@@ -162,6 +162,77 @@ export function offeredItemActions(item: Pick<TrackerItem, "kind" | "state" | "a
     return item.actions ?? (item.kind === "notice" ? ["Seen"] : []);
 }
 
+/** Whether the user has answered a set of answers (an item's or a comment's own). */
+export function answeredSet(set: { chosen_action?: string | null; chosen_actions?: string[] }): boolean {
+    return !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
+}
+
+/** A reply retires the outstanding question, even if it did not use an offered label.
+ * A targeted tap retires its own question, not a newer one. Status transitions are not replies.
+ * The thread is in display order (oldest first).
+ */
+export function retiredActionSets(
+    item: Pick<TrackerItem, "id" | "chosen_action" | "chosen_actions">,
+    thread: readonly TrackerComment[],
+): Set<string> {
+    const retired = new Set<string>();
+    if (answeredSet(item)) retired.add(item.id);
+    let current = item.id;
+    for (const entry of thread) {
+        if (entry.author === "user" && entry.kind === "comment") {
+            retired.add(entry.reply_to ?? (entry.action || entry.selected?.length ? item.id : current));
+        }
+        if (entry.actions?.length) {
+            current = entry.id;
+            if (answeredSet(entry)) retired.add(current);
+        }
+    }
+    return retired;
+}
+
+/** The newest set of answers on an item: where it was posed and whether it has been answered. */
+export interface NewestActionSet {
+    /** The item's id when the item's own set is the newest, else the asking comment's id. */
+    id: string;
+    /** The asking comment's id; null when the item's own set is the newest. */
+    commentId: string | null;
+    actions: string[];
+    multiSelect: boolean;
+    answered: boolean;
+}
+
+/**
+ * The one set of answers that is current on an item: the newest comment that offers some, else the
+ * item's own. Every earlier set is superseded. The item detail and the For you row both read it, so
+ * they cannot disagree on which question is live. `itemActions` is what the item itself offers
+ * (`offeredItemActions`). Null when nothing offers answers.
+ */
+export function newestActionSet(
+    item: Pick<TrackerItem, "id" | "multi_select" | "chosen_action" | "chosen_actions">,
+    itemActions: string[],
+    thread: readonly TrackerComment[],
+): NewestActionSet | null {
+    const retired = retiredActionSets(item, thread);
+    const comment = [...thread].reverse().find((entry) => (entry.actions?.length ?? 0) > 0);
+    if (comment) {
+        return {
+            id: comment.id,
+            commentId: comment.id,
+            actions: comment.actions ?? [],
+            multiSelect: comment.multi_select === true,
+            answered: retired.has(comment.id),
+        };
+    }
+    if (itemActions.length === 0) return null;
+    return {
+        id: item.id,
+        commentId: null,
+        actions: itemActions,
+        multiSelect: item.multi_select === true,
+        answered: retired.has(item.id),
+    };
+}
+
 /** The origin conversation's title as carried on the item, or null when the journal did not send
  *  one (an older journal, a deleted or untitled conversation). Narrowed with typeof because the
  *  field crosses a JSON boundary: a non-string must degrade to "no title", not throw in a render. */

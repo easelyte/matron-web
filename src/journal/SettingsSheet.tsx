@@ -56,7 +56,7 @@ import { COORDINATOR_LOCKED } from "./coordinator-consent";
 import { preloadShellChunks } from "./deferred-ui";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
-import { lookAttribute, type LookScreen, setLook, useLook } from "./look";
+import { lookAttribute, setAllLooks, useLook, useNewSettings, useOldLook } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
@@ -75,6 +75,9 @@ const APPEARANCE: ReadonlyArray<{ value: "system" | "light" | "dark"; label: str
     { value: "light", label: "Light", pref: "light" },
     { value: "dark", label: "Dark", pref: "dark" },
 ];
+
+// The new look lists them as the design does.
+const APPEARANCE_ORDER_NEW = [APPEARANCE[1], APPEARANCE[2], APPEARANCE[0]];
 
 type Choice = { value: string; label: string };
 
@@ -107,6 +110,8 @@ const DEFAULT_FIELDS: ReadonlyArray<{ key: UserDefaultKey; label: string; choice
     { key: "default_model", label: "Default model", choices: MODEL_CHOICES },
     { key: "default_effort", label: "Default effort", choices: EFFORT_CHOICES },
 ];
+// The new look leads with effort, as the design does.
+const DEFAULT_FIELDS_NEW = [DEFAULT_FIELDS[1], DEFAULT_FIELDS[0]];
 
 // ── Boxes ─────────────────────────────────────────────────────────────────────────────────────
 // "" is null on the wire: the bridge's own fallback (its MATRON_DEFAULT_* setting).
@@ -149,6 +154,7 @@ function NewChatDefaults({ client }: { client: MatronJournalClient }): React.Rea
     );
 
     useEffect(() => client.showDefaults(), [client]);
+    const fresh = useNewSettings();
 
     const value = defaults?.value;
     return (
@@ -161,7 +167,7 @@ function NewChatDefaults({ client }: { client: MatronJournalClient }): React.Rea
             ) : (
                 <>
                     <div className="mj_SettingsSheet_rows">
-                        {DEFAULT_FIELDS.map((field) => {
+                        {(fresh ? DEFAULT_FIELDS_NEW : DEFAULT_FIELDS).map((field) => {
                             const stored = value ? value[field.key] : undefined;
                             return (
                                 <label key={field.key} className="mj_SettingsSheet_row">
@@ -381,6 +387,10 @@ function CoordinatorSettings({
     const keysError = useSyncExternalStore(client.subscribe, () => client.getSnapshot().approvalKeysError);
     const locked = keyLock !== false;
     const [saveError, setSaveError] = useState<string>();
+    // The new Settings look sets the approval-key notes apart from the rows around them, and names
+    // the conversation row as the design does.
+    const fresh = useNewSettings();
+    const note = `mj_SettingsSheet_help mj_SettingsSheet_lockNote${fresh ? " mn_SetNote" : ""}`;
 
     useEffect(() => {
         void client.loadCoordinatorConsent();
@@ -414,7 +424,7 @@ function CoordinatorSettings({
                         {title ? (
                             <>
                                 <span className="mj_SettingsSheet_switchText">
-                                    <span>Conversation</span>
+                                    <span>{fresh ? "Coordinator conversation" : "Conversation"}</span>
                                     <span className="mj_SettingsSheet_help mj_SettingsSheet_coordinatorTitle">
                                         {title}
                                     </span>
@@ -442,7 +452,16 @@ function CoordinatorSettings({
                             </>
                         ) : (
                             <>
-                                <span className="mj_SettingsSheet_help">No coordinator conversation yet.</span>
+                                {fresh ? (
+                                    <span className="mj_SettingsSheet_switchText">
+                                        <span>Coordinator conversation</span>
+                                        <span className="mj_SettingsSheet_help">
+                                            Pick the conversation that hands out your work as missions
+                                        </span>
+                                    </span>
+                                ) : (
+                                    <span className="mj_SettingsSheet_help">No coordinator conversation yet.</span>
+                                )}
                                 {onChooseCoordinator && (
                                     <button
                                         type="button"
@@ -522,15 +541,11 @@ function CoordinatorSettings({
                     </div>
                 )}
                 {keyLock === true ? (
-                    <p className="mj_SettingsSheet_help mj_SettingsSheet_lockNote" data-setting="approval-lock">
+                    <p className={note} data-setting="approval-lock">
                         {COORDINATOR_LOCKED}
                     </p>
                 ) : keyLock === undefined && keysError ? (
-                    <p
-                        className="mj_SettingsSheet_help mj_SettingsSheet_lockNote mj_SettingsSheet_lockNote_retry"
-                        data-setting="approval-lock"
-                        role="alert"
-                    >
+                    <p className={`${note} mj_SettingsSheet_lockNote_retry`} data-setting="approval-lock" role="alert">
                         <span>{keysError}</span>
                         <button
                             type="button"
@@ -542,7 +557,7 @@ function CoordinatorSettings({
                         </button>
                     </p>
                 ) : keyLock === undefined ? (
-                    <p className="mj_SettingsSheet_help mj_SettingsSheet_lockNote" data-setting="approval-lock">
+                    <p className={note} data-setting="approval-lock">
                         Checking…
                     </p>
                 ) : null}
@@ -595,117 +610,154 @@ function DesktopNotifications({ client }: { client: MatronJournalClient }): Reac
     const notifier = notificationsFor(client);
     const state = useSyncExternalStore(notifier.subscribe, notifier.getSnapshot);
     const blocked = state.permission === "unsupported" || state.permission === "denied";
+    const fresh = useNewSettings();
+    const desktop = (
+        <>
+            <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                <span className="mj_SettingsSheet_switchText">
+                    <span id="mj-settings-desktop-notifications">Desktop notifications</span>
+                    <span
+                        id="mj-settings-desktop-notifications-help"
+                        className="mj_SettingsSheet_help"
+                        data-permission={state.permission}
+                    >
+                        {PERMISSION_HELP[state.permission]}
+                    </span>
+                </span>
+                <button
+                    type="button"
+                    role="switch"
+                    className="mj_SettingsSheet_switch"
+                    data-setting="desktop-notifications"
+                    aria-checked={state.enabled}
+                    aria-labelledby="mj-settings-desktop-notifications"
+                    aria-describedby="mj-settings-desktop-notifications-help"
+                    disabled={blocked}
+                    onClick={() => (state.enabled ? notifier.disable() : void notifier.enable())}
+                />
+            </div>
+            <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                <span className="mj_SettingsSheet_switchText">
+                    <span id="mj-settings-notification-sound">Play sound</span>
+                </span>
+                <button
+                    type="button"
+                    role="switch"
+                    className="mj_SettingsSheet_switch"
+                    data-setting="notification-sound"
+                    aria-checked={state.enabled && state.sound}
+                    aria-labelledby="mj-settings-notification-sound"
+                    disabled={!state.enabled}
+                    onClick={() => notifier.setSound(!state.sound)}
+                />
+            </div>
+        </>
+    );
+    const shownWhile = (
+        <p className="mj_SettingsSheet_help">
+            Shown while Matron is open in a tab, for what your notification settings send to this device. Nothing shows
+            for the conversation you are looking at.
+        </p>
+    );
     return (
         <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-notifications">
             <h3 id="mj-settings-notifications" className="mj_SettingsSheet_groupTitle">
                 Notifications
             </h3>
-            <div className="mj_SettingsSheet_rows">
-                <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                    <span className="mj_SettingsSheet_switchText">
-                        <span id="mj-settings-desktop-notifications">Desktop notifications</span>
-                        <span
-                            id="mj-settings-desktop-notifications-help"
-                            className="mj_SettingsSheet_help"
-                            data-permission={state.permission}
-                        >
-                            {PERMISSION_HELP[state.permission]}
-                        </span>
-                    </span>
-                    <button
-                        type="button"
-                        role="switch"
-                        className="mj_SettingsSheet_switch"
-                        data-setting="desktop-notifications"
-                        aria-checked={state.enabled}
-                        aria-labelledby="mj-settings-desktop-notifications"
-                        aria-describedby="mj-settings-desktop-notifications-help"
-                        disabled={blocked}
-                        onClick={() => (state.enabled ? notifier.disable() : void notifier.enable())}
-                    />
-                </div>
-                <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                    <span className="mj_SettingsSheet_switchText">
-                        <span id="mj-settings-notification-sound">Play sound</span>
-                    </span>
-                    <button
-                        type="button"
-                        role="switch"
-                        className="mj_SettingsSheet_switch"
-                        data-setting="notification-sound"
-                        aria-checked={state.enabled && state.sound}
-                        aria-labelledby="mj-settings-notification-sound"
-                        disabled={!state.enabled}
-                        onClick={() => notifier.setSound(!state.sound)}
-                    />
-                </div>
-            </div>
-            <p className="mj_SettingsSheet_help">
-                Shown while Matron is open in a tab, for what your notification settings send to this device. Nothing
-                shows for the conversation you are looking at.
-            </p>
-            <NotifySettingsRows client={client} />
+            {fresh ? (
+                // The new look orders the rows as the design does: Mode, the two desktop rows, This device.
+                <NotifySettingsRows client={client} desktop={desktop} shownWhile={shownWhile} />
+            ) : (
+                <>
+                    <div className="mj_SettingsSheet_rows">{desktop}</div>
+                    {shownWhile}
+                    <NotifySettingsRows client={client} />
+                </>
+            )}
         </section>
     );
 }
 
 const NOTIFY_MODES: readonly NotifyMode[] = ["coordinator", "all", "custom"];
 const NOTIFY_DEVICE_LEVELS: readonly NotifyDeviceLevel[] = ["all", "needs_me", "off"];
+// The new look's shorter segment labels, as the design has them.
+const NOTIFY_MODE_SHORT: Record<NotifyMode, string> = {
+    coordinator: "Coordinator",
+    all: "Every session",
+    custom: "Custom",
+};
+const NOTIFY_DEVICE_SHORT: Record<NotifyDeviceLevel, string> = { all: "All", needs_me: "Needs-me only", off: "Off" };
 
 /**
  * What may notify the user, as the Mac's Settings → Notifications edits it (journal GET/PUT
  * /notify): the mode, the event switches and the per-conversation overrides are synced per user,
  * so a change here reaches the phone and the Mac at once; "On this device" is this browser's own.
  * Every change shows at once and is taken back if the journal refuses it.
+ *
+ * In the new look (`desktop` given) the mode and this device's level are segmented rows around the
+ * desktop rows, in one list, with the rest below.
  */
-function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.ReactElement | null {
+function NotifySettingsRows({
+    client,
+    desktop,
+    shownWhile,
+}: {
+    client: MatronJournalClient;
+    desktop?: React.ReactNode;
+    shownWhile?: React.ReactNode;
+}): React.ReactElement | null {
     const notifier = notificationsFor(client);
     const { view, error, now } = useSyncExternalStore(notifier.subscribeSettings, notifier.getSettingsSnapshot);
     const conversations = useSyncExternalStore(client.subscribe, () => client.getSnapshot().conversations);
+    const fresh = desktop !== undefined;
     // On opening as well as on every connect: a change missed while the socket was down is caught here.
     useEffect(() => {
         void notifier.refreshSettings();
     }, [notifier]);
 
-    if (view === null) {
-        return <p className="mj_SettingsSheet_help">This server doesn't support notification settings yet.</p>;
-    }
-    if (view === undefined) {
+    if (view === null || view === undefined) {
         // Not read yet, or the read failed: a note, not an alert — nothing was lost.
-        return error ? <p className="mj_SettingsSheet_help">{error}.</p> : null;
+        const note =
+            view === null ? (
+                <p className="mj_SettingsSheet_help">This server doesn't support notification settings yet.</p>
+            ) : error ? (
+                <p className="mj_SettingsSheet_help">{error}.</p>
+            ) : null;
+        if (!fresh) return note;
+        return (
+            <>
+                <div className="mj_SettingsSheet_rows">{desktop}</div>
+                {shownWhile}
+                {note}
+            </>
+        );
     }
     const overrides = activeOverrides(view, now);
     const titleOf = (convoId: string): string => {
         const conversation = conversations.find((candidate) => candidate.id === convoId);
         return conversation ? displayTitle(conversation) : convoId;
     };
-    return (
+    const modes = NOTIFY_MODES.map((mode) => (
+        <label key={mode} className="mj_SettingsSheet_row mj_SettingsSheet_radioRow">
+            <input
+                type="radio"
+                name="mj-settings-notify-mode"
+                data-notify-mode={mode}
+                checked={view.mode === mode}
+                onChange={() => void notifier.changeSettings({ kind: "mode", mode })}
+            />
+            <span className="mj_SettingsSheet_switchText">
+                <span>{fresh ? NOTIFY_MODE_SHORT[mode] : NOTIFY_MODE_TITLES[mode].title}</span>
+                {!fresh && <span className="mj_SettingsSheet_help">{NOTIFY_MODE_TITLES[mode].subtitle}</span>}
+            </span>
+        </label>
+    ));
+    const coordinatorNote = view.mode === "coordinator" && !view.has_coordinator && (
+        <p className="mj_SettingsSheet_help">Until a Coordinator is set, Coordinator mode acts as Every session.</p>
+    );
+    const setLevel = (level: NotifyDeviceLevel): void => void notifier.changeSettings({ kind: "device_level", level });
+    const rest = (
         <>
-            <h4 id="mj-settings-notify-mode" className="mj_SettingsSheet_groupTitle">
-                Notify me about
-            </h4>
-            <div className="mj_SettingsSheet_rows" role="radiogroup" aria-labelledby="mj-settings-notify-mode">
-                {NOTIFY_MODES.map((mode) => (
-                    <label key={mode} className="mj_SettingsSheet_row mj_SettingsSheet_radioRow">
-                        <input
-                            type="radio"
-                            name="mj-settings-notify-mode"
-                            data-notify-mode={mode}
-                            checked={view.mode === mode}
-                            onChange={() => void notifier.changeSettings({ kind: "mode", mode })}
-                        />
-                        <span className="mj_SettingsSheet_switchText">
-                            <span>{NOTIFY_MODE_TITLES[mode].title}</span>
-                            <span className="mj_SettingsSheet_help">{NOTIFY_MODE_TITLES[mode].subtitle}</span>
-                        </span>
-                    </label>
-                ))}
-            </div>
-            {view.mode === "coordinator" && !view.has_coordinator && (
-                <p className="mj_SettingsSheet_help">
-                    Until a Coordinator is set, Coordinator mode acts as Every session.
-                </p>
-            )}
             <h4 className="mj_SettingsSheet_groupTitle">Events</h4>
             <div className="mj_SettingsSheet_rows">
                 {NOTIFY_EVENTS.map((event) => {
@@ -738,28 +790,10 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
                 })}
             </div>
             {view.mode !== "custom" && <p className="mj_SettingsSheet_help">Changing a switch moves you to Custom.</p>}
-            <div className="mj_SettingsSheet_rows">
-                <label className="mj_SettingsSheet_row">
-                    <span>On this device</span>
-                    <select
-                        className="mj_SettingsSheet_select"
-                        data-setting="notify-device-level"
-                        value={view.device_level}
-                        onChange={(event) =>
-                            void notifier.changeSettings({
-                                kind: "device_level",
-                                level: event.target.value as NotifyDeviceLevel,
-                            })
-                        }
-                    >
-                        {NOTIFY_DEVICE_LEVELS.map((level) => (
-                            <option key={level} value={level}>
-                                {NOTIFY_DEVICE_LEVEL_TITLES[level]}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </div>
+        </>
+    );
+    const tail = (
+        <>
             {overrides.length > 0 && (
                 <>
                     <h4 className="mj_SettingsSheet_groupTitle">Conversation overrides</h4>
@@ -778,7 +812,7 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
                                 </span>
                                 <button
                                     type="button"
-                                    className="mj_SettingsSheet_clear"
+                                    className={fresh ? "mj_SettingsSheet_rowButton" : "mj_SettingsSheet_clear"}
                                     aria-label={`Clear the override for ${titleOf(row.convo_id)}`}
                                     onClick={() =>
                                         void notifier.changeSettings({ kind: "clear_convo", convoId: row.convo_id })
@@ -802,87 +836,116 @@ function NotifySettingsRows({ client }: { client: MatronJournalClient }): React.
             )}
         </>
     );
+
+    if (fresh) {
+        return (
+            <>
+                <div className="mj_SettingsSheet_rows">
+                    <div className="mj_SettingsSheet_row mn_SetSegmentsRow" data-row="notify-mode">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-notify-mode">Mode</span>
+                            <span className="mj_SettingsSheet_help">Synced across your devices</span>
+                            <span className="mj_SettingsSheet_help" data-mode-help>
+                                {NOTIFY_MODE_TITLES[view.mode].subtitle}
+                            </span>
+                        </span>
+                        <div className="mn_SetSegments" role="radiogroup" aria-labelledby="mj-settings-notify-mode">
+                            {modes}
+                        </div>
+                    </div>
+                    {desktop}
+                    <div className="mj_SettingsSheet_row mn_SetSegmentsRow">
+                        <span className="mj_SettingsSheet_switchText">
+                            <span id="mj-settings-notify-device">This device</span>
+                            <span className="mj_SettingsSheet_help">Level for this device</span>
+                        </span>
+                        <div
+                            className="mn_SetSegments"
+                            role="radiogroup"
+                            aria-labelledby="mj-settings-notify-device"
+                            data-setting="notify-device-level"
+                        >
+                            {NOTIFY_DEVICE_LEVELS.map((level) => (
+                                <label key={level}>
+                                    <input
+                                        type="radio"
+                                        name="mj-settings-notify-device"
+                                        data-notify-level={level}
+                                        checked={view.device_level === level}
+                                        onChange={() => setLevel(level)}
+                                    />
+                                    <span className="mj_SettingsSheet_switchText">
+                                        <span>{NOTIFY_DEVICE_SHORT[level]}</span>
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+                {shownWhile}
+                {coordinatorNote}
+                {rest}
+                {tail}
+            </>
+        );
+    }
+    return (
+        <>
+            <h4 id="mj-settings-notify-mode" className="mj_SettingsSheet_groupTitle">
+                Notify me about
+            </h4>
+            <div className="mj_SettingsSheet_rows" role="radiogroup" aria-labelledby="mj-settings-notify-mode">
+                {modes}
+            </div>
+            {coordinatorNote}
+            {rest}
+            <div className="mj_SettingsSheet_rows">
+                <label className="mj_SettingsSheet_row">
+                    <span>On this device</span>
+                    <select
+                        className="mj_SettingsSheet_select"
+                        data-setting="notify-device-level"
+                        value={view.device_level}
+                        onChange={(event) => setLevel(event.target.value as NotifyDeviceLevel)}
+                    >
+                        {NOTIFY_DEVICE_LEVELS.map((level) => (
+                            <option key={level} value={level}>
+                                {NOTIFY_DEVICE_LEVEL_TITLES[level]}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            </div>
+            {tail}
+        </>
+    );
 }
 
-// One switch per screen that has a new look (look.ts), each for this device only.
-export const LOOK_SWITCHES: ReadonlyArray<{ screen: LookScreen; label: string; help: string }> = [
-    {
-        screen: "for-you",
-        label: "New For you look",
-        help: "Try the redesigned For you list on this device. The rest of the app stays as it is.",
-    },
-    {
-        screen: "shell",
-        label: "New app frame",
-        help: "Try the redesigned navigation on this device: the rail, the phone tab bar and the narrow-window layout.",
-    },
-    {
-        screen: "settings",
-        label: "New Settings look",
-        help: "Try the redesigned Settings on this device: groups in a side list, with search.",
-    },
-    {
-        screen: "boxes",
-        label: "New Boxes look",
-        help: "Try the redesigned Boxes page on this device, with CPU and RAM gauges for each box.",
-    },
-    {
-        screen: "memories",
-        label: "New Memories look",
-        help: "Try the redesigned Memories list and editor on this device.",
-    },
-    {
-        screen: "search",
-        label: "New Search look",
-        help: "Try the redesigned Search page on this device. The rest of the app stays as it is.",
-    },
-    {
-        screen: "mission",
-        label: "New mission page look",
-        help: "Try the redesigned mission page on this device.",
-    },
-    {
-        screen: "projects",
-        label: "New Projects look",
-        help: "Try the redesigned Projects pages (the weekly timeline and each project) on this device.",
-    },
-];
-
-function LookSwitch({ screen, label, help }: (typeof LOOK_SWITCHES)[number]): React.ReactElement {
-    const look = useLook(screen);
+/** Shared by both Settings layouts. */
+export function OldLookSwitch(): React.ReactElement {
+    const oldLook = useOldLook();
     return (
         <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
             <span className="mj_SettingsSheet_switchText">
-                <span id={`mj-settings-look-${screen}`}>{label}</span>
-                <span id={`mj-settings-look-${screen}-help`} className="mj_SettingsSheet_help">
-                    {help}
+                <span id="mj-settings-old-look">Use the old look</span>
+                <span id="mj-settings-old-look-help" className="mj_SettingsSheet_help">
+                    Change the appearance of Matron on this browser only.
                 </span>
             </span>
             <button
                 type="button"
                 role="switch"
                 className="mj_SettingsSheet_switch"
-                data-setting={`look-${screen}`}
-                aria-checked={look === "new"}
-                aria-labelledby={`mj-settings-look-${screen}`}
-                aria-describedby={`mj-settings-look-${screen}-help`}
+                data-setting="old-look"
+                aria-checked={oldLook}
+                aria-labelledby="mj-settings-old-look"
+                aria-describedby="mj-settings-old-look-help"
                 onClick={() => {
-                    setLook(screen, look === "new" ? "current" : "new");
-                    // The new frame's rail pins and tab bar show at once: fetch them now.
-                    if (screen === "shell") void preloadShellChunks();
+                    setAllLooks(oldLook ? "new" : "current");
+                    if (oldLook) void preloadShellChunks();
                 }}
             />
         </div>
-    );
-}
-
-export function LookSwitches(): React.ReactElement {
-    return (
-        <>
-            {LOOK_SWITCHES.map((entry) => (
-                <LookSwitch key={entry.screen} {...entry} />
-            ))}
-        </>
     );
 }
 
@@ -983,8 +1046,31 @@ export function SettingsSheet({
     const connectionLabel =
         connection === "online" ? "Connected" : connection === "connecting" ? "Connecting…" : "Offline";
 
+    const fresh = settingsLook === "new";
+    const accountRows: ReadonlyArray<[string, React.ReactNode]> = [
+        ["User", session?.username ?? "Signed out"],
+        ["Server", session?.serverUrl ?? "—"],
+        ["Device", session ? session.deviceId : "—"],
+        ["Connection", connectionLabel],
+    ];
+    const securitySettings = (
+        <SecuritySettings client={client} onPasswordChanged={() => setDevicesRevision((n) => n + 1)}>
+            {fresh &&
+                accountRows.map(([label, value]) => (
+                    <div key={label} className="mj_SettingsSheet_row">
+                        <span>{label}</span>
+                        <span className="mn_SetValue">{value}</span>
+                    </div>
+                ))}
+        </SecuritySettings>
+    );
+
     const groups: Record<SettingsGroupKey, React.ReactNode> = {
-        account: (
+        // The new look follows the design: email, password and two-factor lead Account, then who
+        // and where this is; Security keeps nothing a browser can set (app lock is the apps' own).
+        account: fresh ? (
+            securitySettings
+        ) : (
             <>
                 <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-account">
                     <h3 id="mj-settings-account" className="mj_SettingsSheet_groupTitle">
@@ -1017,38 +1103,72 @@ export function SettingsSheet({
                     <h3 id="mj-settings-appearance" className="mj_SettingsSheet_groupTitle">
                         Appearance
                     </h3>
-                    <div className="mj_TrackerSegment mj_SettingsSheet_appearance" role="group" aria-label="Appearance">
-                        {APPEARANCE.map((option) => (
-                            <button
-                                key={option.value}
-                                type="button"
-                                data-theme={option.value}
-                                aria-pressed={preference === option.pref}
-                                onClick={() => setTheme(option.pref)}
-                            >
-                                {option.label}
-                            </button>
-                        ))}
-                    </div>
-                    <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                        <span className="mj_SettingsSheet_switchText">
-                            <span id="mj-settings-plain-tool-cards">Plain tool cards</span>
-                            <span id="mj-settings-plain-tool-cards-help" className="mj_SettingsSheet_help">
-                                Describe simple commands in words, like “Ran the tests”. Anything else shows as typed.
+                    {fresh ? (
+                        <div className="mj_SettingsSheet_row mn_SetAppearanceRow">
+                            <span className="mj_SettingsSheet_switchText">
+                                <span>Appearance</span>
+                                <span className="mj_SettingsSheet_help">Light, Dark or System</span>
                             </span>
-                        </span>
-                        <button
-                            type="button"
-                            role="switch"
-                            className="mj_SettingsSheet_switch"
-                            data-setting="plain-tool-cards"
-                            aria-checked={plainTools}
-                            aria-labelledby="mj-settings-plain-tool-cards"
-                            aria-describedby="mj-settings-plain-tool-cards-help"
-                            onClick={() => setPlainToolCards(!plainTools)}
-                        />
-                    </div>
-                    <LookSwitches />
+                            <div
+                                className="mj_TrackerSegment mj_SettingsSheet_appearance"
+                                role="group"
+                                aria-label="Appearance"
+                            >
+                                {(fresh ? APPEARANCE_ORDER_NEW : APPEARANCE).map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        data-theme={option.value}
+                                        aria-pressed={preference === option.pref}
+                                        onClick={() => setTheme(option.pref)}
+                                    >
+                                        {option.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                        <div
+                            className="mj_TrackerSegment mj_SettingsSheet_appearance"
+                            role="group"
+                            aria-label="Appearance"
+                        >
+                            {APPEARANCE.map((option) => (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    data-theme={option.value}
+                                    aria-pressed={preference === option.pref}
+                                    onClick={() => setTheme(option.pref)}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    {/* The new look has no Plain tool cards switch, and tool cards ignore the stored setting there. */}
+                    {!fresh && (
+                        <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
+                            <span className="mj_SettingsSheet_switchText">
+                                <span id="mj-settings-plain-tool-cards">Plain tool cards</span>
+                                <span id="mj-settings-plain-tool-cards-help" className="mj_SettingsSheet_help">
+                                    Describe simple commands in words, like “Ran the tests”. Anything else shows as
+                                    typed.
+                                </span>
+                            </span>
+                            <button
+                                type="button"
+                                role="switch"
+                                className="mj_SettingsSheet_switch"
+                                data-setting="plain-tool-cards"
+                                aria-checked={plainTools}
+                                aria-labelledby="mj-settings-plain-tool-cards"
+                                aria-describedby="mj-settings-plain-tool-cards-help"
+                                onClick={() => setPlainToolCards(!plainTools)}
+                            />
+                        </div>
+                    )}
+                    <OldLookSwitch />
                     {shellLook === "new" && (
                         <div className="mj_SettingsSheet_row">
                             <span>Keyboard shortcuts</span>
@@ -1070,11 +1190,7 @@ export function SettingsSheet({
                 </section>
             </>
         ),
-        security: (
-            <>
-                <SecuritySettings client={client} onPasswordChanged={() => setDevicesRevision((n) => n + 1)} />
-            </>
-        ),
+        security: fresh ? null : securitySettings,
         devices: (
             <>
                 <DevicesSettings client={client} session={session} revision={devicesRevision} />

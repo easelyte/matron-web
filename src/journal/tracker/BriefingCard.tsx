@@ -21,6 +21,7 @@ import { MarkdownBody, markdownToPlainText } from "../markdown";
 import type { Briefing, BriefingState, TrackerLinkHandler } from "../types";
 import { formatRelativeTime } from "./format";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
+import { useVariantLook } from "./detail-variant";
 
 const MINUTE = 60_000;
 
@@ -72,6 +73,7 @@ export function LatestBriefingCard({
     const now = useNow([latest?.next_refresh_at, refresh?.expires_at, briefing?.retryAt]);
     const body = latest?.briefing?.body ?? "";
     const preview = useMemo(() => briefingPreviewLines(body), [body]);
+    const look = useVariantLook();
 
     // Nothing until the first load lands (no flash), and never on a journal without briefings or
     // for a user without a Coordinator. A first load that failed says so and offers a retry, so
@@ -82,7 +84,7 @@ export function LatestBriefingCard({
         // blinks out between the tap and the answer.
         if (!briefing.error) return null;
         return (
-            <section className="mj_BriefingCard mj_BriefingCard_empty" aria-label="Latest briefing">
+            <section className="mj_BriefingCard mj_BriefingCard_empty" aria-label="Latest briefing" {...look}>
                 <div className="mj_BriefingCard_body">
                     <span className="mj_BriefingCard_title">Latest briefing</span>
                     <p className="mj_BriefingCard_status mj_BriefingCard_status_error" role="alert">
@@ -149,7 +151,7 @@ export function LatestBriefingCard({
 
     if (!current) {
         return (
-            <section className="mj_BriefingCard mj_BriefingCard_empty" aria-label="Latest briefing">
+            <section className="mj_BriefingCard mj_BriefingCard_empty" aria-label="Latest briefing" {...look}>
                 <div className="mj_BriefingCard_body">
                     <span className="mj_BriefingCard_title">Latest briefing</span>
                     <span className="mj_BriefingCard_preview">No briefing yet</span>
@@ -170,7 +172,7 @@ export function LatestBriefingCard({
 
     const age = formatRelativeTime(current.created_at, now);
     return (
-        <section className="mj_BriefingCard" aria-label="Latest briefing">
+        <section className="mj_BriefingCard" aria-label="Latest briefing" {...look}>
             <button
                 type="button"
                 className="mj_BriefingCard_body mj_BriefingCard_open"

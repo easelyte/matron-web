@@ -53,6 +53,7 @@ export function HistoryArrows({ controls }: { controls: HistoryArrowControls }):
  *
  *   list      the Chats list header, on Chats (the only destination that shows that list)
  *   chat      the chat's header, when the chat is shown stacked (the list is hidden)
+ *   coordinator  the left end of the Coordinator's header, at any width: it has no list column
  *   subchat   the subagent pane's header, when it covers a chat shown stacked
  *   tasks     the Tasks pane's header, when it covers a chat shown stacked
  *   tracker   the tracker's top bar (For you, Projects, Memories, Search), at any width; on a
@@ -60,7 +61,7 @@ export function HistoryArrows({ controls }: { controls: HistoryArrowControls }):
  *   ops       the Ops top bar, at any width
  *   notFound  the not-found page, at any width: it stands in for the destination's page
  */
-export type HistorySlot = "list" | "chat" | "subchat" | "tasks" | "tracker" | "ops" | "notFound";
+export type HistorySlot = "list" | "chat" | "coordinator" | "subchat" | "tasks" | "tracker" | "ops" | "notFound";
 
 export function historySlot(
     state: {
@@ -68,6 +69,8 @@ export function historySlot(
         opsOpen: boolean;
         chatOpen: boolean;
         notFound: boolean;
+        /** The Coordinator is on screen: it takes the full width, with no Chats list beside it. */
+        coordinator?: boolean;
         /** A pane over the chat, hiding its header, when one is open on top of it. */
         chatCover?: "subchat" | "tasks";
     },
@@ -76,6 +79,10 @@ export function historySlot(
     if (state.notFound) return "notFound";
     if (state.trackerOpen) return "tracker";
     if (state.opsOpen) return "ops";
+    if (state.coordinator) {
+        if (state.chatCover === "subchat" || (stacked && state.chatCover)) return state.chatCover;
+        return "coordinator";
+    }
     if (!stacked || !state.chatOpen) return "list";
     return state.chatCover ?? "chat";
 }
@@ -108,11 +115,18 @@ export function TrackerHeadHost({ children }: { children: React.ReactNode }): Re
     return <TrackerHeadContext.Provider value={value}>{children}</TrackerHeadContext.Provider>;
 }
 
+/**
+ * True around a header that owns the arrows at any width: a list header such as Memories, or a
+ * stacked detail (For you or Memories) that has taken the list's place.
+ */
+export const TrackerHeadStacked = createContext(false);
+
 /** In a tracker detail page's head: Back and Forward, on a phone, in place of the top bar's. */
 export function TrackerHeadArrows(): React.ReactElement | null {
     const history = useContext(ShellHistoryContext);
     const claim = useContext(TrackerHeadContext)?.claim;
-    const here = history?.slot === "tracker" && history.phone && claim !== undefined;
+    const stacked = useContext(TrackerHeadStacked);
+    const here = history?.slot === "tracker" && (history.phone || stacked) && claim !== undefined;
     useLayoutEffect(() => {
         if (!here || !claim) return undefined;
         claim(true);

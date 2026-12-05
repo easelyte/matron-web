@@ -1,0 +1,387 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Timeline cards share the screen's quiet header treatment and the primitive card/pill tokens. */
+[data-look="new"].mj_ChatView_body {
+    --mn-pending-diff-add-tint: 16%;
+    --mn-pending-diff-del-tint: 14%;
+    --mn-pending-nudge-tint: 10%;
+    --mn-pending-consent-label-width: 52px;
+    --mn-timeline-heading: color-mix(
+        in srgb,
+        var(--matron-surface-sunken) var(--mn-pending-card-head-tint),
+        var(--matron-surface-card)
+    );
+}
+
+[data-look="new"] .mj_ToolCard,
+[data-look="new"] .mj_DiffCard,
+[data-look="new"] .mj_LiveTool {
+    min-width: 0;
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow: none;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_ToolCard summary,
+[data-look="new"] .mj_DiffCard_header,
+[data-look="new"] .mj_LiveTool_header,
+[data-look="new"] .mj_TurnCard_deepHead {
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-3) var(--matron-space-4);
+    background: var(--mn-timeline-heading);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_LiveTool_header code {
+    background: transparent;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_ToolCard summary:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-accent-fill);
+    outline-offset: calc(var(--matron-border-hair) * -1);
+}
+
+[data-look="new"] .mj_ToolCard_command,
+[data-look="new"] .mj_DiffCard_filename {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mj_ToolCard_args,
+[data-look="new"] .mj_ToolCard_meta,
+[data-look="new"] .mj_DiffCard_label,
+[data-look="new"] .mj_DiffCard_expiredNote,
+[data-look="new"] .mj_LiveTool_stale {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_ToolCard_meta {
+    padding: var(--matron-space-2) var(--matron-space-4);
+}
+
+[data-look="new"] .mj_ToolCommand {
+    margin: var(--matron-space-2) var(--matron-space-4);
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_ToolCard pre {
+    background: var(--matron-surface-card);
+    color: var(--matron-text-secondary);
+}
+
+/* Keep the live output's ANSI terminal palette and scrolling behaviour. */
+[data-look="new"] .mj_ToolCard pre,
+[data-look="new"] .mj_LiveTool pre {
+    margin: var(--matron-space-3) var(--matron-space-4) var(--matron-space-4);
+    border-radius: var(--matron-radius-chip);
+    padding: var(--matron-space-4);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_ToolCard_status_ok,
+[data-look="new"] .mj_DiffCard_added,
+[data-look="new"] .mj_TurnCard_status_ok,
+[data-look="new"] .mj_TurnCard_add {
+    color: var(--matron-status-done);
+}
+
+[data-look="new"] .mj_ToolCard_status_failed,
+[data-look="new"] .mj_DiffCard_removed,
+[data-look="new"] .mj_TurnCard_status_failed,
+[data-look="new"] .mj_TurnCard_del,
+[data-look="new"] .mj_TurnCard_stepNote_failed {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mj_LiveTool .mj_LiveDot {
+    background: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_DiffCard_link {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mj_DiffCard_badge {
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    padding: var(--matron-space-1) var(--matron-space-2);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_DiffCard_body {
+    margin: 0;
+    padding: var(--matron-space-2) 0;
+    border-radius: 0;
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] :is(.mj_DiffLine_add, .mj_DiffLine_del, .mj_DiffLine_ctx, .mj_DiffLine_hunk) {
+    padding: var(--matron-space-1) var(--matron-space-4);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_DiffLine_add {
+    background: color-mix(in srgb, var(--matron-status-done) var(--mn-pending-diff-add-tint), transparent);
+}
+
+[data-look="new"] .mj_DiffLine_del {
+    background: color-mix(in srgb, var(--matron-status-failed) var(--mn-pending-diff-del-tint), transparent);
+}
+
+[data-look="new"] :is(.mj_DiffLine_hunk, .mj_DiffCard_more, .mj_DiffCard_truncated) {
+    color: var(--matron-text-tertiary);
+}
+
+/* Expanded turn rows and deep detail, without a second border around embedded cards. */
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_body {
+    gap: var(--matron-space-1);
+    padding: var(--matron-space-3);
+    background: var(--matron-surface-card);
+    border-radius: var(--matron-radius-card);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) :is(.mj_TurnCard_step, .mj_TurnCard_file, .mj_TurnCard_groupRow) {
+    border-radius: var(--matron-radius-row);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"]
+    .mj_TurnCard:not(.mj_SubagentCard)
+    :is(.mj_TurnCard_step, .mj_TurnCard_file, .mj_TurnCard_groupRow):hover:not(:disabled),
+[data-look="new"] .mj_TurnCard_step[aria-expanded="true"] {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"]
+    .mj_TurnCard:not(.mj_SubagentCard)
+    :is(.mj_TurnCard_label, .mj_TurnCard_stepNote, .mj_TurnCard_deepMeta) {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_stepNote_failed {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mj_TurnCard_deep {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"] .mj_TurnCard_deepHead,
+[data-look="new"] .mj_TurnCard_changed {
+    border-bottom-color: var(--matron-line-default);
+}
+
+[data-look="new"] .mj_TurnCard_deep :is(.mj_DiffCard, .mj_ToolCard) {
+    border: 0;
+    border-radius: 0;
+}
+
+[data-look="new"] .mj_TurnCard_deep .mj_ToolCard + .mj_ToolCard {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+/* Consent and queued-message cards build on chat-screen's existing PromptCard chrome. */
+[data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) {
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-6) var(--matron-space-7);
+}
+
+[data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_PromptLabel {
+    color: var(--matron-text-primary);
+    letter-spacing: normal;
+    text-transform: none;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"]
+    :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn)
+    :is(.mj_PromptTime, .mj_PromptResolved, .mj_PromptGlyph, .mj_SpawnDetail_label) {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"]
+    :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn)
+    :is(.mj_PromptQuestion, .mj_SpawnHeadline, .mj_SpawnDetail_value) {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetails {
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetail_label {
+    flex-basis: var(--mn-pending-consent-label-width);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mj_PromptCard_spawn .mj_SpawnTask {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    border-radius: var(--matron-radius-row);
+    padding: var(--matron-space-4);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_PromptOptions button,
+[data-look="new"] .mj_SpawnOpenButton,
+[data-look="new"] .mj_CoordinatorBadge_stopButton {
+    min-height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-family: inherit;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"]
+    :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn)
+    .mj_PromptOptions
+    button.mj_PromptOption_affirmative,
+[data-look="new"] .mj_SpawnOpenButton {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mj_CoordinatorBadge_stopButton {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mj_CoordinatorBadge {
+    gap: var(--matron-space-3);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+/* Structural notices are quiet inline rows rather than coloured rails. */
+[data-look="new"] .mj_SpawnOutcomeRow {
+    gap: var(--matron-space-3);
+    margin: var(--matron-space-2) 0;
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_SpawnOutcomeRow_rail {
+    display: none;
+}
+
+[data-look="new"] .mj_SpawnOutcomeRow_eyebrow {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+[data-look="new"] .mj_CoordinatorNotice {
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-1) var(--matron-space-2);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_CompactNudge {
+    gap: var(--matron-space-4);
+    margin: var(--matron-space-4) var(--matron-space-6) 0;
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: color-mix(
+        in srgb,
+        var(--matron-status-needs-you) var(--mn-pending-nudge-tint),
+        var(--matron-surface-card)
+    );
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_CompactNudge_action {
+    gap: var(--matron-space-2);
+    padding: var(--matron-space-2) var(--matron-space-4);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-card);
+    color: var(--matron-status-needs-you);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_ItemRef_run:has(> .mj_TrackerLink > .mn_ItemRef) {
+    white-space: nowrap;
+}
+
+/* Atomic inline references: the title can shrink, but the number stays with it. */
+[data-look="new"] .mn_ItemRef {
+    --mn-item-ref-weight: 500;
+    display: inline-flex;
+    align-items: baseline;
+    vertical-align: baseline;
+    max-width: 100%;
+    box-sizing: border-box;
+    gap: var(--matron-space-1);
+    padding: 0 var(--matron-space-3);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-item-ref-weight);
+    line-height: var(--matron-line-meta);
+    white-space: nowrap;
+}
+[data-look="new"] .mn_ItemRef_number {
+    flex: none;
+    color: var(--matron-accent-fill);
+}
+[data-look="new"] .mn_ItemRef_title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+[data-look="new"] .mj_TrackerLink:has(> .mn_ItemRef) {
+    --mn-item-ref-max: 240px;
+    display: inline-flex;
+    max-width: min(100%, var(--mn-item-ref-max));
+    vertical-align: baseline;
+    text-decoration: none;
+}
+[data-look="new"] .mj_TrackerLink:hover > .mn_ItemRef {
+    border-color: var(--matron-accent-fill);
+}

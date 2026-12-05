@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * Per-screen look switch. Each screen that is being moved to the shared design renders in one
- * of two looks: `current` (what ships today, the default) or `new` (built from the design
+ * of two looks: `current` (the old look) or `new` (built from the design
  * tokens in src/design/matron-tokens.css). The choice is per screen, so one screen can move
  * while the rest stay as they are.
  *
@@ -31,9 +31,17 @@ export const LOOK_SCREENS = [
     "search",
     "mission",
     "projects",
+    "newsession",
+    "chats",
+    "files",
+    "channels",
+    "signin",
+    "tasks",
 ] as const;
 export const LOOK_VALUES = ["current", "new"] as const;
-export const DEFAULT_LOOK: Look = "current";
+// Webpack replaces NODE_ENV from mode, and the fixture flag via DefinePlugin.
+export const DEFAULT_LOOK: Look =
+    process.env.NODE_ENV === "test" || process.env.MATRON_FIXTURES === "true" ? "current" : "new";
 
 export type LookScreen = (typeof LOOK_SCREENS)[number];
 export type Look = (typeof LOOK_VALUES)[number];
@@ -89,6 +97,24 @@ function resolve(): Record<LookScreen, Look> {
     return looks;
 }
 
+// Retire pre-v2 opt-outs once, before resolving saved choices or URL overrides.
+function migrateDefault(): void {
+    if (DEFAULT_LOOK !== "new") return;
+    try {
+        const storage = window.localStorage;
+        const marker = "matron-look.default-v2";
+        if (storage.getItem(marker) !== null) return;
+        for (const screen of LOOK_SCREENS) {
+            const key = lookStorageKey(screen);
+            if (storage.getItem(key) === "current") storage.removeItem(key);
+        }
+        storage.setItem(marker, "1");
+    } catch {
+        // Storage unavailable: fall back to the default for this page load.
+    }
+}
+
+migrateDefault();
 let looks = resolve();
 const subscribers = new Set<() => void>();
 
@@ -100,8 +126,7 @@ export function getLook(screen: LookScreen): Look {
     return looks[screen];
 }
 
-/** Saves the choice for a screen. A URL override for the same screen stops applying. */
-export function setLook(screen: LookScreen, look: Look): void {
+function saveLook(screen: LookScreen, look: Look): void {
     overridden.add(screen);
     try {
         if (look === DEFAULT_LOOK) window.localStorage.removeItem(lookStorageKey(screen));
@@ -109,9 +134,37 @@ export function setLook(screen: LookScreen, look: Look): void {
     } catch {
         // Storage unavailable: the choice holds for this page load only.
     }
+}
+
+/** Saves the choice for a screen. A URL override for the same screen stops applying. */
+export function setLook(screen: LookScreen, look: Look): void {
+    saveLook(screen, look);
     if (looks[screen] === look) return;
     looks = { ...looks, [screen]: look };
     notify();
+}
+
+/** Sets the browser-wide appearance, replacing every screen's saved choice at once. */
+export function setAllLooks(look: Look): void {
+    const next = { ...looks };
+    let changed = false;
+    for (const screen of LOOK_SCREENS) {
+        saveLook(screen, look);
+        if (next[screen] !== look) changed = true;
+        next[screen] = look;
+    }
+    if (changed) {
+        looks = next;
+        notify();
+    }
+}
+
+export function useOldLook(): boolean {
+    return useSyncExternalStore(
+        subscribeLooks,
+        () => LOOK_SCREENS.every((screen) => looks[screen] === "current"),
+        () => DEFAULT_LOOK === "current",
+    );
 }
 
 /**
@@ -147,4 +200,9 @@ if (typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
         if (event.key === null || event.key.startsWith("matron-look.")) reloadLooks();
     });
+}
+
+/** Whether Settings is in its new look: its sections swap a few class names for the new rows. */
+export function useNewSettings(): boolean {
+    return useLook("settings") === "new";
 }

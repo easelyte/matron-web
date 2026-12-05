@@ -20,6 +20,8 @@ Please see LICENSE files in the repository root for full details.
  *   /app/projects                 Projects (the tracker's "missions" view)
  *   /app/memories                 Memories (the list, or the new-memory form)
  *   /app/memories/<name>          a memory (the name URI-encoded)
+ *   /app/channels                 Channels, no channel open
+ *   /app/channels/<conversationId> a channel (the id URI-encoded)
  *   /app/search                   Search
  *   /app/ops                      Ops
  *   /u/<user>/<number>            an item, mission or project
@@ -43,16 +45,19 @@ Please see LICENSE files in the repository root for full details.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { MatronJournalClient } from "../../client";
+import { channelsDestination, channelsShown, isChannel } from "../../channels";
 import { parseTrackerLinkPath } from "../../link-path";
 import type { ClientState } from "../../types";
+import { isInstalledWindow, subscribeInstalledWindow } from "./installed-window";
 
-export type ShellScreen = "coordinator" | "projects" | "for-you" | "chats" | "memories" | "search" | "ops";
+export type ShellScreen = "coordinator" | "projects" | "for-you" | "chats" | "channels" | "memories" | "search" | "ops";
 export type NumberKind = "item" | "mission" | "project";
 
 /** What an address names. `tab` is the tab inside the screen, when the address carries one. */
 export type Route = (
     | { kind: "screen"; screen: ShellScreen }
     | { kind: "chat"; conversationId: string }
+    | { kind: "channel"; conversationId: string }
     | { kind: "memory"; name: string }
     | {
           kind: "number";
@@ -85,6 +90,7 @@ const SCREEN_TITLES: Record<ShellScreen, string> = {
     projects: "Projects",
     "for-you": "For you",
     chats: "Chats",
+    channels: "Channels",
     memories: "Memories",
     search: "Search",
     ops: "Ops",
@@ -106,6 +112,7 @@ export type RouteState = Pick<
     | "conversations"
     | "trackerView"
     | "opsView"
+    | "channelsView"
     | "trackerItem"
     | "trackerMission"
     | "trackerProject"
@@ -189,6 +196,17 @@ export function routeFromState(state: RouteState, username: string, tab?: string
         return screenLocation(screen, tab);
     }
     const id = state.selectedConversationId;
+    if (channelsShown(state)) {
+        const channel = id ? state.conversations.find((conversation) => conversation.id === id) : undefined;
+        if (!channel || !isChannel(channel, state.coordinatorConvoId)) return screenLocation("channels", tab);
+        return {
+            path: withTab(`/app/channels/${encodeURIComponent(channel.id)}`, tab),
+            title: windowTitle(channel.title?.trim() || SCREEN_TITLES.channels),
+            screen: "channels",
+            pane: `chat:${channel.id}`,
+            route: { kind: "channel", conversationId: channel.id, ...(tab ? { tab } : {}) },
+        };
+    }
     if (!id) return screenLocation("chats", tab);
     if (id === state.coordinatorConvoId) return { ...screenLocation("coordinator", tab), pane: `chat:${id}` };
     const title = state.conversations.find((conversation) => conversation.id === id)?.title?.trim();
@@ -235,6 +253,7 @@ export function parseRoute(path: string, username: string): Route | null {
     const value = decode(second);
     if (!value) return null;
     if (first === "chats") return { kind: "chat", conversationId: value, ...extra };
+    if (first === "channels") return { kind: "channel", conversationId: value, ...extra };
     if (first === "memories") return { kind: "memory", name: value, ...extra };
     return null;
 }
@@ -266,6 +285,8 @@ export type ShellClient = Pick<
     | "closeTrackerView"
     | "closeOpsView"
     | "openOpsView"
+    | "openChannelsView"
+    | "closeChannelsView"
     | "openTrackerItem"
     | "openTrackerMission"
     | "openTrackerProject"
@@ -307,6 +328,14 @@ export async function applyRoute(
             await client.selectConversation(route.conversationId, { suppressNotFound: true });
             return { ok: true };
         }
+        case "channel": {
+            const snapshot = client.getSnapshot();
+            const channel = snapshot.conversations.find((row) => row.id === route.conversationId);
+            if (!channel || !isChannel(channel, snapshot.coordinatorConvoId)) return { ok: false, reason: "none" };
+            // Under Channels in the new look (the client decides); as a chat otherwise.
+            await client.selectConversation(route.conversationId, { suppressNotFound: true });
+            return { ok: true };
+        }
         case "memory":
             client.openTrackerMemory(route.name);
             return { ok: true };
@@ -331,6 +360,7 @@ export async function applyRoute(
                 case "chats":
                     client.closeTrackerView();
                     client.closeOpsView();
+                    client.closeChannelsView();
                     if (client.getSnapshot().selectedConversationId) client.clearSelection();
                     return { ok: true };
                 case "for-you":
@@ -348,15 +378,18 @@ export async function applyRoute(
                 case "ops":
                     client.openOpsView();
                     return { ok: true };
+                case "channels":
+                    if (!channelsDestination()) return { ok: false, reason: "none" };
+                    client.openChannelsView();
+                    // The list's own address names no channel: Back from one lands with none open.
+                    if (client.getSnapshot().selectedConversationId) client.clearSelection();
+                    return { ok: true };
             }
     }
 }
 
-/** The window is the installed app (no browser Back and Forward buttons of its own). */
-export function isInstalledWindow(win: Window = window): boolean {
-    if (win.matchMedia?.("(display-mode: standalone)").matches) return true;
-    return (win.navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
+// The installed app's window, in any display mode it can report (installed-window.ts).
+export { isInstalledWindow, useInstalledWindow } from "./installed-window";
 
 /**
  * The path the app's addresses hang off: what comes before `/app/` or `/u/` in the address the
@@ -400,6 +433,7 @@ interface EntryState {
 interface NavMark {
     trackerView: ClientState["trackerView"];
     opsView: ClientState["opsView"];
+    channelsView: ClientState["channelsView"];
     selectedConversationId: ClientState["selectedConversationId"];
 }
 
@@ -440,6 +474,8 @@ function routeTarget(route: Route, username: string): string {
             return `/app/${route.screen}`;
         case "chat":
             return `/app/chats/${encodeURIComponent(route.conversationId)}`;
+        case "channel":
+            return `/app/channels/${encodeURIComponent(route.conversationId)}`;
         case "memory":
             return `/app/memories/${encodeURIComponent(route.name)}`;
         case "number":
@@ -451,6 +487,7 @@ function navMark(state: ClientState): NavMark {
     return {
         trackerView: state.trackerView,
         opsView: state.opsView,
+        channelsView: state.channelsView,
         selectedConversationId: state.selectedConversationId,
     };
 }
@@ -459,6 +496,7 @@ function sameMark(a: NavMark, b: NavMark): boolean {
     return (
         a.trackerView === b.trackerView &&
         a.opsView === b.opsView &&
+        a.channelsView === b.channelsView &&
         a.selectedConversationId === b.selectedConversationId
     );
 }
@@ -501,6 +539,7 @@ export class ShellHistory {
     private tab: string | undefined;
     /** The window title before the shell wrote its own, put back when it stops or signs out. */
     private plainTitle = "";
+    private routeTitle = "";
     private stopClient?: () => void;
 
     public constructor(
@@ -537,6 +576,8 @@ export class ShellHistory {
         this.shown = null;
         this.pending = null;
         this.plainTitle = this.win.document.title.replace(TITLE_COUNT, "");
+        this.routeTitle = this.plainTitle;
+        const stopMode = subscribeInstalledWindow(() => this.setTitle(this.routeTitle), this.win);
         this.stopClient = this.client.subscribe(() => this.onClientChange());
         this.win.addEventListener("popstate", this.onPopState);
         this.win.document.addEventListener("click", this.onClick, true);
@@ -550,7 +591,8 @@ export class ShellHistory {
             this.stopClient = undefined;
             this.win.removeEventListener("popstate", this.onPopState);
             this.win.document.removeEventListener("click", this.onClick, true);
-            this.setTitle(this.plainTitle);
+            stopMode();
+            this.setTitle(this.plainTitle, false);
             this.setSnapshot(null, undefined);
         };
     }
@@ -633,7 +675,7 @@ export class ShellHistory {
 
     /** applyRoute, after waiting for a chat the stored list may not have yet (CHAT_WAIT_MS). */
     private async applyWhenListed(route: Route, current: () => boolean): Promise<ApplyResult> {
-        if (route.kind === "chat") {
+        if (route.kind === "chat" || route.kind === "channel") {
             await this.chatListed(route.conversationId, current);
             if (!current()) return { ok: false, reason: "failed" };
         }
@@ -786,10 +828,11 @@ export class ShellHistory {
         if (how !== "none" || addressTab !== this.snapshot.addressTab) this.setSnapshot(null, addressTab);
     }
 
-    /** Sets the title, keeping the unread count the notifications put in front ("(3) …"). */
-    private setTitle(title: string): void {
+    /** The installed window keeps the app name; tabs name their route. Retain the unread count. */
+    private setTitle(title: string, installed = isInstalledWindow(this.win)): void {
+        this.routeTitle = title;
         const count = TITLE_COUNT.exec(this.win.document.title)?.[0] ?? "";
-        const next = count + title;
+        const next = count + (installed ? this.plainTitle : title);
         if (this.win.document.title !== next) this.win.document.title = next;
     }
 

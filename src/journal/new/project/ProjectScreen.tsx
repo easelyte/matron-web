@@ -18,7 +18,17 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronLeftIcon, CloseIcon, FileIcon, KebabIcon, ProjectsIcon } from "../../icons";
+import {
+    BranchIcon,
+    ChevronLeftIcon,
+    CloseIcon,
+    ConversationsIcon,
+    FileEditIcon,
+    FileIcon,
+    KebabIcon,
+    PlusCircleIcon,
+    ProjectsIcon,
+} from "../../icons";
 import type { Mission, Project, ProjectDetail, ProjectFileRow } from "../../types";
 import { formatRelativeTime, oneLine, plural } from "../../tracker/format";
 import {
@@ -466,7 +476,9 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
 
     const menuItems: MenuItem[] = open
         ? [
-              ...(onAddMission ? [{ label: "Add a mission", onSelect: () => setSheet("add") }] : []),
+              ...(onAddMission
+                  ? [{ label: "Add a mission", icon: <PlusCircleIcon />, onSelect: () => setSheet("add") }]
+                  : []),
               ...(onAskCoordinator
                   ? [
                         {
@@ -476,12 +488,15 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                                     : asked === "yes"
                                       ? "Asked the Coordinator"
                                       : "Ask the Coordinator about this",
+                            icon: <ConversationsIcon />,
                             onSelect: () => void ask(),
                         },
                     ]
                   : []),
-              ...(onRename ? [{ label: "Rename…", onSelect: () => setSheet("rename") }] : []),
-              ...(onMerge && merges.length > 0 ? [{ label: "Merge into…", onSelect: () => setSheet("merge") }] : []),
+              ...(onRename ? [{ label: "Rename…", icon: <FileEditIcon />, onSelect: () => setSheet("rename") }] : []),
+              ...(onMerge && merges.length > 0
+                  ? [{ label: "Merge into…", icon: <BranchIcon />, onSelect: () => setSheet("merge") }]
+                  : []),
               ...(onCloseProject
                   ? [
                         {
@@ -655,14 +670,17 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     return (
         <div className="mn_PageHost mn_ProjectHost">
             <div className="mn_Page">
-                <div className="mn_PageTop">
+                <header className="mn_PageHead">
                     <button type="button" className="mn_Back" onClick={onBack}>
                         <ChevronLeftIcon aria-hidden="true" />
-                        Projects
+                        <span className="mn_Back_label">Projects</span>
                     </button>
-                    <span className="mn_Spacer" />
                     {open && onAddMission ? (
-                        <PillButton variant="outline" className="mn_PillButton_quiet" onClick={() => setSheet("add")}>
+                        <PillButton
+                            variant="outline"
+                            className="mn_PillButton_quiet mn_PjAdd"
+                            onClick={() => setSheet("add")}
+                        >
                             + Mission
                         </PillButton>
                     ) : null}
@@ -681,13 +699,10 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         </button>
                     ) : null}
                     <TrackerHeadArrows />
-                </div>
-                <header className="mn_PageHead">
-                    <div className="mn_PageTitleRow">
-                        <h1 className="mn_PageTitle">{project.title}</h1>
-                        <NeedsYouPill count={needsYou.length} />
-                        {open ? null : <span className="mn_StateTag">Closed</span>}
-                    </div>
+                    <span className="mn_Break mn_Break_top" aria-hidden="true" />
+                    <h1 className="mn_PageTitle">{project.title}</h1>
+                    <NeedsYouPill count={needsYou.length} />
+                    {open ? null : <span className="mn_StateTag">Closed</span>}
                     <p className="mn_PjPulse">
                         {missionParts(project.missions).map((part) => (
                             <span key={part.text} className="mn_PjPulse_part">
@@ -701,6 +716,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                             </span>
                         ))}
                     </p>
+                    <span className="mn_Break mn_Break_mid" aria-hidden="true" />
                     <p className="mn_PjPulse mn_PjPulse_meta">{sessionsLine(detail, relative)}</p>
                     {asked === "asking" ? (
                         <p className="mn_PjNote" role="status">
@@ -744,6 +760,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
             </div>
             {menuAt ? (
                 <PopoverMenu
+                    className="mn_Menu_wide"
                     at={menuAt}
                     label={`Project ${project.title}`}
                     items={menuItems}

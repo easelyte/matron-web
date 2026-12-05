@@ -109,9 +109,15 @@ export interface BoxStatus {
         live_sessions: number;
         last_hour: Array<{ path: string; sessions: number }>;
     };
+    // New usage metadata is untrusted until read by the lazy Boxes model.
     limits?: {
+        /** Deprecated: the older of the per-provider times below. Read those first. */
         as_of: number;
         lines: BoxStatusLimitLine[];
+        /** When the Claude lines were read (epoch ms); absent from older bridges and journals. */
+        claude?: unknown;
+        /** When the Codex lines (`codex:` ids) were read (epoch ms); absent from older bridges and journals. */
+        codex?: unknown;
     };
     disk?: {
         free_bytes: number;
@@ -119,7 +125,15 @@ export interface BoxStatus {
     };
     account?: {
         email: string;
+        /** The Claude login's organisation; optional. */
+        org_id?: unknown;
     };
+    /**
+     * The Codex login the Codex lines were read under: `id` is the account the allowance belongs
+     * to (boxes sharing it are one Codex account), `email` and `plan` are for display. Each field
+     * is optional; the Boxes reader requires at least `id` or `email`.
+     */
+    codex_account?: unknown;
     // Host CPU/RAM, refreshed by small vitals-only reports between full ones.
     vitals?: { cpu_pct: number; ram_pct: number; sampled_at_ms: number };
 }
@@ -221,9 +235,17 @@ export interface Conversation {
     parent_convo_id?: string | null; // null/undefined = top-level; set once at child creation, immutable
     /** The agent box that manages this conversation (`GET /snapshot`); null for legacy rows. */
     agent_device_id?: number | null;
+    /** The box name retained even after the device leaves the account. */
+    agent_device_name?: string | null;
     last_ts?: number;
     read_up_to_seq: number;
     agent_kind?: string | null; // which backend runs this conversation ('claude' | 'codex'); null/undefined = unknown, no marker
+    /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
+     *  Set once by the journal at creation. Absent from journals without the field. */
+    kind?: string | null;
+    /** The number of the conversation's current mission (null when none, or one this device may
+     *  not see), for a link. From /snapshot; a journal retitle's convo_meta refreshes it. */
+    mission_num?: number | null;
     /** Rolling bullet digest maintained by the owning bridge, stored as the raw
         "• a\n• b" text the bridge published. Absent against a server that does not send the
         field; "" when the server knows the field but the bridge never wrote a digest. Parsed
@@ -490,6 +512,7 @@ export interface JournalBoxStatusFrame {
     limits?: unknown;
     disk?: unknown;
     account?: unknown;
+    codex_account?: unknown;
     vitals?: unknown;
 }
 
@@ -769,6 +792,8 @@ export interface ClientState {
     controlError?: string;
     preferencesUnavailable?: boolean;
     selectedConversationId?: string;
+    /** Increments whenever the chat header opens the Rooms tab. */
+    roomsListRequest?: number;
     events: JournalEvent[];
     pendingMessages: PendingMessage[];
     connection: ConnectionState;
@@ -783,6 +808,8 @@ export interface ClientState {
     boxStatuses: Record<number, BoxStatus>;
     /** The user's agent boxes, from the snapshot and live `device_meta` frames; drives session tags. */
     agents: AgentRosterEntry[];
+    /** Account device names from GET /devices, including disconnected boxes. */
+    agentDevices?: AgentRosterEntry[];
     textStreams: Record<string, string>;
     toolStreams: Record<string, ToolStreamState>;
     dragActive: boolean;
@@ -810,6 +837,9 @@ export interface ClientState {
     // discriminant, one surface at a time with Files and the tracker. The pane owns its fetched
     // data; the store only carries the open flag (live box reports live in `boxStatuses`).
     opsView?: { open: true };
+    /** Channels (the new frame): its list is on screen, with the selected channel beside it when
+     *  the selected conversation is one. Another main-region discriminant, like Ops. */
+    channelsView?: { open: true };
     /** The Search page's text and results; kept when the page is left, so returning shows them. */
     /** Bumped each time Search is opened, so an open page focuses its field again. */
     globalSearchFocus?: number;

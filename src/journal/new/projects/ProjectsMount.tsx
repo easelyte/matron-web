@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useState, useSyncExternalStore } from "r
 
 import type { MatronJournalClient } from "../../client";
 import { NewProjectSheet } from "../../tracker/ProjectFiling";
+import { openShellMore } from "../shell/shell-layout";
 import type {
     Mission,
     Project,
@@ -275,6 +276,8 @@ export function ProjectsMount({
     missions,
     header,
     now: fixedNow,
+    detail,
+    selectedProject,
 }: {
     client: MatronJournalClient;
     projects: Project[];
@@ -282,6 +285,10 @@ export function ProjectsMount({
     /** Heads All projects (the latest briefing card). */
     header?: React.ReactNode;
     now?: number;
+    /** A mission or project page shown in place of the main pane, the sidebar staying beside it. */
+    detail?: React.ReactNode;
+    /** The detail's project: its sidebar row is marked. */
+    selectedProject?: number | null;
 }): React.ReactElement {
     const cache = cacheFor(client);
     useSyncExternalStore(cache.subscribe, cache.snapshot);
@@ -341,7 +348,15 @@ export function ProjectsMount({
                 projects={projects}
                 missions={missions}
                 page={cache.page}
-                onPage={cache.select}
+                onPage={(page) => {
+                    // From a mission or project page, a sidebar page leaves it through the client, so
+                    // history and the window's arrows follow.
+                    if (detail != null)
+                        client.openTrackerView({ view: "missions", itemId: null, missionId: null, projectId: null });
+                    cache.select(page);
+                }}
+                detail={detail}
+                selectedProject={selectedProject}
                 view={cache.view}
                 onView={(view) => {
                     cache.view = view;
@@ -362,6 +377,10 @@ export function ProjectsMount({
                 onNewProject={() => setCreating(true)}
                 mediaUrl={mediaUrl}
                 allHeader={header}
+                onBack={() => {
+                    // The design's Back goes to More; without the tab bar, it leaves Projects.
+                    if (!openShellMore()) client.closeTrackerView();
+                }}
             />
             {creating ? (
                 <NewProjectSheet

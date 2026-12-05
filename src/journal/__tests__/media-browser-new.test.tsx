@@ -1,0 +1,113 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { loadChatsSkin } from "../chats-look";
+import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
+import { MatronApp } from "../components";
+import { reloadLooks, setLook } from "../look";
+import type { ClientState, Conversation, Session } from "../types";
+
+jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const SESSION: Session = {
+    serverUrl: "https://journal.example",
+    token: "t",
+    deviceId: 1,
+    userId: 2,
+    username: "alice",
+};
+
+const CONVERSATION: Conversation = {
+    id: "c1",
+    title: "Release checklist",
+    agent_device_id: 7,
+    session_state: "running",
+    last_seq: 1,
+    unread_count: 0,
+    snippet: "",
+    created_at: 1,
+    read_up_to_seq: 1,
+};
+
+function signedInClient(): MatronJournalClient {
+    const client = new MatronJournalClient();
+    (client as unknown as { state: ClientState }).state = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations: [CONVERSATION],
+        agents: [{ device_id: 7, name: "box-a" }],
+        selectedConversationId: "c1",
+        events: [
+            {
+                seq: 1,
+                convo_id: "c1",
+                ts: 1_782_000_000_000,
+                sender: "user:alice",
+                type: "text",
+                payload: { body: "Hi" },
+            },
+        ],
+        pendingMessages: [],
+        connection: "online",
+        archivedIds: new Set(),
+        pinnedIds: pinnedStore.read(SESSION).ids,
+        favoriteIds: favoriteStore.read(SESSION).ids,
+        unreadOverrideIds: unreadStore.read(SESSION).ids,
+    };
+    return client;
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+});
+
+afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    document.body.innerHTML = "";
+    window.localStorage.clear();
+    reloadLooks({ fresh: true });
+});
+
+async function openSheet(look: boolean): Promise<HTMLElement> {
+    await act(async () => root.render(<MatronApp client={signedInClient()} />));
+    if (look) {
+        await act(async () => {
+            setLook("chats", "new");
+            await loadChatsSkin();
+        });
+    }
+    await act(async () =>
+        container.querySelector<HTMLButtonElement>('button[aria-label="Media, files and links"]')!.click(),
+    );
+    return document.body.querySelector<HTMLElement>(".mj_MediaBrowser_scrim")!;
+}
+
+describe("media browser sheet look", () => {
+    it("carries the new look on its portaled root when the Chats look is on", async () => {
+        const scrim = await openSheet(true);
+        expect(scrim).not.toBeNull();
+        expect(scrim.getAttribute("data-look")).toBe("new");
+    });
+
+    it("adds nothing while the look is off", async () => {
+        const scrim = await openSheet(false);
+        expect(scrim).not.toBeNull();
+        expect(scrim.hasAttribute("data-look")).toBe(false);
+    });
+});

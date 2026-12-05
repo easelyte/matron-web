@@ -12,14 +12,17 @@ Please see LICENSE files in the repository root for full details.
  * them. Wide containers get the table; under 960px Sessions and Default fold into the Box cell;
  * under 560px (measured with a ResizeObserver, so only one layout is in the DOM) two-line rows
  * with a meter grid instead. Old readings (CPU and RAM past HOST_VITALS_STALE_MS, an asleep
- * box's disk) show muted with their age, never in a threshold colour. An asleep box the journal
- * marks wakeable has a Wake button (one request: the journal boots a box a request is aimed at); "Most spare" marks the box
+ * box's disk, a provider's account meters past USAGE_STALE_MS by the account's newest provider read time)
+ * show muted with their age, never in a threshold colour. An asleep box the journal marks wakeable
+ * has a Wake button (one request: the journal boots a box a request is aimed at); "Most spare" marks the box
  * whose account has the most weekly allowance left per remaining day.
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { ChevronLeftIcon } from "../../icons";
 import { lookAttribute } from "../../look";
+import { boxSlot } from "../chats/model";
 import { BoxChip, PillButton, StatusPill } from "../primitives/primitives";
 import {
     type BoxRow,
@@ -34,6 +37,7 @@ import {
 } from "./model";
 import { historyRows, type UsageHistory as UsageHistoryData } from "./history";
 import { type HistoryState, UsageHistory } from "./UsageHistory";
+import "../chats/boxes.pcss";
 import "./boxes.pcss";
 
 export interface BoxesScreenProps {
@@ -221,6 +225,11 @@ function VitalsMeters({ row }: { row: BoxRow }): React.ReactElement {
     );
 }
 
+/** "Codex read 3h ago": why an account's usage bars are muted (each provider by its account's newest read time). */
+function usageNotes(groups: UsageGroup[]): string[] {
+    return groups.flatMap((group) => (group.stale ? [`${group.label} ${group.stale}`] : []));
+}
+
 function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
     if (!groups.length) return <NotReported />;
     return (
@@ -230,8 +239,15 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                     <div className="mn_BxAccount_label">{group.label}</div>
                     <div className="mn_BxMeters">
                         {group.meters.map((meter) => (
-                            <MeterRow key={meter.key} label={meter.label} name={meter.name} percent={meter.percent} />
+                            <MeterRow
+                                key={meter.key}
+                                label={meter.label}
+                                name={meter.name}
+                                percent={meter.percent}
+                                stale={group.stale}
+                            />
                         ))}
+                        {group.stale ? <span className="mn_BxMeters_note">{group.stale}</span> : null}
                     </div>
                 </div>
             ))}
@@ -241,11 +257,17 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
 
 /* ---------- Box name ---------- */
 
+/** The box's own colour (boxSlot, the same in every screen) for its chip's dot. */
+function hue(name: string): React.CSSProperties {
+    return { "--mn-bx-hue": `var(--mn-pending-box-${boxSlot(name)})` } as React.CSSProperties;
+}
+
 function BoxLink({ row, onOpen }: { row: BoxRow; onOpen: (id: number) => void }): React.ReactElement {
     return (
         <button
             type="button"
-            className={`mn_BxLink mn_BxLink_${row.state}`}
+            className={`mn_BxLink mn_BxLink_${row.state} mn_BxHue`}
+            style={hue(row.name)}
             onClick={() => onOpen(row.id)}
             data-box={row.id}
         >
@@ -429,7 +451,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
         .filter(Boolean)
         .join(" · ");
     const up = row.state === "online";
-    const notes = staleNotes(row);
+    const notes = [...usageNotes(row.usage), ...staleNotes(row)];
     return (
         <li className="mn_BxPhoneRow" data-box-row={row.id}>
             <div className="mn_BxPhoneRow_line">
@@ -453,6 +475,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
                                         label={meter.label}
                                         name={meter.name}
                                         percent={meter.percent}
+                                        stale={group.stale}
                                     />
                                 ) : (
                                     <span key={i} />
@@ -479,6 +502,27 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
         </li>
     );
 }, sameRow);
+
+/* ---------- Narrow: Most spare banner ---------- */
+
+/** Narrow only: the box (or boxes, one per agent) with the most weekly allowance to spare per day. */
+function SpareBanner({ rows }: { rows: BoxRow[] }): React.ReactElement | null {
+    const spare = rows.filter((row) => row.mostSpare);
+    if (!spare.length) return null;
+    return (
+        <div className="mn_BxSpare" data-spare-banner="">
+            <div className="mn_BxSpare_title">Most spare per day</div>
+            {spare.map((row) => (
+                <div key={row.id} className="mn_BxSpare_line">
+                    <span className="mn_BxHue" style={hue(row.name)}>
+                        <BoxChip name={row.name} />
+                    </span>{" "}
+                    · {row.mostSpare!.title}
+                </div>
+            ))}
+        </div>
+    );
+}
 
 /* ---------- Detail ---------- */
 
@@ -543,9 +587,10 @@ function BoxDetail({
         <div className="mn_BxDetail" data-box-detail={row.id}>
             <div className="mn_BxNav">
                 <button ref={back} type="button" className="mn_BxBack" onClick={onBack}>
-                    ‹ Boxes
+                    <ChevronLeftIcon strokeWidth="1.5" />
+                    Boxes
                 </button>
-                <h3 className="mn_BxDetail_name">
+                <h3 className="mn_BxDetail_name mn_BxHue" style={hue(row.name)}>
                     <BoxChip name={row.name} tone={row.state === "online" ? "done" : "working"} />
                 </h3>
             </div>
@@ -569,7 +614,7 @@ function BoxDetail({
                         This box does not report CPU and RAM. Its bridge predates host vitals; they show up after it is
                         updated.
                     </p>
-                ) : row.state === "asleep" ? (
+                ) : row.state === "asleep" && !onWake ? (
                     <p className="mn_BxNote">
                         CPU and RAM show while the box is online. Disk shows the last reported value.
                     </p>
@@ -608,7 +653,10 @@ function BoxDetail({
                     </div>
                     {onWake ? (
                         <div className="mn_BxRow">
-                            <dt>Wake it to see live CPU and RAM</dt>
+                            <dt>
+                                Wake it to see live CPU and RAM
+                                <small>Disk shows the last reported value.</small>
+                            </dt>
                             <dd>
                                 <WakeControl row={row} phase={wake ?? null} onWake={onWake} variant="filled" />
                             </dd>
@@ -829,27 +877,30 @@ export function BoxesScreen({
                         {notice.text}
                     </p>
                 ) : null}
+                {narrow && !selected && tab === "now" ? <SpareBanner rows={rows} /> : null}
                 {tabbed ? (
-                    <div className="mn_BxTabs" role="tablist" aria-label="Boxes view">
-                        {TABS.map(([value, label]) => (
-                            <button
-                                key={value}
-                                ref={(element) => {
-                                    tabRefs.current[value] = element;
-                                }}
-                                type="button"
-                                role="tab"
-                                id={`mn-boxes-tab-${value}`}
-                                aria-selected={tab === value}
-                                aria-controls={`mn-boxes-panel-${value}`}
-                                tabIndex={tab === value ? 0 : -1}
-                                className={`mn_BxTab${tab === value ? " mn_BxTab_on" : ""}`}
-                                onClick={() => setTab(value)}
-                                onKeyDown={onTabKey}
-                            >
-                                {label}
-                            </button>
-                        ))}
+                    <div className="mn_BxTabsRow">
+                        <div className="mn_BxTabs" role="tablist" aria-label="Boxes view">
+                            {TABS.map(([value, label]) => (
+                                <button
+                                    key={value}
+                                    ref={(element) => {
+                                        tabRefs.current[value] = element;
+                                    }}
+                                    type="button"
+                                    role="tab"
+                                    id={`mn-boxes-tab-${value}`}
+                                    aria-selected={tab === value}
+                                    aria-controls={`mn-boxes-panel-${value}`}
+                                    tabIndex={tab === value ? 0 : -1}
+                                    className={`mn_BxTab${tab === value ? " mn_BxTab_on" : ""}`}
+                                    onClick={() => setTab(value)}
+                                    onKeyDown={onTabKey}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 ) : null}
                 {tab === "history" && !selected ? (
@@ -867,11 +918,16 @@ export function BoxesScreen({
                             : {})}
                     >
                         {narrow ? (
-                            <ul className="mn_BxPhone" aria-label="Boxes">
-                                {rows.map((row) => (
-                                    <PhoneRow key={row.id} row={row} onOpen={setSelectedId} {...wakeProps(row)} />
-                                ))}
-                            </ul>
+                            <>
+                                <div className="mn_BxListLabel" aria-hidden="true">
+                                    Boxes
+                                </div>
+                                <ul className="mn_BxPhone" aria-label="Boxes">
+                                    {rows.map((row) => (
+                                        <PhoneRow key={row.id} row={row} onOpen={setSelectedId} {...wakeProps(row)} />
+                                    ))}
+                                </ul>
+                            </>
                         ) : (
                             <BoxesTable rows={rows} onOpen={setSelectedId} wakeProps={wakeProps} />
                         )}

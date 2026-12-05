@@ -121,7 +121,7 @@ function waitForConversation(client: MatronJournalClient, convoId: string, timeo
  * After a start: open the conversation and send the first task as an ordinary message
  * (CONTRACTS 5) once the conversation exists on the journal, so the send isn't refused.
  */
-async function openStarted(client: MatronJournalClient, convoId: string, task: string): Promise<void> {
+export async function openStarted(client: MatronJournalClient, convoId: string, task: string): Promise<void> {
     try {
         await client.selectConversation(convoId, { fromRpcCreate: true });
         if (!task.trim()) return;
@@ -266,10 +266,11 @@ export function NewSessionSheet({
         if (outcome.kind === "created") {
             // Runs even if the sheet is already gone: the session exists, the task must follow it.
             if (remember) {
+                // Only what this start chose: a Codex start keeps the stored Claude model.
                 writeRememberedDefaults(form.box.device_id, {
                     folder: workdir || undefined,
-                    model: codex ? undefined : model || undefined,
-                    agent: showAgents ? agent : undefined,
+                    ...(showAgents ? { agent } : {}),
+                    ...(codex ? {} : { model: model || undefined }),
                 });
                 writeRememberedBox(form.box.device_id);
                 window.dispatchEvent(new Event("matron:new-session-defaults"));

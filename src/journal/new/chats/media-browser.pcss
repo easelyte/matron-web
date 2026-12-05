@@ -1,0 +1,252 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The Media / Files / Links sheet in the new Chats look. */
+
+/* Values with no design token yet. */
+[data-look="new"].mj_MediaBrowser_scrim {
+    --mn-pending-mb-chip-radius: 11px;
+    --mn-pending-mb-chip-pad-x: 10px;
+    --mn-pending-mb-done-height: 26px;
+    --mn-pending-mb-done-pad-x: 9px;
+    --mn-pending-mb-done-radius: 8px;
+    --mn-pending-mb-ring-tint: 18%;
+    --mn-pending-mb-head-pad-top: 14px;
+    --mn-pending-mb-head-pad-x: 18px;
+    --mn-pending-mb-head-pad-bottom: 10px;
+    --mn-pending-mb-ring-hover: 2px;
+    --mn-pending-mb-tile-min: 110px;
+    --mn-pending-mb-file-pad-y: 8px;
+    --mn-pending-mb-link-gap: 2px;
+    --mn-pending-mb-context-size: 11.5px;
+    --mn-pending-mb-weight-medium: 500;
+    --mn-pending-mb-weight-semibold: 600;
+    --mn-pending-mb-width: 640px;
+    --mn-pending-mb-height: 520px;
+    --mn-pending-mb-margin: 32px;
+}
+
+/* ---------- Sheet ---------- */
+
+[data-look="new"].mj_MediaBrowser_scrim {
+    background: var(--matron-surface-scrim);
+}
+
+[data-look="new"] .mj_MediaBrowser {
+    width: min(var(--mn-pending-mb-width), calc(100vw - var(--mn-pending-mb-margin)));
+    height: min(var(--mn-pending-mb-height), calc(100dvh - var(--mn-pending-mb-margin)));
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-popover);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_MediaBrowser_head {
+    height: auto;
+    justify-content: flex-start;
+    padding: var(--mn-pending-mb-head-pad-top) var(--mn-pending-mb-head-pad-x) var(--mn-pending-mb-head-pad-bottom);
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_MediaBrowser_body {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    padding: var(--matron-space-6);
+}
+
+/* ---------- Tabs (chips, as the Box filter) ---------- */
+
+[data-look="new"] .mj_MediaBrowser_tabs {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: var(--matron-space-2);
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+[data-look="new"] .mj_MediaBrowser_tab {
+    position: relative;
+    flex: none;
+    min-width: 0;
+    height: var(--matron-height-pill);
+    padding: 0 var(--mn-pending-mb-chip-pad-x);
+    border: 0;
+    border-radius: var(--mn-pending-mb-chip-radius);
+    background: transparent;
+    box-shadow: none;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-mb-weight-medium);
+    line-height: 1;
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_MediaBrowser_tab[aria-selected="false"]:hover {
+    background: var(--matron-line-default);
+}
+
+[data-look="new"] .mj_MediaBrowser_tab[aria-selected="true"] {
+    background: var(--matron-text-primary);
+    box-shadow: none;
+    color: var(--matron-surface-page);
+    font-weight: var(--mn-pending-mb-weight-semibold);
+}
+
+/* ---------- Done ---------- */
+
+[data-look="new"] .mj_MediaBrowser_done {
+    position: relative;
+    flex: none;
+    height: var(--mn-pending-mb-done-height);
+    right: auto;
+    padding: 0 var(--mn-pending-mb-done-pad-x);
+    border: 0;
+    border-radius: var(--mn-pending-mb-done-radius);
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair)
+        color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-mb-ring-tint), transparent);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-mb-weight-medium);
+    line-height: 1;
+    cursor: pointer;
+}
+
+[data-look="new"] .mj_MediaBrowser_done:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_MediaBrowser_tab:focus-visible,
+[data-look="new"] .mj_MediaBrowser_done:focus-visible,
+[data-look="new"] .mj_MediaBrowser_thumb:focus-visible,
+[data-look="new"] .mj_MediaBrowser_link:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+/* ---------- Media grid ---------- */
+
+[data-look="new"] .mj_MediaBrowser_grid {
+    gap: var(--matron-space-4);
+    grid-template-columns: repeat(auto-fill, minmax(var(--mn-pending-mb-tile-min), 1fr));
+}
+
+[data-look="new"] .mj_MediaBrowser_thumb {
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-sunken);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_MediaBrowser_thumb img {
+    object-fit: cover;
+}
+
+/* The ring sits above the image, so it stays visible on a full-bleed tile. */
+[data-look="new"] .mj_MediaBrowser_thumb::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+    pointer-events: none;
+}
+
+[data-look="new"] .mj_MediaBrowser_thumb {
+    position: relative;
+}
+
+[data-look="new"] .mj_MediaBrowser_thumb:not(.mj_MediaBrowser_thumb_expired):hover::after {
+    box-shadow: inset 0 0 0 var(--mn-pending-mb-ring-hover) var(--matron-accent-fill);
+}
+
+/* ---------- Files ---------- */
+
+[data-look="new"] .mj_MediaBrowser_file {
+    border-bottom: 0;
+    border-radius: var(--matron-radius-row);
+    padding: var(--mn-pending-mb-file-pad-y) var(--matron-space-5);
+}
+
+[data-look="new"] .mj_MediaBrowser_file:hover {
+    background: var(--matron-surface-sunken);
+}
+
+/* ---------- Links ---------- */
+
+[data-look="new"] .mj_MediaBrowser_link {
+    gap: var(--mn-pending-mb-link-gap);
+    border-bottom: 0;
+    border-radius: var(--matron-radius-row);
+    padding: var(--mn-pending-mb-file-pad-y) var(--matron-space-5);
+}
+
+[data-look="new"] .mj_MediaBrowser_link:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_MediaBrowser_linkUrl {
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-mb-weight-medium);
+}
+
+[data-look="new"] .mj_MediaBrowser_linkContext {
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--mn-pending-mb-context-size);
+}
+
+[data-look="new"] .mj_MediaBrowser_linkTime {
+    color: var(--matron-text-tertiary);
+    font: inherit;
+    font-size: var(--matron-type-label);
+}
+
+/* ---------- Empty and loading ---------- */
+
+[data-look="new"] .mj_MediaBrowser_empty,
+[data-look="new"] .mj_MediaBrowser_loading {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_MediaBrowser_empty svg {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_MediaBrowser_empty p {
+    font: inherit;
+    font-size: var(--matron-type-body);
+}
+
+/* ---------- Phone ---------- */
+
+@media (max-width: 599px) {
+    [data-look="new"] .mj_MediaBrowser {
+        width: 100vw;
+        height: 100dvh;
+        border-radius: 0;
+    }
+
+    /* Visuals stay 24 tall; the hit area grows to 44. */
+    [data-look="new"] .mj_MediaBrowser_tab::before,
+    [data-look="new"] .mj_MediaBrowser_done::before {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        min-height: var(--matron-height-glass);
+        transform: translateY(-50%);
+        content: "";
+    }
+}

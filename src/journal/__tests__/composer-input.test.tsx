@@ -18,6 +18,30 @@ function textareaWith(value: string, scrollHeight: number): HTMLTextAreaElement 
 }
 
 describe("autoGrow", () => {
+    it("holds the wrapper's height while it measures, so the layout around it never sees the collapse", () => {
+        const holder = document.createElement("div");
+        const node = document.createElement("textarea");
+        holder.append(node);
+        document.body.append(holder);
+        node.value = "one\ntwo\nthree";
+        Object.defineProperty(node, "offsetHeight", { configurable: true, get: () => 76 });
+        Object.defineProperty(holder, "offsetHeight", { configurable: true, get: () => 76 });
+        const heldWhileMeasuring: string[] = [];
+        Object.defineProperty(node, "scrollHeight", {
+            configurable: true,
+            get: () => {
+                heldWhileMeasuring.push(holder.style.minHeight);
+                return 92;
+            },
+        });
+        autoGrow(node);
+        expect(heldWhileMeasuring).toEqual(["76px"]);
+        expect(node.style.height).toBe("92px");
+        // Released afterwards: the wrapper follows the field again.
+        expect(holder.style.minHeight).toBe("");
+        holder.remove();
+    });
+
     it("sizes to the content, capped at the composer max", () => {
         const node = textareaWith("a\nb\nc", 72);
         autoGrow(node);

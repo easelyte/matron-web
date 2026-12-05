@@ -11,20 +11,27 @@ Please see LICENSE files in the repository root for full details.
  *
  * Wide (Mac and web): a list column, its divider draggable, and the selected item's detail beside
  * it. Narrow: the list alone, and the detail in its place once a row is opened. Both come from a
- * container query on the screen, so nothing here measures the window.
+ * container query on the screen, so nothing here measures the window. Side by side, the list
+ * gives way down to 280 before the item goes under 416 (SH-10, ../shell/split.ts), measured from
+ * the screen's own width.
  *
  * Row ages are computed when the screen renders; nothing ticks them on a timer.
  */
 
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, SearchIcon } from "../../icons";
+import { ChevronRightIcon, CheckIcon, ClipboardIcon, CloseIcon, ProjectsIcon, SearchIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { DetailVariantContext } from "../../tracker/detail-variant";
+import { ShellHistoryArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
+import { usePersistedSplit } from "../../use-persisted-split";
+import { SPLIT_LIST_MIN, splitListWidth } from "../shell/split";
+import { SHELL_STACKED_MAX } from "../shell/shell-layout";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import {
     consentChoices,
     inTab,
+    inTabOrder,
     matchesQuery,
     TABS,
     tabCounts,
@@ -62,9 +69,12 @@ export interface ForYouScreenProps {
     notices?: Array<{ text: string; retry?: () => void }>;
 }
 
-const LIST_MIN = 320;
+// SH-10: a list stops at 280, and gives way to that before the detail goes under 416 (split.ts).
+const LIST_MIN = SPLIT_LIST_MIN;
 const LIST_MAX = 640;
 const LIST_DEFAULT = 435;
+/** The current frame stacks by the width of the For you pane, not the whole shell. */
+const STACKED_MAX = 700;
 
 /** The row menu's items (FY-15): the secondary option, Mark done, Open in detail, Copy link, Dismiss. */
 export function rowMenuItems(
@@ -161,7 +171,12 @@ const Row = React.memo(function Row({
                             {row.comments}
                         </span>
                     )}
-                    {row.mission && <span className="mn_FyRow_mission">{row.mission}</span>}
+                    {row.mission && (
+                        <span className="mn_FyRow_mission">
+                            <ProjectsIcon aria-hidden="true" />
+                            <span className="mn_FyRow_missionName">{row.mission}</span>
+                        </span>
+                    )}
                 </span>
                 {row.button && (
                     <span className="mn_FyRow_buttonRoom" aria-hidden="true">
@@ -228,8 +243,40 @@ export function ForYouScreen({
     const [openedFromButton, setOpenedFromButton] = useState(false);
     const deferredQuery = useDeferredValue(query);
     const [menu, setMenu] = useState<{ num: number; at: { x: number; y: number } } | null>(null);
-    const [listWidth, setListWidth] = useState(LIST_DEFAULT);
-    const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+    // The split's room (the screen less the divider), measured as it resizes; the list shows
+    // narrower than chosen where the detail would otherwise go under 416.
+    const screenRef = useRef<HTMLDivElement>(null);
+    const dividerRef = useRef<HTMLDivElement>(null);
+    const [room, setRoom] = useState<number | null>(null);
+    // The stacked layout: the item takes the list's place, using the same state as the header.
+    const [stacked, setStacked] = useState(false);
+    useLayoutEffect(() => {
+        const screen = screenRef.current;
+        if (!screen) return undefined;
+        const measure = (): void => {
+            const width = screen.getBoundingClientRect().width;
+            const divider = dividerRef.current?.getBoundingClientRect().width ?? 0;
+            setRoom(width > 0 ? width - divider : null);
+            const shell = screen.closest<HTMLElement>('[data-shell="new"]');
+            const shellWidth = shell?.clientWidth ?? 0;
+            setStacked(shellWidth > 0 ? shellWidth <= SHELL_STACKED_MAX : width > 0 && width <= STACKED_MAX);
+        };
+        measure();
+        window.addEventListener("resize", measure);
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
+        observer?.observe(screen);
+        const shell = screen.closest<HTMLElement>('[data-shell="new"]');
+        if (shell) observer?.observe(shell);
+        return () => {
+            window.removeEventListener("resize", measure);
+            observer?.disconnect();
+        };
+    }, []);
+    // Only what is shown is narrowed; the stored choice is never overwritten by the room.
+    const split = usePersistedSplit("matron-list-width.for-you", LIST_DEFAULT, (width) =>
+        Math.min(LIST_MAX, Math.max(LIST_MIN, width)),
+    );
+    const shownWidth = room === null ? split.width : splitListWidth(room, split.width);
     const searchBox = useRef<HTMLDivElement>(null);
     // The field is always mounted (CSS hides it on narrow layouts), so autoFocus would never fire on
     // the phone's button: focus it when the button opens it.
@@ -246,8 +293,12 @@ export function ForYouScreen({
     const source = tab === "done" && doneItems ? doneItems : items;
     const shown = useMemo(
         () =>
-            source.filter(
-                (item) => (tab === "done" && doneItems ? true : inTab(item, tab)) && matchesQuery(item, deferredQuery),
+            inTabOrder(
+                source.filter(
+                    (item) =>
+                        (tab === "done" && doneItems ? true : inTab(item, tab)) && matchesQuery(item, deferredQuery),
+                ),
+                tab,
             ),
         [source, tab, doneItems, deferredQuery],
     );
@@ -264,11 +315,12 @@ export function ForYouScreen({
     };
 
     return (
-        <div {...lookAttribute("new")} className="mn_ForYouHost">
+        <div {...lookAttribute("new")} className="mn_ForYouHost" data-stacked={stacked ? "true" : undefined}>
             <div
+                ref={screenRef}
                 className="mn_ForYou"
                 data-has-detail={detail ? "true" : undefined}
-                style={{ "--mn-fy-list-width": `${listWidth}px` } as React.CSSProperties}
+                style={{ "--mn-fy-list-width": `${shownWidth}px` } as React.CSSProperties}
             >
                 <section className="mn_FyList" aria-label="For you">
                     <header className="mn_FyHeader">
@@ -286,6 +338,7 @@ export function ForYouScreen({
                         >
                             <SearchIcon />
                         </button>
+                        <ShellHistoryArrows at="tracker" />
                     </header>
                     <div
                         ref={searchBox}
@@ -364,43 +417,36 @@ export function ForYouScreen({
                     )}
                 </section>
                 <div
+                    ref={dividerRef}
                     className="mn_FyDivider"
                     role="separator"
                     aria-orientation="vertical"
                     aria-label="Resize the list"
                     aria-valuemin={LIST_MIN}
                     aria-valuemax={LIST_MAX}
-                    aria-valuenow={listWidth}
+                    aria-valuenow={shownWidth}
                     tabIndex={0}
                     onKeyDown={(event) => {
                         const step = event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0;
                         if (!step) return;
                         event.preventDefault();
-                        setListWidth((width) => Math.min(LIST_MAX, Math.max(LIST_MIN, width + step)));
+                        // From the stored choice: only the shown width is narrowed by the room.
+                        split.resize(split.width + step);
                     }}
-                    onPointerDown={(event) => {
-                        drag.current = { startX: event.clientX, startWidth: listWidth };
-                        event.currentTarget.setPointerCapture?.(event.pointerId);
-                    }}
-                    onPointerMove={(event) => {
-                        if (!drag.current) return;
-                        const width = drag.current.startWidth + event.clientX - drag.current.startX;
-                        setListWidth(Math.min(LIST_MAX, Math.max(LIST_MIN, width)));
-                    }}
-                    onPointerUp={() => {
-                        drag.current = null;
-                    }}
-                    onDoubleClick={() => setListWidth(LIST_DEFAULT)}
+                    {...split.handle}
                 />
                 <section className="mn_FyDetail" aria-label="Item">
                     {detail ? (
-                        <DetailVariantContext.Provider value="new">{detail}</DetailVariantContext.Provider>
+                        <DetailVariantContext.Provider value="new">
+                            <TrackerHeadStacked.Provider value={stacked}>{detail}</TrackerHeadStacked.Provider>
+                        </DetailVariantContext.Provider>
                     ) : (
                         <p className="mn_FyDetail_none">Select an item</p>
                     )}
                 </section>
                 {menu && menuEntry && (
                     <PopoverMenu
+                        variant="glass"
                         at={menu.at}
                         label={`#${menuEntry.row.num}`}
                         items={rowMenuItems(menuEntry.item, menuEntry.row, (action, label) =>

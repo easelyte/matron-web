@@ -33,6 +33,8 @@ import {
     resetSessionStops,
     spawnConsentRowsIn,
 } from "./coordinator-consent";
+import { channelsDestination, isChannel } from "./channels";
+import { getLook } from "./look";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
 import {
@@ -180,6 +182,10 @@ export interface HeldSignIn {
 const SESSION_KEY = "matron_journal_session_v1";
 const LAST_SERVER_KEY = "matron_journal_last_server";
 const SELECTED_CONVERSATION_KEY_PREFIX = "matron_journal_selected_conversation_v1";
+// The chats this window opened, newest first: where the new frame's Chats returns to. Per window
+// (sessionStorage), so a reload keeps it and another window keeps its own.
+const RECENT_CHATS_KEY_PREFIX = "matron_journal_recent_chats_v1";
+const RECENT_CHATS_MAX = 8;
 const HISTORY_PAGE_SIZE = 80;
 // A subagent card's one-off tail fetch: the server's page cap, and how long a card waits for it.
 const CONVERSATION_TAIL_SIZE = 200;
@@ -510,7 +516,7 @@ function blankState(): ClientState {
 // How long Sign out waits for the journal to revoke this device before signing out locally anyway.
 const SIGN_OUT_REVOKE_TIMEOUT_MS = 3000;
 
-function storedSession(): Session | undefined {
+export function storedSession(): Session | undefined {
     try {
         const parsed = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as Partial<Session> | null;
         if (
@@ -527,6 +533,11 @@ function storedSession(): Session | undefined {
     } catch {
         return undefined;
     }
+}
+
+/** A signed-in session is saved on this device (it may still turn out to have expired). */
+export function hasStoredSession(): boolean {
+    return storedSession() !== undefined;
 }
 
 function selectedConversationStorageKey(session: Session): string {
@@ -558,6 +569,7 @@ function firstSelectableConversation(
     preferredId: string | undefined,
     archivedIds: Set<string>,
     collapsedParentIds: ReadonlySet<string>,
+    fallbackToFirst: boolean,
 ): Conversation | undefined {
     // auto-selection uses the SAME canonical predicate as rendering — a child that
     // is not a top-level sidebar row (hidden done child, or a nested child) must never be
@@ -567,7 +579,37 @@ function firstSelectableConversation(
     const selectable = (conversation: Conversation): boolean =>
         !archivedIds.has(conversation.id) && rendersAsTopLevelRow(conversation, index);
     const preferred = conversations.find((conversation) => conversation.id === preferredId && selectable(conversation));
-    return preferred ?? conversations.find(selectable);
+    return preferred ?? (fallbackToFirst ? conversations.find(selectable) : undefined);
+}
+
+/**
+ * Whether startup and a resync open the first chat when the one that was open is gone or none
+ * was. The current frame does. The new frame keeps the list alone: Chats with no chat open is a
+ * place of its own there, and the first chat is often the Coordinator, which takes the window.
+ */
+function opensFirstChat(): boolean {
+    return getLook("shell") !== "new";
+}
+
+function recentChatsStorageKey(session: Session): string {
+    return `${RECENT_CHATS_KEY_PREFIX}:${encodeURIComponent(session.serverUrl)}:${session.userId}`;
+}
+
+function storedRecentChats(session: Session): string[] {
+    try {
+        const parsed: unknown = JSON.parse(sessionStorage.getItem(recentChatsStorageKey(session)) ?? "[]");
+        return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+    } catch {
+        return [];
+    }
+}
+
+function storeRecentChats(session: Session, ids: string[]): void {
+    try {
+        sessionStorage.setItem(recentChatsStorageKey(session), JSON.stringify(ids));
+    } catch {
+        // Optional: without storage, Chats lands on the list alone after a reload.
+    }
 }
 
 function storeSelectedConversation(session: Session, conversationId: string | undefined): void {
@@ -1138,6 +1180,40 @@ export class MatronJournalClient {
             );
     }
 
+    /** The new Chats header needs the owning box and its latest vitals even on a cached
+     * start or a fresh sign-in, before that box sends any live frames. Do not block the
+     * transcript on this request; a reconnect will retry it. */
+    private async loadUnknownBoxes(ownsReplay: () => boolean): Promise<void> {
+        const api = this.api;
+        if (!api || !this.hasUnknownBox()) return;
+        const statusBefore = this.state.boxStatuses;
+        try {
+            const { devices } = await api.devices();
+            if (!ownsReplay() || this.api !== api) return;
+            // Vitals-only socket reports can keep the old full report's reported_at.
+            // Do not let an in-flight roster load overwrite such a newer sample.
+            this.rememberBoxStatuses(
+                devices.filter((device) => {
+                    const current = this.state.boxStatuses[device.device_id];
+                    return (
+                        current === statusBefore[device.device_id] ||
+                        (device.status?.reported_at ?? 0) > (current?.reported_at ?? 0)
+                    );
+                }),
+            );
+            // Snapshot/live names take precedence over these fallback names.
+            this.patch({
+                agentDevices: devices.flatMap((device) =>
+                    device.kind === "agent" && device.name?.trim()
+                        ? [{ device_id: device.device_id, name: device.name, tag_char: device.tag_char }]
+                        : [],
+                ),
+            });
+        } catch {
+            // Offline/older journal: keep the roster we already have.
+        }
+    }
+
     // Seed each box's stored report from the roster, but never regress a row a live
     // `box_status` frame has already moved past (protocol.md: latest report wins).
     private rememberBoxStatuses(devices: DeviceDTO[]): void {
@@ -1175,7 +1251,8 @@ export class MatronJournalClient {
      */
     public async sessionOptions(agentDeviceId: number): Promise<SessionOptions> {
         const reply = await this.agentRpc(agentDeviceId, "recent_folders", {});
-        if (!reply.ok) throw new Error(reply.code ?? "unavailable");
+        // `reach`: the box itself never answered (relay refusal or timeout), so it is not up.
+        if (!reply.ok) throw Object.assign(new Error(reply.code ?? "unavailable"), { reach: reply.origin !== "agent" });
         return parseSessionOptions(reply.result);
     }
 
@@ -1495,6 +1572,7 @@ export class MatronJournalClient {
         // Opening a conversation, by any route, ends its "New" marker.
         this.clearNewMark(conversationId);
         storeSelectedConversation(this.state.session, conversationId);
+        this.rememberChat(this.state.session, conversationId);
         // Selecting a conversation closes the Tracker pane, so it drops the cached item detail the
         // same way closeTrackerView does.
         if (this.state.trackerView) {
@@ -1514,6 +1592,8 @@ export class MatronJournalClient {
             // Selecting a conversation closes Tracker and Ops so the chosen room becomes visible.
             trackerView: undefined,
             opsView: undefined,
+            // A channel opens under Channels, any other conversation under Chats.
+            channelsView: this.opensUnderChannels(conversationId) ? { open: true } : undefined,
             ...(this.state.trackerView ? { trackerItem: null, trackerMission: null, trackerProject: null } : {}),
             events: [],
             pendingMessages: [],
@@ -1546,6 +1626,63 @@ export class MatronJournalClient {
         if (conversation?.unread_count) this.scheduleRead(conversationId, conversation.last_seq, 0);
 
         await history;
+    }
+
+    /**
+     * Every conversation opened goes on this window's recent list. Which of them was the
+     * Coordinator is decided when the list is read (lastChat): hello_ok can name the Coordinator
+     * after a reload has already reopened it.
+     */
+    private rememberChat(session: Session, conversationId: string): void {
+        const recent = storedRecentChats(session);
+        if (recent[0] === conversationId) return;
+        storeRecentChats(
+            session,
+            [conversationId, ...recent.filter((id) => id !== conversationId)].slice(0, RECENT_CHATS_MAX),
+        );
+    }
+
+    /**
+     * The chat the new frame's Chats returns to: the one this window opened last that is still
+     * listed and belongs under Chats (not the Coordinator, not a channel). Undefined for none.
+     */
+    public lastChat(): string | undefined {
+        const { session, conversations, coordinatorConvoId } = this.state;
+        if (!session) return undefined;
+        return storedRecentChats(session).find(
+            (id) =>
+                id !== coordinatorConvoId &&
+                !this.opensUnderChannels(id) &&
+                conversations.some((conversation) => conversation.id === id),
+        );
+    }
+
+    /**
+     * The new frame's Chats destination (the rail, the tab bar, its key): the chat list, never the
+     * Coordinator. `listAlone` (stacked widths, the tab bar) lands on the list with nothing open.
+     * Side by side, an open chat stays beside the list; a channel closes, as it belongs to
+     * Channels; the Coordinator, which takes the full width, gives way to the last chat (lastChat)
+     * or the list alone.
+     */
+    public showChats(listAlone: boolean): void {
+        this.closeTrackerView();
+        this.closeOpsView();
+        this.closeChannelsView();
+        const selected = this.state.selectedConversationId;
+        if (!selected) return;
+        if (listAlone || this.opensUnderChannels(selected)) {
+            this.clearSelection();
+            return;
+        }
+        if (selected !== this.state.coordinatorConvoId) return;
+        const last = this.lastChat();
+        if (last) void this.selectConversation(last);
+        else this.clearSelection();
+    }
+
+    public showRooms(): void {
+        this.patch({ roomsListRequest: (this.state.roomsListRequest ?? 0) + 1 });
+        this.showChats(true);
     }
 
     public clearSelection(): void {
@@ -2848,6 +2985,7 @@ export class MatronJournalClient {
         } = {},
     ): void {
         this.closeOpsView();
+        this.closeChannelsView();
         const prev = this.state.trackerView;
         const view = opts.view ?? prev?.view ?? "inbox";
         // An open briefing survives only an update in the same view that touches no other
@@ -2915,6 +3053,7 @@ export class MatronJournalClient {
 
     public openOpsView(): void {
         this.closeTrackerView();
+        this.closeChannelsView();
         if (this.state.opsView?.open) return;
         this.patch({ opsView: { open: true } });
     }
@@ -2922,6 +3061,29 @@ export class MatronJournalClient {
     public closeOpsView(): void {
         if (!this.state.opsView) return;
         this.patch({ opsView: undefined });
+    }
+
+    // ── Channels ───────────────────────────────────────────────
+    // The new frame's Channels destination: its list, with the selected conversation beside it
+    // when that is a channel. Same one-surface-at-a-time rule as Ops; the list is read from the
+    // conversations already in the store, so nothing is fetched.
+
+    public openChannelsView(): void {
+        this.closeTrackerView();
+        this.closeOpsView();
+        if (this.state.channelsView?.open) return;
+        this.patch({ channelsView: { open: true } });
+    }
+
+    public closeChannelsView(): void {
+        if (!this.state.channelsView) return;
+        this.patch({ channelsView: undefined });
+    }
+
+    private opensUnderChannels(conversationId: string): boolean {
+        if (!channelsDestination()) return false;
+        const conversation = this.state.conversations.find((candidate) => candidate.id === conversationId);
+        return conversation ? isChannel(conversation, this.state.coordinatorConvoId) : false;
     }
 
     /** Journal health for the Ops page; null when the server has no /metrics or it failed. */
@@ -4657,6 +4819,11 @@ export class MatronJournalClient {
         }
     }
 
+    /** One item and its thread, for a view that keeps its own copy (the chat's task sidebar). */
+    public async readItem(num: number): Promise<NonNullable<ClientState["trackerItem"]> | null> {
+        return this.api ? this.api.item(num) : null;
+    }
+
     public async loadMission(id: number | string): Promise<void> {
         const api = this.api;
         if (!api) return;
@@ -5011,8 +5178,18 @@ export class MatronJournalClient {
      * "Already answered", decided on the card, on another device or by the Coordinator) refetches
      * the inbox so the stale row leaves, and then shows the journal's own sentence in the banner.
      */
-    public async answerConsentItem(num: number, label: string, idempotencyKey: string): Promise<boolean> {
-        const outcome = await this.postTrackerComment(num, { action: label, body: label }, idempotencyKey);
+    public async answerConsentItem(
+        num: number,
+        label: string,
+        idempotencyKey: string,
+        replyTo?: string,
+    ): Promise<boolean> {
+        // `replyTo` is the follow-up comment whose buttons were tapped; absent for the item's own.
+        const outcome = await this.postTrackerComment(
+            num,
+            replyTo ? { action: label, reply_to: replyTo } : { action: label, body: label },
+            idempotencyKey,
+        );
         if (outcome.ok) return true;
         if (outcome.reason === undefined) return false;
         if (this.inboxTracked()) await this.loadInbox();
@@ -5777,6 +5954,7 @@ export class MatronJournalClient {
             storedConversationId,
             archivedIds,
             collapsedSubagentParentIds,
+            opensFirstChat(),
         );
         this.state = {
             ...blankState(),
@@ -5784,6 +5962,7 @@ export class MatronJournalClient {
             config: this.state.config,
             session,
             conversations,
+            agents: initialSnapshot?.agents ?? (await this.database.snapshotAgents?.()) ?? [],
             archivedIds,
             pinnedIds,
             favoriteIds,
@@ -6340,6 +6519,7 @@ export class MatronJournalClient {
             previousSelection,
             archivedIds,
             collapsedSubagentParentIds,
+            opensFirstChat(),
         );
         this.applyJournalPins(pinsFromContainer(snapshot));
         this.patch({
@@ -6391,6 +6571,10 @@ export class MatronJournalClient {
 
         if (hello?.settings !== undefined) this.applySettingsFrame(hello.settings);
         if (hello !== undefined) this.applyHelloCoordinator(hello);
+        // The device roster is not replayed on reconnect. Fetch it independently of the
+        // cached conversation history; disconnected boxes still belong to the account. Only when
+        // a chat names a box neither the rosters nor the chat itself knows.
+        if (hello !== undefined) void this.loadUnknownBoxes(ownsReplay);
         // A routine marker missed while offline is never replayed: refetch while the sheet shows them.
         if (this.routinesViewers > 0) void this.loadRoutines();
         // The For you badge counts open items awaiting the user, so the inbox loads on every
@@ -7106,6 +7290,19 @@ export class MatronJournalClient {
         this.textStreams.clear();
         this.toolStreams.clear();
         this.retiredStreamRefs.clear();
+    }
+
+    /** Does any chat name a box without a name in either roster or on the conversation itself? */
+    private hasUnknownBox(): boolean {
+        const known = new Set<number>();
+        for (const agent of this.state.agents ?? []) known.add(agent.device_id);
+        for (const device of this.state.agentDevices ?? []) known.add(device.device_id);
+        return this.state.conversations.some(
+            (conversation) =>
+                conversation.agent_device_id != null &&
+                !known.has(conversation.agent_device_id) &&
+                !conversation.agent_device_name?.trim(),
+        );
     }
 
     private patch(update: Partial<ClientState>): void {

@@ -1,0 +1,636 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The new frame's rail, measured against the prototype's.
+ *
+ *   node scripts/design/rail.mjs                          compare with design/rail-reference.json
+ *   node scripts/design/rail.mjs --proto <file>           also measure the prototype page and show both
+ *   node scripts/design/rail.mjs --proto <file> --write   rewrite the reference from the prototype
+ *   add --strict to exit non-zero on any measure off by more than its tolerance
+ *
+ * Run after `pnpm build:design`. Each measure comes from layout boxes and computed styles of the
+ * same part of the rail on both pages: the Coordinator's tile, the pins and the hairlines around
+ * them, the destinations, Search and Settings at the foot, and every count badge. Lengths are
+ * CSS pixels relative to the part they belong to (a tile's top, an avatar's or a shape's centre),
+ * so the two pages need not hold the same number of pins. Each destination's glyph is compared by
+ * a hash of its drawing (viewBox, element names and geometry, whitespace normalised). The
+ * reference holds only these numbers and hashes, so it can be committed; the prototype is not
+ * needed to compare. Checks emoji and letter pin font sizes at 1440 and 1000.
+ * Also checks the installed window's history arrows at 1440 and 1000:
+ * appearance against the prototype, placement against the app's fixture headers (the controls
+ * beside the arrows can differ). Writes .design-out/rail/<step>.json, and a side-by-side pair
+ * of rail shots per step when the prototype is given.
+ */
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+import { OUT, openPage, serve } from "./lib.mjs";
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const value = (name) => (argv.indexOf(name) >= 0 ? argv[argv.indexOf(name) + 1] : undefined);
+const PROTO = value("--proto");
+const REFERENCE = path.join("design", "rail-reference.json");
+const NOW = Date.parse("2026-06-10T10:42:00Z");
+const HEIGHT = 900;
+
+/** The window widths measured: labels from 900 up, icons only under it, no rail under 600. */
+export const STEPS = {
+    "web-1440": { width: 1440, theme: "light" },
+    "web-1440-dark": { width: 1440, theme: "dark", colours: true },
+    // Only the new pin glyph-size assertion is required at this additional width.
+    "web-1000": { width: 1000, theme: "light", glyphSizesOnly: true },
+    "web-900": { width: 900, theme: "light" },
+    "web-778": { width: 778, theme: "light" },
+    "web-700": { width: 700, theme: "light" },
+    "web-390": { width: 390, theme: "light" },
+};
+
+const LOOKS = ["for-you", "shell", "chats", "boxes", "memories", "search", "channels", "projects", "settings"]
+    .map((look) => `look.${look}=new`)
+    .join("&");
+
+/** The same parts on each page. */
+const SELECTORS = {
+    app: {
+        rail: ".mj_NavRail",
+        coordinator: '.mj_NavRail_entry[data-nav="coordinator"]',
+        coordinatorAvatar: ".mj_NavRail_icon",
+        pins: ".mn_RailPins",
+        pin: ".mn_RailPin:not(.mn_RailPins_more)",
+        pinAvatar: ".mn_RailPin_avatar",
+        emojiAvatar: ".em",
+        nav: '.mj_NavRail_entry[data-nav]:not([data-nav="coordinator"]):not(.mn_RailPin)',
+        shape: ".mj_NavRail_icon",
+        shapePseudo: null,
+        glyph: ".mj_NavRail_icon > svg",
+        label: ".mj_NavRail_label",
+        badge: ".mj_NavRail_badge, .mn_ShellBadge",
+        // Amber: an entry's needs-you count (every entry's but Chats', Channels' and the
+        // Coordinator's unread), and an avatar's top-left count.
+        needs: [
+            ".mj_NavRail_badge_needs",
+            ".mn_RailPin_needs",
+            '.mj_NavRail_entry:not([data-nav="conversations"]):not([data-nav="channels"]):not([data-nav="coordinator"]) > .mj_NavRail_icon > .mj_NavRail_badge',
+        ].join(", "),
+        open: '.mn_RailPin[data-open="true"]',
+        running: ".mn_RailPin_running",
+        active: '.mj_NavRail_entry[aria-current="page"]',
+    },
+    proto: {
+        rail: ".fw .frame:not(.phone) .rail",
+        coordinator: ".ri.rco",
+        coordinatorAvatar: ".pg",
+        pins: null,
+        pin: ".ri:not(.rco):not(.more):has(.ico .pg)",
+        pinAvatar: ".pg",
+        emojiAvatar: ".em",
+        nav: ".ri:not(.rco):not(.more):not(:has(.pg))",
+        shape: ".ico",
+        shapePseudo: "::before",
+        glyph: ".ico svg.ic",
+        label: ".lb",
+        badge: ".bd",
+        needs: ".bd.need",
+        open: ".ri.sel",
+        running: ".runring",
+        active: ".ri.on",
+    },
+};
+
+/** In-page: every measure of one rail. */
+function readRail(s) {
+    const q = (sel, root = document) => (sel ? root.querySelector(sel) : null);
+    const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
+    const box = (el) => el.getBoundingClientRect();
+    const cs = (el, pseudo) => getComputedStyle(el, pseudo ?? null);
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const shown = (el) => el && box(el).height > 0 && box(el).width > 0;
+    const rail = q(s.rail);
+    if (!shown(rail)) return { rail: { shown: false } };
+    const R = box(rail);
+    const rs = cs(rail);
+    // The rail's edge: a border on one page, an inset hairline on the other.
+    const inset = /(rgba?\([^)]*\))\s+-1px 0px 0px 0px inset/.exec(rs.boxShadow);
+    const edge = parseFloat(rs.borderRightWidth) > 0 ? rs.borderRightColor : inset ? inset[1] : "none";
+    const centre = (el) => {
+        const b = box(el);
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    };
+    const badges = (tile, around) => {
+        const c = centre(around);
+        return qa(s.badge, tile)
+            .filter(shown)
+            .map((b) => {
+                const bc = centre(b);
+                return {
+                    tone: b.matches(s.needs) ? "needs" : "count",
+                    dx: r1(bc.x - c.x),
+                    dy: r1(bc.y - c.y),
+                    height: r1(box(b).height),
+                    background: cs(b).backgroundColor,
+                    colour: cs(b).color,
+                    fontSize: parseFloat(cs(b).fontSize),
+                    fontWeight: +cs(b).fontWeight,
+                };
+            });
+    };
+    const label = (tile) => {
+        const l = q(s.label, tile);
+        if (!shown(l) || cs(l).position === "absolute") return { shown: false };
+        const c = cs(l);
+        return {
+            shown: true,
+            top: r1(box(l).top - box(tile).top),
+            maxWidth: parseFloat(c.maxWidth),
+            height: r1(box(l).height),
+            fontSize: parseFloat(c.fontSize),
+            fontWeight: +c.fontWeight,
+            lineHeight: r1(parseFloat(c.lineHeight)),
+            letterSpacing: r1(parseFloat(c.letterSpacing) || 0),
+            colour: c.color,
+        };
+    };
+    const avatarTile = (tile, avatarSel) => {
+        const a = q(avatarSel, tile);
+        const ab = box(a);
+        return {
+            height: r1(box(tile).height),
+            width: r1(box(tile).width),
+            left: r1(box(tile).left - R.left),
+            avatar: r1(ab.width),
+            avatarTop: r1(ab.top - box(tile).top),
+            label: label(tile),
+            badges: badges(tile, a),
+        };
+    };
+    const out = { rail: { shown: true, width: r1(R.width), background: rs.backgroundColor, edge } };
+
+    const coord = q(s.coordinator, rail);
+    out.rail.firstTileTop = r1(box(coord).top - R.top);
+    out.coordinator = avatarTile(coord, s.coordinatorAvatar);
+    const robot = q(`${s.coordinatorAvatar} svg`, coord);
+    out.coordinator.glyph = r1(box(robot).width);
+    out.coordinator.glyphTop = r1(box(robot).top - box(coord).top);
+
+    const pins = qa(s.pin, rail).filter(shown);
+    out.pin = avatarTile(pins[0], s.pinAvatar);
+    for (const [kind, emoji] of [
+        ["emoji", true],
+        ["letter", false],
+    ]) {
+        const avatars = pins.map((pin) => q(s.pinAvatar, pin)).filter((a) => a.matches(s.emojiAvatar) === emoji);
+        if (avatars.length) {
+            const sizes = [...new Set(avatars.map((a) => parseFloat(cs(a).fontSize)))];
+            out.pin[`${kind}FontSize`] = sizes.length === 1 ? sizes[0] : sizes.join(", ");
+        }
+    }
+    out.pin.pitch = r1(box(pins[1]).top - box(pins[0]).top);
+    const pinAv = q(s.pinAvatar, pins[0]);
+    out.pin.background = cs(pinAv).backgroundColor;
+    out.pin.colour = cs(pinAv).color;
+    out.pin.countBadges = badges(pins[1], q(s.pinAvatar, pins[1]));
+    const open = q(s.open, rail);
+    out.pin.openRing = open ? cs(q(s.pinAvatar, open)).boxShadow : "none";
+    const run = qa(s.running, rail)[0];
+    if (run) {
+        const a = cs(run, "::after");
+        const rb = box(run);
+        out.pin.running = {
+            inset: r1(-parseFloat(a.top) || 0),
+            ring: r1(parseFloat(a.width) - rb.width),
+            width: r1(parseFloat(a.borderTopWidth)),
+            top: a.borderTopColor,
+            right: a.borderRightColor,
+            bottom: a.borderBottomColor,
+        };
+    }
+
+    // The hairlines: elements on one page, the pins block's ::before and ::after on the other.
+    const navs = qa(s.nav, rail).filter(shown);
+    const firstPin = box(pins[0]);
+    const lastPin = box(pins[pins.length - 1]);
+    let rules;
+    if (s.pins) {
+        const block = q(s.pins, rail);
+        const before = cs(block, "::before");
+        const after = cs(block, "::after");
+        const top = box(block).top + parseFloat(before.marginTop);
+        const bottomRuleTop = box(block).bottom - parseFloat(after.marginBottom) - parseFloat(after.height);
+        rules = [
+            { top, width: parseFloat(before.width), colour: before.backgroundColor },
+            { top: bottomRuleTop, width: parseFloat(after.width), colour: after.backgroundColor },
+        ];
+    } else {
+        rules = qa(".rsep", rail)
+            .filter(shown)
+            .map((el) => ({ top: box(el).top, width: box(el).width, colour: cs(el).backgroundColor }));
+    }
+    out.rules = {
+        width: r1(rules[0].width),
+        colour: rules[0].colour,
+        aboveFirst: r1(rules[0].top - box(coord).bottom),
+        belowFirst: r1(firstPin.top - rules[0].top - 1),
+        aboveSecond: r1(rules[1].top - lastPin.bottom),
+        belowSecond: r1(box(navs[0]).top - rules[1].top - 1),
+    };
+
+    // The destinations, Search and Settings: the first one's geometry, every one's glyph.
+    const nav = navs[0];
+    const shapeEl = q(s.shape, nav);
+    const shape = cs(shapeEl, s.shapePseudo);
+    const sb = s.shapePseudo
+        ? (() => {
+              const c = centre(shapeEl);
+              const w = parseFloat(shape.width);
+              const h = parseFloat(shape.height);
+              return { top: c.y - h / 2, width: w, height: h };
+          })()
+        : box(shapeEl);
+    const glyph = q(s.glyph, nav);
+    out.nav = {
+        height: r1(box(nav).height),
+        width: r1(box(nav).width),
+        left: r1(box(nav).left - R.left),
+        pitch: r1(box(navs[1]).top - box(navs[0]).top),
+        shapeWidth: r1(sb.width),
+        shapeHeight: r1(sb.height),
+        shapeRadius: parseFloat(shape.borderTopLeftRadius),
+        shapeTop: r1(sb.top - box(nav).top),
+        glyph: r1(box(glyph).width),
+        glyphTop: r1(box(glyph).top - box(nav).top),
+        stroke: parseFloat(cs(glyph).strokeWidth),
+        colour: cs(glyph).color,
+        label: label(nav),
+        badges: navs.flatMap((n) => badges(n, q(s.shape, n))).slice(0, 1),
+    };
+    const foot = navs.slice(-2);
+    out.foot = {
+        pitch: r1(box(foot[1]).top - box(foot[0]).top),
+        inset: r1(R.bottom - box(foot[1]).bottom),
+    };
+    const active = q(s.active, rail);
+    const activeShape = cs(q(s.shape, active), s.shapePseudo);
+    out.active = {
+        background: activeShape.backgroundColor,
+        glyph: cs(q(s.glyph, active)).color,
+        label: label(active).colour ?? null,
+    };
+
+    // Each glyph's drawing, in order from the top: its viewBox, element names and geometry only.
+    const ATTRS = ["d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "points", "x1", "y1", "x2", "y2"];
+    out.glyphs = navs.map((n) => {
+        const svg = q(s.glyph, n);
+        const parts = qa("*", svg).map(
+            (el) =>
+                `${el.tagName.toLowerCase()}(${ATTRS.filter((a) => el.hasAttribute(a))
+                    .map((a) => `${a}=${el.getAttribute(a).replace(/\s+/g, " ").trim()}`)
+                    .join(";")})`,
+        );
+        const viewBox = (svg.getAttribute("viewBox") ?? "")
+            .split(/[\s,]+/)
+            .map((v) => Number(v))
+            .join(" ");
+        return { label: (q(s.label, n)?.textContent ?? "").trim(), drawing: `viewBox(${viewBox})${parts.join("")}` };
+    });
+    return out;
+}
+
+/** In-page: the colours of a destination's shape, glyph and label while hovered. */
+function readHover(s) {
+    const rail = document.querySelector(s.rail);
+    const nav = [...rail.querySelectorAll(s.nav)].find((n) => !n.matches(s.active));
+    const shape = getComputedStyle(nav.querySelector(s.shape), s.shapePseudo ?? null);
+    const label = nav.querySelector(s.label);
+    return {
+        background: shape.backgroundColor,
+        glyph: getComputedStyle(nav.querySelector(s.glyph)).color,
+        label: label ? getComputedStyle(label).color : null,
+    };
+}
+
+const hash = (text) => crypto.createHash("sha256").update(text).digest("hex").slice(0, 12);
+
+async function hoverFirst(page, s) {
+    const at = await page.evaluate((s) => {
+        const rail = document.querySelector(s.rail);
+        const nav = [...rail.querySelectorAll(s.nav)].find((n) => !n.matches(s.active));
+        const b = nav.getBoundingClientRect();
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    }, s);
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(300);
+}
+
+async function shoot(page, railSel) {
+    const clip = await page.evaluate((sel) => {
+        const rail = document.querySelector(sel);
+        if (!rail || rail.getBoundingClientRect().width === 0) return null;
+        const r = rail.getBoundingClientRect();
+        return { x: r.left, y: r.top, width: r.width + 130, height: r.height };
+    }, railSel);
+    return clip ? page.screenshot({ clip }) : null;
+}
+
+/** Holds every animation at its start, so a turning ring is measured and shot the same way. */
+const STILL = "*,*::after{animation-play-state:paused!important;animation-delay:0s!important}";
+
+async function measureApp(browser, base, step) {
+    const { width, theme } = STEPS[step];
+    const url = `${base}/?screen=chats&chat=c-desk&theme=${theme}&platform=web&${LOOKS}`;
+    const s = SELECTORS.app;
+    // The harness page reduces motion; the turning ring is read again with motion on.
+    const { context, page } = await openPage(browser, { viewport: { width, height: HEIGHT }, now: NOW, theme, url });
+    const out = await page.evaluate(readRail, s);
+    if (out.rail.shown) {
+        await hoverFirst(page, s);
+        out.hover = await page.evaluate(readHover, s);
+        await page.mouse.move(0, 0);
+    }
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addStyleTag({ content: STILL });
+    await page.waitForTimeout(200);
+    if (out.pin?.running) out.pin.runningMotion = (await page.evaluate(readRail, s)).pin.running;
+    const shot = await shoot(page, s.rail);
+    await context.close();
+    return { out, shot };
+}
+
+async function measureProto(browser, step) {
+    const { width, theme } = STEPS[step];
+    const s = SELECTORS.proto;
+    const context = await browser.newContext({
+        viewport: { width: width + 600, height: HEIGHT + 300 },
+        deviceScaleFactor: 1,
+        colorScheme: theme,
+        reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto(
+        `file://${path.resolve(PROTO)}#screen=convos&dev=web&inst=1&theme=${theme}&mw=${width}&h=${HEIGHT}`,
+    );
+    await page.waitForTimeout(1200);
+    // The prototype scales its frame to the window; measure it at its own size.
+    await page.addStyleTag({ content: "#fw2, .fw { zoom: 1 !important; }" });
+    await page.waitForTimeout(400);
+    const out = await page.evaluate(readRail, s);
+    if (out.rail.shown) {
+        await hoverFirst(page, s);
+        out.hover = await page.evaluate(readHover, s);
+        await page.mouse.move(0, 0);
+    }
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addStyleTag({ content: STILL });
+    await page.waitForTimeout(200);
+    if (out.pin?.running) out.pin.runningMotion = (await page.evaluate(readRail, s)).pin.running;
+    const shot = await shoot(page, s.rail);
+    await context.close();
+    return { out, shot };
+}
+
+// The installed window shares one pair of arrows across these three headers. The prototype's
+// Coordinator does not render a pair, so it uses the same size reference as Chats.
+const HISTORY_SCREENS = {
+    chats: { app: "chats&chat=c-desk", proto: "convos", header: ".mj_ConversationListHeader" },
+    forYou: { app: "for-you", proto: "foryou", header: ".mn_FyHeader" },
+    coordinator: { app: "chats&chat=c-coord&coordinator=1", proto: "coordwin", header: ".mj_ChatHeader" },
+};
+
+/** In-page: both buttons' boxes (also their hit targets when enabled), glyphs and header offsets. */
+function readHistory({ group, header }) {
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const groups = [...document.querySelectorAll(group)].filter((g) => g.getBoundingClientRect().width > 0);
+    if (groups.length !== 1) return { count: groups.length };
+    const g = groups[0];
+    const h = g.closest(header);
+    if (!h) return { count: groups.length };
+    const H = h.getBoundingClientRect();
+    const buttons = [...g.querySelectorAll("button")];
+    if (buttons.length !== 2) return { count: groups.length, buttons: buttons.length };
+    const appearance = {
+        count: groups.length,
+        gap: r1(buttons[1].getBoundingClientRect().left - buttons[0].getBoundingClientRect().right),
+    };
+    const placement = {};
+    for (const [i, b] of buttons.entries()) {
+        const name = i === 0 ? "back" : "forward";
+        const B = b.getBoundingClientRect();
+        const svg = b.querySelector("svg");
+        const S = svg.getBoundingClientRect();
+        const style = getComputedStyle(svg);
+        const buttonStyle = getComputedStyle(b);
+        appearance[name] = {
+            width: r1(B.width),
+            height: r1(B.height),
+            glyphWidth: r1(S.width),
+            glyphHeight: r1(S.height),
+            stroke: parseFloat(style.strokeWidth),
+            colour: style.color,
+            opacity: parseFloat(buttonStyle.opacity),
+            disabled: b.disabled,
+            pointerEvents: buttonStyle.pointerEvents,
+            centreHit: document.elementFromPoint(B.left + B.width / 2, B.top + B.height / 2)?.closest("button") === b,
+        };
+        // Fresh windows have no history yet. Briefly enable the native button to probe its
+        // actual pointer target independently of the fixture's empty history, then restore it.
+        const disabled = b.disabled;
+        b.disabled = false;
+        const hit = (dx, dy) =>
+            document.elementFromPoint(B.left + B.width / 2 + dx, B.top + B.height / 2 + dy)?.closest("button") === b;
+        const span = (dx, dy) => {
+            let distance = 0;
+            while (distance < 100 && hit(dx * distance, dy * distance)) distance += 0.5;
+            return distance;
+        };
+        const hitSize = (dx, dy) => (hit(0, 0) ? span(dx, dy) + span(-dx, -dy) - 0.5 : 0);
+        appearance[name].hitWidth = r1(hitSize(1, 0));
+        appearance[name].hitHeight = r1(hitSize(0, 1));
+        b.disabled = disabled;
+        placement[name] = {
+            left: r1(B.left - H.left),
+            right: r1(H.right - B.right),
+            verticalCentre: r1(B.top + B.height / 2 - H.top - H.height / 2),
+        };
+    }
+    return { appearance, placement };
+}
+
+async function measureHistory(browser, base, width, screen, proto = false) {
+    let context, page;
+    if (proto) {
+        context = await browser.newContext({
+            viewport: { width: width + 600, height: HEIGHT + 300 },
+            deviceScaleFactor: 1,
+            colorScheme: "light",
+            reducedMotion: "reduce",
+        });
+        page = await context.newPage();
+        await page.goto(
+            `file://${path.resolve(PROTO)}#screen=${screen.proto}&dev=web&inst=1&theme=light&mw=${width}&h=${HEIGHT}`,
+        );
+        await page.waitForTimeout(1200);
+        await page.addStyleTag({ content: "#fw2, .fw { zoom: 1 !important; }" });
+        await page.waitForTimeout(400);
+    } else {
+        ({ context, page } = await openPage(browser, {
+            viewport: { width, height: HEIGHT },
+            now: NOW,
+            theme: "light",
+            installed: true,
+            url: `${base}/?screen=${screen.app}&theme=light&platform=web&${LOOKS}`,
+        }));
+    }
+    try {
+        return await page.evaluate(
+            readHistory,
+            proto
+                ? { group: ".fw .frame.web .navb", header: ".colh,.pnavtop,.chx,.dh2,.ph2" }
+                : { group: ".mn_ShellHistory", header: screen.header },
+        );
+    } finally {
+        await context.close();
+    }
+}
+
+/** Flattens the measures to `path: value`, glyph drawings hashed. */
+function flatten(obj, prefix = "", out = {}) {
+    for (const [k, v] of Object.entries(obj)) {
+        const key = prefix ? `${prefix}.${k}` : k;
+        if (k === "glyphs") {
+            for (const g of v) out[`${key}.${g.label || "?"}`] = hash(g.drawing);
+        } else if (Array.isArray(v)) {
+            out[`${key}.length`] = v.length;
+            v.forEach((item, i) => flatten(item, `${key}.${i}`, out));
+        } else if (v && typeof v === "object") flatten(v, key, out);
+        else out[key] = v;
+    }
+    return out;
+}
+
+/** A computed colour as [r, g, b, a], 0 to 255 and 0 to 1; color-mix() gives color(srgb …). */
+const rgba = (text) => {
+    const m = /rgba?\(([^)]+)\)/.exec(text);
+    if (m) {
+        const p = m[1]
+            .split(/[ ,/]+/)
+            .filter(Boolean)
+            .map(Number);
+        return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+    }
+    const c = /color\(srgb ([^)]+)\)/.exec(text);
+    if (!c) return null;
+    const p = c[1].split(/[ /]+/).filter(Boolean).map(Number);
+    return [p[0] * 255, p[1] * 255, p[2] * 255, p.length > 3 ? p[3] : 1];
+};
+const isColour = (v) => typeof v === "string" && /^(rgb|color\()/.test(v);
+
+/** The difference between two values, or null when they agree within tolerance: 1px for
+ *  lengths, none for font sizes, weights, strokes and counts, 3 per channel for colours. */
+function off(key, want, got) {
+    if (typeof want === "number" && typeof got === "number") {
+        const tol = /fontSize|fontWeight|stroke|length/i.test(key)
+            ? 0
+            : key.endsWith(".opacity")
+              ? 0.02
+              : key.startsWith("appearance.")
+                ? 0.5
+                : 1;
+        return Math.abs(want - got) > tol + 1e-6 ? `${got} (want ${want})` : null;
+    }
+    if (isColour(want) && typeof got === "string") {
+        const a = rgba(want);
+        const b = rgba(got);
+        if (a && b && a.every((v, i) => Math.abs(v - b[i]) <= (i === 3 ? 0.02 : 3))) return null;
+        return `${got} (want ${want})`;
+    }
+    return want === got ? null : `${got} (want ${want})`;
+}
+
+async function main() {
+    const browser = await chromium.launch();
+    const { server, base } = await serve();
+    const outDir = path.join(OUT, "rail");
+    fs.mkdirSync(outDir, { recursive: true });
+    const previous = PROTO && !fs.existsSync(REFERENCE) ? {} : JSON.parse(fs.readFileSync(REFERENCE, "utf8"));
+    const reference = PROTO ? {} : previous;
+    const app = {};
+    const historySteps = [];
+    try {
+        for (const step of Object.keys(STEPS)) {
+            const measured = await measureApp(browser, base, step);
+            app[step] = measured.out;
+            if (PROTO) {
+                const proto = await measureProto(browser, step);
+                reference[step] = proto.out;
+                if (proto.shot && measured.shot) {
+                    fs.writeFileSync(path.join(outDir, `${step}--prototype.png`), proto.shot);
+                    fs.writeFileSync(path.join(outDir, `${step}--app.png`), measured.shot);
+                }
+            }
+            fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured.out, null, 2));
+        }
+        for (const width of [1440, 1000]) {
+            let sharedAppearance;
+            for (const [name, screen] of Object.entries(HISTORY_SCREENS)) {
+                const step = `history-${name}-${width}`;
+                historySteps.push(step);
+                const measured = await measureHistory(browser, base, width, screen);
+                app[step] = measured;
+                if (PROTO) {
+                    const proto = await measureHistory(browser, base, width, screen, true);
+                    if (!proto.appearance && name !== "coordinator") {
+                        throw new Error(`${step}: prototype history arrows missing`);
+                    }
+                    if (name === "chats") sharedAppearance = proto.appearance;
+                    // Header controls and widths differ between fixtures; freeze the app's own
+                    // placement separately from the prototype's shared appearance.
+                    reference[step] = {
+                        appearance: proto.appearance ?? sharedAppearance,
+                        placement: previous[step]?.placement ?? measured.placement,
+                    };
+                    fs.writeFileSync(path.join(outDir, `${step}--prototype.json`), JSON.stringify(proto, null, 2));
+                }
+                fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured, null, 2));
+            }
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+    if (PROTO && flag("--write")) {
+        fs.writeFileSync(REFERENCE, `${JSON.stringify(reference, null, 2)}\n`);
+        console.log(`rail: wrote ${REFERENCE}`);
+    }
+    let problems = 0;
+    for (const step of [...Object.keys(STEPS), ...historySteps]) {
+        const want = flatten(STEPS[step]?.glyphSizesOnly ? {} : (reference[step] ?? {}));
+        const got = flatten(app[step] ?? {});
+        const lines = [];
+        if (step === "web-1440" || step === "web-1000") {
+            // Both glyph types must be present, and sizes must match exactly.
+            want["pin.emojiFontSize"] = 15;
+            want["pin.letterFontSize"] = 13;
+        }
+        if (historySteps.includes(step) && !reference[step]) lines.push("  missing history reference");
+        for (const [key, w] of Object.entries(want)) {
+            // The dark step checks colours only; the layout is the light step's.
+            if (STEPS[step]?.colours && !isColour(w)) continue;
+            const diff = key in got ? off(key, w, got[key]) : "missing";
+            if (diff) lines.push(`  ${key}: ${diff}`);
+        }
+        problems += lines.length;
+        console.log(`${lines.length ? "off " : "ok  "} ${step}${lines.length ? ` (${lines.length})` : ""}`);
+        for (const line of lines) console.log(line);
+    }
+    console.log(`rail: ${problems} measure${problems === 1 ? "" : "s"} off the prototype`);
+    if (flag("--strict") && problems > 0) process.exit(1);
+}
+
+await main();

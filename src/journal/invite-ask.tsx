@@ -22,6 +22,7 @@ import {
     type InviteAskAnswer,
     type InviteAskDecision,
 } from "./contacts";
+import { useLook } from "./look";
 import { InviteLinkView } from "./PeopleSettings";
 import type { TrackerItem } from "./types";
 
@@ -48,6 +49,9 @@ export function InviteAskSection({
     onSettled: () => void;
 }): React.ReactElement {
     const [phase, setPhase] = useState<InviteAskPhase>(() => (loadMirror ? { kind: "checking" } : { kind: "open" }));
+    // The new Chats look puts Approve first, as the design does (in the DOM, so the keyboard meets
+    // it first too).
+    const approveFirst = useLook("chats") === "new";
     useEffect(() => {
         if (!loadMirror) return;
         let live = true;
@@ -115,6 +119,17 @@ export function InviteAskSection({
     }
     if (phase.kind === "checking") return <></>;
     const sending = phase.kind === "sending";
+    const approve = (
+        <button
+            type="button"
+            className="mj_PromptOption_affirmative"
+            data-action="approve-invite-ask"
+            disabled={sending}
+            onClick={() => void send("approve")}
+        >
+            Approve
+        </button>
+    );
     return (
         <>
             {phase.kind === "open" && phase.error ? (
@@ -124,18 +139,11 @@ export function InviteAskSection({
                 </div>
             ) : null}
             <div className="mj_PromptOptions mj_HandoverOptions">
+                {approveFirst && approve}
                 <button type="button" disabled={sending} onClick={() => void send("decline")}>
                     Decline
                 </button>
-                <button
-                    type="button"
-                    className="mj_PromptOption_affirmative"
-                    data-action="approve-invite-ask"
-                    disabled={sending}
-                    onClick={() => void send("approve")}
-                >
-                    Approve
-                </button>
+                {!approveFirst && approve}
             </div>
         </>
     );

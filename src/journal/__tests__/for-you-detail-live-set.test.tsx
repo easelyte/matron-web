@@ -5,11 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-/*
- * The new look's item detail keeps one set of answers live: the newest set, while it is
- * unanswered. Every other set stays where it was posed as a record, its chosen answer filled and
- * the rest disabled. The current look is unchanged: every set stays tappable while the item is open.
- */
+/* The new look retires an answer set on reply; the current look stays unchanged. */
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -22,7 +18,7 @@ import { fakeSeen, trackerComment, trackerItem } from "./tracker-fixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function fakeClient(): Record<string, unknown> & { commentItem: jest.Mock } {
+function fakeClient(): Record<string, unknown> & { commentItem: jest.Mock; postTrackerComment: jest.Mock } {
     return {
         seen: fakeSeen(),
         getSnapshot: jest.fn().mockReturnValue({ selectedConversationId: "c1", conversations: [] }),
@@ -93,13 +89,9 @@ const followUp = (over: Partial<TrackerComment> = {}): TrackerComment =>
     trackerComment({ id: "ic_q2", author: "agent", body: "And the docs?", actions: ["Now", "Later"], ...over });
 
 describe("the new look's item detail keeps one set of answers live", () => {
-    it("lets only the newest unanswered set be tapped; an earlier answered set is a record", async () => {
+    it("lets only the newest unanswered set be tapped; an earlier answered set is hidden", async () => {
         await mount("new", openQuestion({ chosen_action: "Keep it", chosen_actions: ["Keep it"] }), [followUp()]);
         expect(sets()).toEqual([
-            [
-                ["Keep it", false, true],
-                ["Split it", false, false],
-            ],
             [
                 ["Now", true, false],
                 ["Later", true, false],
@@ -107,15 +99,57 @@ describe("the new look's item detail keeps one set of answers live", () => {
         ]);
     });
 
-    it("leaves an earlier set that was never answered disabled, with nothing filled", async () => {
+    it("replaces an earlier set that was never answered with a note, and no buttons", async () => {
         await mount("new", openQuestion(), [followUp()]);
-        const [itemSet] = container.querySelectorAll(".mj_TrackerActions");
-        expect(sets()[0]).toEqual([
-            ["Keep it", false, false],
-            ["Split it", false, false],
+        // Exactly one set of buttons, and it is the follow-up's.
+        expect(sets()).toEqual([
+            [
+                ["Now", true, false],
+                ["Later", true, false],
+            ],
         ]);
-        expect(itemSet.classList.contains("mj_TrackerActions_record")).toBe(true);
-        expect(sets()[1].every(([, enabled]) => enabled)).toBe(true);
+        const [live] = container.querySelectorAll(".mj_TrackerActions");
+        const comments = container.querySelectorAll(".mj_TrackerComment");
+        expect(comments[comments.length - 1].contains(live)).toBe(true);
+        // The item's own set is gone: no buttons for it anywhere, a note where it was posed.
+        expect(container.querySelector(".mj_TrackerItemActions")).toBeNull();
+        const note = container.querySelector(".mj_TrackerActions_replaced")!;
+        expect(note.textContent).toBe("Replaced by a newer question");
+        expect(note.classList.contains("mj_TrackerActions_superseded")).toBe(true);
+        expect(container.querySelector(".mj_TrackerThread")!.contains(note)).toBe(false);
+        expect(note.querySelector("button")).toBeNull();
+    });
+
+    it("does not render an earlier answered item set", async () => {
+        await mount("new", openQuestion({ chosen_action: "Keep it" }), [followUp()]);
+        expect(container.querySelector(".mj_TrackerItemActions")).toBeNull();
+        expect(container.querySelector(".mj_TrackerActions_replaced")).toBeNull();
+    });
+
+    it("replaces an earlier comment's unanswered set with a note inside that comment", async () => {
+        await mount("new", openQuestion({ actions: [] }), [
+            trackerComment({ id: "ic_q1", author: "agent", body: "First?", actions: ["Yes", "No"] }),
+            followUp(),
+        ]);
+        const comments = container.querySelectorAll(".mj_TrackerComment");
+        expect(comments[0].querySelector(".mj_TrackerActions")).toBeNull();
+        expect(comments[0].querySelector(".mj_TrackerActions_replaced")?.textContent).toBe(
+            "Replaced by a newer question",
+        );
+        expect(sets()).toEqual([
+            [
+                ["Now", true, false],
+                ["Later", true, false],
+            ],
+        ]);
+        expect(comments[1].querySelector(".mj_TrackerActions_replaced")).toBeNull();
+    });
+
+    it("does not mark the item's own set superseded while it is the newest", async () => {
+        await mount("new", openQuestion(), []);
+        const itemSet = container.querySelector(".mj_TrackerItemActions")!;
+        expect(itemSet.classList.contains("mj_TrackerActions_superseded")).toBe(false);
+        expect(container.querySelector(".mj_TrackerActions_replaced")).toBeNull();
     });
 
     it("has no live set once the newest one is answered", async () => {
@@ -125,10 +159,7 @@ describe("the new look's item detail keeps one set of answers live", () => {
                 .flat()
                 .some(([, enabled]) => enabled),
         ).toBe(false);
-        expect(sets()[1]).toEqual([
-            ["Now", false, false],
-            ["Later", false, true],
-        ]);
+        expect(sets()).toEqual([]);
     });
 
     it("keeps the item's own set live when no comment offers a newer one", async () => {
@@ -154,24 +185,124 @@ describe("the new look's item detail keeps one set of answers live", () => {
         expect(client.commentItem).toHaveBeenCalledWith(1, { action: "Now", reply_to: "ic_q2" }, expect.any(String));
     });
 
-    it("shows an earlier multi-select set as a record without its Send", async () => {
+    it("hides earlier answered multi-select sets", async () => {
         await mount("new", openQuestion(), [
-            trackerComment({
-                id: "ic_pick",
-                author: "agent",
-                body: "Which ones?",
-                actions: ["A", "B"],
-                multi_select: true,
-                chosen_actions: ["A"],
-            }),
+            followUp({ id: "ic_pick", actions: ["A", "B"], multi_select: true, chosen_actions: ["A"] }),
             followUp(),
         ]);
-        const checklist = container.querySelector(".mj_TrackerChecklist")!;
-        expect(checklist).not.toBeNull();
-        expect(checklist.textContent).not.toContain("Send");
-        expect(
-            [...checklist.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].every((box) => box.disabled),
-        ).toBe(true);
+        expect(container.querySelector(".mj_TrackerChecklist")).toBeNull();
+    });
+
+    async function rerender(item: TrackerItem, comments: TrackerComment[], client: ReturnType<typeof fakeClient>) {
+        await act(async () =>
+            root.render(
+                <DetailVariantContext.Provider value="new">
+                    <ItemDetail
+                        item={item}
+                        comments={comments}
+                        client={client as unknown as MatronJournalClient}
+                        onBack={jest.fn()}
+                    />
+                </DetailVariantContext.Provider>,
+            ),
+        );
+    }
+
+    for (const later of [false, true]) {
+        const item = openQuestion(later ? { actions: [] } : {});
+        const comments = later ? [followUp()] : [];
+        it(`retires a ${later ? "follow-up" : "opening"} tap before confirmation and after echo/refresh`, async () => {
+            const client = fakeClient();
+            let confirm!: (value: boolean) => void;
+            client.commentItem.mockReturnValueOnce(
+                new Promise<boolean>((resolve) => {
+                    confirm = resolve;
+                }),
+            );
+            await mount("new", item, comments, client);
+            await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerAction")!.click());
+            expect(sets()).toEqual([]);
+            await act(async () => confirm(true));
+            expect(sets()).toEqual([]);
+            const echoedItem = later ? item : { ...item, chosen_action: "Keep it" };
+            const echoedComments = later ? [followUp({ chosen_action: "Now" })] : [];
+            await rerender(echoedItem, echoedComments, client);
+            expect(sets()).toEqual([]);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await rerender(
+                { ...echoedItem },
+                echoedComments.map((c) => ({ ...c })),
+                client,
+            );
+            expect(sets()).toEqual([]);
+        });
+
+        it(`retires a typed reply to a ${later ? "follow-up" : "opening"} question`, async () => {
+            const client = fakeClient();
+            let confirm!: (value: { ok: boolean }) => void;
+            client.postTrackerComment.mockReturnValueOnce(
+                new Promise((resolve) => {
+                    confirm = resolve;
+                }),
+            );
+            await mount("new", item, comments, client);
+            const field = container.querySelector<HTMLTextAreaElement>(".mj_TrackerComposer_input")!;
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(
+                    field,
+                    "My own answer",
+                );
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_send")!.click());
+            expect(sets()).toEqual([]);
+            await act(async () => confirm({ ok: true }));
+            expect(sets()).toEqual([]);
+            const echoed = [
+                ...comments,
+                trackerComment({ id: "ic_reply", author: "user", body: "My own answer", created_at: 10 }),
+            ];
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await rerender(item, echoed, client);
+            expect(sets()).toEqual([]);
+            await rerender(item, [...echoed, followUp({ id: "ic_next" })], client);
+            expect(sets()).toHaveLength(1);
+        });
+    }
+
+    it("restores an unanswered set and keeps the draft when a typed reply fails", async () => {
+        const client = fakeClient();
+        client.postTrackerComment.mockResolvedValueOnce({ ok: false, reason: "Try again." });
+        await mount("new", openQuestion(), [], client);
+        const field = container.querySelector<HTMLTextAreaElement>(".mj_TrackerComposer_input")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(
+                field,
+                "My answer",
+            );
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const send = container.querySelector<HTMLButtonElement>(".mj_TrackerComposer_send")!;
+        await act(async () => send.click());
+        expect(sets()).toHaveLength(1);
+        expect(field.value).toBe("My answer");
+        expect(container.textContent).toContain("Try again.");
+        await act(async () => send.click());
+        expect(client.postTrackerComment.mock.calls[0]).toEqual(client.postTrackerComment.mock.calls[1]);
+        expect(sets()).toEqual([]);
+    });
+
+    it("restores the set on failure and retries with the same key", async () => {
+        const client = fakeClient();
+        client.commentItem.mockResolvedValueOnce(false);
+        await mount("new", openQuestion(), [followUp()], client);
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerAction")!.click());
+        expect(sets()).toHaveLength(1);
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerAction")!.click());
+        expect(client.commentItem.mock.calls[0]).toEqual(client.commentItem.mock.calls[1]);
+        expect(sets()).toEqual([]);
     });
 });
 

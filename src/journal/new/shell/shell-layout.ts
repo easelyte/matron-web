@@ -10,21 +10,33 @@ Please see LICENSE files in the repository root for full details.
  * SH-15). The width steps themselves are container queries in shell.pcss:
  *
  *   900 and up   full rail with labels          list and detail side by side
- *   760 to 899   icons-only rail                list and detail side by side
- *   600 to 759   icons-only rail                list and detail stacked
+ *   778 to 899   icons-only rail                list and detail side by side
+ *   600 to 777   icons-only rail                list and detail stacked
  *   under 600    the phone tab bar, no rail     list and detail stacked
  */
 
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { channelsShown, isChannel } from "../../channels";
 import { getLook } from "../../look";
 import type { ClientState } from "../../types";
+import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "./split";
 
-/** The rail's width in the new frame, in CSS px (SH-1). */
-export const SHELL_RAIL_WIDTH = 64;
+/** The rail's width in the new frame, in CSS px (SH-1; the design prototype's 82). */
+export const SHELL_RAIL_WIDTH = 82;
 
-/** The widest window on which the list and the opened page stack (shell.pcss, the 759 step). */
-export const SHELL_STACKED_MAX = 759;
+/**
+ * The icons-only rail's width, under 900 (shell.pcss --mn-pending-rail-icons). The same 82 as the
+ * full rail, as the prototype draws it.
+ */
+export const SHELL_RAIL_ICONS_WIDTH = 82;
+
+/**
+ * The widest window on which the list and the opened page stack (shell.pcss, the 777 step): the
+ * narrowest where the rail, the list and the detail all fit at their minimums (split.ts), less one.
+ * The file preview uses it too: under it a file opens the full viewer directly.
+ */
+export const SHELL_STACKED_MAX = SHELL_RAIL_ICONS_WIDTH + SPLIT_LIST_MIN + SPLIT_DETAIL_MIN - 1;
 /** The widest window on which the phone tab bar replaces the rail (shell.pcss, the 599 step). */
 export const SHELL_PHONE_MAX = 599;
 /** The current frame's phone line (mobile.pcss and friends). */
@@ -62,7 +74,7 @@ export function useWindowAtMost(maxWidth: number): boolean {
     );
 }
 
-/** Where the frame stands on the width steps: stacked under 760, a phone under 600. */
+/** Where the frame stands on the width steps: stacked under 778, a phone under 600. */
 export interface ShellSteps {
     stacked: boolean;
     phone: boolean;
@@ -102,6 +114,7 @@ function coordinatorOnScreen(state: ClientState): boolean {
     return (
         !state.trackerView?.open &&
         !state.opsView?.open &&
+        !channelsShown(state) &&
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId
     );
@@ -114,44 +127,54 @@ export function shellTab(state: ClientState): ShellTab {
         if (state.trackerView.view === "inbox") return "for-you";
         return state.trackerView.view === "search" ? "search" : "more";
     }
-    if (state.opsView?.open) return "more";
+    if (state.opsView?.open || channelsShown(state)) return "more";
     return "chats";
 }
 
 /**
- * Whether the phone tab bar shows (SH-5): on the tab roots and list pages, and on the
- * Coordinator, whose message field sits above it. It hides on a chat, an item, a mission,
- * a project and a memory, where the page's own Back leads out.
+ * Whether the phone tab bar shows (SH-5): on the tab roots and list pages (a mission and a project
+ * among them), and on the Coordinator, whose message field sits above it. It hides on a chat, an
+ * item, a memory and the new-memory form (an empty memory name), where the page's own Back leads
+ * out.
  */
 export function shellTabBarVisible(state: ClientState): boolean {
     if (coordinatorOnScreen(state)) return true;
     const tracker = state.trackerView;
     if (tracker?.open) {
-        return (
-            !tracker.selectedItemId &&
-            !tracker.selectedMissionId &&
-            !tracker.selectedProjectId &&
-            !tracker.selectedMemoryName
-        );
+        return !tracker.selectedItemId && tracker.selectedMemoryName === undefined;
     }
     if (state.opsView?.open) return true;
+    // Channels shows the bar on its list; an open channel is a pushed page, like a chat.
+    if (channelsShown(state)) return !channelOnScreen(state);
     return !state.selectedConversationId;
 }
 
 /**
  * Whether the Chats list column shows beside the page (SH-15, the destination table): only on
- * Chats and the Coordinator, which is a chat. Every other destination brings its own list, so the
- * page takes the room the Chats list would; the rail stays.
+ * Chats, a pinned chat among them. The Coordinator takes the full width, as every other
+ * destination does, which brings its own list or none; the rail stays.
  */
 export function shellChatListShown(state: ClientState): boolean {
-    return !state.trackerView?.open && !state.opsView?.open;
+    return !state.trackerView?.open && !state.opsView?.open && !channelsShown(state) && !coordinatorOnScreen(state);
 }
+
+/** Whether Channels has a channel open beside its list: the selected conversation is one. */
+export function channelOnScreen(
+    state: Pick<ClientState, "channelsView" | "selectedConversationId" | "conversations" | "coordinatorConvoId">,
+): boolean {
+    if (!channelsShown(state) || !state.selectedConversationId) return false;
+    const selected = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
+    return selected ? isChannel(selected, state.coordinatorConvoId) : false;
+}
+
+/** A page's heading: an h1, or the chat header's title (the Coordinator's) marked as one. */
+const PAGE_HEADING = 'h1, [role="heading"][aria-level="1"]';
 
 /** Where focus lands on the page that takes the Chats list's room: its heading, else the page. */
 function focusNewPage(): boolean {
     const page = document.querySelector<HTMLElement>(".mj_ChatView_wrapper");
     if (!page) return false;
-    const target = page.querySelector<HTMLElement>("h1") ?? page;
+    const target = page.querySelector<HTMLElement>(PAGE_HEADING) ?? page;
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus();
     return document.activeElement === target;
@@ -176,7 +199,7 @@ export function useFocusPageWhenChatListHides(list: RefObject<HTMLElement | null
             const active = document.activeElement;
             const stillLost = !active || active === document.body || node.contains(active);
             if (!stillLost) return;
-            const heading = document.querySelector(".mj_ChatView_wrapper h1");
+            const heading = document.querySelector(".mj_ChatView_wrapper")?.querySelector(PAGE_HEADING);
             if ((heading || tries <= 0) && focusNewPage()) return;
             if (tries-- > 0) frame = requestAnimationFrame(attempt);
         };
@@ -185,4 +208,19 @@ export function useFocusPageWhenChatListHides(list: RefObject<HTMLElement | null
             if (frame !== undefined) cancelAnimationFrame(frame);
         };
     }, [list, shown]);
+}
+
+/** More's sheet belongs to the phone tab bar, which registers how to open it while it is shown. */
+let openMoreSheet: (() => void) | null = null;
+
+export function registerMoreSheet(open: (() => void) | null): void {
+    openMoreSheet = open;
+}
+
+/** Opens More's sheet, as Projects' phone Back does (the design's Back goes to More). False when no
+ *  tab bar is shown to open it. */
+export function openShellMore(): boolean {
+    if (!openMoreSheet) return false;
+    openMoreSheet();
+    return true;
 }

@@ -13,18 +13,28 @@ import type { FileMeta } from "./files/filesApi";
 import { FilePreview } from "./files/preview/FilePreview";
 import { PreviewStatus } from "./files/preview/PreviewChrome";
 import { CloseIcon } from "./icons";
+import type { FileLinkIntercept } from "./new/file-preview/open";
 
 /** A small event boundary keeps markdown and tracker links independent of app/client state. */
-export function useFileViewerPanel(onOpen: () => void): {
+export function useFileViewerPanel(
+    onOpen: () => void,
+    /** Asked first when a link opens (the new-look file preview); true when it took the link. */
+    intercept?: { readonly current: FileLinkIntercept | undefined },
+): {
     target?: FileViewerTarget;
     close: () => void;
 } {
     const [target, setTarget] = useState<FileViewerTarget>();
     const close = useCallback(() => setTarget(undefined), []);
     useEffect(() => {
-        const open = (event: Event): void => {
+        const show = (next: FileViewerTarget): void => {
             onOpen();
-            setTarget((event as CustomEvent<FileViewerTarget>).detail);
+            setTarget(next);
+        };
+        const open = (event: Event): void => {
+            const next = (event as CustomEvent<FileViewerTarget>).detail;
+            if (intercept?.current?.(next, show)) return;
+            show(next);
         };
         const fromHash = (): void => {
             const path = viewerFilePath(window.location.href);
@@ -40,7 +50,7 @@ export function useFileViewerPanel(onOpen: () => void): {
             window.removeEventListener(FILE_VIEWER_OPEN, open);
             window.removeEventListener("hashchange", fromHash);
         };
-    }, [onOpen]);
+    }, [onOpen, intercept]);
     return { target, close };
 }
 
@@ -101,7 +111,7 @@ export function FileViewerPanel({
             // Defer to overlays above this panel, matching the markdown attachment panel.
             if (
                 document.querySelector(
-                    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_SubChatPane_covering, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu']",
+                    ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_SubChatPane_covering, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mn_NsScrim, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu']",
                 )
             )
                 return;

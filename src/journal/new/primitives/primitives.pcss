@@ -33,6 +33,22 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-layer-toast: 1100;
     --mn-pending-disabled-opacity: 0.45;
 
+    /* Menu geometry and tint, not yet represented by design tokens. */
+    --mn-menu-width: 230px;
+    --mn-menu-wide: 244px;
+    --mn-menu-phone-width: 270px;
+    --mn-menu-row-pad: 7px;
+    --mn-menu-weight: 400;
+    --mn-menu-gap: 9px;
+    --mn-menu-separator-margin: 5px;
+    --mn-menu-hover: 12%;
+    --mn-menu-glass-hover: 16%;
+    --mn-menu-tint: 78%;
+    --mn-menu-blur: 14px;
+    --mn-menu-glow: 10px;
+    --mn-menu-sheet-bottom: 26px;
+    --mn-menu-shadow: 0 10px 34px rgba(0, 0, 0, 0.267);
+
     /* Glass tint per theme. */
     --mn-glass-tint: var(--matron-glass-tint-light);
     --mn-menu-margin: var(--matron-space-4);
@@ -279,7 +295,8 @@ Please see LICENSE files in the repository root for full details.
 /* The Mac and web field is a compact control, as tall as the others beside it; a phone's field is
    the 44 glass capsule (the glass variant, or a screen's narrow rule). */
 [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_box {
-    height: var(--matron-height-control);
+    /* A screen whose spec asks for a taller field sets --mn-search-field-height (For you: 40). */
+    height: var(--mn-search-field-height, var(--matron-height-control));
     border-radius: var(--mn-pending-radius-field);
     background: var(--matron-surface-sunken);
 }
@@ -289,7 +306,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* Under 600 the field is the phone's one search field: the 44 glass capsule, on every screen that
-   uses it. Inside the new app frame the frame's own width decides (the `shell` container, the
+   uses it, with 16 text (iOS zooms into a field under 16 when it takes focus). Inside the new app frame the frame's own width decides (the `shell` container, the
    same phone step as shell.pcss); outside it (the current frame), the window's width does.
    (Container and media conditions cannot read custom properties, so the width is written here.) */
 @container shell (max-width: 599px) {
@@ -307,7 +324,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_SearchCapsule_field .mn_SearchCapsule_input {
-        font-size: var(--matron-type-row-title);
+        font-size: var(--matron-type-bar);
     }
 }
 
@@ -326,7 +343,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"]:not([data-shell="new"] *) .mn_SearchCapsule_field .mn_SearchCapsule_input {
-        font-size: var(--matron-type-row-title);
+        font-size: var(--matron-type-bar);
     }
 }
 
@@ -467,53 +484,218 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Popover menu ---------- */
 
+/* The same presentation serves the portal primitive and existing menu controllers. */
+
+[data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list):is(
+        .mn_Menu,
+        .mj_ConversationMenu,
+        .mj_EventRowMenu,
+        .mj_RoomsMenu,
+        .mj_NotifyMenu,
+        .mj_MissionMenu,
+        .mj_TrackerMenu_list
+    ) {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: min(var(--mn-menu-width), calc(100vw - 2 * var(--mn-menu-margin)));
+    padding: var(--matron-space-3);
+    border: 0;
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow:
+        var(--mn-menu-shadow),
+        0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+
 [data-look="new"].mn_Menu {
     position: fixed;
     z-index: var(--mn-pending-layer-menu);
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    min-width: var(--mn-pending-menu-width);
-    padding: var(--matron-space-2);
 }
 
-[data-look="new"] .mn_Menu_item {
-    display: flex;
-    align-items: center;
-    gap: var(--matron-space-4);
-    height: var(--matron-height-control);
+[data-look="new"].mn_Menu.mn_Menu_wide {
+    width: var(--mn-menu-wide);
+}
+
+[data-look="new"].mn_Menu.mn_Menu_glass {
+    width: var(--mn-pending-menu-width);
+    --mn-menu-hover: var(--mn-menu-glass-hover);
+    padding: var(--matron-space-2);
+    border-radius: var(--matron-radius-sheet);
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-menu-tint), transparent);
+    box-shadow:
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        inset 0 0 var(--mn-menu-glow) var(--matron-glass-rim-glow),
+        var(--matron-shadow-popover);
+    -webkit-backdrop-filter: blur(var(--mn-menu-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--mn-menu-blur)) saturate(var(--matron-glass-saturation-ratio));
+}
+
+[data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
+    :is(
+        .mn_Menu_item,
+        .mj_ConversationMenu_item,
+        .mj_NotifyMenu_item,
+        .mj_RoomsMenu_item,
+        .mj_MissionMenu_item,
+        .mj_TrackerMenu_item
+    ) {
+    gap: var(--mn-menu-gap);
+    min-height: var(--matron-height-control);
+    height: auto;
     margin: 0;
-    padding: 0 var(--matron-space-4);
+    padding: var(--mn-menu-row-pad) var(--matron-space-5);
     border: 0;
     border-radius: var(--mn-pending-radius-button);
     background: transparent;
     color: var(--matron-text-primary);
+    font-family: inherit;
     font-size: var(--matron-type-body);
+    font-weight: var(--mn-menu-weight);
+    line-height: var(--matron-line-body-ratio);
     text-align: start;
     cursor: pointer;
 }
 
-[data-look="new"] .mn_Menu_item:hover,
-[data-look="new"] .mn_Menu_item:focus-visible {
-    outline: 0;
-    background: var(--matron-surface-selected);
+[data-look="new"].mn_Menu .mn_Menu_item {
+    display: flex;
+    align-items: center;
 }
 
-[data-look="new"] .mn_Menu_item_destructive {
+[data-look="new"].mn_Menu .mn_Menu_item:focus-visible {
+    outline: 0;
+}
+
+[data-look="new"].mj_HeaderMenu .mj_ConversationMenu_item {
+    grid-template-columns: var(--matron-type-body) 1fr;
+}
+
+[data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
+    :is(
+        .mn_Menu_item,
+        .mj_ConversationMenu_item,
+        .mj_NotifyMenu_item,
+        .mj_RoomsMenu_item,
+        .mj_MissionMenu_item,
+        .mj_TrackerMenu_item
+    ):is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-menu-hover), transparent);
+}
+
+[data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
+    :is(.mn_Menu_item_destructive, .mj_TrackerMenu_item_danger) {
     color: var(--matron-status-failed);
 }
 
-[data-look="new"] .mn_Menu_icon {
+[data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
+    :is(
+        .mn_Menu_icon,
+        .mn_Menu_icon svg,
+        .mj_ConversationMenu_item svg,
+        .mj_NotifyMenu_check,
+        .mj_NotifyMenu_check svg
+    ) {
     display: inline-flex;
-    width: var(--matron-type-title);
-    height: var(--matron-type-title);
-    font-size: var(--matron-type-title);
+    flex: none;
+    width: var(--matron-type-body);
+    height: var(--matron-type-body);
+    font-size: var(--matron-type-body);
+    color: inherit;
 }
 
-[data-look="new"] .mn_Menu_separator {
+[data-look="new"].mj_HeaderMenu .mj_ConversationMenu_item span {
+    color: inherit;
+}
+
+[data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
+    :is(.mn_Menu_separator, .mj_MenuSeparator, .mj_OverflowSection_separator) {
+    flex: none;
     height: var(--matron-border-hair);
-    margin: var(--matron-space-2) var(--matron-space-4);
+    margin: var(--mn-menu-separator-margin) var(--matron-space-2);
     background: var(--matron-line-default);
+}
+
+[data-look="new"].mj_HeaderMenu :is(.mj_RoomsMenu_title, .mj_MissionMenu_title) {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"].mj_HeaderMenu
+    :is(.mj_RoomsMenu_time, .mj_RoomsMenu_peers, .mj_MissionMenu_num, .mj_MissionMenu_line) {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"].mj_NotifyMenu .mj_NotifyMenu_group {
+    gap: 0;
+}
+
+[data-look="new"].mj_NotifyMenu .mj_NotifyMenu_group + .mj_NotifyMenu_group {
+    border: 0;
+    padding: 0;
+}
+
+@media (max-width: 599px) {
+    [data-look="new"]:not(.mn_Menu_opaque):is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list):is(
+            .mn_Menu,
+            .mj_ConversationMenu,
+            .mj_EventRowMenu,
+            .mj_RoomsMenu,
+            .mj_MissionMenu,
+            .mj_TrackerMenu_list
+        ) {
+        width: min(var(--mn-menu-phone-width), calc(100vw - 2 * var(--mn-menu-margin)));
+        padding: var(--matron-space-2);
+        border-radius: var(--matron-radius-sheet);
+        background: color-mix(in srgb, var(--matron-surface-card) var(--mn-menu-tint), transparent);
+        box-shadow:
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 var(--mn-menu-glow) var(--matron-glass-rim-glow),
+            var(--matron-shadow-popover);
+        -webkit-backdrop-filter: blur(var(--mn-menu-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--mn-menu-blur)) saturate(var(--matron-glass-saturation-ratio));
+    }
+
+    [data-look="new"].mj_HeaderMenu.mj_NotifyMenu {
+        position: fixed;
+        inset: auto 0 0;
+        width: 100%;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        padding: var(--matron-space-5) var(--matron-space-6)
+            calc(var(--mn-menu-sheet-bottom) + env(safe-area-inset-bottom));
+    }
+
+    [data-look="new"]:not(.mn_Menu_opaque):is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list)
+        :is(
+            .mn_Menu_item,
+            .mj_ConversationMenu_item,
+            .mj_NotifyMenu_item,
+            .mj_RoomsMenu_item,
+            .mj_MissionMenu_item,
+            .mj_TrackerMenu_item
+        ) {
+        min-height: var(--matron-height-glass);
+        padding: 0 var(--matron-space-6);
+        gap: var(--matron-space-5);
+        font-size: var(--matron-type-row-title);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-look="new"]:is(.mn_Menu, .mj_HeaderMenu, .mj_TrackerMenu_list):is(
+            .mn_Menu,
+            .mj_ConversationMenu,
+            .mj_EventRowMenu,
+            .mj_RoomsMenu,
+            .mj_MissionMenu,
+            .mj_TrackerMenu_list
+        ) {
+        background: var(--matron-surface-card);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
 }
 
 /* ---------- Toast ---------- */
@@ -528,6 +710,13 @@ Please see LICENSE files in the repository root for full details.
     justify-content: flex-end;
     padding: 0 var(--matron-space-7);
     pointer-events: none;
+}
+
+/* Clear of the composer and the phone tab bar, so nothing it covers is a control. */
+[data-look="new"].mn_ToastRegion_bottom {
+    top: auto;
+    bottom: calc(var(--matron-height-tab) + 2 * var(--matron-space-7) + env(safe-area-inset-bottom));
+    justify-content: center;
 }
 
 [data-look="new"] .mn_Toast {

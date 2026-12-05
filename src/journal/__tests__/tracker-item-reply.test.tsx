@@ -16,6 +16,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient, TrackerCommentOutcome } from "../client";
 import type { TrackerAttachment } from "../types";
+import { DetailVariantContext, type DetailVariant } from "../tracker/detail-variant";
 import { ItemDetail } from "../tracker/ItemDetail";
 import { fakeSeen, type FakeSeen, trackerItem } from "./tracker-fixtures";
 
@@ -114,14 +115,16 @@ async function mount(element: React.ReactElement): Promise<{ container: HTMLDivE
     return { container, root };
 }
 
-async function renderItem(client: FakeClient): Promise<HTMLDivElement> {
+async function renderItem(client: FakeClient, variant: DetailVariant = "current"): Promise<HTMLDivElement> {
     const { container } = await mount(
-        <ItemDetail
-            item={trackerItem({ num: 12 })}
-            comments={[]}
-            client={client as unknown as MatronJournalClient}
-            onBack={jest.fn()}
-        />,
+        <DetailVariantContext.Provider value={variant}>
+            <ItemDetail
+                item={trackerItem({ num: 12 })}
+                comments={[]}
+                client={client as unknown as MatronJournalClient}
+                onBack={jest.fn()}
+            />
+        </DetailVariantContext.Provider>,
     );
     return container;
 }
@@ -375,6 +378,66 @@ describe("ItemDetail reply box", () => {
 
             expect(client.closeTrackerItem).toHaveBeenCalled();
             expect(document.activeElement).not.toBe(input(container));
+        });
+
+        // The new look's box sends like the chat composer: Enter sends, Shift+Enter is a new line,
+        // and a keypress that commits an IME candidate sends nothing.
+        describe("in the new look", () => {
+            it("sends on a plain Enter", async () => {
+                const client = fakeClient();
+                const container = await renderItem(client, "new");
+                await type(container, "looks good");
+
+                const event = await press(container, {});
+
+                expect(event.defaultPrevented).toBe(true);
+                expect(client.postTrackerComment).toHaveBeenCalledWith(12, { body: "looks good" }, expect.any(String));
+            });
+
+            it("adds a new line on Shift+Enter and sends nothing", async () => {
+                const client = fakeClient();
+                const container = await renderItem(client, "new");
+                await type(container, "first line");
+
+                const event = await press(container, { shiftKey: true });
+
+                expect(event.defaultPrevented).toBe(false);
+                expect(client.postTrackerComment).not.toHaveBeenCalled();
+            });
+
+            it.each([
+                ["isComposing", { isComposing: true }],
+                ["keyCode 229", { keyCode: 229 }],
+            ])("sends nothing on an Enter while an IME composes (%s)", async (_name, init) => {
+                const client = fakeClient();
+                const container = await renderItem(client, "new");
+                await type(container, "こんにちは");
+
+                const event = await press(container, init as KeyboardEventInit);
+
+                expect(event.defaultPrevented).toBe(false);
+                expect(client.postTrackerComment).not.toHaveBeenCalled();
+            });
+
+            it("sends nothing on an Enter in an empty box", async () => {
+                const client = fakeClient();
+                const container = await renderItem(client, "new");
+                await type(container, "   ");
+
+                await press(container, {});
+
+                expect(client.postTrackerComment).not.toHaveBeenCalled();
+            });
+
+            it("still sends on Cmd+Enter", async () => {
+                const client = fakeClient();
+                const container = await renderItem(client, "new");
+                await type(container, "looks good");
+
+                await press(container, { metaKey: true });
+
+                expect(client.postTrackerComment).toHaveBeenCalledWith(12, { body: "looks good" }, expect.any(String));
+            });
         });
     });
 

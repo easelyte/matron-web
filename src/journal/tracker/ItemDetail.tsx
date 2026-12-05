@@ -16,16 +16,26 @@ Please see LICENSE files in the repository root for full details.
  * the thread live.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from "../agent-spawn-card";
 import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, bodyTooLongMessage } from "../api";
 import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } from "../client";
 import { copyText } from "../clipboard";
+import { isSendKey } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
-import { ChevronLeftIcon, ClipboardIcon, CloseIcon, KebabIcon, PlusCircleIcon, SendIcon } from "../icons";
+import {
+    ChevronDownIcon,
+    ChevronLeftIcon,
+    ClipboardIcon,
+    CloseIcon,
+    Icon,
+    KebabIcon,
+    PlusCircleIcon,
+    SendIcon,
+} from "../icons";
 import { parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
 import { MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "../media-viewer";
@@ -58,6 +68,8 @@ import {
     kindLabel,
     needsUser,
     offeredItemActions,
+    retiredActionSets,
+    newestActionSet,
     resolveActionLabel,
     ROUTE_ELSEWHERE_LABEL,
     contributorWords,
@@ -68,7 +80,14 @@ import {
 } from "./format";
 import { CommentBubbleGlyph, MissionGlyph, TrackerGlyph } from "./glyphs";
 import { useHandoverCaption } from "./handover";
-import { avatarInitial, useDetailVariant } from "./detail-variant";
+import {
+    avatarInitial,
+    detailAge,
+    detailAgeText,
+    type DetailStatus,
+    TasksDetailContext,
+    useDetailVariant,
+} from "./detail-variant";
 import {
     type CommentAuthor,
     commentAuthor,
@@ -81,6 +100,7 @@ import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
 import { hidingReplacedComments } from "./replaced-comments";
 import { useWorkingLabel, WorkingIndicator } from "./working";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
+import { StatusGlyph } from "../new/primitives/primitives";
 
 /** Answers one of a comment's buttons; resolves once the tap is sent (or has failed). */
 type TapAction = (comment: TrackerComment, label: string) => Promise<void>;
@@ -171,6 +191,16 @@ function MultiSelectActions({
 }
 
 /**
+ * Where an earlier set of answers was posed and never answered, once a newer question has replaced
+ * it (the new look): a short note instead of buttons, so only the newest set can be tapped.
+ */
+function ReplacedActions({ className }: { className?: string }): React.ReactElement {
+    return (
+        <p className={`mj_TrackerActions_replaced${className ? ` ${className}` : ""}`}>Replaced by a newer question</p>
+    );
+}
+
+/**
  * The one-tap answers an agent offered with a follow-up question, under the comment that asks. The
  * user's latest tap is marked (`chosen_action`); while the item is open another button can still be
  * tapped, and the journal keeps the latest. On a closed item the row is the record of what was
@@ -182,6 +212,7 @@ function CommentActions({
     comment,
     disabled,
     readOnly,
+    replaced,
     onTap,
     onSendSelection,
 }: {
@@ -189,11 +220,14 @@ function CommentActions({
     comment: TrackerComment;
     disabled: boolean;
     readOnly: boolean;
+    /** A newer question replaced this set before it was answered: a note stands in for it. */
+    replaced: boolean;
     onTap: TapAction;
     onSendSelection: SendSelection;
 }): React.ReactElement | null {
     const actions = comment.actions ?? [];
     if (actions.length === 0) return null;
+    if (replaced) return <ReplacedActions />;
     if (comment.multi_select) {
         const chosen = chosenLabels(comment, actions);
         return (
@@ -253,6 +287,7 @@ function ItemActions({
     chosen,
     disabled,
     readOnly = false,
+    superseded = false,
     onTap,
 }: {
     item: Pick<TrackerItem, "step_up" | "consent">;
@@ -261,6 +296,8 @@ function ItemActions({
     disabled: boolean;
     /** Shown as a record (the new look's earlier sets): nothing can be tapped and no key note. */
     readOnly?: boolean;
+    /** A newer set replaced this one (the new look): it stays under the body, not at the foot. */
+    superseded?: boolean;
     onTap: (label: string) => void;
 }): React.ReactElement | null {
     if (actions.length === 0) return null;
@@ -270,7 +307,7 @@ function ItemActions({
     return (
         <>
             <div
-                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}`}
+                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}${superseded ? " mj_TrackerActions_superseded" : ""}`}
                 role="group"
                 aria-label="Quick replies"
             >
@@ -355,6 +392,7 @@ function SpawnConsentCard({
     onStopSession: (convoId: string) => void;
 }): React.ReactElement {
     const { request, outcome, coordinatorDecision } = rows;
+    const variant = useDetailVariant();
     if (request) {
         const answerable = isAnswerableAgentSpawn(request.payload);
         return (
@@ -371,6 +409,12 @@ function SpawnConsentCard({
                     onAnswer={answerable && answersHere ? onAnswer : undefined}
                     onOpen={onOpenRoom}
                     onStopSession={onStopSession}
+                    {...(variant === "new"
+                        ? {
+                              denyLabel: "Decline",
+                              taskHead: <SpawnTaskHead task={String(request.payload.task ?? "")} />,
+                          }
+                        : {})}
                 />
             </div>
         );
@@ -404,6 +448,47 @@ function SpawnConsentCard({
     );
 }
 
+/** The new look's attach and send glyphs (FD-11): a paperclip and an up arrow. */
+function PaperclipGlyph(): React.ReactElement {
+    return (
+        <Icon>
+            <path d="M19.5 11.5l-7.6 7.6a4.5 4.5 0 0 1-6.4-6.4l7.6-7.6a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.1-2.1l7-7" />
+        </Icon>
+    );
+}
+
+function SendUpGlyph(): React.ReactElement {
+    return (
+        <Icon strokeWidth="2.2">
+            <path d="M12 19V6M6.5 11.5L12 6l5.5 5.5" />
+        </Icon>
+    );
+}
+
+/** The new look's label over an approval's task, with a Copy for the task's text. */
+function SpawnTaskHead({ task }: { task: string }): React.ReactElement {
+    const [copied, setCopied] = useState<boolean | null>(null);
+    useEffect(() => {
+        if (copied === null) return undefined;
+        const timer = setTimeout(() => setCopied(null), 1_500);
+        return () => clearTimeout(timer);
+    }, [copied]);
+    return (
+        <div className="mj_SpawnTaskHead">
+            <span className="mj_SpawnDetail_label">Task</span>
+            <button
+                type="button"
+                className="mj_SpawnTaskHead_copy"
+                aria-label="Copy the task"
+                onClick={() => void copyText(task).then(setCopied)}
+            >
+                <ClipboardIcon aria-hidden="true" />
+                {copied === null ? "Copy" : copied ? "Copied" : "Copy failed"}
+            </button>
+        </div>
+    );
+}
+
 /**
  * An ordinary comment card: author, relative time, then the markdown body (links live) with the
  * comment's own attachments placed inline where it refers to them and the rest after it.
@@ -417,6 +502,7 @@ function CommentCard({
     onTrackerLink,
     actionsDisabled,
     actionsReadOnly,
+    actionsReplaced,
     onTap,
     onSendSelection,
 }: {
@@ -429,6 +515,7 @@ function CommentCard({
     onTrackerLink: TrackerLinkHandler;
     actionsDisabled: boolean;
     actionsReadOnly: boolean;
+    actionsReplaced: boolean;
     onTap: TapAction;
     onSendSelection: SendSelection;
 }): React.ReactElement {
@@ -493,7 +580,9 @@ function CommentCard({
                         {author.conversation}
                     </button>
                 ) : null}
-                <span className="mj_TrackerComment_time">{formatRelativeTime(comment.created_at)}</span>
+                <span className="mj_TrackerComment_time">
+                    {variant === "new" ? detailAgeText(comment.created_at) : formatRelativeTime(comment.created_at)}
+                </span>
                 {body ? (
                     <button
                         type="button"
@@ -518,6 +607,7 @@ function CommentCard({
                 comment={comment}
                 disabled={actionsDisabled}
                 readOnly={actionsReadOnly}
+                replaced={actionsReplaced}
                 onTap={onTap}
                 onSendSelection={onSendSelection}
             />
@@ -539,6 +629,7 @@ function CommentRow({
     onTrackerLink,
     actionsDisabled,
     actionsReadOnly,
+    actionsReplaced,
     onTap,
     onSendSelection,
 }: {
@@ -551,6 +642,7 @@ function CommentRow({
     onTrackerLink: TrackerLinkHandler;
     actionsDisabled: boolean;
     actionsReadOnly: boolean;
+    actionsReplaced: boolean;
     onTap: TapAction;
     onSendSelection: SendSelection;
 }): React.ReactElement {
@@ -564,6 +656,7 @@ function CommentRow({
             onTrackerLink={onTrackerLink}
             actionsDisabled={actionsDisabled}
             actionsReadOnly={actionsReadOnly}
+            actionsReplaced={actionsReplaced}
             onTap={onTap}
             onSendSelection={onSendSelection}
         />
@@ -833,11 +926,17 @@ export function ItemDetail({
     comments,
     client,
     onBack,
+    back,
+    onClose,
 }: {
     item: TrackerItem;
     comments: TrackerComment[];
     client: MatronJournalClient;
     onBack: () => void;
+    /** Where the back button goes, shown beside its chevron ("‹ Tasks"); else a bare chevron to For you. */
+    back?: string;
+    /** Given, a close button ends the header (the chat's task sidebar closes with it). */
+    onClose?: () => void;
 }): React.ReactElement {
     const [reply, setReply] = useState("");
     const [staged, setStaged] = useState<StagedFile[]>([]);
@@ -1031,6 +1130,9 @@ export function ItemDetail({
     // Always drawn for an item filed from a conversation, unless the detail is shown inside that
     // conversation; a granted or shared item has no origin ("") and so no row.
     const showOrigin = item.origin_convo_id !== "" && item.origin_convo_id !== selectedConvoId;
+    // The new tasks look's detail has no kind word and no origin row.
+    const tasksDetail = useContext(TasksDetailContext);
+    const fieldOrigin = showOrigin && !tasksDetail;
     const filedBy = contributorWords(item.contributor);
     const handoverCaption = useHandoverCaption(item.handover);
 
@@ -1070,6 +1172,8 @@ export function ItemDetail({
         if (refocusAfter) refocusReplyRef.current = item.id;
         setBusy(true);
         setReplyFailure(null);
+        const retire = beginRetirement(liveSet);
+        let delivered = false;
         try {
             let sentFiles = 0;
             for (const comment of planReply(body, files, attemptedRef.current)) {
@@ -1085,6 +1189,7 @@ export function ItemDetail({
                     });
                     return;
                 }
+                delivered = true;
                 if (comment.carriesText) setReply("");
                 forgetSent(batch);
                 setStaged((current) => current.filter((entry) => !batch.includes(entry)));
@@ -1092,6 +1197,7 @@ export function ItemDetail({
                 sentFiles += batch.length;
             }
         } finally {
+            retire(delivered);
             setBusy(false);
         }
     };
@@ -1206,10 +1312,14 @@ export function ItemDetail({
             tapKeysRef.current.set(comment.id, slot);
         }
         setBusy(true);
+        const retire = beginRetirement(comment.id);
+        let delivered = false;
         try {
             const ok = await client.commentItem(item.num, { action: label, reply_to: comment.id }, slot.key);
+            delivered = ok;
             if (ok) tapKeysRef.current.delete(comment.id);
         } finally {
+            retire(delivered);
             setBusy(false);
         }
     };
@@ -1229,11 +1339,15 @@ export function ItemDetail({
             selectionKeysRef.current.set(slotId, slot);
         }
         setBusy(true);
+        const retire = beginRetirement(slotId);
+        let delivered = false;
         try {
             const write: TrackerCommentWrite = replyTo ? { selected, reply_to: replyTo } : { selected };
             const ok = await client.commentItem(item.num, write, slot.key);
+            delivered = ok;
             if (ok && selectionKeysRef.current.get(slotId) === slot) selectionKeysRef.current.delete(slotId);
         } finally {
+            retire(delivered);
             setBusy(false);
         }
     };
@@ -1264,20 +1378,29 @@ export function ItemDetail({
         [sendingAction?.itemId === item.id ? sendingAction.label : null, item.chosen_action].find(
             (label): label is string => !!label && offeredActions.includes(label),
         ) ?? null;
-    // The new look keeps one set of answers live: the newest set (the item's own, then each
-    // comment that offers some, oldest first), and only while it is unanswered. Every other set
-    // stays where it was posed as a record. The current look leaves every set live while open.
-    const answeredSet = (set: { chosen_action?: string | null; chosen_actions?: string[] }): boolean =>
-        !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
-    const newestSet: string | null =
-        [...thread].reverse().find((comment) => (comment.actions?.length ?? 0) > 0)?.id ??
-        (offeredActions.length > 0 ? item.id : null);
-    const newestAnswered =
-        newestSet === item.id
-            ? !!chosenAction || (item.chosen_actions?.length ?? 0) > 0
-            : answeredSet(thread.find((comment) => comment.id === newestSet) ?? {});
-    const liveSet = variant === "new" && newestAnswered ? null : newestSet;
+    // Retire only the answered set, including while its write is in flight. Keep successful
+    // writes retired while a refetch catches up; a failed write restores the same set for retry.
+    const [optimisticallyRetired, setOptimisticallyRetired] = useState<ReadonlySet<string>>(() => new Set());
+    const beginRetirement = (id: string | null): ((ok: boolean) => void) => {
+        if (variant !== "new" || !id) return () => undefined;
+        setOptimisticallyRetired((current) => new Set([...current, id]));
+        return (ok) => {
+            if (!ok)
+                setOptimisticallyRetired((current) => {
+                    const next = new Set(current);
+                    next.delete(id);
+                    return next;
+                });
+        };
+    };
+    const retired = retiredActionSets(item, thread);
+    const isRetired = (id: string): boolean => variant === "new" && (retired.has(id) || optimisticallyRetired.has(id));
+    const newest = newestActionSet(item, offeredActions, thread);
+    const newestSet: string | null = newest?.id ?? null;
+    const liveSet = newestSet && isRetired(newestSet) ? null : newestSet;
     const isRecord = (setId: string): boolean => variant === "new" && setId !== liveSet;
+    const isSuperseded = (setId: string): boolean => variant === "new" && newestSet !== null && setId !== newestSet;
+    const itemReplaced = offeredActions.length > 0 && isSuperseded(item.id);
     const tapItemAction = async (label: string): Promise<void> => {
         if (busy || !offeredActions.includes(label) || label === chosenAction) return;
         let slot = itemTapKeyRef.current;
@@ -1287,10 +1410,14 @@ export function ItemDetail({
         }
         setBusy(true);
         setSendingAction({ itemId: item.id, label });
+        const retire = beginRetirement(item.id);
+        let delivered = false;
         try {
             const ok = await client.commentItem(item.num, { action: label, body: label }, slot.key);
+            delivered = ok;
             if (ok && itemTapKeyRef.current === slot) itemTapKeyRef.current = null;
         } finally {
+            retire(delivered);
             setSendingAction(null);
             setBusy(false);
         }
@@ -1389,36 +1516,73 @@ export function ItemDetail({
         // Room for the reply that was just added above the indicator.
         if (node && node.scrollHeight - node.scrollTop - node.clientHeight < 320) node.scrollTop = node.scrollHeight;
     }, [item.id, showsWorking]);
+    // The new look's header and facts (FD-1, FD-2, FD-4) and the first message's choice marker (FD-7).
+    const headKind =
+        item.kind === "question" && (item.consent || item.labels.includes(CONSENT_LABEL)) ? "approval" : item.kind;
+    const pillStatus: DetailStatus = urgent
+        ? "needs-you"
+        : item.state === "closed"
+          ? "done"
+          : item.awaiting === "agent"
+            ? "working"
+            : "open";
+    const headAge = detailAge(item.created_at);
+    // A consent item's link names the ask it stands for; the new look shows the ask, not its address.
+    const shownLinks =
+        variant === "new" ? item.links.filter((link) => !String(link.url).startsWith("matron://consent/")) : item.links;
+    // The consent marker is what makes the item an approval (the kind word says so already).
+    const factLabels = item.labels.filter((label) => label !== ROUTE_ELSEWHERE_LABEL && label !== CONSENT_LABEL);
+    // Only when the item's own set is the newest and the thread runs on past the message that posed it.
+    const choiceMark: "below" | { chose: string } | null =
+        variant !== "new" || newestSet !== item.id || thread.length === 0 || spawnCardDrawn
+            ? null
+            : chosenAction
+              ? { chose: chosenAction }
+              : liveSet === item.id && item.state === "open"
+                ? "below"
+                : null;
     const viewerOpen = viewerMediaId !== undefined && mediaCorpus.some((entry) => entry.mediaId === viewerMediaId);
 
     const detail = (
         <div className="mj_TrackerDetail">
             <div className="mj_TrackerDetail_head">
-                <button type="button" className="mj_TrackerBack" aria-label="Back to For you" onClick={onBack}>
+                <button
+                    type="button"
+                    className={`mj_TrackerBack${back ? " mj_TrackerBack_labelled" : ""}`}
+                    aria-label={`Back to ${back ?? "For you"}`}
+                    onClick={onBack}
+                >
                     <ChevronLeftIcon />
+                    {back ? <span className="mj_TrackerBack_text">{back}</span> : null}
                 </button>
-                <span className="mj_TrackerItemHead_kind">
+                <span className="mj_TrackerItemHead_kind" data-kind={variant === "new" ? headKind : undefined}>
                     <span className="mj_TrackerItemHead_glyph" aria-hidden="true">
                         <TrackerGlyph kind={item.kind} />
                     </span>
                     #{item.num}
                     {/* Its own span so the new look can drop the kind word on a phone (FD-1). */}
-                    <span className="mj_TrackerItemHead_kindWord">
-                        {" · "}
-                        {variant === "new" &&
-                        item.kind === "question" &&
-                        (item.consent || item.labels.includes(CONSENT_LABEL))
-                            ? "Approval"
-                            : kindLabel(item.kind)}
-                    </span>
+                    {tasksDetail ? null : (
+                        <span className="mj_TrackerItemHead_kindWord">
+                            {" · "}
+                            {headKind === "approval" ? "Approval" : kindLabel(item.kind)}
+                        </span>
+                    )}
                 </span>
                 <span
                     className={`mj_TrackerStatusPill ${
                         urgent ? "mj_TrackerStatusPill_needsyou" : "mj_TrackerStatusPill_muted"
                     }`}
+                    data-status={variant === "new" ? pillStatus : undefined}
                 >
+                    {variant === "new" ? <StatusGlyph status={pillStatus === "open" ? "working" : pillStatus} /> : null}
                     {itemStatusText(item)}
                 </span>
+                {variant === "new" && headAge.age ? (
+                    <span className="mj_TrackerItemHead_age">
+                        {headAge.age}
+                        {headAge.ago ? <span className="mj_TrackerItemHead_ago"> ago</span> : null}
+                    </span>
+                ) : null}
                 {showMenu ? (
                     <div className="mj_TrackerMenu">
                         <button
@@ -1432,7 +1596,11 @@ export function ItemDetail({
                             <KebabIcon />
                         </button>
                         {menuOpen ? (
-                            <div className="mj_TrackerMenu_list" role="menu">
+                            <div
+                                className="mj_TrackerMenu_list mn_Menu_opaque"
+                                data-look={variant === "new" ? "new" : undefined}
+                                role="menu"
+                            >
                                 {canReopen ? (
                                     <button
                                         type="button"
@@ -1472,10 +1640,21 @@ export function ItemDetail({
                     </div>
                 ) : null}
                 <TrackerHeadArrows />
+                {onClose ? (
+                    <button
+                        type="button"
+                        className="mj_IconButton mj_TrackerDetail_close"
+                        aria-label="Close"
+                        title="Close"
+                        onClick={onClose}
+                    >
+                        <CloseIcon aria-hidden />
+                    </button>
+                ) : null}
             </div>
 
             <div className="mj_TrackerDetail_scroll" ref={scrollRef}>
-                {variant === "new" && (missionNum || showOrigin || filedBy) ? (
+                {variant === "new" && (missionNum || fieldOrigin || filedBy || factLabels.length > 0) ? (
                     <dl className="mj_TrackerFields">
                         {missionNum ? (
                             <div className="mj_TrackerFields_row">
@@ -1495,7 +1674,7 @@ export function ItemDetail({
                                 </dd>
                             </div>
                         ) : null}
-                        {showOrigin ? (
+                        {fieldOrigin ? (
                             <div className="mj_TrackerFields_row">
                                 <dt>Origin</dt>
                                 <dd>
@@ -1520,6 +1699,12 @@ export function ItemDetail({
                             <div className="mj_TrackerFields_row">
                                 <dt>Filed by</dt>
                                 <dd>{filedBy}</dd>
+                            </div>
+                        ) : null}
+                        {factLabels.length > 0 ? (
+                            <div className="mj_TrackerFields_row">
+                                <dt>Labels</dt>
+                                <dd>{factLabels.join(", ")}</dd>
                             </div>
                         ) : null}
                     </dl>
@@ -1572,7 +1757,7 @@ export function ItemDetail({
                         <span className="mj_TrackerLabel mj_TrackerLabel_routeElsewhere">↪ Handle elsewhere</span>
                     </div>
                 ) : null}
-                {item.labels.some((label) => label !== ROUTE_ELSEWHERE_LABEL) ? (
+                {variant === "current" && item.labels.some((label) => label !== ROUTE_ELSEWHERE_LABEL) ? (
                     <div className="mj_TrackerLabels">
                         {item.labels
                             .filter((label) => label !== ROUTE_ELSEWHERE_LABEL)
@@ -1584,9 +1769,9 @@ export function ItemDetail({
                     </div>
                 ) : null}
 
-                {item.links.length > 0 ? (
+                {shownLinks.length > 0 ? (
                     <div className="mj_TrackerLinks">
-                        {item.links.map((link) => (
+                        {shownLinks.map((link) => (
                             <LinkChip key={link.url} link={link} onTrackerLink={onTrackerLink} />
                         ))}
                     </div>
@@ -1618,7 +1803,7 @@ export function ItemDetail({
                         <span className="mj_TrackerComment_author">
                             {item.created_by === "user" ? "You" : (originParts.box ?? "Agent")}
                         </span>
-                        <span className="mj_TrackerComment_time">{formatRelativeTime(item.created_at)}</span>
+                        <span className="mj_TrackerComment_time">{detailAgeText(item.created_at)}</span>
                     </div>
                 ) : null}
                 {spawnCardDrawn ? null : (
@@ -1631,11 +1816,25 @@ export function ItemDetail({
                         proseClassName="mj_TrackerProse mj_TrackerItemBody"
                     />
                 )}
+                {choiceMark ? (
+                    <p className="mj_TrackerChoiceMark">
+                        {choiceMark === "below" ? (
+                            <>
+                                <ChevronDownIcon aria-hidden="true" />
+                                Choice below
+                            </>
+                        ) : (
+                            `You chose: ${choiceMark.chose}`
+                        )}
+                    </p>
+                ) : null}
 
-                {item.multi_select ? (
+                {isRetired(item.id) ? null : itemReplaced ? (
+                    <ReplacedActions className="mj_TrackerActions_superseded" />
+                ) : item.multi_select ? (
                     <MultiSelectActions
                         key={`${item.id}\n${chosenLabels(item, offeredActions).join("\n")}`}
-                        className="mj_TrackerItemActions"
+                        className={`mj_TrackerItemActions${isSuperseded(item.id) ? " mj_TrackerActions_superseded" : ""}`}
                         actions={offeredActions}
                         chosen={chosenLabels(item, offeredActions)}
                         disabled={busy || isRecord(item.id)}
@@ -1649,6 +1848,7 @@ export function ItemDetail({
                         chosen={chosenAction}
                         disabled={busy}
                         readOnly={isRecord(item.id)}
+                        superseded={isSuperseded(item.id)}
                         onTap={(label) => void tapItemAction(label)}
                     />
                 )}
@@ -1660,12 +1860,13 @@ export function ItemDetail({
                                 key={comment.id}
                                 client={client}
                                 item={item}
-                                comment={comment}
+                                comment={isRetired(comment.id) ? { ...comment, actions: [] } : comment}
                                 author={commentAuthor(comment, conversations, agents)}
                                 onOpenConvo={openConvo}
                                 onTrackerLink={onTrackerLink}
                                 actionsDisabled={busy}
                                 actionsReadOnly={item.state === "closed" || isRecord(comment.id)}
+                                actionsReplaced={isSuperseded(comment.id)}
                                 onTap={tap}
                                 onSendSelection={sendSelection}
                             />
@@ -1750,7 +1951,7 @@ export function ItemDetail({
                             disabled={busy}
                             onClick={() => fileInput.current?.click()}
                         >
-                            <PlusCircleIcon />
+                            {variant === "new" ? <PaperclipGlyph /> : <PlusCircleIcon />}
                         </button>
                         <input
                             ref={fileInput}
@@ -1767,7 +1968,13 @@ export function ItemDetail({
                             ref={replyBoxRef}
                             className="mj_TrackerComposer_input"
                             rows={1}
-                            placeholder={variant === "new" ? `Reply to ${replyTarget}…` : "Reply…"}
+                            placeholder={
+                                variant !== "new"
+                                    ? "Reply…"
+                                    : headKind === "approval" && item.state === "open"
+                                      ? "Ask a question first…"
+                                      : `Reply to ${replyTarget}…`
+                            }
                             value={reply}
                             disabled={busy}
                             onChange={(event) => editReply(event.target.value)}
@@ -1779,7 +1986,14 @@ export function ItemDetail({
                                 }
                             }}
                             onKeyDown={(event) => {
-                                if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                                // The new look sends like the chat composer (Enter sends, Shift+Enter
+                                // is a new line, nothing while an IME composes); the current look
+                                // keeps Enter for new lines and sends on Cmd/Ctrl+Enter.
+                                const sends =
+                                    variant === "new"
+                                        ? isSendKey(event)
+                                        : (event.metaKey || event.ctrlKey) && event.key === "Enter";
+                                if (sends) {
                                     event.preventDefault();
                                     void send(true);
                                 }
@@ -1799,7 +2013,7 @@ export function ItemDetail({
                             }
                             onClick={() => void send()}
                         >
-                            <SendIcon />
+                            {variant === "new" ? <SendUpGlyph /> : <SendIcon />}
                         </button>
                     </div>
                 )}

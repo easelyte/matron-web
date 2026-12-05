@@ -20,6 +20,7 @@ import { JournalApiError, knownErrorMessage } from "./api";
 import { lockedOutMessage } from "./password-rules";
 import type { MatronJournalClient } from "./client";
 import { DeviceSheet } from "./DevicesSettings";
+import { useNewSettings } from "./look";
 import type { AccountEmail, JournalUser } from "./types";
 
 /** The sentence for a refused address change. */
@@ -52,6 +53,7 @@ export function AccountEmailRow({ client }: { client: MatronJournalClient }): Re
     const [error, setError] = useState<string>();
     const [editing, setEditing] = useState(false);
     const mounted = useRef(true);
+    const fresh = useNewSettings();
 
     useEffect(() => {
         mounted.current = true;
@@ -89,7 +91,7 @@ export function AccountEmailRow({ client }: { client: MatronJournalClient }): Re
                 data-account-email={account.email ? "set" : "unset"}
             >
                 <span className="mj_SettingsSheet_switchText">
-                    <span>Email address</span>
+                    <span>{fresh ? "Account email" : "Email address"}</span>
                     <span className="mj_AccountEmail_value">{account.email ?? "Not set"}</span>
                     <span className="mj_SettingsSheet_help">
                         Used to reset your password if you forget it.
@@ -98,11 +100,11 @@ export function AccountEmailRow({ client }: { client: MatronJournalClient }): Re
                 </span>
                 <button
                     type="button"
-                    className="mj_SettingsSheet_clear"
+                    className={fresh ? "mj_SettingsSheet_rowButton" : "mj_SettingsSheet_clear"}
                     data-action="account-email"
                     onClick={() => setEditing(true)}
                 >
-                    {account.email ? "Change…" : "Add…"}
+                    {fresh ? (account.email ? "Change" : "Add") : account.email ? "Change…" : "Add…"}
                 </button>
             </div>
             {editing && (

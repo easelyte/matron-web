@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * detail, which reuses the tool / diff card markup handed in by the caller (renderDetail).
  */
 
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { List, type RowComponentProps } from "react-window";
 
 import {
@@ -35,6 +35,7 @@ import {
     type TurnItem,
     turnIssues,
 } from "./turn-grouping";
+import { ChatsLookContext } from "./chats-look";
 import { V6Icon, type V6IconName } from "./v6-icons";
 
 /** The live line changes at most once per interval; a newer text replaces a queued one (§2). */
@@ -230,6 +231,9 @@ export function TurnCard({
     const allSteps = useMemo(() => (isRunning && running ? [...steps, running] : steps), [steps, isRunning, running]);
     const issues = turnIssues(items) || mode === "stopped";
     const n = steps.length;
+    // The new Chats look says what the folded run did ("Ran 3 commands · Changed 2 files").
+    const skin = useContext(ChatsLookContext);
+    const summary = useMemo(() => (skin ? skin.stepsSummary(items) : ""), [skin, items]);
 
     // Resolve choreography: glyph + meta fade in the same box when a run finishes on screen.
     const wasRunningRef = useRef(mode === "running");
@@ -309,7 +313,18 @@ export function TurnCard({
     let glyph: React.ReactNode;
     let meta: React.ReactNode;
     let srStatus: string;
-    if (visualMode === "running" || visualMode === "slow") {
+    if ((visualMode === "running" || visualMode === "slow") && skin) {
+        // The new Chats look: the live line is the activity pill after the newest message, so the
+        // card (which sits where the turn's steps began) keeps its quiet summary.
+        glyph = <span className="mj_TurnCard_spinner" />;
+        meta = (
+            <>
+                <span className="mj_TurnCard_countLabel">{stepCount(n)}</span>
+                {summary && <span className="mn_StepsSummary">{summary}</span>}
+            </>
+        );
+        srStatus = `Working, ${stepCount(n)}`;
+    } else if (visualMode === "running" || visualMode === "slow") {
         glyph = <span className="mj_TurnCard_spinner" />;
         meta = (
             <>
@@ -354,13 +369,14 @@ export function TurnCard({
         meta = (
             <>
                 <span className="mj_TurnCard_countLabel">{stepCount(n)}</span>
+                {summary && <span className="mn_StepsSummary">{summary}</span>}
                 <span className="mj_TurnCard_sep mj_TurnCard_elapsedTotal">·</span>
                 <span className="mj_TurnCard_elapsedTotal">{formatDuration(durationMs)}</span>
             </>
         );
         srStatus = issues ? `Done with a problem along the way, ${stepCount(n)}` : `Done, ${stepCount(n)}`;
     }
-    const showElapsed = (visualMode === "running" || visualMode === "slow") && elapsedS > LIVE_ELAPSED_AFTER_S;
+    const showElapsed = (visualMode === "running" || visualMode === "slow") && !skin && elapsedS > LIVE_ELAPSED_AFTER_S;
     const showStop = visualMode === "slow" && Boolean(onStop);
 
     const row = (

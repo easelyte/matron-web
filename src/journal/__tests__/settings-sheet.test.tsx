@@ -12,7 +12,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { JournalApiError } from "../api";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
-import { getLook, reloadLooks } from "../look";
+import { getLook, LOOK_SCREENS, lookStorageKey, reloadLooks } from "../look";
 import { getSnapshot, setTheme } from "../theme";
 import { plainToolCards } from "../step-phrases";
 import type { ClientState, Conversation, DeviceDTO, ServerFrame, Session, UserDefaults } from "../types";
@@ -68,6 +68,7 @@ describe("Settings sheet (Mac grouped form)", () => {
 
     beforeEach(() => {
         localStorage.clear();
+        reloadLooks({ fresh: true });
         setTheme(null);
         container = document.createElement("div");
         document.body.append(container);
@@ -135,56 +136,21 @@ describe("Settings sheet (Mac grouped form)", () => {
         expect(plainToolCards()).toBe(false);
     });
 
-    it("turns the new For you look on and off from Appearance, saved for the next load", async () => {
+    it("switches every screen to the new look from old Appearance, saved for the next load", async () => {
         reloadLooks({ fresh: true });
         await openSettings();
-        const toggle = (): HTMLButtonElement =>
-            sheet()!.querySelector<HTMLButtonElement>('button[data-setting="look-for-you"]')!;
-        const row = toggle().closest(".mj_SettingsSheet_row")!;
-        expect(row.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
-        expect(row.textContent).toContain("New For you look");
-        expect(toggle().getAttribute("aria-checked")).toBe("false");
-        await act(async () => toggle().click());
-        expect(toggle().getAttribute("aria-checked")).toBe("true");
-        expect(getLook("for-you")).toBe("new");
-        expect(localStorage.getItem("matron-look.for-you")).toBe("new");
-        await act(async () => toggle().click());
-        expect(getLook("for-you")).toBe("current");
-        expect(localStorage.getItem("matron-look.for-you")).toBeNull();
-    });
-
-    it("turns the new Memories look on and off from Appearance, saved for the next load", async () => {
-        reloadLooks({ fresh: true });
-        await openSettings();
-        const toggle = (): HTMLButtonElement =>
-            sheet()!.querySelector<HTMLButtonElement>('button[data-setting="look-memories"]')!;
-        const row = toggle().closest(".mj_SettingsSheet_row")!;
-        expect(row.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
-        expect(row.textContent).toContain("New Memories look");
-        expect(toggle().getAttribute("aria-checked")).toBe("false");
-        await act(async () => toggle().click());
-        expect(getLook("memories")).toBe("new");
-        expect(localStorage.getItem("matron-look.memories")).toBe("new");
-        await act(async () => toggle().click());
-        expect(getLook("memories")).toBe("current");
-        expect(localStorage.getItem("matron-look.memories")).toBeNull();
-    });
-
-    it("turns the new Search look on and off from Appearance", async () => {
-        reloadLooks({ fresh: true });
-        await openSettings();
-        const toggle = (): HTMLButtonElement =>
-            sheet()!.querySelector<HTMLButtonElement>('button[data-setting="look-search"]')!;
-        const row = toggle().closest(".mj_SettingsSheet_row")!;
-        expect(row.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
-        expect(row.textContent).toContain("New Search look");
-        expect(toggle().getAttribute("aria-checked")).toBe("false");
-        await act(async () => toggle().click());
-        expect(getLook("search")).toBe("new");
-        expect(localStorage.getItem("matron-look.search")).toBe("new");
-        await act(async () => toggle().click());
-        expect(getLook("search")).toBe("current");
-        expect(localStorage.getItem("matron-look.search")).toBeNull();
+        const toggle = sheet()!.querySelector<HTMLButtonElement>('button[data-setting="old-look"]')!;
+        expect(toggle.closest("section")!.getAttribute("aria-labelledby")).toBe("mj-settings-appearance");
+        expect(toggle.closest(".mj_SettingsSheet_row")!.textContent).toContain("Use the old look");
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        expect(sheet()!.querySelectorAll('[data-setting^="look-"]')).toHaveLength(0);
+        await act(async () => toggle.click());
+        for (const screen of LOOK_SCREENS) {
+            expect(getLook(screen)).toBe("new");
+            expect(localStorage.getItem(lookStorageKey(screen))).toBe("new");
+        }
+        await act(async () => reloadLooks({ fresh: true }));
+        for (const screen of LOOK_SCREENS) expect(getLook(screen)).toBe("new");
     });
 
     it("signs out from the sheet and closes on Escape", async () => {
@@ -322,7 +288,7 @@ describe("Settings sheet (Mac grouped form)", () => {
             (client as unknown as { state: ClientState }).state.userSettings = { notices: true };
             await openSettings(client);
             expect(toggle()).toBeNull();
-            // No For you section (Appearance's "New For you look" switch is not it).
+            // No For you section.
             const titles = [...sheet()!.querySelectorAll(".mj_SettingsSheet_groupTitle")].map((h) => h.textContent);
             expect(titles).not.toContain("For you");
         });
@@ -868,6 +834,7 @@ describe("Settings sheet: New chats defaults", () => {
 
     beforeEach(() => {
         localStorage.clear();
+        reloadLooks({ fresh: true });
         setTheme(null);
         container = document.createElement("div");
         document.body.append(container);
@@ -1067,6 +1034,7 @@ describe("Settings sheet: Boxes defaults", () => {
 
     beforeEach(() => {
         localStorage.clear();
+        reloadLooks({ fresh: true });
         setTheme(null);
         container = document.createElement("div");
         document.body.append(container);

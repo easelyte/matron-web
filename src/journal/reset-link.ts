@@ -24,13 +24,18 @@ const RESET_PATH = /(?:^|\/)reset-password\/?$/;
 
 let taken: { token: string } | null | undefined;
 
+/** This page load is the reset-password page (a reset link was opened). */
+export function onResetPath(): boolean {
+    return RESET_PATH.test(window.location.pathname);
+}
+
 /**
  * The reset link this page was opened with, or null when it is not the reset page. The first
  * call reads the token and strips it from the address bar; later calls answer the same.
  */
 export function takeResetLink(): { token: string } | null {
     if (taken !== undefined) return taken;
-    if (!RESET_PATH.test(window.location.pathname)) {
+    if (!onResetPath()) {
         taken = null;
         return taken;
     }

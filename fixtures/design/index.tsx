@@ -16,6 +16,9 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=mission&theme=dark&look.mission=new           the mission page, from its own made-up
  *   ?screen=project&look.projects=new                      the project page, likewise
  *   ?screen=projects&look.projects=new                     Projects: the weekly timeline, likewise
+ *   ?screen=channels&look.shell=new&look.channels=new      Channels with the Alerts channel open,
+ *                                                          from its own fixture (&view=list: none
+ *                                                          open); in the current look, Alerts as a chat
  *                                                          fixture (no design frames yet)
  *   &look=current|new                                      which look the gallery shows; screens
  *                                                          follow the app's own ?look.for-you= switch
@@ -23,11 +26,13 @@ Please see LICENSE files in the repository root for full details.
  *   &view=list                                             For you with no item open, at any width
  *   &view=chats                                            the Chats list: no tracker view, no chat open
  *   &pins=N                                                N journal pins on the fixture's conversations
+ *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
  */
 
+import { setTheme } from "../../src/journal/theme";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
@@ -37,7 +42,32 @@ import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 
 import { MatronJournalClient } from "../../src/journal/client";
+import {
+    CHATS_DEMO_AGENTS,
+    CHATS_DEMO_CONVERSATIONS,
+    CHATS_DEMO_COORDINATOR,
+    CHATS_DEMO_NOW,
+    CHATS_DEMO_PINS,
+    CHATS_DEMO_SELECTED,
+    chatsDemoEvents,
+    ITEM_REF_TITLES,
+    itemRefsEvent,
+    chatsDemoHeaderData,
+    chatsDemoItems,
+} from "./chats-demo";
+import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
+import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
+import { parseBoxStatus } from "../../src/journal/api";
+import { parseSessionOptions } from "../../src/journal/new-session";
+import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
 import { MatronApp } from "../../src/journal/components";
+import { composerPartsState } from "../../src/journal/new/chats/parts-fixtures-composer";
+import { mediaPartsEvents } from "../../src/journal/new/chats/parts-fixtures-media";
+import {
+    timelinePartsContext,
+    timelinePartsEvents,
+    timelinePartsToolStream,
+} from "../../src/journal/new/chats/parts-fixtures-timeline";
 import { preloadShellChunks } from "../../src/journal/deferred-ui";
 import { getLook } from "../../src/journal/look";
 import { ForYouScreen } from "../../src/journal/new/for-you/ForYouScreen";
@@ -50,11 +80,12 @@ import {
 import { missionFixture } from "../../src/journal/new/mission/fixtures";
 import { projectFixture } from "../../src/journal/new/project/fixtures";
 import { timelineFixture } from "../../src/journal/new/projects/fixtures";
+import { channelPostsFixture, channelsFixture } from "../../src/journal/new/channels/fixtures";
 import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gallery";
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
 import { NeedsYouBadge, TrackerGlyph } from "../../src/journal/tracker/glyphs";
-import type { ClientState, Conversation, Session, TrackerItem } from "../../src/journal/types";
+import type { ClientState, Conversation, JournalEvent, Session, TrackerItem } from "../../src/journal/types";
 import "../../src/design/matron-tokens.css";
 // The app's own style sheets, in the order src/journal/index.tsx loads them.
 import "../../src/journal/shell.pcss";
@@ -83,6 +114,8 @@ interface DesignItem {
     comment_count: number;
     options: string[] | null;
     recommended_index: number | null;
+    /** An approval's ask: a session to start (the spawn request the app shows as a card). */
+    approval?: { action: string; box: string; folder: string; agent: string; asker: string; content: string };
 }
 interface DesignItems {
     clock: { now: string };
@@ -120,7 +153,7 @@ const params = new URLSearchParams(window.location.search);
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 const look = params.get("look") === "new" ? "new" : "current";
 const platform = params.get("platform") ?? "web";
-document.documentElement.setAttribute("data-theme", theme);
+setTheme(theme);
 // Not data-look: the app scopes new-look styles under [data-look="new"] on each screen's own root.
 document.documentElement.setAttribute("data-harness-look", look);
 document.documentElement.setAttribute("data-platform", platform);
@@ -180,7 +213,8 @@ export function toTrackerItem(d: DesignItem, order: number, ctx: MapContext): Tr
         title: d.title,
         body: d.body,
         labels,
-        links: [],
+        // A session-start approval stands for a spawn request; its card is read from the stub below.
+        links: d.approval ? [{ url: `matron://consent/spawn/${spawnRequestId(d.id)}` }] : [],
         supersedes: null,
         origin_convo_id: ctx.convoForAgent(d.agent),
         origin_device_id: ctx.deviceForBox(d.box),
@@ -251,12 +285,52 @@ function makeContext(
     };
 }
 
+function spawnRequestId(num: number): string {
+    return `sr_fixture_${num}`;
+}
+
+/** The spawn request behind each fixture approval, as the journal's permission_request event. */
+function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void {
+    const byId = new Map(data.items.filter((d) => d.approval).map((d) => [spawnRequestId(d.id), d]));
+    client.spawnConsentRows = async (convoId: string, requestId: string) => {
+        const d = byId.get(requestId);
+        if (!d?.approval) return { request: null, outcome: null };
+        const a = d.approval;
+        return {
+            request: {
+                seq: 1,
+                convo_id: convoId,
+                ts: Date.parse(d.created_at),
+                sender: "agent",
+                type: "permission_request",
+                payload: {
+                    kind: "agent_spawn",
+                    request_id: requestId,
+                    topic: a.action,
+                    task: a.content,
+                    target_name: a.box,
+                    workdir: `~/${a.folder}`,
+                    agent: a.agent,
+                    from_name: a.asker,
+                },
+            },
+            outcome: null,
+        };
+    };
+}
+
 function stubClient(client: MatronJournalClient): void {
     // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);
-    client.mediaUrl = (blobRef: string) =>
-        blobRef.startsWith("fixture-") ? Promise.resolve(FIXTURE_IMAGE) : realMediaUrl(blobRef);
+    const demoUrls = new Map<string, string>();
+    client.mediaUrl = (blobRef: string) => {
+        if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef);
+        const bytes = demoFile(blobRef);
+        if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
+        if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
+        return Promise.resolve(demoUrls.get(blobRef)!);
+    };
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
         "loadInbox",
@@ -270,9 +344,45 @@ function stubClient(client: MatronJournalClient): void {
         "loadBriefing",
         "markItemSeen",
         "answerConsentItem",
+        "loadOlderHistory",
+        "loadConversationMissions",
     ]) {
         stub[name] = async () => undefined;
     }
+    // `ops=<mode>`: the Ops page and its Boxes from the fixtures app's made-up fleet (fixtures/ops.ts),
+    // parsed as GET /devices is; a Wake finds the box booting.
+    const opsMode = params.get("ops") as OpsFixtureMode | null;
+    if (opsMode) {
+        stub.listAgents = async () =>
+            opsDevices(opsMode).map((d) => {
+                const raw = d as Record<string, unknown>;
+                const status = parseBoxStatus(raw.status);
+                return status ? { ...raw, status } : raw;
+            });
+        stub.journalMetrics = async () =>
+            parseMetrics({
+                user: { head_seq: opsMetrics.head_seq, devices: opsMetrics.devices },
+                sockets_connected: opsMetrics.sockets_connected,
+                journal_row_count: opsMetrics.journal_row_count,
+                db_file_size_bytes: opsMetrics.db_file_size_bytes,
+            });
+        stub.opsSnapshot = async (id: number, section: OpsSection) =>
+            sectionStateFromReply(section, await opsReply(opsMode, id, section));
+        stub.usageHistory = async () => opsUsageHistory(opsMode);
+        stub.probeAgent = async () => "booting";
+    } else {
+        // The boxes the page's own agents run on, all online (the New Chat sheet's box picker).
+        stub.listAgents = async () =>
+            client.getSnapshot().agents.map((agent) => ({
+                device_id: agent.device_id,
+                name: agent.name,
+                label: agent.name,
+                hostname: agent.name,
+                connected: true,
+            }));
+    }
+    // The New Chat sheet's offer: made-up folders, both agents, the model and effort pickers.
+    stub.sessionOptions = async () => parseSessionOptions(newSessionDemo(Date.now()));
 }
 
 /** The harness's `view` param: unset keeps each state's own view (For you, its item open as the
@@ -324,10 +434,13 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     tracker.inboxItems = [];
     tracker.missions = screen === "mission" ? [] : project.missions;
     tracker.projects = screen === "projects" ? project.projects : others;
-    if (screen === "projects") {
+    {
+        // The Projects sidebar stands beside the mission and project pages too.
         const timeline = timelineFixture(now);
         const timelineStub = client as unknown as Record<string, unknown>;
-        timelineStub.fetchTimelineWeeks = async () => ({ weeks: timeline.weeks, next_before: null });
+        // Older weeks exist (so the column shows Earlier weeks), and paging finds none.
+        timelineStub.fetchTimelineWeeks = async (before?: string) =>
+            before ? { weeks: [], next_before: null } : { weeks: timeline.weeks, next_before: "older" };
         timelineStub.fetchTimelineWeek = async (week: string) => {
             const page = timeline.pages[week];
             if (!page) throw new Error("no such week");
@@ -335,6 +448,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         };
         timelineStub.fetchTimelineList = async (kind: "quiet" | "long") => timeline[kind];
         timelineStub.fetchTimelineFinished = async () => timeline.finished;
+    }
+    if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
@@ -349,9 +464,167 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     createRoot(container).render(<MatronApp client={client} />);
 }
 
+/** `&long=1`: the demo thread sixty times over, so the timeline scrolls (the typing check). */
+function longThread(): JournalEvent[] {
+    const one = chatsDemoEvents();
+    const events: JournalEvent[] = [];
+    for (let round = 0; round < 60; round++)
+        for (const event of one)
+            events.push({ ...event, seq: events.length + 1, ts: event.ts - (59 - round) * 3_600_000 });
+    return events;
+}
+
+/** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
+ *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
+ *  with every timeline card, media part or composer extra instead; &connection=offline shows the
+ *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread. */
+function mountChats(): void {
+    if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
+        console.warn("design harness: clock not frozen for the chats demo");
+    }
+    const client = new MatronJournalClient();
+    stubClient(client);
+    const stub = client as unknown as Record<string, unknown>;
+    for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
+        stub[name] = async () => undefined;
+    }
+    stub.trackerLinkInfo = async (_user: string | null, num: number) => {
+        const title = ITEM_REF_TITLES[num];
+        return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
+    };
+    // Find in chat uses the real client with an in-memory stand-in for the journal's search.
+    if (params.get("find") === "1")
+        stub.api = {
+            searchConversation: async (conversationId: string, query: string) => ({
+                hits: client
+                    .getSnapshot()
+                    .events.filter(
+                        (event) =>
+                            event.convo_id === conversationId &&
+                            typeof event.payload.body === "string" &&
+                            event.payload.body.toLowerCase().includes(query.toLowerCase()),
+                    )
+                    .map((event) => ({ convo_id: event.convo_id, seq: event.seq })),
+            }),
+        };
+    // The Media, files and links sheet reads the open chat's events.
+    stub.conversationEvents = async () => client.getSnapshot().events;
+    const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
+    // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
+    // row opens its item inside, read from the same items.
+    const taskItems = chatsDemoItems();
+    if (params.get("tasks") === "1") {
+        stub.loadChatTasks = async () => undefined;
+        stub.readItem = async (num: number) => {
+            const item = taskItems.find((entry) => entry.num === num);
+            return item ? { item, comments: [] } : null;
+        };
+    }
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        // `&usage=1` also gives the open chat a summary, so Find in chat has something to sit above;
+        // `&title=short`: the open chat's title fits one line at every width.
+        conversations: CHATS_DEMO_CONVERSATIONS.map((convo) =>
+            convo.id !== CHATS_DEMO_SELECTED
+                ? convo
+                : {
+                      ...convo,
+                      ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
+                      ...(params.get("usage") === "1"
+                          ? {
+                                summary: "\u2022 The beta build is out and six of six testers have it installed.",
+                                summary_updated_at: CHATS_DEMO_NOW - 9 * 60_000,
+                            }
+                          : {}),
+                  },
+        ),
+        agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
+            params.get("header") === "reference" && agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent,
+        ),
+        agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
+        selectedConversationId: params.has("list") ? undefined : selected,
+        events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
+        pendingMessages: [],
+        connection: "online",
+        journalPins: CHATS_DEMO_PINS,
+        // taskBadge=1 adds a needs-you item to the selected chat without opening the Tasks pane.
+        inboxItems:
+            params.get("taskBadge") === "1"
+                ? [...taskItems, { ...taskItems[0], id: "it_demo_badge", num: 45, origin_convo_id: selected }]
+                : taskItems,
+        ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED
+            ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference")
+            : {}),
+        ...(params.get("usage") === "1"
+            ? {
+                  boxStatuses: {
+                      11: {
+                          reported_at: CHATS_DEMO_NOW,
+                          vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: CHATS_DEMO_NOW },
+                      },
+                  },
+              }
+            : {}),
+        coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
+        ...chatsPartsState(params.get("parts"), selected),
+        ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
+        ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
+    };
+    (client as unknown as { state: ClientState }).state = state;
+    const container = document.getElementById("matron");
+    if (!container) throw new Error("design container missing");
+    createRoot(container).render(<MatronApp client={client} />);
+}
+
+function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
+    const now = CHATS_DEMO_NOW;
+    if (parts === "timeline")
+        return {
+            events: [...timelinePartsEvents(now, convoId), itemRefsEvent(convoId)],
+            toolStreams: { [timelinePartsToolStream.messageRef]: timelinePartsToolStream },
+            sessionStatus: { context: timelinePartsContext },
+        };
+    if (parts === "media") return { events: mediaPartsEvents(now, convoId) };
+    if (parts === "composer") return { events: [], ...composerPartsState(now, convoId) };
+    return {};
+}
+
+/**
+ * Channels from its own fixture: with the screen's look on, its list with the Alerts channel open
+ * (none with `view=list`); in the current look, Alerts open as an ordinary chat.
+ */
+function mountChannels(): void {
+    const now = Date.now();
+    const { conversations, agents } = channelsFixture(now);
+    const client = new MatronJournalClient();
+    stubClient(client);
+    const open = view !== "list";
+    const state: ClientState = {
+        ...client.getSnapshot(),
+        phase: "signed-in",
+        session: SESSION,
+        conversations,
+        agents,
+        events: open ? channelPostsFixture(now) : [],
+        pendingMessages: [],
+        connection: "online",
+        hasOlderHistory: false,
+        ...(open ? { selectedConversationId: "box-a-alerts" } : {}),
+        ...(getLook("shell") === "new" && getLook("channels") === "new" ? { channelsView: { open: true } } : {}),
+    };
+    (client as unknown as { state: ClientState }).state = state;
+    const container = document.getElementById("matron");
+    if (!container) throw new Error("design container missing");
+    createRoot(container).render(<MatronApp client={client} />);
+}
+
 async function mountScreen(): Promise<void> {
     const screen = params.get("screen") ?? "for-you";
+    if (screen === "chats") return mountChats();
     if (screen === "mission" || screen === "project" || screen === "projects") return mountMission(screen);
+    if (screen === "channels") return mountChannels();
     const stateName = params.get("state") ?? "list";
     const [data, st] = await Promise.all([
         getJson<DesignItems>(`/design/fixtures/${screen}/items.json`),
@@ -372,13 +645,16 @@ async function mountScreen(): Promise<void> {
 
     const client = new MatronJournalClient();
     stubClient(client);
+    stubSpawnRequests(client, data);
     // The current look shows the list or one item, never both: only its detail states open one.
-    // The new look shows the selected item beside the list on Mac and web, as the frames do.
+    // The new look shows the selected item beside the list on Mac and web, as the frames do, where
+    // the two fit side by side (SH-15: from 760 wide); narrower, the list alone, as on iPhone.
     const newLook = params.get("look.for-you") === "new";
+    const sideBySide = window.innerWidth >= 760;
     const selected =
         view === null &&
         st.selected_id != null &&
-        (stateName.startsWith("detail") || (newLook && platform !== "iphone"));
+        (stateName.startsWith("detail") || (newLook && platform !== "iphone" && sideBySide));
     const selectedItem = selected ? byNum.get(st.selected_id as number) : undefined;
     const state: ClientState = {
         ...client.getSnapshot(),
@@ -391,6 +667,19 @@ async function mountScreen(): Promise<void> {
         connection: "online",
     };
     const pins = fixturePins(ctx.conversations, now);
+    // `memories=demo`: made-up memories for the Memories screen (screens-demo.ts).
+    if (params.get("memories") === "demo") state.memories = memoriesDemo(now);
+    // `search=demo`: Search answers every query with made-up hits (screens-demo.ts).
+    if (params.get("search") === "demo") {
+        const answer = searchDemo(now);
+        (client as unknown as Record<string, unknown>).searchEverything = async (query: string) => {
+            const q = query.trim();
+            const patch = q
+                ? { query: q, results: answer.results, chats: answer.chats ?? [], loading: false, failed: false }
+                : undefined;
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch({ globalSearch: patch });
+        };
+    }
     if (pins) state.journalPins = pins;
     const tracker = state as unknown as Record<string, unknown>;
     tracker.inboxItems = inboxItems;
@@ -441,16 +730,64 @@ async function mountScreen(): Promise<void> {
                           created_at: now - 60_000,
                       },
                   ];
-        tracker.trackerItem = {
-            item: {
-                ...selectedItem,
-                body: opened?.item.body ?? selectedItem.body,
-                attachments: opened?.item.attachments ?? selectedItem.attachments,
-                comment_count: comments.length || selectedItem.comment_count,
-                last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
-            },
-            comments,
+        // Synthetic thread cases for the answer-row layout check.
+        const answerCase = params.get("answer-case");
+        const answerBodies: Record<string, string> = {
+            short: "Which option?",
+            long: "We can take either approach. ".repeat(24) + "Which should we choose?",
+            bullets:
+                "Here are the options:\n\n- " +
+                "The first option fits the next release. ".repeat(8) +
+                "\n- Another option needs more review.",
+            numbered:
+                "Choose a plan:\n\n1. " +
+                "Review the proposed changes first. ".repeat(8) +
+                "\n2. Ship the smaller change.",
+            mission: "Choose a plan for [the mission](matron://mission/21).",
+            code: "Choose a format:\n\n```js\nconst example = " + "'sample'.repeat(10);".repeat(5) + "\n```",
+            table:
+                "Choose an option:\n\n| Option | Notes |\n| --- | --- |\n| A | " +
+                "A longer description ".repeat(12) +
+                " |\n| B | Short |",
         };
+        if (answerCase && answerBodies[answerCase]) {
+            const body = answerBodies[answerCase];
+            const opening = params.get("answer-at") === "opening";
+            const actions = ["Keep it", "Split it"];
+            tracker.trackerItem = {
+                item: {
+                    ...selectedItem,
+                    body: opening ? body : "Initial context.",
+                    actions: opening ? actions : [],
+                    attachments: [],
+                },
+                comments: opening
+                    ? []
+                    : [
+                          {
+                              id: "fixture-question",
+                              item_id: selectedItem.id,
+                              author: "agent",
+                              device_id: 0,
+                              kind: "comment",
+                              body,
+                              attachments: [],
+                              created_at: now - 60_000,
+                              actions,
+                          },
+                      ],
+            };
+        } else
+            tracker.trackerItem = {
+                item: {
+                    ...selectedItem,
+                    body: opened?.item.body ?? selectedItem.body,
+                    attachments: opened?.item.attachments ?? selectedItem.attachments,
+                    comment_count: comments.length || selectedItem.comment_count,
+                    last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
+                },
+                comments,
+            };
     }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
@@ -659,10 +996,26 @@ function shellChunksRendered(): Promise<void> {
     return Promise.all(shown).then(() => undefined);
 }
 
+/** What shows once the screen has rendered. */
+function readySelector(): string {
+    const screen = params.get("screen");
+    if (screen === "chats") {
+        return params.get("look.chats") === "new"
+            ? '.mj_ConversationListPanel[data-look="new"]'
+            : ".mj_ConversationListPanel";
+    }
+    // Channels: its list in the new look; in the current one the open chat, or the Chats list.
+    if (screen === "channels") {
+        if (getLook("shell") === "new" && getLook("channels") === "new") return ".mn_ChList";
+        return view === "list" ? ".mj_ConversationListPanel" : ".mj_ChatView_body";
+    }
+    return view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body";
+}
+
 (params.has("gallery")
     ? mountGallery()
     : mountScreen()
-          .then(() => waitFor(view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body"))
+          .then(() => waitFor(readySelector()))
           // The new frame's rail pins and tab bar are lazy chunks too.
           .then(() => preloadShellChunks())
           .then(() => shellChunksRendered())

@@ -1,0 +1,405 @@
+{
+  "web": {
+    "column": {
+      "width": 435
+    },
+    "title": {
+      "left": 18,
+      "fontSize": 20,
+      "fontWeight": 600,
+      "lineHeight": 28
+    },
+    "search": {
+      "left": 14,
+      "right": 15,
+      "height": 40,
+      "borderRadius": 11,
+      "fontSize": 13,
+      "background": [
+        230,
+        228,
+        222,
+        255
+      ],
+      "paddingLeft": 12
+    },
+    "tabs": {
+      "height": 37.2,
+      "counts": "Rooms:count,Archived:count"
+    },
+    "tab": {
+      "left": 14,
+      "fontSize": 13,
+      "fontWeight": 600,
+      "gapNext": 6
+    },
+    "tabCount": {
+      "fontSize": 12,
+      "fontWeight": 500
+    },
+    "boxFilter": {
+      "height": 43.2,
+      "borderBottomWidth": 1
+    },
+    "boxChip": {
+      "height": 24.2,
+      "fontSize": 13,
+      "borderRadius": 12
+    },
+    "section": {
+      "left": 0,
+      "height": 32.4,
+      "fontSize": 11,
+      "fontWeight": 600,
+      "letterSpacing": 0.8
+    },
+    "row": {
+      "left": 6,
+      "right": 7,
+      "height": 74.3,
+      "borderRadius": 12
+    },
+    "avatar": {
+      "left": 18,
+      "width": 30,
+      "insetRing": true
+    },
+    "rowTitle": {
+      "left": 64,
+      "fontSize": 13,
+      "fontWeight": 600
+    },
+    "rowMeta": {
+      "fontSize": 12
+    },
+    "rowPreview": {
+      "fontSize": 12,
+      "gapAbove": 2,
+      "lineHeight": 16.8
+    },
+    "rowTime": {
+      "fontSize": 11,
+      "relativeTime": true
+    },
+    "header": {
+      "height": 52
+    },
+    "newButton": {
+      "width": 67,
+      "height": 28,
+      "borderRadius": 10,
+      "fontSize": 13,
+      "fontWeight": 500,
+      "background": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "borderWidth": 1
+    },
+    "searchIcon": {
+      "width": 15
+    },
+    "tabOn": {
+      "borderBottomWidth": 2,
+      "borderBottomColour": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "fontWeight": 600
+    },
+    "boxLabel": {
+      "fontSize": 13
+    },
+    "boxChipOn": {
+      "background": [
+        27,
+        24,
+        21,
+        255
+      ],
+      "colour": [
+        247,
+        245,
+        240,
+        255
+      ],
+      "fontWeight": 600
+    },
+    "boxChipOff": {
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "fontWeight": 400
+    },
+    "sectionCount": {
+      "fontSize": 11,
+      "fontWeight": 600,
+      "letterSpacing": 0
+    },
+    "rowBox": {
+      "fontSize": 12,
+      "fontWeight": 500
+    },
+    "needsPill": {
+      "width": 32,
+      "height": 18,
+      "background": [
+        238,
+        230,
+        219,
+        255
+      ],
+      "colour": [
+        130,
+        74,
+        0,
+        255
+      ]
+    },
+    "unreadPill": {
+      "width": 17,
+      "height": 18,
+      "borderRadius": 8
+    },
+    "selectedRow": {
+      "background": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "shadow": "0px 1px 2px 0px 0px 6px 20px 0px",
+      "borderRadius": 12
+    }
+  },
+  "iphone": {
+    "column": {
+      "width": 390
+    },
+    "title": {
+      "left": 16,
+      "fontSize": 28,
+      "fontWeight": 700,
+      "lineHeight": 44
+    },
+    "search": null,
+    "tabs": {
+      "height": 40,
+      "counts": "Rooms:count,Archived:count"
+    },
+    "tab": {
+      "left": 14,
+      "fontSize": 15,
+      "fontWeight": 600,
+      "gapNext": 6
+    },
+    "tabCount": {
+      "fontSize": 12,
+      "fontWeight": 500
+    },
+    "boxFilter": {
+      "height": 43.2,
+      "borderBottomWidth": 1
+    },
+    "boxChip": {
+      "height": 24.2,
+      "fontSize": 13,
+      "borderRadius": 12
+    },
+    "section": {
+      "left": 0,
+      "height": 32.4,
+      "fontSize": 11,
+      "fontWeight": 600,
+      "letterSpacing": 0.8
+    },
+    "row": {
+      "left": 6,
+      "right": 6,
+      "height": 76.9,
+      "borderRadius": 12
+    },
+    "avatar": {
+      "left": 18,
+      "width": 30,
+      "insetRing": true
+    },
+    "rowTitle": {
+      "left": 64,
+      "fontSize": 15,
+      "fontWeight": 600
+    },
+    "rowMeta": {
+      "fontSize": 12
+    },
+    "rowPreview": {
+      "fontSize": 12,
+      "gapAbove": 2,
+      "lineHeight": 16.8
+    },
+    "rowTime": {
+      "fontSize": 11,
+      "relativeTime": true
+    },
+    "header": null,
+    "newButton": null,
+    "searchIcon": null,
+    "tabOn": {
+      "borderBottomWidth": 2,
+      "borderBottomColour": [
+        10,
+        96,
+        109,
+        255
+      ],
+      "fontWeight": 600
+    },
+    "boxLabel": {
+      "fontSize": 13
+    },
+    "boxChipOn": {
+      "background": [
+        27,
+        24,
+        21,
+        255
+      ],
+      "colour": [
+        247,
+        245,
+        240,
+        255
+      ],
+      "fontWeight": 600
+    },
+    "boxChipOff": {
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "fontWeight": 400
+    },
+    "sectionCount": {
+      "fontSize": 11,
+      "fontWeight": 600,
+      "letterSpacing": 0
+    },
+    "rowBox": {
+      "fontSize": 12,
+      "fontWeight": 500
+    },
+    "needsPill": {
+      "width": 32,
+      "height": 18,
+      "background": [
+        238,
+        230,
+        219,
+        255
+      ],
+      "colour": [
+        130,
+        74,
+        0,
+        255
+      ]
+    },
+    "unreadPill": {
+      "width": 17,
+      "height": 18,
+      "borderRadius": 8
+    },
+    "selectedRow": null
+  },
+  "web-dark": {
+    "column": {
+      "background": [
+        20,
+        26,
+        36,
+        255
+      ]
+    },
+    "search": {
+      "background": [
+        15,
+        20,
+        28,
+        255
+      ],
+      "colour": [
+        173,
+        182,
+        195,
+        255
+      ]
+    },
+    "rowTitle": {
+      "colour": [
+        230,
+        234,
+        241,
+        255
+      ]
+    },
+    "rowPreview": {
+      "colour": [
+        173,
+        182,
+        195,
+        255
+      ]
+    },
+    "newButton": {
+      "background": [
+        38,
+        49,
+        67,
+        255
+      ]
+    },
+    "boxChipOn": {
+      "background": [
+        230,
+        234,
+        241,
+        255
+      ],
+      "colour": [
+        20,
+        26,
+        36,
+        255
+      ]
+    },
+    "selectedRow": {
+      "background": [
+        28,
+        36,
+        49,
+        255
+      ]
+    }
+  }
+}

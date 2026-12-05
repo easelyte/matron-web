@@ -25,6 +25,7 @@ import {
     type ClientState,
     type Conversation,
     type DeviceDTO,
+    type JournalControlFrame,
     type JournalEphemeralFrame,
     type JournalEvent,
     type PendingMessage,
@@ -124,7 +125,7 @@ interface ClientInternals {
     scheduleRead(conversationId: string, upToSeq: number, delay?: number): void;
     flushRead(conversationId: string): Promise<void>;
     replaceSnapshot(): Promise<void>;
-    handleReady(): Promise<void>;
+    handleReady(hello?: JournalControlFrame): Promise<void>;
     refreshSelectedConversation(conversationId: string, database?: FakeDatabase, generation?: number): Promise<void>;
     sendPendingMessage(message: PendingMessage, connection?: { send: ReturnType<typeof jest.fn> }): void;
     uploadPendingAttachment(message: PendingMessage, file: File, owner: unknown): Promise<void>;
@@ -290,6 +291,45 @@ describe("MatronJournalClient state handling", () => {
         expect(state.readHighWater.size).toBe(0);
         expect(state.readTimers.size).toBe(0);
         expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it("keeps the initial snapshot's box roster on sign-in", async () => {
+        const client = new MatronJournalClient();
+        const database = fakeDatabase({ cursor: jest.fn().mockResolvedValue(undefined) });
+        const agents = [{ device_id: 11, name: "box-a" }];
+        jest.spyOn(JournalDatabase, "open").mockResolvedValue(database as unknown as JournalDatabase);
+        jest.spyOn(JournalConnection.prototype, "start").mockImplementation(() => undefined);
+        jest.spyOn(JournalApi.prototype, "messages").mockResolvedValue({ events: [] });
+        jest.spyOn(JournalApi.prototype, "snapshot").mockResolvedValue({
+            seq: 10,
+            conversations: CONVERSATIONS,
+            agents,
+        });
+        try {
+            await internals(client).startSession(SESSION);
+            expect(client.getSnapshot().agents).toEqual(agents);
+        } finally {
+            await client.logout();
+            jest.restoreAllMocks();
+        }
+    });
+
+    it("hydrates the snapshot roster on a cached start without fetching a snapshot", async () => {
+        const client = new MatronJournalClient();
+        const agents = [{ device_id: 11, name: "box-a" }];
+        const database = { ...fakeDatabase(), snapshotAgents: jest.fn().mockResolvedValue(agents) };
+        jest.spyOn(JournalDatabase, "open").mockResolvedValue(database as unknown as JournalDatabase);
+        jest.spyOn(JournalConnection.prototype, "start").mockImplementation(() => undefined);
+        jest.spyOn(JournalApi.prototype, "messages").mockResolvedValue({ events: [] });
+        const snapshot = jest.spyOn(JournalApi.prototype, "snapshot");
+        try {
+            await internals(client).startSession(SESSION);
+            expect(client.getSnapshot().agents).toEqual(agents);
+            expect(snapshot).not.toHaveBeenCalled();
+        } finally {
+            await client.logout();
+            jest.restoreAllMocks();
+        }
     });
 
     it("hydrates collapsed parents and folds a selected child after a cross-tab collapse", async () => {
@@ -3455,6 +3495,12 @@ describe("session creation orchestration", () => {
                     { value: "codex", label: "Codex" },
                 ],
                 default_agent: "claude",
+                effort_options: [
+                    { value: "default", label: "Default" },
+                    { value: "high", label: "High" },
+                    { value: "max" },
+                ],
+                default_effort: "medium",
             },
         });
         await expect(client.sessionOptions(9)).resolves.toEqual({
@@ -3464,6 +3510,11 @@ describe("session creation orchestration", () => {
             agents: ["claude", "codex"],
             defaultAgent: "claude",
             defaultFolder: undefined,
+            effortOptions: [
+                { value: "high", label: "High" },
+                { value: "max", label: "max" },
+            ],
+            defaultEffort: "medium",
         });
     });
 
@@ -4892,6 +4943,48 @@ describe("box defaults", () => {
         });
         return { promise, resolve, reject };
     }
+
+    it("loads all named agent devices on hello, including disconnected boxes", async () => {
+        const { client, api } = boxClient([MAPLE, PHONE, ELM]);
+        const state = internals(client);
+        state.database = fakeDatabase();
+        state.connection = { send: jest.fn().mockReturnValue(true) };
+        // A chat on a box the roster does not know (asleep or offline) asks for the devices.
+        const signedIn = signedInState(client);
+        state.state = {
+            ...signedIn,
+            conversations: [{ ...signedIn.conversations[0], agent_device_id: MAPLE.device_id }],
+        };
+
+        await state.handleReady({ kind: "control", op: "hello_ok" });
+        expect(api.devices).toHaveBeenCalledTimes(1);
+        expect(client.getSnapshot().agentDevices).toEqual([
+            { device_id: MAPLE.device_id, name: MAPLE.name },
+            { device_id: ELM.device_id, name: ELM.name },
+        ]);
+
+        // Once every chat's box is known, a reconnect does not fetch them again.
+        await state.handleReady({ kind: "control", op: "hello_ok" });
+        expect(api.devices).toHaveBeenCalledTimes(1);
+    });
+
+    it("skips fetching account devices on reconnect when chats have stored box names", async () => {
+        const { client, api } = boxClient([MAPLE, PHONE, ELM]);
+        const state = internals(client);
+        const signedIn = signedInState(client);
+        const conversations = signedIn.conversations.map((conversation) => ({
+            ...conversation,
+            agent_device_id: MAPLE.device_id,
+            agent_device_name: "maple",
+        }));
+        state.state = { ...signedIn, conversations };
+        state.database = fakeDatabase({ conversations: jest.fn().mockResolvedValue(conversations) });
+        state.connection = { send: jest.fn().mockReturnValue(true) };
+
+        await state.handleReady({ kind: "control", op: "hello_ok" });
+        await state.handleReady({ kind: "control", op: "hello_ok" });
+        expect(api.devices).not.toHaveBeenCalled();
+    });
 
     it("lists the agent boxes that carry defaults, connected first then by name", async () => {
         const { client } = boxClient([MAPLE, PHONE, ELM]);

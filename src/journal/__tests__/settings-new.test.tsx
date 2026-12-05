@@ -12,7 +12,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { JournalApiError } from "../api";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
-import { reloadLooks } from "../look";
+import { getLook, LOOK_SCREENS, lookStorageKey, reloadLooks } from "../look";
 import { matchGroups, SETTINGS_GROUPS } from "../new/settings/groups";
 import { resetSettingsGroup } from "../new/settings/SettingsLayout";
 import type { ClientState, Conversation, Session } from "../types";
@@ -65,8 +65,19 @@ describe("matchGroups", () => {
     it("matches a group's name or a row label, ignoring case", () => {
         expect(matchGroups("COORD").map((group) => group.key)).toEqual(["coordinator"]);
         expect(matchGroups("file transfers").map((group) => group.key)).toEqual(["coordinator"]);
-        expect(matchGroups("password").map((group) => group.key)).toEqual(["security"]);
+        expect(matchGroups("password").map((group) => group.key)).toEqual(["account"]);
         expect(matchGroups("nothing like this")).toEqual([]);
+    });
+
+    it("follows the design's groups: email, password and two-factor in Account, no Security group", () => {
+        expect(SETTINGS_GROUPS.map((group) => group.key)).not.toContain("security");
+        for (const query of ["security", "two-factor", "account email", "change password"]) {
+            expect(matchGroups(query).map((group) => group.key)).toEqual(["account"]);
+        }
+        expect(matchGroups("synced").map((group) => group.key)).toEqual(["notifications"]);
+        expect(matchGroups("needs-me only").map((group) => group.key)).toEqual(["notifications"]);
+        expect(matchGroups("qr code").map((group) => group.key)).toEqual(["devices"]);
+        expect(matchGroups("coordinator conversation").map((group) => group.key)).toEqual(["coordinator"]);
     });
 });
 
@@ -178,11 +189,9 @@ describe("Settings in the new look", () => {
         expect(shownGroups()).toEqual(["coordinator"]);
         expect(sheet().querySelector(".mn_Settings")?.getAttribute("data-page")).toBe("group");
 
-        await search("look");
+        await search("use the old look");
         expect(shownGroups()).toEqual(["appearance"]);
-        expect(sheet().querySelector('button[data-setting="look-settings"]')?.getAttribute("aria-checked")).toBe(
-            "true",
-        );
+        expect(sheet().querySelector('button[data-setting="old-look"]')?.getAttribute("aria-checked")).toBe("false");
 
         await search("zzzz");
         expect(shownGroups()).toEqual([]);
@@ -241,16 +250,20 @@ describe("Settings in the new look", () => {
         expect(sheet().querySelector(".mn_Settings")?.getAttribute("data-page")).toBe("list");
     });
 
-    it("turning the switch off brings back the current look", async () => {
+    it("turning the old look switch on brings back the current look", async () => {
         await openSettings();
 
         await act(async () => navItem("appearance").click());
-        await act(async () =>
-            sheet().querySelector<HTMLButtonElement>('button[data-setting="look-settings"]')!.click(),
-        );
+        await act(async () => sheet().querySelector<HTMLButtonElement>('button[data-setting="old-look"]')!.click());
         expect(sheet().getAttribute("data-look")).toBeNull();
         expect(sheet().querySelector(".mn_Settings")).toBeNull();
         expect(sheet().querySelector(".mj_SettingsSheet_head")).not.toBeNull();
+        for (const screen of LOOK_SCREENS) {
+            expect(getLook(screen)).toBe("current");
+            expect(localStorage.getItem(lookStorageKey(screen))).toBeNull();
+        }
+        await act(async () => reloadLooks({ fresh: true }));
+        for (const screen of LOOK_SCREENS) expect(getLook(screen)).toBe("current");
     });
 
     it("closes on Done", async () => {

@@ -1,0 +1,787 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The new Chats look's list: the Chats header, search, tabs, box filter, groups and rows. The
+   panel (nav.mj_ConversationListPanel) carries data-look="new" when the look is on; every rule is
+   scoped under it, so none of this reaches the current look. The rail beside it is not restyled.
+
+   Values with no design token yet are --mn-pending-* properties, declared once below. */
+
+[data-look="new"].mj_ConversationListPanel {
+    --mn-pending-avatar: 30px;
+    --mn-pending-ring-gap: 12%;
+    --mn-pending-ring-width: 1.5px;
+    --mn-pending-ring-spin: 3.2s;
+    --mn-pending-row-gap: var(--matron-space-7);
+    --mn-pending-row-tint: 16%;
+    --mn-pending-hover-tint: 3%;
+    --mn-pending-badge-tint: 10%;
+    --mn-pending-needs-tint: 14%;
+    --mn-pending-accent-tint: 12%;
+    --mn-pending-tab-underline: 2px;
+    --mn-pending-section-tracking: 0.07em;
+    --mn-pending-badge-size: 18px;
+    --mn-pending-chip-radius: 12px;
+    --mn-pending-chip-pad-y: 3px;
+    --mn-pending-chip-pad-x: 9px;
+    --mn-pending-tab-pad-bottom: 9px;
+    --mn-pending-row-margin-x: 6px;
+    --mn-pending-filter-pad-y: 9px;
+    --mn-pending-filter-pad-x: 14px;
+    --mn-pending-header-pad-top: 14px;
+    --mn-pending-header-pad-x: 18px;
+    --mn-pending-section-pad-top: 14px;
+    --mn-pending-section-pad-bottom: 3px;
+    --mn-pending-search-radius: 11px;
+    --mn-pending-search-inset-end: 15px;
+    --mn-pending-sub-pad-x: 7px;
+    --mn-pending-weight-regular: 400;
+    --mn-pending-weight-medium: 500;
+    --mn-pending-weight-semibold: 600;
+    --mn-pending-weight-bold: 700;
+    --mn-pending-dot: 6px;
+    --mn-pending-box-dot: 7px;
+    --mn-pending-title-tracking: -0.3px;
+    --mn-pending-title-tracking-large: -0.56px;
+    --mn-pending-button-line-tint: 18%;
+    --mn-pending-button-radius: 10px;
+    --mn-pending-button-press: 0.96;
+    --mn-pending-button-fast: 0.12s;
+    --mn-pending-button-press-fast: 0.06s;
+    --mn-pending-button-hover-tint: 7%;
+    --mn-pending-search-icon: 15px;
+    --mn-pending-new-icon: 12px;
+    --mn-pending-new-icon-pull-start: -2.5px;
+    --mn-pending-new-icon-pull-end: -1.5px;
+    --mn-pending-focus-ring: 1.5px;
+    --mn-pending-tabs-gap-above: 3px;
+    --mn-pending-tab-gap: 5px;
+    --mn-pending-tab-count: 12px;
+    --mn-pending-tab-line: 2px;
+    --mn-pending-tab-overlap: -1px;
+    --mn-pending-avatar-nudge: 1px;
+    --mn-pending-avatar-initial: 11px;
+    --mn-pending-badge-radius: 8px;
+    --mn-pending-badge-min: 16px;
+    --mn-pending-select-shadow: 0 1px 2px rgba(30, 28, 20, 0.06), 0 6px 20px rgba(30, 28, 20, 0.07);
+    --mn-pending-bxarr-size: 22px;
+    --mn-pending-bxarr-fade: 28px;
+    --mn-pending-bxarr-icon: 12px;
+    --mn-pending-bxarr-left: 56px;
+    --mn-pending-bxarr-right: 8px;
+
+    /* Box colours: the slot comes from boxSlot() in model.ts. */
+    --mn-pending-needs-tint-dark: 20%;
+    --mn-pending-select-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.28);
+    --mn-needs-tint: var(--mn-pending-needs-tint);
+    --mn-select-shadow: var(--mn-pending-select-shadow);
+
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    font-family: var(--mj-font-family-ui);
+}
+
+:root[data-theme="dark"] [data-look="new"].mj_ConversationListPanel {
+    --mn-needs-tint: var(--mn-pending-needs-tint-dark);
+    --mn-select-shadow: var(--mn-pending-select-shadow-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"].mj_ConversationListPanel {
+        --mn-needs-tint: var(--mn-pending-needs-tint-dark);
+        --mn-select-shadow: var(--mn-pending-select-shadow-dark);
+    }
+}
+
+/* ---------- Header and search ---------- */
+
+[data-look="new"] .mj_ConversationListHeader {
+    padding: var(--mn-pending-header-pad-top) var(--mn-pending-header-pad-x) var(--matron-space-5);
+}
+
+[data-look="new"] .mj_ConversationListTitle {
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-body-ratio);
+    letter-spacing: var(--mn-pending-title-tracking);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ConversationSearch {
+    padding: var(--matron-space-1) var(--mn-pending-search-inset-end) var(--matron-space-1)
+        var(--mn-pending-filter-pad-x);
+}
+
+[data-look="new"] .mj_ConversationSearch_field {
+    gap: var(--matron-space-4);
+    height: var(--matron-height-field);
+    padding: 0 var(--matron-space-6);
+    border: 0;
+    border-radius: var(--mn-pending-search-radius);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mj_ConversationSearch_field:focus-within,
+[data-look="new"] .mj_ConversationSearch_field:has(.mj_SearchField_input:focus-visible) {
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--mn-pending-focus-ring) var(--matron-accent-fill);
+    outline: none;
+}
+
+[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_icon {
+    width: var(--mn-pending-search-icon);
+    height: var(--mn-pending-search-icon);
+    margin-left: 0;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input {
+    padding: 0 var(--matron-space-1);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ConversationSearch_field .mj_SearchField_input::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+/* ---------- Tabs: All, Needs you, Rooms, Archived ---------- */
+
+[data-look="new"] .mn_ChatTabs {
+    display: flex;
+    padding: 0 var(--mn-pending-filter-pad-x);
+    gap: var(--matron-space-3);
+    margin-top: var(--mn-pending-tabs-gap-above);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_ChatTabs_tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mn-pending-tab-gap);
+    margin-bottom: var(--mn-pending-tab-overlap);
+    padding: var(--matron-space-4) var(--matron-space-4) var(--mn-pending-tab-pad-bottom);
+    border: 0;
+    border-bottom: var(--mn-pending-tab-line) solid transparent;
+    background: none;
+    color: var(--matron-text-tertiary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_ChatTabs_tab[aria-pressed="true"] {
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+    border-bottom-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_ChatTabs_tab[aria-pressed="false"]:hover,
+[data-look="new"] .mn_BoxFilter_chip[aria-pressed="false"]:hover {
+    background: var(--matron-line-default);
+}
+
+[data-look="new"] .mn_ChatTabs_count {
+    color: var(--matron-text-tertiary);
+    font-size: var(--mn-pending-tab-count);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_ChatTabs_tab[aria-pressed="true"] .mn_ChatTabs_count {
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_ChatTabs_tab:focus-visible,
+[data-look="new"] .mn_BoxFilter_chip:focus-visible,
+[data-look="new"] .mn_ChatList_morePins:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+/* ---------- Box filter ---------- */
+
+[data-look="new"] .mn_BoxFilter {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    padding: var(--mn-pending-filter-pad-y) var(--mn-pending-filter-pad-x);
+    overflow-x: auto;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    scrollbar-width: none;
+}
+
+[data-look="new"] .mn_BoxFilter_label {
+    margin-right: var(--matron-space-2);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_BoxFilter_chip {
+    flex: none;
+    padding: var(--mn-pending-chip-pad-y) var(--mn-pending-chip-pad-x);
+    border: 0;
+    border-radius: var(--mn-pending-chip-radius);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_BoxFilter_chip[aria-pressed="true"] {
+    background: var(--matron-text-primary);
+    color: var(--matron-surface-page);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* ---------- Groups ---------- */
+
+[data-look="new"] .mj_ConversationList {
+    padding-top: 0;
+}
+
+[data-look="new"] .mj_ConversationListGroup_label {
+    display: flex;
+    gap: var(--matron-space-3);
+    margin: 0;
+    padding: var(--mn-pending-section-pad-top) var(--matron-space-6) var(--mn-pending-section-pad-bottom);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    line-height: var(--matron-line-body-ratio);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-section-tracking);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_ChatList_groupCount {
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+[data-look="new"] .mn_ChatList_morePins {
+    display: block;
+    margin: var(--matron-space-1) var(--matron-space-6) var(--matron-space-2);
+    padding: var(--matron-space-2) var(--matron-space-3);
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: none;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_ChatList_morePins:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_ConversationListEmpty {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-body);
+}
+
+/* ---------- Row ---------- */
+
+[data-look="new"] .mn_ChatRow {
+    display: grid;
+    grid-template-columns: var(--mn-pending-avatar) minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--mn-pending-row-gap);
+    width: calc(100% - 2 * var(--mn-pending-row-margin-x));
+    min-height: 0;
+    margin: 0 var(--mn-pending-row-margin-x);
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border-radius: var(--matron-radius-card);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_ChatRow:hover {
+    background: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-hover-tint), transparent);
+}
+
+[data-look="new"] .mn_ChatRow.mj_ConversationListItem_selected {
+    background: var(--matron-surface-card);
+    box-shadow: var(--mn-select-shadow);
+}
+
+/* Avatar: the box's initial in the box colour on a tint of it; a pin shows its mark. */
+[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar {
+    position: relative;
+    display: inline-flex;
+    width: var(--mn-pending-avatar);
+    height: var(--mn-pending-avatar);
+    align-items: center;
+    justify-content: center;
+    margin-top: var(--mn-pending-avatar-nudge);
+    border-radius: 50%;
+    background: color-mix(
+        in srgb,
+        var(--mn-box, var(--matron-text-secondary)) var(--mn-pending-row-tint),
+        var(--matron-surface-card)
+    );
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--mn-box, var(--matron-text-secondary));
+    font-size: var(--mn-pending-avatar-initial);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: 1;
+}
+
+[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar svg {
+    width: var(--matron-type-bar);
+    height: var(--matron-type-bar);
+}
+
+[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_pin {
+    background: var(--matron-surface-card);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_room {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
+/* The running ring: a gap, then a 1.5px ring whose top is the working colour, turning slowly. */
+[data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_running::after {
+    position: absolute;
+    inset: calc(-1 * var(--mn-pending-ring-gap));
+    border: var(--mn-pending-ring-width) solid color-mix(in srgb, var(--matron-status-working) 25%, transparent);
+    border-top-color: var(--matron-status-working);
+    border-right-color: color-mix(in srgb, var(--matron-status-working) 45%, transparent);
+    border-radius: 50%;
+    animation: mn_ChatRing var(--mn-pending-ring-spin) linear infinite;
+    content: "";
+}
+
+@keyframes mn_ChatRing {
+    to {
+        transform: rotate(1turn);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"].mj_ConversationListPanel .mn_ChatAvatar_running::after {
+        border-color: color-mix(in srgb, var(--matron-status-working) 65%, transparent);
+        animation: none;
+    }
+}
+
+[data-look="new"] .mn_ChatRow_text {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+/* Only the title is bold. */
+[data-look="new"] .mn_ChatRow_title {
+    overflow-wrap: anywhere;
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: 1.3;
+}
+
+[data-look="new"] .mn_ChatRow_meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-1) var(--matron-space-5);
+    margin-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_ChatRow_state_running {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mn_ChatRow_state_running::before {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+}
+
+[data-look="new"] .mn_ChatRow_box {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_ChatRow_box::before {
+    width: var(--mn-pending-box-dot);
+    height: var(--mn-pending-box-dot);
+    border-radius: 50%;
+    background: var(--mn-box, var(--matron-text-tertiary));
+    content: "";
+}
+
+[data-look="new"] .mn_ChatRow_preview {
+    overflow: hidden;
+    margin-top: var(--matron-space-1);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_ChatRow_unread .mn_ChatRow_preview {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_ChatRow_side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_ChatRow_time {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_ChatRow_badges {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_ChatRow_new,
+[data-look="new"] .mn_ChatRow_needs,
+[data-look="new"] .mn_ChatRow_unreadCount {
+    display: inline-flex;
+    min-width: var(--mn-pending-badge-size);
+    height: var(--mn-pending-badge-size);
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--matron-space-3);
+    border-radius: var(--matron-radius-chip);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_ChatRow_new {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-accent-tint), transparent);
+    color: var(--matron-accent-fill);
+}
+
+/* Solid, so a row's hover or selected fill does not show through. */
+[data-look="new"] .mn_ChatRow_needs {
+    padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-needs-tint), var(--matron-surface-card));
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_ChatRow_unreadCount {
+    min-width: var(--mn-pending-badge-min);
+    padding: 0 var(--matron-badge-pad-x);
+    border-radius: var(--mn-pending-badge-radius);
+    background: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-badge-tint), transparent);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_ChatRow_unreadDot {
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    border-radius: 50%;
+    background: var(--matron-accent-fill);
+}
+
+/* The sub-chats count of a collapsed parent: branch glyph and count. */
+[data-look="new"] .mn_ChatRow_subs {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-1);
+    padding: var(--matron-space-1) var(--mn-pending-sub-pad-x);
+    border-radius: var(--matron-radius-chip);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_ChatRow_subs svg {
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_ChatRow_subs_unread {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-accent-tint), transparent);
+    color: var(--matron-accent-fill);
+}
+
+/* Phone width: a touch more size, as the iPhone list. A media query on purpose, not a container
+   query: the list is always narrow on a desktop too, so its own width cannot tell a phone apart.
+   700px is where the app's layout turns into the phone one (mobile.pcss). */
+@media (max-width: 700px) {
+    [data-look="new"] .mn_ChatTabs_tab,
+    [data-look="new"] .mn_ChatRow {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] .mj_ConversationListHeader {
+        padding-inline: var(--matron-space-7);
+    }
+
+    /* The large title shares the height of the header actions. */
+    [data-look="new"] .mj_ConversationListTitle {
+        font-size: var(--matron-type-root-title);
+        font-weight: var(--mn-pending-weight-bold);
+        line-height: var(--matron-height-glass);
+        letter-spacing: var(--mn-pending-title-tracking-large);
+    }
+
+    /* Keep the wider touch target for a short box label. */
+    [data-look="new"] .mn_BoxFilter_chip {
+        min-width: var(--matron-height-glass);
+        min-height: var(--matron-height-pill);
+    }
+
+    /* Keep a single baseline-aligned line on the phone as on desktop. */
+    [data-look="new"] .mn_ChatTabs_tab {
+        min-width: var(--matron-height-glass);
+        justify-content: center;
+        min-height: var(--matron-height-field);
+    }
+
+    [data-look="new"] .mn_ChatTabs_tab,
+    [data-look="new"] .mn_BoxFilter_chip,
+    [data-look="new"] .mn_ChatList_morePins {
+        position: relative;
+    }
+
+    /* The tabs keep the design's 40 and take taps across 44. */
+    [data-look="new"] .mn_ChatTabs_tab::after,
+    [data-look="new"] .mn_BoxFilter_chip::after,
+    [data-look="new"] .mn_ChatList_morePins::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: max(100%, var(--matron-height-glass));
+        translate: 0 -50%;
+    }
+}
+
+/* Header button, pinned label, mission line */
+
+[data-look="new"] .mn_ChatList_pinIcon {
+    align-self: center;
+    flex: none;
+    width: var(--matron-type-label);
+    height: var(--matron-type-label);
+}
+
+/* The mission sits in the meta line, as its last item, and wraps to a line of its own when the
+   row is narrow. */
+[data-look="new"] .mn_ChatRow_mission {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-1);
+    min-width: 0;
+    max-width: 100%;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-regular);
+}
+
+[data-look="new"] .mn_ChatRow_mission_link {
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_ChatRow_mission_link:hover span {
+    color: var(--matron-text-secondary);
+    text-decoration: underline;
+}
+
+[data-look="new"] .mn_ChatRow_mission svg {
+    flex: none;
+    width: var(--matron-type-label);
+    height: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_ChatRow_mission span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (min-width: 701px) {
+    [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new {
+        width: auto;
+        height: var(--matron-height-button);
+        gap: var(--matron-space-2);
+        padding: 0 var(--matron-space-6);
+        border: var(--matron-border-hair) solid
+            color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-button-line-tint), transparent);
+        border-radius: var(--mn-pending-button-radius);
+        background: var(--matron-surface-raised);
+        color: var(--matron-text-primary);
+        font-size: var(--matron-type-body);
+        font-weight: var(--mn-pending-weight-medium);
+        transition:
+            background var(--mn-pending-button-fast),
+            border-color var(--mn-pending-button-fast),
+            transform var(--mn-pending-button-press-fast);
+    }
+
+    [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new:hover {
+        border-color: var(--matron-text-primary);
+        background: color-mix(
+            in srgb,
+            var(--matron-text-primary) var(--mn-pending-button-hover-tint),
+            var(--matron-surface-raised)
+        );
+    }
+
+    [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new:active {
+        transform: scale(var(--mn-pending-button-press));
+    }
+
+    [data-look="new"] .mn_ChatList_new svg {
+        width: var(--mn-pending-new-icon);
+        height: var(--mn-pending-new-icon);
+        margin-inline: var(--mn-pending-new-icon-pull-start) var(--mn-pending-new-icon-pull-end);
+    }
+
+    /* The 32px actions sit inside the 28px title line, so the header is 52 tall. */
+    [data-look="new"] .mj_ConversationListHeaderActions {
+        margin-block: calc(-1 * var(--matron-space-1));
+    }
+}
+
+@media (max-width: 700px) {
+    [data-look="new"] .mj_ConversationListHeaderActions > .mn_ChatList_new {
+        display: inline-flex;
+    }
+
+    [data-look="new"] .mn_ChatList_newText,
+    [data-look="new"] .mn_ChatRow_mission {
+        display: none;
+    }
+}
+
+/* Tab counts, times, box scroll */
+
+[data-look="new"] .mn_BoxFilter_wrap {
+    position: relative;
+}
+
+[data-look="new"] .mn_BoxFilter_arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: var(--mn-pending-bxarr-size);
+    height: var(--mn-pending-bxarr-size);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow:
+        0 var(--matron-border-hair) var(--matron-space-2) var(--matron-line-default),
+        0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    cursor: pointer;
+    z-index: 2;
+}
+
+[data-look="new"] .mn_BoxFilter_arrow svg {
+    width: var(--mn-pending-bxarr-icon);
+    height: var(--mn-pending-bxarr-icon);
+}
+
+[data-look="new"] .mn_BoxFilter_arrow_left {
+    left: var(--mn-pending-bxarr-left);
+}
+
+[data-look="new"] .mn_BoxFilter_arrow_right {
+    right: var(--mn-pending-bxarr-right);
+}
+
+/* While there is more to scroll, the chips fade out under the arrow instead of showing past it.
+   The mask only reads alpha, so any opaque colour does. */
+[data-look="new"] .mn_BoxFilter_wrap:has(.mn_BoxFilter_arrow_right) .mn_BoxFilter {
+    mask-image: linear-gradient(
+        to right,
+        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        transparent
+    );
+}
+
+[data-look="new"] .mn_BoxFilter_wrap:has(.mn_BoxFilter_arrow_left) .mn_BoxFilter {
+    mask-image: linear-gradient(
+        to left,
+        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        transparent
+    );
+}
+
+[data-look="new"] .mn_BoxFilter_wrap:has(.mn_BoxFilter_arrow_left):has(.mn_BoxFilter_arrow_right) .mn_BoxFilter {
+    mask-image: linear-gradient(
+        to right,
+        transparent,
+        var(--matron-text-primary) var(--mn-pending-bxarr-fade),
+        var(--matron-text-primary) calc(100% - var(--mn-pending-bxarr-fade)),
+        transparent
+    );
+}
+
+/* Phone width: the arrows keep their 22 and take taps across a 44 square; the right one's stops
+   at the screen's edge. */
+@media (max-width: 700px) {
+    [data-look="new"] .mn_BoxFilter_arrow::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        translate: -50% -50%;
+    }
+
+    [data-look="new"] .mn_BoxFilter_arrow_right::after {
+        left: auto;
+        right: calc(-1 * var(--mn-pending-bxarr-right));
+        translate: 0 -50%;
+    }
+}
+
+[data-look="new"] .mn_BoxFilter_arrow:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+/* Sub-chat count: the quiet label size and colour of the sub-chats line. */
+[data-look="new"] .mn_ChatRow_subs {
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_ChatRow_subs:not(.mn_ChatRow_subs_unread) {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_ChatRow_subs svg {
+    width: var(--matron-type-label);
+    height: var(--matron-type-label);
+}

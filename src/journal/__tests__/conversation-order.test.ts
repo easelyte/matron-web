@@ -92,6 +92,73 @@ describe("conversation list ordering by last message time", () => {
         expect(row.auto_title).toBe("[ab] the topic");
     });
 
+    it("keeps a convo_meta's kind, and leaves it alone when a meta omits it", async () => {
+        const db = await openDb();
+        await db.applyJournal(
+            evt({
+                seq: 1,
+                convo_id: "box-a-alerts",
+                ts: 1000,
+                type: "convo_meta",
+                payload: { title: "Alerts", kind: "channel" },
+            }),
+        );
+        expect((await db.conversations())[0].kind).toBe("channel");
+        await db.applyJournal(
+            evt({ seq: 2, convo_id: "box-a-alerts", ts: 2000, type: "convo_meta", payload: { title: "x" } }),
+        );
+        expect((await db.conversations())[0].kind).toBe("channel");
+        await db.applyJournal(
+            evt({ seq: 3, convo_id: "c-b", ts: 3000, type: "convo_meta", payload: { title: "b", kind: null } }),
+        );
+        expect((await db.conversations()).find((row) => row.id === "c-b")?.kind).toBeNull();
+    });
+
+    it("keeps snapshot box names and applies only present box name updates", async () => {
+        const db = await openDb();
+        await db.replaceWithSnapshot({
+            seq: 1,
+            conversations: [
+                {
+                    id: "c-a",
+                    title: "Chat",
+                    session_state: "idle",
+                    last_seq: 1,
+                    unread_count: 0,
+                    snippet: "",
+                    created_at: 1000,
+                    agent_device_id: 7,
+                    agent_device_name: "box-a",
+                },
+            ],
+        });
+        const name = async () => (await db.conversations())[0].agent_device_name;
+        const meta = (seq: number, payload: Record<string, unknown>) =>
+            db.applyJournal(evt({ seq, convo_id: "c-a", ts: seq * 1000, type: "convo_meta", payload }));
+        expect(await name()).toBe("box-a");
+        await meta(2, { agent_device_name: "box-b" });
+        expect(await name()).toBe("box-b");
+        await meta(3, { title: "Renamed chat" });
+        expect(await name()).toBe("box-b");
+        await meta(4, { agent_device_name: null });
+        expect(await name()).toBeNull();
+    });
+
+    it("takes a retitle's mission_num, keeps it when a meta omits it, and clears it on null", async () => {
+        const db = await openDb();
+        const meta = (seq: number, payload: Record<string, unknown>) =>
+            db.applyJournal(evt({ seq, convo_id: "c-m", ts: seq * 1000, type: "convo_meta", payload }));
+        const num = async () => (await db.conversations())[0].mission_num;
+        await meta(1, { title: "[ab] Mission", auto_title: "[ab] Topic", mission_num: 7 });
+        expect(await num()).toBe(7);
+        await meta(2, { title: "[ab] Mission", auto_title: "[ab] Other topic" });
+        expect(await num()).toBe(7);
+        await meta(3, { title: "[ab] Topic", auto_title: "[ab] Topic", mission_num: null });
+        expect(await num()).toBeNull();
+        await meta(4, { title: "[ab] Mission", auto_title: "[ab] Topic", mission_num: "7" });
+        expect(await num()).toBeNull();
+    });
+
     it("keeps ordering stable when a non-message frame hits a conversation tied on last_ts", async () => {
         const db = await openDb();
         // Two conversations whose newest messages share a millisecond (last_ts tie).

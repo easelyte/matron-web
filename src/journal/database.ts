@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import {
+    type AgentRosterEntry,
     coerceParentId,
     type Conversation,
     enforceToolLogTtl,
@@ -22,6 +23,7 @@ const DATABASE_VERSION = 1;
 // Rows per expireToolLogs transaction (see there).
 const EXPIRE_CHUNK_ROWS = 500;
 const CURSOR_KEY = "cursor";
+const SNAPSHOT_AGENTS_KEY = "snapshot_agents";
 const BACKFILL_KEY = "subchat_backfill_v1";
 const OUTCOME_BACKFILL_KEY = "session_outcome_backfill_v1";
 const OUTCOME_BACKFILL_ATTEMPT_KEY = "session_outcome_backfill_attempt_v1";
@@ -166,6 +168,10 @@ async function applyEventToConversation(
         // conversation born live knows its box before the next snapshot.
         const box = event.payload.agent_device_id;
         if (typeof box === "number" && Number.isFinite(box)) conversation.agent_device_id = box;
+        if ("agent_device_name" in event.payload) {
+            const name = event.payload.agent_device_name;
+            conversation.agent_device_name = typeof name === "string" ? name : null;
+        }
         // Room membership: a present value replaces the stored one; an absent key keeps it.
         Object.assign(conversation, membershipFrom(event.payload));
         // agent_kind rides convo_meta so a live-created codex/claude row is
@@ -174,6 +180,18 @@ async function applyEventToConversation(
         // the recorded kind untouched.
         if (typeof event.payload.agent_kind === "string" && event.payload.agent_kind) {
             conversation.agent_kind = event.payload.agent_kind;
+        }
+        // kind is fixed at creation; a meta that carries it says what the journal decided, and
+        // one without it (an older journal, a membership-only meta) leaves the row as it is.
+        if ("kind" in event.payload) {
+            const kind = event.payload.kind;
+            conversation.kind = typeof kind === "string" && kind ? kind : null;
+        }
+        // A journal retitle says which mission now names the conversation; a meta without the key
+        // (the bridge's own rename) leaves the stored number as it is.
+        if ("mission_num" in event.payload) {
+            const num = event.payload.mission_num;
+            conversation.mission_num = typeof num === "number" && Number.isInteger(num) && num > 0 ? num : null;
         }
         // The pinned digest rides convo_meta so the summary surface refreshes live
         // instead of only at /snapshot. The always-both-keys guarantee holds
@@ -286,6 +304,13 @@ export class JournalDatabase {
         const value = await requestResult(transaction.objectStore("meta").get(CURSOR_KEY));
         await transactionDone(transaction);
         return typeof value === "number" ? value : undefined;
+    }
+
+    public async snapshotAgents(): Promise<AgentRosterEntry[]> {
+        const transaction = this.database.transaction("meta", "readonly");
+        const value = await requestResult(transaction.objectStore("meta").get(SNAPSHOT_AGENTS_KEY));
+        await transactionDone(transaction);
+        return Array.isArray(value) ? value : [];
     }
 
     public async backfillParentLinks(snapshot: SnapshotResponse): Promise<void> {
@@ -440,6 +465,7 @@ export class JournalDatabase {
         }
         const meta = transaction.objectStore("meta");
         meta.put(snapshot.seq, CURSOR_KEY);
+        if (snapshot.agents !== undefined) meta.put(snapshot.agents, SNAPSHOT_AGENTS_KEY);
         meta.put(true, MEMBERSHIP_BACKFILL_KEY);
         await transactionDone(transaction);
     }

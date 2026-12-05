@@ -174,10 +174,20 @@ interface TrackerLinkTargetProps {
     user: string | null;
     num: number;
     linkText: string;
+    inlineItem?: boolean;
+    autoItem?: boolean;
+    children?: React.ReactNode;
 }
 
 /** The chip inside a tracker link: what the number points at. Nothing while unknown, or when the link text already names it. */
-export function TrackerLinkTarget({ user, num, linkText }: TrackerLinkTargetProps): React.ReactElement | null {
+export function TrackerLinkTarget({
+    user,
+    num,
+    linkText,
+    inlineItem,
+    autoItem,
+    children,
+}: TrackerLinkTargetProps): React.ReactElement | null {
     const info = useContext(TrackerLinkInfoContext);
     const [outcome, setOutcome] = useState<NumberLookupOutcome | null>(null);
 
@@ -197,6 +207,33 @@ export function TrackerLinkTarget({ user, num, linkText }: TrackerLinkTargetProp
         };
     }, [info, user, num]);
 
+    if (inlineItem || (autoItem && outcome?.status === "found" && outcome.hit.kind === "item")) {
+        const title = outcome?.status === "found" ? outcome.hit.title : undefined;
+        return (
+            <span className="mn_ItemRef" title={title}>
+                <span className="mn_ItemRef_number">#{num}</span>
+                {title && <span className="mn_ItemRef_title"> {title}</span>}
+            </span>
+        );
+    }
+
+    return (
+        <>
+            {children}
+            <LegacyTrackerLinkTarget outcome={outcome} num={num} linkText={linkText} />
+        </>
+    );
+}
+
+function LegacyTrackerLinkTarget({
+    outcome,
+    num,
+    linkText,
+}: {
+    outcome: NumberLookupOutcome | null;
+    num: number;
+    linkText: string;
+}): React.ReactElement | null {
     if (!outcome || outcome.status === "failed") return null;
     if (outcome.status === "none") {
         return (

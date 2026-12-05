@@ -336,7 +336,12 @@ export type MenuItem = {
     destructive?: boolean;
     /** Draws a divider above this item. */
     separated?: boolean;
+    /** Set on every item of a pick-one menu: the item is a menuitemradio, and the checked one has focus on open. */
+    checked?: boolean;
 };
+
+/** Why a menu closed: an item was chosen, Escape, or a press outside it. */
+export type MenuCloseReason = "select" | "escape" | "outside";
 
 /** Keeps a box of the given size inside the viewport, starting at the pointer. */
 export function placeAt(
@@ -353,22 +358,32 @@ export function placeAt(
     return { left, top };
 }
 
-const MENU_ITEM = '[role="menuitem"]';
+const MENU_ITEM = '[role="menuitem"], [role="menuitemradio"]';
 
 /**
- * The glass menu opened at the pointer (FY-15). The first item has focus on open; Tab, Shift+Tab
- * and the arrow keys move through the items; Escape or a press outside closes it.
+ * An opaque or glass menu opened at the pointer. The first item (or the checked one) has focus on
+ * open; Tab, Shift+Tab and the arrow keys move through the items; Escape or a press outside closes
+ * it. `align="end"` puts the menu's right edge at `at.x`. A press on `anchor` (the button that
+ * opened the menu) is left to that button, which toggles the menu itself.
  */
 export function PopoverMenu({
     at,
     items,
     onClose,
     label,
+    className,
+    align = "start",
+    anchor,
+    variant = "opaque",
 }: {
     at: { x: number; y: number };
+    variant?: "opaque" | "glass";
     items: MenuItem[];
-    onClose: () => void;
+    onClose: (reason: MenuCloseReason) => void;
     label?: string;
+    className?: string;
+    align?: "start" | "end";
+    anchor?: React.RefObject<HTMLElement | null>;
 }): React.ReactElement {
     const menu = useRef<HTMLDivElement>(null);
     const [place, setPlace] = useState<{ left: number; top: number }>({ left: at.x, top: at.y });
@@ -380,22 +395,24 @@ export function PopoverMenu({
         const margin = Number.parseFloat(getComputedStyle(el).getPropertyValue("--mn-menu-margin")) || 0;
         setPlace(
             placeAt(
-                at,
+                align === "end" ? { x: at.x - rect.width, y: at.y } : at,
                 { width: rect.width, height: rect.height },
                 { width: window.innerWidth, height: window.innerHeight },
                 margin,
             ),
         );
-        el.querySelector<HTMLElement>(MENU_ITEM)?.focus();
-    }, [at]);
+        (el.querySelector<HTMLElement>('[aria-checked="true"]') ?? el.querySelector<HTMLElement>(MENU_ITEM))?.focus();
+    }, [at, align]);
 
     useEffect(() => {
         const onPointer = (event: PointerEvent): void => {
-            if (!menu.current?.contains(event.target as Node)) onClose();
+            const target = event.target as Node;
+            if (menu.current?.contains(target) || anchor?.current?.contains(target)) return;
+            onClose("outside");
         };
         document.addEventListener("pointerdown", onPointer, true);
         return () => document.removeEventListener("pointerdown", onPointer, true);
-    }, [onClose]);
+    }, [onClose, anchor]);
 
     const move = (step: number): void => {
         const all = [...(menu.current?.querySelectorAll<HTMLElement>(MENU_ITEM) ?? [])];
@@ -408,7 +425,7 @@ export function PopoverMenu({
         <div
             {...NEW_LOOK}
             ref={menu}
-            className="mn_Menu mn_Glass mn_Glass_sheet"
+            className={cx("mn_Menu", variant === "glass" && "mn_Menu_glass", className)}
             role="menu"
             aria-label={label}
             style={{ left: place.left, top: place.top }}
@@ -416,7 +433,7 @@ export function PopoverMenu({
                 if (event.key === "Escape") {
                     event.preventDefault();
                     event.stopPropagation();
-                    onClose();
+                    onClose("escape");
                 } else if (event.key === "Tab" || event.key === "ArrowDown" || event.key === "ArrowUp") {
                     event.preventDefault();
                     move(event.key === "ArrowUp" || (event.key === "Tab" && event.shiftKey) ? -1 : 1);
@@ -428,11 +445,12 @@ export function PopoverMenu({
                     {item.separated && <div className="mn_Menu_separator" role="separator" />}
                     <button
                         type="button"
-                        role="menuitem"
+                        role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                        aria-checked={item.checked}
                         className={cx("mn_Menu_item", item.destructive && "mn_Menu_item_destructive")}
                         onClick={() => {
                             item.onSelect();
-                            onClose();
+                            onClose("select");
                         }}
                     >
                         <span className="mn_Menu_icon" aria-hidden="true">
@@ -458,13 +476,16 @@ export function Toast({
     tone = "working",
     action,
     onDismiss,
+    placement = "top",
 }: Children & {
     tone?: StatusTone;
     action?: { label: string; onSelect: () => void };
     onDismiss?: () => void;
+    /** "bottom" centres it above the composer and tab bar, for a toast that can stay up a while. */
+    placement?: "top" | "bottom";
 }): React.ReactElement {
     return createPortal(
-        <div {...NEW_LOOK} className="mn_ToastRegion">
+        <div {...NEW_LOOK} className={cx("mn_ToastRegion", placement === "bottom" && "mn_ToastRegion_bottom")}>
             <div
                 className={cx("mn_Toast mn_Glass mn_Glass_capsule", `mn_Toast_${tone}`)}
                 role={tone === "failed" ? "alert" : "status"}

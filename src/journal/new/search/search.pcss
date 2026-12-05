@@ -51,14 +51,19 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Header, field and chips ---------- */
 
-/* The pane's own bar carries the title beside its close button; the new frame on a phone hides that
-   bar's title (the tab bar is the way around), so the page shows its own there. */
+/* In the current frame the tracker's bar carries the title beside its close button; the new frame
+   has no such bar above Search (the rail or the tab bar is the way around), so the page shows its
+   own header there, at every width. */
 [data-look="new"] .mn_Search_header {
     display: none;
     flex: none;
     align-items: center;
     gap: var(--matron-space-4);
     padding: var(--matron-space-7) var(--matron-space-7) var(--matron-space-2);
+}
+
+[data-shell="new"] [data-look="new"] .mn_Search_header {
+    display: flex;
 }
 
 [data-look="new"] .mn_Search_title {
@@ -260,13 +265,9 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Phone width: large title and roomier rows (the field is the shared capsule) ---------- */
 
 /* (Container conditions cannot read custom properties, so the width is written here.) */
-/* The page's own header follows the frame's phone step (the `shell` container, as shell.pcss and
-   the arrows' placement read it), so the tracker's bar and this header never both show a title. */
+/* On a phone (the frame's step, the `shell` container, as the arrows' placement reads it) Back and
+   Forward sit at the header's end; wider, before the title. */
 @container shell (max-width: 599px) {
-    [data-shell="new"] [data-look="new"] .mn_Search_header {
-        display: flex;
-    }
-
     [data-shell="new"] [data-look="new"] .mn_Search_header > .mn_ShellHistory {
         margin-inline-start: auto;
     }
@@ -280,5 +281,31 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_Search_rowTitle {
         font-size: var(--matron-type-row-title);
+    }
+}
+
+/* Touch targets on a phone: each filter chip keeps its height and takes taps across 44 (the strip
+   gains the room inside itself, so its scrolling does not clip the hit area), and is at least 44
+   wide. */
+@container mnsearch (max-width: 599px) {
+    [data-look="new"] .mn_Search_chips {
+        padding-block: calc((var(--matron-height-glass) - var(--mn-pending-chip-height)) / 2);
+        margin-block: calc((var(--mn-pending-chip-height) - var(--matron-height-glass)) / 2);
+    }
+
+    [data-look="new"] .mn_Search_chip {
+        position: relative;
+        min-width: var(--matron-height-glass);
+        justify-content: center;
+    }
+
+    [data-look="new"] .mn_Search_chip::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: max(100%, var(--matron-height-glass));
+        translate: 0 -50%;
     }
 }

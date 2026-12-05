@@ -10,13 +10,13 @@ Please see LICENSE files in the repository root for full details.
  * look switch (`?look.shell=new`) and the new For you, shoots light and dark, and checks the
  * layout facts each step promises:
  *
- *   1280  full rail (64 wide) with labels          850  icons-only rail
+ *   1280  full rail (82 wide) with labels          850  icons-only rail
  *    700  icons-only rail; an opened item hides the For you list beside it
  *    390  no rail; the phone tab bar on list pages, not on an opened item
  *
  * and, at every width, the Chats list column on the Chats screen and nowhere else. It does so
  * for three pages (For you with nothing open, the Chats list, one opened item), plus pinned chats
- * on the rail: 8 pins at 1280x830 show 3 and "+5", at 1280x460 fewer, labels kept, and a sweep
+ * on the rail: 8 pins at 1280x830 show 4 and "+4" (no count cap: they fold for height only), at 1280x460 fewer, labels kept, and a sweep
  * from 400 to 1000 tall where a taller window never shows fewer pins. Every shot must also keep
  * inside the window's width, raise no page error and send nothing past the local server.
  *
@@ -32,10 +32,10 @@ import { chromium } from "@playwright/test";
 import { DESIGN, OUT, ensureDesign, openPage, readJson, serve } from "./lib.mjs";
 import { drive } from "./shoot.mjs";
 
-export const WIDTHS = [1280, 850, 700, 390];
+export const WIDTHS = [1280, 850, 778, 777, 700, 390];
 const HEIGHT = 800;
 const THEMES = ["light", "dark"];
-const RAIL_WIDTH = 64;
+const RAIL_WIDTH = 82;
 const PINS = 8;
 const CHAT_LIST = ".mj_ConversationListPanel";
 const OPENED_ITEM = ".mn_FyDetail .mj_TrackerDetail_scroll";
@@ -137,19 +137,23 @@ export function layoutProblems(pageName, width, f) {
     // The chat list column belongs to the Chats screen alone, at every width.
     if (page.chatList && !f.chatList) p.push(`chat list hidden on the Chats screen at ${width}`);
     if (!page.chatList && f.chatList) p.push(`chat list shown beside ${pageName} at ${width}`);
-    if (page.opened && width < 760 && f.list) p.push(`For you list still shown beside the opened item at ${width}`);
+    if (page.opened && width < 778 && f.list) p.push(`For you list still shown beside the opened item at ${width}`);
+    if (page.opened && width >= 778 && !f.list) p.push(`For you list hidden beside the opened item at ${width}`);
     return p;
 }
 
-/** Pins at a given height: 830 tall shows 3 and "+5"; shorter shows fewer; labels stay. */
+/** Pins shown at 1280x830 with 8 pinned: as many as fit, the rest in "+N" (there is no count cap). */
+const TALL_SHOWN = 4;
+
+/** Pins at a given height: 830 tall shows 4 and "+4"; shorter shows fewer; labels stay. */
 export function pinProblems(height, f, { tall = 830 } = {}) {
     const p = [];
     if (!f.pins) return ["no rail pins"];
     if (height >= tall) {
-        if (f.pins.shown !== 3) p.push(`${f.pins.shown} pins shown at ${height} tall, want 3`);
-        if (f.pins.more !== `+${PINS - 3}`) p.push(`more tile "${f.pins.more}", want "+${PINS - 3}"`);
-    } else if (f.pins.shown >= 3) {
-        p.push(`${f.pins.shown} pins shown at ${height} tall, want fewer than 3`);
+        if (f.pins.shown !== TALL_SHOWN) p.push(`${f.pins.shown} pins shown at ${height} tall, want ${TALL_SHOWN}`);
+        if (f.pins.more !== `+${PINS - TALL_SHOWN}`) p.push(`more tile "${f.pins.more}", want "+${PINS - TALL_SHOWN}"`);
+    } else if (f.pins.shown >= TALL_SHOWN) {
+        p.push(`${f.pins.shown} pins shown at ${height} tall, want fewer than ${TALL_SHOWN}`);
     }
     if (f.pins.labels !== f.pins.tiles) p.push(`${f.pins.labels} of ${f.pins.tiles} pin labels shown, want all`);
     if (f.navLabels.shown !== f.navLabels.total)

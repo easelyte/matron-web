@@ -19,7 +19,16 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
 import { setLook } from "../look";
-import { chatOverlayQuery, shellChatListShown, shellTab, shellTabBarVisible } from "../new/shell/shell-layout";
+import {
+    chatOverlayQuery,
+    openShellMore,
+    SHELL_RAIL_ICONS_WIDTH,
+    SHELL_RAIL_WIDTH,
+    SHELL_STACKED_MAX,
+    shellChatListShown,
+    shellTab,
+    shellTabBarVisible,
+} from "../new/shell/shell-layout";
 import type { ClientState, Conversation, Session, TrackerViewState } from "../types";
 import { trackerItem } from "./tracker-fixtures";
 
@@ -160,10 +169,11 @@ describe("the Chats list column", () => {
     const projects = { trackerView: { open: true, view: "missions" } as TrackerViewState };
     const ops = { opsView: { open: true } as ClientState["opsView"] };
     const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+    const pinned = { coordinatorConvoId: "coord", selectedConversationId: "c1", pinnedIds: new Set(["c1"]) };
 
-    it("is marked hidden on For you, Projects and Ops, keeping the rail and the tab bar host", async () => {
+    it("is marked hidden on the Coordinator, For you, Projects and Ops, keeping the rail and the tab bar host", async () => {
         setLook("shell", "new");
-        for (const over of [forYouItem, projects, ops]) {
+        for (const over of [forYouItem, projects, ops, coordinator]) {
             await act(async () => root.unmount());
             root = createRoot(container);
             await render(signedInClient([convo("c1")], over));
@@ -173,14 +183,31 @@ describe("the Chats list column", () => {
         }
     });
 
-    it("shows on Chats, an open chat and the Coordinator", async () => {
+    it("shows on Chats, an open chat and a pinned chat", async () => {
         setLook("shell", "new");
-        for (const over of [{}, { selectedConversationId: "c1" }, coordinator]) {
+        for (const over of [{}, { selectedConversationId: "c1" }, pinned]) {
             await act(async () => root.unmount());
             root = createRoot(container);
             await render(signedInClient([convo("c1"), convo("coord")], over));
             expect(wrapper().dataset.chatList).toBeUndefined();
             expect(container.querySelector(".mj_ConversationListPanel")).not.toBeNull();
+        }
+    });
+
+    it("drops Back on the Coordinator, a root page, in the new frame only", async () => {
+        const back = (): Element | null => container.querySelector(".mj_ChatHeader .mj_BackButton");
+        for (const [shell, over, shown] of [
+            ["new", coordinator, false],
+            ["new", { selectedConversationId: "c1" }, true],
+            ["new", pinned, true],
+            ["current", coordinator, true],
+        ] as const) {
+            setLook("shell", shell);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            window.history.replaceState(null, "", "/");
+            await render(signedInClient([convo("c1"), convo("coord")], over));
+            expect(back() !== null).toBe(shown);
         }
     });
 
@@ -192,7 +219,7 @@ describe("the Chats list column", () => {
     it("follows the destination", () => {
         const base = signedInClient([convo("c1"), convo("coord")]).getSnapshot();
         expect(shellChatListShown({ ...base })).toBe(true);
-        expect(shellChatListShown({ ...base, ...coordinator })).toBe(true);
+        expect(shellChatListShown({ ...base, ...coordinator })).toBe(false);
         expect(shellChatListShown({ ...base, ...forYouItem })).toBe(false);
         expect(shellChatListShown({ ...base, ...projects })).toBe(false);
         expect(shellChatListShown({ ...base, ...ops })).toBe(false);
@@ -216,6 +243,25 @@ describe("leaving Chats for a page that hides the list", () => {
         await act(async () => rail("decisions").click());
         expect(wrapper().dataset.chatList).toBe("hidden");
         const heading = container.querySelector<HTMLElement>(".mj_ChatView_wrapper h1")!;
+        expect(heading).not.toBeNull();
+        expect(document.activeElement).toBe(heading);
+        expect(heading.tabIndex).toBe(-1);
+    });
+
+    it("moves focus from inside the list to the Coordinator, which takes the list's room", async () => {
+        setLook("shell", "new");
+        const client = signedInClient([convo("c1"), convo("coord")], { coordinatorConvoId: "coord" });
+        await render(client);
+        const search = container.querySelector<HTMLInputElement>(".mj_ConversationListPanel input")!;
+        search.focus();
+        // What the rail's Coordinator entry does once the journal names it.
+        await act(async () =>
+            (client as unknown as { patch(over: Partial<ClientState>): void }).patch({
+                selectedConversationId: "coord",
+            }),
+        );
+        expect(wrapper().dataset.chatList).toBe("hidden");
+        const heading = container.querySelector<HTMLElement>('.mj_ChatHeader [role="heading"][aria-level="1"]')!;
         expect(heading).not.toBeNull();
         expect(document.activeElement).toBe(heading);
         expect(heading.tabIndex).toBe(-1);
@@ -245,10 +291,10 @@ describe("leaving Chats for a page that hides the list", () => {
             await render(signedInClient([convo("c1")]));
             const resizer = container.querySelector<HTMLElement>('[data-id="lp-resizer"]')!;
             await act(async () => {
-                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-                // The list starts past the rail: 372 is 300 of list (the default is 350).
-                window.dispatchEvent(new MouseEvent("pointermove", { clientX: 372 }));
-                window.dispatchEvent(new MouseEvent("pointerup"));
+                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 517 }));
+                // The list starts past the new frame's 82 rail: 382 is 300 of list (the default is 435).
+                resizer.dispatchEvent(new MouseEvent("pointermove", { clientX: 382, bubbles: true }));
+                resizer.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
             });
             expect(listWidth()).toBe("300px");
             expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
@@ -263,6 +309,20 @@ describe("leaving Chats for a page that hides the list", () => {
             root = createRoot(container);
             await render(signedInClient([convo("c1")]));
             expect(listWidth()).toBe("300px");
+            widthGetter.mockReturnValue(791);
+            await act(async () => window.dispatchEvent(new Event("resize")));
+            expect(listWidth()).toBe("293px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
+            widthGetter.mockReturnValue(1200);
+            await act(async () => window.dispatchEvent(new Event("resize")));
+            expect(listWidth()).toBe("300px");
+            await act(async () =>
+                container
+                    .querySelector('[data-id="lp-resizer"]')!
+                    .dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+            );
+            expect(listWidth()).toBe("435px");
+            expect(localStorage.getItem("matron_sidebar_width")).toBeNull();
         } finally {
             widthGetter.mockRestore();
         }
@@ -361,6 +421,22 @@ describe("the phone tab bar", () => {
     describe("on a window that changes width", () => {
         let window_: ReturnType<typeof mockWindowWidth>;
         afterEach(() => window_.restore());
+
+        it("opens More for another screen only while the tab bar shows", async () => {
+            window_ = mockWindowWidth(390);
+            setLook("shell", "new");
+            await render(signedInClient([convo("c1")]));
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+            let opened = false;
+            act(() => {
+                opened = openShellMore();
+            });
+            expect(opened).toBe(true);
+            expect(container.querySelector(".mn_ShellMore")).not.toBeNull();
+            act(() => window_.resize(800));
+            expect(openShellMore()).toBe(false);
+            expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        });
 
         it("closes More, and stops taking Escape, when the window grows past the tab bar", async () => {
             window_ = mockWindowWidth(390);
@@ -484,7 +560,13 @@ describe("the rail's shortcut tooltips", () => {
         expect(tip("decisions")).toBe("For you (Alt+3)");
         expect(tip("conversations")).toBe("Chats (Alt+4)");
         expect(tip("memories")).toBe("Memories (Alt+5)");
-        expect(tip("ops")).toBe("Ops (Alt+6)");
+        // The Ops page's boxes, named Boxes on the rail, with the box glyph.
+        expect(tip("ops")).toBe("Boxes (Alt+6)");
+        expect(railEntry("ops").getAttribute("aria-label")).toBe("Boxes");
+        // The Coordinator's robot avatar, and Settings as a labelled tile at the foot.
+        expect(railEntry("coordinator").querySelector(".mn_CoordinatorGlyph")).not.toBeNull();
+        expect(settings().classList.contains("mj_NavRail_entry")).toBe(true);
+        expect(settings().querySelector(".mj_NavRail_label")?.textContent).toBe("Settings");
         expect(railEntry("decisions").getAttribute("aria-keyshortcuts")).toBe("Alt+3");
         expect(railEntry("conversations").getAttribute("aria-label")).toBe("Chats, 2 unread");
         // The key reaches assistive tech once: not in the name, and no title to become a description.
@@ -546,9 +628,13 @@ describe("shell layout rules", () => {
     it("hides it on a chat, an item, a mission, a project and a memory", () => {
         expect(shellTabBarVisible(at({ selectedConversationId: "c1" }))).toBe(false);
         expect(shellTabBarVisible(at(tracker({ selectedItemId: 4 })))).toBe(false);
-        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedMissionId: 4 })))).toBe(false);
-        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedProjectId: 4 })))).toBe(false);
+        // A mission and a project are list pages: the tab bar stays (SH-5).
+        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedMissionId: 4 })))).toBe(true);
+        expect(shellTabBarVisible(at(tracker({ view: "missions", selectedProjectId: 4 })))).toBe(true);
         expect(shellTabBarVisible(at(tracker({ view: "memories", selectedMemoryName: "m" })))).toBe(false);
+        // The new-memory form is a pushed page too: its name is empty, not absent.
+        expect(shellTabBarVisible(at(tracker({ view: "memories", selectedMemoryName: "" })))).toBe(false);
+        expect(shellTabBarVisible(at(tracker({ view: "memories" })))).toBe(true);
     });
 
     it("picks the selected tab", () => {
@@ -564,7 +650,7 @@ describe("the chat's covering panes", () => {
     it("cover the chat from the phone line, or from the stacked step in the new frame", () => {
         expect(chatOverlayQuery()).toBe("(max-width: 700px)");
         setLook("shell", "new");
-        expect(chatOverlayQuery()).toBe("(max-width: 759px)");
+        expect(chatOverlayQuery()).toBe("(max-width: 777px)");
     });
 });
 
@@ -572,6 +658,8 @@ describe("the frame's stylesheet", () => {
     const path = "src/journal/new/shell/shell.pcss";
     const css = readFileSync(path, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
+        // Keyframes name steps, not elements: nothing in them to scope.
+        .replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
         .replace(/@container[^{]*\{/g, "@container {");
     const raw = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -589,7 +677,11 @@ describe("the frame's stylesheet", () => {
 
     it("has the four width steps on the app's own width", () => {
         const steps = [...raw.matchAll(/@container shell \(max-width: (\d+)px\)/g)].map((m) => Number(m[1]));
-        expect(steps).toEqual([899, 759, 599]);
+        expect(steps).toEqual([899, SHELL_STACKED_MAX, 599]);
+        expect(SHELL_STACKED_MAX).toBe(777);
+        // The rail's widths in the stylesheet are the ones the steps are worked out from.
+        expect(raw).toContain(`--mn-pending-rail: ${SHELL_RAIL_WIDTH}px;`);
+        expect(raw).toContain(`--mn-pending-rail-icons: ${SHELL_RAIL_ICONS_WIDTH}px;`);
     });
 
     const selectorsHiding = (): string[] =>
@@ -625,9 +717,10 @@ describe("the frame's stylesheet", () => {
         ]);
     });
 
-    it("pads the rail's labels inside the rail and ends them with an ellipsis", () => {
+    it("keeps the rail's labels inside the tile and ends them with an ellipsis", () => {
         const label = /\[data-shell="new"\] \.mj_NavRail_label \{([^}]*)\}/.exec(css)![1];
-        expect(label).toMatch(/padding: 0 var\(--matron-space-\d\)/);
+        expect(label).toContain("max-width: var(--mn-pending-rail-label-max)");
+        expect(label).toContain("padding: 0;");
         expect(label).toContain("box-sizing: border-box");
         const base = readFileSync("src/journal/shell.pcss", "utf8");
         expect(/\.mj_NavRail_label \{([^}]*)\}/.exec(base)![1]).toContain("text-overflow: ellipsis");
@@ -657,7 +750,7 @@ describe("the frame's stylesheet", () => {
             // Either the stacked chat without a voice note, or the voice note's column minus its bar.
             expect(selector).toMatch(/:not\(\.mj_ChatView_wrapper_voiceNote\)$|> :not\(\.mj_VoiceNoteBar\)$/);
         }
-        const stacked = raw.slice(raw.indexOf("(max-width: 759px)"), raw.indexOf("(max-width: 599px)"));
+        const stacked = raw.slice(raw.indexOf("(max-width: 777px)"), raw.indexOf("(max-width: 599px)"));
         expect(stacked).toContain(".mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {");
     });
 });

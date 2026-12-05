@@ -21,34 +21,79 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bx-hist-chart: 80px;
     --mn-pending-bx-hist-avg: 120px;
     --mn-pending-bx-hist-name: 0.3fr;
+    /* Usage history: an uncertain week's hatch (stripe width, and how strong the lighter stripe is). */
+    --mn-pending-bx-hist-hatch: 3px;
+    --mn-pending-bx-hist-hatch-mix: 40%;
     /* Fluid table sizes: tight at the 960px fold, roomier on wide containers. */
     --mn-pending-bx-col-gap: clamp(24px, calc(24px + (100cqw - 960px) * 0.12), 88px);
     --mn-pending-bx-col-gap-tight: clamp(24px, calc(24px + (100cqw - 960px) * 0.02), 32px);
     --mn-pending-bx-meter-bar: clamp(84px, calc(84px + (100cqw - 960px) * 0.155), 160px);
+    /* Page head: the title's tracking, and the room under it (to the tabs row). */
+    --mn-pending-bx-title-tracking: -0.015em;
+    --mn-pending-bx-head-gap: 28px;
+    --mn-pending-bx-tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    /* Box name: dot, dot-to-name gap, line box. */
+    --mn-pending-bx-dot: 7px;
+    --mn-pending-bx-chip-gap: 5px;
+    --mn-pending-bx-chip-line: 15px;
+    /* Near limit / Most spare badge. */
+    --mn-pending-bx-badge-line: 16px;
+    --mn-pending-bx-badge-tint: 14%;
+    --mn-pending-bx-account-tracking: 0.04em;
+    --mn-pending-bx-section-tracking: 0.07em;
+    --mn-pending-bx-section-pad-bottom: 3px;
+    --mn-pending-bx-usage-bar-radius: 3px;
+    /* Buttons (Wake, back): height, side padding, quiet ring, the filled one's shadow. */
+    --mn-pending-bx-button-height: 26px;
+    --mn-pending-bx-button-pad: 9px;
+    --mn-pending-bx-button-ring: 18%;
+    --mn-pending-bx-button-hover: 7%;
+    --mn-pending-bx-button-shadow: 0 1px 1px rgba(20, 40, 20, 0.12);
+    --mn-pending-bx-back-icon: 12px;
+    --mn-pending-bx-back-icon-trim-start: -4.5px;
+    --mn-pending-bx-back-icon-trim-end: -3.5px;
+    /* Box detail: row height, usage meters (label / bar / percent), the state dot's gap. */
+    --mn-pending-bx-detail-row: 34px;
+    --mn-pending-bx-detail-bar: 60px;
+    --mn-pending-bx-detail-pct: 26px;
+    /* Narrow rows: vertical padding, and the Most spare banner's tint. */
+    --mn-pending-bx-phone-row-pad: 9px;
+    --mn-pending-bx-spare-tint: 8%;
 }
 
 [data-look="new"].mn_BoxesHost {
     container: boxes / inline-size;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_Boxes {
     display: flex;
     flex-direction: column;
-    gap: var(--matron-space-6);
 }
 
 [data-look="new"] .mn_Boxes_title {
     display: flex;
     align-items: baseline;
     gap: var(--matron-space-4);
-    margin: 0;
-    font-size: var(--matron-type-title);
+    margin: 0 0 var(--mn-pending-bx-head-gap);
+    font-size: var(--matron-type-page);
     font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-bx-title-tracking);
 }
 
-[data-look="new"] .mn_Boxes_count,
+[data-look="new"] .mn_Boxes_count {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+    font-weight: normal;
+    letter-spacing: normal;
+}
+
+[data-look="new"] .mn_Boxes > .mn_BxNote {
+    margin-bottom: var(--matron-space-6);
+}
+
 [data-look="new"] .mn_BxSub,
 [data-look="new"] .mn_BxNote {
     color: var(--matron-text-secondary);
@@ -90,11 +135,20 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 
-[data-look="new"] .mn_BxLink .mn_BoxChip,
-[data-look="new"] .mn_BxDetail_name .mn_BoxChip {
+[data-look="new"] .mn_BxHue .mn_BoxChip {
+    gap: var(--mn-pending-bx-chip-gap);
     color: var(--matron-text-secondary);
-    font-size: var(--matron-type-body);
+    font-size: var(--matron-type-meta);
     font-weight: var(--mn-pending-weight-medium);
+    line-height: var(--mn-pending-bx-chip-line);
+}
+
+/* The dot is the box's own colour (the same in every screen); the state is said in words. */
+[data-look="new"] .mn_BxHue .mn_BoxChip_dot {
+    flex: none;
+    width: var(--mn-pending-bx-dot);
+    height: var(--mn-pending-bx-dot);
+    background: var(--mn-bx-hue, var(--matron-text-tertiary));
 }
 
 [data-look="new"] .mn_BxLink:hover .mn_BoxChip {
@@ -106,12 +160,6 @@ Please see LICENSE files in the repository root for full details.
     outline: var(--matron-border-hair) solid var(--matron-status-working);
     outline-offset: var(--matron-space-1);
     border-radius: var(--matron-space-1);
-}
-
-/* A box that is not online: a quiet dot. */
-[data-look="new"] .mn_BxLink_asleep .mn_BoxChip_dot,
-[data-look="new"] .mn_BxLink_offline .mn_BoxChip_dot {
-    background: var(--matron-text-tertiary);
 }
 
 [data-look="new"] .mn_BxSpacer {
@@ -146,6 +194,16 @@ Please see LICENSE files in the repository root for full details.
     font-variant-numeric: tabular-nums;
     font-weight: var(--mn-pending-weight-medium);
     text-align: right;
+}
+
+/* Usage percents are quieter than the vitals ones. */
+[data-look="new"] .mn_BxUsage .mn_BxMeter_pct {
+    color: var(--matron-text-secondary);
+    font-weight: normal;
+}
+
+[data-look="new"] .mn_BxUsage .mn_BxBar {
+    border-radius: var(--mn-pending-bx-usage-bar-radius);
 }
 
 [data-look="new"] .mn_BxLevel_na .mn_BxMeter_pct,
@@ -201,6 +259,16 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
 }
 
+[data-look="new"] .mn_BxNearLimit .mn_StatusPill {
+    height: auto;
+    padding: 0 var(--matron-space-3);
+    background: color-mix(in srgb, var(--mn-status) var(--mn-pending-bx-badge-tint), var(--matron-surface-card));
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--mn-pending-bx-badge-line);
+    white-space: nowrap;
+}
+
 [data-look="new"] .mn_BxUsage {
     display: flex;
     flex-direction: column;
@@ -212,7 +280,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-semibold);
-    letter-spacing: var(--mn-pending-bx-letter-spacing);
+    letter-spacing: var(--mn-pending-bx-account-tracking);
     text-transform: uppercase;
 }
 
@@ -225,6 +293,39 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxWake_failed {
     color: var(--matron-status-failed);
+}
+
+/* Wake and the detail's back button: the page's quiet button (ink on the raised surface). */
+[data-look="new"] .mn_BxWake .mn_PillButton,
+[data-look="new"] .mn_BxBack {
+    gap: var(--matron-space-2);
+    height: var(--mn-pending-bx-button-height);
+    padding: 0 var(--mn-pending-bx-button-pad);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mn_BxWake .mn_PillButton_outline,
+[data-look="new"] .mn_BxBack {
+    border: var(--matron-border-hair) solid
+        color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-bx-button-ring), transparent);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_BxWake .mn_PillButton_outline:hover,
+[data-look="new"] .mn_BxBack:hover {
+    border-color: var(--matron-text-primary);
+    background: color-mix(
+        in srgb,
+        var(--matron-text-primary) var(--mn-pending-bx-button-hover),
+        var(--matron-surface-raised)
+    );
+}
+
+[data-look="new"] .mn_BxWake .mn_PillButton_filled {
+    border-color: var(--matron-accent-fill);
+    box-shadow: var(--mn-pending-bx-button-shadow);
 }
 
 /* ---------- Table ---------- */
@@ -279,6 +380,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxFold {
     display: none;
+    margin-top: var(--matron-space-1);
+    font-size: var(--matron-type-label);
 }
 
 /* Under 960px: Sessions and Default fold into the Box cell. */
@@ -297,14 +400,50 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxPhone {
     margin: 0;
     padding: 0;
+    font-size: var(--matron-type-meta);
     list-style: none;
+}
+
+/* "Boxes", over the narrow rows. */
+[data-look="new"] .mn_BxListLabel {
+    padding: calc(var(--matron-space-6) + var(--matron-space-1)) 0 var(--mn-pending-bx-section-pad-bottom);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-bx-section-tracking);
+    text-transform: uppercase;
+}
+
+/* Narrow: which box has the most weekly allowance to spare, over the tabs. */
+[data-look="new"] .mn_BxSpare {
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border-radius: var(--matron-radius-row);
+    background: color-mix(
+        in srgb,
+        var(--matron-status-done) var(--mn-pending-bx-spare-tint),
+        var(--matron-surface-page)
+    );
+}
+
+[data-look="new"] .mn_BxSpare_title {
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--mn-pending-weight-medium);
+}
+
+[data-look="new"] .mn_BxSpare_line {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_BxSpare_line .mn_BoxChip {
+    vertical-align: middle;
 }
 
 [data-look="new"] .mn_BxPhoneRow {
     display: flex;
     flex-direction: column;
     gap: var(--matron-space-1);
-    padding: var(--matron-space-4) 0;
+    padding: var(--mn-pending-bx-phone-row-pad) 0;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
@@ -328,6 +467,7 @@ Please see LICENSE files in the repository root for full details.
     grid-template-columns: var(--mn-pending-bx-row-label) repeat(3, minmax(0, 1fr));
     column-gap: var(--matron-space-5);
     row-gap: var(--matron-space-4);
+    align-items: start;
     padding: var(--matron-space-3) 0;
 }
 
@@ -337,9 +477,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BxGrid_key {
+    align-self: center;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mn_BxCellMeter {
@@ -351,10 +493,12 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxCellMeter_head {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--matron-space-2);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-label);
+    line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mn_BxCellMeter_head b {
@@ -368,59 +512,77 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_BxDetail {
     display: flex;
     flex-direction: column;
-    gap: var(--matron-space-6);
+    font-size: var(--matron-type-body);
 }
 
-[data-look="new"] .mn_BxNav {
+/* The detail's bar, where the list has its tabs: back, then the box. */
+[data-look="new"] .mn_BxNav,
+[data-look="new"] .mn_BxTabsRow {
     display: flex;
     align-items: center;
     gap: var(--matron-space-3);
-    padding: var(--matron-space-3) 0;
+    padding: var(--matron-space-3) var(--matron-space-6) var(--matron-space-3) 0;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    font-size: var(--matron-type-body);
 }
 
 [data-look="new"] .mn_BxBack {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
     height: var(--matron-height-button);
-    padding: 0 var(--matron-space-4);
-    border: 0;
-    border-radius: var(--mn-pending-radius-button);
-    background: none;
-    color: var(--matron-status-working);
+    margin: 0;
+    padding: 0 var(--matron-space-6);
+    border-radius: var(--matron-radius-row);
     font: inherit;
-    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-medium);
     cursor: pointer;
 }
 
-[data-look="new"] .mn_BxBack:hover {
-    background: var(--matron-surface-selected);
+[data-look="new"] .mn_BxBack svg {
+    flex: none;
+    width: var(--mn-pending-bx-back-icon);
+    height: var(--mn-pending-bx-back-icon);
+    margin: 0 var(--mn-pending-bx-back-icon-trim-end) 0 var(--mn-pending-bx-back-icon-trim-start);
+}
+
+[data-look="new"] .mn_BxBack:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-status-working);
+    outline-offset: var(--matron-space-1);
 }
 
 [data-look="new"] .mn_BxDetail_name {
     margin: 0 0 0 var(--matron-space-4);
-}
-
-[data-look="new"] .mn_BxDetail_name .mn_BoxChip {
-    color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
+    font-size: inherit;
 }
 
 [data-look="new"] .mn_BxSection {
     display: flex;
     flex-direction: column;
-    gap: var(--matron-space-3);
 }
 
 [data-look="new"] .mn_BxSection_title {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
     margin: 0;
-    color: var(--matron-text-secondary);
+    padding: calc(var(--matron-space-6) + var(--matron-space-1)) var(--matron-space-6)
+        var(--mn-pending-bx-section-pad-bottom);
+    color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-semibold);
-    letter-spacing: var(--mn-pending-bx-letter-spacing);
+    letter-spacing: var(--mn-pending-bx-section-tracking);
     text-transform: uppercase;
+}
+
+[data-look="new"] .mn_BxSection > .mn_BxNote {
+    padding: 0 var(--matron-space-6) var(--matron-space-6);
 }
 
 [data-look="new"] .mn_BxGauges {
     display: flex;
+    box-sizing: border-box;
     gap: var(--matron-space-7);
     max-width: calc(var(--mn-pending-bx-gauge) * 4);
     padding: var(--matron-space-5) var(--matron-space-6) var(--matron-space-6);
@@ -485,10 +647,11 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_BxRow {
     display: flex;
+    box-sizing: border-box;
     align-items: center;
-    gap: var(--matron-space-6);
-    min-height: var(--matron-height-control);
-    padding: var(--matron-space-3) 0;
+    gap: var(--matron-space-5);
+    min-height: var(--mn-pending-bx-detail-row);
+    padding: var(--matron-space-3) var(--matron-space-6);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     font-size: var(--matron-type-body);
 }
@@ -497,10 +660,16 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
+[data-look="new"] .mn_BxRow dt small {
+    display: block;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
 [data-look="new"] .mn_BxRow dd {
     display: flex;
     align-items: center;
-    gap: var(--matron-space-3);
+    gap: var(--mn-pending-bx-chip-gap);
     margin: 0 0 0 auto;
     color: var(--matron-text-secondary);
     text-align: right;
@@ -518,6 +687,14 @@ Please see LICENSE files in the repository root for full details.
     text-align: left;
 }
 
+/* The detail's usage meters are compact: a short bar, a narrow percent. */
+[data-look="new"] .mn_BxRow_usage .mn_BxMeters {
+    grid-template-columns:
+        var(--mn-pending-bx-meter-label) var(--mn-pending-bx-detail-bar)
+        var(--mn-pending-bx-detail-pct);
+    column-gap: var(--matron-space-3);
+}
+
 @container boxes (max-width: 559.9px) {
     [data-look="new"] .mn_BxRow_usage dd {
         flex: 1 0 100%;
@@ -526,8 +703,9 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_BxDot {
-    width: var(--mn-pending-dot);
-    height: var(--mn-pending-dot);
+    flex: none;
+    width: var(--mn-pending-bx-dot);
+    height: var(--mn-pending-bx-dot);
     border-radius: 50%;
     background: var(--matron-text-tertiary);
 }
@@ -538,32 +716,50 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Tabs: Now | Usage history ---------- */
 
+/* Equal segments in a sunken, ringed track; the chosen one raised. */
 [data-look="new"] .mn_BxTabs {
-    display: inline-flex;
-    align-self: flex-start;
-    gap: var(--matron-space-1);
+    display: inline-grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    box-sizing: border-box;
+    height: var(--matron-height-control);
     padding: var(--matron-space-1);
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: var(--matron-radius-row);
     background: var(--matron-surface-sunken);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
 }
 
 [data-look="new"] .mn_BxTab {
-    height: var(--matron-height-pill);
-    padding: 0 var(--matron-space-5);
+    display: grid;
+    place-items: center;
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
     border: 0;
-    border-radius: var(--mn-pending-radius-button);
+    border-radius: calc(var(--matron-radius-row) - var(--matron-space-1));
     background: none;
-    color: var(--matron-text-secondary);
+    color: var(--matron-text-primary);
     font: inherit;
-    font-size: var(--matron-type-meta);
-    font-weight: var(--mn-pending-weight-medium);
+    font-size: var(--matron-type-body);
+    font-weight: normal;
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
 }
 
 [data-look="new"] .mn_BxTab_on {
     background: var(--matron-surface-card);
-    color: var(--matron-text-primary);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    box-shadow: var(--mn-pending-bx-tab-shadow);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+/* Narrow: the tabs span the width, with no rule under them (the list has its own label). */
+[data-look="new"][data-layout="narrow"] .mn_BxTabsRow {
+    padding: var(--matron-space-5) 0 0;
+    border-bottom: 0;
+}
+
+[data-look="new"][data-layout="narrow"] .mn_BxTabs {
+    flex: 1;
 }
 
 [data-look="new"] .mn_BxTab:focus-visible {
@@ -577,6 +773,8 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     gap: var(--matron-space-4);
+    /* Clear of the tabs bar's rule, as the list's header row is. */
+    padding-top: var(--matron-space-6);
 }
 
 [data-look="new"] .mn_BxHist_rows {
@@ -662,6 +860,33 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-text-primary);
 }
 
+/* A finished week with no reading, on a dated axis: a dashed stub on the baseline, not a bar. */
+[data-look="new"] .mn_BxHist_bar_gap s {
+    display: block;
+    width: 100%;
+    height: var(--matron-space-3);
+    box-sizing: border-box;
+    border: var(--matron-border-hair) dashed var(--matron-text-tertiary);
+    border-bottom: none;
+    border-radius: var(--matron-space-2) var(--matron-space-2) 0 0;
+}
+
+/* A week whose last reading came long before its reset: hatched, still at its height. */
+[data-look="new"] .mn_BxHist_bar_uncertain i {
+    background: repeating-linear-gradient(
+        135deg,
+        var(--mn-bx-hist) 0 var(--mn-pending-bx-hist-hatch),
+        color-mix(in srgb, var(--mn-bx-hist) var(--mn-pending-bx-hist-hatch-mix), transparent)
+            var(--mn-pending-bx-hist-hatch) calc(2 * var(--mn-pending-bx-hist-hatch))
+    );
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--mn-bx-hist);
+}
+
+/* A meter whose unused share is not waste: no average. */
+[data-look="new"] .mn_BxHist_avg.mn_BxHist_avg_none b {
+    color: var(--matron-text-tertiary);
+}
+
 [data-look="new"] .mn_BxHist_axis_now {
     text-align: center;
 }
@@ -702,5 +927,39 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_BxHist_chart {
         grid-column: 1 / -1;
         grid-row: 2;
+    }
+}
+
+/* ---------- Phone widths: 44 tap areas ---------- */
+
+/* Under 560 every control takes a 44 tap area. Back grows to it. A box name keeps its line and its
+   ellipsis: its padding grows to 44 and a negative margin of the same size gives the room back, and it sits above the rows next to it. The
+   tabs and Wake keep their look with an invisible 44 hit area centred on them. */
+@container boxes (max-width: 559.9px) {
+    [data-look="new"] .mn_BxBack {
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_BxPhoneRow_line .mn_BxLink {
+        position: relative;
+        z-index: 1;
+        padding-block: calc((var(--matron-height-glass) - 1lh) / 2);
+        margin-block: calc((var(--matron-height-glass) - 1lh) / -2);
+    }
+
+    [data-look="new"] .mn_BxTab,
+    [data-look="new"] .mn_BxPhoneRow .mn_PillButton {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_BxTab::before,
+    [data-look="new"] .mn_BxPhoneRow .mn_PillButton::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        content: "";
+        translate: -50% -50%;
     }
 }

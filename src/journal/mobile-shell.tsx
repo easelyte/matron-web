@@ -13,9 +13,11 @@ Please see LICENSE files in the repository root for full details.
  *     that appears ONLY when the connection is down (silent disconnects are worse than noise).
  */
 
+import { channelsShown } from "./channels";
 import React, { useEffect, useState } from "react";
 
 import type { MatronJournalClient } from "./client";
+import type { ChatsSkin } from "./chats-look";
 import type { ClientState, ConnectionState } from "./types";
 
 /**
@@ -25,7 +27,9 @@ import type { ClientState, ConnectionState } from "./types";
  * conversation alone is what made the tracker open to a zero-width pane from the list.
  */
 export function mainSurfaceOpen(state: ClientState): boolean {
-    return Boolean(state.trackerView?.open || state.opsView?.open || state.selectedConversationId);
+    return Boolean(
+        state.trackerView?.open || state.opsView?.open || channelsShown(state) || state.selectedConversationId,
+    );
 }
 
 export function connectionLabel(connection: ConnectionState): string {
@@ -40,9 +44,12 @@ export const CONNECTION_BANNER_DELAY_MS = 2_500;
 export function ConnectionBanner({
     client,
     state,
+    skin,
 }: {
     client: MatronJournalClient;
     state: ClientState;
+    /** The new Chats look's chunk, when that look is on: the warning shows as its toast. */
+    skin?: ChatsSkin;
 }): React.ReactElement | null {
     const down = state.connection !== "online";
     const [downLong, setDownLong] = useState(false);
@@ -55,6 +62,14 @@ export function ConnectionBanner({
         return () => window.clearTimeout(timer);
     }, [down]);
     if (!down || !downLong) return null;
+    if (skin)
+        return (
+            <skin.ConnectionToast
+                connection={state.connection === "offline" ? "offline" : "connecting"}
+                error={state.connectionError}
+                onReconnect={() => client.reconnect()}
+            />
+        );
     return (
         <div
             className={`mj_ConnectionBanner mj_ConnectionBanner_${state.connection}`}

@@ -17,13 +17,13 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
-import { setLook } from "../look";
-import { LookSwitches } from "../SettingsSheet";
+import { setAllLooks, setLook } from "../look";
+import { OldLookSwitch } from "../SettingsSheet";
 import type { ClientState, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
-/** The tab bar's chunk: each fetch reads ShellTabBar off the module, which fails while `fail` is set. */
+/** Both new shell components share the chunk, which fails while `fail` is set. */
 const mockChunk = { fail: true, fetches: 0 };
 jest.mock("../new/shell/ShellTabBar", () => {
     const actual = jest.requireActual("../new/shell/ShellTabBar");
@@ -33,6 +33,10 @@ jest.mock("../new/shell/ShellTabBar", () => {
             mockChunk.fetches += 1;
             if (mockChunk.fail) throw new Error("ChunkLoadError: Loading chunk failed");
             return actual.ShellTabBar;
+        },
+        get NewNavRail() {
+            if (mockChunk.fail) throw new Error("ChunkLoadError: Loading chunk failed");
+            return actual.NewNavRail;
         },
     };
 });
@@ -88,7 +92,7 @@ beforeEach(() => {
 afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
-    setLook("shell", "current");
+    setAllLooks("current");
     consoleError.mockRestore();
 });
 
@@ -96,10 +100,10 @@ const wrapper = (): HTMLElement => container.querySelector<HTMLElement>(".mj_App
 const tabBar = (): HTMLElement | null => container.querySelector('[data-testid="shell-tab-bar"]');
 
 describe("the new frame's tab bar chunk", () => {
-    it("is fetched when the New app frame switch in Settings turns on", async () => {
-        await act(async () => root.render(<LookSwitches />));
+    it("is fetched when the old look switch in Settings turns off", async () => {
+        await act(async () => root.render(<OldLookSwitch />));
         const before = mockChunk.fetches;
-        await act(async () => container.querySelector<HTMLButtonElement>('[data-setting="look-shell"]')!.click());
+        await act(async () => container.querySelector<HTMLButtonElement>('[data-setting="old-look"]')!.click());
         expect(mockChunk.fetches).toBe(before + 1);
     });
 
@@ -109,7 +113,9 @@ describe("the new frame's tab bar chunk", () => {
         expect(tabBar()).toBeNull();
         expect(wrapper().dataset.shell).toBe("new");
         expect(wrapper().dataset.tabbar).toBe("failed");
-        expect(container.querySelector('[data-testid="nav-rail"] button[data-nav="conversations"]')).not.toBeNull();
+        const chats = container.querySelector('[data-testid="nav-rail"] button[data-nav="conversations"]');
+        expect(chats?.getAttribute("aria-label")).toBe("Chats");
+        expect(container.querySelector(".mn_CoordinatorGlyph")).toBeNull();
     });
 
     it("is fetched again when the browser comes back online, and the tab bar returns", async () => {
@@ -123,5 +129,6 @@ describe("the new frame's tab bar chunk", () => {
         expect(mockChunk.fetches).toBe(before + 1);
         expect(tabBar()).not.toBeNull();
         expect(wrapper().dataset.tabbar).toBe("on");
+        expect(container.querySelector(".mn_CoordinatorGlyph")).not.toBeNull();
     });
 });

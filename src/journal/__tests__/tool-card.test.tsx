@@ -11,6 +11,7 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
+import { setLook } from "../look";
 import { setPlainToolCards } from "../step-phrases";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../show-the-work";
@@ -129,6 +130,18 @@ describe("tool card summary", () => {
         expect(summary.getAttribute("title")).toBe("cd /srv/app && npm test -- --watch=false");
         expect(summary.getAttribute("aria-label")).toBe("cd /srv/app && npm test -- --watch=false, exit 0");
         expect(card.querySelector(".mj_ToolCommand")?.textContent).toBe("cd /srv/app && npm test -- --watch=false");
+    });
+
+    it("ignores a stored Plain tool cards in the new Settings look, which has no switch for it", async () => {
+        setPlainToolCards(true);
+        setLook("settings", "new");
+        try {
+            const card = await render({ command: "npm test", exit_code: 0, snippet: "ok" });
+            expect(card.querySelector("summary .mj_ToolCard_cmd")?.textContent).toBe("npm");
+            expect(card.querySelector("summary .mj_ToolCard_args")?.textContent?.trim()).toBe("test");
+        } finally {
+            setLook("settings", "current");
+        }
     });
 
     it("shows a red glyph and says failed for a non-zero exit", async () => {

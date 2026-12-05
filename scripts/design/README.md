@@ -13,7 +13,11 @@ pnpm design:sheet          # names and sizes match the frames; contact sheets be
 pnpm design:gallery        # one PNG per component state, both themes
 pnpm design:fingerprint    # token values read off real components vs the expected tokens
 pnpm design:fidelity       # new-look measurements vs frames/metrics.json (tools/fidelity)
+pnpm design:for-you --strict # For you row type and spacing at 1440, 1000 and 390
 pnpm design:shell          # the new app frame at each width step: .design-out/shell/
+pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
+pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
+pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
@@ -28,20 +32,48 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   the fixture's expected rows (reported; `MATRON_DESIGN_STRICT_ROWS=1` makes it fatal).
 - **App frame.** `design:shell` opens the harness with the frame's own switch
   (`?look.shell=new`) and the new For you, and shoots three pages (For you with nothing open,
-  the Chats list, one opened item) at 1280, 850, 700 and 390 wide, 800 tall, light and dark.
-  Each shot is checked against its width step: at 900 and up a 64-wide rail with every label;
-  under 900 the rail without labels; under 760 an opened item hides the For you list and the
+  the Chats list, one opened item) at 1280, 850, 778, 777, 700 and 390 wide, 800 tall, light and dark.
+  Each shot is checked against its width step: at 900 and up an 82-wide rail with every label;
+  under 900 the rail without labels; under 778 an opened item hides the For you list and the
   rail stays; under 600 no rail, and the phone tab bar on list pages but not on an opened item.
   At every width the Chats list column shows on the Chats screen only, never beside For you or
   an opened item. No
   shot may overflow the window's width, raise a page error or send a request past the local
   server (beyond the notification-settings reads every signed-in page makes). With 8 pinned
-  chats, 1280x830 shows 3 pins and "+5", 1280x460 fewer, labels kept; a sweep from 400 to
+  chats, 1280x830 shows 4 pins and "+4" (no count cap), 1280x460 fewer, labels kept; a sweep from 400 to
   1000 tall, 50 at a time (each step waits until the pin count reads the same three frames
   running), fails if a taller window shows fewer pins. The harness params it
   uses: `view=list` (For you, nothing open), `view=chats` (the Chats list), `pins=N` (N journal
   pins on the fixture's conversations). Writes `manifest.json` with every shot's measured
   facts; exits non-zero on a failed check.
+- **Rail.** `design:rail` measures the new frame's rail on the Chats screen at 1440 (light and
+  dark), 900, 778, 700 and 390 wide, 900 tall, against `design/rail-reference.json`: the rail's
+  width, colour and edge; the Coordinator's and the pins' tiles, circles, labels and badges (tone,
+  centre, size, colours); the open pin's ring and the running ring (with motion reduced, and
+  turning, held at its start); the hairlines around the pins; the destinations' tiles, shapes,
+  glyph size and stroke, labels and badge; Search and Settings at the foot; the hover and active
+  colours; and each glyph's drawing, hashed. Lengths are relative to the part they belong to, so
+  the fixture need not hold the prototype's pins. `--proto <file> --write` rewrites the reference
+  from the prototype page and saves both rails side by side under `.design-out/rail/`; `--strict`
+  exits non-zero on any measure off by more than 1px (font sizes, weights, strokes and counts
+  exactly; colours within 3 per channel).
+- **Phone.** `design:phone` opens the new frame's screens (For you and an item, More, Settings
+  and a group, Ops, Search, Memories, a memory and the new-memory form, Chats, a chat and the New
+  Chat sheet, the full viewer a file chip opens, the mission page, Projects (list, week, a
+  project) and Boxes on Ops (fleet, history, a box)) at 390x844 and 430x932, light and dark, with an iPhone's
+  safe-area insets emulated, and fails on: the page or an element past the window's right edge; an
+  interactive element whose hit area (probed with elementFromPoint, so padding and pseudo-elements
+  count) is under 44 either way; the tab bar, a header or a fixed footer in an inset band, or a
+  band in another colour than the page; text cut where the prototype shows it whole; a field
+  whose text is under 16 (iOS zooms in on focus). On dark pages it also fails on a colour that
+  does not follow the theme: every theme colour the page declares is resolved dark and light, and
+  an element fails whose fill, text, border or SVG paint is a light-only value, whose fill is pale
+  and neutral without being a new-look token, whose text or SVG paint in the new look is no dark
+  token, or whose text is under 3:1 against what is behind it. Text the prototype ellipsizes,
+  small targets and colours kept on purpose are listed in the script with their reasons. The
+  harness params it adds: `memories=demo`, `search=demo` and `ops=<mode>` (made-up data,
+  `fixtures/design/screens-demo.ts` and `fixtures/ops.ts`).
+  `--shots <dir>` saves a PNG of every page.
 - **Gallery.** `/?gallery=1` shows one entry per component in the design repo's
   `components/components.md`, each in its states, with `data-component` and `data-state`
   attributes for the probes. `&look=new` shows the new-look primitives' own entries

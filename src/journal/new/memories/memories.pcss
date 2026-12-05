@@ -98,6 +98,15 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--mn-pending-mem-header-top) var(--mn-pending-mem-header-top) var(--matron-space-4);
 }
 
+/* With the installed window's history controls, keep the header usable at the list minimum. */
+[data-shell="new"] [data-look="new"] .mn_MemHeader:has(> .mn_ShellHistory) {
+    flex-wrap: wrap;
+}
+
+[data-shell="new"] [data-look="new"] .mn_MemHeader > .mn_ShellHistory {
+    margin-inline-start: auto;
+}
+
 [data-look="new"] .mn_MemHeader_title {
     margin: 0;
     font-size: var(--matron-type-page);
@@ -802,5 +811,64 @@ Please see LICENSE files in the repository root for full details.
     /* The full title stays in the content; the bar says "Memory". */
     [data-look="new"] .mn_MemEditor_title {
         display: none;
+    }
+}
+
+/* ---------- Touch targets on a phone ---------- */
+
+/* Every control takes taps across at least 44 without growing: the scope tabs reach up into the
+   header's bottom padding; the type chips and the editor's segments and buttons take a 44 band
+   around them. The strips scroll, so they gain that room inside themselves (a scroller clips what
+   reaches past it); the tab strip gives it back with a negative margin, so nothing moves. The
+   editor's fields are 44 high and a chip or segment at least 44 wide. */
+@container mem (max-width: 700px) {
+    [data-look="new"] .mn_MemTabs {
+        padding-top: calc(var(--matron-height-glass) - var(--mn-pending-mem-tab-height));
+        margin-top: calc(var(--mn-pending-mem-tab-height) - var(--matron-height-glass));
+    }
+
+    [data-look="new"] .mn_MemTypes {
+        padding-block: calc((var(--matron-height-glass) - var(--mn-pending-mem-pill-height)) / 2);
+    }
+
+    [data-look="new"] .mn_MemType {
+        min-width: var(--matron-height-glass);
+        min-height: var(--mn-pending-mem-pill-height);
+    }
+
+    [data-look="new"] .mn_MemTab,
+    [data-look="new"] .mn_MemType,
+    [data-look="new"] .mn_MemSegment button,
+    [data-look="new"] .mn_MemEditor_actions .mn_MemButton {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_MemTab::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_MemType::after,
+    [data-look="new"] .mn_MemSegment button::after,
+    [data-look="new"] .mn_MemEditor_actions .mn_MemButton::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: max(100%, var(--matron-height-glass));
+        translate: 0 -50%;
+    }
+
+    [data-look="new"] .mn_MemSegment button {
+        min-width: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_MemInput:not(.mn_MemTextarea) {
+        min-height: var(--matron-height-glass);
     }
 }

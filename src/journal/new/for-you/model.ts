@@ -12,8 +12,8 @@ Please see LICENSE files in the repository root for full details.
  * design repository; rule ids FY-n are cited where they apply).
  */
 
-import { CONSENT_LABEL, isAffirmativeAnswer, rowConsentAnswers } from "../../tracker/format";
-import type { TrackerItem } from "../../types";
+import { CONSENT_LABEL, isAffirmativeAnswer, newestActionSet, rowConsentAnswers } from "../../tracker/format";
+import type { TrackerComment, TrackerItem } from "../../types";
 
 export type ForYouKind = "question" | "task" | "decision" | "notice" | "approval";
 export type ForYouTab = "needs-you" | "all-open" | "done" | "spare";
@@ -36,6 +36,10 @@ export interface ForYouItem {
     latestMessage?: string;
     /** Milliseconds; null for a queued spare task. */
     createdAt: number | null;
+    /** Milliseconds: the item's last update, which orders the open tabs (newest first). */
+    updatedAt?: number;
+    /** A spare task's place in the backlog, which orders the Spare allowance tab. */
+    rank?: number;
     commentCount: number;
     box?: string;
     mission?: { num: number; name?: string };
@@ -46,6 +50,9 @@ export interface ForYouItem {
     spare: boolean;
     /** The item's own answer labels (`actions`), in order. */
     options?: string[];
+    /** The comment that asks `options`, when the newest set is a follow-up's rather than the item's own;
+     *  a tap answers that comment (`reply_to`). Absent when the item's own set is the live one. */
+    replyTo?: string;
     /** Index of the recommended option; null means none is recommended; absent means the first. */
     recommendedIndex?: number | null;
     /** Open but already answered by the user: listed under Done, with no button. */
@@ -167,6 +174,17 @@ export function inTab(item: ForYouItem, tab: ForYouTab): boolean {
     }
 }
 
+/**
+ * A tab's rows in the current look's order (ItemsInbox): Needs you and All open by last update,
+ * newest first; the spare-allowance backlog by rank. Done keeps the order it is given (the client
+ * holds it in the journal's `sort=acted` order). Items without the key keep their given order.
+ */
+export function inTabOrder(items: ForYouItem[], tab: ForYouTab): ForYouItem[] {
+    if (tab === "done") return items;
+    if (tab === "spare") return [...items].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+    return [...items].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+}
+
 export function tabCounts(items: ForYouItem[]): Record<ForYouTab, number> {
     const counts: Record<ForYouTab, number> = { "needs-you": 0, "all-open": 0, done: 0, spare: 0 };
     for (const item of items) for (const tab of TABS) if (inTab(item, tab.id)) counts[tab.id] += 1;
@@ -194,10 +212,48 @@ const RESOLUTION_WORDS: Record<string, string> = {
 const SPARE_LABEL = "spare-allowance";
 const DISPATCHED_LABEL = "dispatched";
 
+/**
+ * The answers the row offers: only the newest set on the item, the same one the item detail keeps
+ * live (`newestActionSet`), and none once that set is answered. `thread` is the item's comments;
+ * `null` while they are still loading (nothing is offered rather than an older set that a newer
+ * question may contradict); undefined reads the item's own set alone.
+ */
+function liveAnswers(
+    item: TrackerItem,
+    thread: readonly TrackerComment[] | null | undefined,
+): { options?: string[]; replyTo?: string; multiSelect: boolean } {
+    const own = { options: item.multi_select ? undefined : item.actions, multiSelect: item.multi_select === true };
+    if (thread === undefined) return own;
+    if (thread === null) return { multiSelect: false };
+    const newest = newestActionSet(item, item.actions ?? [], thread);
+    if (!newest) return own;
+    if (newest.answered) return { multiSelect: newest.multiSelect };
+    return {
+        options: newest.multiSelect ? undefined : newest.actions,
+        replyTo: newest.commentId ?? undefined,
+        multiSelect: newest.multiSelect,
+    };
+}
+
+/**
+ * Whether the item's row can show an answer button (`rowButton`): an open question or decision
+ * that waits on the user. Only then does the newest set of answers matter, so only then is the
+ * item's thread worth loading. An approval answers from its own consent labels, a notice from Seen.
+ */
+export function rowOffersItemAnswers(
+    item: Pick<TrackerItem, "kind" | "state" | "awaiting" | "labels" | "consent">,
+): boolean {
+    if (item.state !== "open" || item.awaiting !== "user") return false;
+    if (item.kind !== "question" && item.kind !== "decision") return false;
+    return !item.consent && !item.labels.includes(CONSENT_LABEL);
+}
+
 export function fromTrackerItem(
     item: TrackerItem,
     names: { box?: (deviceId: number) => string | undefined; mission?: (num: number) => string | undefined } = {},
+    thread?: readonly TrackerComment[] | null,
 ): ForYouItem {
+    const answers = liveAnswers(item, thread);
     const approval = item.kind === "question" && (Boolean(item.consent) || item.labels.includes(CONSENT_LABEL));
     const open = item.state === "open";
     const spare = item.kind === "task" && item.labels.includes(SPARE_LABEL) && !item.labels.includes(DISPATCHED_LABEL);
@@ -212,6 +268,8 @@ export function fromTrackerItem(
         title: item.title,
         body: item.body,
         createdAt: spare ? null : item.created_at,
+        updatedAt: item.updated_at,
+        rank: item.rank,
         commentCount: item.comment_count,
         box: item.origin_device_id === undefined ? undefined : names.box?.(item.origin_device_id),
         mission:
@@ -220,8 +278,9 @@ export function fromTrackerItem(
         needsYou: open && item.awaiting === "user",
         resolution,
         spare,
-        options: item.multi_select ? undefined : item.actions,
-        needsDetail: item.step_up === true || item.multi_select === true,
+        options: answers.options,
+        replyTo: answers.replyTo,
+        needsDetail: item.step_up === true || answers.multiSelect,
         consentAnswers: approval ? rowConsentAnswers(item) : undefined,
     };
 }

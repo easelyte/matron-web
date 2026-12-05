@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { getLook, subscribeLooks } from "./look";
+
 export const THEME_STORAGE_KEY = "matron-theme";
 export const THEME_VALUES = ["light", "dark"] as const;
 
@@ -54,9 +56,16 @@ export function applyTheme(explicit?: ThemePref): ResolvedTheme {
     const resolved = preference ?? (colorScheme.matches ? "dark" : "light");
 
     document.documentElement.dataset.theme = resolved;
-    document
-        .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-        ?.setAttribute("content", resolved === "dark" ? "#262421" : "#ffffff");
+    // Native window/tab chrome is painted by the browser, which needs a concrete
+    // colour rather than a CSS custom property. Read the same token as the rail.
+    const chromeColor =
+        getLook("shell") === "new"
+            ? getComputedStyle(document.documentElement).getPropertyValue("--matron-surface-sunken").trim()
+            : resolved === "dark"
+              ? "#262421"
+              : "#ffffff";
+    if (chromeColor)
+        document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", chromeColor);
     if (preference === null) {
         delete document.documentElement.dataset.themeUser;
     } else {
@@ -84,6 +93,7 @@ export function setTheme(preference: ThemePref): ThemePref {
 }
 
 applyTheme();
+subscribeLooks(() => applyTheme());
 colorScheme.addEventListener("change", () => {
     applyTheme();
     notifySubscribers();

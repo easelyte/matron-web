@@ -121,7 +121,7 @@ const entry = (key: string): HTMLButtonElement =>
 function arrowHosts(): Element[] {
     return [...container.querySelectorAll(".mn_ShellHistory")].map((arrows) =>
         arrows.closest(
-            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_MemHeader, .mn_MemBar, .mn_Search_header, .mn_ShellNotFound',
+            '[data-testid="conversation-list-header"], .mj_ChatHeader, .mj_SubChatPane_header, .mj_ChatTasks_header, .mj_TrackerDetail_head, .mj_OpsPane_top, .mj_TrackerPane_top, .mn_FyHeader, .mn_MemHeader, .mn_MemBar, .mn_Search_header, .mn_ShellNotFound',
         )!,
     );
 }
@@ -163,6 +163,38 @@ describe("where Back and Forward sit in the installed window", () => {
         const hosts = arrowHosts();
         expect(hosts).toHaveLength(1);
         expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
+    });
+
+    it("puts one set at the left end of the Coordinator's header at every width step", async () => {
+        const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+        for (const width of [1280, 850, 390]) {
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            window.history.replaceState(null, "", "/");
+            mockWindow(width, true);
+            await render(signedInClient([convo("c1"), convo("coord")], coordinator));
+            const hosts = arrowHosts();
+            expect(hosts).toHaveLength(1);
+            expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
+            // Before the avatar and the title, the header's first item.
+            expect(hosts[0].firstElementChild?.matches(".mn_ShellHistory")).toBe(true);
+            const heading = hosts[0].querySelector('[role="heading"]')!;
+            const arrows = hosts[0].querySelector(".mn_ShellHistory")!;
+            expect(arrows.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(container.querySelector('[data-testid="conversation-list-header"] .mn_ShellHistory')).toBeNull();
+        }
+    });
+
+    it("has none on the Coordinator in a browser tab", async () => {
+        const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
+        for (const width of [1280, 850, 390]) {
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            window.history.replaceState(null, "", "/");
+            mockWindow(width, false);
+            await render(signedInClient([convo("c1"), convo("coord")], coordinator));
+            expect(arrowHosts()).toHaveLength(0);
+        }
     });
 
     it("keeps them in the Chats list header when stacked with no page open", async () => {
@@ -278,6 +310,37 @@ describe("where Back and Forward sit in the installed window", () => {
         expect(hosts[0].matches(".mj_TrackerDetail_head")).toBe(true);
     });
 
+    describe("on the new For you look", () => {
+        beforeEach(() => setLook("for-you", "new"));
+        afterEach(() => setLook("for-you", "current"));
+
+        async function openForYou(): Promise<void> {
+            const client = signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "inbox" },
+                inboxItems: [],
+            } as Partial<ClientState>);
+            await render(client);
+            // The new For you loads in its own chunk.
+            for (let i = 0; i < 10 && !container.querySelector(".mn_ForYouHost"); i++) await flush();
+            expect(container.querySelector(".mn_ForYouHost")).not.toBeNull();
+        }
+
+        it.each([1280, 900])(
+            "drops the tracker bar and puts them in For you's own header, %ipx wide",
+            async (width) => {
+                mockWindow(width, true);
+                await openForYou();
+                // The rail is the way to Projects and Memories, so the tracker's own switch goes with its bar.
+                expect(container.querySelector(".mj_TrackerPane_top")).toBeNull();
+                expect(entry("projects")).not.toBeNull();
+                expect(container.querySelector('[data-testid="nav-rail"] button[data-nav="memories"]')).not.toBeNull();
+                const hosts = arrowHosts();
+                expect(hosts).toHaveLength(1);
+                expect(hosts[0].matches(".mn_FyHeader")).toBe(true);
+            },
+        );
+    });
+
     describe("on the new Memories look", () => {
         beforeEach(() => setLook("memories", "new"));
         afterEach(() => setLook("memories", "current"));
@@ -309,18 +372,78 @@ describe("where Back and Forward sit in the installed window", () => {
             expect(container.querySelector(".mn_MemoriesHost")).not.toBeNull();
         }
 
-        it.each([1280, 900, 700])("puts them in the tracker's top bar, %ipx wide, list or memory", async (width) => {
-            mockWindow(width, true);
-            await openMemories();
-            let hosts = arrowHosts();
+        async function openMemoriesCurrent(): Promise<void> {
+            const client = signedInClient([convo("c1")], {
+                trackerView: { open: true, view: "memories" },
+                memories: [MEMORY],
+            });
+            jest.spyOn(client, "loadMemories").mockResolvedValue(undefined);
+            await render(client);
+        }
+
+        it.each([1280, 900, 700])(
+            "drops the tracker bar and puts them after the list header's count, %ipx wide, list or memory",
+            async (width) => {
+                mockWindow(width, true);
+                await openMemories();
+                // The rail is the way to Projects and For you, so the tracker's own switch goes with its bar.
+                expect(container.querySelector(".mj_TrackerPane_top")).toBeNull();
+                expect(container.querySelector(".mj_TrackerViewSwitch")).toBeNull();
+                expect(entry("projects")).not.toBeNull();
+                expect(entry("decisions")).not.toBeNull();
+                expect(container.querySelector(".mn_MemHeader_title")?.textContent).toBe("Memories");
+                expect(container.querySelector(".mn_MemHeader_count")?.textContent).toBe("1");
+                let hosts = arrowHosts();
+                expect(hosts).toHaveLength(1);
+                expect(hosts[0].matches(".mn_MemHeader")).toBe(true);
+                expect(container.querySelector(".mn_MemHeader_count + .mn_ShellHistory")).not.toBeNull();
+                await act(async () => root.unmount());
+                root = createRoot(container);
+                await openMemories("short-replies");
+                expect(container.querySelector(".mj_TrackerPane_top")).toBeNull();
+                hosts = arrowHosts();
+                expect(hosts).toHaveLength(1);
+                expect(hosts[0].matches(".mn_MemHeader")).toBe(true);
+            },
+        );
+
+        it("puts them in an open memory's bar where the memory takes the list's place, wider than a phone", async () => {
+            // The screen (not the window) is narrow enough to stack: memories.pcss's `@container mem`.
+            const real = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!;
+            Object.defineProperty(Element.prototype, "clientWidth", {
+                configurable: true,
+                get(this: Element) {
+                    return this.classList.contains("mn_Memories") ? 636 : 0;
+                },
+            });
+            try {
+                mockWindow(700, true);
+                await openMemories("short-replies");
+                expect(container.querySelector(".mj_TrackerPane_top")).toBeNull();
+                const hosts = arrowHosts();
+                expect(hosts).toHaveLength(1);
+                expect(hosts[0].matches(".mn_MemBar")).toBe(true);
+            } finally {
+                Object.defineProperty(Element.prototype, "clientWidth", real);
+            }
+        });
+
+        it("keeps the tracker bar, with them in it, when the new frame is off or Memories' look is", async () => {
+            mockWindow(1280, true);
+            setLook("memories", "current");
+            await openMemoriesCurrent();
+            expect(container.querySelector(".mj_TrackerPane_top .mj_TrackerViewSwitch")).not.toBeNull();
+            const hosts = arrowHosts();
             expect(hosts).toHaveLength(1);
             expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
             await act(async () => root.unmount());
             root = createRoot(container);
-            await openMemories("short-replies");
-            hosts = arrowHosts();
-            expect(hosts).toHaveLength(1);
-            expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+            await act(async () => {
+                setLook("memories", "new");
+                setLook("shell", "current");
+            });
+            await openMemories();
+            expect(container.querySelector(".mj_TrackerPane_top .mj_TrackerViewSwitch")).not.toBeNull();
         });
 
         it("puts them in the list's own header on a phone, not an extra bar", async () => {
@@ -363,12 +486,44 @@ describe("where Back and Forward sit in the installed window", () => {
             expect(container.querySelector(".mn_SearchHost")).not.toBeNull();
         }
 
-        it.each([1280, 900, 700])("puts them in the tracker's top bar, %ipx wide", async (width) => {
-            mockWindow(width, true);
-            await openSearch();
+        it.each([1280, 900, 700])(
+            "drops the tracker bar and puts them before the page header's title, %ipx wide",
+            async (width) => {
+                mockWindow(width, true);
+                await openSearch();
+                expect(container.querySelector(".mj_TrackerPane_top")).toBeNull();
+                const header = container.querySelector(".mn_Search_header")!;
+                expect(header.querySelector(".mn_Search_title")?.textContent).toBe("Search");
+                const hosts = arrowHosts();
+                expect(hosts).toHaveLength(1);
+                expect(hosts[0]).toBe(header);
+                expect(header.firstElementChild?.matches(".mn_ShellHistory")).toBe(true);
+            },
+        );
+
+        it("keeps the tracker bar, with them in it, when the new frame is off or Search's look is", async () => {
+            mockWindow(1280, true);
+            setLook("search", "current");
+            await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+            await act(async () => entry("search").click());
+            await settle();
+            expect(container.querySelector(".mn_SearchHost")).toBeNull();
+            expect(container.querySelector(".mj_TrackerPane_top .mj_TrackerPane_title")?.textContent).toBe("Search");
             const hosts = arrowHosts();
             expect(hosts).toHaveLength(1);
-            expect(hosts[0].matches(".mj_TrackerPane_top:not(.mj_OpsPane_top)")).toBe(true);
+            expect(hosts[0].matches(".mj_TrackerPane_top")).toBe(true);
+            await act(async () => root.unmount());
+            root = createRoot(container);
+            await act(async () => {
+                setLook("search", "new");
+                setLook("shell", "current");
+            });
+            await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
+            await act(async () => entry("search").click());
+            await settle();
+            for (let i = 0; i < 10 && !container.querySelector(".mn_SearchHost"); i++) await flush();
+            expect(container.querySelector(".mn_SearchHost")).not.toBeNull();
+            expect(container.querySelector(".mj_TrackerPane_top .mj_TrackerPane_title")?.textContent).toBe("Search");
         });
 
         it("puts them in the page's own header on a phone, not an extra bar", async () => {
@@ -474,6 +629,17 @@ describe("historySlot", () => {
                 expect(historySlot({ ...none, ...open, chatOpen: true }, stacked)).not.toBe("list");
             }
         }
+    });
+
+    it("puts them in the Coordinator's header at every width, unless a pane covers it", () => {
+        const coordinator = { ...none, chatOpen: true, coordinator: true };
+        for (const stacked of [false, true]) {
+            expect(historySlot(coordinator, stacked)).toBe("coordinator");
+            expect(historySlot({ ...coordinator, chatCover: "subchat" }, stacked)).toBe("subchat");
+            expect(historySlot({ ...coordinator, trackerOpen: true }, stacked)).toBe("tracker");
+        }
+        expect(historySlot({ ...coordinator, chatCover: "tasks" }, false)).toBe("coordinator");
+        expect(historySlot({ ...coordinator, chatCover: "tasks" }, true)).toBe("tasks");
     });
 
     it("puts them on the not-found page at every width", () => {

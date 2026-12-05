@@ -15,7 +15,7 @@ Please see LICENSE files in the repository root for full details.
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
 import { splitLimitLines, type BoxLimitLine } from "../../ops/model";
 import { formatSampleAge, isSampleStale, sampleAgeMs } from "../../status";
-import type { BoxDefaults, BoxStatus, DeviceDTO } from "../../types";
+import { isObject, type BoxDefaults, type BoxStatus, type DeviceDTO } from "../../types";
 
 /** Bar and gauge colour: under 50 ok, 50 to 79 warn, 80 and over critical. */
 export type Level = "ok" | "warn" | "critical";
@@ -60,6 +60,11 @@ export interface UsageGroup {
     account: "claude" | "codex";
     label: string;
     meters: Meter[];
+    /**
+     * The group's lines were read longer ago than USAGE_STALE_MS (by this provider's own read
+     * time, newest across boxes on the same account): "read 2h ago", and its meters show muted. Null or absent when fresh or undated.
+     */
+    stale?: string | null;
 }
 
 export interface BoxDisk {
@@ -149,8 +154,57 @@ function weekLabel(line: BoxLimitLine): string {
     return perModel ? perModel[1] : label;
 }
 
-function usageGroups(lines: BoxLimitLine[] | undefined): UsageGroup[] {
-    const { claude, codex } = splitLimitLines(lines);
+/**
+ * A provider's account meters older than this show muted, with their age. Bridges re-read the
+ * meters about every five minutes while a session is live, but no longer re-read limits while
+ * idle. Allow an hour before marking the account's newest reading stale.
+ */
+export const USAGE_STALE_MS = 60 * 60_000;
+
+// The journal caps org_id at 128 characters and the Codex identity fields at 254.
+function boundedString(raw: unknown, max: number): string | undefined {
+    return typeof raw === "string" && raw.length > 0 && raw.length <= max ? raw : undefined;
+}
+
+export function readClaudeAccount(raw: unknown): { email: string; org_id?: string } | undefined {
+    if (!isObject(raw) || typeof raw.email !== "string" || !raw.email) return undefined;
+    const orgId = boundedString(raw.org_id, 128);
+    return { email: raw.email, ...(orgId ? { org_id: orgId } : {}) };
+}
+
+export function readCodexAccount(raw: unknown): { id?: string; email?: string; plan?: string } | undefined {
+    if (!isObject(raw)) return undefined;
+    const id = boundedString(raw.id, 254);
+    const email = boundedString(raw.email, 254);
+    const plan = boundedString(raw.plan, 254);
+    if (!id && !email) return undefined;
+    return { ...(id ? { id } : {}), ...(email ? { email } : {}), ...(plan ? { plan } : {}) };
+}
+
+export function readProviderAsOf(raw: unknown): number | null {
+    return isObject(raw) && validTime(raw.as_of) ? raw.as_of : null;
+}
+
+/**
+ * When a provider's lines in the report were read: that provider's own `limits.<provider>.as_of`,
+ * else the deprecated combined `limits.as_of` (older bridges and journals); null when neither is
+ * usable.
+ */
+export function providerAsOf(status: BoxStatus | undefined, provider: "claude" | "codex"): number | null {
+    const own = readProviderAsOf(status?.limits?.[provider]);
+    if (own !== null) return own;
+    const combined = status?.limits?.as_of;
+    return validTime(combined) ? combined : null;
+}
+
+/** "read 2h ago" when the provider's lines are past USAGE_STALE_MS; null when fresh or undated. */
+function usageAge(at: number | null, now: number): string | null {
+    if (at === null || now - at <= USAGE_STALE_MS) return null;
+    return `read ${formatSampleAge(Math.max(0, now - at))}`;
+}
+
+function usageGroups(status: BoxStatus | undefined, now: number): UsageGroup[] {
+    const { claude, codex } = splitLimitLines(status?.limits?.lines);
     const groups: UsageGroup[] = [];
     const meters = (list: BoxLimitLine[], account: string): Meter[] =>
         list.filter(isWeekLine).map((line) => {
@@ -159,8 +213,12 @@ function usageGroups(lines: BoxLimitLine[] | undefined): UsageGroup[] {
         });
     const claudeMeters = meters(claude, "Claude");
     const codexMeters = meters(codex, "Codex");
-    if (claudeMeters.length) groups.push({ account: "claude", label: "Claude", meters: claudeMeters });
-    if (codexMeters.length) groups.push({ account: "codex", label: "Codex", meters: codexMeters });
+    const group = (account: "claude" | "codex", label: string, list: Meter[]): UsageGroup => {
+        const stale = usageAge(providerAsOf(status, account), now);
+        return { account, label, meters: list, ...(stale ? { stale } : {}) };
+    };
+    if (claudeMeters.length) groups.push(group("claude", "Claude", claudeMeters));
+    if (codexMeters.length) groups.push(group("codex", "Codex", codexMeters));
     return groups;
 }
 
@@ -193,7 +251,7 @@ function reportedAt(status: BoxStatus | undefined): number | null {
     return times.length ? Math.max(...times) : null;
 }
 
-function validTime(t: number | null | undefined): t is number {
+function validTime(t: unknown): t is number {
     return typeof t === "number" && Number.isFinite(t) && t > 0;
 }
 
@@ -223,7 +281,7 @@ export function boxRow(
               : "Offline";
     const live = state === "online" && status?.activity ? Math.max(0, Math.round(status.activity.live_sessions)) : null;
     const up = state === "online";
-    const usage = up ? usageGroups(status?.limits?.lines) : [];
+    const usage = up ? usageGroups(status, now) : [];
     // CPU and RAM age by their own sample time, not the report's: an idle box re-sends an old
     // reading.
     const sampledAt = status?.vitals?.sampled_at_ms;
@@ -296,7 +354,8 @@ const DAY_MS = 86_400_000;
 /**
  * A box's limit lines older than this are ignored by "Most spare": a weekly meter read six hours
  * ago may since have been used up on another box of the same login, and it would still rank.
- * Measured from the report's `limits.as_of` (else its `reported_at`).
+ * Measured per provider (`limits.claude.as_of` / `limits.codex.as_of`, else the combined
+ * `limits.as_of`, else the report's `reported_at`).
  */
 export const SPARE_LIMITS_MAX_AGE_MS = 6 * 3_600_000;
 
@@ -314,7 +373,19 @@ export interface AccountSpare {
     perDay: number;
     /** When the report read these limits (epoch ms): of two boxes on one account, the newer wins. */
     asOf?: number;
+    /** The same login's 5-hour window, percent used; null or absent when the report has none. */
+    fiveHour?: number | null;
+    /** The login's per-model weekly meters (Claude only), percent used by line id: "week_fable". */
+    modelWeeks?: Record<string, number>;
+    /** This box's default model for new sessions on this agent, when the box says. */
+    model?: string | null;
 }
+
+/**
+ * At or over this, a 5-hour window or a weekly meter is spent for "Most spare": a new session
+ * there would stop within minutes. The meters are rounded, so "near 100%" counts as full.
+ */
+export const SPARE_BLOCKED_PERCENT = 95;
 
 /** "6d", "5h", "under 1h". */
 function untilText(ms: number): string {
@@ -329,10 +400,57 @@ function isAllModelsWeek(line: BoxLimitLine): boolean {
     return line.id.startsWith("codex:") && (id === "secondary" || /· Weekly$/.test(line.label));
 }
 
-/** When the report read its limits: `limits.as_of`, else the report time; null if neither is usable. */
-function limitsAsOf(status: BoxStatus | undefined): number | null {
-    if (validTime(status?.limits?.as_of)) return status.limits.as_of;
+/** When the report read one provider's limits (see providerAsOf), else the report time; null if neither. */
+function limitsAsOf(status: BoxStatus | undefined, provider: "claude" | "codex"): number | null {
+    const at = providerAsOf(status, provider);
+    if (at !== null) return at;
     return validTime(status?.reported_at) ? status.reported_at : null;
+}
+
+/** The 5-hour window: Claude's `session` line, Codex's general bucket's "· 5-hour" line. */
+function isFiveHour(line: BoxLimitLine, codex: boolean): boolean {
+    if (!codex) return line.id === "session";
+    return line.id.startsWith("codex:codex:") && /· 5-hour$/.test(line.label);
+}
+
+/** Claude's per-model weekly meters: `week_<model>` ids other than the all-models `week_all`. */
+function isModelWeek(line: BoxLimitLine): boolean {
+    return !line.id.startsWith("codex:") && line.id.startsWith("week_") && line.id !== "week_all";
+}
+
+/**
+ * The per-model weekly meter a Claude model draws on: "fable" (and "fable[1m]", "claude-fable-…")
+ * → `week_fable` or a relabelled `week_fable_5`; "opusplan" → the Opus week. Null when the model
+ * is unknown or the report has no week for it (the all-models week then stands for it).
+ */
+export function modelWeekId(model: string | null | undefined, ids: Iterable<string>): string | null {
+    const family = /^(?:claude-)?(fable|opus|sonnet|haiku)/.exec((model ?? "").trim().toLowerCase())?.[1];
+    if (!family) return null;
+    for (const id of ids) if (id === `week_${family}` || id.startsWith(`week_${family}_`)) return id;
+    return null;
+}
+
+/** The box's default model for new sessions on `agent`: a box with no agent set starts Claude. */
+function defaultModelFor(defaults: BoxDefaults | undefined, agent: "claude" | "codex"): string | null {
+    if (!defaults?.model) return null;
+    return (defaults.agent ?? "claude") === agent ? defaults.model : null;
+}
+
+/** Boxes on one login are one account; without an identity, each box is its own. */
+function accountKey(deviceId: number, status: BoxStatus | undefined, provider: UsageGroup["account"]): string {
+    if (provider === "codex") {
+        const id = readCodexAccount(status?.codex_account)?.id;
+        return id ? `codex:account:${id}` : `codex:box:${deviceId}`;
+    }
+    const email = readClaudeAccount(status?.account)?.email.trim().toLowerCase();
+    const org = boundedString(status?.account?.org_id, 128);
+    return email ? `claude:${email}` : org ? `claude:org:${org}` : `claude:box:${deviceId}`;
+}
+
+/** Keep only the newest reading for each account. */
+function keepNewest<T extends { account: string; asOf?: number }>(newest: Map<string, T>, reading: T): void {
+    const held = newest.get(reading.account);
+    if (held === undefined || (reading.asOf ?? 0) > (held.asOf ?? 0)) newest.set(reading.account, reading);
 }
 
 /**
@@ -340,31 +458,65 @@ function limitsAsOf(status: BoxStatus | undefined): number | null {
  * ahead: what is left and how much of it there is per remaining day. Empty without a report, or
  * when its limits are older than SPARE_LIMITS_MAX_AGE_MS.
  */
-export function spareOf(deviceId: number, status: BoxStatus | undefined, now: number): AccountSpare[] {
-    const asOf = limitsAsOf(status);
-    if (asOf === null || now - asOf > SPARE_LIMITS_MAX_AGE_MS) return [];
-    const email = status?.account?.email?.trim().toLowerCase();
+export function spareOf(
+    deviceId: number,
+    status: BoxStatus | undefined,
+    now: number,
+    defaults?: BoxDefaults,
+): AccountSpare[] {
+    // Each provider by its own read time: a fresh Claude reading does not vouch for old Codex lines.
+    const asOf = { claude: limitsAsOf(status, "claude"), codex: limitsAsOf(status, "codex") };
+    const fresh = (at: number | null): at is number => at !== null && now - at <= SPARE_LIMITS_MAX_AGE_MS;
+    if (!fresh(asOf.claude) && !fresh(asOf.codex)) return [];
+    const lines = status?.limits?.lines ?? [];
+    const fiveHour = (codex: boolean): number | null => {
+        const line = lines.find((l) => isFiveHour(l, codex));
+        return line ? percentOf(line.percent) : null;
+    };
+    const modelWeeks: Record<string, number> = {};
+    for (const line of lines) {
+        const percent = percentOf(line.percent);
+        if (isModelWeek(line) && percent !== null) modelWeeks[line.id] = percent;
+    }
     const spares: AccountSpare[] = [];
-    for (const line of status?.limits?.lines ?? []) {
+    for (const line of lines) {
         if (!isAllModelsWeek(line)) continue;
+        const codex = line.id.startsWith("codex:");
+        const at = codex ? asOf.codex : asOf.claude;
+        if (!fresh(at)) continue;
         const percent = percentOf(line.percent);
         const reset = typeof line.resets_at === "string" ? Date.parse(line.resets_at) : Number.NaN;
         if (percent === null || !Number.isFinite(reset) || reset <= now) continue;
-        const codex = line.id.startsWith("codex:");
         const left = 100 - percent;
         const days = (reset - now) / DAY_MS;
         spares.push({
-            // A box report names only the Claude login (`account.email`); Codex lines carry no
-            // account identity, so each box is its own Codex account (as the journal files it).
-            account: codex ? `codex:box:${deviceId}` : email ? `claude:${email}` : `claude:box:${deviceId}`,
+            account: accountKey(deviceId, status, codex ? "codex" : "claude"),
             name: codex ? "Codex Weekly" : "Claude Week",
             left,
             days,
             perDay: left / Math.max(1, days),
-            asOf,
+            asOf: at,
+            fiveHour: fiveHour(codex),
+            ...(codex ? {} : { modelWeeks }),
+            model: defaultModelFor(defaults, codex ? "codex" : "claude"),
         });
     }
     return spares;
+}
+
+/**
+ * Why an account cannot take a new session on this box, from the account's newest reading: its
+ * 5-hour window is spent, its all-models week is, or the week of the box's default model is
+ * (Claude's per-model weeks; a model with no week of its own, or a Codex model, is covered by the
+ * all-models week alone). Null when it can.
+ */
+function spareVeto(newest: AccountSpare, model: string | null | undefined): string | null {
+    if (newest.fiveHour != null && newest.fiveHour >= SPARE_BLOCKED_PERCENT) return "5-hour window spent";
+    if (100 - newest.left >= SPARE_BLOCKED_PERCENT) return "weekly allowance spent";
+    const weeks = newest.modelWeeks ?? {};
+    const id = modelWeekId(model, Object.keys(weeks));
+    if (id !== null && weeks[id] >= SPARE_BLOCKED_PERCENT) return "default model's week spent";
+    return null;
 }
 
 function spareTitle(spare: AccountSpare): string {
@@ -381,6 +533,9 @@ function spareTitle(spare: AccountSpare): string {
  *   included: one account is not "most".
  * - A Near limit box never gets the pill: the winner is the roomiest account that has an online
  *   box that is not Near limit, and only those boxes are marked.
+ * - An account whose newest reading shows its 5-hour window or its week spent (at or over
+ *   SPARE_BLOCKED_PERCENT) never wins, nor does a box whose default model's week is spent: a new
+ *   session there would stop at once.
  *
  * `spares` is keyed by box id (see `spareOf`). Returns new row objects.
  */
@@ -388,17 +543,23 @@ export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]
     const online = rows.filter((row) => row.state === "online");
     // Newest reading per account, and which of its boxes may wear the pill.
     const newest = new Map<string, AccountSpare>();
-    const eligible = new Map<string, Set<number>>();
+    const candidates = new Map<string, Map<number, AccountSpare>>();
     for (const row of online)
         for (const spare of spares.get(row.id) ?? []) {
-            const held = newest.get(spare.account);
-            if (held === undefined || (spare.asOf ?? 0) > (held.asOf ?? 0)) newest.set(spare.account, spare);
+            keepNewest(newest, spare);
             if (row.nearLimit === null) {
-                const ids = eligible.get(spare.account) ?? new Set<number>();
-                ids.add(row.id);
-                eligible.set(spare.account, ids);
+                const boxes = candidates.get(spare.account) ?? new Map<number, AccountSpare>();
+                boxes.set(row.id, spare);
+                candidates.set(spare.account, boxes);
             }
         }
+    // The boxes that may wear each account's pill: not Near limit, and not vetoed.
+    const eligible = new Map<string, Set<number>>();
+    for (const [account, boxes] of candidates) {
+        const ids = new Set<number>();
+        for (const [id, own] of boxes) if (spareVeto(newest.get(account)!, own.model) === null) ids.add(id);
+        if (ids.size) eligible.set(account, ids);
+    }
     const titles = new Map<number, string[]>();
     for (const agent of ["claude", "codex"]) {
         const accounts = [...newest.values()].filter((spare) => spare.account.startsWith(`${agent}:`));
@@ -424,10 +585,31 @@ export function boxRows(
     now: number,
 ): BoxRow[] {
     const spares = new Map<number, AccountSpare[]>();
-    const rows = devices.map((device) => {
+    const newest = new Map<string, { account: string; asOf: number }>();
+    const statuses = new Map<number, BoxStatus | undefined>();
+    for (const device of devices) {
         const status = statusOf(device);
-        spares.set(device.device_id, spareOf(device.device_id, status, now));
-        return boxRow(device, status, defaultsOf(device.device_id), now);
+        statuses.set(device.device_id, status);
+        const lines = splitLimitLines(status?.limits?.lines);
+        for (const provider of ["claude", "codex"] as const) {
+            const asOf = providerAsOf(status, provider);
+            if (asOf !== null && lines[provider].length) {
+                keepNewest(newest, { account: accountKey(device.device_id, status, provider), asOf });
+            }
+        }
+    }
+    const rows = devices.map((device) => {
+        const status = statuses.get(device.device_id);
+        const defaults = defaultsOf(device.device_id) ?? device.defaults;
+        spares.set(device.device_id, spareOf(device.device_id, status, now, defaults));
+        const row = boxRow(device, status, defaults, now);
+        for (const group of row.usage) {
+            const asOf = newest.get(accountKey(device.device_id, status, group.account))?.asOf ?? null;
+            const stale = usageAge(asOf, now);
+            if (stale) group.stale = stale;
+            else delete group.stale;
+        }
+        return row;
     });
     return withMostSpare(rows, spares).sort((a, b) => Number(b.nearLimit !== null) - Number(a.nearLimit !== null));
 }

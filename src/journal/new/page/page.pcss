@@ -20,6 +20,18 @@ Please see LICENSE files in the repository root for full details.
     --mn-page-field-height: 96px;
     --mn-page-label-tracking: 0.06em;
     --mn-page-column-min: 180px;
+    --mn-page-pill-height: 18px;
+    --mn-page-pill-tint: 14%;
+    --mn-page-section-tracking: 0.07em;
+    --mn-page-section-top: 14px;
+    --mn-page-age-size: 10px;
+    --mn-page-title-size: 23px;
+    --mn-page-title-tracking: -0.02em;
+    --mn-page-title-leading: 1.15;
+    --mn-page-head-leading: 1.3;
+    --mn-page-inset: 18px;
+    --mn-page-head-button: 26px;
+    --mn-page-head-radius: 6px;
 }
 
 /* ---------- Layout ---------- */
@@ -72,9 +84,6 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Top row and head ---------- */
 
-[data-look="new"] .mn_PageTop,
-[data-look="new"] .mn_PageMeta,
-[data-look="new"] .mn_PageTitleRow,
 [data-look="new"] .mn_NeedRow_head {
     display: flex;
     align-items: center;
@@ -144,11 +153,6 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-3);
 }
 
-[data-look="new"] .mn_PageMeta {
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-body);
-}
-
 [data-look="new"] .mn_ProjectChip {
     display: inline-flex;
     align-items: center;
@@ -204,11 +208,6 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-semibold);
     white-space: nowrap;
-}
-
-[data-look="new"] .mn_PageTitleRow {
-    flex-wrap: wrap;
-    align-items: flex-start;
 }
 
 [data-look="new"] .mn_PageTitle {
@@ -625,4 +624,250 @@ Please see LICENSE files in the repository root for full details.
     width: var(--matron-type-title);
     height: var(--matron-type-title);
     color: var(--matron-text-tertiary);
+}
+
+/* ---------- Phone widths: 44 tap areas ---------- */
+
+/* Under 600 every control takes a 44 tap area. Rows, Back and the project chip grow to it; a small
+   control keeps its look and gets an invisible hit area of 44 centred on it (::before, which the
+   switch's knob leaves free). */
+@container page (max-width: 599px) {
+    [data-look="new"] .mn_Back,
+    [data-look="new"] .mn_ProjectChip,
+    [data-look="new"] .mn_ConvoRow,
+    [data-look="new"] .mn_MilestoneRow,
+    [data-look="new"] .mn_MiniRow {
+        min-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_IconButton {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
+
+    /* Room for the buttons' hit areas below the card's last row. */
+    [data-look="new"] .mn_CardActions {
+        margin-top: var(--matron-space-6);
+    }
+
+    [data-look="new"] .mn_Seg_item,
+    [data-look="new"] .mn_TextButton,
+    [data-look="new"] .mn_Switch,
+    [data-look="new"] .mn_Fold_summary,
+    [data-look="new"] .mn_Page .mn_PillButton {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_Seg_item::before,
+    [data-look="new"] .mn_TextButton::before,
+    [data-look="new"] .mn_Switch::before,
+    [data-look="new"] .mn_Fold_summary::before,
+    [data-look="new"] .mn_Page .mn_PillButton::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        content: "";
+        translate: -50% -50%;
+    }
+}
+
+/* The mission and project sheets' fields under 600: 16 or more, or iOS zooms the page when one
+   takes focus. The sheets are portalled out of the page, so the window's width decides. */
+@media (max-width: 599px) {
+    [data-look="new"] .mn_Field_input {
+        font-size: var(--matron-type-bar);
+    }
+}
+
+/* ---------- Mission and project pages: the design's finer type and chip sizes ---------- */
+
+/* Scoped to the two pages; the weekly Projects page keeps its own sizes. */
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) {
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_NeedPill {
+    height: var(--mn-page-pill-height);
+    padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
+    background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-page-pill-tint), var(--matron-surface-card));
+    line-height: 1;
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Section {
+    padding: var(--mn-page-section-top) 0 var(--matron-space-1);
+    letter-spacing: var(--mn-page-section-tracking);
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Section:first-of-type {
+    padding-top: var(--mn-page-section-top);
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_NeedRow_age {
+    font-size: var(--mn-page-age-size);
+}
+
+[data-look="new"] .mn_PillButton_ghost {
+    border-color: transparent;
+    color: var(--matron-text-secondary);
+}
+
+/* The head of the mission and project pages: one wrapping row of flat items, ordered per layout by
+   each page (the Break items force a new line). The title is the compact 15; on a phone the Back link
+   is a glass circle, the title is large and the menu a glass circle. */
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-3) var(--matron-space-4);
+    flex-direction: row;
+    min-width: 0;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead > * {
+    order: 5;
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Break,
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Sep {
+    display: none;
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Break {
+    flex-basis: 100%;
+    height: 0;
+    margin-top: calc(var(--matron-space-3) * -1);
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Back {
+    order: 1;
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_ProjectChip {
+    order: 2;
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_IconButton {
+    order: 3;
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_ShellHistory {
+    order: 4;
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageTitle {
+    flex: 0 1 auto;
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-row-title);
+    letter-spacing: -0.01em;
+    line-height: var(--mn-page-head-leading);
+}
+
+/* Wide: the design's inset, and the smaller head buttons. */
+@container page (min-width: 600px) {
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead > .mn_NeedPill {
+        letter-spacing: -0.02em;
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Page {
+        padding-inline: var(--mn-page-inset);
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead > .mn_IconButton {
+        width: var(--mn-page-head-button);
+        height: var(--mn-page-head-button);
+        border-radius: var(--mn-page-head-radius);
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead > .mn_PillButton {
+        height: var(--mn-page-head-button);
+    }
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Card_need .mn_Card_head {
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Card_need .mn_Card_count {
+    color: var(--matron-text-tertiary);
+}
+
+@container page (max-width: 599px) {
+    /* The 44 tap area of a row is an invisible hit area, so the rows keep the design's height. */
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) :is(.mn_ConvoRow, .mn_MilestoneRow, .mn_MiniRow) {
+        position: relative;
+        min-height: 0;
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) :is(.mn_ConvoRow, .mn_MilestoneRow, .mn_MiniRow)::before {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 100%;
+        height: max(100%, var(--matron-height-glass));
+        content: "";
+        translate: 0 -50%;
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead {
+        gap: var(--matron-space-6);
+        font-size: var(--matron-type-body);
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Break {
+        margin-top: calc(var(--matron-space-6) * -1);
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Back,
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageHead > .mn_IconButton {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        margin: 0;
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: 50%;
+        background: color-mix(
+            in srgb,
+            var(--matron-surface-card) var(--mn-shell-glass-tint, var(--matron-glass-tint-light)),
+            transparent
+        );
+        box-shadow: var(--matron-shadow-glass);
+        -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        color: var(--matron-text-primary);
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Back {
+        font-size: var(--matron-type-row-title);
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Back svg {
+        width: var(--matron-type-page);
+        height: var(--matron-type-page);
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_Back_label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageTitle {
+        order: 2;
+        flex: 1 1 0;
+        padding: var(--matron-space-2) 0;
+        font-size: var(--mn-page-title-size);
+        letter-spacing: var(--mn-page-title-tracking);
+        line-height: var(--mn-page-title-leading);
+    }
+}
+
+:root[data-theme="dark"] [data-look="new"] {
+    --mn-page-pill-tint: 20%;
 }

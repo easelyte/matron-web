@@ -12,16 +12,25 @@ Please see LICENSE files in the repository root for full details.
  * small form that files a task, question or decision into this chat. Open tasks can be dragged into
  * a new order (or moved with Alt+Up / Alt+Down), which the journal's rank call records. A row opens
  * its item in the tracker. Below 700px wide the pane covers the chat, with its own close button.
+ *
+ * With the new tasks look on (../tasks-look.ts, once its chunk is here) a row opens its item inside
+ * the pane instead, in place of the list (SH-17), and the pane follows the side panel rule shared
+ * with the file preview (new/tasks/TaskSidebarPlacement.tsx). Both pieces are in that look's
+ * chunk; until it is here the pane does what it does today.
  */
 
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
 import { CloseIcon } from "../icons";
+import { deferred } from "../lazy";
+import type { TaskSidebarDetailProps } from "../new/tasks/TaskSidebarDetail";
 import { chatOverlayQuery } from "../new/shell/shell-layout";
+import { useTasksLook } from "../tasks-look";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import type { ChatTasksState, Conversation, TrackerItem, TrackerItemCreate } from "../types";
 import { chatTaskSections } from "./chat-tasks";
+import { DetailVariantContext } from "./detail-variant";
 import { itemOriginTitle, kindLabel } from "./format";
 import { ItemRow } from "./ItemRow";
 
@@ -30,6 +39,24 @@ const TASK_DRAG_TYPE = "application/x-matron-task";
 // Below this width the pane covers the chat (see tracker.pcss, and shell.pcss in the new frame),
 // so it takes focus like a sheet.
 const overlay = (): boolean => window.matchMedia?.(chatOverlayQuery()).matches ?? false;
+
+// The new tasks look's parts, from its chunk (opt-in: fetched only while that look is on). The pane
+// draws them only once useTasksLook says the chunk is here.
+const loadSkin = (): Promise<typeof import("../new/tasks/skin")> => import("../new/tasks/skin");
+const TaskSidebarDetail = deferred<TaskSidebarDetailProps>(
+    () => loadSkin().then((module) => module.TaskSidebarDetail),
+    () => (
+        <div className="mj_TrackerEmpty" role="status">
+            <p className="mj_TrackerEmpty_title">Loading…</p>
+        </div>
+    ),
+    false,
+);
+const TaskSidebarPlacement = deferred<object>(
+    () => loadSkin().then((module) => module.TaskSidebarPlacement),
+    () => null,
+    false,
+);
 
 export function ChatTasksPane({
     client,
@@ -45,6 +72,9 @@ export function ChatTasksPane({
     const scope = pane.allFor === convoId ? "all" : convoId;
     const isAll = scope === "all";
     const [creating, setCreating] = useState(false);
+    // The new tasks look: the item opened inside the pane, if any (null: the list).
+    const newLook = useTasksLook();
+    const [openNum, setOpenNum] = useState<number | null>(null);
     const paneRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -67,8 +97,11 @@ export function ChatTasksPane({
         void client.loadChatTasks();
     }, [client, scope, convoId]);
 
-    // The form belongs to the chat it was opened in.
-    useEffect(() => setCreating(false), [convoId]);
+    // The form, and an item opened inside the pane, belong to the chat they were opened in.
+    useEffect(() => {
+        setCreating(false);
+        setOpenNum(null);
+    }, [convoId]);
 
     // Shown only when it is this scope's list: a load for the previous one may still be on screen.
     const items = pane.scope === scope ? pane.items : undefined;
@@ -80,7 +113,18 @@ export function ChatTasksPane({
     }, [conversations]);
     const originTitle = (item: TrackerItem): string =>
         originTitles.get(item.origin_convo_id) ?? itemOriginTitle(item) ?? "Another chat";
-    const openItem = (num: number): void => client.openTrackerItem(num);
+    // In the new tasks look an item opens here, in place of the list; otherwise in the tracker.
+    const openItem = (num: number): void => (newLook ? setOpenNum(num) : client.openTrackerItem(num));
+    // Back to the list puts focus on the item's row again.
+    const backToList = (): void => {
+        const num = openNum;
+        setOpenNum(null);
+        requestAnimationFrame(() =>
+            paneRef.current
+                ?.querySelector<HTMLElement>(`.mj_TrackerItemRow[aria-label*="number ${num},"]`)
+                ?.focus({ preventScroll: false }),
+        );
+    };
 
     const row = (item: TrackerItem, describedBy?: string): React.ReactElement => (
         <ItemRow
@@ -156,91 +200,117 @@ export function ChatTasksPane({
         );
     }
 
+    const detailOpen = newLook && openNum !== null;
     return (
-        <aside
-            ref={paneRef}
-            className="mj_ChatTasks"
-            aria-label="Tasks and decisions"
-            onKeyDown={(event) => {
-                if (event.key !== "Escape" || event.defaultPrevented) return;
-                if (!overlay()) return;
-                event.preventDefault();
-                client.toggleChatTasks(false);
-            }}
-        >
-            <header className="mj_ChatTasks_header">
-                <h1 className="mj_ChatTasks_title">Tasks &amp; decisions</h1>
-                <button
-                    ref={closeRef}
-                    type="button"
-                    className="mj_IconButton mj_ChatTasks_close"
-                    aria-label="Close tasks and decisions"
-                    title="Close"
-                    onClick={() => client.toggleChatTasks(false)}
-                >
-                    <CloseIcon aria-hidden />
-                </button>
-                <ShellHistoryArrows at="tasks" />
-            </header>
-            <div className="mj_ChatTasks_toolbar">
-                <div className="mj_TrackerInboxToggle mj_ChatTasks_scope" role="tablist" aria-label="Items to show">
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={!isAll}
-                        className={`mj_TrackerToggleTab${!isAll ? " mj_TrackerToggleTab_active" : ""}`}
-                        onClick={() => client.setChatTasksScope("chat")}
-                    >
-                        This chat
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={isAll}
-                        className={`mj_TrackerToggleTab${isAll ? " mj_TrackerToggleTab_active" : ""}`}
-                        onClick={() => client.setChatTasksScope("all")}
-                    >
-                        All
-                    </button>
-                </div>
-                {pane.loading && items !== undefined ? (
-                    <span className="mj_TrackerPane_spinner" aria-label="Refreshing" />
-                ) : null}
-                <button
-                    type="button"
-                    className="mj_IconButton mj_ChatTasks_new"
-                    aria-label="New item"
-                    title="New item"
-                    aria-expanded={creating}
-                    disabled={pane.unsupported}
-                    onClick={() => setCreating((open) => !open)}
-                >
-                    <PlusIcon />
-                </button>
-            </div>
-            {pane.actionError ? (
-                <div className="mj_TrackerErrorBanner mj_ChatTasks_banner" role="alert">
-                    <span>{pane.actionError}</span>
-                    <button
-                        type="button"
-                        className="mj_TrackerTextButton"
-                        onClick={() => client.dismissChatTasksError()}
-                    >
-                        OK
-                    </button>
-                </div>
-            ) : null}
-            {pane.error && items !== undefined ? (
-                <div className="mj_TrackerStaleNotice" role="status">
-                    Couldn't refresh, so this list may be out of date.{" "}
-                    <button type="button" className="mj_TrackerTextButton" onClick={() => void client.loadChatTasks()}>
-                        Try again
-                    </button>
-                </div>
-            ) : null}
-            {creating ? <NewItemForm client={client} onDone={() => setCreating(false)} /> : null}
-            <div className="mj_ChatTasks_body">{body}</div>
-        </aside>
+        <DetailVariantContext.Provider value={newLook ? "new" : "current"}>
+            <aside
+                ref={paneRef}
+                className="mj_ChatTasks"
+                aria-label="Tasks and decisions"
+                {...(newLook ? { "data-look": "new" } : {})}
+                onKeyDown={(event) => {
+                    if (event.key !== "Escape" || event.defaultPrevented) return;
+                    if (!overlay()) return;
+                    event.preventDefault();
+                    client.toggleChatTasks(false);
+                }}
+            >
+                {newLook ? <TaskSidebarPlacement /> : null}
+                {detailOpen ? (
+                    <TaskSidebarDetail
+                        key={openNum}
+                        client={client}
+                        num={openNum}
+                        revision={pane.items}
+                        onBack={backToList}
+                        onClose={() => client.toggleChatTasks(false)}
+                    />
+                ) : (
+                    <>
+                        <header className="mj_ChatTasks_header">
+                            <h1 className="mj_ChatTasks_title">Tasks &amp; decisions</h1>
+                            <button
+                                ref={closeRef}
+                                type="button"
+                                className="mj_IconButton mj_ChatTasks_close"
+                                aria-label="Close tasks and decisions"
+                                title="Close"
+                                onClick={() => client.toggleChatTasks(false)}
+                            >
+                                <CloseIcon aria-hidden />
+                            </button>
+                            <ShellHistoryArrows at="tasks" />
+                        </header>
+                        <div className="mj_ChatTasks_toolbar">
+                            <div
+                                className="mj_TrackerInboxToggle mj_ChatTasks_scope"
+                                role="tablist"
+                                aria-label="Items to show"
+                            >
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={!isAll}
+                                    className={`mj_TrackerToggleTab${!isAll ? " mj_TrackerToggleTab_active" : ""}`}
+                                    onClick={() => client.setChatTasksScope("chat")}
+                                >
+                                    This chat
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isAll}
+                                    className={`mj_TrackerToggleTab${isAll ? " mj_TrackerToggleTab_active" : ""}`}
+                                    onClick={() => client.setChatTasksScope("all")}
+                                >
+                                    All
+                                </button>
+                            </div>
+                            {pane.loading && items !== undefined ? (
+                                <span className="mj_TrackerPane_spinner" aria-label="Refreshing" />
+                            ) : null}
+                            <button
+                                type="button"
+                                className="mj_IconButton mj_ChatTasks_new"
+                                aria-label="New item"
+                                title="New item"
+                                aria-expanded={creating}
+                                disabled={pane.unsupported}
+                                onClick={() => setCreating((open) => !open)}
+                            >
+                                <PlusIcon />
+                            </button>
+                        </div>
+                        {pane.actionError ? (
+                            <div className="mj_TrackerErrorBanner mj_ChatTasks_banner" role="alert">
+                                <span>{pane.actionError}</span>
+                                <button
+                                    type="button"
+                                    className="mj_TrackerTextButton"
+                                    onClick={() => client.dismissChatTasksError()}
+                                >
+                                    OK
+                                </button>
+                            </div>
+                        ) : null}
+                        {pane.error && items !== undefined ? (
+                            <div className="mj_TrackerStaleNotice" role="status">
+                                Couldn't refresh, so this list may be out of date.{" "}
+                                <button
+                                    type="button"
+                                    className="mj_TrackerTextButton"
+                                    onClick={() => void client.loadChatTasks()}
+                                >
+                                    Try again
+                                </button>
+                            </div>
+                        ) : null}
+                        {creating ? <NewItemForm client={client} onDone={() => setCreating(false)} /> : null}
+                        <div className="mj_ChatTasks_body">{body}</div>
+                    </>
+                )}
+            </aside>
+        </DetailVariantContext.Provider>
     );
 }
 

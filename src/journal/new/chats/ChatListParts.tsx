@@ -1,0 +1,368 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The new Chats look's list pieces: a chat row and the tabs and box filter above the list. They
+ * live in the skin chunk, so the first load of the app does not carry them; ConversationListView
+ * keeps the state and the rules and hands them in.
+ */
+
+import React from "react";
+
+import { workerKind } from "../../client";
+import type { ConversationRowActions } from "../../components";
+import {
+    BranchIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    ConversationsIcon,
+    KebabIcon,
+    PinIcon,
+    ProjectsIcon,
+} from "../../icons";
+import { pinGlyph } from "../../pins";
+import { displayRawTitle, displayTitle } from "../../SessionTag";
+import type { ClientState, Conversation, ConvoPin } from "../../types";
+import {
+    boxInitial,
+    boxSlot,
+    CHAT_TAB_LABELS,
+    CHAT_TABS,
+    type ChatTab,
+    isRoomConversation,
+    ROW_STATE_LABELS,
+    rowState,
+} from "./model";
+
+export interface ChatRowProps {
+    conversation: Conversation;
+    /** The row's name: the pin label for a pin, else the conversation's title. */
+    name: string;
+    pin?: ConvoPin;
+    pinned: boolean;
+    selected: boolean;
+    unread: boolean;
+    overrideUnread: boolean;
+    menuOpen: boolean;
+    needsYou: number;
+    isNew: boolean;
+    timestamp: string;
+    /** Last activity and the render clock, for the relative time on the right; absent shows the clock label. */
+    lastTs?: number;
+    now?: number;
+    collapsedCount: number;
+    collapsedUnread: boolean;
+    preview: string;
+    agents: ClientState["agents"];
+    coordinator?: boolean;
+    actions: ConversationRowActions;
+}
+
+/** The row time as the new look writes it: now, 25m, 3h, 2d, 3w. */
+export function relativeAge(ageMs: number): string {
+    const minutes = Math.floor(Math.max(0, ageMs) / 60_000);
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+    const days = Math.floor(hours / 24);
+    return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
+}
+
+/** One chat or room row: box avatar with the running ring, title, state line, preview, time and badges. */
+export function ChatRow({
+    conversation,
+    name,
+    pin,
+    pinned,
+    selected,
+    unread,
+    overrideUnread,
+    menuOpen,
+    needsYou,
+    isNew,
+    timestamp,
+    lastTs,
+    now,
+    collapsedCount,
+    collapsedUnread,
+    preview,
+    agents,
+    coordinator,
+    actions,
+}: ChatRowProps): React.ReactElement {
+    const room = isRoomConversation(conversation);
+    const boxName =
+        room || coordinator
+            ? undefined
+            : agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name?.trim() ||
+              conversation.agent_device_name?.trim() ||
+              undefined;
+    const relative = lastTs !== undefined && now !== undefined && Number.isFinite(lastTs);
+    const state = rowState(conversation);
+    const worker = workerKind(conversation);
+    const autoTitle = conversation.auto_title;
+    const mission = autoTitle && autoTitle !== conversation.title;
+    const missionNum = mission ? (conversation.mission_num ?? null) : null;
+    const rowTitle = pin ? pin.label : mission ? displayRawTitle(autoTitle) : displayTitle(conversation);
+    return (
+        <div className="mj_ConversationListItem_wrapper" role="listitem">
+            <button
+                className={`mj_ConversationListItem mn_ChatRow${selected ? " mj_ConversationListItem_selected" : ""}`}
+                type="button"
+                aria-current={selected ? "page" : undefined}
+                aria-label={`Open ${room ? "room" : "chat"} ${mission && !pin ? rowTitle : name}${
+                    mission ? `, on mission ${displayTitle(conversation)}` : ""
+                }, ${ROW_STATE_LABELS[state]}${
+                    boxName ? `, on ${boxName}` : ""
+                }, last activity ${timestamp}${isNew ? ", new session" : ""}${
+                    needsYou > 0 ? `, ${needsYou} ${needsYou === 1 ? "item needs" : "items need"} you` : ""
+                }${conversation.unread_count > 0 ? `, ${conversation.unread_count} unread` : ""}${overrideUnread ? ", marked unread" : ""}${
+                    collapsedCount > 0
+                        ? `, ${collapsedCount} subagent${collapsedCount === 1 ? "" : "s"} hidden${collapsedUnread ? " (unread)" : ""}`
+                        : ""
+                }`}
+                onClick={(event) => actions.open(conversation.id, event)}
+                onContextMenu={(event) => actions.contextMenu(conversation.id, event)}
+                onPointerDown={(event) => actions.pointerDown(conversation.id, event)}
+                onPointerMove={actions.pointerMove}
+                onPointerUp={actions.pointerUp}
+                onPointerCancel={actions.pointerCancel}
+            >
+                <span
+                    className={`mn_ChatAvatar${pin || pinned ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}${
+                        state === "running" ? " mn_ChatAvatar_running" : ""
+                    }`}
+                    data-box={boxName && !room && !pin && !pinned ? boxSlot(boxName) : undefined}
+                    aria-hidden="true"
+                >
+                    {pin ? pinGlyph(pin) : pinned ? <PinIcon /> : room ? <ConversationsIcon /> : boxInitial(boxName)}
+                </span>
+                <span className={`mn_ChatRow_text${unread ? " mn_ChatRow_unread" : ""}`}>
+                    {/* The avatar carries the box, so the title goes without the box tag. */}
+                    <span
+                        className="mn_ChatRow_title"
+                        title={mission && !pin ? rowTitle : name}
+                        data-testid="conversation-name"
+                    >
+                        {rowTitle}
+                    </span>
+                    <span className="mn_ChatRow_meta">
+                        <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>{ROW_STATE_LABELS[state]}</span>
+                        {boxName && (
+                            <span className="mn_ChatRow_box" data-box={boxSlot(boxName)}>
+                                {boxName}
+                            </span>
+                        )}
+                        {worker && <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>}
+                        {mission && (
+                            // Inside the row's button, so not a control of its own: a click opens
+                            // the mission. The row's spoken label names the mission.
+                            <span
+                                className={`mn_ChatRow_mission${missionNum ? " mn_ChatRow_mission_link" : ""}`}
+                                aria-hidden="true"
+                                title={missionNum ? `Open mission ${missionNum}` : undefined}
+                                onClick={
+                                    missionNum
+                                        ? (event) => {
+                                              event.stopPropagation();
+                                              actions.openMission(missionNum);
+                                          }
+                                        : undefined
+                                }
+                            >
+                                <ProjectsIcon />
+                                <span>{displayTitle(conversation)}</span>
+                            </span>
+                        )}
+                    </span>
+                    {(pin || preview) && (
+                        <span className="mn_ChatRow_preview" title={pin ? displayTitle(conversation) : preview}>
+                            {pin ? displayTitle(conversation) : preview}
+                        </span>
+                    )}
+                </span>
+                <span className="mn_ChatRow_side">
+                    <span
+                        className="mn_ChatRow_time"
+                        title={
+                            relative
+                                ? new Date(lastTs).toLocaleString(undefined, {
+                                      dateStyle: "medium",
+                                      timeStyle: "short",
+                                  })
+                                : undefined
+                        }
+                    >
+                        {relative ? relativeAge(now - lastTs) : timestamp}
+                    </span>
+                    {(isNew || needsYou > 0 || conversation.unread_count > 0 || overrideUnread) && (
+                        <span className="mn_ChatRow_badges">
+                            {isNew && (
+                                <span className="mn_ChatRow_new" aria-hidden="true">
+                                    New
+                                </span>
+                            )}
+                            {needsYou > 0 && (
+                                <span className="mn_ChatRow_needs" aria-hidden="true">
+                                    ? {needsYou}
+                                </span>
+                            )}
+                            {conversation.unread_count > 0 ? (
+                                <span className="mn_ChatRow_unreadCount" aria-hidden="true">
+                                    {conversation.unread_count}
+                                </span>
+                            ) : overrideUnread ? (
+                                <span className="mn_ChatRow_unreadDot" aria-hidden="true" />
+                            ) : null}
+                        </span>
+                    )}
+                    {collapsedCount > 0 && (
+                        <span
+                            className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}
+                            aria-hidden="true"
+                        >
+                            <BranchIcon aria-hidden />
+                            {collapsedCount}
+                        </span>
+                    )}
+                </span>
+            </button>
+            <button
+                className="mj_ConversationMenu_trigger"
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Conversation options"
+                ref={(element) => actions.menuTrigger(conversation.id, element)}
+                onClick={(event) => actions.menuButton(conversation.id, event)}
+            >
+                <KebabIcon />
+            </button>
+        </div>
+    );
+}
+
+/** Rooms and Archived always show their count, even 0; Needs you only above 0; All never. */
+function shownCount(tab: ChatTab, count: number | null): number | null {
+    if (count === null) return null;
+    return tab === "rooms" || tab === "archived" || count > 0 ? count : null;
+}
+
+export interface ChatListFiltersProps {
+    tab: ChatTab;
+    /** The count beside each tab; null or 0 shows none. */
+    counts: Record<ChatTab, number | null>;
+    onTab: (tab: ChatTab) => void;
+    /** The boxes with a chat in the list; the filter row shows only when there are two or more. */
+    boxes: { id: number; name: string }[];
+    box: number | null;
+    onBox: (box: number | null) => void;
+}
+
+/** The tabs (All, Needs you, Rooms, Archived) and the box filter row under the search field. */
+export function ChatListFilters({ tab, counts, onTab, boxes, box, onBox }: ChatListFiltersProps): React.ReactElement {
+    const scroller = React.useRef<HTMLDivElement>(null);
+    const [more, setMore] = React.useState({ left: false, right: false });
+    const measure = React.useCallback((): void => {
+        const element = scroller.current;
+        if (!element) return;
+        const left = element.scrollLeft > 2;
+        const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 2;
+        setMore((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    }, []);
+    const chipCount = boxes.length;
+    React.useLayoutEffect(() => {
+        measure();
+        const element = scroller.current;
+        if (!element || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [measure, chipCount]);
+    const scrollBy = (direction: -1 | 1): void => {
+        const element = scroller.current;
+        if (!element) return;
+        element.scrollBy({ left: direction * Math.max(120, element.clientWidth * 0.7) });
+        measure();
+    };
+    return (
+        <>
+            <div className="mn_ChatTabs" role="group" aria-label="Filter chats">
+                {CHAT_TABS.map((key) => (
+                    <button
+                        key={key}
+                        type="button"
+                        data-tab={key}
+                        className="mn_ChatTabs_tab"
+                        aria-pressed={tab === key}
+                        aria-label={
+                            shownCount(key, counts[key]) !== null
+                                ? `${CHAT_TAB_LABELS[key]}, ${counts[key]}`
+                                : CHAT_TAB_LABELS[key]
+                        }
+                        onClick={(event) => {
+                            onTab(key);
+                            event.currentTarget.focus({ preventScroll: true });
+                        }}
+                    >
+                        {CHAT_TAB_LABELS[key]}
+                        {shownCount(key, counts[key]) !== null && (
+                            <span className="mn_ChatTabs_count">{counts[key]}</span>
+                        )}
+                    </button>
+                ))}
+            </div>
+            {boxes.length > 1 && (
+                <div className="mn_BoxFilter_wrap">
+                    <div
+                        className="mn_BoxFilter"
+                        role="group"
+                        aria-label="Filter by box"
+                        ref={scroller}
+                        onScroll={measure}
+                    >
+                        <span className="mn_BoxFilter_label" aria-hidden="true">
+                            Box
+                        </span>
+                        {[{ id: null, name: "All" } as { id: number | null; name: string }, ...boxes].map((entry) => (
+                            <button
+                                key={entry.id ?? "all"}
+                                type="button"
+                                className="mn_BoxFilter_chip"
+                                aria-pressed={box === entry.id}
+                                onClick={() => onBox(entry.id)}
+                            >
+                                {entry.name}
+                            </button>
+                        ))}
+                    </div>
+                    {more.left && (
+                        <button
+                            type="button"
+                            className="mn_BoxFilter_arrow mn_BoxFilter_arrow_left"
+                            aria-label="Scroll boxes left"
+                            onClick={() => scrollBy(-1)}
+                        >
+                            <ChevronLeftIcon aria-hidden />
+                        </button>
+                    )}
+                    {more.right && (
+                        <button
+                            type="button"
+                            className="mn_BoxFilter_arrow mn_BoxFilter_arrow_right"
+                            aria-label="Scroll boxes right"
+                            onClick={() => scrollBy(1)}
+                        >
+                            <ChevronRightIcon aria-hidden />
+                        </button>
+                    )}
+                </div>
+            )}
+        </>
+    );
+}

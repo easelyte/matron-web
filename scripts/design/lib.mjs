@@ -127,7 +127,7 @@ async function holdBack(route, page, slow) {
  * back each script whose text contains `slow.marker` until `slow.until(page)` resolves, as a slow
  * network would.
  */
-export async function openPage(browser, { viewport, now, theme, url, slow }) {
+export async function openPage(browser, { viewport, now, theme, url, slow, installed = false }) {
     const context = await browser.newContext({
         viewport,
         deviceScaleFactor: 1,
@@ -137,6 +137,19 @@ export async function openPage(browser, { viewport, now, theme, url, slow }) {
         reducedMotion: "reduce",
         serviceWorkers: "block",
     });
+    if (installed) {
+        await context.addInitScript(
+            (mode) => {
+                const matchMedia = window.matchMedia.bind(window);
+                window.matchMedia = (query) => {
+                    const result = matchMedia(query);
+                    if (query === `(display-mode: ${mode})`) Object.defineProperty(result, "matches", { value: true });
+                    return result;
+                };
+            },
+            installed === true ? "standalone" : installed,
+        );
+    }
     const page = await context.newPage();
     const host = new URL(url).host;
     await page.route("**/*", (route) => {

@@ -1,0 +1,51 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * The new Chats look's chunk: its styles and the pieces that only the new look renders. Loaded by
+ * chats-look.ts when the look is on.
+ */
+
+import "../primitives/primitives.pcss";
+import "./boxes.pcss";
+import "./chat-list.pcss";
+import "./chat-screen.pcss";
+import "./timeline-parts.pcss";
+import "./media-parts.pcss";
+import "./media-viewer.pcss";
+import "./media-browser.pcss";
+import "./composer-parts.pcss";
+import "../people/people-card.pcss";
+
+export * from "./model";
+export * from "./screen-model";
+export {
+    ActivityText,
+    activityElapsed,
+    AttachGlyph,
+    ChatAvatar,
+    ChatHeaderMeta,
+    CompactGlyph,
+    FilesGlyph,
+    GaugeGlyph,
+    HeaderSearchButton,
+    MicGlyph,
+    MissionGlyph,
+    MoreGlyph,
+    NarrowHeaderItems,
+    RoomsGlyph,
+    SendGlyph,
+    SenderInitial,
+    StopGlyph,
+    UsagePanel,
+    TasksGlyph,
+    splitFolderPath,
+    usageWord,
+} from "./ChatScreen";
+export { ChatListFilters, ChatRow } from "./ChatListParts";
+export { ConnectionToast } from "./ConnectionToast";
+export { UpdateToast } from "./UpdateToast";

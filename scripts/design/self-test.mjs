@@ -22,6 +22,7 @@ import { DESIGN, OUT, ensureDesign, openPage, readJson, serve } from "./lib.mjs"
 import { MAX_STEP, maxStep } from "./same-pixels.mjs";
 import { checkNames } from "./sheet.mjs";
 import { checkPwa } from "./pwa.mjs";
+import { darkAudit } from "./phone.mjs";
 import { PAGES, layoutProblems, networkProblems, pinProblems, shellUrl, sweepProblems } from "./shell.mjs";
 import { checkRows } from "./shoot.mjs";
 
@@ -122,7 +123,7 @@ const frame = (width, extra = {}) => ({
     shell: true,
     viewport: { width, height: 800 },
     scrollWidth: width,
-    rail: width >= 600 ? { width: 64 } : null,
+    rail: width >= 600 ? { width: 82 } : null,
     navLabels: { total: 6, shown: width >= 900 ? 6 : 0 },
     tabBar: null,
     chatList: false,
@@ -132,7 +133,10 @@ const frame = (width, extra = {}) => ({
     pins: null,
     ...extra,
 });
-expect("frame check passes an opened item at 1280", layoutProblems("item", 1280, frame(1280)).length === 0);
+expect(
+    "frame check passes an opened item at 1280",
+    layoutProblems("item", 1280, frame(1280, { list: true })).length === 0,
+);
 expect("frame check passes an opened item at 700", layoutProblems("item", 700, frame(700)).length === 0);
 expect(
     "frame check passes For you at 1280",
@@ -162,20 +166,24 @@ frameFails("the chat list beside an opened item at 1280", "item", 1280, { chatLi
 frameFails("the chat list beside For you at 1280", "for-you", 1280, { chatList: true }, "shown beside for-you");
 frameFails("the chat list hidden on Chats at 850", "chats", 850, {}, "hidden on the Chats screen");
 frameFails("no rail at 700", "item", 700, { rail: null }, "no rail");
-frameFails("a rail at 390", "chats", 390, { rail: { width: 64 }, chatList: true, tabBar: { top: 720 } }, "rail shown");
+frameFails("a rail at 390", "chats", 390, { rail: { width: 82 }, chatList: true, tabBar: { top: 720 } }, "rail shown");
 frameFails("no tab bar on a list at 390", "chats", 390, { chatList: true }, "no tab bar");
 frameFails("a tab bar on an opened item at 390", "item", 390, { tabBar: { top: 720 } }, "opened item");
 frameFails("horizontal overflow", "item", 1280, { scrollWidth: 1300 }, "overflows");
+expect("frame check passes an opened item at 777", layoutProblems("item", 777, frame(777)).length === 0);
+expect("frame check passes a split item at 778", layoutProblems("item", 778, frame(778, { list: true })).length === 0);
+frameFails("a split item at 777", "item", 777, { list: true }, "still shown");
+frameFails("a stacked item at 778", "item", 778, {}, "hidden beside");
 const pinFacts = (shown, more) => ({
     navLabels: { total: 6, shown: 6 },
     pins: { shown, more, labels: shown + (more ? 1 : 0), tiles: shown + (more ? 1 : 0) },
 });
-expect("pin check passes 3 and +5 at 830 tall", pinProblems(830, pinFacts(3, "+5")).length === 0);
-expect("pin check fails 4 pins at 830 tall", pinProblems(830, pinFacts(4, "+4")).length > 0);
-expect("pin check fails 3 pins at 460 tall", pinProblems(460, pinFacts(3, "+5")).length > 0);
+expect("pin check passes 4 and +4 at 830 tall", pinProblems(830, pinFacts(4, "+4")).length === 0);
+expect("pin check fails 5 pins at 830 tall", pinProblems(830, pinFacts(5, "+3")).length > 0);
+expect("pin check fails 4 pins at 460 tall", pinProblems(460, pinFacts(4, "+4")).length > 0);
 expect(
     "pin check fails a hidden pin label",
-    pinProblems(830, { ...pinFacts(3, "+5"), pins: { shown: 3, more: "+5", labels: 3, tiles: 4 } }).length > 0,
+    pinProblems(830, { ...pinFacts(4, "+4"), pins: { shown: 4, more: "+4", labels: 4, tiles: 5 } }).length > 0,
 );
 expect(
     "pin sweep fails a taller window with fewer pins",
@@ -249,6 +257,49 @@ expect(
         } finally {
             await context.close();
         }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+// 4d. The phone check's dark-theme colours: the Chats list passes as built, and a white card, a raw
+// text colour, a light-theme token pinned on the dark page and a raw SVG stroke each fail.
+{
+    const { server, base } = await serve();
+    const browser = await chromium.launch();
+    try {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+        const page = await context.newPage();
+        await page.goto(`${base}/?screen=chats&list=1&theme=dark&platform=web&look.shell=new&look.chats=new`);
+        await page.waitForSelector(".mn_ShellTabBar");
+        const clean = await darkAudit(page);
+        expect("phone: the dark Chats list passes the colour check", clean.length === 0, clean.join("; "));
+        await page.evaluate(() => {
+            const root = document.documentElement;
+            root.setAttribute("data-theme", "light");
+            const ink = getComputedStyle(root).getPropertyValue("--matron-text-primary");
+            root.setAttribute("data-theme", "dark");
+            document.querySelector('[data-look="new"]').insertAdjacentHTML(
+                "afterbegin",
+                `<div style="background:#fff;color:#111">white card</div>
+                 <div style="color:#f0a">raw text</div>
+                 <div style="color:${ink}">light ink</div>
+                 <svg width="20" height="20"><path d="M0 0L20 20" stroke="#123456"/></svg>`,
+            );
+        });
+        const wrong = await darkAudit(page);
+        const has = (s) => wrong.some((p) => p.includes(s));
+        expect("phone: a white card on the dark page fails", has('"white card" light fill'), wrong.join("; "));
+        expect("phone: a raw text colour in the new look fails", has('"raw text" text'), wrong.join("; "));
+        expect("phone: a light-theme ink on the dark page fails", has("is a light-theme value"), wrong.join("; "));
+        expect(
+            "phone: dark ink on a dark surface fails on contrast",
+            has('"light ink" text contrast'),
+            wrong.join("; "),
+        );
+        expect("phone: a raw SVG stroke fails", has("path stroke rgb(18,52,86)"), wrong.join("; "));
+        await context.close();
     } finally {
         await browser.close();
         server.close();

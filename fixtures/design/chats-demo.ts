@@ -1,0 +1,355 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
+ * Made-up data for the design harness's Chats screen (?screen=chats): boxes, chats, a room, pins,
+ * one open item and a short turn in the selected chat. The design repo has no Chats fixtures yet;
+ * when it does, this file gives way to them. Every name here is invented.
+ */
+
+import type {
+    AgentRosterEntry,
+    Conversation,
+    ConversationMissionLink,
+    ConversationMissions,
+    ConvoPin,
+    JournalEvent,
+    SessionStatus,
+    TrackerItem,
+} from "../../src/journal/types";
+
+export const CHATS_DEMO_NOW = Date.parse("2026-06-10T10:42:00Z");
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+export const CHATS_DEMO_AGENTS: AgentRosterEntry[] = [
+    { device_id: 11, name: "ash", tag_char: "A" },
+    { device_id: 12, name: "birch", tag_char: "B" },
+    { device_id: 13, name: "cedar", tag_char: "C" },
+    { device_id: 14, name: "box-d", tag_char: "D" },
+    { device_id: 15, name: "box-e", tag_char: "E" },
+    { device_id: 16, name: "box-f", tag_char: "F" },
+    { device_id: 17, name: "box-g", tag_char: "G" },
+];
+
+function chat(id: string, title: string, ago: number, over: Partial<Conversation> = {}): Conversation {
+    const ts = CHATS_DEMO_NOW - ago;
+    return {
+        id,
+        title,
+        session_state: "idle",
+        last_seq: 12,
+        unread_count: 0,
+        snippet: "",
+        created_at: ts - 2 * HOUR,
+        last_ts: ts,
+        read_up_to_seq: 12,
+        agent_device_id: 11,
+        agent_kind: "claude",
+        ...over,
+    };
+}
+
+export const CHATS_DEMO_SELECTED = "c-web";
+export const CHATS_DEMO_COORDINATOR = "c-coord";
+
+export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
+    // The pins carry the rail's states, as the design prototype's do: Desk needs you once and has
+    // two unread, Ops has four unread and is working, Notes is working.
+    chat("c-desk", "🐣 [d1] Daily desk", 3 * MIN, {
+        snippet: "Morning summary posted",
+        unread_count: 2,
+        read_up_to_seq: 10,
+    }),
+    chat("c-ops", "🐣 [o2] Ops watch", 40 * MIN, {
+        snippet: "All services healthy",
+        agent_device_id: 12,
+        unread_count: 4,
+        read_up_to_seq: 8,
+        session_state: "running",
+    }),
+    chat("c-notes", "🐣 [n3] Notes", 2 * HOUR, {
+        snippet: "Saved the meeting notes",
+        agent_device_id: 13,
+        session_state: "running",
+    }),
+    chat("c-mail", "🐣 [m4] Mail triage", 3 * HOUR, { snippet: "Two replies drafted", agent_device_id: 12 }),
+    chat("c-home", "🐣 [h5] Home lab", 5 * HOUR, { snippet: "Backup finished", agent_device_id: 13 }),
+    chat(CHATS_DEMO_SELECTED, "🐣 [3b] Web client · new chat list", 1 * MIN, {
+        session_state: "running",
+        snippet: "Running the list tests",
+        agent_device_id: 11,
+    }),
+    chat("c-api", "🐣 [7c] API rate limits", 12 * MIN, {
+        snippet: "Which limit should the free plan get?",
+        unread_count: 3,
+        agent_device_id: 12,
+        agent_kind: "codex",
+    }),
+    chat("c-docs", "Documentation refresh", 55 * MIN, {
+        auto_title: "🐣 [a9] Docs site search",
+        mission_num: 12,
+        session_state: "running",
+        snippet: "Indexing 412 pages",
+        agent_device_id: 13,
+    }),
+    chat("c-bill", "🐣 [e4] Invoice export", 26 * HOUR, {
+        session_state: "done",
+        snippet: "Export works for every month",
+        agent_device_id: 11,
+    }),
+    chat("c-ci", "🐣 [5f] Flaky test hunt", 30 * HOUR, {
+        snippet: "Found the race in the upload test",
+        agent_device_id: 12,
+        agent_kind: "codex",
+    }),
+    chat("c-d1", "🐣 [d6] Build cache", 7 * HOUR, { snippet: "Cache warmed", agent_device_id: 14 }),
+    chat("c-e1", "🐣 [e7] Release notes", 9 * HOUR, { snippet: "Draft ready", agent_device_id: 15 }),
+    chat("c-f1", "🐣 [f8] Metrics review", 11 * HOUR, { snippet: "Dashboards checked", agent_device_id: 16 }),
+    chat("c-g1", "🐣 [g9] Staging deploy", 13 * HOUR, {
+        snippet: "Deploy queued",
+        agent_device_id: 17,
+        agent_device_name: "box-g",
+    }),
+    // The Coordinator's own chat: one unread, and two items wait on you from it (chatsDemoItems).
+    // Old enough to sit at the foot of the list.
+    chat(CHATS_DEMO_COORDINATOR, "Coordinator", 40 * HOUR, {
+        snippet: "Two questions for you",
+        unread_count: 1,
+        read_up_to_seq: 11,
+    }),
+    chat("r-1", "A:3b ↔ B:7c review of the list", 20 * MIN, {
+        snippet: "Round 2: 4 of 4 clear",
+        participant_convos: [CHATS_DEMO_SELECTED, "c-api"],
+    }),
+    chat("r-2", "C:a9 ↔ A:3b search index", 3 * HOUR, {
+        snippet: "Index format agreed",
+        participant_convos: ["c-docs", CHATS_DEMO_SELECTED],
+        agent_device_id: 13,
+    }),
+];
+
+export const CHATS_DEMO_PINS: ConvoPin[] = ["c-desk", "c-ops", "c-notes", "c-mail", "c-home"].map((id, position) => ({
+    convo_id: id,
+    label: ["Desk", "Ops", "Notes", "Mail", "Home"][position],
+    emoji: ["", "🛠️", "📝", "✉️", "🏠"][position],
+    position,
+    device_id: null,
+    created_at: 1,
+    updated_at: 1,
+}));
+
+export function chatsDemoItems(): TrackerItem[] {
+    return [
+        {
+            id: "it_demo_1",
+            num: 41,
+            kind: "question",
+            state: "open",
+            resolution: null,
+            awaiting: "user",
+            rank: 0,
+            title: "Which limit should the free plan get?",
+            body: "",
+            labels: [],
+            links: [],
+            supersedes: null,
+            origin_convo_id: "c-api",
+            origin_convo_title: "API rate limits",
+            created_by: "agent",
+            created_at: CHATS_DEMO_NOW - 12 * MIN,
+            updated_at: CHATS_DEMO_NOW - 12 * MIN,
+            closed_at: null,
+            mission_id: null,
+        } as unknown as TrackerItem,
+        demoQuestion("it_demo_2", 42, "Post the summary before or after standup?", "c-desk", "Daily desk", 3),
+        demoQuestion(
+            "it_demo_3",
+            43,
+            "Which box should take the nightly build?",
+            CHATS_DEMO_COORDINATOR,
+            "Coordinator",
+            41 * 60,
+        ),
+        demoQuestion(
+            "it_demo_4",
+            44,
+            "Archive last week's finished chats?",
+            CHATS_DEMO_COORDINATOR,
+            "Coordinator",
+            42 * 60,
+        ),
+    ];
+}
+
+function demoQuestion(
+    id: string,
+    num: number,
+    title: string,
+    convo: string,
+    convoTitle: string,
+    minutesAgo: number,
+): TrackerItem {
+    const at = CHATS_DEMO_NOW - minutesAgo * MIN;
+    return {
+        id,
+        num,
+        kind: "question",
+        state: "open",
+        resolution: null,
+        awaiting: "user",
+        rank: num,
+        title,
+        body: "",
+        labels: [],
+        links: [],
+        supersedes: null,
+        origin_convo_id: convo,
+        origin_convo_title: convoTitle,
+        created_by: "agent",
+        created_at: at,
+        updated_at: at,
+        closed_at: null,
+        mission_id: null,
+    } as unknown as TrackerItem;
+}
+
+export function chatsDemoEvents(): JournalEvent[] {
+    let seq = 0;
+    const at = (minutesAgo: number): number => CHATS_DEMO_NOW - minutesAgo * MIN;
+    const ev = (type: string, payload: Record<string, unknown>, sender: string, minutesAgo: number): JournalEvent => {
+        seq += 1;
+        return { seq, convo_id: CHATS_DEMO_SELECTED, ts: at(minutesAgo), sender, type, payload };
+    };
+    return [
+        ev("text", { body: "Can you move the chat list to the new look?" }, "user:alice", 14),
+        ev("text", { body: "Yes. I'll start with the tabs and the rows.", from: "assistant" }, "agent:ash", 13),
+        ev(
+            "tool_output",
+            { command: "rg -n ConversationRow src", exit_code: 0, snippet: "12 matches" },
+            "agent:ash",
+            12,
+        ),
+        ev("tool_output", { command: "pnpm test chats", exit_code: 0, snippet: "11 passed" }, "agent:ash", 11),
+        ev(
+            "text",
+            {
+                body: "The tabs, the box filter and the pins fold are in. Rows show the box, the state and the time.",
+                from: "assistant",
+            },
+            "agent:ash",
+            10,
+        ),
+        ev(
+            "file",
+            { blob_ref: "fixture-wakeup-runs.md", name: "wakeup-runs.md", content_type: "text/markdown", size: 2400 },
+            "agent:ash",
+            9,
+        ),
+        ev(
+            "file",
+            {
+                blob_ref: "fixture-wide-timeline.svg",
+                name: "timeline-wide.svg",
+                content_type: "image/svg+xml",
+                size: 5200,
+            },
+            "agent:ash",
+            9,
+        ),
+        ev("text", { body: "Nice. Does the running ring respect reduced motion?" }, "user:alice", 3),
+        ev(
+            "text",
+            { body: "It does: with reduced motion the ring stays still at 65%.", from: "assistant" },
+            "agent:ash",
+            2,
+        ),
+    ];
+}
+
+/**
+ * `&status=1`: the selected chat's session status (model, effort, folder, context and two limits)
+ * and its current mission, so the header shows every part it can carry.
+ */
+export function chatsDemoHeaderData(
+    full = false,
+    reference = false,
+): {
+    sessionStatus: SessionStatus;
+    conversationMissions: ConversationMissions;
+} {
+    const now = CHATS_DEMO_NOW;
+    const day = 24 * HOUR;
+    // `&usage=1`: a 1m window, resets on a weekday and the box's CPU and RAM, as the usage details show them.
+    const resets_at = full ? new Date(now + 5 * day).toISOString() : undefined;
+    return {
+        sessionStatus: {
+            model: "claude-opus",
+            effort: "high",
+            workdir: reference ? "/srv/demo-webapp1" : "/srv/web-client",
+            context: full
+                ? { tokens: 410_000, window: 1_000_000, pct: 41 }
+                : { tokens: 82_000, window: 200_000, pct: 41 },
+            limits: [
+                { id: "week_all", label: "Week (all models)", percent: 63, resets: "4d", resets_at },
+                { id: "week_fable", label: "Week (Fable)", percent: full ? 18 : 22, resets: "4d", resets_at },
+            ],
+        } as SessionStatus,
+        conversationMissions: {
+            convoId: CHATS_DEMO_SELECTED,
+            links: [
+                {
+                    id: "ms_2193",
+                    num: 2193,
+                    state: "open",
+                    title: reference ? "Prepare the release" : "Ship 0.14 to the beta testers",
+                    body: "",
+                    close_summary: null,
+                    closed_by: null,
+                    closed_over_open_items: 0,
+                    origin_convo_id: CHATS_DEMO_SELECTED,
+                    created_by: "agent",
+                    created_at: now - 3 * day,
+                    updated_at: now,
+                    last_milestone_at: now,
+                    closed_at: null,
+                    open_items: 1,
+                    needs_you: 0,
+                    conversations: 1,
+                    milestones: 2,
+                    last_milestone: null,
+                    current: true,
+                    active: true,
+                    how: "joined",
+                    joined_at: now - 3 * day,
+                    ended_at: null,
+                } as unknown as ConversationMissionLink,
+            ],
+        },
+    };
+}
+
+export const ITEM_REF_TITLES: Record<number, string> = {
+    21: "Paint the garden gate",
+    22: "Choose a new colour for the garden shed and prepare a detailed list of supplies for the weekend",
+    23: "Order brushes",
+    24: "Clean the tools",
+};
+
+export function itemRefsEvent(convoId: string): JournalEvent {
+    return {
+        seq: 99,
+        convo_id: convoId,
+        ts: CHATS_DEMO_NOW,
+        sender: "agent:alice",
+        type: "text",
+        payload: {
+            body: "Garden checklist: [#21](matron://item/21), [#22](matron://item/22), [#23](matron://item/23), and [#24](matron://item/24) before Saturday.",
+            from: "assistant",
+        },
+    };
+}

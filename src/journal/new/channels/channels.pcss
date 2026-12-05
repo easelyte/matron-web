@@ -1,0 +1,261 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] {
+    --mn-channels-list: var(--matron-width-list);
+    --mn-channels-icon: 30px;
+    --mn-channels-glyph: 16px;
+    --mn-channels-semibold: 600;
+}
+
+[data-look="new"].mn_ChHost {
+    container: channels / inline-size;
+    /* A size container has no width of its own: it fills the chat area's flex row. */
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    color: var(--matron-text-primary);
+    background: var(--matron-surface-page);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_Ch {
+    display: grid;
+    grid-template-columns: min(var(--mn-channels-list), calc(100% - 417px)) auto minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+}
+
+[data-look="new"] .mn_ChList,
+[data-look="new"] .mn_ChDetail {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+[data-look="new"] .mn_ChList {
+    padding: var(--matron-space-6) var(--matron-space-3);
+}
+
+[data-look="new"] .mn_ChList h1 {
+    margin: 0 var(--matron-space-6) var(--matron-space-6);
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-channels-semibold);
+}
+
+[data-look="new"] .mn_ChDetail {
+    display: flex;
+    flex-direction: column;
+    background: var(--matron-surface-card);
+}
+
+/* The frame stacks list and page under 778 wide (SH-5); this page sits beside the 82px rail
+   there, so its own width steps at 695. Under 600 the rail gives way to the tab bar and the page
+   is the whole window, which is narrower still. */
+@container channels (min-width: 696px) {
+    [data-look="new"] .mn_ChControl.mn_ChBack {
+        display: none;
+    }
+}
+
+@container channels (max-width: 695px) {
+    [data-look="new"] .mn_Ch {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    [data-look="new"].mn_ChHost[data-open="list"] .mn_ChDetail,
+    [data-look="new"].mn_ChHost[data-open="detail"] .mn_ChList {
+        display: none;
+    }
+
+    [data-look="new"] .mn_Ch > .mn_ListSplitDivider {
+        display: none;
+    }
+}
+
+[data-look="new"] .mn_ChRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--matron-space-6);
+    width: 100%;
+    padding: var(--matron-space-5) var(--matron-space-6);
+    border: 0;
+    border-radius: var(--matron-radius-card);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_ChRow[aria-current="page"] {
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+}
+
+[data-look="new"] .mn_ChRow:hover:not([aria-current="page"]),
+[data-look="new"] .mn_ChControl:hover {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_ChRow:focus-visible,
+[data-look="new"] .mn_ChControl:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_ChIcon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--mn-channels-icon);
+    height: var(--mn-channels-icon);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_ChIcon svg,
+[data-look="new"] .mn_ChControl svg {
+    width: var(--mn-channels-glyph);
+    height: var(--mn-channels-glyph);
+}
+
+[data-look="new"] .mn_ChBody,
+[data-look="new"] .mn_ChTrailing {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-1);
+    min-width: 0;
+}
+
+[data-look="new"] .mn_ChTitle {
+    font-size: var(--matron-type-row-title);
+    font-weight: var(--mn-channels-semibold);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_ChMeta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-2) var(--matron-space-5);
+}
+
+[data-look="new"] .mn_ChMeta,
+[data-look="new"] .mn_ChSnippet,
+[data-look="new"] .mn_ChHeaderMeta,
+[data-look="new"] .mn_ChNote {
+    font-size: var(--matron-type-meta);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_ChSnippet {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_ChSnippet[data-unread="true"] {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_ChTone {
+    padding: 0 var(--matron-space-3);
+    border-radius: var(--matron-radius-chip);
+    border: var(--matron-border-hair) solid currentColor;
+}
+
+[data-look="new"] .mn_ChTone[data-tone="fail"] {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_ChTone[data-tone="warn"] {
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mn_ChTrailing {
+    align-items: flex-end;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_ChUnread {
+    min-width: var(--matron-height-badge);
+    padding: 0 var(--matron-badge-pad-x);
+    box-sizing: border-box;
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    font-weight: var(--mn-channels-semibold);
+    line-height: var(--matron-height-badge);
+    text-align: center;
+}
+
+[data-look="new"] .mn_ChNote {
+    margin: var(--matron-space-7) var(--matron-space-6);
+}
+
+[data-look="new"] .mn_ChEmpty {
+    margin: auto;
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_ChHeader {
+    flex: none;
+    padding: var(--matron-space-6);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_ChHeaderTop,
+[data-look="new"] .mn_ChHeaderMeta {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_ChHeaderTop h1 {
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--matron-type-page);
+    font-weight: var(--mn-channels-semibold);
+}
+
+[data-look="new"] .mn_ChHeaderMeta {
+    margin-top: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_ChControl {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    padding: 0;
+    border: 0;
+    border-radius: var(--matron-radius-chip);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_ChHeaderTop h1 {
+    flex: 1;
+}
+
+/* Script posts are a feed, not agent turns with an accent bar. */
+[data-look="new"] .mn_ChannelChat .mj_EventTile:has(> .mj_SenderName_theirs) {
+    border-inline-start: 0;
+}

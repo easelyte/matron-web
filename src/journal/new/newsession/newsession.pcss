@@ -1,0 +1,614 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* The New session sheet in the new look (NewSessionSheetNew.tsx). Every rule is scoped under
+   [data-look="new"]; values are design tokens, and the few the design has no token for yet are in
+   the next block. Centred sheet on wide windows, a bottom sheet on phone widths. */
+
+/* The Model menu is on document.body, outside the scrim, so the block names it too. */
+[data-look="new"].mn_NsScrim,
+[data-look="new"].mn_Ns_menu {
+    --mn-pending-ns-width: 520px;
+    --mn-pending-ns-max-height: 86vh;
+    --mn-pending-ns-row: 40px;
+    --mn-pending-ns-sec-tracking: 0.05em;
+    --mn-pending-ns-switch-w: 30px;
+    --mn-pending-ns-switch-h: 18px;
+    --mn-pending-ns-knob: 14px;
+    --mn-pending-ns-spinner: 14px;
+    --mn-pending-ns-task-height: 64px;
+    --mn-pending-ns-tag-tint: 14%;
+    --mn-pending-ns-mono: ui-monospace, "SF Mono", "Fira Code", Menlo, monospace;
+    /* The Model button and its menu (the prototype's .b and .menu). */
+    --mn-pending-ns-model-height: 26px;
+    --mn-pending-ns-model-height-phone: 30px;
+    --mn-pending-ns-model-type-phone: 13.5px;
+    --mn-pending-ns-model-pad: 9px;
+    --mn-pending-ns-model-line: 18%;
+}
+
+[data-look="new"].mn_NsScrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--mn-pending-layer-sheet);
+    background: var(--matron-surface-scrim);
+    container: ns / inline-size;
+}
+
+/* Places the sheet inside the scrim; the scrim is the width container the phone layout reads. */
+[data-look="new"] .mn_NsPlace {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: var(--matron-space-7);
+}
+
+[data-look="new"] .mn_Ns {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(100%, var(--mn-pending-ns-width));
+    max-height: min(100%, var(--mn-pending-ns-max-height));
+    overflow: hidden;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-sheet);
+    background: var(--matron-surface-raised);
+    box-shadow: var(--matron-shadow-popover);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+/* ---------- Header and footer bars ---------- */
+
+[data-look="new"] .mn_Ns_head,
+[data-look="new"] .mn_Ns_foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-4) var(--matron-space-6);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_Ns_head {
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Ns_foot {
+    justify-content: flex-end;
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Ns_title {
+    flex: 1;
+    margin: 0;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-bold);
+}
+
+[data-look="new"] .mn_Ns_close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--matron-height-pill);
+    height: var(--matron-height-pill);
+    margin: 0;
+    padding: 0;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Ns_close:disabled {
+    cursor: default;
+    opacity: var(--mn-pending-disabled-opacity);
+}
+
+[data-look="new"] .mn_Ns_foot .mn_PillButton {
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    font-size: var(--matron-type-body);
+}
+
+/* ---------- Body, sections and rows ---------- */
+
+[data-look="new"] .mn_Ns_body {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: var(--matron-space-6);
+    overflow: auto;
+}
+
+[data-look="new"] .mn_Ns_section {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_Ns_sec {
+    display: block;
+    margin: 0;
+    padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-3);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-semibold);
+    letter-spacing: var(--mn-pending-ns-sec-tracking);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mn_Ns_list {
+    display: flex;
+    flex-direction: column;
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mn_Ns_row {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    box-sizing: border-box;
+    min-height: var(--mn-pending-ns-row);
+    margin: 0;
+    padding: var(--matron-space-3) var(--matron-space-6);
+    border: 0;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font: inherit;
+    text-align: start;
+}
+
+[data-look="new"] .mn_Ns_row[data-selected],
+[data-look="new"] .mn_Ns_folder[aria-checked="true"] {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] button.mn_Ns_row {
+    width: 100%;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Ns_trail {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    margin-inline-start: auto;
+}
+
+[data-look="new"] .mn_Ns_check {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+
+/* ---------- Box rows ---------- */
+
+/* Two columns: the radios (one radiogroup, laid out through it) and each box's check or Wake. */
+[data-look="new"] .mn_Ns_boxGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+[data-look="new"] .mn_Ns_boxes {
+    display: contents;
+}
+
+[data-look="new"] .mn_Ns_pick {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--matron-space-1);
+    grid-column: 1;
+    min-width: 0;
+    padding-inline-end: 0;
+}
+
+[data-look="new"] .mn_Ns_pick:disabled {
+    cursor: default;
+}
+
+[data-look="new"] .mn_Ns_boxTrail {
+    grid-column: 2;
+    justify-content: flex-end;
+    padding-inline-start: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_Ns_boxLine {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Ns_boxName .mn_BoxChip {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_Ns_state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Ns_state::before {
+    content: "";
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    border-radius: 50%;
+    background: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_Ns_state[data-state="online"]::before {
+    background: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_Ns_meta {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_Ns_tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--matron-space-2);
+    border-radius: var(--matron-radius-chip);
+    font-size: var(--matron-type-label);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_Ns_tag_near {
+    background: color-mix(in srgb, var(--matron-usage-critical) var(--mn-pending-ns-tag-tint), transparent);
+    color: var(--matron-usage-critical);
+}
+
+[data-look="new"] .mn_Ns_tag_spare {
+    background: color-mix(in srgb, var(--matron-status-done) var(--mn-pending-ns-tag-tint), transparent);
+    color: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_Ns_tag_default {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    color: var(--matron-text-tertiary);
+}
+
+/* The picked box's full report (limits with resets, live sessions, disk, as of). */
+[data-look="new"] .mn_Ns_usage {
+    padding: var(--matron-space-3) var(--matron-space-6) 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_Ns_usage .mj_NewSessionSheet_usage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-1) var(--matron-space-4);
+}
+
+/* The app's spinner (mj_Spinner, which already honours reduced motion), in the sheet's colours. */
+[data-look="new"] .mn_Ns .mj_Spinner {
+    width: var(--mn-pending-ns-spinner);
+    height: var(--mn-pending-ns-spinner);
+    border-color: var(--matron-line-default);
+    border-top-color: var(--matron-accent-fill);
+}
+
+/* ---------- Folder rows ---------- */
+
+[data-look="new"] .mn_Ns_folderIcon {
+    flex: none;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_Ns_path {
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--mn-pending-ns-mono);
+    font-size: var(--matron-type-meta);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------- Session fields ---------- */
+
+[data-look="new"] .mn_Ns_field {
+    justify-content: space-between;
+}
+
+[data-look="new"] .mn_Ns_field_wrap {
+    flex-wrap: wrap;
+}
+
+[data-look="new"] .mn_Ns_labelCol {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-look="new"] .mn_Ns_label {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_Ns_hint {
+    margin: 0;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_Ns_section > .mn_Ns_hint {
+    padding: var(--matron-space-3) var(--matron-space-6) 0;
+}
+
+[data-look="new"] .mn_Ns_seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: var(--matron-space-1);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_Ns_segItem {
+    height: var(--matron-height-pill);
+    margin: 0;
+    padding: 0 var(--matron-space-4);
+    border: 0;
+    border-radius: var(--mn-pending-radius-button);
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Ns_segItem[aria-checked="true"] {
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-float);
+    color: var(--matron-text-primary);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"] .mn_Ns [aria-disabled="true"] {
+    cursor: default;
+}
+
+[data-look="new"] .mn_Ns_segItem:disabled,
+[data-look="new"] .mn_Ns_model:disabled,
+[data-look="new"] .mn_Ns_switch:disabled {
+    cursor: default;
+    opacity: var(--mn-pending-disabled-opacity);
+}
+
+[data-look="new"] .mn_Ns_input {
+    box-sizing: border-box;
+    height: var(--matron-height-control);
+    padding: 0 var(--matron-space-4);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+}
+
+/* The Model button: the prototype's plain button, the model's name and no chevron. */
+[data-look="new"] .mn_Ns_model {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 60%;
+    height: var(--mn-pending-ns-model-height);
+    margin: 0;
+    padding: 0 var(--mn-pending-ns-model-pad);
+    border: var(--matron-border-hair) solid
+        color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-ns-model-line), transparent);
+    border-radius: var(--mn-pending-radius-button);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Ns_model:hover:not(:disabled) {
+    border-color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_Ns_modelText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_Ns_section > .mn_Ns_input {
+    margin: var(--matron-space-4) var(--matron-space-6) 0;
+}
+
+[data-look="new"] .mn_Ns_input[aria-invalid="true"] {
+    border-color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_Ns_textarea {
+    height: auto;
+    min-height: var(--mn-pending-ns-task-height);
+    margin-top: 0;
+    padding: var(--matron-space-3) var(--matron-space-4);
+    resize: vertical;
+}
+
+[data-look="new"] .mn_Ns_switch {
+    position: relative;
+    flex: none;
+    width: var(--mn-pending-ns-switch-w);
+    height: var(--mn-pending-ns-switch-h);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--mn-pending-ns-switch-h);
+    background: var(--matron-usage-track);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_Ns_switch[aria-checked="true"] {
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_Ns_knob {
+    position: absolute;
+    inset-block-start: calc((var(--mn-pending-ns-switch-h) - var(--mn-pending-ns-knob)) / 2);
+    inset-inline-start: calc((var(--mn-pending-ns-switch-h) - var(--mn-pending-ns-knob)) / 2);
+    width: var(--mn-pending-ns-knob);
+    height: var(--mn-pending-ns-knob);
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-float);
+}
+
+[data-look="new"] .mn_Ns_switch[aria-checked="true"] .mn_Ns_knob {
+    inset-inline-start: calc(
+        var(--mn-pending-ns-switch-w) - var(--mn-pending-ns-knob) -
+            (var(--mn-pending-ns-switch-h) - var(--mn-pending-ns-knob)) / 2
+    );
+}
+
+/* ---------- Notes and errors ---------- */
+
+[data-look="new"] .mn_Ns_note {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    margin: 0;
+    padding: var(--matron-space-5) var(--matron-space-6);
+    color: var(--matron-text-secondary);
+}
+
+/* A start's error, in the footer beside Start. */
+[data-look="new"] .mn_Ns_footError {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Ns_error,
+[data-look="new"] .mn_Ns_footError,
+[data-look="new"] .mn_Ns_fieldError {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_Ns_fieldError {
+    padding: var(--matron-space-2) var(--matron-space-6) 0;
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_Ns_link {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-accent-fill);
+    font: inherit;
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+}
+
+/* ---------- Focus ---------- */
+
+[data-look="new"] .mn_Ns button:focus-visible,
+[data-look="new"] .mn_Ns select:focus-visible,
+[data-look="new"] .mn_Ns input:focus-visible,
+[data-look="new"] .mn_Ns textarea:focus-visible {
+    outline: var(--matron-badge-ring) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-badge-ring));
+}
+
+/* ---------- Phone widths: a bottom sheet ---------- */
+
+@container ns (max-width: 600px) {
+    /* The sheet stays clear of the status bar, and its footer clear of the home indicator: the
+       footer's own background runs under it. */
+    [data-look="new"] .mn_NsPlace {
+        align-items: flex-end;
+        padding: calc(var(--matron-space-7) + env(safe-area-inset-top)) 0 0;
+    }
+
+    [data-look="new"] .mn_Ns_foot {
+        padding-bottom: calc(var(--matron-space-4) + env(safe-area-inset-bottom));
+    }
+
+    [data-look="new"] .mn_Ns {
+        width: 100%;
+        border-bottom: 0;
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+    }
+
+    [data-look="new"] .mn_Ns_row {
+        min-height: var(--matron-height-glass);
+    }
+
+    /* 44 tap areas: Start and the pickers grow to it; the close
+       button, the segments and the switch keep their look with an invisible 44 hit area. */
+    [data-look="new"] .mn_Ns_foot .mn_PillButton,
+    [data-look="new"] .mn_Ns_input:not(.mn_Ns_textarea) {
+        height: var(--matron-height-glass);
+    }
+
+    /* The header is tall enough for the close button's hit area: the sheet clips at its top. */
+    [data-look="new"] .mn_Ns_head {
+        padding-block: var(--matron-space-5);
+    }
+
+    /* 16 or more, or iOS zooms the page when a field takes focus. */
+    [data-look="new"] .mn_Ns_input {
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_Ns_model {
+        height: var(--mn-pending-ns-model-height-phone);
+        font-size: var(--mn-pending-ns-model-type-phone);
+    }
+
+    [data-look="new"] .mn_Ns_segItem {
+        min-width: var(--matron-height-glass);
+    }
+
+    [data-look="new"] .mn_Ns_close,
+    [data-look="new"] .mn_Ns_segItem,
+    [data-look="new"] .mn_Ns_model {
+        position: relative;
+    }
+
+    [data-look="new"] .mn_Ns_close::before,
+    [data-look="new"] .mn_Ns_segItem::before,
+    [data-look="new"] .mn_Ns_model::before,
+    [data-look="new"] .mn_Ns_switch::before,
+    [data-look="new"] .mn_Ns_row .mn_PillButton::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        content: "";
+        translate: -50% -50%;
+    }
+
+    [data-look="new"] .mn_Ns_row .mn_PillButton {
+        position: relative;
+    }
+}
