@@ -573,7 +573,7 @@ function trackerLinkNumber(
 const isModifiedClick = (event: React.MouseEvent): boolean =>
     event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin): Components {
+function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin) {
     return {
         pre(props) {
             return <CodeBlock {...props} source={source} />;
@@ -660,7 +660,7 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
                 </a>
             );
         },
-    };
+    } satisfies Components;
 }
 
 interface MarkdownErrorBoundaryProps extends MarkdownBodyProps {
@@ -716,20 +716,28 @@ function MarkdownBodyComponent({
         return <div className="mj_MessageText mj_MarkdownRaw">{text}</div>;
     }
 
+    const urlTransform = onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform;
+    const components = componentsFor(text, onTrackerLink, chatMessage ? skin : undefined);
+    const markdown =
+        skin && chatMessage && !isDocument
+            ? skin.withBlockedLinks(components, urlTransform)
+            : { components: isDocument ? documentComponentsFor(text) : components, urlTransform };
     return (
         <MarkdownErrorBoundary text={text} streaming={streaming} label={label}>
             <ReactMarkdown
                 remarkPlugins={onTrackerLink && !isDocument ? [remarkGfm, remarkBareItemLinks] : [remarkGfm]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
-                    ...(skin && chatMessage && onTrackerLink && !isDocument ? [skin.keepItemRefPunctuation] : []),
+                    ...(skin && chatMessage && onTrackerLink && !isDocument
+                        ? [
+                              [skin.keepItemRefPunctuation, parseMatronHref] as [
+                                  typeof skin.keepItemRefPunctuation,
+                                  typeof parseMatronHref,
+                              ],
+                          ]
+                        : []),
                 ]}
-                urlTransform={onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform}
-                components={
-                    isDocument
-                        ? documentComponentsFor(text)
-                        : componentsFor(text, onTrackerLink, chatMessage ? skin : undefined)
-                }
+                {...markdown}
             >
                 {text}
             </ReactMarkdown>

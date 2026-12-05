@@ -14,6 +14,7 @@ import "../primitives/primitives.pcss";
 import "./boxes.pcss";
 import "./chat-list.pcss";
 import "./chat-screen.pcss";
+import "./chat-surfaces.pcss";
 import "./timeline-parts.pcss";
 import "./media-parts.pcss";
 import "./media-viewer.pcss";
@@ -49,9 +50,10 @@ export {
     usageWord,
 } from "./ChatScreen";
 export { ChatListFilters, ChatRow } from "./ChatListParts";
-export { ConnectionToast } from "./ConnectionToast";
+export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 
 export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
-export { ItemRef, keepItemRefPunctuation } from "./item-ref";
+export { ItemRef } from "./item-ref";
+export { withBlockedLinks, keepItemRefPunctuation } from "./markdown-parts";
