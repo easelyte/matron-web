@@ -749,12 +749,6 @@ Please see LICENSE files in the repository root for full details.
         --mn-viewer-nav-start: 0;
     }
 
-    [data-shell="new"][data-tabbar="on"] .mn_MediaViewer {
-        --mn-viewer-nav-bottom: calc(
-            var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0)
-        );
-    }
-
     [data-shell="new"]:not([data-tabbar="failed"]) .mj_NavRail {
         display: none;
     }

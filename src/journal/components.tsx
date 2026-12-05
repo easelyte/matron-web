@@ -2464,13 +2464,14 @@ function ConversationListView({
             {shellLook === "new" && (
                 <ShellTabBar
                     tab={shellTab(state)}
-                    visible={phoneWide && (moreNavigation?.more || shellTabBarVisible(state, isPhoneHomeScreen()))}
+                    visible={phoneWide && (moreNavigation?.more || shellTabBarVisible(state))}
                     counts={navCounts}
                     coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
                     coordinator
                     channels={channelsOn}
                     onCoordinator={openCoordinatorNav}
                     onSelect={(key) => selectNav(key, true)}
+                    onMore={closeSettings}
                     onSettings={() => {
                         setNewSessionOpen(false);
                         setAccountOpen(true);
@@ -2723,6 +2724,7 @@ function ConversationListView({
                         void client.signOut();
                     }}
                     onClose={closeSettings}
+                    phoneSectionTabs={shellLook === "new" && phoneWide && shellTabBarVisible(state)}
                 />
             )}
             {newSessionOpen &&
@@ -4461,8 +4463,9 @@ function ChatHeader({
     collapse?: Partial<HeaderCollapse> & { usageCollapsed: boolean; titleCollapsed: boolean };
 }): React.ReactElement {
     const conversation = client.selectedConversation();
-    // In the new frame the Coordinator is a root destination: no Back, the rail or tab bar leads out.
-    const rootPage = useLook("shell") === "new" && shellTab(state) === "coordinator";
+    // The Coordinator needs Back on a phone, where the tabs are hidden.
+    const phoneWide = useWindowAtMost(SHELL_PHONE_MAX);
+    const rootPage = useLook("shell") === "new" && shellTab(state) === "coordinator" && !phoneWide;
     const controlsFolded = collapse.controlsFolded === true;
     const title = conversation ? displayTitle(conversation) : "Conversation";
     const status = state.sessionStatus;
@@ -9997,7 +10000,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             ? undefined
                             : tabBarStatus === "failed"
                               ? "failed"
-                              : more || shellTabBarVisible(state, phoneHomeScreen)
+                              : more || shellTabBarVisible(state)
                                 ? "on"
                                 : undefined
                     }
