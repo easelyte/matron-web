@@ -1530,11 +1530,12 @@ Please see LICENSE files in the repository root for full details.
 /* A phone-size window (under 600px, where the app shows its tab bar): the bar is a glass capsule
    16px in from the edges. A narrow chat pane in a wider window keeps the desktop bar. */
 @media (max-width: 599px) {
-    /* It floats clear of the home indicator: the frame leaves the bottom inset to the composer
-       (mobile.pcss), and the capsule has no background below it to run under there. */
+    /* The bar sits as far above the screen's bottom edge as in from its sides (16): the home
+       indicator may overlap that gap, as in an iOS app's floating bar. The frame leaves the bottom
+       inset to the composer (mobile.pcss), which does not add it again. */
     [data-look="new"] .mj_Composer_wrapper {
         width: auto;
-        margin: 0 var(--matron-space-7) calc(var(--mn-pending-cap-gap) + env(safe-area-inset-bottom, 0px));
+        margin: 0 var(--matron-space-7) var(--matron-space-7);
         padding: var(--matron-space-2) var(--mn-pending-bar-pad-x);
     }
 

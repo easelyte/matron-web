@@ -929,10 +929,17 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-body);
     }
 
-    /* The reply field sits 16 from the screen's sides (its 16 text is set above). */
+    /* The reply field sits 16 from the screen's sides (its 16 text is set above) and 16 above its
+       bottom edge: the home indicator may overlap that gap, so the frame does not pad the
+       bottom inset here either. */
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer {
         right: var(--matron-space-7);
+        bottom: var(--matron-space-7);
         left: var(--matron-space-7);
+    }
+
+    .mj_App_wrapper:has(.mn_FyDetail .mj_TrackerComposer) {
+        padding-bottom: 0;
     }
 
     /* 8 between the controls, so their 44 hit areas meet without overlapping. */

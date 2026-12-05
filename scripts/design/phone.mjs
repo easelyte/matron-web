@@ -514,7 +514,10 @@ export async function audit(page, insets) {
                         }
                     }
                     const box = clipBox(el);
-                    if (pinned && box.bottom - box.top > 1)
+                    // The floating message and reply bars sit 16 above the screen's edge, like their sides:
+                    // the home indicator may overlap that gap and their lower edge, as in an iOS app.
+                    const floatingBar = el.closest(".mj_Composer_wrapper, .mn_FyDetail .mj_TrackerComposer");
+                    if (pinned && !floatingBar && box.bottom - box.top > 1)
                         out.inset.push(`${describe(el)} bottom ${r(b.bottom)} in the ${insets.bottom} bottom inset`);
                 }
                 void cs;
@@ -718,7 +721,8 @@ export async function darkAudit(page) {
     }, DARK_KNOWN);
 }
 
-async function openPhone(browser, base, page, { size, theme, now }) {
+/** Opens one page in a phone-size window; `standalone` also says navigator.standalone, as an installed iPhone web app does. */
+export async function openPhone(browser, base, page, { size, theme, now, standalone = false, insets = INSETS }) {
     const context = await browser.newContext({
         viewport: size,
         deviceScaleFactor: 1,
@@ -730,6 +734,8 @@ async function openPhone(browser, base, page, { size, theme, now }) {
         reducedMotion: "reduce",
         serviceWorkers: "block",
     });
+    if (standalone)
+        await context.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
     const tab = await context.newPage();
     const host = new URL(base).host;
     const errors = [];
@@ -749,7 +755,7 @@ async function openPhone(browser, base, page, { size, theme, now }) {
         return route.abort();
     });
     const cdp = await context.newCDPSession(tab);
-    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: INSETS });
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
     if (now) await tab.clock.setFixedTime(new Date(now));
     await tab.goto(`${base}/?${page.params}&theme=${theme}&platform=web&${LOOKS}`);
     await tab.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 30_000 });
@@ -809,8 +815,8 @@ async function main() {
                             const gap = await tab
                                 .locator(".mj_Composer_wrapper:visible")
                                 .evaluate((el) => innerHeight - el.getBoundingClientRect().bottom);
-                            if (Math.abs(gap - (8 + INSETS.bottom)) > 0.5)
-                                found.inset.push(`composer ${gap}px above bottom, want ${8 + INSETS.bottom}px`);
+                            if (Math.abs(gap - 16) > 0.5)
+                                found.inset.push(`composer ${gap}px above bottom, want 16px (as in from the sides)`);
                         }
                         if (bar !== page.tabBar)
                             found.inset.push(
