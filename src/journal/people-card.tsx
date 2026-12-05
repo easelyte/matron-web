@@ -25,7 +25,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useState } from "react";
 
 import { formatClockTime } from "./date-format";
-import { PromptGlyph } from "./icons";
+import { PromptPeopleGlyph } from "./icons";
 import { plural } from "./tracker/format";
 import type { InviteAskAnswer, InviteAskDecision } from "./contacts";
 import { InviteAskSection } from "./deferred-ui";
@@ -294,16 +294,7 @@ export function parsePeopleCard(payload: EventPayload): PeopleCard | null {
     };
 }
 
-export function PromptPeopleGlyph(): React.ReactElement {
-    return (
-        <PromptGlyph>
-            <circle cx="9" cy="8" r="3" />
-            <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
-            <path d="M16 5.5a3 3 0 0 1 0 5" />
-            <path d="M17.5 14a5.5 5.5 0 0 1 3 5" />
-        </PromptGlyph>
-    );
-}
+export { PromptPeopleGlyph } from "./icons";
 
 export const PEOPLE_CARD_HINT = "Answer in your tracker (For you)";
 

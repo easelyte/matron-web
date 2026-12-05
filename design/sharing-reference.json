@@ -1,0 +1,938 @@
+{
+    "1440-light-share": {
+        "kind": "mission_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 760,
+            "height": 195.578125
+        }
+    },
+    "1440-light-handover": {
+        "kind": "mission_handover",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 760,
+            "height": 489.53125
+        }
+    },
+    "1440-light-session": {
+        "kind": "session_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 760,
+            "height": 124.78125
+        }
+    },
+    "1440-light-room": {
+        "kind": "person_room",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 760,
+            "height": 124.78125
+        }
+    },
+    "1440-dark-share": {
+        "kind": "mission_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 760,
+            "height": 195.578125
+        }
+    },
+    "1440-dark-handover": {
+        "kind": "mission_handover",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 760,
+            "height": 489.53125
+        }
+    },
+    "1440-dark-session": {
+        "kind": "session_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 760,
+            "height": 124.78125
+        }
+    },
+    "1440-dark-room": {
+        "kind": "person_room",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 760,
+            "height": 124.78125
+        }
+    },
+    "1000-light-share": {
+        "kind": "mission_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 418.59375,
+            "height": 212.375
+        }
+    },
+    "1000-light-handover": {
+        "kind": "mission_handover",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 418.59375,
+            "height": 578.515625
+        }
+    },
+    "1000-light-session": {
+        "kind": "session_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 418.59375,
+            "height": 124.78125
+        }
+    },
+    "1000-light-room": {
+        "kind": "person_room",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 418.59375,
+            "height": 124.78125
+        }
+    },
+    "1000-dark-share": {
+        "kind": "mission_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 418.59375,
+            "height": 212.375
+        }
+    },
+    "1000-dark-handover": {
+        "kind": "mission_handover",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 418.59375,
+            "height": 578.515625
+        }
+    },
+    "1000-dark-session": {
+        "kind": "session_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 418.59375,
+            "height": 124.78125
+        }
+    },
+    "1000-dark-room": {
+        "kind": "person_room",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "12px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 26,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 418.59375,
+            "height": 124.78125
+        }
+    },
+    "390-light-share": {
+        "kind": "mission_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "13.5px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 44,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 362,
+            "height": 280.375
+        }
+    },
+    "390-light-handover": {
+        "kind": "mission_handover",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "13.5px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 44,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 362,
+            "height": 694.515625
+        }
+    },
+    "390-light-session": {
+        "kind": "session_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "13.5px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 44,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 362,
+            "height": 192.78125
+        }
+    },
+    "390-light-room": {
+        "kind": "person_room",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(255, 255, 255)",
+            "color": "rgb(27, 24, 21)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "13.5px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 44,
+            "bg": "rgb(10, 96, 109)",
+            "color": "rgb(255, 255, 255)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 362,
+            "height": 192.78125
+        }
+    },
+    "390-dark-share": {
+        "kind": "mission_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "13.5px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 44,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 362,
+            "height": 280.375
+        }
+    },
+    "390-dark-handover": {
+        "kind": "mission_handover",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 26
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "13.5px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 44,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 362,
+            "height": 694.515625
+        }
+    },
+    "390-dark-session": {
+        "kind": "session_share",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "13.5px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 44,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 362,
+            "height": 192.78125
+        }
+    },
+    "390-dark-room": {
+        "kind": "person_room",
+        "card": {
+            "radius": "12px",
+            "bg": "rgb(28, 36, 49)",
+            "color": "rgb(230, 234, 241)",
+            "font": "12px"
+        },
+        "header": {
+            "padding": "4px 9px",
+            "gap": "6px",
+            "font": "12px",
+            "height": 24.796875
+        },
+        "headline": {
+            "font": "13px",
+            "weight": "600"
+        },
+        "body": {
+            "padding": "8px 10px",
+            "gap": "8px"
+        },
+        "button": {
+            "font": "13.5px",
+            "weight": "500",
+            "radius": "8px",
+            "height": 44,
+            "bg": "rgb(110, 205, 220)",
+            "color": "rgb(22, 24, 26)"
+        },
+        "fields": {
+            "font": "12px",
+            "gap": "4px 12px"
+        },
+        "gallery": {
+            "width": 362,
+            "height": 192.78125
+        }
+    }
+}
