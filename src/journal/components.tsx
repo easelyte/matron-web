@@ -214,6 +214,7 @@ import {
     SHELL_RAIL_WIDTH,
     SHELL_STACKED_MAX,
     channelOnScreen,
+    isPhoneHomeScreen,
     shellChatListShown,
     shellTab,
     shellTabBarVisible,
@@ -2437,7 +2438,7 @@ function ConversationListView({
             {shellLook === "new" && (
                 <ShellTabBar
                     tab={shellTab(state)}
-                    visible={phoneWide && shellTabBarVisible(state)}
+                    visible={phoneWide && shellTabBarVisible(state, isPhoneHomeScreen())}
                     counts={navCounts}
                     coordinatorUnread={coordinatorConversation?.unread_count ?? 0}
                     coordinator
@@ -9975,6 +9976,31 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // The width steps are read from the frame's wrapper, the container its stylesheet queries.
     const appWrapper = useRef<HTMLDivElement>(null);
     const shellSteps = useShellSteps(appWrapper, shellLook === "new");
+    const phoneHomeScreen = shellLook === "new" && isPhoneHomeScreen();
+    useLayoutEffect(() => {
+        const frame = appWrapper.current;
+        const viewport = window.visualViewport;
+        if (!phoneHomeScreen || !frame || !viewport) return;
+        // iOS shrinks the visual viewport for the keyboard, not necessarily the layout viewport.
+        const update = (): void => {
+            const keyboard =
+                window.innerWidth <= SHELL_PHONE_MAX &&
+                viewport.scale === 1 &&
+                window.innerHeight - viewport.height > 100;
+            frame.toggleAttribute("data-keyboard-open", keyboard);
+            if (keyboard) frame.style.setProperty("--mn-keyboard-height", `${viewport.height}px`);
+            else frame.style.removeProperty("--mn-keyboard-height");
+        };
+        viewport.addEventListener("resize", update);
+        window.addEventListener("resize", update);
+        update();
+        return () => {
+            viewport.removeEventListener("resize", update);
+            window.removeEventListener("resize", update);
+            frame.removeAttribute("data-keyboard-open");
+            frame.style.removeProperty("--mn-keyboard-height");
+        };
+    }, [phoneHomeScreen]);
     // Without its tab bar (the chunk failed to load) a phone keeps the rail: see shell.pcss.
     const tabBarStatus = useDeferredStatus(ShellTabBar);
     const slot = historySlot(
@@ -10107,12 +10133,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     ref={appWrapper}
                     className="mj_App_wrapper"
                     data-shell={shellLook === "new" ? "new" : undefined}
+                    data-phone-home-screen={phoneHomeScreen ? "" : undefined}
                     data-tabbar={
                         shellLook !== "new"
                             ? undefined
                             : tabBarStatus === "failed"
                               ? "failed"
-                              : shellTabBarVisible(state)
+                              : shellTabBarVisible(state, phoneHomeScreen)
                                 ? "on"
                                 : undefined
                     }
