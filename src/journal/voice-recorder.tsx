@@ -23,6 +23,7 @@ import React, {
     useSyncExternalStore,
 } from "react";
 
+import { useFeedback } from "./feedback";
 import { ChatsLookContext } from "./chats-look";
 import { lookAttribute } from "./look";
 import { ArrowUpCircleIcon, CloseIcon, MicOnIcon, StopIcon, TrashIcon, WarningTriangleIcon } from "./icons";
@@ -371,8 +372,24 @@ export function VoiceMicButton({
 }
 
 /** The recorder's error, dismissable. Nothing unless the recorder is in its error state. */
-export function VoiceErrorBanner({ recorder }: { recorder: VoiceRecorder }): React.ReactElement | null {
-    if (recorder.voiceState !== "error" || !recorder.errorMessage) return null;
+export function VoiceErrorBanner({
+    recorder,
+    newLook,
+}: {
+    recorder: VoiceRecorder;
+    newLook?: boolean;
+}): React.ReactElement | null {
+    const feedback = useFeedback(newLook);
+    const { voiceState, errorMessage, dismissError } = recorder;
+    useEffect(() => {
+        if (feedback && voiceState === "error" && errorMessage) {
+            feedback({ message: errorMessage, failed: true });
+            // The toast replaces the transient recorder error, not the durable failed-note
+            // retry/discard controls. Clear the error so the microphone can be used again.
+            dismissError();
+        }
+    }, [feedback, voiceState, errorMessage, dismissError]);
+    if (feedback || voiceState !== "error" || !errorMessage) return null;
     return (
         <div className="mj_ConnectionError mj_VoiceError">
             <span role="status">{recorder.errorMessage}</span>

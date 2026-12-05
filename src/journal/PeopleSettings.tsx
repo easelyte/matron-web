@@ -45,6 +45,7 @@ import {
     type ContactInvite,
     type InviteOpened,
 } from "./contacts";
+import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import { formatShortDate } from "./date-format";
 import { DeviceSheet, QrCode } from "./DevicesSettings";
@@ -87,6 +88,7 @@ export function InviteLinkView({
     expiresAt?: number;
     onDone?: () => void;
 }): React.ReactElement {
+    const feedback = useFeedback(useLook("settings") === "new");
     const [copied, setCopied] = useState(false);
     const doneButton = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -106,7 +108,9 @@ export function InviteLinkView({
                 <button
                     type="button"
                     data-action="copy-invite"
-                    onClick={() => void copyText(link).then((ok) => setCopied(ok))}
+                    onClick={() =>
+                        void copyText(link).then((ok) => (feedback ? feedback(copyFeedback(ok)) : setCopied(ok)))
+                    }
                 >
                     {copied ? "Copied" : "Copy link"}
                 </button>

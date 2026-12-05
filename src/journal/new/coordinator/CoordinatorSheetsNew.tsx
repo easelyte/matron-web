@@ -54,7 +54,8 @@ import {
 import { displayTitle } from "../../SessionTag";
 import { type ClientState, type Conversation, conversationTitle } from "../../types";
 import { useFocusTrap } from "../../use-focus-trap";
-import { PillButton, SearchCapsule } from "../primitives/primitives";
+import type { Feedback } from "../../feedback";
+import { FeedbackToast, PillButton, SearchCapsule } from "../primitives/primitives";
 import "./coordinator-sheets.pcss";
 
 function cx(...names: Array<string | false | undefined>): string {
@@ -320,7 +321,7 @@ export function RoutinesSheetNew({
 }): React.ReactElement {
     const routines = useSyncExternalStore(client.subscribe, () => client.getSnapshot().routines);
     const [editing, setEditing] = useState<EditorTarget | null>(null);
-    const [message, setMessage] = useState<string>();
+    const [message, setMessage] = useState<Feedback>();
     const [now, setNow] = useState(() => Date.now());
     const [returnTo, setReturnTo] = useState<string>();
     const sheetRef = useRef<HTMLDivElement>(null);
@@ -350,12 +351,12 @@ export function RoutinesSheetNew({
     const setEnabled = async (routine: Routine, enabled: boolean): Promise<void> => {
         setMessage(undefined);
         const failure = await client.setRoutineEnabled(routine.id, enabled);
-        if (failure) setMessage(failure);
+        if (failure) setMessage({ message: failure, failed: true });
     };
     const run = async (routine: Routine): Promise<void> => {
         setMessage(undefined);
         const failure = await client.runRoutine(routine.id);
-        setMessage(failure ?? `Sent “${routine.title}” to the Coordinator.`);
+        setMessage({ message: failure ?? `Sent “${routine.title}” to the Coordinator.`, failed: Boolean(failure) });
     };
 
     const tools = editing ? null : (
@@ -468,11 +469,7 @@ export function RoutinesSheetNew({
             <>
                 <div className="mn_Cs_body">{body}</div>
                 <footer className="mn_Cs_foot">
-                    {message && (
-                        <p className="mn_Cs_footNote" role="status">
-                            {message}
-                        </p>
-                    )}
+                    {message && <FeedbackToast feedback={message} onExpire={() => setMessage(undefined)} />}
                     <PillButton variant="filled" className="mn_Cs_pill" onClick={onClose}>
                         Done
                     </PillButton>
@@ -653,7 +650,7 @@ function RoutineEditorNew({
     const [draft, setDraft] = useState<EditorDraft>(() => initialDraft(routine));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
-    const [note, setNote] = useState<string>();
+    const [note, setNote] = useState<Feedback>();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const update = (change: Partial<EditorDraft>): void => setDraft((current) => ({ ...current, ...change }));
     const schedule = draft.cron.map((field) => field.trim()).join(" ");
@@ -674,7 +671,7 @@ function RoutineEditorNew({
         setBusy(true);
         const failure = await client.runRoutine(routine.id);
         setBusy(false);
-        setNote(failure ?? "Sent to the Coordinator.");
+        setNote({ message: failure ?? "Sent to the Coordinator.", failed: Boolean(failure) });
     };
     const remove = async (): Promise<void> => {
         if (!routine || busy) return;
@@ -868,11 +865,7 @@ function RoutineEditorNew({
                             />
                         </div>
                     )}
-                    {note && (
-                        <p className="mn_Cs_note" role="status">
-                            {note}
-                        </p>
-                    )}
+                    {note && <FeedbackToast feedback={note} onExpire={() => setNote(undefined)} />}
                 </div>
                 {confirmingDelete ? (
                     <footer className="mn_Cs_foot mn_CsEd_confirm" role="group" aria-label="Delete this routine?">

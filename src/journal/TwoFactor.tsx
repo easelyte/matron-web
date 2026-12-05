@@ -26,6 +26,8 @@ import { JournalApiError } from "./api";
 import type { HeldSignIn, MatronJournalClient, TwoFactorChallenge } from "./client";
 import { AccountEmailRow } from "./AccountEmail";
 import { ChangePassword } from "./ChangePassword";
+import { useLook } from "./look";
+import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import { DeviceSheet, QrCode } from "./DevicesSettings";
 import { useNewSettings } from "./look";
@@ -52,6 +54,7 @@ export function groupedSecret(secret: string): string {
 
 /** The QR code an authenticator app scans, with the key to type in for one that can't scan. */
 export function SetupCode({ setup }: { setup: TwoFactorSetup }): React.ReactElement {
+    const feedback = useFeedback(useLook("settings") === "new");
     const [copied, setCopied] = useState(false);
     return (
         <div className="mj_TwoFactorSetup">
@@ -66,7 +69,11 @@ export function SetupCode({ setup }: { setup: TwoFactorSetup }): React.ReactElem
             <div className="mj_TwoFactorSetup_actions">
                 <button
                     type="button"
-                    onClick={() => void copyText(setup.secret).then((ok) => setCopied(ok))}
+                    onClick={() =>
+                        void copyText(setup.secret).then((ok) =>
+                            feedback ? feedback(copyFeedback(ok)) : setCopied(ok),
+                        )
+                    }
                     data-action="copy-secret"
                 >
                     {copied ? "Copied" : "Copy key"}
@@ -93,6 +100,7 @@ export function RecoveryCodes({
     busy?: boolean;
 }): React.ReactElement {
     const [saved, setSaved] = useState(false);
+    const feedback = useFeedback(useLook("settings") === "new");
     const [copied, setCopied] = useState(false);
     const text = `Matron recovery codes\nEach code works once, in place of a code from your authenticator app.\n\n${codes.join("\n")}\n`;
     return (
@@ -112,7 +120,11 @@ export function RecoveryCodes({
                 <button
                     type="button"
                     data-action="copy-recovery-codes"
-                    onClick={() => void copyText(codes.join("\n")).then((ok) => setCopied(ok))}
+                    onClick={() =>
+                        void copyText(codes.join("\n")).then((ok) =>
+                            feedback ? feedback(copyFeedback(ok)) : setCopied(ok),
+                        )
+                    }
                 >
                     {copied ? "Copied" : "Copy"}
                 </button>

@@ -1705,11 +1705,11 @@ export class MatronJournalClient {
     }
 
     public pinConversation(id: string): void {
-        this.setFlag(pinnedStore, "pinnedIds", id, true);
+        if (this.setFlag(pinnedStore, "pinnedIds", id, true)) this.patch({ feedback: { kind: "pinned" } });
     }
 
     public unpinConversation(id: string): void {
-        this.setFlag(pinnedStore, "pinnedIds", id, false);
+        if (this.setFlag(pinnedStore, "pinnedIds", id, false)) this.patch({ feedback: { kind: "unpinned" } });
     }
 
     // ── Journal pins (only while state.journalPins is non-null) ─────────────
@@ -1719,17 +1719,30 @@ export class MatronJournalClient {
      * message, or undefined on success (the list then comes from the response).
      */
     public savePin(convoId: string, pin: { label: string; emoji: string }): Promise<string | undefined> {
-        return this.pinRequest((api) => api.putPin(convoId, pin));
+        const api = this.api;
+        const editing = this.state.journalPins?.some((row) => row.convo_id === convoId);
+        return this.pinRequest((api) => api.putPin(convoId, pin)).then((error) => {
+            if (!error && this.api === api)
+                this.patch({ feedback: editing ? { kind: "pinUpdated" } : { kind: "pinNamed", label: pin.label } });
+            return error;
+        });
     }
 
     /** POST /pins/:convo_id/move — repoint a pin at another conversation; resolves to an error message. */
     public movePin(convoId: string, toConvoId: string): Promise<string | undefined> {
-        return this.pinRequest((api) => api.movePin(convoId, toConvoId));
+        const api = this.api;
+        return this.pinRequest((api) => api.movePin(convoId, toConvoId)).then((error) => {
+            if (!error && this.api === api) this.patch({ feedback: { kind: "pinMoved" } });
+            return error;
+        });
     }
 
     /** DELETE /pins/:convo_id; a failure lands in the sidebar's control error. */
     public async removePin(convoId: string): Promise<void> {
-        this.reportPinError(await this.pinRequest((api) => api.deletePin(convoId)));
+        const api = this.api;
+        const error = await this.pinRequest((api) => api.deletePin(convoId));
+        this.reportPinError(error);
+        if (!error && this.api === api) this.patch({ feedback: { kind: "unpinned" } });
     }
 
     /** One step up or down the Pinned section (PUT /pins with the whole order). */
@@ -6202,6 +6215,7 @@ export class MatronJournalClient {
         this.storeWritable.archive = true;
         this.patch({
             archivedIds: next,
+            feedback: archived ? { kind: "archived", id: conversationId } : { kind: "unarchived" },
             controlError: undefined,
             preferencesUnavailable: this.storageUnavailable("archive"),
         });
@@ -7313,7 +7327,13 @@ export class MatronJournalClient {
 
     private patch(update: Partial<ClientState>): void {
         const bump = "connectionError" in update && update.connectionError ? 1 : 0;
-        this.state = { ...this.state, ...update, connectionErrorSeq: this.state.connectionErrorSeq + bump };
+        this.state = {
+            ...this.state,
+            ...update,
+            connectionErrorSeq: this.state.connectionErrorSeq + bump,
+            controlErrorSeq:
+                (this.state.controlErrorSeq ?? 0) + ("controlError" in update && update.controlError ? 1 : 0),
+        };
         this.emit();
     }
 
