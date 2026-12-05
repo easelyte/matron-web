@@ -214,7 +214,7 @@ const CurrentRoutinesSheet = deferred<RoutinesSheetProps>(
  * with it off they are the sheets above, unchanged.
  */
 const loadNewCoordinatorSheets = (): Promise<typeof import("./new/coordinator/CoordinatorSheetsNew")> =>
-    import(/* webpackChunkName: "coordinator-sheets-new" */ "./new/coordinator/CoordinatorSheetsNew");
+    import("./new/coordinator/CoordinatorSheetsNew");
 
 /** The new look's frame while its chunk is on the way: bare, with Escape to close. */
 function NewSheetFrame({
@@ -250,7 +250,7 @@ const NewRoutinesSheet = deferred<RoutinesSheetProps>(
 );
 
 const CurrentPinDialog = deferred<PinDialogProps>(
-    () => import(/* webpackChunkName: "pin-dialog" */ "./PinDialogs").then((module) => module.PinDialog),
+    () => import("./PinDialogs").then((module) => module.PinDialog),
     (props, failed) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"
@@ -633,10 +633,7 @@ export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projec
 
 /** The New session sheet in the new look: fetched only when look.newsession is `new`. */
 export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
-    () =>
-        import(/* webpackChunkName: "newsession-new" */ "./new/newsession/NewSessionSheetNew").then(
-            (module) => module.NewSessionSheetNew,
-        ),
+    () => import("./new/newsession/NewSessionSheetNew").then((module) => module.NewSessionSheetNew),
     (props, failed) => (
         <SheetFrame
             scrimClassName="mj_UploadConfirm_scrim"

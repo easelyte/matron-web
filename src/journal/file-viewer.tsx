@@ -17,10 +17,7 @@ import type { FileLinkIntercept } from "./new/file-preview/open";
 
 // Keep the panel shell and its focus management synchronous; only the file renderer loads later.
 const FilePreview = deferred<React.ComponentProps<typeof import("./files/preview/FilePreview").FilePreview>>(
-    () =>
-        import(/* webpackChunkName: "file-preview-current" */ "./files/preview/FilePreview").then(
-            (module) => module.FilePreview,
-        ),
+    () => import("./files/preview/FilePreview").then((module) => module.FilePreview),
     (_props, failed) => (
         <PreviewStatus variant={failed ? "error" : "loading"}>
             {failed ? "Couldn't load this. Check your connection and try again." : "Loading…"}

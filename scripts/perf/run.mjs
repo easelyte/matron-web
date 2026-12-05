@@ -94,14 +94,33 @@ function bundleSizes() {
         "/src/journal/files/preview/FilePreview.tsx",
         "/src/journal/new-session-sheet.tsx",
     ];
-    const startup = files.filter(
-        (f) => f.endsWith(".js") && (entry.includes(f) || /^(chats-skin|tasks-skin)\./.test(f)),
+    const jsSources = files
+        .filter((f) => f.endsWith(".js"))
+        .map((file) => ({
+            file,
+            sources: JSON.parse(fs.readFileSync(path.join(assets, `${file}.map`), "utf8")).sources,
+        }));
+    const startup = jsSources.filter(({ file }) => entry.includes(file) || /^(chats-skin|tasks-skin)\./.test(file));
+    const eager = startup.flatMap(({ sources }) =>
+        deferredModules.filter((module) => sources.some((source) => source.endsWith(module))),
     );
-    const eager = startup.flatMap((f) => {
-        const { sources } = JSON.parse(fs.readFileSync(path.join(assets, `${f}.map`), "utf8"));
-        return deferredModules.filter((module) => sources.some((source) => source.endsWith(module)));
-    });
     if (eager.length) throw new Error(`Interaction-only modules in startup chunks: ${eager.join(", ")}`);
+    // The async cache group keeps these modules in a single download, not a copy per sheet.
+    const sharedModules = [
+        "/src/journal/PinDialogs.tsx",
+        "/src/journal/GoToNumberDialog.tsx",
+        "/src/journal/routine-draft.ts",
+        "/src/journal/new-session.ts",
+        "/src/journal/ops/format.ts",
+    ];
+    for (const module of sharedModules) {
+        const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || !/^shared-ui\./.test(chunks[0].file) || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected ${module} only in shared-ui, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
     const sizeOf = (list) =>
         list.reduce(
             (acc, f) => {
