@@ -59,7 +59,7 @@ import {
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
 import { parseBoxStatus } from "../../src/journal/api";
-import { parseSessionOptions } from "../../src/journal/new-session";
+import { parseSessionOptions } from "../../src/journal/new-session-options";
 import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
 import { MatronApp } from "../../src/journal/components";
 import { composerPartsState } from "../../src/journal/new/chats/parts-fixtures-composer";
@@ -381,6 +381,19 @@ function stubClient(client: MatronJournalClient): void {
                 hostname: agent.name,
                 connected: true,
             }));
+    }
+    // The box list can stall, fail once (Retry returns the normal fixture), or be empty.
+    const roster = params.get("boxPicker");
+    if (roster === "loading" || roster === "error" || roster === "empty") {
+        const list = client.listAgents.bind(client);
+        let first = true;
+        client.listAgents = async () => {
+            if (!first) return list();
+            first = false;
+            if (roster === "loading") return new Promise(() => {});
+            if (roster === "error") throw new Error("Unavailable");
+            return [];
+        };
     }
     // The New Chat sheet's offer: made-up folders, both agents, the model and effort pickers.
     stub.sessionOptions = async () => parseSessionOptions(newSessionDemo(Date.now()));
@@ -756,6 +769,21 @@ function mountChats(): void {
         ...chatsPartsState(params.get("parts"), selected),
         ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
+        ...(params.get("connection") === "reconnecting" ? { connection: "connecting" as const } : {}),
+        ...(params.get("blockedLink") === "1"
+            ? {
+                  events: [
+                      {
+                          seq: 1,
+                          convo_id: selected,
+                          ts: CHATS_DEMO_NOW - 1000,
+                          sender: "agent:claude",
+                          type: "text",
+                          payload: { body: "[Blocked fixture](example:blocked)" },
+                      },
+                  ],
+              }
+            : {}),
     };
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
