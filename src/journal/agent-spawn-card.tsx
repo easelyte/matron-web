@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { JournalApiError } from "./api";
+import { useChatsLookOn } from "./chats-look";
 import { APPROVE_ON_DEVICE, approvalKeyNote } from "./tracker/format";
 import { formatClockTime } from "./date-format";
 import {
@@ -33,6 +34,81 @@ export function PromptTerminalGlyph(): React.ReactElement {
             <path d="m5 7 5 5-5 5" />
             <path d="M13 17h6" />
         </PromptGlyph>
+    );
+}
+
+/** The same accessible header and plain status rows serve all conversational asks. */
+export function PromptCardHeader({
+    ts,
+    label,
+    needsYou,
+}: {
+    ts: number;
+    label: string;
+    needsYou?: boolean;
+}): React.ReactElement {
+    return (
+        <div className="mj_PromptHeader">
+            <span className="mj_PromptLabel">{label}</span>
+            {needsYou && <span className="mj_CardNeedsYou">Needs you</span>}
+            <time className="mj_PromptTime" dateTime={new Date(ts).toISOString()}>
+                {formatClockTime(ts)}
+            </time>
+        </div>
+    );
+}
+
+export function PromptStatus({
+    state,
+    text,
+    textClass = "mj_Muted",
+}: {
+    state: string;
+    text: string;
+    textClass?: string;
+}): React.ReactElement {
+    return (
+        <div className={`mj_PromptResolved mj_PromptResolved_${state}`}>
+            <span className="mj_PromptGlyph" aria-hidden="true" />
+            <span className={textClass}>{text}</span>
+        </div>
+    );
+}
+
+/** Preserve the existing order on the current look; the new chat draws the primary first. */
+export function AgentConsentButtons({
+    pending,
+    needsKey,
+    denyLabel,
+    timeline,
+    onAnswer,
+}: {
+    pending: boolean;
+    needsKey?: boolean;
+    denyLabel?: string;
+    timeline?: boolean;
+    onAnswer: (decision: AgentSpawnDecision) => void;
+}): React.ReactElement {
+    const newLook = useChatsLookOn() && timeline;
+    const decisions: AgentSpawnDecision[] = newLook ? ["approve", "deny"] : ["deny", "approve"];
+    return (
+        <div className="mj_PromptOptions">
+            {decisions.map((decision) => {
+                const approve = decision === "approve";
+                return (
+                    <button
+                        key={decision}
+                        type="button"
+                        className={approve ? "mj_PromptOption_affirmative" : undefined}
+                        disabled={pending || (approve && needsKey)}
+                        title={approve && needsKey ? APPROVE_ON_DEVICE : undefined}
+                        onClick={() => onAnswer(decision)}
+                    >
+                        {approve ? "Approve" : (denyLabel ?? (newLook ? "Decline" : "Deny"))}
+                    </button>
+                );
+            })}
+        </div>
     );
 }
 
@@ -114,6 +190,7 @@ export function AgentSpawnCard({
     onStopSession,
     taskHead,
     denyLabel,
+    timeline,
 }: {
     event: JournalEvent;
     outcome: EventPayload | null;
@@ -140,6 +217,7 @@ export function AgentSpawnCard({
     taskHead?: React.ReactNode;
     /** The no button's word; "Deny" unless given (the new item detail says "Decline"). */
     denyLabel?: string;
+    timeline?: boolean;
 }): React.ReactElement {
     const payload = event.payload;
     const task = asString(payload.task);
@@ -258,13 +336,8 @@ export function AgentSpawnCard({
     const pseudoResolved = resolved || coordinatorAnswered || alreadyAnswered || gone || answeredHere;
 
     return (
-        <div className="mj_PromptCard mj_PromptCard_spawn">
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">Agent spawn request</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div className={`mj_PromptCard mj_PromptCard_spawn${pseudoResolved ? " mj_AskCard_settled" : ""}`}>
+            <PromptCardHeader ts={event.ts} label="Agent spawn request" needsYou={!pseudoResolved && !isReadOnly} />
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptTerminalGlyph />
@@ -307,76 +380,37 @@ export function AgentSpawnCard({
             {/* A read-only card (sub-chat transcript viewer) never shows live Approve/Deny — it
                 mirrors PromptCard's own isReadOnly gate (§ Task-1-review scope A). */}
             {!isReadOnly && !answersElsewhere && !pseudoResolved && (
-                <div className="mj_PromptOptions">
-                    <button type="button" disabled={pending} onClick={() => handleAnswer("deny")}>
-                        {denyLabel ?? "Deny"}
-                    </button>
-                    <button
-                        type="button"
-                        className="mj_PromptOption_affirmative"
-                        disabled={pending || needsKey}
-                        title={needsKey ? APPROVE_ON_DEVICE : undefined}
-                        onClick={() => handleAnswer("approve")}
-                    >
-                        Approve
-                    </button>
-                </div>
+                <AgentConsentButtons
+                    pending={pending}
+                    needsKey={needsKey}
+                    denyLabel={denyLabel}
+                    timeline={timeline}
+                    onAnswer={handleAnswer}
+                />
             )}
-            {pending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
-            {retryable && (
-                <div className="mj_PromptResolved mj_PromptResolved_retryable">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Reply not confirmed — tap to retry</span>
-                </div>
-            )}
-            {needsKey && (
-                <div className="mj_PromptResolved mj_PromptResolved_retryable">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">{approvalKeyNote(false)}</span>
-                </div>
-            )}
+            {pending && <PromptStatus state="pending" text="Sending…" />}
+            {retryable && <PromptStatus state="retryable" text="Reply not confirmed — tap to retry" />}
+            {needsKey && <PromptStatus state="retryable" text={approvalKeyNote(false)} />}
             {alreadyAnswered && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Answered">Already answered or expired</span>
-                </div>
+                <PromptStatus state="expired" text="Already answered or expired" textClass="mj_Answered" />
             )}
             {gone && (
-                <div className="mj_PromptResolved mj_PromptResolved_gone">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Answered">That request is no longer on the server.</span>
-                </div>
+                <PromptStatus state="gone" text="That request is no longer on the server." textClass="mj_Answered" />
             )}
-            {coordinatorAnswered && (
-                <div
-                    className={`mj_PromptResolved ${coordinatorDecision.approved ? "mj_PromptResolved_approved" : "mj_PromptResolved_declined"}`}
-                >
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Answered">
-                        {coordinatorDecision.approved
+            {(coordinatorAnswered || answeredHere) && (
+                <PromptStatus
+                    state={
+                        (coordinatorAnswered ? coordinatorDecision.approved : accepted === "approve")
+                            ? "approved"
+                            : "declined"
+                    }
+                    text={
+                        (coordinatorAnswered ? coordinatorDecision.approved : accepted === "approve")
                             ? "Approved — starting the session"
-                            : SPAWN_OUTCOME_CARD_LABELS.declined}
-                    </span>
-                </div>
-            )}
-            {answeredHere && (
-                <div
-                    className={`mj_PromptResolved ${
-                        accepted === "approve" ? "mj_PromptResolved_approved" : "mj_PromptResolved_declined"
-                    }`}
-                >
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Answered">
-                        {accepted === "approve"
-                            ? "Approved — starting the session"
-                            : SPAWN_OUTCOME_CARD_LABELS.declined}
-                    </span>
-                </div>
+                            : SPAWN_OUTCOME_CARD_LABELS.declined
+                    }
+                    textClass="mj_Answered"
+                />
             )}
             {resolved && (
                 <div className={`mj_PromptResolved mj_PromptResolved_${kind}`}>

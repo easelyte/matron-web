@@ -1,0 +1,2726 @@
+{
+  "web-light": {
+    "spawn": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "permission": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "prompt": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "invite": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "join": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "question": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "decision": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "notice": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "task": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "handover": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 12,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 0,
+        "paddingTop": 0,
+        "columnGap": 6,
+        "backgroundColor": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "title": {
+        "fontSize": 11,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "icon": {
+        "width": 14,
+        "height": 14
+      },
+      "body": {
+        "paddingLeft": 0,
+        "paddingTop": 0
+      }
+    },
+    "settled": {
+      "row": {
+        "paddingLeft": 4,
+        "paddingTop": 1,
+        "columnGap": 6,
+        "fontSize": 12,
+        "lineHeight": 16.8,
+        "color": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      }
+    }
+  },
+  "web-dark": {
+    "spawn": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "permission": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "prompt": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "invite": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "join": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 12,
+        "fontWeight": 500,
+        "lineHeight": 16.8,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "question": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "decision": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "notice": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "task": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "handover": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 12,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 0,
+        "paddingTop": 0,
+        "columnGap": 6,
+        "backgroundColor": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "title": {
+        "fontSize": 11,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
+      "icon": {
+        "width": 14,
+        "height": 14
+      },
+      "body": {
+        "paddingLeft": 0,
+        "paddingTop": 0
+      }
+    },
+    "settled": {
+      "row": {
+        "paddingLeft": 4,
+        "paddingTop": 1,
+        "columnGap": 6,
+        "fontSize": 12,
+        "lineHeight": 16.8,
+        "color": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      }
+    }
+  },
+  "iphone-light": {
+    "spawn": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "permission": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "prompt": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "invite": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "join": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          61,
+          59,
+          56,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          10,
+          96,
+          109,
+          255
+        ],
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    "question": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "decision": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "notice": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "task": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          129,
+          75,
+          0,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          244,
+          243,
+          240,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          27,
+          24,
+          21,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "handover": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 12,
+        "backgroundColor": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "borderTopColor": [
+          216,
+          209,
+          197,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 0,
+        "paddingTop": 0,
+        "columnGap": 6,
+        "backgroundColor": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "title": {
+        "fontSize": 11,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "icon": {
+        "width": 14,
+        "height": 14
+      },
+      "body": {
+        "paddingLeft": 0,
+        "paddingTop": 0
+      }
+    },
+    "settled": {
+      "row": {
+        "paddingLeft": 4,
+        "paddingTop": 1,
+        "columnGap": 6,
+        "fontSize": 12,
+        "lineHeight": 16.8,
+        "color": [
+          92,
+          87,
+          79,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      }
+    }
+  },
+  "iphone-dark": {
+    "spawn": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "permission": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "prompt": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "invite": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "join": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13,
+        "color": [
+          200,
+          204,
+          212,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      },
+      "button": {
+        "fontSize": 13.5,
+        "fontWeight": 500,
+        "lineHeight": 18.9,
+        "borderRadius": 8,
+        "paddingLeft": 9,
+        "backgroundColor": [
+          110,
+          205,
+          220,
+          255
+        ],
+        "color": [
+          22,
+          24,
+          26,
+          255
+        ]
+      }
+    },
+    "question": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "decision": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "notice": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "task": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 0,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          255,
+          180,
+          82,
+          140
+        ]
+      },
+      "header": {
+        "paddingLeft": 9,
+        "paddingTop": 4,
+        "columnGap": 6,
+        "backgroundColor": [
+          22,
+          29,
+          40,
+          255
+        ]
+      },
+      "title": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 16.8,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      },
+      "status": {
+        "fontSize": 12,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          230,
+          234,
+          241,
+          255
+        ]
+      },
+      "body": {
+        "paddingLeft": 9,
+        "paddingTop": 5
+      }
+    },
+    "handover": {
+      "card": {
+        "borderRadius": 12,
+        "paddingLeft": 12,
+        "backgroundColor": [
+          28,
+          36,
+          49,
+          255
+        ],
+        "borderTopColor": [
+          44,
+          54,
+          70,
+          255
+        ]
+      },
+      "header": {
+        "paddingLeft": 0,
+        "paddingTop": 0,
+        "columnGap": 6,
+        "backgroundColor": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "title": {
+        "fontSize": 11,
+        "fontWeight": 600,
+        "lineHeight": 18,
+        "color": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
+      "icon": {
+        "width": 14,
+        "height": 14
+      },
+      "body": {
+        "paddingLeft": 0,
+        "paddingTop": 0
+      }
+    },
+    "settled": {
+      "row": {
+        "paddingLeft": 4,
+        "paddingTop": 1,
+        "columnGap": 6,
+        "fontSize": 12,
+        "lineHeight": 16.8,
+        "color": [
+          175,
+          184,
+          198,
+          255
+        ]
+      },
+      "icon": {
+        "width": 13,
+        "height": 13
+      }
+    }
+  }
+}

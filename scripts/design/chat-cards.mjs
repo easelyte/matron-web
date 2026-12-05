@@ -1,0 +1,216 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+import { chromium } from "@playwright/test";
+import { openPage, serve } from "./lib.mjs";
+
+const args = process.argv.slice(2);
+const proto = args.includes("--proto") ? args[args.indexOf("--proto") + 1] : null;
+const referencePath = "design/chat-cards-reference.json";
+const reference = proto ? {} : JSON.parse(fs.readFileSync(referencePath, "utf8"));
+const { server, base } = await serve();
+const browser = await chromium.launch();
+const shots = ".superpowers/shots";
+fs.mkdirSync(shots, { recursive: true });
+
+// The generic ask drawing is also the visual reference for prompts and room requests;
+// the item embed is shared by all four item kinds. Compare chrome, not fixture content.
+const cases = [
+    ["spawn", ".mj_PromptCard_spawn", 2],
+    ["permission", ".mj_PromptCard_permission:not(.mj_AskCard_settled)", 3],
+    ["prompt", ".mj_AskCard:not(.mj_PromptCard_permission, .mj_PromptCard_chat)", 3],
+    ["invite", '.mj_PromptCard_chat:has-text("Documentation review")', 3],
+    ["join", '.mj_PromptCard_chat:has-text("Example review")', 3],
+    ["question", '.mj_ItemEmbed:has-text("Review example question")', 0],
+    ["decision", '.mj_ItemEmbed:has-text("Review example decision")', 0],
+    ["notice", '.mj_ItemEmbed:has-text("Review example notice")', 0],
+    ["task", '.mj_ItemEmbed:has-text("Review example task")', 0],
+    ["handover", ".mj_ItemEmbed_handover", 0],
+    ["settled", ".mj_PromptCard_permission.mj_AskCard_settled", -1],
+];
+
+async function measure(card, isProto, item, handover = false, settled = false) {
+    return card.evaluate(
+        (el, { isProto, item, handover, settled }) => {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext("2d");
+            const color = (css) => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = css;
+                ctx.fillRect(0, 0, 1, 1);
+                return [...ctx.getImageData(0, 0, 1, 1).data];
+            };
+            if (settled) {
+                const style = getComputedStyle(el);
+                const icon = el.querySelector(isProto ? "svg" : ".mj_PromptResolved svg");
+                return {
+                    row: {
+                        paddingLeft: parseFloat(style.paddingLeft),
+                        paddingTop: parseFloat(style.paddingTop),
+                        columnGap: parseFloat(style.columnGap),
+                        fontSize: parseFloat(style.fontSize),
+                        lineHeight: parseFloat(style.lineHeight),
+                        color: color(getComputedStyle(isProto ? el : el.querySelector(".mj_PromptQuestion")).color),
+                    },
+                    icon: { width: icon.getBoundingClientRect().width, height: icon.getBoundingClientRect().height },
+                };
+            }
+            const head = el.querySelector(
+                isProto ? (handover ? ".cet" : ".ch2") : item ? ".mj_TrackerCard_row" : ".mj_PromptHeader",
+            );
+            const title = head.querySelector(
+                isProto ? (handover ? ".ck" : "b") : item ? ".mj_TrackerCard_num" : ".mj_PromptLabel",
+            );
+            const icon =
+                isProto || item ? head.querySelector("svg") : el.querySelector(".mj_PromptBody .mj_PromptGlyph");
+            const body = el.querySelector(
+                isProto ? (handover ? ".ceb" : ".cb2") : item ? ".mj_TrackerCard_title" : ".mj_PromptBody",
+            );
+            const button = item
+                ? null
+                : el.querySelector(isProto ? ".b" : ".mj_PromptOptions button.mj_PromptOption_affirmative");
+            const status = handover
+                ? null
+                : head.querySelector(isProto ? ".tag" : ".mj_CardNeedsYou, .mj_TrackerStatusPill");
+            const read = (node, props) => {
+                const styles = getComputedStyle(node);
+                return Object.fromEntries(
+                    props.map((prop) => [
+                        prop,
+                        /Color$|^color$/.test(prop) ? color(styles[prop]) : parseFloat(styles[prop]),
+                    ]),
+                );
+            };
+            return {
+                card: read(el, ["borderRadius", "paddingLeft", "backgroundColor", "borderTopColor"]),
+                header: read(head, ["paddingLeft", "paddingTop", "columnGap", "backgroundColor"]),
+                title: read(title, ["fontSize", "fontWeight", "lineHeight", "color"]),
+                icon: {
+                    width: icon.getBoundingClientRect().width,
+                    height: icon.getBoundingClientRect().height,
+                    ...(!item ? { color: color(getComputedStyle(icon).color) } : {}),
+                },
+                ...(status ? { status: read(status, ["fontSize", "fontWeight", "lineHeight", "color"]) } : {}),
+                body: read(body, ["paddingLeft", "paddingTop"]),
+                ...(button
+                    ? {
+                          button: read(button, [
+                              "fontSize",
+                              "fontWeight",
+                              "lineHeight",
+                              "borderRadius",
+                              "paddingLeft",
+                              "backgroundColor",
+                              "color",
+                          ]),
+                      }
+                    : {}),
+            };
+        },
+        { isProto, item, handover, settled },
+    );
+}
+
+let failures = 0;
+try {
+    for (const [platform, width, height, dev] of [
+        ["web", 1280, 860, "web"],
+        ["iphone", 390, 844, "phone"],
+    ]) {
+        for (const theme of ["light", "dark"]) {
+            const key = platform + "-" + theme;
+            const { context, page } = await openPage(browser, {
+                viewport: { width, height },
+                theme,
+                now: Date.parse("2026-06-10T10:42:00Z"),
+                url: `${base}/?screen=chats&parts=cards&platform=${platform}&theme=${theme}&look.chats=new&look.shell=new`,
+            });
+            const pp = proto ? await browser.newPage({ viewport: { width, height } }) : null;
+            if (pp) {
+                await pp.goto(
+                    pathToFileURL(proto).href +
+                        `#screen=convos&dev=${dev}&theme=${theme}&capfreeze=1&nofit=1&chrome=0&chat=ch7`,
+                );
+                await pp.evaluate(() => {
+                    S.pv = "chat";
+                    render();
+                });
+                await pp.locator(".crd").first().waitFor();
+                // The later rendered feed omits the handover example. Render the prototype's
+                // existing coordinator card factory in its actual themed timeline.
+                await pp.evaluate(() => {
+                    const host = document.querySelector(".crd").parentElement;
+                    host.insertAdjacentHTML(
+                        "beforeend",
+                        ceCard({
+                            ic: I("flag", 14),
+                            t: "Handover offer",
+                            s: "item · from alice",
+                            b: "<b>Review the example handover</b>",
+                            a: BT("Accept", "Decline", "~Open item"),
+                        }),
+                    );
+                });
+                await pp.evaluate(() => {
+                    S.askDone = "Allowed";
+                    document.querySelector(".crd").parentElement.insertAdjacentHTML("beforeend", askCard());
+                    S.askDone = null;
+                });
+                reference[key] = {};
+            }
+            for (const [name, selector, example, nth = 0] of cases) {
+                const item = example === 0;
+                const card = page.locator(selector).nth(nth);
+                await card.waitFor();
+                const handover = name === "handover";
+                const settled = name === "settled";
+                const actual = await measure(card, false, item, handover, settled);
+                if (pp)
+                    reference[key][name] = await measure(
+                        settled
+                            ? pp.locator(".cline").last()
+                            : handover
+                              ? pp.locator(".ce").last()
+                              : pp.locator(".crd").nth(example),
+                        true,
+                        item,
+                        handover,
+                        settled,
+                    );
+                const expected = reference[key][name];
+                for (const [part, values] of Object.entries(expected)) {
+                    for (const [prop, value] of Object.entries(values)) {
+                        const got = actual[part]?.[prop];
+                        const diff = Array.isArray(value)
+                            ? Math.max(...value.map((v, i) => Math.abs(v - got?.[i])))
+                            : Math.abs(value - got);
+                        const tolerance = Array.isArray(value) ? 4 : prop === "fontWeight" ? 0 : 1;
+                        if (!Number.isFinite(diff) || diff > tolerance) {
+                            console.log(key, name, part, prop, JSON.stringify(got), "expected", JSON.stringify(value));
+                            failures++;
+                        }
+                    }
+                }
+                if (theme === "light") {
+                    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+                    await card.screenshot({ path: `${shots}/card-${key}-${name}.png` });
+                }
+            }
+            await pp?.close();
+            await context.close();
+        }
+    }
+    if (proto && args.includes("--write")) fs.writeFileSync(referencePath, JSON.stringify(reference, null, 2) + "\n");
+    console.log(`Chat cards: ${failures} differences`);
+    if (failures && args.includes("--strict")) process.exitCode = 1;
+} finally {
+    await browser.close();
+    server.close();
+}

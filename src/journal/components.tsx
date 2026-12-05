@@ -27,9 +27,12 @@ import { leaveResetPage, takeResetLink, useForgotPasswordEnabled } from "./reset
 import "./theme";
 import {
     AgentSpawnCard,
+    AgentConsentButtons,
     isAnswerableAgentSpawn,
     PROMPT_REPLY_CONFIRMATION_TIMEOUT_MS,
     PromptTerminalGlyph,
+    PromptCardHeader,
+    PromptStatus,
 } from "./agent-spawn-card";
 import { INITIAL_SGR_STATE, parseAnsi, stripLeadingSgrFragment } from "./ansi";
 import {
@@ -5326,6 +5329,11 @@ function PromptCard({
     const normalizedAnsweredChoice = answeredChoice?.trim().toLocaleLowerCase();
     const durablyDenied = permission && resolved && normalizedAnsweredChoice === "deny";
     const durablyAllowed = permission && resolved && !durablyDenied;
+    const resolutionStyle = durablyDenied
+        ? { color: "var(--mj-color-text-critical-primary)" }
+        : durablyAllowed
+          ? { color: "var(--mj-color-usage-low)" }
+          : undefined;
 
     useEffect(() => {
         if (!permission || resolved || expiresAt === undefined || advisoryExpired) return;
@@ -5372,13 +5380,10 @@ function PromptCard({
     };
 
     return (
-        <div className={permission ? "mj_PromptCard mj_PromptCard_permission" : "mj_PromptCard"}>
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">{permission ? "Permission request" : "Question"}</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div
+            className={`mj_PromptCard mj_AskCard${permission ? " mj_PromptCard_permission" : ""}${resolved ? " mj_AskCard_settled" : ""}`}
+        >
+            <PromptCardHeader ts={event.ts} label={permission ? "Permission request" : "Question"} />
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     {permission ? <PromptTerminalGlyph /> : <PromptMailGlyph />}
@@ -5454,55 +5459,21 @@ function PromptCard({
                     </button>
                 </form>
             )}
-            {pending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
-            {retryable && (
-                <div className="mj_PromptResolved mj_PromptResolved_retryable">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Reply not confirmed — tap to retry</span>
-                </div>
-            )}
+            {pending && <PromptStatus state="pending" text="Sending…" />}
+            {retryable && <PromptStatus state="retryable" text="Reply not confirmed — tap to retry" />}
             {resolved && (
                 <div
                     className={`mj_PromptResolved${durablyAllowed ? " mj_PromptResolved_allowed" : ""}${durablyDenied ? " mj_PromptResolved_denied" : ""}`}
                 >
-                    <span
-                        className="mj_PromptGlyph mj_PromptGlyph_ok"
-                        aria-hidden="true"
-                        style={
-                            durablyDenied
-                                ? { color: "var(--mj-color-text-critical-primary)" }
-                                : durablyAllowed
-                                  ? { color: "var(--mj-color-usage-low)" }
-                                  : undefined
-                        }
-                    >
+                    <span className="mj_PromptGlyph mj_PromptGlyph_ok" aria-hidden="true" style={resolutionStyle}>
                         {durablyDenied ? <PromptDeniedGlyph /> : <PromptCheckGlyph />}
                     </span>
-                    <span
-                        className="mj_Answered"
-                        style={
-                            durablyDenied
-                                ? { color: "var(--mj-color-text-critical-primary)" }
-                                : durablyAllowed
-                                  ? { color: "var(--mj-color-usage-low)" }
-                                  : undefined
-                        }
-                    >
+                    <span className="mj_Answered" style={resolutionStyle}>
                         {durablyDenied ? "Denied" : durablyAllowed ? "Allowed" : "Answered"}
                     </span>
                 </div>
             )}
-            {advisoryExpired && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Expired">May have expired</span>
-                </div>
-            )}
+            {advisoryExpired && <PromptStatus state="expired" text="May have expired" textClass="mj_Expired" />}
         </div>
     );
 }
@@ -5659,13 +5630,8 @@ function AgentChatRequestCard({
     if (request.justification) fields.push(["why", "Why", request.justification]);
 
     return (
-        <div className="mj_PromptCard mj_PromptCard_chat">
-            <div className="mj_PromptHeader">
-                <span className="mj_PromptLabel">Agent chat request</span>
-                <time className="mj_PromptTime" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
-                </time>
-            </div>
+        <div className={`mj_PromptCard mj_PromptCard_chat mj_AskCard${settled ? " mj_AskCard_settled" : ""}`}>
+            <PromptCardHeader ts={event.ts} label="Agent chat request" />
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
                     <PromptPeopleGlyph />
@@ -5681,26 +5647,9 @@ function AgentChatRequestCard({
                 ))}
             </div>
             {!isReadOnly && !settled && (
-                <div className="mj_PromptOptions">
-                    <button type="button" disabled={sending} onClick={() => handleAnswer("deny")}>
-                        Decline
-                    </button>
-                    <button
-                        type="button"
-                        className="mj_PromptOption_affirmative"
-                        disabled={sending}
-                        onClick={() => handleAnswer("approve")}
-                    >
-                        Approve
-                    </button>
-                </div>
+                <AgentConsentButtons pending={sending} denyLabel="Decline" timeline onAnswer={handleAnswer} />
             )}
-            {sending && (
-                <div className="mj_PromptResolved mj_PromptResolved_pending">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">Sending…</span>
-                </div>
-            )}
+            {sending && <PromptStatus state="pending" text="Sending…" />}
             {!settled && phase.kind === "failed" && (
                 <div className="mj_PromptResolved mj_PromptResolved_failed" role="alert">
                     <span className="mj_PromptGlyph" aria-hidden="true" />
@@ -5726,10 +5675,7 @@ function AgentChatRequestCard({
                 </div>
             )}
             {settled?.kind === "expired" && (
-                <div className="mj_PromptResolved mj_PromptResolved_expired">
-                    <span className="mj_PromptGlyph" aria-hidden="true" />
-                    <span className="mj_Muted">This request is no longer waiting for an answer.</span>
-                </div>
+                <PromptStatus state="expired" text="This request is no longer waiting for an answer." />
             )}
         </div>
     );
@@ -6704,6 +6650,7 @@ export function EventContent({
                 const answerable = isAnswerableAgentSpawn(event.payload);
                 return (
                     <AgentSpawnCard
+                        timeline
                         key={`${event.convo_id}:${event.seq}`}
                         event={event}
                         outcome={(requestId ? spawnOutcomes.get(requestId) : undefined) ?? null}

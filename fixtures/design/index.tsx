@@ -586,6 +586,54 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
             toolStreams: { [timelinePartsToolStream.messageRef]: timelinePartsToolStream },
             sessionStatus: { context: timelinePartsContext },
         };
+    if (parts === "cards") {
+        const events = timelinePartsEvents(now, convoId).filter((e) => e.type === "permission_request");
+        let seq = 100;
+        const event = (type: string, payload: JournalEvent["payload"]): JournalEvent => ({
+            seq: ++seq,
+            ts: now + seq,
+            convo_id: convoId,
+            sender: "agent:alice",
+            type,
+            payload,
+        });
+        events.push(
+            event("permission_request", { description: "Read the example folder?" }),
+            event("prompt", { question: "Continue reviewing the examples?", options: ["Yes", "No"] }),
+            event("permission_request", {
+                kind: "agent_chat",
+                request: "join",
+                room_id: "example-join",
+                from_device_id: 1,
+                target_device_id: 2,
+                from_name: "alice",
+                to_name: "bob",
+                topic: "Example review",
+            }),
+            ...["question", "decision", "notice", "task"].map((kind, i) =>
+                event("item", {
+                    item_id: "example-item-" + i,
+                    num: i + 1,
+                    kind,
+                    title: "Review example " + kind,
+                    action: "created",
+                    awaiting: "user",
+                }),
+            ),
+            event("item", {
+                item_id: "example-handover",
+                num: 5,
+                kind: "decision",
+                consent: "handover",
+                title: "Review the example handover",
+                action: "created",
+                awaiting: "user",
+            }),
+        );
+        const settled = event("permission_request", { description: "Read the example notes?" });
+        events.push(settled, event("prompt_reply", { target_seq: settled.seq, choice: "Allow" }));
+        return { events };
+    }
     if (parts === "media") return { events: mediaPartsEvents(now, convoId) };
     if (parts === "composer") return { events: [], ...composerPartsState(now, convoId) };
     return {};

@@ -9,6 +9,7 @@ import { FILE_VIEWER_OPEN } from "../files-link";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { ChatsLookContext, type ChatsSkin } from "../chats-look";
 import type { MatronJournalClient } from "../client";
 import type { EventPayload, JournalEvent } from "../types";
 import {
@@ -111,6 +112,32 @@ describe("ItemCard", () => {
         expect(card?.classList.contains("mj_TrackerCard_needsyou")).toBe(true);
         expect(container.querySelector(".mj_TrackerStatusPill")?.textContent).toBe("Needs you");
         expect(container.querySelector(".mj_TrackerCard_num")?.textContent).toBe("#3");
+    });
+
+    it("labels new-look item embeds and leaves their title button actionable; transfer stays unchanged", async () => {
+        const client = fakeClient();
+        const payload = { action: "created", kind: "decision", num: 5, title: "Review examples", awaiting: "user" };
+        const { container, root } = await mount(
+            <ChatsLookContext.Provider value={{} as ChatsSkin}>
+                <ItemCard client={client as unknown as MatronJournalClient} event={event("item", payload)} />
+                <ItemCard
+                    client={client as unknown as MatronJournalClient}
+                    event={event("item", { ...payload, consent: "handover" })}
+                />
+                <ItemCard
+                    client={client as unknown as MatronJournalClient}
+                    event={event("item", { ...payload, consent: "transfer" })}
+                />
+            </ChatsLookContext.Provider>,
+        );
+        expect(container.querySelectorAll(".mj_ItemEmbed")).toHaveLength(2);
+        expect(container.querySelector(".mj_ItemEmbed_kind")?.textContent).toBe("Decision · ");
+        expect(container.querySelector(".mj_ItemEmbed_offer")?.textContent).toBe("Handover offer");
+        const button = container.querySelector<HTMLButtonElement>(".mj_ItemEmbed_handover button")!;
+        await act(async () => button.click());
+        expect(client.openTrackerItem).toHaveBeenCalledWith(5);
+        expect(container.querySelectorAll(".mj_TrackerCard_num")[2].textContent).toBe("#5");
+        await act(async () => root.unmount());
     });
 
     it("renders a closed item without the orange border even when it still records awaiting-user", async () => {

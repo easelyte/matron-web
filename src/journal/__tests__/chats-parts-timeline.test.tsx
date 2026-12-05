@@ -54,6 +54,11 @@ describe("new Chats timeline parts", () => {
                     </ChatsLookContext.Provider>,
                 ),
             );
+            // Match the prototype order without a CSS-only reorder that would leave tab order reversed.
+            for (const card of [".mj_PromptCard_spawn", ".mj_PromptCard_chat"]) {
+                const buttons = container.querySelectorAll(card + " .mj_PromptOptions button");
+                expect([...buttons].map((button) => button.textContent)).toEqual(["Approve", "Decline"]);
+            }
             for (const part of [
                 "mj_ToolCard",
                 "mj_LiveTool",

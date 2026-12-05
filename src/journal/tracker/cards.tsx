@@ -31,6 +31,7 @@ import {
 } from "../types";
 import { contributorWords, itemStatusText, kindLabel, milestoneKindLabel, oneLine } from "./format";
 import { MilestoneGlyph, TrackerGlyph } from "./glyphs";
+import { useChatsLookOn } from "../chats-look";
 import { inlineRefsToText } from "./inline-attachments";
 
 const ITEM_KINDS: readonly TrackerItemKind[] = ["task", "question", "decision", "notice"];
@@ -79,9 +80,11 @@ function parseComment(value: unknown): MarkerComment | null {
 
 /** `item` marker with action created|closed — a full card with the status pill. */
 export function ItemCard({ client, event }: { client: MatronJournalClient; event: JournalEvent }): React.ReactElement {
+    const newLook = useChatsLookOn();
     const payload = event.payload;
     const num = asNumber(payload.num);
     const kind = itemKind(payload);
+    const handover = newLook && payload.consent === "handover";
     const title = asString(payload.title).trim();
     const action = asString(payload.action);
     const closed = action === "closed";
@@ -98,12 +101,20 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
         // The card is a plain container and only its header row is the open-item button: the comment
         // body renders markdown (links, code-block copy buttons), and interactive content may not
         // nest inside a <button>. As a sibling, a link click opens its own target, not this item.
-        <div className={`mj_PromptCard mj_TrackerCard${needsYou ? " mj_TrackerCard_needsyou" : ""}`}>
+        <div
+            className={`mj_PromptCard mj_TrackerCard${payload.consent === "transfer" ? "" : " mj_ItemEmbed"}${payload.consent === "handover" ? " mj_ItemEmbed_handover" : ""}${needsYou ? " mj_TrackerCard_needsyou" : ""}`}
+        >
             <button type="button" className="mj_TrackerCard_row" onClick={() => client.openTrackerItem(num)}>
                 <span className="mj_TrackerCard_glyph" aria-hidden="true">
                     <TrackerGlyph kind={kind} />
                 </span>
-                <span className="mj_TrackerCard_num">#{num}</span>
+                <span className="mj_TrackerCard_num">
+                    {newLook && payload.consent !== "transfer" && (
+                        <span className="mj_ItemEmbed_kind">{handover ? "Item" : kindLabel(kind)} · </span>
+                    )}
+                    #{num}
+                </span>
+                {handover && <span className="mj_ItemEmbed_offer">Handover offer</span>}
                 <span className="mj_TrackerCard_title">{title || kindLabel(kind)}</span>
                 <span
                     className={`mj_TrackerStatusPill ${
