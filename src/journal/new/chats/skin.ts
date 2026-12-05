@@ -55,6 +55,8 @@ export {
 export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
 export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
+export { ItemEmbedRow, itemEmbedClass } from "./ItemEmbedRow";
+export { askCardClass, consentDecisions, spawnDenyLabel, spawnHeader } from "./AskCards";
 export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
@@ -64,3 +66,4 @@ export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
 export { ItemRef } from "./item-ref";
 export { withBlockedLinks, keepItemRefPunctuation } from "./markdown-parts";
+export { VoicePlayer } from "./VoicePlayer";

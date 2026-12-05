@@ -354,6 +354,357 @@ Please see LICENSE files in the repository root for full details.
     border-color: var(--matron-accent-fill);
 }
 
+/* Actionable conversation embeds. Keep the same controls and state machines in both looks. */
+[data-look="new"] .mj_ChatView_timeline {
+    --mn-card-pad-inline: 9px;
+    --mn-card-pad-block: 5px;
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn, .mj_ItemEmbed) {
+    padding: 0;
+    gap: 0;
+    width: 100%;
+    max-width: 92%;
+    font: 400 var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_PromptCard_spawn:not(.mj_AskCard_settled),
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed:not(.mj_ItemEmbed_handover) {
+    border-color: color-mix(in srgb, var(--matron-status-needs-you) 55%, transparent);
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptHeader {
+    margin: 0;
+    padding: var(--matron-space-2) var(--mn-card-pad-inline);
+    gap: var(--matron-space-3);
+    align-items: center;
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptLabel {
+    font: 600 var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+    color: var(--matron-text-primary);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) {
+    position: relative;
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptHeader::before {
+    content: "";
+    flex: 0 0 13px;
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    :is(
+        .mj_AskCard .mj_PromptBody .mj_PromptGlyph,
+        .mj_PromptCard_spawn .mj_PromptBody .mj_PromptGlyph,
+        .mj_ItemEmbed .mj_TrackerCard_glyph
+    )
+    svg {
+    width: 13px;
+    height: 13px;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_CardNeedsYou {
+    font-weight: 600;
+    line-height: 18px;
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptBody {
+    display: block;
+    padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
+}
+
+/* Reuse the old card's decorative glyph in the compact heading. */
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptBody .mj_PromptGlyph {
+    position: absolute;
+    top: var(--matron-space-3);
+    left: var(--mn-card-pad-inline);
+    margin: 0;
+    width: 13px;
+    height: 13px;
+    color: color-mix(in srgb, var(--matron-text-primary) 85%, var(--matron-surface-card));
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    :is(.mj_PromptCard_permission, .mj_PromptCard_spawn)
+    .mj_PromptBody
+    .mj_PromptGlyph {
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z M9 12l2 2 4-4.5'/%3E%3C/svg%3E")
+        center / contain no-repeat;
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    :is(.mj_PromptCard_permission, .mj_PromptCard_spawn)
+    .mj_PromptBody
+    .mj_PromptGlyph
+    svg {
+    visibility: hidden;
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    :is(.mj_AskCard, .mj_PromptCard_spawn)
+    :is(.mj_PromptQuestion, .mj_SpawnHeadline, .mj_SpawnDetail_value) {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetails {
+    padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_SpawnDetail_label {
+    flex-basis: 68px;
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_SpawnDetail_folder .mj_SpawnDetail_value {
+    font-family: monospace;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_PromptCard_spawn .mj_SpawnTask {
+    margin: 0 var(--mn-card-pad-inline) var(--mn-card-pad-block);
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    :is(.mj_AskCard, .mj_PromptCard_spawn)
+    :is(.mj_PromptOptions, .mj_PromptText, .mj_PromptResolved, .mj_CoordinatorBadge) {
+    padding: var(--matron-border-hair) var(--mn-card-pad-inline) var(--mn-card-pad-block);
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_PromptCard_spawn .mj_PromptOptions {
+    padding: var(--matron-space-3) var(--mn-card-pad-inline);
+    border-top: 1px solid var(--matron-line-default);
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    :is(.mj_AskCard, .mj_PromptCard_spawn)
+    :is(.mj_PromptOptions, .mj_PromptText)
+    button {
+    min-height: 26px;
+    padding: 0 var(--mn-card-pad-inline);
+    border: 1px solid var(--matron-line-default);
+    border-radius: 8px;
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: 500 var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) button.mj_PromptOption_affirmative {
+    background: var(--matron-accent-fill);
+    border-color: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard_settled,
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard_settled .mj_PromptHeader {
+    background: transparent;
+    border-color: transparent;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_row {
+    display: grid;
+    box-sizing: border-box;
+    grid-template-columns: 13px 1fr auto;
+    gap: 0 var(--matron-space-3);
+    padding: var(--matron-space-2) var(--mn-card-pad-inline) 0;
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_num {
+    font-weight: 600;
+    color: inherit;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_title {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: block;
+    border: 0;
+    text-align: left;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    margin: var(--matron-space-2) calc(-1 * var(--mn-card-pad-inline)) 0;
+    padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
+    background: var(--matron-surface-card);
+    font: 600 var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerStatusPill {
+    padding: 0;
+    background: transparent;
+    font: 600 var(--matron-type-meta)/18px var(--mj-font-family-ui);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_comment {
+    padding: var(--mn-card-pad-block) var(--mn-card-pad-inline);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover {
+    padding: var(--matron-space-6);
+    border-color: var(--matron-line-default);
+    max-width: 100%;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover .mj_TrackerCard_row {
+    background: transparent;
+    padding: 0;
+    grid-template-columns: 14px 1fr auto;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover .mj_TrackerCard_glyph svg {
+    width: 14px;
+    height: 14px;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover .mj_TrackerCard_num {
+    font: 600 var(--matron-type-label)/18px var(--mj-font-family-ui);
+    color: var(--matron-text-secondary);
+    text-transform: uppercase;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_offer {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: var(--matron-space-2);
+    font: 600 var(--matron-type-title)/1.3 var(--mj-font-family-ui);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover .mj_TrackerCard_title {
+    grid-row: 3;
+    margin: var(--matron-space-3) 0 0;
+    padding: 0;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_CardNeedsYou::before,
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerStatusPill_needsyou::before {
+    content: "⊙";
+    margin-right: var(--mn-card-pad-block);
+    color: var(--matron-status-needs-you);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerCard_glyph {
+    display: inline-flex;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard.mj_AskCard_settled:not(.mj_PromptCard_chat) {
+    flex-flow: row wrap;
+    align-items: center;
+    padding: var(--matron-border-hair) var(--matron-space-2);
+    column-gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard.mj_AskCard_settled:not(.mj_PromptCard_chat) .mj_PromptHeader {
+    display: contents;
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    .mj_AskCard.mj_AskCard_settled:not(.mj_PromptCard_chat)
+    :is(.mj_PromptBody .mj_PromptGlyph, .mj_PromptLabel) {
+    display: none;
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    .mj_AskCard.mj_AskCard_settled:not(.mj_PromptCard_chat)
+    .mj_PromptHeader::before {
+    display: none;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard.mj_AskCard_settled:not(.mj_PromptCard_chat) .mj_PromptResolved {
+    display: flex;
+    padding: 0;
+    order: -2;
+    align-items: center;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard.mj_AskCard_settled:not(.mj_PromptCard_chat) .mj_PromptBody {
+    padding: 0;
+    order: -1;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard.mj_AskCard_settled .mj_PromptResolved .mj_Answered {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-meta);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_AskCard.mj_AskCard_settled .mj_PromptResolved svg {
+    width: 13px;
+    height: 13px;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_PromptCard_permission.mj_AskCard_settled .mj_Answered::before {
+    content: "Permission ";
+}
+
+[data-look="new"] .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn) .mj_PromptOptions button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mj_TrackerStatusPill_needsyou {
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mn_KindGlyph_question {
+    color: var(--matron-kind-question);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mn_KindGlyph_decision {
+    color: var(--matron-kind-decision);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mn_KindGlyph_task {
+    color: var(--matron-kind-task);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed .mn_KindGlyph_notice {
+    color: var(--matron-kind-notice);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"]
+        .mj_ChatView_timeline
+        :is(.mj_AskCard, .mj_PromptCard_spawn)
+        :is(.mj_PromptOptions, .mj_PromptText)
+        button {
+        font-size: 13.5px;
+        line-height: 1.4;
+    }
+}
+
+[data-look="new"]
+    .mj_ChatView_timeline
+    .mj_AskCard.mj_AskCard_settled
+    :is(.mj_PromptQuestion, .mj_PromptResolved .mj_Answered, .mj_PromptResolved .mj_PromptGlyph) {
+    color: var(--matron-text-secondary) !important;
+}
+
+[data-look="new"] .mj_ItemEmbed .mj_TrackerCard_num a {
+    color: var(--matron-accent-fill);
+    text-decoration: underline;
+}
+
+[data-look="new"] .mj_PromptCard_spawn .mn_ChatMeta_box {
+    --mn-pending-head-dot: 7px;
+    --mn-pending-head-dot-gap: 5px;
+    --mn-pending-weight-medium: 500;
+}
 [data-look="new"] :is(.mj_QueuedReleaseCard, .mj_PromptCard_chat, .mj_PromptCard_spawn) .mj_PromptOptions button {
     line-height: var(--matron-line-body-ratio);
     font-weight: var(--mn-pending-weight-medium);
