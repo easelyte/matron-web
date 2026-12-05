@@ -1,4 +1,11 @@
 /*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/*
  * Error surfaces at the prototype's three widths and both themes. Reference is numeric only.
  * The update toast deliberately uses the live glass toast rather than the prototype's separate
  * banner. For the project card the content stretches to its host; only its internal metrics gate.
