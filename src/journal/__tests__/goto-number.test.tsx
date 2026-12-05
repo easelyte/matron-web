@@ -8,9 +8,11 @@ Please see LICENSE files in the repository root for full details.
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { GoToNumberDialog } from "../GoToNumberDialog";
+import { GoToNumberDialog as LookDialog } from "../deferred-ui";
+import { setLook, reloadLooks } from "../look";
 import type { MatronJournalClient } from "../client";
 import {
-    GoToNumberDialog,
     isGoToNumberShortcut,
     NUMBER_SEARCH_DEBOUNCE_MS,
     NumberSearchResult,
@@ -343,4 +345,43 @@ describe("NumberSearchResult", () => {
         await act(async () => root.render(<NumberSearchResult client={asClient(client)} query="412" />));
         expect(row(container)).toBeNull();
     });
+});
+
+it("uses the shared new sheet in the shell look, focuses the field, submits and restores focus", async () => {
+    setLook("shell", "new");
+    const client = fakeClient({ status: "found", hit: { kind: "item", id: "item-a", num: 42, title: "Example" } });
+    function Host(): React.ReactElement {
+        const [open, setOpen] = React.useState(false);
+        client.closeGoToNumber.mockImplementation(() => setOpen(false));
+        return (
+            <>
+                <button type="button" onClick={() => setOpen(true)}>
+                    Open
+                </button>
+                {open && <LookDialog client={asClient(client)} />}
+            </>
+        );
+    }
+    try {
+        const host = await mount(<Host />);
+        const opener = host.querySelector("button")!;
+        opener.focus();
+        await act(async () => opener.click());
+        for (let i = 0; i < 5; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+        const sheet = document.querySelector('[data-look="new"] .mn_DeviceSheet.mj_GoToSheet')!;
+        expect(sheet).not.toBeNull();
+        expect(document.activeElement).toBe(sheet.querySelector("input"));
+        expect(
+            Array.from(sheet.querySelectorAll(".mj_UploadConfirm_actions button")).map((button) => button.textContent),
+        ).toEqual(["Go", "Cancel"]);
+        await submit("42");
+        expect(client.openNumberHit).toHaveBeenCalled();
+        expect(document.activeElement).toBe(opener);
+        await act(async () => opener.click());
+        await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+        expect(document.activeElement).toBe(opener);
+    } finally {
+        localStorage.clear();
+        reloadLooks({ fresh: true });
+    }
 });

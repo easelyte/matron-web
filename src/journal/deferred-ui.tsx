@@ -228,6 +228,28 @@ export function PinDialog(props: PinDialogProps): React.ReactElement {
     return <Dialog {...props} />;
 }
 
+type GoToNumberDialogProps = Pick<ComponentProps<typeof import("./GoToNumberDialog").GoToNumberDialog>, "client">;
+
+const CurrentGoToNumberDialog = deferred<GoToNumberDialogProps>(
+    () => import("./GoToNumberDialog").then((module) => module.GoToNumberDialog),
+    (props, failed) => (
+        <NewSheetFrame label="Go to number" failed={failed} onClose={() => props.client.closeGoToNumber()} />
+    ),
+);
+
+const NewGoToNumberDialog = deferred<GoToNumberDialogProps>(
+    () => loadNewCoordinatorSheets().then((module) => module.GoToNumberDialogNew),
+    (props, failed) => (
+        <NewSheetFrame label="Go to number" failed={failed} onClose={() => props.client.closeGoToNumber()} />
+    ),
+    false,
+);
+
+export function GoToNumberDialog(props: GoToNumberDialogProps): React.ReactElement {
+    const Dialog = useLook("shell") === "new" ? NewGoToNumberDialog : CurrentGoToNumberDialog;
+    return <Dialog {...props} />;
+}
+
 export const ChatTasksPane = deferred<ChatTasksPaneProps>(
     () => import("./tracker/ChatTasksPane").then((module) => module.ChatTasksPane),
     (props, failed) => <ChatTasksFrame close={() => props.client.toggleChatTasks(false)} failed={failed} />,
