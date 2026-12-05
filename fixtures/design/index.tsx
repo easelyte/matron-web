@@ -518,7 +518,10 @@ function mountChats(): void {
                           : {}),
                   },
         ),
-        agents: CHATS_DEMO_AGENTS,
+        agents:
+            params.get("header") === "reference"
+                ? CHATS_DEMO_AGENTS.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent))
+                : CHATS_DEMO_AGENTS,
         selectedConversationId: params.has("list") ? undefined : selected,
         events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
         pendingMessages: [],
@@ -530,7 +533,7 @@ function mountChats(): void {
                 ? [...taskItems, { ...taskItems[0], id: "it_demo_badge", num: 45, origin_convo_id: selected }]
                 : taskItems,
         ...(params.get("status") === "1" && selected === CHATS_DEMO_SELECTED
-            ? chatsDemoHeaderData(params.get("usage") === "1")
+            ? chatsDemoHeaderData(params.get("usage") === "1", params.get("header") === "reference")
             : {}),
         ...(params.get("usage") === "1"
             ? {
