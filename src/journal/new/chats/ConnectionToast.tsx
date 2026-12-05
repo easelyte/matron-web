@@ -7,6 +7,24 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
+import type { ClientState } from "../../types";
+
+/** Place the warning inside the chat only when that chat is the main surface. */
+export function connectionInChat(
+    state: ClientState,
+    addressNotFound: boolean,
+    channelsOn: boolean,
+    channelChat: boolean,
+): boolean {
+    return Boolean(
+        state.selectedConversationId &&
+        !addressNotFound &&
+        !state.trackerView?.open &&
+        !state.opsView?.open &&
+        (!(channelsOn && state.channelsView?.open) || channelChat),
+    );
+}
+
 /** An in-flow warning strip, above the chat timeline (B29/C28). */
 export function ConnectionToast({
     connection,

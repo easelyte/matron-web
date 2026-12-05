@@ -48,7 +48,7 @@ export {
     usageWord,
 } from "./ChatScreen";
 export { ChatListFilters, ChatRow } from "./ChatListParts";
-export { ConnectionToast } from "./ConnectionToast";
+export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 
-export { BlockedLink } from "./BlockedLink";
+export { withBlockedLinks, keepItemRefPunctuation } from "./markdown-parts";

@@ -346,7 +346,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
-import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
+import type { ChatTab } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -1666,8 +1666,8 @@ function ConversationListView({
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
     // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
     // pins fold. The current look keeps Active / Favorites / Archived.
-    const chatsOn = useChatsLookOn();
     const chatsSkin = useContext(ChatsLookContext);
+    const chatsOn = Boolean(chatsSkin);
     const [chatTab, setChatTab] = useState<ChatTab>("all");
     const [boxFilter, setBoxFilter] = useState<number | null>(null);
     useEffect(() => {
@@ -1979,20 +1979,7 @@ function ConversationListView({
         return [...roster.values()];
     }, [state.agents, state.agentDevices]);
     // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
-    const filterBoxes = chatsOn
-        ? (() => {
-              const boxes = new Map<number, string>();
-              for (const conversation of state.conversations) {
-                  const id = conversation.agent_device_id;
-                  if (id == null || conversation.id === coordinatorId || isRoomConversation(conversation)) continue;
-                  const agent = chatAgents.find((agent) => agent.device_id === id);
-                  const name = agent?.name.trim() || conversation.agent_device_name?.trim();
-                  if (name) boxes.set(id, name);
-                  else if (agent && !boxes.has(id)) boxes.set(id, `Box ${id}`);
-              }
-              return [...boxes].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-          })()
-        : [];
+    const filterBoxes = chatsSkin?.filterBoxes(state.conversations, chatAgents, coordinatorId) ?? [];
     // A box that has left the list (its chats archived or gone) no longer filters anything.
     const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
     useEffect(() => {
@@ -2007,33 +1994,26 @@ function ConversationListView({
               ? chatsOn
                   ? archived.filter(inBox)
                   : archived
-              : chatsOn && chatTab !== "archived"
+              : chatsSkin && chatTab !== "archived"
                 ? active.filter(
                       (conversation) =>
                           inBox(conversation) &&
-                          onTab(chatTab, isRoomConversation(conversation), needsYouCounts.get(conversation.id) ?? 0),
+                          chatsSkin.onTab(
+                              chatTab,
+                              chatsSkin.isRoomConversation(conversation),
+                              needsYouCounts.get(conversation.id) ?? 0,
+                          ),
                   )
                 : active;
     // New look: the count beside each tab (none on All), over the whole list, not the search.
-    const chatTabCounts = chatsOn
-        ? (() => {
-              // Counted within the box filter, as the rows are; the search does not change them.
-              let needs = 0;
-              let rooms = 0;
-              let archivedInBox = 0;
-              for (const conversation of state.conversations) {
-                  if (!inBox(conversation) || !inChats(conversation)) continue;
-                  if (state.archivedIds.has(conversation.id)) {
-                      archivedInBox++;
-                      continue;
-                  }
-                  if (!isTopLevelRow(conversation)) continue;
-                  if (isRoomConversation(conversation)) rooms++;
-                  if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
-              }
-              return { all: null, needs, rooms, archived: archivedInBox } as Record<ChatTab, number | null>;
-          })()
-        : undefined;
+    const chatTabCounts = chatsSkin?.chatTabCounts(
+        state.conversations,
+        state.archivedIds,
+        inBox,
+        inChats,
+        isTopLevelRow,
+        needsYouCounts,
+    );
     const hasAnyActive = state.conversations.some(
         (conversation) =>
             !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation) && inChats(conversation),
@@ -2216,8 +2196,8 @@ function ConversationListView({
         (state.selectedConversationId === conversation.id ||
             effectiveUnread(conversation, state.unreadOverrideIds) ||
             (needsYouCounts.get(conversation.id) ?? 0) > 0);
-    const pinFold = chatsOn ? foldPins(pinSection, pinsExpanded, pinMustShow) : { shown: pinSection, hidden: 0 };
-    const pinsFoldable = chatsOn && foldPins(pinSection, false, pinMustShow).hidden > 0;
+    const pinFold = chatsSkin?.foldPins(pinSection, pinsExpanded, pinMustShow) ?? { shown: pinSection, hidden: 0 };
+    const pinsFoldable = chatsSkin && chatsSkin.foldPins(pinSection, false, pinMustShow).hidden > 0;
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -10266,14 +10246,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         />
     );
 
-    const connectionInChat = Boolean(
-        chatsSkin &&
-        state.selectedConversationId &&
-        !addressNotFound &&
-        !state.trackerView?.open &&
-        !state.opsView?.open &&
-        (!(channelsOn && state.channelsView?.open) || channelChat),
-    );
+    const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
