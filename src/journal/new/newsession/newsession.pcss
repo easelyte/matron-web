@@ -566,8 +566,8 @@ Please see LICENSE files in the repository root for full details.
         min-height: var(--matron-height-glass);
     }
 
-    /* 44 tap areas: Start, Close and the pickers grow to it;
-       the segments and switch keep their look with an invisible 44 hit area. */
+    /* 44 tap areas: Start and the pickers grow to it;
+       Close, the segments and switch keep their look with an invisible 44 hit area. */
     [data-look="new"] .mn_Ns_foot .mn_PillButton {
         width: 100%;
         font-size: var(--matron-type-bar);
@@ -581,11 +581,6 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_Ns_head {
         padding: var(--matron-space-3) var(--matron-space-7);
-    }
-
-    [data-look="new"] .mn_Ns_close {
-        width: var(--matron-height-glass);
-        height: var(--matron-height-glass);
     }
 
     /* 16 or more, or iOS zooms the page when a field takes focus. */
@@ -605,10 +600,12 @@ Please see LICENSE files in the repository root for full details.
         min-width: var(--matron-height-glass);
     }
 
+    [data-look="new"] .mn_Ns_close,
     [data-look="new"] .mn_Ns_segItem {
         position: relative;
     }
 
+    [data-look="new"] .mn_Ns_close::before,
     [data-look="new"] .mn_Ns_segItem::before,
     [data-look="new"] .mn_Ns_switch::before,
     [data-look="new"] .mn_Ns_row .mn_PillButton::before {

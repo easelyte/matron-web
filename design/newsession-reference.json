@@ -1,5 +1,5 @@
 {
-  "_source": "Prototype HTML build 46859e7f measurements; phone close size uses the 44px touch requirement",
+  "_source": "Prototype HTML build 46859e7f measurements",
   "web-light": {
     "dots": 1,
     "outsideDots": 0,
@@ -131,8 +131,8 @@
     "near": true,
     "label": "Start session",
     "close": {
-      "width": 44,
-      "height": 44,
+      "width": 32,
+      "height": 32,
       "right": 16,
       "background": [
         230,
@@ -184,11 +184,7 @@
       ],
       "width": 346,
       "height": 44
-    },
-    "prototypeCloseSize": [
-      32,
-      32
-    ]
+    }
   },
   "iphone-dark": {
     "dots": 1,
@@ -197,8 +193,8 @@
     "near": true,
     "label": "Start session",
     "close": {
-      "width": 44,
-      "height": 44,
+      "width": 32,
+      "height": 32,
       "right": 16,
       "background": [
         15,
@@ -250,10 +246,6 @@
       ],
       "width": 346,
       "height": 44
-    },
-    "prototypeCloseSize": [
-      32,
-      32
-    ]
+    }
   }
 }

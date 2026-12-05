@@ -16,7 +16,7 @@ const proto = args.includes("--proto") ? args[args.indexOf("--proto") + 1] : nul
 if (write && !proto) throw new Error("--write requires --proto <file>");
 const file = "design/newsession-reference.json";
 const reference = write
-    ? { _source: "Prototype HTML build 46859e7f measurements; phone close size uses the 44px touch requirement" }
+    ? { _source: "Prototype HTML build 46859e7f measurements" }
     : JSON.parse(fs.readFileSync(file, "utf8"));
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -163,6 +163,8 @@ try {
                         const h = close.parentElement.getBoundingClientRect();
                         const shadow = getComputedStyle(close).boxShadow;
                         return {
+                            width: r.width,
+                            height: r.height,
                             outlineColour: shadow.match(/rgba?\([^)]*\)/)?.[0] ?? "none",
                             centerX: i.x + i.width / 2 - r.x - r.width / 2,
                             centerY: i.y + i.height / 2 - r.y - r.height / 2,
@@ -172,6 +174,8 @@ try {
                     { parts, side },
                 );
                 if (extra) {
+                    styles.close.width = extra.width;
+                    styles.close.height = extra.height;
                     styles.close.outlineColour = extra.outlineColour;
                     styles.close.headerCenterY = extra.headerCenterY;
                     styles.closeIcon.centerX = extra.centerX;
@@ -185,12 +189,6 @@ try {
                     if (!reading.near || !styles.wake || !styles.start || !styles.close || !styles.closeIcon)
                         throw new Error(key + ": required prototype parts are missing");
                     reference[key] = { ...reading, dots: reading.dots[0], ...styles };
-                    // The page draws a 32px circle even on phones; retain the raw reading
-                    // and enforce the requested real 44px phone target.
-                    if (phone) {
-                        reference[key].prototypeCloseSize = [styles.close.width, styles.close.height];
-                        reference[key].close.width = reference[key].close.height = 44;
-                    }
                     continue;
                 }
                 const want = reference[key];
@@ -204,6 +202,28 @@ try {
                 reading.dots.forEach((count, index) => check("row " + index + " dots", count, want.dots));
                 for (const field of ["outsideDots", "capacity", "near", "label"])
                     check(field, reading[field], want[field]);
+                if (phone) {
+                    // Verify the actual hit region, including the invisible extension and any
+                    // clipping or overlap. Sample every pixel centre in the 44px square.
+                    const hitArea = await page.locator(parts.close.app).evaluate((close) => {
+                        const r = close.getBoundingClientRect();
+                        const extension = getComputedStyle(close, "::before");
+                        if (
+                            Math.max(r.width, parseFloat(extension.width) || 0) < 44 ||
+                            Math.max(r.height, parseFloat(extension.height) || 0) < 44
+                        )
+                            return false;
+                        const x = r.x + r.width / 2;
+                        const y = r.y + r.height / 2;
+                        for (let dy = -21.5; dy < 22; dy++) {
+                            for (let dx = -21.5; dx < 22; dx++) {
+                                if (!close.contains(document.elementFromPoint(x + dx, y + dy))) return false;
+                            }
+                        }
+                        return true;
+                    });
+                    check("close hit area at least 44x44", hitArea, true);
+                }
                 const { rows, missing } = compareMeasures(styles, want, measures);
                 for (const row of rows.filter((row) => row.off)) {
                     console.log(key, row.measure, row.app, "expected", row.prototype);
