@@ -233,6 +233,20 @@ describe("Channels client state", () => {
         expect(client.getSnapshot().channelsView).toBeUndefined();
     });
 
+    it("never publishes the chat list while switching between Tracker, Ops and Channels", () => {
+        enableChannels();
+        const client = signedInClient();
+        const seen: string[] = [];
+        client.subscribe(() => seen.push(routeFromState(client.getSnapshot(), SESSION.username).path));
+        client.openTrackerView({ view: "memories" });
+        client.openOpsView();
+        client.openTrackerView({ view: "memories" });
+        client.openChannelsView();
+        client.openOpsView();
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.filter((path) => path.startsWith("/app/chats"))).toEqual([]);
+    });
+
     it("selects a channel under Channels only with both looks new", async () => {
         const client = signedInClient();
         for (const [shell, channels] of [

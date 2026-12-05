@@ -988,6 +988,7 @@ Please see LICENSE files in the repository root for full details.
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
+    padding-top: var(--matron-space-4);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_row {
@@ -1026,14 +1027,14 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_title {
     display: flex;
-    min-height: calc(var(--matron-height-glass) + var(--matron-space-5));
+    min-height: calc(var(--matron-height-glass) + var(--matron-space-4));
     box-sizing: border-box;
     align-items: center;
     flex: none;
     margin: 0;
-    padding: var(--matron-space-2) var(--matron-space-7) var(--matron-space-3);
-    font-size: var(--matron-type-page);
-    font-weight: 600;
+    padding: var(--matron-space-4) var(--matron-space-7) 0;
+    font-size: var(--matron-type-root-title);
+    font-weight: var(--mn-pending-weight-bold);
     letter-spacing: var(--mn-pending-more-title-tracking);
     color: var(--matron-text-primary);
 }
