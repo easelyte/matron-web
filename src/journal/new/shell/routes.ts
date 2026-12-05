@@ -113,6 +113,7 @@ export type RouteState = Pick<
     | "selectedConversationId"
     | "coordinatorConvoId"
     | "conversations"
+    | "journalPins"
     | "trackerView"
     | "opsView"
     | "channelsView"
@@ -215,7 +216,9 @@ export function routeFromState(state: RouteState, username: string, tab?: string
     const title = state.conversations.find((conversation) => conversation.id === id)?.title?.trim();
     return {
         path: withTab(`/app/chats/${encodeURIComponent(id)}`, tab),
-        title: windowTitle(title || SCREEN_TITLES.chats),
+        title: windowTitle(
+            state.journalPins?.find((pin) => pin.convo_id === id)?.label || title || SCREEN_TITLES.chats,
+        ),
         screen: "chats",
         pane: `chat:${id}`,
         route: { kind: "chat", conversationId: id, ...(tab ? { tab } : {}) },

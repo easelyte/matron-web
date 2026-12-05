@@ -310,7 +310,9 @@ export function CoordinatorChooserSheetNew({
                             disabled={saving}
                             onClick={() => void pick(conversation.id)}
                         >
-                            <span className="mn_Cs_rowTitle">{displayTitle(conversation)}</span>
+                            <span className="mn_Cs_rowTitle">
+                                {conversation.id === current ? "Coordinator" : displayTitle(conversation)}
+                            </span>
                             {conversation.id === current && (
                                 <span className="mn_Cs_trail">
                                     <span className="mn_Cs_tag">Current Coordinator</span>
