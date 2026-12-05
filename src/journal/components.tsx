@@ -66,7 +66,6 @@ import {
     type TwoFactorChallenge,
     workerKind,
 } from "./client";
-import { copyText } from "./clipboard";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
 import { isImeComposing, isSendKey, useAutoGrow } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
@@ -137,9 +136,7 @@ import {
     ChevronLeftIcon,
     ChevronUpIcon,
     ChecklistIcon,
-    ClipboardIcon,
     CloseIcon,
-    CodeBracketsIcon,
     CompactIcon,
     ArchiveFileIcon,
     AudioFileIcon,
@@ -154,7 +151,6 @@ import {
     PdfFileIcon,
     TextFileIcon,
     VideoFileIcon,
-    MarkdownIcon,
     MarkAllReadIcon,
     MarkReadIcon,
     MarkUnreadIcon,
@@ -200,9 +196,37 @@ import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
+const EventRowMenu = deferred(
+    () => import(/* webpackChunkName: "event-row-menu" */ "./EventRowMenu").then((m) => m.EventRowMenu),
+    () => null,
+    false,
+);
+const EventSourceSheet = deferred(
+    () => import(/* webpackChunkName: "event-source" */ "./EventSourceSheet").then((m) => m.EventSourceSheet),
+    ({ onClose }, failed) => (
+        <div
+            className="mj_EventSource_scrim"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Event source"
+            onKeyDown={(event) => {
+                if (event.key === "Escape") onClose();
+            }}
+        >
+            <div className="mj_EventSource">
+                <p role="status">{failed ? "Could not load Event source." : "Loading Event source…"}</p>
+                <button type="button" autoFocus onClick={onClose}>
+                    Close
+                </button>
+            </div>
+        </div>
+    ),
+    false,
+);
+
 import { createLongPressController, type LongPressController } from "./longPress";
 
-import { MarkdownBody, markdownToPlainText } from "./markdown";
+import { MarkdownBody } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
@@ -356,7 +380,7 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { copyFeedback, type Feedback, FeedbackContext, useFeedback } from "./feedback";
+import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
 import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, loadChatsSkin, useChatsLook } from "./chats-look";
 import { type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
@@ -6763,11 +6787,13 @@ function TurnBlock({
     children: React.ReactNode;
 }): React.ReactElement {
     const ref = useRef<HTMLDivElement>(null);
+    const newLook = useContext(ChatsLookContext);
     const handlers = rowHandlers(event, () => ref.current);
     return (
         <div
             ref={ref}
             className={`mj_TurnBlock${highlighted ? " mj_EventRow_searchHighlighted" : ""}`}
+            tabIndex={newLook ? -1 : undefined}
             data-event-id={event.seq}
             data-find-match={findMatch}
             aria-live={live ? "polite" : undefined}
@@ -7556,7 +7582,6 @@ function Timeline({
     state: ClientState;
     isReadOnly?: boolean;
 }): React.ReactElement {
-    const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     // Search results are durable until the bar closes, including rows mounted later by windowing.
     // Old-look jumps retain their existing transient flash.
@@ -8471,68 +8496,19 @@ function Timeline({
                 </button>
             )}
             {menu.state && (
-                <div
-                    className="mj_HeaderMenu mj_EventRowMenu mn_Menu_opaque"
-                    data-look={chatsSkin ? "new" : undefined}
-                    role="menu"
-                    ref={menu.menuRef}
-                    style={{ position: "fixed", left: menu.state.left, top: menu.state.top }}
-                    onKeyDown={menu.menuKeyDown}
-                >
-                    {menu.state.target.type === "text" && (
-                        <>
-                            {/* Copy = readable plain text (markdown stripped); the raw markdown
-                                SOURCE is offered separately below (§10.7 icon per row). */}
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    void copyText(markdownToPlainText(asString(menu.state!.target.payload.body))).then(
-                                        (ok) => feedback?.(copyFeedback(ok)),
-                                    );
-                                    menu.close();
-                                }}
-                            >
-                                <ClipboardIcon aria-hidden />
-                                <span>Copy</span>
-                            </button>
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    // The journal stores the markdown source in payload.body.
-                                    void copyText(asString(menu.state!.target.payload.body)).then((ok) =>
-                                        feedback?.(copyFeedback(ok)),
-                                    );
-                                    menu.close();
-                                }}
-                            >
-                                <MarkdownIcon aria-hidden />
-                                <span>Copy as Markdown</span>
-                            </button>
-                            <MenuSeparator />
-                        </>
-                    )}
-                    <button
-                        className="mj_ConversationMenu_item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                            sourceOpenerRef.current = menu.openerRef.current;
-                            setSourceEvent(menu.state!.target);
-                            menu.close();
-                        }}
-                    >
-                        <CodeBracketsIcon aria-hidden />
-                        <span>View source</span>
-                    </button>
-                </div>
+                <EventRowMenu
+                    menu={menu}
+                    newLook={Boolean(chatsSkin)}
+                    onSource={(event, opener) => {
+                        sourceOpenerRef.current = opener;
+                        setSourceEvent(event);
+                    }}
+                />
             )}
             {sourceEvent && (
                 <EventSourceSheet
                     event={sourceEvent}
+                    newLook={Boolean(chatsSkin)}
                     opener={sourceOpenerRef.current}
                     onClose={() => setSourceEvent(undefined)}
                 />
@@ -9299,147 +9275,6 @@ function StagedAttachmentChip({
             )}
         </div>
     );
-}
-
-function EventSourceSheet({
-    event,
-    opener,
-    onClose,
-}: {
-    event: JournalEvent;
-    opener: HTMLElement | null;
-    onClose: () => void;
-}): React.ReactElement {
-    const feedback = useFeedback();
-    const chatsSkin = useContext(ChatsLookContext);
-    const sheetRef = useRef<HTMLDivElement>(null);
-    const doneRef = useRef<HTMLButtonElement>(null);
-
-    useEffect(() => {
-        doneRef.current?.focus();
-        return () => {
-            if (opener?.isConnected) opener.focus();
-        };
-    }, [opener]);
-
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent): void => {
-            if (event.key === "Escape") {
-                onClose();
-                return;
-            }
-            if (event.key !== "Tab") return;
-            const focusable = [...(sheetRef.current?.querySelectorAll<HTMLElement>("button:not([disabled])") ?? [])];
-            if (focusable.length === 0) return;
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            if (
-                event.shiftKey &&
-                (document.activeElement === first || !sheetRef.current?.contains(document.activeElement))
-            ) {
-                event.preventDefault();
-                last.focus();
-            } else if (
-                !event.shiftKey &&
-                (document.activeElement === last || !sheetRef.current?.contains(document.activeElement))
-            ) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [onClose]);
-
-    const json = JSON.stringify(event, null, 2);
-    // §10.8: the footer states the payload size so a clipped body is detectable. Byte size
-    // (not code-unit length) — matches what the operator would see on the wire.
-    const byteSize = typeof Blob === "function" ? new Blob([json]).size : json.length;
-    return (
-        <div
-            className={`mj_EventSource_scrim${chatsSkin ? " mn_Sheet_scrim" : ""}`}
-            {...(chatsSkin ? lookAttribute("new") : {})}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Event source"
-            onClick={onClose}
-        >
-            <div
-                ref={sheetRef}
-                className={`mj_EventSource${chatsSkin ? " mn_Sheet" : ""}`}
-                onClick={(clickEvent) => clickEvent.stopPropagation()}
-            >
-                <header className={`mj_EventSource_header${chatsSkin ? " mn_Sheet_header" : ""}`}>
-                    <CodeBracketsIcon className="mj_EventSource_headerIcon" aria-hidden />
-                    <h2 className={chatsSkin ? "mn_Sheet_title" : undefined}>Event source</h2>
-                    <span className="mj_EventSource_typeChip">{event.type}</span>
-                    <span className="mj_EventSource_headerSpacer" />
-                    <button
-                        type="button"
-                        className={`mj_EventSource_close${chatsSkin ? " mn_Sheet_close" : ""}`}
-                        aria-label="Close"
-                        title="Close"
-                        onClick={onClose}
-                    >
-                        <CloseIcon aria-hidden />
-                    </button>
-                </header>
-                <div className={`mj_EventSource_body${chatsSkin ? " mn_Sheet_body" : ""}`}>
-                    {/* §10.8: lift the scalar fields the operator scans for OUT of the blob into a
-                        labelled meta grid, so reading JSON to find a timestamp isn't the task. */}
-                    <div className="mj_EventSource_meta">
-                        <span className="mj_EventSource_metaCell">
-                            <span className="mj_EventSource_metaLabel">seq</span>
-                            <span className="mj_EventSource_metaValue">{event.seq}</span>
-                        </span>
-                        <span className="mj_EventSource_metaCell">
-                            <span className="mj_EventSource_metaLabel">sender</span>
-                            <span className="mj_EventSource_metaValue">{event.sender}</span>
-                        </span>
-                        <span className="mj_EventSource_metaCell">
-                            <span className="mj_EventSource_metaLabel">timestamp</span>
-                            <span className="mj_EventSource_metaValue">{formatEventTimestamp(event.ts)}</span>
-                        </span>
-                        <span className="mj_EventSource_metaCell">
-                            <span className="mj_EventSource_metaLabel">convo</span>
-                            <span
-                                className="mj_EventSource_metaValue mj_EventSource_metaValue_trunc"
-                                title={event.convo_id}
-                            >
-                                {event.convo_id}
-                            </span>
-                        </span>
-                    </div>
-                    <pre className="mj_EventSource_json">{json}</pre>
-                </div>
-                <div className={`mj_EventSource_footer${chatsSkin ? " mn_Sheet_footer" : ""}`}>
-                    <span className="mj_EventSource_note">Read-only · {byteSize} bytes</span>
-                    <button type="button" className="mj_Btn mj_EventSource_secondary" onClick={onClose}>
-                        Close
-                    </button>
-                    <button
-                        type="button"
-                        className="mj_Btn mj_Btn_primary mj_EventSource_copy"
-                        ref={doneRef}
-                        onClick={() => void copyText(json).then((ok) => feedback?.(copyFeedback(ok)))}
-                    >
-                        <ClipboardIcon aria-hidden />
-                        Copy JSON
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-// Event-source timestamp cell — a clock time with milliseconds (HH:MM:SS.mmm), lifted out
-// of the JSON blob per §10.8. Local time; the raw epoch stays visible in the blob below.
-function formatEventTimestamp(ts: number): string {
-    if (!Number.isFinite(ts)) return String(ts);
-    const date = new Date(ts);
-    if (Number.isNaN(date.getTime())) return String(ts);
-    const pad = (value: number, width = 2): string => String(value).padStart(width, "0");
-    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 }
 
 export function SubagentStrip({
