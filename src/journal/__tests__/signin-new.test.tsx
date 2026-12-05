@@ -6,6 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React, { act } from "react";
+import { readFileSync } from "node:fs";
 import { createRoot, type Root } from "react-dom/client";
 import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from "node:util";
 
@@ -155,10 +156,18 @@ describe("sign-in look switch", () => {
     });
 });
 
+it("links the transparent SVG favicon and PNG fallback", () => {
+    const html = readFileSync("src/index.html", "utf8");
+    expect(html).toMatch(/<link\s+rel="icon"\s+type="image\/png"[\s\S]*?icons\/mark-48\.png"/);
+    expect(html).toMatch(/<link\s+rel="icon"\s+type="image\/svg\+xml"[\s\S]*?icons\/mark\.svg"/);
+    expect(html).not.toContain("icons/24.png");
+});
+
 describe("sign-in screen", () => {
     it("renders the current look by default", async () => {
         await render(signedOutClient());
         expect($(".mj_Login_column")).not.toBeNull();
+        expect($("img.mj_Login_logo")?.getAttribute("src")).toBe("matron-logo.svg");
         expect($(".mn_SignIn_card")).toBeNull();
         expect($("[data-look=new]")).toBeNull();
     });
@@ -168,6 +177,14 @@ describe("sign-in screen", () => {
         await render(signedOutClient());
         const page = $(".mn_SignInPage");
         expect(page?.getAttribute("data-look")).toBe("new");
+        expect(page?.querySelector('span.mn_SignIn_logo.mn_BrandMark[role="img"]')?.getAttribute("aria-label")).toBe(
+            "Matron",
+        );
+        expect(page?.querySelector("img.mn_SignIn_logo")).toBeNull();
+        const css = readFileSync("src/journal/new/signin/signin-frame.pcss", "utf8");
+        expect(css).toMatch(
+            /\.mn_BrandMark\s*\{[^}]*background: currentColor;[^}]*mask: url\("[^"]*mark-transparent\.png"\)/,
+        );
         expect(page?.querySelector(".mn_SignIn_card h1")?.textContent).toBe("Sign in to Matron");
         expect($(".mj_Login_column")).toBeNull();
         expect(container.querySelector("label[for=mj_LoginForm_server]")?.textContent).toContain("Server");
@@ -343,7 +360,9 @@ describe("loading the new sign-in look", () => {
         expect(chunk.load).toHaveBeenCalledTimes(1);
         const frame = $(".mn_SignInPage");
         expect(frame?.getAttribute("data-look")).toBe("new");
-        expect(frame?.querySelector<HTMLImageElement>(".mn_SignIn_card img.mn_SignIn_logo")?.alt).toBe("Matron");
+        expect(
+            frame?.querySelector(".mn_SignIn_card span.mn_SignIn_logo.mn_BrandMark")?.getAttribute("aria-label"),
+        ).toBe("Matron");
         expect(frame?.querySelector(".mn_SignIn_card h1")?.textContent).toBe("Sign in to Matron");
         expect(frame?.querySelector("[role=status]")?.textContent).toBe("Loading…");
         expect($("#current-look-field")).toBeNull();

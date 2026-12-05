@@ -26,8 +26,10 @@ import { JournalApiError } from "./api";
 import type { HeldSignIn, MatronJournalClient, TwoFactorChallenge } from "./client";
 import { AccountEmailRow } from "./AccountEmail";
 import { ChangePassword } from "./ChangePassword";
+import { useLook } from "./look";
+import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
-import { DeviceSheet, QrCode } from "./DevicesSettings";
+import { DeviceSheet, QrCode, SettingsActions } from "./DevicesSettings";
 import { useNewSettings } from "./look";
 import type { TwoFactorSetup, TwoFactorStatus } from "./types";
 
@@ -52,6 +54,7 @@ export function groupedSecret(secret: string): string {
 
 /** The QR code an authenticator app scans, with the key to type in for one that can't scan. */
 export function SetupCode({ setup }: { setup: TwoFactorSetup }): React.ReactElement {
+    const feedback = useFeedback(useLook("settings") === "new");
     const [copied, setCopied] = useState(false);
     return (
         <div className="mj_TwoFactorSetup">
@@ -66,7 +69,11 @@ export function SetupCode({ setup }: { setup: TwoFactorSetup }): React.ReactElem
             <div className="mj_TwoFactorSetup_actions">
                 <button
                     type="button"
-                    onClick={() => void copyText(setup.secret).then((ok) => setCopied(ok))}
+                    onClick={() =>
+                        void copyText(setup.secret).then((ok) =>
+                            feedback ? feedback(copyFeedback(ok)) : setCopied(ok),
+                        )
+                    }
                     data-action="copy-secret"
                 >
                     {copied ? "Copied" : "Copy key"}
@@ -85,14 +92,17 @@ export function RecoveryCodes({
     doneLabel,
     onDone,
     busy = false,
+    focusSaved = false,
 }: {
     codes: string[];
     doneLabel: string;
     onDone: () => void;
     /** Done is pressed and its work is under way: the button stays disabled. */
     busy?: boolean;
+    focusSaved?: boolean;
 }): React.ReactElement {
     const [saved, setSaved] = useState(false);
+    const feedback = useFeedback(useLook("settings") === "new");
     const [copied, setCopied] = useState(false);
     const text = `Matron recovery codes\nEach code works once, in place of a code from your authenticator app.\n\n${codes.join("\n")}\n`;
     return (
@@ -112,7 +122,11 @@ export function RecoveryCodes({
                 <button
                     type="button"
                     data-action="copy-recovery-codes"
-                    onClick={() => void copyText(codes.join("\n")).then((ok) => setCopied(ok))}
+                    onClick={() =>
+                        void copyText(codes.join("\n")).then((ok) =>
+                            feedback ? feedback(copyFeedback(ok)) : setCopied(ok),
+                        )
+                    }
                 >
                     {copied ? "Copied" : "Copy"}
                 </button>
@@ -128,6 +142,7 @@ export function RecoveryCodes({
                 <input
                     type="checkbox"
                     checked={saved}
+                    autoFocus={focusSaved}
                     data-recovery-saved
                     onChange={(event) => setSaved(event.target.checked)}
                 />
@@ -416,7 +431,7 @@ function EnrolStep({
 
 // ── Settings → Security ──────────────────────────────────────────────────────────────────────
 
-type SecurityDialog = "setup" | "move" | "recovery" | "disable";
+type SecurityDialog = "setup" | "move" | "recovery" | "disable" | "require";
 
 export function SecuritySettings({
     client,
@@ -590,7 +605,10 @@ export function SecuritySettings({
                                     aria-labelledby="mj-settings-two-factor-required"
                                     aria-describedby="mj-settings-two-factor-required-help"
                                     disabled={policyBusy}
-                                    onClick={() => void setRequired(!status.required)}
+                                    onClick={() => {
+                                        if (fresh && !status.required) setDialog("require");
+                                        else void setRequired(!status.required);
+                                    }}
                                 />
                             </div>
                         )}
@@ -610,6 +628,35 @@ export function SecuritySettings({
             )}
             {(dialog === "setup" || dialog === "move") && (
                 <SetupSheet client={client} moving={dialog === "move"} onClose={close} />
+            )}
+            {dialog === "require" && (
+                <DeviceSheet
+                    id="mj-two-factor-require-title"
+                    title="Require two-factor for everyone?"
+                    onClose={() => setDialog(undefined)}
+                >
+                    <p>
+                        Anyone without it sets it up the next time they sign in with a password. Devices that are
+                        already signed in stay signed in.
+                    </p>
+                    <SettingsActions
+                        onClose={() => setDialog(undefined)}
+                        focusCancel
+                        primary={
+                            <button
+                                type="button"
+                                className="mj_UploadConfirm_send"
+                                disabled={policyBusy}
+                                onClick={() => {
+                                    setDialog(undefined);
+                                    void setRequired(true);
+                                }}
+                            >
+                                Require
+                            </button>
+                        }
+                    />
+                </DeviceSheet>
             )}
             {dialog === "recovery" && <ConfirmSheet client={client} action="recovery" onClose={close} />}
             {dialog === "disable" && <ConfirmSheet client={client} action="disable" onClose={close} />}
@@ -662,7 +709,9 @@ function SetupSheet({
         setBusy(false);
     };
 
-    const title = moving ? "Change Authenticator App" : "Set Up Two-Factor";
+    const fresh = useNewSettings();
+    const title =
+        fresh && phase === "codes" ? "Recovery Codes" : moving ? "Change Authenticator App" : "Set Up Two-Factor";
     return (
         <DeviceSheet
             id="mj-two-factor-setup-title"
@@ -729,7 +778,7 @@ function SetupSheet({
                         {moving ? "Your new app is set up." : "Two-factor sign-in is on."}
                         {signedOut > 0 && ` Signed out ${signedOut} other ${signedOut === 1 ? "device" : "devices"}.`}
                     </p>
-                    <RecoveryCodes codes={codes} doneLabel="Done" onDone={onClose} />
+                    <RecoveryCodes codes={codes} doneLabel="Done" onDone={onClose} focusSaved={fresh} />
                 </>
             )}
             {error && (
@@ -738,20 +787,20 @@ function SetupSheet({
                 </p>
             )}
             {phase !== "codes" && (
-                <div className="mj_UploadConfirm_actions">
-                    <button type="button" onClick={onClose}>
-                        Cancel
-                    </button>
-                    <button
-                        type="submit"
-                        className="mj_UploadConfirm_send"
-                        disabled={
-                            busy || (phase === "password" ? !password || (moving && !oldCode.trim()) : !code.trim())
-                        }
-                    >
-                        {phase === "password" ? "Continue" : "Turn On"}
-                    </button>
-                </div>
+                <SettingsActions
+                    onClose={onClose}
+                    primary={
+                        <button
+                            type="submit"
+                            className="mj_UploadConfirm_send"
+                            disabled={
+                                busy || (phase === "password" ? !password || (moving && !oldCode.trim()) : !code.trim())
+                            }
+                        >
+                            {phase === "password" ? "Continue" : "Turn On"}
+                        </button>
+                    }
+                />
             )}
         </DeviceSheet>
     );
@@ -792,7 +841,9 @@ function ConfirmSheet({
         setBusy(false);
     };
 
-    const title = action === "recovery" ? "New Recovery Codes" : "Turn Off Two-Factor";
+    const fresh = useNewSettings();
+    const title =
+        fresh && codes ? "Recovery Codes" : action === "recovery" ? "New Recovery Codes" : "Turn Off Two-Factor";
     return (
         <DeviceSheet
             id="mj-two-factor-confirm-title"
@@ -803,7 +854,7 @@ function ConfirmSheet({
             onSubmit={() => void submit()}
         >
             {codes ? (
-                <RecoveryCodes codes={codes} doneLabel="Done" onDone={onClose} />
+                <RecoveryCodes codes={codes} doneLabel="Done" onDone={onClose} focusSaved={fresh} />
             ) : (
                 <>
                     <p>
@@ -837,18 +888,20 @@ function ConfirmSheet({
                             {error}
                         </p>
                     )}
-                    <div className="mj_UploadConfirm_actions">
-                        <button type="button" onClick={onClose}>
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            className={action === "disable" ? "mj_DeviceSheet_destructive" : "mj_UploadConfirm_send"}
-                            disabled={busy || !password || !code.trim()}
-                        >
-                            {action === "recovery" ? "Make New Codes" : "Turn Off"}
-                        </button>
-                    </div>
+                    <SettingsActions
+                        onClose={onClose}
+                        primary={
+                            <button
+                                type="submit"
+                                className={
+                                    action === "disable" ? "mj_DeviceSheet_destructive" : "mj_UploadConfirm_send"
+                                }
+                                disabled={busy || !password || !code.trim()}
+                            >
+                                {action === "recovery" ? "Make New Codes" : "Turn Off"}
+                            </button>
+                        }
+                    />
                 </>
             )}
         </DeviceSheet>

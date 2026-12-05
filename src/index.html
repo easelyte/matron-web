@@ -11,7 +11,18 @@
         <meta property="og:description" content="Chat with agents" />
         <meta property="og:image" content="<%= htmlWebpackPlugin.files.publicPath %>opengraph.png" />
         <link rel="manifest" href="<%= htmlWebpackPlugin.files.publicPath %>manifest.json" />
-        <link rel="icon" href="<%= htmlWebpackPlugin.files.publicPath %>icons/24.png" />
+        <link
+            rel="icon"
+            type="image/png"
+            sizes="48x48"
+            href="<%= htmlWebpackPlugin.files.publicPath %>icons/mark-48.png"
+        />
+        <link
+            rel="icon"
+            type="image/svg+xml"
+            sizes="any"
+            href="<%= htmlWebpackPlugin.files.publicPath %>icons/mark.svg"
+        />
         <script>
             (() => {
                 let preference = null;

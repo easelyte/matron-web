@@ -17,16 +17,6 @@ import type { MissionItemRef } from "../../types";
 import { KindGlyph } from "../primitives/primitives";
 import "./page.pcss";
 
-const stayOpen = (): void => undefined;
-
-/**
- * A sheet's dismiss handler (its ✕, Esc and scrim) while a request it sent is in flight: none, so
- * the sheet stays up to show the outcome and the request cannot be sent twice.
- */
-export function dismissUnlessBusy(busy: boolean, onDone: () => void): () => void {
-    return busy ? stayOpen : onDone;
-}
-
 /** A compact age for a row's right edge: "now", "16m", "7h", "3d", "5w". */
 export function shortAge(at: number | null | undefined, now: number): string {
     if (at == null || !Number.isFinite(at) || at <= 0) return "";

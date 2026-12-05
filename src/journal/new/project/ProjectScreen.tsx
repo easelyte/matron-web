@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * query), else one column with Needs you first.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 
 import {
     BranchIcon,
@@ -54,8 +54,9 @@ import {
 import { mergeTargets } from "../../tracker/ProjectFiling";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import { useLazyMediaUrl } from "../page/lazy-media";
-import { Card, dismissUnlessBusy, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
-import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
+import { Card, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
+import type { Feedback } from "../../feedback";
+import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { addableMissions, decisionWord, feedDot, fileBadge, missionDot, NEEDS_SHOWN } from "./model";
 import "./project.pcss";
 
@@ -224,7 +225,6 @@ function ActionSheet({
         if (failure) setError(failure);
         else onDone();
     };
-    const dismiss = dismissUnlessBusy(busy, onDone);
     const cancel = (
         <PillButton variant="outline" onClick={onDone} disabled={busy}>
             Cancel
@@ -246,7 +246,7 @@ function ActionSheet({
         const add = props.onAddMission;
         const choices = addableMissions(missions ?? [], detail);
         return (
-            <Sheet title="Add a mission" onClose={dismiss} footer={cancel}>
+            <Sheet busy={busy} title="Add a mission" onClose={onDone} footer={cancel}>
                 <div className="mn_Choices" role="list" aria-label="Missions">
                     {props.missionsError && missions === undefined ? (
                         <>
@@ -284,8 +284,10 @@ function ActionSheet({
         if (target) {
             return (
                 <Sheet
+                    confirmation
+                    busy={busy}
                     title="Merge into…"
-                    onClose={dismiss}
+                    onClose={onDone}
                     footer={
                         <>
                             <PillButton
@@ -316,7 +318,7 @@ function ActionSheet({
             );
         }
         return (
-            <Sheet title="Merge into…" onClose={dismiss} footer={cancel}>
+            <Sheet confirmation busy={busy} title="Merge into…" onClose={onDone} footer={cancel}>
                 <p className="mn_SheetText">Its missions move there, and this project closes.</p>
                 <div className="mn_Choices" role="list" aria-label="Projects">
                     {mergeTargets(project, projects).map((target) =>
@@ -331,8 +333,10 @@ function ActionSheet({
         const rename = props.onRename;
         return (
             <Sheet
+                confirmation
+                busy={busy}
                 title="Rename project"
-                onClose={dismiss}
+                onClose={onDone}
                 footer={
                     <>
                         {cancel}
@@ -365,8 +369,10 @@ function ActionSheet({
     const close = props.onCloseProject!;
     return (
         <Sheet
+            confirmation
+            busy={busy}
             title="Close project"
-            onClose={dismiss}
+            onClose={onDone}
             footer={
                 <>
                     {cancel}
@@ -420,16 +426,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const [allNeeds, setAllNeeds] = useState(false);
     const [showClosed, setShowClosed] = useState(false);
     const [limit, setLimit] = useState<number | null>(FIRST_PAGE_LIMIT);
+    const menuTrigger = useRef<HTMLButtonElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
     const [sheet, setSheet] = useState<SheetKind | null>(null);
     const [asked, setAsked] = useState<"no" | "asking" | "yes" | "failed">("no");
-    const [showAsked, setShowAsked] = useState(false);
-    useEffect(() => {
-        if (asked !== "yes") return;
-        setShowAsked(true);
-        const timer = setTimeout(() => setShowAsked(false), 4000);
-        return () => clearTimeout(timer);
-    }, [asked]);
+    const [feedback, setFeedback] = useState<Feedback>();
     const relative = (ms: number): string => formatRelativeTime(ms, now);
 
     const openMissions = detail.missions.filter((mission) => mission.state === "open");
@@ -471,7 +472,9 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
     const ask = async (): Promise<void> => {
         if (!onAskCoordinator || (asked !== "no" && asked !== "failed")) return;
         setAsked("asking");
-        setAsked((await onAskCoordinator()) ? "yes" : "failed");
+        const ok = await onAskCoordinator();
+        setAsked(ok ? "yes" : "failed");
+        setFeedback({ message: ok ? "Asked the Coordinator." : "Couldn't reach the Coordinator.", failed: !ok });
     };
 
     const menuItems: MenuItem[] = open
@@ -688,6 +691,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         <button
                             type="button"
                             className="mn_IconButton"
+                            ref={menuTrigger}
                             aria-label="Project actions"
                             aria-haspopup="menu"
                             onClick={(event) => {
@@ -722,14 +726,6 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         <p className="mn_PjNote" role="status">
                             Asking…
                         </p>
-                    ) : asked === "yes" && showAsked ? (
-                        <p className="mn_PjNote" role="status">
-                            Asked the Coordinator.
-                        </p>
-                    ) : asked === "failed" ? (
-                        <p className="mn_SheetError" role="alert">
-                            Couldn't reach the Coordinator.
-                        </p>
                     ) : null}
                 </header>
                 <Card
@@ -758,13 +754,17 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     </div>
                 </div>
             </div>
+            {feedback && <FeedbackToast feedback={feedback} onExpire={() => setFeedback(undefined)} />}
             {menuAt ? (
                 <PopoverMenu
                     className="mn_Menu_wide"
                     at={menuAt}
                     label={`Project ${project.title}`}
                     items={menuItems}
-                    onClose={() => setMenuAt(null)}
+                    onClose={(reason) => {
+                        if (reason !== "outside") menuTrigger.current?.focus();
+                        setMenuAt(null);
+                    }}
                 />
             ) : null}
             {sheet ? (

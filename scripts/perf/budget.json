@@ -1,5 +1,5 @@
 {
-    "_comment": "Limits for the ci-scale run in CI (scripts/perf/run.mjs --scale=ci --runs=3). Timings are medians in ms on a GitHub-hosted runner. Lower a limit when a change makes a number better; raise one only with a reason in the pull request. Limits marked reportOnly are known to be over since the new look became the default; they print but do not fail until the speed fix lands, then drop reportOnly.",
+    "_comment": "Limits for the ci-scale run in CI (scripts/perf/run.mjs --scale=ci --runs=3). Timings are medians in ms on a GitHub-hosted runner. Lower a limit when a change makes a number better; raise one only with a reason in the pull request. A limit may carry \"reportOnly\": true while a known overage is being fixed: it prints but does not fail.",
     "_fork": "easelyte fork: the bundle limits sit above upstream's (304/858 KB) because the fork ships extra features (turn cards, subagent view, Ops pane, Files viewer). They are the measured size plus about 5%. On an upstream sync keep these two numbers (take upstream's for every other metric); a conflict here is expected, not an error.",
     "bundle": {
         "initialGzipKB": {
@@ -22,18 +22,15 @@
     },
     "warm": {
         "reloadToListMs": {
-            "max": 450,
-            "reportOnly": true
+            "max": 450
         }
     },
     "switch": {
         "firstOpenMedianMs": {
-            "max": 300,
-            "reportOnly": true
+            "max": 300
         },
         "revisitMedianMs": {
-            "max": 250,
-            "reportOnly": true
+            "max": 250
         },
         "rowClickMedianMs": {
             "max": 500
@@ -49,12 +46,10 @@
     },
     "tracker": {
         "projectsReadyMs": {
-            "max": 500,
-            "reportOnly": true
+            "max": 500
         },
         "missionReadyMs": {
-            "max": 300,
-            "reportOnly": true
+            "max": 300
         }
     },
     "stream": {

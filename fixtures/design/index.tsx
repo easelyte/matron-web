@@ -55,6 +55,7 @@ import {
     itemRefsEvent,
     chatsDemoHeaderData,
     chatsDemoItems,
+    chatsDemoTasks,
 } from "./chats-demo";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
@@ -502,6 +503,18 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    // The touch check opens chats through the same client action as the production rows and pins.
+    // There is no journal database in the harness, so supply the selected chat locally.
+    if (params.get("tap") === "1") {
+        stub.selectConversation = async (id: string) => {
+            (client as unknown as { patch: (state: Partial<ClientState>) => void }).patch({
+                selectedConversationId: id,
+                trackerView: undefined,
+                opsView: undefined,
+                events: id === CHATS_DEMO_SELECTED ? chatsDemoEvents() : [],
+            });
+        };
+    }
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
@@ -579,6 +592,11 @@ function mountChats(): void {
         });
         stub.acceptContactInvite = async () => contact("ct_b", "bob", "pending_out");
     }
+    // Go to number (Ctrl+J) answers the same titles; a number with none says nothing carries it.
+    stub.lookupNumber = async (num: number) => {
+        const title = ITEM_REF_TITLES[num];
+        return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
+    };
     // Find in chat uses the real client with an in-memory stand-in for the journal's search.
     if (params.get("find") === "1")
         stub.api = {
@@ -599,10 +617,13 @@ function mountChats(): void {
     const selected = params.get("chat") ?? CHATS_DEMO_SELECTED;
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
-    const taskItems = chatsDemoItems();
+    const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
+    const taskState = params.get("taskState");
     if (params.get("tasks") === "1") {
         stub.loadChatTasks = async () => undefined;
         stub.readItem = async (num: number) => {
+            if (taskState === "detail-loading") return new Promise(() => undefined);
+            if (taskState === "detail-failure") throw new Error("Item unavailable");
             const item = taskItems.find((entry) => entry.num === num);
             return item ? { item, comments: [] } : null;
         };
@@ -632,10 +653,18 @@ function mountChats(): void {
         ),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
+        events:
+            selected === CHATS_DEMO_SELECTED
+                ? params.has("long")
+                    ? longThread()
+                    : chatsDemoEvents(params.has("quiet"))
+                : [],
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
+        ...(params.get("toast") === "1"
+            ? { feedback: { kind: "archived", id: "fixture-archived", message: "Archived" } }
+            : {}),
         // taskBadge=1 adds a needs-you item to the selected chat without opening the Tasks pane.
         inboxItems:
             params.get("taskBadge") === "1"
@@ -656,9 +685,39 @@ function mountChats(): void {
             : {}),
         coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
-        ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
+        ...(params.get("browser-confirm") === "1" ? { sessionStatus: { extras: [] } } : {}),
+        ...(params.get("tasks") === "1"
+            ? {
+                  chatTasks: {
+                      open: true,
+                      scope: selected,
+                      items:
+                          taskState === "empty"
+                              ? []
+                              : taskState === "loading" || taskState === "failure"
+                                ? undefined
+                                : taskItems,
+                      loading: taskState === "loading",
+                      error: taskState === "failure" ? "Items unavailable" : undefined,
+                  },
+              }
+            : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
         ...(params.get("connection") === "reconnecting" ? { connection: "connecting" as const } : {}),
+        ...(params.get("tapLink") === "1"
+            ? {
+                  events: [
+                      {
+                          seq: 1,
+                          convo_id: selected,
+                          ts: CHATS_DEMO_NOW,
+                          sender: "agent:alice",
+                          type: "text",
+                          payload: { body: "[Fixture link](#tap-destination)" },
+                      },
+                  ],
+              }
+            : {}),
         ...(params.get("blockedLink") === "1"
             ? {
                   events: [

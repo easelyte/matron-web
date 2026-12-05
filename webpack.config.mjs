@@ -113,6 +113,8 @@ export default (_environment, arguments_) => {
             extensions: [".js", ".json", ".ts", ".tsx"],
         },
         optimization: {
+            // Prefer shorter export names in production to trim the initial bundle.
+            mangleExports: development ? false : "size",
             // pdf.js ships pdf.worker.min.mjs already minified; re-running Terser over it breaks
             // its private fields ("Private field '#T' must be declared in an enclosing class"),
             // so exclude it. Same plugin + options as webpack's default minimizer.

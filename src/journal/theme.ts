@@ -5,8 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { getLook, subscribeLooks } from "./look";
-
 export const THEME_STORAGE_KEY = "matron-theme";
 export const THEME_VALUES = ["light", "dark"] as const;
 
@@ -68,7 +66,7 @@ export function applyTheme(explicit?: ThemePref): ResolvedTheme {
         : resolved === "dark"
           ? "#0f141c"
           : "#e6e4de";
-    const newShell = getLook("shell") === "new";
+    const newShell = document.documentElement.dataset.shellLook === "new";
     document
         .querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')
         ?.setAttribute("content", newShell && resolved === "dark" ? "black-translucent" : "default");
@@ -106,7 +104,7 @@ export function setTheme(preference: ThemePref): ThemePref {
 }
 
 applyTheme();
-subscribeLooks(() => applyTheme());
+document.addEventListener("matron-shell-look", () => applyTheme());
 colorScheme.addEventListener("change", () => {
     applyTheme();
     notifySubscribers();

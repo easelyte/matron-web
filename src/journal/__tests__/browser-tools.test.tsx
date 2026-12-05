@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { browserRestartCommand, browserToolsState } from "../browser-tools";
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
+import { reloadLooks, setLook } from "../look";
 import { MatronApp } from "../components";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
@@ -211,6 +212,7 @@ describe("Enable browser tools in the session menu", () => {
 
     beforeEach(() => {
         localStorage.clear();
+        reloadLooks({ fresh: true });
         container = document.createElement("div");
         document.body.append(container);
         root = createRoot(container);
@@ -239,6 +241,52 @@ describe("Enable browser tools in the session menu", () => {
         await act(async () => item().click());
         expect(send).toHaveBeenCalledWith("/restart --browser", "c1");
         expect(container.querySelector(".mj_ConversationMenu")).toBeNull();
+    });
+
+    it("confirms the restart only in the new look", async () => {
+        setLook("chats", "new");
+        const instance = client([op("hi")]);
+        const send = jest.spyOn(instance, "sendMessage").mockResolvedValue(true);
+        await act(async () => root.render(<MatronApp client={instance} />));
+        await openMenu();
+        await act(async () => item().click());
+        expect(send).not.toHaveBeenCalled();
+        expect(document.querySelector(".mn_Sheet_title")?.textContent).toBe("Enable browser tools?");
+        await act(async () =>
+            document
+                .querySelector(".mn_Sheet_scrim")!
+                .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        );
+        expect(send).not.toHaveBeenCalled();
+        expect(document.querySelector(".mn_Sheet_scrim")).toBeNull();
+        expect(document.activeElement).toBe(container.querySelector('[aria-label="Conversation actions"]'));
+        await openMenu();
+        await act(async () => item().click());
+        await act(async () => document.querySelector<HTMLButtonElement>(".mn_Sheet_footer button:last-child")!.click());
+        expect(send).toHaveBeenCalledWith("/restart --browser", "c1");
+    });
+
+    it("prevents repeated restart requests and keeps failures visible", async () => {
+        setLook("chats", "new");
+        const instance = client([op("hi")]);
+        let finish!: (ok: boolean) => void;
+        const send = jest.spyOn(instance, "sendMessage").mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        await act(async () => root.render(<MatronApp client={instance} />));
+        await openMenu();
+        await act(async () => item().click());
+        const primary = document.querySelector<HTMLButtonElement>(".mn_Sheet_footer button:last-child")!;
+        await act(async () => primary.click());
+        expect(primary.disabled).toBe(true);
+        await act(async () => primary.click());
+        expect(send).toHaveBeenCalledTimes(1);
+        await act(async () => finish(false));
+        expect(document.querySelector(".mn_SheetError")?.textContent).toContain("Try again");
+        expect(primary.disabled).toBe(false);
     });
 
     it("keeps the session's other opt-in extras when it adds browser tools", async () => {
