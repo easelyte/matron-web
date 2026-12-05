@@ -1,0 +1,91 @@
+{
+  "390": {
+    "titleX": 68
+  },
+  "700": {
+    "titleX": 66,
+    "hdrW": 618,
+    "labelXs": [],
+    "trackXs": []
+  },
+  "778": {
+    "titleX": 66,
+    "hdrW": 416,
+    "boxX": 66,
+    "labelXs": [],
+    "trackXs": [],
+    "folderW": 39
+  },
+  "900": {
+    "titleX": 66,
+    "hdrW": 416,
+    "boxX": 66,
+    "labelXs": [],
+    "trackXs": [],
+    "folderW": 39
+  },
+  "1000": {
+    "titleX": 66,
+    "hdrW": 483,
+    "boxX": 66,
+    "labelXs": [],
+    "trackXs": [],
+    "folderW": 106
+  },
+  "1100": {
+    "titleX": 66,
+    "hdrW": 583,
+    "boxX": 66,
+    "labelXs": [],
+    "trackXs": [],
+    "folderW": 122.83
+  },
+  "1280": {
+    "titleX": 66,
+    "hdrW": 763,
+    "boxX": 66,
+    "labelXs": [
+      352
+    ],
+    "trackXs": [
+      405
+    ],
+    "folderW": 122.83
+  },
+  "1440": {
+    "titleX": 66,
+    "hdrW": 923,
+    "boxX": 66,
+    "labelXs": [
+      404,
+      561,
+      561
+    ],
+    "trackXs": [
+      457,
+      601,
+      601
+    ],
+    "folderW": 122.83
+  },
+  "1500": {
+    "titleX": 66,
+    "hdrW": 983,
+    "boxX": 66,
+    "labelXs": [
+      325,
+      482,
+      482,
+      626,
+      626
+    ],
+    "trackXs": [
+      378,
+      522,
+      522,
+      661,
+      661
+    ],
+    "folderW": 100
+  }
+}
