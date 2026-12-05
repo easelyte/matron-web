@@ -1539,5 +1539,497 @@
         "verticalCentre": -0.5
       }
     }
+  },
+  "geometry-browser-1440-light-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 403
+  },
+  "geometry-standalone-1440-light-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 403
+  },
+  "geometry-mac-1440-light-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 74.7,
+    "headerCentre": 26,
+    "centreOffset": 48.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 396
+  },
+  "geometry-browser-1440-light-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 193
+  },
+  "geometry-standalone-1440-light-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 193
+  },
+  "geometry-mac-1440-light-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 74.7,
+    "headerCentre": 26,
+    "centreOffset": 48.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 186
+  },
+  "geometry-browser-1440-dark-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 403
+  },
+  "geometry-standalone-1440-dark-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 403
+  },
+  "geometry-mac-1440-dark-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 74.7,
+    "headerCentre": 26,
+    "centreOffset": 48.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 396
+  },
+  "geometry-browser-1440-dark-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 193
+  },
+  "geometry-standalone-1440-dark-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 193
+  },
+  "geometry-mac-1440-dark-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 74.7,
+    "headerCentre": 26,
+    "centreOffset": 48.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 186
+  },
+  "geometry-browser-900-light-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 403
+  },
+  "geometry-standalone-900-light-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 403
+  },
+  "geometry-mac-900-light-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 74.7,
+    "headerCentre": 26,
+    "centreOffset": 48.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 396
+  },
+  "geometry-browser-900-light-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 193
+  },
+  "geometry-standalone-900-light-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 193
+  },
+  "geometry-mac-900-light-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 74.7,
+    "headerCentre": 26,
+    "centreOffset": 48.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 186
+  },
+  "geometry-browser-900-dark-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 403
+  },
+  "geometry-standalone-900-dark-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 403
+  },
+  "geometry-mac-900-dark-no-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 74.7,
+    "headerCentre": 26,
+    "centreOffset": 48.7,
+    "coordinatorToFirst": 56,
+    "coordinatorToProjects": 56,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 396
+  },
+  "geometry-browser-900-dark-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 193
+  },
+  "geometry-standalone-900-dark-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 33.7,
+    "headerCentre": 26,
+    "centreOffset": 7.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 193
+  },
+  "geometry-mac-900-dark-pins": {
+    "avatarWidth": 36,
+    "avatarHeight": 36,
+    "avatarCentre": 74.7,
+    "headerCentre": 26,
+    "centreOffset": 48.7,
+    "coordinatorToFirst": 75,
+    "coordinatorToProjects": 266,
+    "pinPitch": [
+      59,
+      59
+    ],
+    "lastPinToProjects": 73,
+    "destinationPitch": [
+      55,
+      55,
+      55,
+      55,
+      55
+    ],
+    "footPitch": 55,
+    "boxesToSearch": 186
   }
 }
