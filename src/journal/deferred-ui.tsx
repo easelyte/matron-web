@@ -340,27 +340,30 @@ export const TrackerPane = deferred<TrackerPaneProps>(
 
 export const OpsPane = deferred<OpsPaneProps>(
     () => import("./ops/OpsPane").then((module) => module.OpsPane),
-    (props, failed) => (
-        <div className="mj_OpsPane" aria-busy={!failed}>
-            <div className="mj_TrackerPane_top mj_OpsPane_top">
-                <button
-                    type="button"
-                    className="mj_IconButton mj_TrackerPane_close"
-                    aria-label="Close ops"
-                    onClick={() => props.client.closeOpsView()}
-                >
-                    <CloseIcon />
-                </button>
-                <h1 className="mj_TrackerPane_title">Ops</h1>
-                <ShellHistoryArrows at="ops" />
+    (props, failed) => {
+        const opsTitle = getLook("shell") === "new" ? "Boxes" : "Ops";
+        return (
+            <div className="mj_OpsPane" aria-busy={!failed}>
+                <div className="mj_TrackerPane_top mj_OpsPane_top">
+                    <button
+                        type="button"
+                        className="mj_IconButton mj_TrackerPane_close"
+                        aria-label={`Close ${opsTitle.toLowerCase()}`}
+                        onClick={() => props.client.closeOpsView()}
+                    >
+                        <CloseIcon />
+                    </button>
+                    <h1 className="mj_TrackerPane_title">{opsTitle}</h1>
+                    <ShellHistoryArrows at="ops" />
+                </div>
+                {failed ? (
+                    <p className="mj_DeferredFailed" role="alert">
+                        {LOAD_FAILED}
+                    </p>
+                ) : null}
             </div>
-            {failed ? (
-                <p className="mj_DeferredFailed" role="alert">
-                    {LOAD_FAILED}
-                </p>
-            ) : null}
-        </div>
-    ),
+        );
+    },
 );
 
 /** The tracker's top bar, with its close button. */
