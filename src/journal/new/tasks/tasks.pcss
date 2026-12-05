@@ -274,6 +274,7 @@ Please see LICENSE files in the repository root for full details.
    the chat at the frame's stacked step (`cover`, which the frame's own stylesheets draw). */
 [data-look="new"].mj_ChatTasks {
     --mn-pending-layer-panel: 40;
+    --mn-pending-grip: 8px;
 
     min-width: 0;
     border-left: var(--matron-border-hair) solid var(--matron-line-default);
@@ -282,7 +283,32 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="beside"] {
+    position: relative;
     flex: none;
+}
+
+/* SH-10: the panel's border is the line; the grip is an invisible hit area across it. */
+[data-look="new"] .mn_TaskSidebar_grip {
+    position: absolute;
+    z-index: 1;
+    inset: 0 auto 0 calc(var(--mn-pending-grip) / -2);
+    width: var(--mn-pending-grip);
+    cursor: col-resize;
+    touch-action: none;
+}
+
+[data-look="new"] .mn_TaskSidebar_grip:hover::after,
+[data-look="new"] .mn_TaskSidebar_grip:active::after,
+[data-look="new"] .mn_TaskSidebar_grip:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 calc(var(--mn-pending-grip) / 2 - var(--matron-border-hair));
+    width: calc(var(--matron-border-hair) * 2);
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_TaskSidebar_grip:focus-visible {
+    outline: none;
 }
 
 /* The row is the sidebar's frame while it lies over the chat. */
