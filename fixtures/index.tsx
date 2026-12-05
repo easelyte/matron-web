@@ -1090,9 +1090,9 @@ if (fixtureParams.get("twofactor") === "1") {
 }
 if (fixtureParams.get("welcome") === "1") state.selectedConversationId = undefined;
 // Sign-in steps, with ?screen=login (fixtures only; no mail is sent and no secret is real):
-//   &reset=new|used|done opens the reset link page (/reset-password#token=…): the new-password form;
-//     the "expired or already used" step (server answers invalid_token); or the form already
-//     submitted. &forgot=1 plus the Forgot password? link reaches the request and sent steps.
+//   &reset=new|used opens the reset link page (/reset-password#token=…): the new-password form, or
+//     (used) the one whose link the server has already spent, which ends on the expired step.
+//     &forgot=1 plus the Forgot password? link reaches the request and sent steps.
 //   &twofactor=enrol answers a right password with the forced two-factor setup step; &tfaexpire=1
 //     makes its challenge expire, and a code of 000000 is wrong. Any other 6-digit code enrols.
 if (fixtureParams.get("screen") === "login") {
@@ -1102,7 +1102,7 @@ if (fixtureParams.get("screen") === "login") {
         window.history.replaceState(
             null,
             "",
-            "/reset-password" + (reset === "used" ? "#token=spent" : "#token=fixture"),
+            "/reset-password" + window.location.search + (reset === "used" ? "#token=spent" : "#token=fixture"),
         );
     stub.forgotPassword = async () => undefined;
     stub.resetPassword = async (_server: string, token: string) => {
