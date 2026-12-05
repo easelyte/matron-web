@@ -57,21 +57,18 @@ export function applyTheme(explicit?: ThemePref): ResolvedTheme {
     // Native window/tab chrome is painted by the browser, which needs a concrete
     // colour rather than a CSS custom property. Match the phone page or desktop rail.
     const phoneChrome = window.matchMedia?.("(max-width: 599px)").matches;
-    const chromeToken = phoneChrome ? "--matron-surface-page" : "--matron-surface-sunken";
-    // The stylesheet may not have arrived yet (including cold installed launches).
-    const fallback = phoneChrome
-        ? resolved === "dark"
-            ? "#141a24"
-            : "#f7f5f0"
-        : resolved === "dark"
-          ? "#0f141c"
-          : "#e6e4de";
     const newShell = document.documentElement.dataset.shellLook === "new";
     document
         .querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')
         ?.setAttribute("content", newShell && resolved === "dark" ? "black-translucent" : "default");
+    // Before the stylesheet arrives the token reads empty: the pre-paint script in index.html has
+    // already set the right colour, so leave it.
+    const tokens = getComputedStyle(document.documentElement);
     const chromeColor = newShell
-        ? getComputedStyle(document.documentElement).getPropertyValue(chromeToken).trim() || fallback
+        ? (phoneChrome
+              ? tokens.getPropertyValue("--matron-surface-page")
+              : tokens.getPropertyValue("--matron-surface-sunken")
+          ).trim()
         : resolved === "dark"
           ? "#262421"
           : "#ffffff";

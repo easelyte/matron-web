@@ -275,7 +275,7 @@ describe("pre-paint bootstrap parity", () => {
     it.each([
         ["new", "#141a24", "#f7f5f0"],
         ["current", "#262421", "#ffffff"],
-    ] as const)("matches phone chrome for the %s shell before and after CSS loads", (look, dark, light) => {
+    ] as const)("matches phone chrome for the %s shell before CSS loads", (look, dark, light) => {
         phone = true;
         window.history.replaceState(null, "", `?look.shell=${look}`);
         reloadLooks({ fresh: true });
@@ -294,7 +294,7 @@ describe("pre-paint bootstrap parity", () => {
                 const expectedStatus = look === "new" && preference === "dark" ? "black-translucent" : "default";
                 expect(status.content).toBe(expectedStatus);
                 expect(meta.content).toBe(color);
-                meta.content = "";
+                // Before CSS loads, applyTheme keeps the pre-paint colour rather than clearing it.
                 status.content = "";
                 theme.applyTheme(preference);
                 expect(meta.content).toBe(color);
@@ -364,8 +364,10 @@ describe("dark-canvas single-source drift guard", () => {
         if (!page) throw new Error("Missing dark page surface token");
         const currentCanvas = darkCanvasFromStylesheet().toLowerCase();
         expect(darkLiterals(bootstrapScript())).toEqual([page, newCanvas, currentCanvas]);
-        expect(darkLiterals(themeSource)).toEqual([page, newCanvas, currentCanvas]);
-        expect(themeSource).toContain("getPropertyValue(chromeToken)");
+        // Runtime reads the token; before the stylesheet arrives it keeps the pre-paint colour.
+        expect(darkLiterals(themeSource)).toEqual([currentCanvas]);
+        expect(themeSource).toContain('getPropertyValue("--matron-surface-page")');
+        expect(themeSource).toContain('getPropertyValue("--matron-surface-sunken")');
     });
 
     it("fails when the dark block omits the token even if it exists elsewhere", () => {
