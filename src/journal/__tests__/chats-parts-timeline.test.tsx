@@ -20,6 +20,7 @@ import {
     timelinePartsToolStream,
 } from "../new/chats/parts-fixtures-timeline";
 import * as skin from "../new/chats/skin";
+import type { JournalEvent } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
@@ -29,6 +30,42 @@ describe("new Chats timeline parts", () => {
     it("loads the timeline stylesheet in the lazy skin chunk", () => {
         const skin = readFileSync(resolve(__dirname, "../new/chats/skin.ts"), "utf8");
         expect(skin).toContain('import "./timeline-parts.pcss";');
+    });
+
+    it("keeps the original notice markup until the skin is available", async () => {
+        const client = { getSnapshot: () => ({ conversations: [] }) } as unknown as MatronJournalClient;
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const event: JournalEvent = {
+            seq: 1,
+            convo_id: "example-chat",
+            ts: 1,
+            sender: "agent:example",
+            type: "mission",
+            payload: { action: "updated", num: 7, title: "Example mission" },
+        };
+        const render = (loaded: typeof skin | undefined) =>
+            act(async () =>
+                root.render(
+                    <ChatsLookContext.Provider value={loaded}>
+                        <EventContent client={client} event={event} answeredPromptReplies={new Map()} />
+                    </ChatsLookContext.Provider>,
+                ),
+            );
+        try {
+            await render(undefined);
+            expect(container.textContent).toContain("Mission #7 renamed");
+            expect(container.textContent).not.toContain("Example mission");
+            expect(container.querySelector(".mj_QuietNotice_text")).toBeNull();
+            await render(skin);
+            expect(container.querySelector(".mj_QuietNotice_text")?.textContent).toBe(
+                "Mission #7 renamed · Example mission",
+            );
+            await render(undefined);
+            expect(container.querySelector(".mj_QuietNotice_text")).toBeNull();
+        } finally {
+            await act(async () => root.unmount());
+        }
     });
 
     it("provides renderable examples of the durable and live parts", async () => {

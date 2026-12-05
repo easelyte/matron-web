@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { quietTranscript, quietSystemEvent, quietNoticeFailure } from "../quiet-system";
+import { quietTranscript, quietSystemEvent, quietNoticeFailure } from "../new/chats/quiet-system";
 import { assembleTurns } from "../turn-assembly";
 import type { JournalEvent } from "../types";
 

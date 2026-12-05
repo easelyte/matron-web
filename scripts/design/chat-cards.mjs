@@ -29,7 +29,6 @@ const sections = {
     coordinatorReleased: 11,
     routineSaved: 12,
     routineDeleted: 13,
-    deferred: 15,
     missed: 16,
     noCoordinator: 17,
     failedRoutine: 18,
@@ -169,7 +168,7 @@ try {
                 await row.screenshot({ path: `.superpowers/shots/${name}-${key}.png` });
             }
         }
-        for (const seq of [2, 14, 27, 41]) {
+        for (const seq of [2, 14, 15, 27, 41]) {
             if (await page.locator(`[data-event-id="${seq}"]`).count()) {
                 console.log(name, "hidden event visible", seq);
                 failures++;

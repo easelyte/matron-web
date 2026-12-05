@@ -345,7 +345,7 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
+import { CHATS_FIELD_MAX_PX, ChatsLookContext, type ChatsSkin, useChatsLook, useChatsLookOn } from "./chats-look";
 import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -3302,18 +3302,6 @@ export function buildUsageMeters(
         .map((entry) => entry.meter);
 }
 
-/** New look: account meters first, box vitals last (the old look keeps its own order). */
-function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): NonNullable<SessionStatus["limits"]> {
-    const rank = (meter: NonNullable<SessionStatus["limits"]>[number]): number => {
-        const base = usageOrderRank(meter);
-        return base < 2 ? base + 7 : base === 4 ? 5 : base === 5 ? 4 : base;
-    };
-    return meters
-        .map((meter, index) => ({ meter, index }))
-        .sort((a, b) => rank(a.meter) - rank(b.meter) || a.index - b.index)
-        .map((entry) => entry.meter);
-}
-
 // "claude-sonnet-4-5" → "sonnet-4-5" for the <560 compact subtitle.
 function shortModelName(model: string): string {
     return model.replace(/^(claude|gpt|openai|anthropic)[-/]/i, "").trim() || model;
@@ -4466,7 +4454,7 @@ function boxVitalsOf(state: ClientState, conversation: { agent_device_id?: numbe
  * The pane-width bands are the fallback where there is no laid-out header. */
 function useNewHeaderFit(
     ref: React.RefObject<HTMLElement | null>,
-    enabled: boolean,
+    skin: ChatsSkin | undefined,
     metaKey: string,
     codex: boolean,
     contextPercent: number | undefined,
@@ -4474,88 +4462,20 @@ function useNewHeaderFit(
     hasRooms: boolean,
 ): { step: number; vitalsHidden: boolean } | undefined {
     const [fit, setFit] = useState<{ step: number; vitalsHidden: boolean }>();
-    useLayoutEffect(() => {
-        const header = ref.current;
-        if (!enabled || !header) return;
-        let active = true;
-        const measure = (): void => {
-            if (!active || !header.clientWidth || window.innerWidth <= CHAT_PANE_NARROW_PX) return;
-            const css = getComputedStyle(header);
-            const px = (prop: string): number => parseFloat(css.getPropertyValue(prop)) || 0;
-            const content = header.clientWidth - px("padding-left") - px("padding-right");
-            // Source: the Claude grid (Context | Week/Fable) fits above 810px,
-            // the two-cell Codex account above 670px; their vitals columns at
-            // 940px and above 810px respectively.
-            const vitalsHidden = codex ? content <= 810 : content < 940;
-            let step = 0;
-            if (content <= (codex ? 670 : 810)) {
-                const meta = header.querySelector<HTMLElement>(".mj_HeaderMeta");
-                const avatar = header.querySelector<HTMLElement>(".mn_ChatAvatar");
-                const button = header.querySelector<HTMLElement>(".mj_HeaderControls .mj_IconButton");
-                if (!meta || !avatar || !button) return;
-                // Measure the untruncated line in its actual fonts. Absolute layout
-                // prevents the intrinsic width from affecting the header's tracks.
-                const saved = meta.style.cssText;
-                meta.style.position = "absolute";
-                meta.style.width = "max-content";
-                meta.style.maxWidth = "none";
-                meta.style.contain = "none";
-                const natural = meta.getBoundingClientRect().width;
-                meta.style.cssText = saved;
-                const gap = px("column-gap");
-                const controls = header.querySelector<HTMLElement>(".mj_HeaderControls");
-                const buttonGap = controls ? parseFloat(getComputedStyle(controls).columnGap) || 0 : 0;
-                const buttonWidth = button.getBoundingClientRect().width;
-                // 16px of clearance from the second line before the next control.
-                // Back stays where the app places it; do not count it as a control
-                // in the prototype's fitting algorithm.
-                const available = content - avatar.getBoundingClientRect().width - gap - natural - 16;
-                let count = 4 + Number(hasRooms) + Number(contextPercent !== undefined) + Number(hasMeters);
-                const controlsWidth = (): number => count * buttonWidth + (count - 1) * buttonGap;
-                // The remaining Context cell has ordinary 8px label/track/value
-                // gaps. Measure its figure because a 100% reading is wider.
-                const canvas = document.createElement("canvas").getContext("2d");
-                const font = getComputedStyle(meta);
-                let contextWidth = 0;
-                if (canvas && contextPercent !== undefined) {
-                    canvas.font = `400 ${font.fontSize} ${font.fontFamily}`;
-                    const label = canvas.measureText("Context").width;
-                    canvas.font = `500 ${font.fontSize} ${font.fontFamily}`;
-                    // The visible figure uses tabular numbers; Canvas has no
-                    // font-variant-numeric setting. The font's zero has that
-                    // advance (unlike the narrower proportional 1).
-                    const digits = String(Math.round(contextPercent)).replace(/\d/g, "0");
-                    const percent = canvas.measureText(`${digits}%`).width;
-                    contextWidth = label + 44 + percent + 16;
-                }
-                step = 1;
-                if (!contextWidth || available < controlsWidth() + gap + contextWidth) {
-                    step = 2;
-                    if (available < controlsWidth()) {
-                        step = 3;
-                        count -= Number(hasRooms);
-                        if (available < controlsWidth()) {
-                            step = 4;
-                            count -= Number(contextPercent !== undefined);
-                            if (available < controlsWidth()) step = 5;
-                        }
-                    }
-                }
-            }
-            setFit((prev) =>
-                prev?.step === step && prev.vitalsHidden === vitalsHidden ? prev : { step, vitalsHidden },
-            );
-        };
-        measure();
-        const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
-        observer?.observe(header);
-        void document.fonts?.ready.then(measure);
-        return () => {
-            active = false;
-            observer?.disconnect();
-        };
-    }, [ref, enabled, metaKey, codex, contextPercent, hasMeters, hasRooms]);
-    return enabled ? fit : undefined;
+    useLayoutEffect(
+        () =>
+            skin?.observeHeaderFit(
+                ref.current,
+                CHAT_PANE_NARROW_PX,
+                codex,
+                contextPercent,
+                hasMeters,
+                hasRooms,
+                setFit,
+            ),
+        [ref, skin, metaKey, codex, contextPercent, hasMeters, hasRooms],
+    );
+    return skin ? fit : undefined;
 }
 
 function ChatHeader({
@@ -4577,9 +4497,9 @@ function ChatHeader({
     const runState = conversation?.session_state;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     // The new Chats look reads Week over Fable; the current look's grid reads Fable over Week.
-    const skinOn = Boolean(useContext(ChatsLookContext));
+    const skin = useContext(ChatsLookContext);
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
-    const meters = skinOn ? newHeaderMeters(builtMeters) : builtMeters;
+    const meters = skin?.newHeaderMeters(builtMeters) ?? builtMeters;
     const shortModel = status?.model ? shortModelName(status.model) : undefined;
     const browserTools = status?.extras?.includes("browser");
     const browserToolsIndicator = (label?: string): React.ReactNode =>
@@ -4602,7 +4522,6 @@ function ChatHeader({
     const missionLinks =
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
-    const skin = useContext(ChatsLookContext);
     const boxName = skin
         ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim()
         : undefined;
@@ -4628,7 +4547,7 @@ function ChatHeader({
     const headerRef = useRef<HTMLElement>(null);
     const fit = useNewHeaderFit(
         headerRef,
-        Boolean(skin),
+        skin,
         JSON.stringify([boxName, status?.model, status?.effort, status?.workdir, room]),
         conversation?.agent_kind === "codex",
         status?.context ? (normalizePercent(status.context.pct) ?? 0) : undefined,
@@ -5797,13 +5716,13 @@ function SystemNoticeRow({
     body: string;
 }): React.ReactElement {
     const skin = useContext(ChatsLookContext);
-    const failed = skin?.quietNoticeFailure(event);
+    const presentation = skin?.quietNoticePresentation(event, notice);
     return (
-        <details className={`mj_SystemNotice${failed ? " mj_QuietLine_failed" : ""}`} data-notice-kind={notice.kind}>
+        <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
             <summary title={notice.summary}>
                 <ChevronDownIcon className="mj_SystemNotice_chevron" aria-hidden="true" />
                 <span className="mj_SystemNotice_icon" aria-hidden="true">
-                    {skin && notice.kind === "restart" ? <RefreshIcon /> : notice.icon}
+                    {presentation?.icon ?? notice.icon}
                 </span>
                 <span className="mj_SystemNotice_summary">{notice.summary}</span>
                 <time className="mj_SystemNotice_time" dateTime={new Date(event.ts).toISOString()}>
@@ -6602,7 +6521,8 @@ export function EventContent({
 }): React.ReactElement | null {
     const skin = useContext(ChatsLookContext);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
-    if (skin?.hasQuietLine(event)) return <skin.QuietLine event={event} client={client} />;
+    const quiet = skin?.quietLine(event, client);
+    if (quiet) return quiet;
     switch (event.type) {
         case "text": {
             // A tracker fallback text (payload.fallback_for set) is the plain-text mirror the
@@ -7428,7 +7348,7 @@ function SenderHeader({
     // beside an initial circle. Only the message's own model counts: the session's current model
     // would relabel older messages after a /model switch. Everyone else keeps their own name.
     const skin = useContext(ChatsLookContext);
-    const model = skin && !label ? ownAgentModel(event) : undefined;
+    const model = !label ? skin?.ownAgentModel(event) : undefined;
     const name = label ? label.name : skin && model ? skin.agentName(model, event.sender) : displaySender(event.sender);
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
@@ -7449,13 +7369,6 @@ function SenderHeader({
             )}
         </span>
     );
-}
-
-/** The model an agent's own message says it was written by, when the event carries one. */
-function ownAgentModel(event: JournalEvent): string | undefined {
-    if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) return undefined;
-    const model = event.payload?.model;
-    return typeof model === "string" && model.trim() ? model : undefined;
 }
 
 function MsgAvatar(): React.ReactElement {
@@ -7821,16 +7734,7 @@ function Timeline({
     );
     // The new look names a streaming reply as its agent's last message was named, so the name
     // does not change when the reply lands; "agent" before the agent has written anything.
-    const streamName = useMemo(() => {
-        if (!chatsSkin) return "agent";
-        for (let index = state.events.length - 1; index >= 0; index -= 1) {
-            const event = state.events[index];
-            if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) continue;
-            const model = ownAgentModel(event);
-            return model ? chatsSkin.agentName(model, event.sender) : displaySender(event.sender);
-        }
-        return "agent";
-    }, [chatsSkin, state.events]);
+    const streamName = useMemo(() => chatsSkin?.streamAgentName(state.events) ?? "agent", [chatsSkin, state.events]);
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -7933,16 +7837,12 @@ function Timeline({
                     continuation:
                         previous?.kind === "event" &&
                         sameSection(previous.event, item.event) &&
-                        (!chatsSkin ||
-                            (!chatsSkin.quietSystemEvent(previous.event) && !chatsSkin.quietSystemEvent(item.event))) &&
+                        !chatsSkin?.breakQuietSection(previous.event, item.event) &&
                         !newDay,
                     lastInSection:
                         next?.kind !== "event" ||
                         !sameSection(item.event, next.event) ||
-                        Boolean(
-                            chatsSkin &&
-                            (chatsSkin.quietSystemEvent(item.event) || chatsSkin.quietSystemEvent(next.event)),
-                        ),
+                        Boolean(chatsSkin?.breakQuietSection(item.event, next.event)),
                 });
             } else {
                 out.push({ key: `${conversation}:m-${item.message.localId}`, kind: "pending", message: item.message });

@@ -276,29 +276,6 @@
         222
       ]
     },
-    "deferred": {
-      "font": 11,
-      "weight": 400,
-      "line": 15.4,
-      "radius": 10,
-      "top": 1,
-      "bottom": 1,
-      "left": 10,
-      "right": 10,
-      "height": 17.390625,
-      "gap": 5,
-      "icon": 11,
-      "color": [
-        92,
-        87,
-        79
-      ],
-      "background": [
-        230,
-        228,
-        222
-      ]
-    },
     "missed": {
       "font": 11,
       "weight": 400,
@@ -1129,29 +1106,6 @@
         222
       ]
     },
-    "deferred": {
-      "font": 11,
-      "weight": 400,
-      "line": 15.4,
-      "radius": 10,
-      "top": 1,
-      "bottom": 1,
-      "left": 10,
-      "right": 10,
-      "height": 17.390625,
-      "gap": 5,
-      "icon": 11,
-      "color": [
-        92,
-        87,
-        79
-      ],
-      "background": [
-        230,
-        228,
-        222
-      ]
-    },
     "missed": {
       "font": 11,
       "weight": 400,
@@ -1960,29 +1914,6 @@
       ]
     },
     "routineDeleted": {
-      "font": 11,
-      "weight": 400,
-      "line": 15.4,
-      "radius": 10,
-      "top": 1,
-      "bottom": 1,
-      "left": 10,
-      "right": 10,
-      "height": 17.390625,
-      "gap": 5,
-      "icon": 11,
-      "color": [
-        173,
-        182,
-        195
-      ],
-      "background": [
-        15,
-        20,
-        28
-      ]
-    },
-    "deferred": {
       "font": 11,
       "weight": 400,
       "line": 15.4,

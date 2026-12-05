@@ -5,9 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { systemNotice } from "./system-notice";
-import { bridgeTextKind, isOperatorEvent } from "./turn-assembly";
-import { asString, type JournalEvent } from "./types";
+import { systemNotice } from "../../system-notice";
+import { bridgeTextKind, isOperatorEvent } from "../../turn-assembly";
+import { asString, type JournalEvent } from "../../types";
 
 export function quietSystemEvent(event: JournalEvent): boolean {
     return (

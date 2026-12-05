@@ -6,19 +6,21 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React from "react";
+import { MissionNotice, MemoryNotice } from "../../tracker/cards";
+import { CoordinatorEventNotice } from "../../coordinator-notices";
 import { FailedIcon, RefreshIcon } from "../../icons";
 import { workerKind, type MatronJournalClient } from "../../client";
 import { bridgeTextKind } from "../../turn-assembly";
 import { noticeText } from "../../turn-card";
-import { asString, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
-import { quietSystemEvent } from "../../quiet-system";
-import { systemNotice } from "../../system-notice";
+import { asNumber, asString, isObject, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
+import { quietNoticeFailure, quietSystemEvent } from "./quiet-system";
+import { systemNotice, type SystemNotice } from "../../system-notice";
 
-export function hasQuietLine(event: JournalEvent): boolean {
+function hasQuietLine(event: JournalEvent): boolean {
     return event.type === "spawn_outcome" || (event.type === "text" && quietSystemEvent(event) && !systemNotice(event));
 }
 
-export function QuietLine({ event, client }: { event: JournalEvent; client: MatronJournalClient }): React.ReactElement {
+function QuietLine({ event, client }: { event: JournalEvent; client: MatronJournalClient }): React.ReactElement {
     const spawn = event.type === "spawn_outcome";
     const body = spawn ? spawnOutcomeSnippet(event.payload) : asString(event.payload.body);
     const kind = spawnOutcomeKind(event.payload);
@@ -54,4 +56,44 @@ export function QuietLine({ event, client }: { event: JournalEvent; client: Matr
             )}
         </div>
     );
+}
+
+/** Decorations for the shared expandable bridge notice. */
+export function quietNoticePresentation(event: JournalEvent, notice: SystemNotice) {
+    return {
+        className: quietNoticeFailure(event) ? "mj_SystemNotice mj_QuietLine_failed" : "mj_SystemNotice",
+        icon: notice.kind === "restart" ? <RefreshIcon /> : notice.icon,
+    };
+}
+
+/** A quiet system line always starts a new section. */
+export function breakQuietSection(left: JournalEvent, right: JournalEvent): boolean {
+    return quietSystemEvent(left) || quietSystemEvent(right);
+}
+
+/** The new look adds mission detail and truncates long notice labels. */
+function quietNoticeText(event: JournalEvent, text: string): React.ReactElement {
+    if (event.type === "mission") {
+        const payload = event.payload;
+        const title = asString(payload.title).trim();
+        const handedTo = isObject(payload.handed_over) ? asString(payload.handed_over.to).trim() : "";
+        if (payload.action === "updated" && title) text += ` · ${title}`;
+        else if (payload.action === "left" && !handedTo) text = `Left mission #${asNumber(payload.num)}`;
+    }
+    return <span className="mj_QuietNotice_text">{text}</span>;
+}
+
+export function quietLine(event: JournalEvent, client: MatronJournalClient): React.ReactElement | undefined {
+    switch (event.type) {
+        case "mission":
+            return <MissionNotice client={client} event={event} label={quietNoticeText} />;
+        case "memory":
+            return <MemoryNotice client={client} event={event} label={quietNoticeText} />;
+        case "coordinator":
+        case "routine":
+        case "consent_decision":
+            return <CoordinatorEventNotice event={event} warningClass=" mj_QuietLine_failed" />;
+        default:
+            return hasQuietLine(event) ? <QuietLine event={event} client={client} /> : undefined;
+    }
 }

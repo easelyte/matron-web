@@ -15,7 +15,6 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
-import { ChatsLookContext } from "../chats-look";
 import type { MatronJournalClient } from "../client";
 import { ChevronRightIcon } from "../icons";
 import { MarkdownBody } from "../markdown";
@@ -334,9 +333,11 @@ export function MilestoneCard({
 export function MemoryNotice({
     client,
     event,
+    label,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
+    label?: (event: JournalEvent, text: string) => React.ReactNode;
 }): React.ReactElement {
     const payload = event.payload;
     const name = asString(payload.name).trim();
@@ -355,7 +356,7 @@ export function MemoryNotice({
             <span className="mj_TrackerMissionNotice_flag" aria-hidden="true">
                 🧠
             </span>
-            <span className="mj_QuietNotice_text">{text}</span>
+            {label?.(event, text) ?? text}
         </button>
     );
 }
@@ -363,11 +364,12 @@ export function MemoryNotice({
 export function MissionNotice({
     client,
     event,
+    label,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
+    label?: (event: JournalEvent, text: string) => React.ReactNode;
 }): React.ReactElement {
-    const newLook = Boolean(React.useContext(ChatsLookContext));
     const payload = event.payload;
     const num = asNumber(payload.num);
     const title = asString(payload.title).trim();
@@ -383,7 +385,7 @@ export function MissionNotice({
     } else if (action === "joined") {
         text = `Joined mission #${num}`;
     } else if (action === "updated") {
-        text = `Mission #${num} renamed${newLook && title ? ` · ${title}` : ""}`;
+        text = `Mission #${num} renamed`;
     } else if (action === "closed") {
         const nums = Array.isArray(payload.open_item_nums)
             ? payload.open_item_nums.filter((value): value is number => typeof value === "number")
@@ -391,8 +393,6 @@ export function MissionNotice({
         text = nums.length
             ? `Mission #${num} closed over ${nums.map((value) => `#${value}`).join(", ")}`
             : `Mission #${num} closed`;
-    } else if (newLook && action === "left") {
-        text = `Left mission #${num}`;
     } else {
         text = `Mission #${num}`;
     }
@@ -402,7 +402,7 @@ export function MissionNotice({
             <span className="mj_TrackerMissionNotice_flag" aria-hidden="true">
                 🏁
             </span>
-            <span className="mj_QuietNotice_text">{text}</span>
+            {label?.(event, text) ?? text}
         </button>
     );
 }
