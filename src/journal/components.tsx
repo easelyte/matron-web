@@ -1452,8 +1452,8 @@ interface ConversationRowProps {
     needsYou: number;
     isNew: boolean;
     timestamp: string;
-    /** The render clock, for the new look's relative row time. */
-    now?: number;
+    /** The new look's relative row time; stable until the displayed label changes. */
+    relativeTime?: string;
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
@@ -1478,7 +1478,7 @@ const ConversationRow = React.memo(function ConversationRow({
     needsYou,
     isNew,
     timestamp,
-    now,
+    relativeTime,
     collapsedCount,
     collapsedUnread,
     agents,
@@ -1503,8 +1503,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 needsYou={needsYou}
                 isNew={isNew}
                 timestamp={timestamp}
-                lastTs={conversation.last_ts ?? conversation.created_at}
-                now={now}
+                relativeTime={relativeTime}
                 collapsedCount={collapsedCount}
                 collapsedUnread={collapsedUnread}
                 preview={preview}
@@ -2268,6 +2267,13 @@ function ConversationListView({
         const collapsedSubagentUnread = collapsedSubagentChildren.some((child) =>
             effectiveUnread(child, state.unreadOverrideIds),
         );
+        const lastTs = conversation.last_ts ?? conversation.created_at;
+        // Pass the displayed label, not the ever-changing render clock: otherwise every
+        // memoised row re-renders when any conversation is opened or updated.
+        const relativeTime =
+            chatsSkin && !isSubagent && Number.isFinite(new Date(lastTs).getTime())
+                ? chatsSkin.relativeAge(renderNow - lastTs)
+                : undefined;
         return (
             <ConversationRow
                 key={conversation.id}
@@ -2282,8 +2288,8 @@ function ConversationListView({
                 menuOpen={conversationMenu?.conversationId === conversation.id}
                 needsYou={needsYou}
                 isNew={isNew}
-                timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
-                now={renderNow}
+                timestamp={relativeDayLabel(lastTs, renderNow)}
+                relativeTime={relativeTime}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}

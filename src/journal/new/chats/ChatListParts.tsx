@@ -15,6 +15,7 @@ import React from "react";
 
 import { workerKind } from "../../client";
 import type { ConversationRowActions } from "../../components";
+import { dateTimeFormat } from "../../date-format";
 import {
     BranchIcon,
     ChevronLeftIcon,
@@ -51,9 +52,8 @@ export interface ChatRowProps {
     needsYou: number;
     isNew: boolean;
     timestamp: string;
-    /** Last activity and the render clock, for the relative time on the right; absent shows the clock label. */
-    lastTs?: number;
-    now?: number;
+    /** Relative time on the right; absent shows the clock label. */
+    relativeTime?: string;
     collapsedCount: number;
     collapsedUnread: boolean;
     preview: string;
@@ -86,8 +86,7 @@ export function ChatRow({
     needsYou,
     isNew,
     timestamp,
-    lastTs,
-    now,
+    relativeTime,
     collapsedCount,
     collapsedUnread,
     preview,
@@ -102,7 +101,7 @@ export function ChatRow({
             : agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name?.trim() ||
               conversation.agent_device_name?.trim() ||
               undefined;
-    const relative = lastTs !== undefined && now !== undefined && Number.isFinite(lastTs);
+    const lastTs = conversation.last_ts ?? conversation.created_at;
     const state = rowState(conversation);
     const worker = workerKind(conversation);
     const autoTitle = conversation.auto_title;
@@ -190,15 +189,12 @@ export function ChatRow({
                     <span
                         className="mn_ChatRow_time"
                         title={
-                            relative
-                                ? new Date(lastTs).toLocaleString(undefined, {
-                                      dateStyle: "medium",
-                                      timeStyle: "short",
-                                  })
+                            relativeTime !== undefined
+                                ? dateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(lastTs)
                                 : undefined
                         }
                     >
-                        {relative ? relativeAge(now - lastTs) : timestamp}
+                        {relativeTime ?? timestamp}
                     </span>
                     {(isNew || needsYou > 0 || conversation.unread_count > 0 || overrideUnread) && (
                         <span className="mn_ChatRow_badges">

@@ -47,7 +47,7 @@ export {
     splitFolderPath,
     usageWord,
 } from "./ChatScreen";
-export { ChatListFilters, ChatRow } from "./ChatListParts";
+export { ChatListFilters, ChatRow, relativeAge } from "./ChatListParts";
 export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 
