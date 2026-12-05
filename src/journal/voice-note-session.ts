@@ -11,8 +11,8 @@ Please see LICENSE files in the repository root for full details.
  * the user looked elsewhere. Now a surface (the chat composer, an item's reply box) starts a note
  * here with the place it belongs to, and from then on the microphone, the MediaRecorder and their
  * timers live here: a conversation's note keeps recording across any navigation, and Stop from
- * anywhere (the composer's own bar, the app-wide indicator) sends it to that conversation, never to
- * whatever is on screen.
+ * anywhere sends it to that conversation, never to whatever is on screen. The new chat composer
+ * can stop for review first, retaining the finalized blob with the same target until Send.
  *
  * One note at a time: a start for another place while one is recording is refused, naming where the
  * live note is going. An item reply's note is not persistent: its surface ends it when it leaves, as
@@ -22,7 +22,8 @@ Please see LICENSE files in the repository root for full details.
  * session binding, a 5-minute cap, an onstop watchdog and late-error guards.
  */
 
-export type VoiceState = "idle" | "requesting" | "recording" | "error";
+export type VoiceState = "idle" | "requesting" | "recording" | "review" | "error";
+export type VoiceStopDisposition = "send" | "discard" | "review";
 
 /** Where a finished recording was made: the caller's context at mic time, and the session then. */
 export interface VoiceRecordingContext {
@@ -53,6 +54,8 @@ export interface VoiceNoteStart extends VoiceNoteTarget {
     deliverAway?: VoiceNoteDeliver;
     /** The starting surface's sender: used for a note that isn't persistent. */
     deliver: VoiceNoteDeliver;
+    /** A review-enabled note stops at the duration cap without sending unreviewed audio. */
+    reviewOnLimit?: boolean;
 }
 
 /** A note finished away from its surface that didn't send; kept for Retry until discarded. */
@@ -69,9 +72,11 @@ export interface VoiceNoteSnapshot {
     errorMessage: string | null;
     elapsedMs: number;
     waveformActive: boolean;
+    /** Finalized audio held until the user sends or discards it. */
+    reviewBlob: Blob | null;
     /** A stop was committed and the recorder has not finalized yet. */
     stopInFlight: boolean;
-    /** A persistent note is recording and no surface showing its own bar is on screen. */
+    /** A persistent note is recording or ready for review, away from its own surface. */
     showsIndicator: boolean;
     /** A note finished away from its surface is being sent. */
     sending: VoiceNoteTarget | null;
@@ -99,6 +104,7 @@ export class VoiceNoteSession {
         errorMessage: null,
         elapsedMs: 0,
         waveformActive: false,
+        reviewBlob: null,
         stopInFlight: false,
         showsIndicator: false,
         sending: null,
@@ -110,6 +116,7 @@ export class VoiceNoteSession {
     private errorMessage: string | null = null;
     private elapsedMs = 0;
     private waveformActive = false;
+    private reviewBlob: Blob | null = null;
     private sending: VoiceNoteTarget | null = null;
     private sendsInFlight = 0;
     private failures: VoiceNoteFailure[] = [];
@@ -131,7 +138,7 @@ export class VoiceNoteSession {
     private tickTimer: ReturnType<typeof setInterval> | null = null;
     private watchdogTimer: ReturnType<typeof setTimeout> | null = null;
     private acquireTimer: ReturnType<typeof setTimeout> | null = null;
-    private disposition: "send" | "discard" = "discard";
+    private disposition: VoiceStopDisposition = "discard";
     private sendInFlight = false;
     private stoppedAway = false;
     private stopInFlight = false;
@@ -174,8 +181,13 @@ export class VoiceNoteSession {
      */
     public start(start: VoiceNoteStart): string | null {
         if (!this.supported) return null;
-        if (this.target && (this.voiceState === "requesting" || this.voiceState === "recording")) {
+        if (
+            this.target &&
+            (this.voiceState === "requesting" || this.voiceState === "recording" || this.voiceState === "review")
+        ) {
             if (this.target.key === start.key) return null;
+            if (this.voiceState === "review")
+                return `A voice note for “${this.target.title}” is ready for review. Send or discard it first.`;
             return `Already recording a voice note for “${this.target.title}”. Send or cancel it first.`;
         }
         const gen = ++this.gen;
@@ -228,8 +240,19 @@ export class VoiceNoteSession {
         return null;
     }
 
-    /** Stops the live note: "send" sends it to the place it was started for. */
-    public stop(disposition: "send" | "discard"): void {
+    /** Stops the live note, or sends/discards a finalized review. The target never changes. */
+    public stop(disposition: VoiceStopDisposition): void {
+        if (this.voiceState === "review") {
+            const blob = this.reviewBlob;
+            const start = this.target;
+            const sessionGen = this.recordingSessionGen;
+            const away = this.snapshot.showsIndicator;
+            this.setIdle();
+            if (disposition === "send" && blob && start && this.client.sessionGeneration === sessionGen) {
+                this.deliver(blob, start, sessionGen, away);
+            }
+            return;
+        }
         const recorder = this.mediaRecorder;
         if (!recorder || recorder.state === "inactive") return;
         if (disposition === "send") {
@@ -239,9 +262,13 @@ export class VoiceNoteSession {
             // it goes out on its own, never taking a draft from a composer that opens meanwhile.
             this.stoppedAway = this.snapshot.showsIndicator;
         } else if (!this.sendInFlight) {
-            this.disposition = "discard";
+            this.disposition = disposition;
         }
         this.stopInFlight = true;
+        if (this.tickTimer !== null) clearInterval(this.tickTimer);
+        this.tickTimer = null;
+        if (this.deadlineTimer !== null) clearTimeout(this.deadlineTimer);
+        this.deadlineTimer = null;
         const rid = this.recordingId;
         const localChunks = this.chunks;
         this.watchdogTimer = setTimeout(() => {
@@ -253,7 +280,10 @@ export class VoiceNoteSession {
             });
             this.finalize(rid, localChunks);
         }, 3000);
+        if (disposition === "review") this.elapsedMs = Date.now() - this.recordingStartMs;
         recorder.stop();
+        // The recorder has been told to flush its final chunk. No more live level or elapsed work.
+        if (disposition === "review") this.releaseMedia();
         this.emit();
     }
 
@@ -264,18 +294,20 @@ export class VoiceNoteSession {
             clearTimeout(this.acquireTimer);
             this.acquireTimer = null;
         }
-        if (this.voiceState === "requesting") {
+        if (this.voiceState === "requesting" || this.voiceState === "review") {
             this.setIdle();
             return;
         }
         if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") this.stop("discard");
+        // A review stop still awaiting its final chunk must not resurrect a cancelled note.
+        if (this.disposition === "review") this.disposition = "discard";
         this.releaseMedia();
     }
 
     /** Aborts the live note or request only if it is for `key`. */
     public cancelIfTargeting(key: string): void {
         if (this.target?.key !== key) return;
-        if (this.voiceState !== "requesting" && this.voiceState !== "recording") return;
+        if (this.voiceState !== "requesting" && this.voiceState !== "recording" && this.voiceState !== "review") return;
         this.cancel();
     }
 
@@ -329,7 +361,7 @@ export class VoiceNoteSession {
         const live = target && this.voiceState !== "idle" ? target : null;
         const showsIndicator = Boolean(
             live?.persistent &&
-            this.voiceState === "recording" &&
+            (this.voiceState === "recording" || this.voiceState === "review") &&
             ![...this.surfaces.values()].some((surface) => surface.key === live.key),
         );
         this.snapshot = {
@@ -344,6 +376,7 @@ export class VoiceNoteSession {
             errorMessage: this.voiceState === "error" ? this.errorMessage : null,
             elapsedMs: this.elapsedMs,
             waveformActive: this.waveformActive,
+            reviewBlob: this.reviewBlob,
             stopInFlight: this.stopInFlight,
             showsIndicator,
             sending: this.sending,
@@ -357,6 +390,7 @@ export class VoiceNoteSession {
         this.errorMessage = null;
         this.elapsedMs = 0;
         this.target = null;
+        this.reviewBlob = null;
         this.emit();
     }
 
@@ -425,6 +459,7 @@ export class VoiceNoteSession {
 
         const mime = this.recMime || "audio/webm";
         const blob = localChunks.length ? new Blob(localChunks, { type: mime }) : null;
+        this.chunks = [];
         const wantSend = this.disposition === "send";
         const start = this.target;
         const capturedSessionGen = this.recordingSessionGen;
@@ -446,7 +481,8 @@ export class VoiceNoteSession {
             return;
         }
 
-        if (wantSend && !blob) {
+        const wantReview = this.disposition === "review";
+        if ((wantSend || wantReview) && !blob) {
             this.errorMessage = "Recording failed to save.";
             this.voiceState = "error";
             console.warn("voice: committed recording contained no audio", {
@@ -463,6 +499,12 @@ export class VoiceNoteSession {
 
         this.sendInFlight = false;
         this.stopInFlight = false;
+        if (wantReview && blob && start && this.client.sessionGeneration === capturedSessionGen) {
+            this.reviewBlob = blob;
+            this.voiceState = "review";
+            this.emit();
+            return;
+        }
         if (this.voiceState !== "error") this.setIdle();
         else this.emit();
 
@@ -564,20 +606,35 @@ export class VoiceNoteSession {
             this.finalized = false;
             this.recordingStartMs = Date.now();
             this.elapsedMs = 0;
-            this.tickTimer = setInterval(() => {
+            const updateElapsed = (): void => {
+                if (this.stopInFlight) return;
                 this.elapsedMs = Date.now() - this.recordingStartMs;
                 this.emit();
-            }, 500);
-            this.deadlineTimer = setTimeout(() => {
-                if (Date.now() - this.recordingStartMs >= MAX_RECORDING_MS) this.stop("send");
-            }, MAX_RECORDING_MS);
-            const reconcileDurationCap = (): void => {
-                if (document.visibilityState === "visible" && Date.now() - this.recordingStartMs >= MAX_RECORDING_MS) {
-                    this.stop("send");
+            };
+            const startTick = (): void => {
+                if (this.tickTimer === null && !document.hidden) this.tickTimer = setInterval(updateElapsed, 500);
+            };
+            startTick();
+            const stopAtLimit = (): void => {
+                if (Date.now() - this.recordingStartMs >= MAX_RECORDING_MS) {
+                    this.stop(this.target?.reviewOnLimit ? "review" : "send");
                 }
             };
-            this.visibilityHandler = reconcileDurationCap;
-            document.addEventListener("visibilitychange", reconcileDurationCap);
+            this.deadlineTimer = setTimeout(stopAtLimit, MAX_RECORDING_MS);
+            const reconcileVisibility = (): void => {
+                if (this.stopInFlight || this.voiceState !== "recording") return;
+                if (document.hidden) {
+                    if (this.tickTimer !== null) clearInterval(this.tickTimer);
+                    this.tickTimer = null;
+                } else {
+                    // The recording itself continues while away; use actual wall-clock time.
+                    updateElapsed();
+                    stopAtLimit();
+                    if (!this.stopInFlight && this.voiceState === "recording") startTick();
+                }
+            };
+            this.visibilityHandler = reconcileVisibility;
+            document.addEventListener("visibilitychange", reconcileVisibility);
 
             // A track that ends (device unplugged, permission withdrawn) ends the recording; most
             // browsers stop the recorder themselves, this covers those that leave it hanging.

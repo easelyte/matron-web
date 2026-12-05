@@ -10,7 +10,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mj_VoiceNoteBar {
     --mn-pending-attachment-width: 220px;
     --mn-pending-voice-note-width: 480px;
-    --mn-pending-voice-timer-width: 48px;
     --mn-pending-attachment-action: 20px;
     --mn-pending-attachment-radius: 8px;
     --mn-pending-attachment-remove-glyph: 12px;
@@ -362,13 +361,15 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording {
+[data-look="new"].mj_ChatView_body .mn_VoiceRecording {
     min-height: var(--matron-height-send);
     gap: var(--matron-space-4);
+    /* The capsule wrapper already supplies the normal horizontal inset (10px). */
     padding: 0;
     border: 0;
     background: transparent;
     color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
 }
 
 [data-look="new"].mj_ChatView_body .mj_VoiceRecording_dot,
@@ -378,44 +379,94 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-status-failed);
 }
 
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_waveform,
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_waveformFallback {
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_dot {
+    animation: mn-voice-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes mn-voice-pulse {
+    50% {
+        opacity: 0.5;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_dot {
+        animation: none;
+    }
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_waveform {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    width: auto;
     min-width: 0;
-    height: var(--matron-height-button);
-    color: var(--matron-status-failed);
+    height: var(--matron-height-control);
+    gap: var(--matron-space-1);
+    overflow: hidden;
 }
 
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_waveform {
-    --mj-color-icon-accent-primary: var(--matron-status-failed);
-}
-
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_waveformFallback {
-    background: var(--matron-status-failed);
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_waveform i {
+    flex: 0 0 3px;
     border-radius: var(--matron-radius-chip);
+    background: var(--matron-accent-fill);
 }
 
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_time {
-    min-width: var(--mn-pending-voice-timer-width);
-    color: var(--matron-status-failed);
-    font-size: var(--matron-type-meta);
-    line-height: var(--matron-line-meta);
+[data-look="new"] .mn_VoiceReview .mj_VoiceRecording_waveform i:not(.mn_VoicePlayed) {
+    background: var(--matron-text-tertiary);
+    opacity: 0.65;
 }
 
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_action {
+[data-look="new"] .mn_VoiceHead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: var(--matron-border-hair);
+    background: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_time {
+    min-width: 3ch;
+    flex: none;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_action {
     width: var(--matron-height-send);
     height: var(--matron-height-send);
     color: var(--matron-text-secondary);
 }
 
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_action:not(.mj_VoiceRecording_stop):hover:not(:disabled) {
-    background: var(--matron-surface-sunken);
-    color: var(--matron-status-failed);
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_action svg {
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
 }
 
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_stop,
-[data-look="new"].mj_ChatView_body .mj_VoiceRecording_stop:hover:not(:disabled) {
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_action:not(.mj_VoiceRecording_stop):hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_stop,
+[data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_stop:hover:not(:disabled) {
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mj_ChatView_body .mn_VoiceRecording {
+        gap: var(--matron-space-2);
+        font-size: var(--matron-type-bar);
+    }
+
+    [data-look="new"] .mn_VoiceRecording .mj_VoiceRecording_action {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
 }
 
 [data-look="new"].mj_ChatView_body .mj_VoiceError {

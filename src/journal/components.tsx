@@ -8717,6 +8717,7 @@ function Composer({
         kind: "conversation",
         title: voiceConversation ? displayTitle(voiceConversation) : "this conversation",
         deliverAway: deliverVoiceNoteAway,
+        bars: Boolean(chatsSkin),
     });
     const { voiceState } = voice;
 
@@ -8998,7 +8999,9 @@ function Composer({
                         onRetry={() => void send()}
                     />
                 )}
-                {voiceState === "recording" ? (
+                {chatsSkin && (voiceState === "recording" || voiceState === "review") ? (
+                    <chatsSkin.NewVoiceRecordingBar recorder={voice} />
+                ) : voiceState === "recording" || voiceState === "review" ? (
                     <VoiceRecordingBar recorder={voice} />
                 ) : (
                     <div className="mj_ComposerRow">
