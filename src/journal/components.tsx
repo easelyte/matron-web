@@ -9814,6 +9814,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         drafts.persist(composerConvo);
         reloadDraft(composerConvo);
         requestAnimationFrame(() => {
+            // A dialog opened in the meantime (the palette again, at once) keeps its focus.
+            if (document.activeElement?.closest('[aria-modal="true"]')) return;
             const input = appContent.current?.querySelector<HTMLTextAreaElement>(".mj_ComposerInput_input");
             input?.focus();
             input?.setSelectionRange(text.length, text.length);
