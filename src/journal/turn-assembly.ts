@@ -218,7 +218,7 @@ function emptyTurn(first: JournalEvent, operator?: JournalEvent): Turn {
 }
 
 /** Group visible journal events (already filtered by the timeline) into operator turns. */
-export function assembleTurns(events: readonly JournalEvent[]): Turn[] {
+export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: JournalEvent) => boolean): Turn[] {
     const turns: Turn[] = [];
     let current: Turn | null = null;
     // Per turn: the text events in order with their position relative to the steps, resolved
@@ -296,7 +296,7 @@ export function assembleTurns(events: readonly JournalEvent[]): Turn[] {
             lastTs = event.ts;
             continue;
         }
-        const classified = classifyAgentEvent(event, lastTs);
+        const classified = quiet?.(event) ? { bucket: "notice" as const } : classifyAgentEvent(event, lastTs);
         lastTs = event.ts;
         switch (classified.bucket) {
             case "step":
