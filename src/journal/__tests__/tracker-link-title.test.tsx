@@ -9,7 +9,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { ChatsLookContext, loadChatsSkin } from "../chats-look";
-import { MarkdownBody } from "../markdown";
+import { MarkdownBody, RichTextContext } from "../markdown";
 import { TrackerLinkInfoContext, type TrackerLinkInfo, titleMatches } from "../tracker-link-title";
 import type { NumberLookupOutcome } from "../types";
 
@@ -33,6 +33,7 @@ async function render(
     info?: TrackerLinkInfo,
     newLook = false,
     onTrackerLink = jest.fn(),
+    richText = false,
 ): Promise<HTMLDivElement> {
     container = document.createElement("div");
     document.body.append(container);
@@ -42,7 +43,9 @@ async function render(
         root = createRoot(container!);
         root.render(
             <ChatsLookContext.Provider value={skin}>
-                <TrackerLinkInfoContext.Provider value={info}>{body}</TrackerLinkInfoContext.Provider>
+                <TrackerLinkInfoContext.Provider value={info}>
+                    <RichTextContext.Provider value={richText}>{body}</RichTextContext.Provider>
+                </TrackerLinkInfoContext.Provider>
             </ChatsLookContext.Provider>,
         );
     });
@@ -217,6 +220,24 @@ describe("inline item references", () => {
             expect(runs[1].nextSibling?.textContent).toBe(" end.");
         },
     );
+
+    it.each([true, false])("keeps both brackets on a bullet item reference (chat skin: %s)", async (chatSkin) => {
+        const info = jest.fn().mockResolvedValue(found("item", "Paint the gate"));
+        const view = await render(
+            "- Fix the compat layer ([#12](matron://item/12)) before Friday.",
+            info,
+            chatSkin,
+            jest.fn(),
+            true,
+        );
+        const run = view.querySelector("li .mn_ItemRef_run")!;
+        expect(run).not.toBeNull();
+        expect(run.firstChild?.textContent).toBe("(");
+        expect(run.lastChild?.textContent).toBe(")");
+        expect(run.querySelector("a")?.textContent).not.toContain("(");
+        expect(run.previousSibling?.textContent).toBe("Fix the compat layer ");
+        expect(run.nextSibling?.textContent).toBe(" before Friday.");
+    });
 
     it("does not group separated punctuation or non-item deep links", async () => {
         const info = jest.fn().mockResolvedValue(found("item", "Paint the gate"));
