@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The new Chats look's chat header against the design prototype. Opens the Chats demo with the
- * session status and Tasks counter (`&status=1&title=short&taskBadge=1`) at 1440, 1280, 1100, 1000, 900, 772, 700 and 390 wide, light and dark,
+ * session status and Tasks counter (`&status=1&title=short&taskBadge=1`) at 1440, 1280, 1100, 1000, 900, 778, 700 and 390 wide, light and dark,
  * measures the header (height, title and meta baselines, usage bars, buttons, paddings) and
  * compares each number with the one measured in the prototype, within 0.5 px.
  *
@@ -28,7 +28,7 @@ import { openPage, serve } from "./lib.mjs";
 const STRICT = process.argv.includes("--strict");
 const NOW = Date.parse("2026-06-10T10:42:00Z");
 const TOLERANCE = 0.5;
-const WIDTHS = [1440, 1280, 1100, 1000, 900, 772, 700, 390];
+const WIDTHS = [1440, 1280, 1100, 1000, 900, 778, 700, 390];
 
 /*
  * What the prototype's header measures (matron-ui-proposal-v3, "2 Chats and chat", the open chat's
@@ -201,7 +201,7 @@ const EXPECTED = {
         btnCy: -0.5,
         rightPad: 12,
     },
-    772: {
+    778: {
         titleChipGap: 8,
         chipNameVisible: false,
         hdrH: 61,
@@ -707,22 +707,23 @@ const BUTTONS = [
 ];
 const withGauge = (buttons) => [buttons[0], "Usage details", ...buttons.slice(1)];
 const fullLabels = ["Context", "Week", "Fable", "CPU", "RAM"];
+// Header-relative positions and folder widths measured in the 82px-rail prototype.
 const FULL_EXPECTED = {
     1500: {
         labels: fullLabels,
-        labelXs: [331, 488, 488, 632, 632],
-        trackXs: [384, 528, 528, 667, 667],
+        labelXs: [325, 482, 482, 626, 626],
+        trackXs: [378, 522, 522, 661, 661],
         labelWidths: [45, 32, 32, 27, 27],
         labelBases: [33.59, 24.2, 43, 24.2, 43],
         labelTextGaps: [8, 8, 9, 9, 8],
         buttonLabels: BUTTONS,
         chipNameVisible: true,
-        folderW: 106,
+        folderW: 100,
     },
     1440: {
         labels: fullLabels.slice(0, 3),
-        labelXs: [410, 567, 567],
-        trackXs: [463, 607, 607],
+        labelXs: [404, 561, 561],
+        trackXs: [457, 601, 601],
         labelWidths: [45, 32, 32],
         labelBases: [33.59, 24.2, 43],
         labelTextGaps: [8, 8, 9],
@@ -732,8 +733,8 @@ const FULL_EXPECTED = {
     },
     1280: {
         labels: ["Context"],
-        labelXs: [358],
-        trackXs: [411],
+        labelXs: [352],
+        trackXs: [405],
         labelWidths: [45],
         labelBases: [33.59],
         labelTextGaps: [8],
@@ -751,7 +752,7 @@ const FULL_EXPECTED = {
         labels: [],
         buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
         chipNameVisible: false,
-        folderW: 112,
+        folderW: 106,
     },
     900: {
         labels: [],
@@ -759,7 +760,7 @@ const FULL_EXPECTED = {
         chipNameVisible: false,
         folderW: 39,
     },
-    772: {
+    778: {
         labels: [],
         buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
         chipNameVisible: false,
@@ -852,30 +853,29 @@ for (const theme of ["light", "dark"]) {
         await page.mouse.move(0, 0);
     }
     // Sweep the prototype's window widths, plus each measured one-pixel
-    // transition. At 772 the layout stacks: the same header grows from a
-    // 416px detail pane to window width - 76, so the icons return.
-    // Window cutoff (pane cutoff): 1475 (964) CPU/RAM; 1346 (835)
-    // Week/Fable -> Context + gauge; 1268 (757) Context and mission name;
-    // 1117 (606) Rooms; 1081 (570) Compact; 1045 (534) Files;
-    // 772 split/stack. Ten-pixel sweep observed changes at 1470, 1340,
-    // 1260, 1110, 1080, 1040 and 770. Check exact edges in both directions.
+    // transition. Below 778 the layout stacks: the same header grows from a
+    // 416px detail pane to window width - 82, so the icons return.
+    // Window cutoff (pane cutoff): 1481 (964) CPU/RAM; 1352 (835)
+    // Week/Fable -> Context + gauge; 1274 (757) Context and mission name;
+    // 1123 (606) Rooms; 1087 (570) Compact; 1051 (534) Files;
+    // 778 split/stack. Check exact edges in both directions.
     const widths = [
         ...new Set([
             ...Array.from({ length: 81 }, (_, i) => 1500 - i * 10),
-            1475,
-            1474,
-            1346,
-            1345,
-            1268,
-            1267,
-            1117,
-            1116,
-            1081,
-            1080,
-            1045,
-            1044,
-            772,
-            771,
+            1481,
+            1480,
+            1352,
+            1351,
+            1274,
+            1273,
+            1123,
+            1122,
+            1087,
+            1086,
+            1051,
+            1050,
+            778,
+            777,
         ]),
     ].sort((a, b) => b - a);
     // Start the sweep from a fresh default divider. The shell clamps the
@@ -888,7 +888,7 @@ for (const theme of ["light", "dark"]) {
         for (const width of direction === "shrink" ? widths : widths.slice().reverse()) {
             const actual = await read(width);
             const pane =
-                direction === "shrink" ? (width >= 772 ? Math.max(416, width - 511) : width - 76) : actual.hdrW;
+                direction === "shrink" ? (width >= 778 ? Math.max(416, width - 517) : width - 82) : actual.hdrW;
             const labels =
                 pane >= 964 ? fullLabels : pane >= 835 ? fullLabels.slice(0, 3) : pane >= 757 ? ["Context"] : [];
             let buttons = pane >= 835 ? BUTTONS : withGauge(BUTTONS);

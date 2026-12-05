@@ -454,22 +454,19 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Narrow ---------- */
 
-/* Narrow: the list alone, or the opened item in its place. (Container conditions cannot read
-   custom properties, so the width is written here.) */
+/* Stack on the frame's width step (ForYouScreen), not a narrow split pane. */
+[data-look="new"].mn_ForYouHost[data-stacked] .mn_ForYou {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+[data-look="new"].mn_ForYouHost[data-stacked] .mn_FyDivider,
+[data-look="new"].mn_ForYouHost[data-stacked] .mn_ForYou:not([data-has-detail]) .mn_FyDetail,
+[data-look="new"].mn_ForYouHost[data-stacked] .mn_ForYou[data-has-detail] .mn_FyList {
+    display: none;
+}
+
+/* The narrow pane's cosmetic and touch rules. */
 @container fy (max-width: 700px) {
-    [data-look="new"] .mn_ForYou {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    [data-look="new"] .mn_FyDivider {
-        display: none;
-    }
-
-    [data-look="new"] .mn_ForYou:not([data-has-detail]) .mn_FyDetail,
-    [data-look="new"] .mn_ForYou[data-has-detail] .mn_FyList {
-        display: none;
-    }
-
     [data-look="new"] .mn_FyHeader_title {
         font-size: var(--matron-type-root-title);
         font-family: var(--mn-bold-family);

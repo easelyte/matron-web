@@ -20,7 +20,7 @@ Please see LICENSE files in the repository root for full details.
  * the same part of the page on both sides (the selectors below), per screen, at four widths (web
  * 1280, 1000 and 700, iPhone 390) in the light theme and, for colours only, in the dark theme.
  * Lengths are CSS pixels; offsets are relative to the page pane's left and right edges (the side
- * column's own to the column). The prototype takes its web widths from `mw=`; below 760 it stacks
+ * column's own to the column). The prototype takes its web widths from `mw=`; below 778 it stacks
  * the list and the page, so the page is opened ("detail"). It cannot go below 600 as a web
  * window, so 390 is its phone frame. The tracker header bar, the nav rail and the phone tab bar
  * are not parts here.
@@ -427,13 +427,13 @@ async function measure(browser, url, platform, side, screen) {
               })();
     await page.waitForTimeout(1200);
     // Under 600 the app opens straight on the week page, as the prototype's phone does. From 600 to
-    // 759 it stacks the list and the page, as the prototype does: open the page from the list.
-    if (side === "app" && screen === "projects" && viewport.width < 760) {
+    // 777 it stacks the list and the page, as the prototype does: open the page from the list.
+    if (side === "app" && screen === "projects" && viewport.width < 778) {
         if (viewport.width >= 600) await page.locator(".mn_PxWeek_row .mn_PxNav").first().click();
         await page.waitForSelector(".mn_PxMain .mn_PxHead", { state: "visible" });
     }
-    // Below 760 the prototype stacks its list and page and opens on the list: show the page.
-    if (side === "proto" && viewport.width < 760 && platform.startsWith("web")) {
+    // Below 778 the prototype stacks its list and page and opens on the list: show the page.
+    if (side === "proto" && viewport.width < 778 && platform.startsWith("web")) {
         await page.evaluate(() => {
             // eslint-disable-next-line no-undef
             S.pv = "detail";

@@ -26,6 +26,7 @@ import { DetailVariantContext } from "../../tracker/detail-variant";
 import { ShellHistoryArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
 import { usePersistedSplit } from "../../use-persisted-split";
 import { SPLIT_LIST_MIN, splitListWidth } from "../shell/split";
+import { SHELL_STACKED_MAX } from "../shell/shell-layout";
 import { CountBadge, KindGlyph, PillButton, PopoverMenu, SearchCapsule, type MenuItem } from "../primitives/primitives";
 import {
     consentChoices,
@@ -72,7 +73,7 @@ export interface ForYouScreenProps {
 const LIST_MIN = SPLIT_LIST_MIN;
 const LIST_MAX = 640;
 const LIST_DEFAULT = 435;
-/** At this screen width and under, the list and the item stack (for-you.pcss, `@container fy`). */
+/** The current frame stacks by the width of the For you pane, not the whole shell. */
 const STACKED_MAX = 700;
 
 /** The row menu's items (FY-15): the secondary option, Mark done, Open in detail, Copy link, Dismiss. */
@@ -247,7 +248,7 @@ export function ForYouScreen({
     const screenRef = useRef<HTMLDivElement>(null);
     const dividerRef = useRef<HTMLDivElement>(null);
     const [room, setRoom] = useState<number | null>(null);
-    // The stacked layout (for-you.pcss's narrow container rule): the item takes the list's place.
+    // The stacked layout: the item takes the list's place, using the same state as the header.
     const [stacked, setStacked] = useState(false);
     useLayoutEffect(() => {
         const screen = screenRef.current;
@@ -256,12 +257,16 @@ export function ForYouScreen({
             const width = screen.getBoundingClientRect().width;
             const divider = dividerRef.current?.getBoundingClientRect().width ?? 0;
             setRoom(width > 0 ? width - divider : null);
-            setStacked(width > 0 && width <= STACKED_MAX);
+            const shell = screen.closest<HTMLElement>('[data-shell="new"]');
+            const shellWidth = shell?.clientWidth ?? 0;
+            setStacked(shellWidth > 0 ? shellWidth <= SHELL_STACKED_MAX : width > 0 && width <= STACKED_MAX);
         };
         measure();
         window.addEventListener("resize", measure);
         const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
         observer?.observe(screen);
+        const shell = screen.closest<HTMLElement>('[data-shell="new"]');
+        if (shell) observer?.observe(shell);
         return () => {
             window.removeEventListener("resize", measure);
             observer?.disconnect();
@@ -310,7 +315,7 @@ export function ForYouScreen({
     };
 
     return (
-        <div {...lookAttribute("new")} className="mn_ForYouHost">
+        <div {...lookAttribute("new")} className="mn_ForYouHost" data-stacked={stacked ? "true" : undefined}>
             <div
                 ref={screenRef}
                 className="mn_ForYou"

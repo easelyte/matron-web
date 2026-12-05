@@ -10,8 +10,8 @@ Please see LICENSE files in the repository root for full details.
  * SH-15). The width steps themselves are container queries in shell.pcss:
  *
  *   900 and up   full rail with labels          list and detail side by side
- *   772 to 899   icons-only rail                list and detail side by side
- *   600 to 771   icons-only rail                list and detail stacked
+ *   778 to 899   icons-only rail                list and detail side by side
+ *   600 to 777   icons-only rail                list and detail stacked
  *   under 600    the phone tab bar, no rail     list and detail stacked
  */
 
@@ -22,17 +22,17 @@ import { getLook } from "../../look";
 import type { ClientState } from "../../types";
 import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "./split";
 
-/** The rail's width in the new frame, in CSS px (SH-1; the design prototype's 76). */
-export const SHELL_RAIL_WIDTH = 76;
+/** The rail's width in the new frame, in CSS px (SH-1; the design prototype's 82). */
+export const SHELL_RAIL_WIDTH = 82;
 
 /**
- * The icons-only rail's width, under 900 (shell.pcss --mn-pending-rail-icons). The same 76 as the
- * full rail, as the prototype draws it; at 64 the stacked line below would fall back to 760.
+ * The icons-only rail's width, under 900 (shell.pcss --mn-pending-rail-icons). The same 82 as the
+ * full rail, as the prototype draws it.
  */
-export const SHELL_RAIL_ICONS_WIDTH = 76;
+export const SHELL_RAIL_ICONS_WIDTH = 82;
 
 /**
- * The widest window on which the list and the opened page stack (shell.pcss, the 771 step): the
+ * The widest window on which the list and the opened page stack (shell.pcss, the 777 step): the
  * narrowest where the rail, the list and the detail all fit at their minimums (split.ts), less one.
  * The file preview uses it too: under it a file opens the full viewer directly.
  */
@@ -74,7 +74,7 @@ export function useWindowAtMost(maxWidth: number): boolean {
     );
 }
 
-/** Where the frame stands on the width steps: stacked under 772, a phone under 600. */
+/** Where the frame stands on the width steps: stacked under 778, a phone under 600. */
 export interface ShellSteps {
     stacked: boolean;
     phone: boolean;

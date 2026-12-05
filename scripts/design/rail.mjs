@@ -48,7 +48,7 @@ export const STEPS = {
     // Only the new pin glyph-size assertion is required at this additional width.
     "web-1000": { width: 1000, theme: "light", glyphSizesOnly: true },
     "web-900": { width: 900, theme: "light" },
-    "web-772": { width: 772, theme: "light" },
+    "web-778": { width: 778, theme: "light" },
     "web-700": { width: 700, theme: "light" },
     "web-390": { width: 390, theme: "light" },
 };
@@ -149,6 +149,8 @@ function readRail(s) {
         return {
             shown: true,
             top: r1(box(l).top - box(tile).top),
+            maxWidth: parseFloat(c.maxWidth),
+            height: r1(box(l).height),
             fontSize: parseFloat(c.fontSize),
             fontWeight: +c.fontWeight,
             lineHeight: r1(parseFloat(c.lineHeight)),
@@ -162,6 +164,7 @@ function readRail(s) {
         return {
             height: r1(box(tile).height),
             width: r1(box(tile).width),
+            left: r1(box(tile).left - R.left),
             avatar: r1(ab.width),
             avatarTop: r1(ab.top - box(tile).top),
             label: label(tile),
@@ -175,6 +178,7 @@ function readRail(s) {
     out.coordinator = avatarTile(coord, s.coordinatorAvatar);
     const robot = q(`${s.coordinatorAvatar} svg`, coord);
     out.coordinator.glyph = r1(box(robot).width);
+    out.coordinator.glyphTop = r1(box(robot).top - box(coord).top);
 
     const pins = qa(s.pin, rail).filter(shown);
     out.pin = avatarTile(pins[0], s.pinAvatar);
@@ -254,12 +258,14 @@ function readRail(s) {
     out.nav = {
         height: r1(box(nav).height),
         width: r1(box(nav).width),
+        left: r1(box(nav).left - R.left),
         pitch: r1(box(navs[1]).top - box(navs[0]).top),
         shapeWidth: r1(sb.width),
         shapeHeight: r1(sb.height),
         shapeRadius: parseFloat(shape.borderTopLeftRadius),
         shapeTop: r1(sb.top - box(nav).top),
         glyph: r1(box(glyph).width),
+        glyphTop: r1(box(glyph).top - box(nav).top),
         stroke: parseFloat(cs(glyph).strokeWidth),
         colour: cs(glyph).color,
         label: label(nav),
