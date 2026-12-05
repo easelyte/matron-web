@@ -46,6 +46,7 @@
         "design:chat-find": "node scripts/design/chat-find.mjs",
         "design:chat-message-menu": "node scripts/design/chat-message-menu.mjs",
         "design:chat-recall-developer": "node scripts/design/chat-recall-developer.mjs",
+        "design:rich-text": "node scripts/design/rich-text.mjs",
         "design:chat-header": "node scripts/design/chat-header.mjs",
         "design:tasks-narrow": "node scripts/design/tasks-narrow.mjs",
         "design:phone": "node scripts/design/phone.mjs",
@@ -62,7 +63,8 @@
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
         "design:ios-tap": "node scripts/design/ios-tap.mjs",
-        "design:boot": "node scripts/design/boot.mjs"
+        "design:boot": "node scripts/design/boot.mjs",
+        "design:errors": "node scripts/design/errors.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

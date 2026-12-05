@@ -227,7 +227,7 @@ const EventSourceSheet = deferred(
 
 import { createLongPressController, type LongPressController } from "./longPress";
 
-import { MarkdownBody } from "./markdown";
+import { MarkdownBody, RichTextContext } from "./markdown";
 import { snippetText } from "./plain-text";
 import { ConnectionBanner, mainSurfaceOpen } from "./mobile-shell";
 import { UpdatePrompt } from "./update-check";
@@ -9967,7 +9967,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
                 {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
-                <Timeline client={client} state={state} isReadOnly={childMode} />
+                <RichTextContext.Provider value={Boolean(chatsSkin)}>
+                    <Timeline client={client} state={state} isReadOnly={childMode} />
+                </RichTextContext.Provider>
                 {/* Channels are read-only in the new look: no message bar under them. */}
                 {channelChat ? null : childMode ? (
                     <ReadOnlyHint />
@@ -9994,6 +9996,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     ref={appWrapper}
                     className="mj_App_wrapper"
                     data-shell={shellLook === "new" ? "new" : undefined}
+                    data-installed-window={newShell && installedWindow ? "" : undefined}
                     data-phone-home-screen={phoneHomeScreen ? "" : undefined}
                     data-tabbar={
                         shellLook !== "new"

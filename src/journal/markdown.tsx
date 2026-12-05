@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { toString } from "hast-util-to-string";
 import React, {
     Component,
+    createContext,
     memo,
     useEffect,
     useContext,
@@ -31,6 +32,10 @@ import { parseContactLink } from "./contact-link";
 import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { TrackerLinkTarget } from "./tracker-link-title";
 import type { MatronLinkKind, TrackerLinkHandler } from "./types";
+
+// Provided by the new-look surfaces, not by the global Chats preference (which
+// can be on even while an old-look item or memory is open).
+export const RichTextContext = createContext(false);
 
 export const MARKDOWN_MAX = 200_000;
 export const MARKDOWN_MAX_LINES = 2_000;
@@ -470,7 +475,8 @@ function fencedCodeSource(node: ExtraProps["node"], source: string): string | un
 
 function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.ReactElement {
     const raw = fencedCodeSource(node, source) ?? (node ? toString(node) : "");
-    const language = fenceLanguage(node, source);
+    const richText = useContext(RichTextContext);
+    const language = fenceLanguage(node, source) ?? (richText ? "text" : undefined);
     const feedback = useFeedback();
     const [copyLabel, setCopyLabel] = useState("copy");
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -513,7 +519,7 @@ function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.
             <span className="mj_CodeBlock_header">
                 {language ? <span className="mj_CodeBlock_lang">{language}</span> : null}
                 <button className="mj_CodeBlock_copy" type="button" aria-label="Copy code" onClick={handleCopy}>
-                    {copyLabel}
+                    {richText && copyLabel === "copy" ? "Copy code" : copyLabel}
                 </button>
             </span>
             {children}
@@ -573,8 +579,42 @@ function trackerLinkNumber(
 const isModifiedClick = (event: React.MouseEvent): boolean =>
     event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin) {
+/**
+ * True for a root-relative path that resolves to this page's origin. Browsers
+ * read a leading "/\" like "//", so both are rejected before resolving.
+ */
+export function isSameOriginImage(src: string): boolean {
+    if (!/^\/(?![/\\])/.test(src)) return false;
+    try {
+        return new URL(src, window.location.href).origin === window.location.origin;
+    } catch {
+        return false;
+    }
+}
+
+function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin, richText = false) {
+    // Keep single-word cells (including hyphenated identifiers) atomic. Longer
+    // cells can shrink and wrap naturally, so only a truly wide table scrolls.
+    const cell =
+        (Tag: "th" | "td") =>
+        ({ node, ...props }: ComponentPropsWithoutRef<"td"> & ExtraProps) => (
+            <Tag
+                {...props}
+                className={node && /^\S+$/.test(hastText(node).trim()) ? "mn_MarkdownCellAtomic" : props.className}
+            />
+        );
     return {
+        ...(richText ? { th: cell("th"), td: cell("td") } : {}),
+        table({ node: _node, ...props }) {
+            const table = <table {...props} />;
+            return richText ? (
+                <div className="mn_MarkdownTable" role="region" tabIndex={0} aria-label="Scrollable table">
+                    {table}
+                </div>
+            ) : (
+                table
+            );
+        },
         pre(props) {
             return <CodeBlock {...props} source={source} />;
         },
@@ -653,7 +693,22 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
                 </a>
             );
         },
-        img({ node: _node, src, alt }) {
+        img({ node: _node, src, alt, title }) {
+            // Only same-origin images draw inline: the page CSP blocks remote
+            // images, and loading them would leak reads to third parties.
+            // Document previews have their own inert image renderer.
+            if (richText && src && isSameOriginImage(src)) {
+                return (
+                    <img
+                        className="mn_MarkdownImage"
+                        src={src}
+                        alt={alt ?? ""}
+                        title={title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                    />
+                );
+            }
             return (
                 <a href={src} target="_blank" rel="noopener noreferrer nofollow">
                     {alt || src}
@@ -710,6 +765,7 @@ function MarkdownBodyComponent({
 }: MarkdownBodyProps): React.ReactElement {
     const isDocument = variant === "document";
     const skin = useContext(ChatsLookContext);
+    const richText = useContext(RichTextContext);
     // Re-render once the highlighter arrives; the props-only memo below does not block this.
     useSyncExternalStore(subscribeHighlighter, highlighterReady, highlighterReady);
     if (exceedsMarkdownRenderLimit(text)) {
@@ -717,7 +773,7 @@ function MarkdownBodyComponent({
     }
 
     const urlTransform = onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform;
-    const components = componentsFor(text, onTrackerLink, chatMessage ? skin : undefined);
+    const components = componentsFor(text, onTrackerLink, chatMessage ? skin : undefined, richText && !isDocument);
     const markdown =
         skin && chatMessage && !isDocument
             ? skin.withBlockedLinks(components, urlTransform)

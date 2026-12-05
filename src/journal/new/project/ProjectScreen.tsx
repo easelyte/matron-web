@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * query), else one column with Needs you first.
  */
 
+import { ErrorView } from "../../error-view";
 import React, { useMemo, useRef, useState } from "react";
 
 import {
@@ -62,6 +63,7 @@ import "./project.pcss";
 
 export interface ProjectScreenProps {
     detail: ProjectDetail;
+    retryStatus?: () => void;
     now: number;
     /** Every known project: the merge choices are its open ones. */
     projects?: Project[];
@@ -729,7 +731,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     ) : null}
                 </header>
                 <Card
-                    title={project.status ? "Status" : "About"}
+                    title={project.status || props.retryStatus ? "Status" : "About"}
                     trailing={
                         project.status && project.status_updated_at ? (
                             <span className="mn_Card_by">
@@ -740,7 +742,11 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     }
                     className="mn_StatusCard"
                 >
-                    <div className="mn_Prose mn_PjStatus">{headlineText(project)}</div>
+                    {props.retryStatus ? (
+                        <ErrorView retry={props.retryStatus} />
+                    ) : (
+                        <div className="mn_Prose mn_PjStatus">{headlineText(project)}</div>
+                    )}
                 </Card>
                 <div className="mn_Cols">
                     <div className="mn_Col">

@@ -307,7 +307,7 @@ describe("Channels navigation", () => {
         ).toEqual(["projects", "memories", "channels", "ops", "settings"]);
         const row = container.querySelector<HTMLButtonElement>('.mn_ShellMore [data-nav="channels"]');
         expect(row?.getAttribute("aria-label")).toBe("Channels, 3 unread");
-        expect(row?.querySelector(".mn_ShellBadge")?.textContent).toBe("3");
+        expect(row?.querySelector(".mn_ShellMore_glyph > .mn_ShellBadge")?.textContent).toBe("3");
         await act(async () => row!.click());
         expect(props.onSelect).toHaveBeenCalledWith("channels");
         // An alert with nothing needing you still badges More.

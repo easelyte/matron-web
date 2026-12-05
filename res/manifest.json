@@ -40,6 +40,23 @@
             "src": "/icons/1024.png",
             "sizes": "1024x1024",
             "type": "image/png"
+        },
+        {
+            "src": "icons/192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
         }
     ],
     "related_applications": [
@@ -48,5 +65,8 @@
             "url": "https://play.google.com/store/apps/details?id=chat.matron.android",
             "id": "chat.matron.android"
         }
-    ]
+    ],
+    "id": "./",
+    "description": "Chat with your agents and keep track of their work.",
+    "scope": "./"
 }

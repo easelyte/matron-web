@@ -9,14 +9,14 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
-import { Toast } from "../primitives/primitives";
+import { Toast } from "../primitives/Toast";
 
 export function UpdateToast({
     onReload,
     onDismiss,
 }: {
     onReload: () => void;
-    onDismiss: () => void;
+    onDismiss?: () => void;
 }): React.ReactElement {
     return (
         <Toast tone="done" action={{ label: "Reload", onSelect: onReload }} onDismiss={onDismiss}>

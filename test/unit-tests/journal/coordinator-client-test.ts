@@ -284,6 +284,84 @@ describe("Coordinator transfer consent", () => {
     });
 });
 
+describe("Coordinator consent switches: reads racing writes", () => {
+    const cases = [
+        {
+            name: "transfer",
+            key: "coordinatorTransferConsent" as const,
+            other: "coordinatorConsent" as const,
+            put: "putCoordinatorTransferConsent" as const,
+            set: "setCoordinatorTransferConsent" as const,
+            field: "transfer_consent",
+            otherField: "consent",
+        },
+        {
+            name: "consent",
+            key: "coordinatorConsent" as const,
+            other: "coordinatorTransferConsent" as const,
+            put: "putCoordinatorConsent" as const,
+            set: "setCoordinatorConsent" as const,
+            field: "consent",
+            otherField: "transfer_consent",
+        },
+    ];
+
+    for (const c of cases) {
+        it(`${c.name}: a GET sent while a write is pending cannot restore the old value after it commits`, async () => {
+            const { client, internals } = makeClient({
+                [c.key]: { enabled: false },
+                [c.other]: { enabled: false },
+            });
+            let commit!: (body: unknown) => void;
+            internals.api![c.put].mockReturnValue(new Promise((resolve) => (commit = resolve)));
+            let answer!: (body: unknown) => void;
+            internals.api!.coordinator.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+            const write = client[c.set](true);
+            const load = client.loadCoordinatorConsent();
+            // The journal read the old value, then the write committed, then the GET answer arrived.
+            commit({ [c.field]: true });
+            await write;
+            answer({ convo_id: null, [c.field]: false, [c.otherField]: false });
+            await load;
+            expect(client.getSnapshot()[c.key]?.enabled).toBe(true);
+            // The other switch is judged on its own: its read still lands.
+            expect(client.getSnapshot()[c.other]?.enabled).toBe(false);
+        });
+
+        it(`${c.name}: a GET answering while a write is still pending does not replace the pick`, async () => {
+            const { client, internals } = makeClient({ [c.key]: { enabled: false } });
+            let commit!: (body: unknown) => void;
+            internals.api![c.put].mockReturnValue(new Promise((resolve) => (commit = resolve)));
+            const write = client[c.set](true);
+            internals.api!.coordinator.mockResolvedValue({ convo_id: null, [c.field]: false });
+            await client.loadCoordinatorConsent();
+            expect(client.getSnapshot()[c.key]?.enabled).toBe(true);
+            commit({ [c.field]: true });
+            await write;
+            expect(client.getSnapshot()[c.key]?.enabled).toBe(true);
+        });
+
+        it(`${c.name}: a write pending at sign-out does not hold up the next session's writes`, async () => {
+            const { client, internals } = makeClient({ [c.key]: { enabled: false } });
+            internals.api![c.put].mockReturnValue(new Promise(() => undefined)); // never settles
+            void client[c.set](true);
+            await flush();
+            await client.logout();
+
+            const { client: next, internals: nextInternals } = makeClient({ [c.key]: { enabled: false } });
+            void next;
+            // Same client instance, new session.
+            (internals as unknown as { api?: ApiMock }).api = nextInternals.api;
+            internals.state = { ...client.getSnapshot(), phase: "signed-in", [c.key]: { enabled: false } };
+            nextInternals.api![c.put].mockResolvedValue({ [c.field]: true });
+            await client[c.set](true);
+            expect(nextInternals.api![c.put]).toHaveBeenCalledWith(true);
+            expect(client.getSnapshot()[c.key]).toEqual({ enabled: true });
+        });
+    }
+});
+
 describe("Coordinator routines", () => {
     afterEach(() => jest.useRealTimers());
 

@@ -40,6 +40,8 @@ import {
     type ForYouRow,
     type ForYouTab,
 } from "./model";
+import { RichTextContext } from "../../markdown";
+import "../rich-text.pcss";
 import "./for-you.pcss";
 import "./item-detail.pcss";
 
@@ -438,7 +440,9 @@ export function ForYouScreen({
                 <section className="mn_FyDetail" aria-label="Item">
                     {detail ? (
                         <DetailVariantContext.Provider value="new">
-                            <TrackerHeadStacked.Provider value={stacked}>{detail}</TrackerHeadStacked.Provider>
+                            <RichTextContext.Provider value>
+                                <TrackerHeadStacked.Provider value={stacked}>{detail}</TrackerHeadStacked.Provider>
+                            </RichTextContext.Provider>
                         </DetailVariantContext.Provider>
                     ) : (
                         <p className="mn_FyDetail_none">Select an item</p>

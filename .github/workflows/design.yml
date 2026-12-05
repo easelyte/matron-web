@@ -63,6 +63,7 @@ jobs:
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
             # gaps, bar sizes, and a height that settles after a scroll.
             - run: pnpm design:chat-header --strict
+            - run: pnpm design:rich-text
             - run: pnpm design:sheet --look current
             - run: pnpm design:sheet --look new
             - run: pnpm design:gallery --look current
@@ -103,6 +104,7 @@ jobs:
             # continue-on-error so it gates.
             - run: pnpm build
             - run: pnpm design:boot --strict
+            - run: pnpm design:errors --strict
             - run: pnpm design:pwa
               continue-on-error: true
             - run: pnpm design:self-test
