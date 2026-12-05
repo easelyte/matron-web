@@ -21,6 +21,7 @@ const near = (actual, expected, label) =>
 try {
     for (const theme of ["light", "dark"]) {
         for (const [width, mode] of [
+            [390, "sheet"],
             [900, "cover"],
             [1000, "over"],
             [1050, "over"],
@@ -47,8 +48,35 @@ try {
             const host = await chat.boundingBox();
             console.log(theme, width, actual, JSON.stringify({ before, panel, host }));
             assert.equal(actual, mode, `${theme} ${width}: tasks placement`);
-            near(panel.x + panel.width, before.x + before.width, "right edge");
-            near(panel.height, before.height, "height");
+            if (mode === "sheet") {
+                near(panel.x, 0, "sheet left edge");
+                near(panel.y, 0, "sheet top edge without safe-area insets");
+                near(panel.width, width, "sheet width");
+                near(panel.height, 900, "sheet full height");
+                assert.equal(await back.isVisible(), false, "sheet keeps its close button");
+                assert.equal(await pane.getByRole("button", { name: "Close tasks and decisions" }).isVisible(), true);
+                const style = await pane.evaluate((node) => {
+                    const sheet = getComputedStyle(node);
+                    const grabber = getComputedStyle(node, "::before");
+                    return {
+                        position: sheet.position,
+                        radius: sheet.borderTopLeftRadius,
+                        shadow: sheet.boxShadow,
+                        grabberWidth: grabber.width,
+                        grabberHeight: grabber.height,
+                        grabberContent: grabber.content,
+                    };
+                });
+                assert.equal(style.position, "fixed");
+                assert.ok(parseFloat(style.radius) > 0, "sheet rounded top");
+                assert.notEqual(style.shadow, "none", "sheet shadow");
+                assert.notEqual(style.grabberContent, "none");
+                assert.equal(style.grabberWidth, "36px");
+                assert.equal(style.grabberHeight, "5px");
+            } else {
+                near(panel.x + panel.width, before.x + before.width, "right edge");
+                near(panel.height, before.height, "height");
+            }
             if (mode === "cover") {
                 assert.equal(await chat.isVisible(), false, "chat must not be visible");
                 near(panel.x, before.x, "pane starts at chat edge");
@@ -59,7 +87,7 @@ try {
                 near(button.width, 44, "back touch target width");
                 near(button.height, 44, "back touch target height");
                 assert.ok(button.x - panel.x < 24 && button.y - panel.y < 24, "back at top left");
-            } else {
+            } else if (mode !== "sheet") {
                 assert.equal(await chat.isVisible(), true);
                 assert.equal(await back.isVisible(), false);
                 if (mode === "over") {
@@ -74,7 +102,7 @@ try {
             await pane.locator(".mj_TrackerItemRow").first().click();
             await pane.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
             assert.equal(await pane.getAttribute("data-mode"), mode, "detail keeps placement");
-            assert.equal(await chat.isVisible(), mode !== "cover");
+            if (mode !== "sheet") assert.equal(await chat.isVisible(), mode !== "cover");
             await page.screenshot({ path: path.join(shots, `${width}-${theme}-detail.png`) });
             if (mode === "cover") {
                 await back.waitFor();
@@ -94,6 +122,17 @@ try {
                 await back.press("Escape");
                 await pane.waitFor({ state: "detached" });
                 await toggle.waitFor();
+            } else if (mode === "sheet") {
+                const toList = pane.getByRole("button", { name: "Back to Tasks" });
+                near((await toList.boundingBox()).height, 44, "sheet detail back touch target");
+                await toList.click();
+                await pane.locator(".mj_TrackerItemRow").first().waitFor();
+                assert.equal(await pane.getAttribute("data-mode"), "sheet");
+                await pane.getByRole("button", { name: "Close tasks and decisions" }).click();
+                await pane.waitFor({ state: "detached" });
+                await toggle.click();
+                await pane.getByRole("button", { name: "Close tasks and decisions" }).press("Escape");
+                await pane.waitFor({ state: "detached" });
             } else {
                 const toList = pane.getByRole("button", { name: "Back to Tasks" });
                 await toList.press("Escape");

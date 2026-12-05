@@ -29,6 +29,7 @@ export interface TaskSidebarDetailProps {
     num: number;
     /** Changes whenever the sidebar's list reloads: the item is read again then. */
     revision: unknown;
+    /** Only the main-pane cover goes directly back to the chat; the sheet goes back to Tasks. */
     cover?: boolean;
     onBack: () => void;
     onClose: () => void;

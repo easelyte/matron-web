@@ -233,13 +233,13 @@ export const PAGES = {
         wait: ".mn_Ns",
         tabBar: false,
     },
-    // The chat's Tasks & decisions as the phone's full-width pane, and a task opened in it. Its look
+    // The chat's Tasks & decisions as the phone's full-height sheet, and a task opened in it. Its look
     // (look.tasks) is switched on for these two pages only.
-    tasks: { params: "screen=chats&tasks=1&look.tasks=new", wait: '.mj_ChatTasks[data-mode="cover"]', tabBar: false },
+    tasks: { params: "screen=chats&tasks=1&look.tasks=new", wait: '.mj_ChatTasks[data-mode="sheet"]', tabBar: false },
     task: {
         params: "screen=chats&tasks=1&look.tasks=new",
         go: async (page) => {
-            await page.locator('.mj_ChatTasks[data-mode="cover"] .mj_TrackerItemRow').first().click();
+            await page.locator('.mj_ChatTasks[data-mode="sheet"] .mj_TrackerItemRow').first().click();
             await page.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
         },
         wait: ".mn_TaskDetail .mj_TrackerDetail",

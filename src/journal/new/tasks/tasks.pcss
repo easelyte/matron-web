@@ -426,7 +426,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-page);
 }
 
-/* The page colour continues through the phone's safe-area bands, also with an item open. */
+/* The main pane keeps its page colour with an item open. */
 [data-look="new"].mj_ChatTasks[data-mode="cover"] .mn_ItemSkin > .mn_FyDetail {
     background: var(--matron-surface-page);
 }
@@ -466,6 +466,49 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mj_ChatTasks[data-mode="cover"] .mj_TrackerToggleTab {
+    min-height: var(--matron-height-glass);
+}
+
+/* ---------- The phone's tasks sheet (SH-17) ---------- */
+
+/* At the phone step the sidebar is a full-height sheet: it goes all the way up, leaving only the
+   status bar's inset (none in a browser tab), with one grabber, for the list and for an opened
+   item alike. */
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] {
+    --mn-pending-grabber-width: 36px;
+    --mn-pending-grabber-height: 5px;
+
+    position: fixed;
+    z-index: var(--mn-pending-layer-panel);
+    inset: env(safe-area-inset-top, 0) 0 0 0;
+    width: auto;
+    height: auto;
+    padding: 0 env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+    border-left: 0;
+    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+    box-shadow: var(--matron-shadow-float);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"]::before {
+    content: "";
+    flex: none;
+    width: var(--mn-pending-grabber-width);
+    height: var(--mn-pending-grabber-height);
+    margin: var(--matron-space-4) auto 0;
+    border-radius: var(--mn-pending-grabber-height);
+    background: var(--matron-line-default);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_ChatTasks_header {
+    border-bottom: 0;
+}
+
+/* Touch-sized ways back on a phone. */
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerBack.mj_TrackerBack_labelled {
+    height: var(--matron-height-glass);
+}
+
+[data-look="new"].mj_ChatTasks[data-mode="sheet"] .mj_TrackerToggleTab {
     min-height: var(--matron-height-glass);
 }
 

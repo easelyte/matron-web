@@ -17,7 +17,8 @@ import { fileChipAttrs, type FileLinkIntercept } from "../new/file-preview/open"
 import { previewParts } from "../new/file-preview/parts";
 import { PREVIEW_DEFAULT, PREVIEW_MAX } from "../new/file-preview/place";
 import { SPLIT_DETAIL_MIN, SPLIT_LIST_MIN } from "../new/shell/split";
-import { placeTaskSidebar } from "../new/tasks/TaskSidebarPlacement";
+import { SHELL_PHONE_MAX, SHELL_STACKED_MAX } from "../new/shell/shell-layout";
+import { coverMode, placeTaskSidebar } from "../new/tasks/TaskSidebarPlacement";
 import { ChatTasksPane } from "../tracker/ChatTasksPane";
 import type { ChatTasksState, Conversation } from "../types";
 import { trackerItem } from "./tracker-fixtures";
@@ -129,9 +130,36 @@ describe("a task opened from the sidebar", () => {
     });
 });
 
+/** A window `width` wide, as matchMedia answers max-width queries. */
+function windowWidth(width: number): void {
+    window.innerWidth = width;
+    Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string) => {
+            const max = /max-width:\s*(\d+)px/.exec(query);
+            return {
+                matches: max ? width <= Number(max[1]) : false,
+                media: query,
+                addEventListener: () => undefined,
+                removeEventListener: () => undefined,
+            };
+        },
+    });
+}
+
 describe("where the sidebar goes by window width", () => {
+    const initialWidth = window.innerWidth;
+    afterEach(() => {
+        delete (window as { matchMedia?: unknown }).matchMedia;
+        window.innerWidth = initialWidth;
+    });
+
     it.each([
-        [390, "cover"],
+        [390, "sheet"],
+        [599, "sheet"],
+        [600, "cover"],
+        [777, "cover"],
+        [778, "cover"],
         [900, "cover"],
         [999, "cover"],
         [1000, "over"],
@@ -140,6 +168,8 @@ describe("where the sidebar goes by window width", () => {
         [1100, "beside"],
         [1440, "beside"],
     ])("uses the specified mode at %ipx", (width, mode) => {
+        setLook("shell", "new");
+        windowWidth(width);
         expect(placeTaskSidebar(width, 1000, SPLIT_DETAIL_MIN).mode).toBe(mode);
     });
 
@@ -373,6 +403,60 @@ describe("the full-width task pane", () => {
         expect(client.toggleChatTasks).toHaveBeenCalledWith(false);
         jest.mocked(client.toggleChatTasks).mockClear();
         await act(async () => back().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+        expect(client.toggleChatTasks).toHaveBeenCalledWith(false);
+    });
+});
+
+describe("the tasks sheet at the phone step", () => {
+    const initialWidth = window.innerWidth;
+    afterEach(() => {
+        delete (window as { matchMedia?: unknown }).matchMedia;
+        window.innerWidth = initialWidth;
+    });
+
+    it("is a sheet at the new frame's phone step, and covers the chat between it and the stacked step", () => {
+        setLook("shell", "new");
+        windowWidth(SHELL_PHONE_MAX);
+        expect(coverMode()).toBe("sheet");
+        windowWidth(SHELL_PHONE_MAX + 1);
+        expect(coverMode()).toBe("cover");
+        windowWidth(SHELL_STACKED_MAX);
+        expect(coverMode()).toBe("cover");
+    });
+
+    it("is a sheet wherever the current frame's panes cover the chat (its phone layout)", () => {
+        windowWidth(SHELL_PHONE_MAX + 1);
+        expect(coverMode()).toBe("sheet");
+        expect(placeTaskSidebar(999, 1000, SPLIT_DETAIL_MIN).mode).toBe("sheet");
+    });
+
+    it("marks the sidebar as the sheet, and an opened task starts at its top", async () => {
+        setLook("tasks", "new");
+        setLook("shell", "new");
+        windowWidth(SHELL_PHONE_MAX);
+        const client = paneClient();
+        const element = await mount(
+            <div className="mj_App">
+                <div className="mj_ChatView_wrapper" />
+                <ChatTasksPane client={client} pane={pane()} convoId="c1" conversations={CONVERSATIONS} />
+            </div>,
+        );
+        const aside = element.querySelector<HTMLElement>(".mj_ChatTasks")!;
+        expect(aside.dataset.mode).toBe("sheet");
+        expect(aside.style.width).toBe("");
+        expect(aside.querySelector('[aria-label="Close tasks and decisions"]')).not.toBeNull();
+        expect(aside.querySelector('[role="separator"]')).toBeNull();
+        aside.querySelector<HTMLElement>(".mj_ChatTasks_body")!.scrollTop = 200;
+        await act(async () => row(element).click());
+        await act(async () => undefined);
+        expect(aside.dataset.mode).toBe("sheet");
+        expect(aside.querySelector<HTMLElement>(".mj_TrackerDetail_scroll")!.scrollTop).toBe(0);
+        const back = aside.querySelector<HTMLButtonElement>('[aria-label="Back to Tasks"]')!;
+        expect(back).not.toBeNull();
+        await act(async () => back.click());
+        expect(client.toggleChatTasks).not.toHaveBeenCalled();
+        expect(row(element)).not.toBeNull();
+        await act(async () => aside.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
         expect(client.toggleChatTasks).toHaveBeenCalledWith(false);
     });
 });

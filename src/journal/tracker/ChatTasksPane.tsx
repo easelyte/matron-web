@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
  * its item in the tracker. Below 700px wide the pane covers the chat, with its own close button.
  *
  * With the new tasks look on (../tasks-look.ts, once its chunk is here) a row opens its item inside
- * the pane instead, in place of the list (SH-17). The pane replaces the chat below 1000px,
+ * the pane instead, in place of the list (SH-17). At the phone step it is a sheet; otherwise it replaces the chat below 1000px,
  * overlays it below 1100px, and sits beside it otherwise (new/tasks/TaskSidebarPlacement.tsx).
  * Both pieces are in that look's
  * chunk; until it is here the pane does what it does today.
@@ -26,6 +26,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import type { MatronJournalClient } from "../client";
 import { ChevronLeftIcon, CloseIcon } from "../icons";
 import { deferred } from "../lazy";
+import type { SidebarMode } from "../new/tasks/TaskSidebarPlacement";
 import type { TaskSidebarDetailProps } from "../new/tasks/TaskSidebarDetail";
 import { chatOverlayQuery } from "../new/shell/shell-layout";
 import { useTasksLook } from "../tasks-look";
@@ -56,7 +57,7 @@ const TaskSidebarDetail = deferred<TaskSidebarDetailProps>(
     () => <TaskSidebarEmpty state="item-loading" />,
     false,
 );
-const TaskSidebarPlacement = deferred<{ onCoverChange: (cover: boolean) => void }>(
+const TaskSidebarPlacement = deferred<{ onModeChange: (mode: SidebarMode) => void }>(
     () => loadSkin().then((module) => module.TaskSidebarPlacement),
     () => null,
     false,
@@ -79,15 +80,16 @@ export function ChatTasksPane({
     // The new tasks look: the item opened inside the pane, if any (null: the list).
     const newLook = useTasksLook();
     const [openNum, setOpenNum] = useState<number | null>(null);
-    const [covered, setCover] = useState(false);
-    const cover = newLook && covered;
+    const [mode, setMode] = useState<SidebarMode>();
+    const cover = newLook && mode === "cover";
+    const coversChat = newLook && mode ? cover || mode === "sheet" : overlay();
     const paneRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
 
     // Covering the chat, the pane takes focus on open and hands it back on close; beside the chat
     // it leaves focus where it was.
     useEffect(() => {
-        if (!overlay() && !cover) return;
+        if (!coversChat) return;
         const active = document.activeElement;
         const pane = paneRef.current;
         const opener =
@@ -100,7 +102,7 @@ export function ChatTasksPane({
             const lost = !active || active === document.body || (pane?.contains(active) ?? false);
             if (lost && opener?.isConnected) opener.focus();
         };
-    }, [cover]);
+    }, [coversChat]);
 
     // Every conversation switch, scope switch and reopen reloads the list.
     useEffect(() => {
@@ -228,12 +230,12 @@ export function ChatTasksPane({
                 {...(newLook ? { "data-look": "new" } : {})}
                 onKeyDown={(event) => {
                     if (event.key !== "Escape" || event.defaultPrevented) return;
-                    if (!(cover || overlay())) return;
+                    if (!coversChat) return;
                     event.preventDefault();
                     client.toggleChatTasks(false);
                 }}
             >
-                {newLook ? <TaskSidebarPlacement onCoverChange={setCover} /> : null}
+                {newLook ? <TaskSidebarPlacement onModeChange={setMode} /> : null}
                 {detailOpen ? (
                     <TaskSidebarDetail
                         key={openNum}
