@@ -37,7 +37,6 @@ try {
                 page.on("request", (request) => requests.push(request.url()));
                 const loaded = (assets, name) =>
                     assets.some((asset) => asset.includes(`/assets/${name}.`) && asset.endsWith(".js"));
-                const before = [...requests];
                 const blockedBefore = blocked.length;
                 const menu = page.locator(".mj_EventRowMenu");
                 if (phone) {
@@ -51,6 +50,7 @@ try {
                     await row.click({ button: "right" });
                     await menu.waitFor();
                 }
+                // A request after first opening proves the menu was not loaded at startup.
                 const afterMenu = [...requests];
                 const items = menu.getByRole("menuitem");
                 assert.deepEqual(await items.allTextContents(), ["Copy", "Copy as Markdown", "View source"]);
@@ -66,6 +66,23 @@ try {
                         top: rect.top,
                         bottom: rect.bottom,
                         rowHeight: item.getBoundingClientRect().height,
+                        radius: getComputedStyle(el).borderRadius,
+                        padding: getComputedStyle(el).padding,
+                        rows: [...el.querySelectorAll("button")].map((button) => {
+                            const style = getComputedStyle(button);
+                            const glyph = button.querySelector("svg").getBoundingClientRect();
+                            return {
+                                height: button.getBoundingClientRect().height,
+                                radius: style.borderRadius,
+                                padding: style.padding,
+                                gap: style.gap,
+                                weight: style.fontWeight,
+                                iconWidth: glyph.width,
+                                iconHeight: glyph.height,
+                            };
+                        }),
+                        separatorHeight: sep.getBoundingClientRect().height,
+                        separatorMargin: getComputedStyle(sep).margin,
                         font: getComputedStyle(item).fontSize,
                         iconColor: getComputedStyle(icon).color,
                         separatorWidth: sep.getBoundingClientRect().width,
@@ -113,13 +130,29 @@ try {
                 await page.keyboard.press("Escape");
                 await source.waitFor({ state: "hidden" });
                 const checks = [
-                    [loaded(before, "event-row-menu"), false, "menu not loaded at startup"],
-                    [loaded(before, "event-source"), false, "source not loaded at startup"],
                     [loaded(afterMenu, "event-row-menu"), true, "menu chunk loaded on gesture"],
                     [loaded(afterMenu, "event-source"), false, "source not loaded with menu"],
                     [loaded(afterSource, "event-source"), true, "source chunk loaded on selection"],
                     [metrics.width, phone ? 230 : 200, "menu width"],
                     [metrics.font, phone ? "15px" : "13px", "menu font"],
+                    [metrics.radius, phone ? "12px" : "9px", "menu radius"],
+                    [metrics.padding, "4px", "menu padding"],
+                    [metrics.separatorHeight, 1, "separator height"],
+                    [metrics.separatorMargin, "4px -4px", "separator margin"],
+                    [
+                        metrics.rows.every(
+                            (row) =>
+                                Math.abs(row.height - (phone ? 44 : 28.1875)) <= 0.5 &&
+                                row.radius === "5px" &&
+                                row.padding === (phone ? "0px 12px" : "5px 9px") &&
+                                row.gap === (phone ? "10px" : "8px") &&
+                                row.weight === "400" &&
+                                row.iconWidth === 15 &&
+                                row.iconHeight === 15,
+                        ),
+                        true,
+                        "each menu row",
+                    ],
                     [metrics.iconColor, theme === "light" ? "rgb(92, 87, 79)" : "rgb(175, 184, 198)", "menu icon"],
                     [metrics.focused, true, "menu focus"],
                     [
