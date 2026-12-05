@@ -10,6 +10,7 @@ import React, {
     Component,
     memo,
     useEffect,
+    useContext,
     useRef,
     useState,
     useSyncExternalStore,
@@ -21,12 +22,13 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
+import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "./files-link";
 import type { Highlighter } from "./highlighter";
 import { parseOwnTrackerUrl } from "./link-path";
 import { parseContactLink } from "./contact-link";
-import { useChatsLookOn } from "./chats-look";
+import { ChatsLookContext, type ChatsSkin } from "./chats-look";
 import { TrackerLinkTarget } from "./tracker-link-title";
 import type { MatronLinkKind, TrackerLinkHandler } from "./types";
 
@@ -175,7 +177,7 @@ export function markdownToPlainText(source: string): string {
         .trim();
 }
 
-interface HighlightNode {
+export interface HighlightNode {
     type: string;
     tagName?: string;
     value?: string;
@@ -352,41 +354,6 @@ function trackerUrlTransform(url: string): string {
     return parseMatronHref(url) ? url : defaultUrlTransform(url);
 }
 
-// Keep immediately adjacent closing punctuation outside the anchor, but on the
-// same line as an atomic item chip. Own web links may resolve to other record kinds;
-// CSS only applies nowrap when the rendered link actually contains an item chip.
-function keepItemRefPunctuation() {
-    return (tree: HighlightNode): void => {
-        const pending = [tree];
-        while (pending.length > 0) {
-            const node = pending.pop()!;
-            if (!node.children) continue;
-            const children = node.children;
-            for (let i = 0; i < children.length; i++) {
-                const child = children[i];
-                pending.push(child);
-                const next = children[i + 1];
-                if (child.tagName !== "a" || next?.type !== "text") continue;
-                const href = child.properties?.href;
-                if (typeof href !== "string") continue;
-                const tracker = parseMatronHref(href);
-                if (tracker?.kind !== "item" && tracker?.kind !== "link") continue;
-                const punctuation = next.value?.match(/^[,.;:!?)\]”’"']+/u)?.[0];
-                if (!punctuation) continue;
-                const rest = next.value!.slice(punctuation.length);
-                children[i] = {
-                    type: "element",
-                    tagName: "span",
-                    properties: { className: ["mn_ItemRef_run"] },
-                    children: [child, { type: "text", value: punctuation }],
-                };
-                if (rest) next.value = rest;
-                else children.splice(i + 1, 1);
-            }
-        }
-    };
-}
-
 interface LinkifyNode {
     type: string;
     value?: string;
@@ -504,6 +471,7 @@ function fencedCodeSource(node: ExtraProps["node"], source: string): string | un
 function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.ReactElement {
     const raw = fencedCodeSource(node, source) ?? (node ? toString(node) : "");
     const language = fenceLanguage(node, source);
+    const feedback = useFeedback();
     const [copyLabel, setCopyLabel] = useState("copy");
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const mountedRef = useRef(true);
@@ -528,6 +496,10 @@ function CodeBlock({ node, source, children, ...props }: CodeBlockProps): React.
         clearCopyTimer();
         const copied = await copyText(raw);
         if (!mountedRef.current || operation !== copyOperationRef.current) return;
+        if (feedback) {
+            feedback(copyFeedback(copied));
+            return;
+        }
         setCopyLabel(copied ? "copied" : "copy failed");
         clearCopyTimer();
         timerRef.current = setTimeout(() => {
@@ -601,7 +573,7 @@ function trackerLinkNumber(
 const isModifiedClick = (event: React.MouseEvent): boolean =>
     event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, chatsOn = false): Components {
+function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin) {
     return {
         pre(props) {
             return <CodeBlock {...props} source={source} />;
@@ -644,8 +616,9 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, chats
                                 user={target.user}
                                 num={target.num}
                                 linkText={hastText(node)}
-                                inlineItem={chatsOn && tracker.kind === "item"}
-                                autoItem={chatsOn && tracker.kind === "link"}
+                                inlineItem={tracker.kind === "item"}
+                                autoItem={tracker.kind === "link"}
+                                ItemRef={skin?.ItemRef}
                             >
                                 {children}
                             </TrackerLinkTarget>
@@ -687,7 +660,7 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, chats
                 </a>
             );
         },
-    };
+    } satisfies Components;
 }
 
 interface MarkdownErrorBoundaryProps extends MarkdownBodyProps {
@@ -736,27 +709,35 @@ function MarkdownBodyComponent({
     chatMessage = false,
 }: MarkdownBodyProps): React.ReactElement {
     const isDocument = variant === "document";
-    const chatsOn = useChatsLookOn();
+    const skin = useContext(ChatsLookContext);
     // Re-render once the highlighter arrives; the props-only memo below does not block this.
     useSyncExternalStore(subscribeHighlighter, highlighterReady, highlighterReady);
     if (exceedsMarkdownRenderLimit(text)) {
         return <div className="mj_MessageText mj_MarkdownRaw">{text}</div>;
     }
 
+    const urlTransform = onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform;
+    const components = componentsFor(text, onTrackerLink, chatMessage ? skin : undefined);
+    const markdown =
+        skin && chatMessage && !isDocument
+            ? skin.withBlockedLinks(components, urlTransform)
+            : { components: isDocument ? documentComponentsFor(text) : components, urlTransform };
     return (
         <MarkdownErrorBoundary text={text} streaming={streaming} label={label}>
             <ReactMarkdown
                 remarkPlugins={onTrackerLink && !isDocument ? [remarkGfm, remarkBareItemLinks] : [remarkGfm]}
                 rehypePlugins={[
                     ...(streaming ? [] : [capCodeBlockHighlighting, highlightCodeBlocks]),
-                    ...(chatsOn && chatMessage && onTrackerLink && !isDocument ? [keepItemRefPunctuation] : []),
+                    ...(skin && chatMessage && onTrackerLink && !isDocument
+                        ? [
+                              [skin.keepItemRefPunctuation, parseMatronHref] as [
+                                  typeof skin.keepItemRefPunctuation,
+                                  typeof parseMatronHref,
+                              ],
+                          ]
+                        : []),
                 ]}
-                urlTransform={onTrackerLink && !isDocument ? trackerUrlTransform : defaultUrlTransform}
-                components={
-                    isDocument
-                        ? documentComponentsFor(text)
-                        : componentsFor(text, onTrackerLink, chatsOn && chatMessage)
-                }
+                {...markdown}
             >
                 {text}
             </ReactMarkdown>

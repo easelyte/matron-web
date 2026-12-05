@@ -45,11 +45,20 @@ import {
     type ContactInvite,
     type InviteOpened,
 } from "./contacts";
+import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
+import { formatShortDate } from "./date-format";
 import { DeviceSheet, QrCode } from "./DevicesSettings";
 import { type Look, useLook } from "./look";
 import type { Session } from "./types";
 import "./new/people/people.pcss";
+import { deferred } from "./lazy";
+
+const NewPeople = deferred<React.ComponentProps<typeof import("./new/people/PeoplePage").PeoplePage>>(
+    () => import("./new/people/PeoplePage").then((module) => module.PeoplePage),
+    (_props, failed) => <p role="status">{failed ? "Couldn't load People." : "Loading…"}</p>,
+    false,
+);
 
 function useMounted(): React.RefObject<boolean> {
     const mounted = useRef(true);
@@ -68,24 +77,44 @@ const canShare = (): boolean => typeof navigator !== "undefined" && typeof navig
 const sheetClass = (look: Look, own = ""): string => (look === "new" ? `${own} mn_PeopleSheet` : own).trim();
 
 /** A freshly minted invite link: its QR code, the link itself, and Copy / Share. */
-export function InviteLinkView({ link, note }: { link: string; note: string }): React.ReactElement {
+export function InviteLinkView({
+    link,
+    note,
+    expiresAt,
+    onDone,
+}: {
+    link: string;
+    note: string;
+    expiresAt?: number;
+    onDone?: () => void;
+}): React.ReactElement {
+    const feedback = useFeedback(useLook("settings") === "new");
     const [copied, setCopied] = useState(false);
+    const doneButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (onDone) doneButton.current?.focus();
+    }, [!!onDone]);
     return (
         <div className="mj_InviteLink">
-            <QrCode value={link} label="Invite QR code" />
+            <QrCode value={link} label="Invite QR code" size={onDone ? 176 : undefined} />
             <p className="mj_InviteLink_url" data-invite-link>
                 {link}
             </p>
+            {expiresAt !== undefined && (
+                <p className="mn_People_expiry">Expires {formatShortDate(expiresAt)} · single use</p>
+            )}
             <p className="mj_DeviceSheet_muted">{note}</p>
             <div className="mj_UploadConfirm_actions mj_InviteLink_actions">
                 <button
                     type="button"
                     data-action="copy-invite"
-                    onClick={() => void copyText(link).then((ok) => setCopied(ok))}
+                    onClick={() =>
+                        void copyText(link).then((ok) => (feedback ? feedback(copyFeedback(ok)) : setCopied(ok)))
+                    }
                 >
                     {copied ? "Copied" : "Copy link"}
                 </button>
-                {canShare() && (
+                {canShare() && !onDone && (
                     <button
                         type="button"
                         data-action="share-invite"
@@ -94,12 +123,21 @@ export function InviteLinkView({ link, note }: { link: string; note: string }): 
                         Share…
                     </button>
                 )}
+                {onDone && (
+                    <button ref={doneButton} type="button" className="mj_UploadConfirm_send" onClick={onDone}>
+                        Done
+                    </button>
+                )}
             </div>
         </div>
     );
 }
 
-type MintPhase = { kind: "minting" } | { kind: "shown"; link: string } | { kind: "error"; message: string };
+type MintPhase =
+    | { kind: "ready" }
+    | { kind: "minting" }
+    | { kind: "shown"; link: string; expiresAt: number }
+    | { kind: "error"; message: string };
 
 /** POST /contacts/invites, and the link it returns, shown this once. */
 function InviteSheet({
@@ -113,18 +151,18 @@ function InviteSheet({
     onDone: () => void;
     onClose: () => void;
 }): React.ReactElement {
-    const [phase, setPhase] = useState<MintPhase>({ kind: "minting" });
+    const [phase, setPhase] = useState<MintPhase>({ kind: look === "new" ? "ready" : "minting" });
     const mounted = useMounted();
     const started = useRef(false);
 
     const mint = useCallback(async (): Promise<void> => {
         setPhase({ kind: "minting" });
         try {
-            const { link } = await client.createContactInvite();
+            const { link, invite } = await client.createContactInvite();
             onDone();
             // Settings closed meanwhile (signing out, say): the link is shown over the app instead,
             // as the journal never returns it again.
-            if (mounted.current) setPhase({ kind: "shown", link });
+            if (mounted.current) setPhase({ kind: "shown", link, expiresAt: invite.expires_at });
             else client.showMintedInvite(link);
         } catch (failure) {
             if (mounted.current) setPhase({ kind: "error", message: refusalText(failure) });
@@ -133,10 +171,10 @@ function InviteSheet({
 
     useEffect(() => {
         // One invite per opening, even under StrictMode's double effect.
-        if (started.current) return;
+        if (look === "new" || started.current) return;
         started.current = true;
         void mint();
-    }, [mint]);
+    }, [mint, look]);
 
     // The link comes back once: the sheet stays open until it has, so it is never minted unseen.
     const minting = phase.kind === "minting";
@@ -146,31 +184,65 @@ function InviteSheet({
     return (
         <DeviceSheet
             id="mj-invite-title"
-            title="Invite someone on another Matron"
+            title={
+                look === "new"
+                    ? phase.kind === "shown"
+                        ? "Invite link"
+                        : "Make an open invite link"
+                    : "Invite someone on another Matron"
+            }
             className={sheetClass(look, "mj_InviteSheet")}
             look={look}
             onClose={close}
         >
             <div className="mj_LinkDeviceSheet_body" aria-live="polite">
+                {phase.kind === "ready" && (
+                    <p className="mj_DeviceSheet_muted">Create a single-use link that expires after 7 days.</p>
+                )}
                 {phase.kind === "minting" && <p role="status">Making an invite…</p>}
-                {phase.kind === "shown" && <InviteLinkView link={phase.link} note={INVITE_SHEET_NOTE} />}
+                {phase.kind === "shown" && (
+                    <InviteLinkView
+                        link={phase.link}
+                        note={INVITE_SHEET_NOTE}
+                        expiresAt={look === "new" ? phase.expiresAt : undefined}
+                        onDone={look === "new" ? close : undefined}
+                    />
+                )}
                 {phase.kind === "error" && (
                     <p className="mj_UploadConfirm_error" role="alert">
                         {phase.message}
                     </p>
                 )}
             </div>
-            <div className="mj_UploadConfirm_actions">
-                <button
-                    type="button"
-                    className="mj_UploadConfirm_send"
-                    data-autofocus
-                    disabled={minting}
-                    onClick={close}
-                >
-                    Done
-                </button>
-            </div>
+            {!(look === "new" && phase.kind === "shown") && (
+                <div className="mj_UploadConfirm_actions">
+                    {look === "new" && (phase.kind === "ready" || phase.kind === "error") ? (
+                        <>
+                            <button type="button" onClick={close}>
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="mj_UploadConfirm_send"
+                                onClick={() => void mint()}
+                                data-autofocus
+                            >
+                                Make link
+                            </button>
+                        </>
+                    ) : (
+                        <button
+                            type="button"
+                            className="mj_UploadConfirm_send"
+                            data-autofocus
+                            disabled={minting}
+                            onClick={close}
+                        >
+                            Done
+                        </button>
+                    )}
+                </div>
+            )}
         </DeviceSheet>
     );
 }
@@ -360,8 +432,21 @@ export function AcceptInviteSheet({
             {phase.kind === "opening" && <p role="status">Checking the link with their journal…</p>}
             {opened && (
                 <>
-                    <p className="mj_AcceptInvite_headline">
-                        <strong>{opened.inviter.address}</strong> invites you to be contacts
+                    <p className={`mj_AcceptInvite_headline${look === "new" ? " mn_People_who" : ""}`}>
+                        {look === "new" && (
+                            <span aria-hidden="true" className="mn_People_inviterAvatar">
+                                {opened.inviter.name.slice(0, 1).toUpperCase()}
+                            </span>
+                        )}
+                        {look === "new" ? (
+                            <span>
+                                <strong>{opened.inviter.address}</strong> invites you to be contacts
+                            </span>
+                        ) : (
+                            <>
+                                <strong>{opened.inviter.address}</strong> invites you to be contacts
+                            </>
+                        )}
                     </p>
                     <dl className="mj_AcceptInvite_details">
                         <dt>From</dt>
@@ -467,16 +552,57 @@ export function PeopleSettings({
         } catch (failure) {
             if (mounted.current) setInviteError(`Couldn't withdraw — ${refusalText(failure)}`);
         }
-        void refresh();
+        await refresh();
     };
 
     if (!session) return null;
 
+    const dialogs = (
+        <>
+            {dialog?.kind === "invite" && (
+                <InviteSheet
+                    client={client}
+                    look={look}
+                    onDone={() => void refresh()}
+                    onClose={() => setDialog(undefined)}
+                />
+            )}
+            {dialog?.kind === "paste" && (
+                <PasteInviteSheet
+                    look={look}
+                    onOpen={(link) => {
+                        setDialog(undefined);
+                        client.openContactInvite(link);
+                    }}
+                    onClose={() => setDialog(undefined)}
+                />
+            )}
+        </>
+    );
+    if (look === "new") {
+        return (
+            <section className="mn_People" aria-labelledby="mj-settings-people">
+                <h3 id="mj-settings-people" className="mn_People_heading">
+                    People
+                </h3>
+                <NewPeople
+                    client={client}
+                    contacts={contacts}
+                    invites={invites}
+                    error={error}
+                    inviteError={inviteError}
+                    refresh={refresh}
+                    withdraw={withdraw}
+                    onInvite={() => setDialog({ kind: "invite" })}
+                    onPaste={() => setDialog({ kind: "paste" })}
+                />
+                {dialogs}
+            </section>
+        );
+    }
+
     return (
-        <section
-            className={look === "new" ? "mj_SettingsSheet_group mn_People" : "mj_SettingsSheet_group"}
-            aria-labelledby="mj-settings-people"
-        >
+        <section className="mj_SettingsSheet_group" aria-labelledby="mj-settings-people">
             <h3 id="mj-settings-people" className="mj_SettingsSheet_groupTitle">
                 People
             </h3>
@@ -519,44 +645,15 @@ export function PeopleSettings({
             )}
             {contacts && contacts.length === 0 && !error && <p className="mj_SettingsSheet_help">No contacts yet.</p>}
             {error && <p className="mj_SettingsSheet_help mj_PeopleList_error">{error}</p>}
-            {look === "new" ? (
-                // The new look lists the two ways in as rows, each with its own button.
-                <ul className="mj_SettingsSheet_rows mn_PeopleActions">
-                    <li className="mj_SettingsSheet_row">
-                        <span id="mn-people-paste">Open an invite link</span>
-                        <button
-                            type="button"
-                            className="mj_SettingsSheet_rowButton"
-                            data-action="paste-invite"
-                            aria-labelledby="mn-people-paste"
-                            onClick={() => setDialog({ kind: "paste" })}
-                        >
-                            Open
-                        </button>
-                    </li>
-                    <li className="mj_SettingsSheet_row">
-                        <span id="mn-people-invite">Invite someone on another Matron</span>
-                        <button
-                            type="button"
-                            className="mj_SettingsSheet_rowButton"
-                            data-action="invite-remote"
-                            aria-labelledby="mn-people-invite"
-                            onClick={() => setDialog({ kind: "invite" })}
-                        >
-                            Invite
-                        </button>
-                    </li>
-                </ul>
-            ) : (
-                <div className="mj_DevicesList_footer mj_PeopleList_footer">
-                    <button type="button" data-action="paste-invite" onClick={() => setDialog({ kind: "paste" })}>
-                        Open an invite link
-                    </button>
-                    <button type="button" data-action="invite-remote" onClick={() => setDialog({ kind: "invite" })}>
-                        Invite someone on another Matron
-                    </button>
-                </div>
-            )}
+            <div className="mj_DevicesList_footer mj_PeopleList_footer">
+                <button type="button" data-action="paste-invite" onClick={() => setDialog({ kind: "paste" })}>
+                    Open an invite link
+                </button>
+                <button type="button" data-action="invite-remote" onClick={() => setDialog({ kind: "invite" })}>
+                    Invite someone on another Matron
+                </button>
+            </div>
+
             {invites.length > 0 && (
                 <>
                     <h4 className="mj_PeopleList_subhead">Open invites</h4>
@@ -590,24 +687,7 @@ export function PeopleSettings({
                     {inviteError}
                 </p>
             )}
-            {dialog?.kind === "invite" && (
-                <InviteSheet
-                    client={client}
-                    look={look}
-                    onDone={() => void refresh()}
-                    onClose={() => setDialog(undefined)}
-                />
-            )}
-            {dialog?.kind === "paste" && (
-                <PasteInviteSheet
-                    look={look}
-                    onOpen={(link) => {
-                        setDialog(undefined);
-                        client.openContactInvite(link);
-                    }}
-                    onClose={() => setDialog(undefined)}
-                />
-            )}
+            {dialogs}
         </section>
     );
 }

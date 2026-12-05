@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
+import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import type { MatronJournalClient } from "./client";
 import { CloseIcon, CodeBracketsIcon, DownloadIcon } from "./icons";
@@ -264,6 +265,7 @@ export function MarkdownPreviewPanel({
 }): React.ReactElement {
     const load = useMarkdownText(client, target.blobRef);
     const [source, setSource] = useState(false);
+    const feedback = useFeedback();
     const [copyLabel, setCopyLabel] = useState("Copy");
     const closeRef = useRef<HTMLButtonElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
@@ -312,6 +314,10 @@ export function MarkdownPreviewPanel({
     const copy = async (): Promise<void> => {
         if (text === undefined) return;
         const copied = await copyText(text);
+        if (feedback) {
+            feedback(copyFeedback(copied));
+            return;
+        }
         setCopyLabel(copied ? "Copied" : "Copy failed");
         clearTimeout(copyTimer.current);
         copyTimer.current = setTimeout(() => setCopyLabel("Copy"), 1_500);

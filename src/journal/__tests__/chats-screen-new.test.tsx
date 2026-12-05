@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import * as clipboard from "../clipboard";
 import { loadChatsSkin } from "../chats-look";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
@@ -83,6 +84,12 @@ function patchState(client: MatronJournalClient, update: Partial<ClientState>): 
     (client as unknown as { patch(update: Partial<ClientState>): void }).patch(update);
 }
 
+function loadUnknownBoxes(client: MatronJournalClient): Promise<void> {
+    return (client as unknown as { loadUnknownBoxes(ownsReplay: () => boolean): Promise<void> }).loadUnknownBoxes(
+        () => true,
+    );
+}
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -118,6 +125,43 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("opens a copy-or-cancel dialog from a blocked message link only in the new look", async () => {
+        const url = "example:blocked";
+        await render({
+            events: [{ ...EVENTS[1], payload: { body: `[Blocked fixture](${url})` } }],
+        });
+        const oldLink = container.querySelector(".mj_Markdown a");
+        expect(oldLink?.hasAttribute("href")).toBe(false);
+        await lookOn();
+        const trigger = container.querySelector<HTMLButtonElement>(".mn_BlockedLink")!;
+        expect(trigger).not.toBeNull();
+        expect(trigger.hasAttribute("href")).toBe(false);
+        const writeText = jest.fn(async () => undefined);
+        const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        try {
+            const address = location.href;
+            await act(async () => trigger.click());
+            const dialog = document.querySelector(".mn_BlockedLinkDialog")!;
+            expect(dialog.textContent).toContain("This link can't be opened from Matron");
+            expect(dialog.textContent).toContain(url);
+            const buttons = [...dialog.querySelectorAll("button")];
+            expect(buttons.map((button) => button.textContent)).toEqual(["Copy Link", "Cancel"]);
+            expect(dialog.querySelector("a")).toBeNull();
+            await act(async () => buttons[1].click());
+            expect(document.querySelector(".mn_BlockedLinkDialog")).toBeNull();
+            expect(writeText).not.toHaveBeenCalled();
+            await act(async () => trigger.click());
+            await act(async () => document.querySelector<HTMLButtonElement>(".mn_BlockedLinkDialog button")!.click());
+            expect(writeText).toHaveBeenCalledWith(url);
+            expect(document.querySelector(".mn_BlockedLinkDialog")).toBeNull();
+            expect(location.href).toBe(address);
+        } finally {
+            if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+            else Reflect.deleteProperty(navigator, "clipboard");
+        }
+    });
+
     it("puts Find in chat directly under the header, above the summary, in the new look", async () => {
         const find = {
             conversationId: "c1",
@@ -622,9 +666,10 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         (client as unknown as { api: unknown }).api = { devices };
         await act(async () => root.render(<MatronApp client={client} />));
         expect(devices).not.toHaveBeenCalled();
+        await act(async () => loadUnknownBoxes(client));
         await lookOn();
         await settle();
-        expect(devices).toHaveBeenCalled();
+        expect(devices).toHaveBeenCalledTimes(1);
         expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
         expect(Array.from(header().querySelectorAll(".mj_UsageLabel"), (el) => el.textContent)).toEqual([
             "Context",
@@ -637,7 +682,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
     it("keeps a live box rename and vitals sample that arrive during the roster request", async () => {
         const old = { reported_at: 10, vitals: { cpu_pct: 5, ram_pct: 5, sampled_at_ms: 10 } };
         const current = { reported_at: 10, vitals: { cpu_pct: 33, ram_pct: 44, sampled_at_ms: 20 } };
-        const client = signedInClient({ boxStatuses: { 7: old } });
+        const client = signedInClient({ agents: [], boxStatuses: { 7: old } });
         let resolve!: (value: unknown) => void;
         const devices = jest.fn(
             () =>
@@ -646,12 +691,19 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 }),
         );
         (client as unknown as { api: unknown }).api = { devices };
-        const load = client.loadChatHeaderBoxes();
+        const load = loadUnknownBoxes(client);
         patchState(client, { agents: [{ device_id: 7, name: "box-b" }], boxStatuses: { 7: current } });
         resolve({ devices: [{ device_id: 7, kind: "agent", name: "box-a", status: old }] });
         await load;
         expect(client.getSnapshot().agents[0].name).toBe("box-b");
         expect(client.getSnapshot().boxStatuses[7]).toEqual(current);
+    });
+
+    it("keeps the header box name when only the conversation remembers it", async () => {
+        await render({ agents: [], conversations: [{ ...CONVERSATION, agent_device_name: "box-a" }] });
+        await lookOn();
+        await settle();
+        expect(header().querySelector(".mn_ChatMeta_box")?.textContent).toBe("box-a");
     });
 
     it("identifies the owning box on a room header as well as a regular chat", async () => {
@@ -981,5 +1033,90 @@ describe("new chat screen: the activity pill", () => {
         });
         await lookOn();
         expect(container.querySelector('[data-spec="chat.activity"]')).toBeNull();
+    });
+});
+
+describe("ordinary new-look feedback", () => {
+    const toast = (): HTMLElement | null => document.querySelector(".mn_Toast");
+    it("shows an archive Undo after the originating chat closes, then unarchives it", async () => {
+        const client = await render();
+        await lookOn();
+        await act(async () => client.archiveConversation("c1"));
+        expect(client.getSnapshot().archivedIds.has("c1")).toBe(true);
+        expect(toast()?.textContent).toContain("Archived");
+        expect(toast()?.querySelector(".mn_Toast_action")?.textContent).toBe("Undo");
+        await act(async () => toast()?.querySelector<HTMLButtonElement>(".mn_Toast_action")?.click());
+        expect(client.getSnapshot().archivedIds.has("c1")).toBe(false);
+        expect(toast()?.textContent).toBe("Unarchived");
+    });
+
+    it("replaces ordinary feedback and expires 4200ms after the latest notice", async () => {
+        const client = await render();
+        await lookOn();
+        jest.useFakeTimers();
+        try {
+            await act(async () => client.pinConversation("c1"));
+            expect(toast()?.textContent).toBe("Pinned");
+            await act(async () => jest.advanceTimersByTime(4000));
+            await act(async () => client.unpinConversation("c1"));
+            expect(toast()?.textContent).toBe("Unpinned");
+            await act(async () => jest.advanceTimersByTime(4199));
+            expect(toast()?.textContent).toBe("Unpinned");
+            await act(async () => jest.advanceTimersByTime(1));
+            expect(toast()).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("uses a toast for code copy success and failure without relabelling the button", async () => {
+        const copy = jest.spyOn(clipboard, "copyText").mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        try {
+            await render({
+                events: [{ ...EVENTS[1], payload: { body: "\u0060\u0060\u0060js\nconst x = 1;\n\u0060\u0060\u0060" } }],
+            });
+            await lookOn();
+            const button = container.querySelector<HTMLButtonElement>('[aria-label="Copy code"]')!;
+            await act(async () => button.click());
+            expect(toast()?.textContent).toBe("Copied");
+            expect(button.textContent).toBe("copy");
+            await act(async () => button.click());
+            expect(toast()?.textContent).toBe("Copy failed");
+            expect(toast()?.getAttribute("role")).toBe("alert");
+        } finally {
+            copy.mockRestore();
+        }
+    });
+
+    it("reports an outbox write failure without erasing the draft", async () => {
+        const client = await render();
+        await lookOn();
+        const send = jest.spyOn(client, "sendMessage").mockRejectedValue(new Error("Storage full"));
+        const field = container.querySelector<HTMLTextAreaElement>("textarea.mj_ComposerInput_input")!;
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        try {
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "hello");
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => sendButton()?.click());
+            expect(send).toHaveBeenCalledWith("hello", "c1");
+            expect(toast()?.textContent).toBe("Couldn’t send message");
+            expect(field.value).toBe("hello");
+        } finally {
+            warn.mockRestore();
+            send.mockRestore();
+        }
+    });
+
+    it("uses one alert for an operation error; current look keeps its inline error", async () => {
+        const client = await render();
+        await act(async () => patchState(client, { controlError: "Couldn't update pins" }));
+        expect(toast()).toBeNull();
+        expect(container.querySelector(".mj_ConnectionError")?.textContent).toContain("Couldn't update pins");
+        await lookOn();
+        expect(toast()?.getAttribute("role")).toBe("alert");
+        expect(toast()?.textContent).toBe("Couldn't update pins");
+        expect(container.querySelector(".mj_ConnectionError")).toBeNull();
     });
 });

@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
 import { paletteIndex } from "../../boxes";
 import { isJoinedRoom, roomRunState } from "../../conversation-rooms";
 import { isAgentRoomTitle } from "../../needs-you";
-import type { Conversation } from "../../types";
+import type { AgentRosterEntry, Conversation } from "../../types";
 
 /** The list tabs, in order. Rooms is a tab of Chats, not a destination of its own. */
 export const CHAT_TABS = ["all", "needs", "rooms", "archived"] as const;
@@ -46,6 +46,49 @@ export function onTab(tab: Exclude<ChatTab, "archived">, room: boolean, needsYou
         case "rooms":
             return room;
     }
+}
+
+/** Boxes offered by the list filter: those with a chat, sorted by name. */
+export function filterBoxes(
+    conversations: readonly Conversation[],
+    agents: readonly AgentRosterEntry[],
+    coordinatorId: string | null | undefined,
+): { id: number; name: string }[] {
+    const boxes = new Map<number, string>();
+    for (const conversation of conversations) {
+        const id = conversation.agent_device_id;
+        if (id == null || conversation.id === coordinatorId || isRoomConversation(conversation)) continue;
+        const agent = agents.find((agent) => agent.device_id === id);
+        const name = agent?.name.trim() || conversation.agent_device_name?.trim();
+        if (name) boxes.set(id, name);
+        else if (agent && !boxes.has(id)) boxes.set(id, `Box ${id}`);
+    }
+    return [...boxes].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Tab counts follow the box filter, but not the search. */
+export function chatTabCounts(
+    conversations: readonly Conversation[],
+    archivedIds: ReadonlySet<string>,
+    inBox: (conversation: Conversation) => boolean,
+    inChats: (conversation: Conversation) => boolean,
+    isTopLevelRow: (conversation: Conversation) => boolean,
+    needsYouCounts: ReadonlyMap<string, number>,
+): Record<ChatTab, number | null> {
+    let needs = 0;
+    let rooms = 0;
+    let archived = 0;
+    for (const conversation of conversations) {
+        if (!inBox(conversation) || !inChats(conversation)) continue;
+        if (archivedIds.has(conversation.id)) {
+            archived++;
+            continue;
+        }
+        if (!isTopLevelRow(conversation)) continue;
+        if (isRoomConversation(conversation)) rooms++;
+        if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
+    }
+    return { all: null, needs, rooms, archived };
 }
 
 /**

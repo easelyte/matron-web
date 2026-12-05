@@ -25,7 +25,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-ns-mono: ui-monospace, "SF Mono", "Fira Code", Menlo, monospace;
     /* The Model button and its menu (the prototype's .b and .menu). */
     --mn-pending-ns-model-height: 26px;
-    --mn-pending-ns-model-height-phone: 30px;
     --mn-pending-ns-model-type-phone: 13.5px;
     --mn-pending-ns-model-pad: 9px;
     --mn-pending-ns-model-line: 18%;
@@ -579,8 +578,11 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-bar);
     }
 
+    /* A real 44px target: the scrolling sheet body can clip an extended hit area
+       when the model row is at the bottom of the visible body. */
     [data-look="new"] .mn_Ns_model {
-        height: var(--mn-pending-ns-model-height-phone);
+        min-width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
         font-size: var(--mn-pending-ns-model-type-phone);
     }
 
@@ -589,14 +591,12 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mn_Ns_close,
-    [data-look="new"] .mn_Ns_segItem,
-    [data-look="new"] .mn_Ns_model {
+    [data-look="new"] .mn_Ns_segItem {
         position: relative;
     }
 
     [data-look="new"] .mn_Ns_close::before,
     [data-look="new"] .mn_Ns_segItem::before,
-    [data-look="new"] .mn_Ns_model::before,
     [data-look="new"] .mn_Ns_switch::before,
     [data-look="new"] .mn_Ns_row .mn_PillButton::before {
         position: absolute;
@@ -610,5 +610,56 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_Ns_row .mn_PillButton {
         position: relative;
+    }
+}
+
+/* The roster notices replace the Box and Session sections while the list is unavailable. */
+[data-look="new"] .mn_Ns_rosterNote {
+    flex-wrap: wrap;
+    padding: var(--matron-space-4) var(--matron-space-6);
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mn_Ns_rosterNote .mn_Ns_link {
+    margin-top: var(--matron-space-2);
+    padding: var(--matron-border-hair) var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Ns_rosterNote .mj_Spinner {
+    width: var(--matron-space-5);
+    height: var(--matron-space-5);
+}
+
+[data-look="new"] .mn_Ns[data-roster-unavailable] .mn_Ns_foot {
+    padding-block: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_Ns[data-roster-unavailable] .mn_Ns_textarea {
+    margin-top: var(--matron-space-2);
+    font-size: var(--matron-type-body);
+    min-height: calc(var(--matron-height-field) * 2);
+    padding: var(--matron-space-4) var(--matron-space-5);
+}
+
+[data-look="new"] .mn_Ns[data-roster-unavailable] .mn_Ns_foot .mn_PillButton {
+    min-width: calc(var(--matron-height-glass) * 2);
+}
+
+@container ns (max-width: 600px) {
+    [data-look="new"] .mn_Ns[data-roster-unavailable] .mn_Ns_textarea {
+        min-height: calc(var(--matron-height-glass) * 2);
+        margin-inline: var(--matron-space-7);
+        font-size: var(--matron-type-bar);
+        padding: var(--matron-space-5) var(--matron-space-6);
+    }
+
+    [data-look="new"] .mn_Ns[data-roster-unavailable] .mn_Ns_foot {
+        padding-bottom: calc(var(--matron-space-3) + env(safe-area-inset-bottom));
+        padding-inline: calc(var(--matron-space-7) + var(--matron-space-3));
+    }
+
+    [data-look="new"] .mn_Ns[data-roster-unavailable] .mn_Ns_foot .mn_PillButton {
+        min-width: calc(var(--matron-height-glass) * 2.5);
+        font-size: var(--matron-type-bar);
     }
 }

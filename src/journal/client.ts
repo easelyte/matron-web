@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { parseSessionOptions, type SessionOptions } from "./new-session";
+import type { SessionOptions } from "./new-session";
 import {
     JOURNAL_ATTACHMENTS_MAX,
     JOURNAL_BODY_MAX,
@@ -1183,14 +1183,13 @@ export class MatronJournalClient {
     /** The new Chats header needs the owning box and its latest vitals even on a cached
      * start or a fresh sign-in, before that box sends any live frames. Do not block the
      * transcript on this request; a reconnect will retry it. */
-    public async loadChatHeaderBoxes(): Promise<void> {
+    private async loadUnknownBoxes(ownsReplay: () => boolean): Promise<void> {
         const api = this.api;
-        if (!api) return;
-        const before = new Map(this.state.agents.map((agent) => [agent.device_id, agent]));
+        if (!api || !this.hasUnknownBox()) return;
         const statusBefore = this.state.boxStatuses;
         try {
             const { devices } = await api.devices();
-            if (this.api !== api) return;
+            if (!ownsReplay() || this.api !== api) return;
             // Vitals-only socket reports can keep the old full report's reported_at.
             // Do not let an in-flight roster load overwrite such a newer sample.
             this.rememberBoxStatuses(
@@ -1202,20 +1201,14 @@ export class MatronJournalClient {
                     );
                 }),
             );
-            const roster = new Map(
-                devices
-                    .filter((device) => device.kind === "agent" && device.name?.trim())
-                    .map((device) => [
-                        device.device_id,
-                        { device_id: device.device_id, name: device.name!, tag_char: device.tag_char ?? null },
-                    ]),
-            );
-            // A box rename or pair that arrived over the socket during this request wins.
-            for (const agent of this.state.agents) {
-                if (before.get(agent.device_id) !== agent)
-                    roster.set(agent.device_id, { ...agent, tag_char: agent.tag_char ?? null });
-            }
-            this.patch({ agents: [...roster.values()].sort((a, b) => a.device_id - b.device_id) });
+            // Snapshot/live names take precedence over these fallback names.
+            this.patch({
+                agentDevices: devices.flatMap((device) =>
+                    device.kind === "agent" && device.name?.trim()
+                        ? [{ device_id: device.device_id, name: device.name, tag_char: device.tag_char }]
+                        : [],
+                ),
+            });
         } catch {
             // Offline/older journal: keep the roster we already have.
         }
@@ -1260,6 +1253,8 @@ export class MatronJournalClient {
         const reply = await this.agentRpc(agentDeviceId, "recent_folders", {});
         // `reach`: the box itself never answered (relay refusal or timeout), so it is not up.
         if (!reply.ok) throw Object.assign(new Error(reply.code ?? "unavailable"), { reach: reply.origin !== "agent" });
+        // The decoder is only needed by New Chat; keep it out of the initial app download.
+        const { parseSessionOptions } = await import("./new-session-options");
         return parseSessionOptions(reply.result);
     }
 
@@ -1710,11 +1705,11 @@ export class MatronJournalClient {
     }
 
     public pinConversation(id: string): void {
-        this.setFlag(pinnedStore, "pinnedIds", id, true);
+        if (this.setFlag(pinnedStore, "pinnedIds", id, true)) this.patch({ feedback: { kind: "pinned" } });
     }
 
     public unpinConversation(id: string): void {
-        this.setFlag(pinnedStore, "pinnedIds", id, false);
+        if (this.setFlag(pinnedStore, "pinnedIds", id, false)) this.patch({ feedback: { kind: "unpinned" } });
     }
 
     // ── Journal pins (only while state.journalPins is non-null) ─────────────
@@ -1724,17 +1719,30 @@ export class MatronJournalClient {
      * message, or undefined on success (the list then comes from the response).
      */
     public savePin(convoId: string, pin: { label: string; emoji: string }): Promise<string | undefined> {
-        return this.pinRequest((api) => api.putPin(convoId, pin));
+        const api = this.api;
+        const editing = this.state.journalPins?.some((row) => row.convo_id === convoId);
+        return this.pinRequest((api) => api.putPin(convoId, pin)).then((error) => {
+            if (!error && this.api === api)
+                this.patch({ feedback: editing ? { kind: "pinUpdated" } : { kind: "pinNamed", label: pin.label } });
+            return error;
+        });
     }
 
     /** POST /pins/:convo_id/move — repoint a pin at another conversation; resolves to an error message. */
     public movePin(convoId: string, toConvoId: string): Promise<string | undefined> {
-        return this.pinRequest((api) => api.movePin(convoId, toConvoId));
+        const api = this.api;
+        return this.pinRequest((api) => api.movePin(convoId, toConvoId)).then((error) => {
+            if (!error && this.api === api) this.patch({ feedback: { kind: "pinMoved" } });
+            return error;
+        });
     }
 
     /** DELETE /pins/:convo_id; a failure lands in the sidebar's control error. */
     public async removePin(convoId: string): Promise<void> {
-        this.reportPinError(await this.pinRequest((api) => api.deletePin(convoId)));
+        const api = this.api;
+        const error = await this.pinRequest((api) => api.deletePin(convoId));
+        this.reportPinError(error);
+        if (!error && this.api === api) this.patch({ feedback: { kind: "unpinned" } });
     }
 
     /** One step up or down the Pinned section (PUT /pins with the whole order). */
@@ -3189,6 +3197,10 @@ export class MatronJournalClient {
 
     public async listContacts(): Promise<Contact[]> {
         return this.deviceAdminApi().contacts();
+    }
+
+    public contactAction(id: string, action: "remove" | "block" | "unblock" | InviteAskDecision): Promise<Contact> {
+        return this.deviceAdminApi().contactAction(id, action);
     }
 
     /** Mints an invite; `link` is the form to share (https when the journal makes one). */
@@ -5969,6 +5981,7 @@ export class MatronJournalClient {
             config: this.state.config,
             session,
             conversations,
+            agents: initialSnapshot?.agents ?? (await this.database.snapshotAgents?.()) ?? [],
             archivedIds,
             pinnedIds,
             favoriteIds,
@@ -6202,6 +6215,7 @@ export class MatronJournalClient {
         this.storeWritable.archive = true;
         this.patch({
             archivedIds: next,
+            feedback: archived ? { kind: "archived", id: conversationId } : { kind: "unarchived" },
             controlError: undefined,
             preferencesUnavailable: this.storageUnavailable("archive"),
         });
@@ -6577,6 +6591,10 @@ export class MatronJournalClient {
 
         if (hello?.settings !== undefined) this.applySettingsFrame(hello.settings);
         if (hello !== undefined) this.applyHelloCoordinator(hello);
+        // The device roster is not replayed on reconnect. Fetch it independently of the
+        // cached conversation history; disconnected boxes still belong to the account. Only when
+        // a chat names a box neither the rosters nor the chat itself knows.
+        if (hello !== undefined) void this.loadUnknownBoxes(ownsReplay);
         // A routine marker missed while offline is never replayed: refetch while the sheet shows them.
         if (this.routinesViewers > 0) void this.loadRoutines();
         // The For you badge counts open items awaiting the user, so the inbox loads on every
@@ -7294,9 +7312,28 @@ export class MatronJournalClient {
         this.retiredStreamRefs.clear();
     }
 
+    /** Does any chat name a box without a name in either roster or on the conversation itself? */
+    private hasUnknownBox(): boolean {
+        const known = new Set<number>();
+        for (const agent of this.state.agents ?? []) known.add(agent.device_id);
+        for (const device of this.state.agentDevices ?? []) known.add(device.device_id);
+        return this.state.conversations.some(
+            (conversation) =>
+                conversation.agent_device_id != null &&
+                !known.has(conversation.agent_device_id) &&
+                !conversation.agent_device_name?.trim(),
+        );
+    }
+
     private patch(update: Partial<ClientState>): void {
         const bump = "connectionError" in update && update.connectionError ? 1 : 0;
-        this.state = { ...this.state, ...update, connectionErrorSeq: this.state.connectionErrorSeq + bump };
+        this.state = {
+            ...this.state,
+            ...update,
+            connectionErrorSeq: this.state.connectionErrorSeq + bump,
+            controlErrorSeq:
+                (this.state.controlErrorSeq ?? 0) + ("controlError" in update && update.controlError ? 1 : 0),
+        };
         this.emit();
     }
 

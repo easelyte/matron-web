@@ -42,6 +42,7 @@ import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 
 import { MatronJournalClient } from "../../src/journal/client";
+import type { Contact } from "../../src/journal/contacts";
 import {
     CHATS_DEMO_AGENTS,
     CHATS_DEMO_CONVERSATIONS,
@@ -58,7 +59,7 @@ import {
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
 import { parseBoxStatus } from "../../src/journal/api";
-import { parseSessionOptions } from "../../src/journal/new-session";
+import { parseSessionOptions } from "../../src/journal/new-session-options";
 import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
 import { MatronApp } from "../../src/journal/components";
 import { composerPartsState } from "../../src/journal/new/chats/parts-fixtures-composer";
@@ -381,6 +382,19 @@ function stubClient(client: MatronJournalClient): void {
                 connected: true,
             }));
     }
+    // The box list can stall, fail once (Retry returns the normal fixture), or be empty.
+    const roster = params.get("boxPicker");
+    if (roster === "loading" || roster === "error" || roster === "empty") {
+        const list = client.listAgents.bind(client);
+        let first = true;
+        client.listAgents = async () => {
+            if (!first) return list();
+            first = false;
+            if (roster === "loading") return new Promise(() => {});
+            if (roster === "error") throw new Error("Unavailable");
+            return [];
+        };
+    }
     // The New Chat sheet's offer: made-up folders, both agents, the model and effort pickers.
     stub.sessionOptions = async () => parseSessionOptions(newSessionDemo(Date.now()));
 }
@@ -488,10 +502,95 @@ function mountChats(): void {
     for (const name of ["loadConversationMissions", "selectConversation", "loadOlderEvents", "markRead"]) {
         stub[name] = async () => undefined;
     }
+    // The touch check opens chats through the same client action as the production rows and pins.
+    // There is no journal database in the harness, so supply the selected chat locally.
+    if (params.get("tap") === "1") {
+        stub.selectConversation = async (id: string) => {
+            (client as unknown as { patch: (state: Partial<ClientState>) => void }).patch({
+                selectedConversationId: id,
+                trackerView: undefined,
+                opsView: undefined,
+                events: id === CHATS_DEMO_SELECTED ? chatsDemoEvents() : [],
+            });
+        };
+    }
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
+    // People settings: in-memory journal replies for the design check.
+    if (params.has("people-settings")) {
+        const mode = params.get("people-settings");
+        stub.loadSettings = async () => undefined;
+        stub.accountEmail = async () => ({ email: null });
+        const link = `https://example.com/contact#v=1&j=example.com&u=bob&t=${"A".repeat(43)}&fp=gs462nr3vwew6cbb2cxzvrtide`;
+        const contact = (id: string, name: string, state: Contact["state"]): Contact => ({
+            id,
+            address: name + "@example.com",
+            peer_user: name,
+            display_name: name,
+            peer_journal: "example.com",
+            state,
+        });
+        let contacts =
+            mode === "empty"
+                ? []
+                : [
+                      contact("ct_a", "alice", "active"),
+                      contact("ct_b", "bob", "pending_in"),
+                      contact("ct_c", "box-a", "blocked"),
+                      ...(mode === "warning" ? [{ ...contact("ct_d", "box-b", "active"), key_changed: true }] : []),
+                  ];
+        let invites =
+            mode === "empty"
+                ? []
+                : [
+                      {
+                          id: "inv_a",
+                          state: "open" as const,
+                          created_at: Date.now(),
+                          expires_at: Date.now() + 7 * 86400000,
+                      },
+                  ];
+        let failed = mode === "error";
+        stub.listContacts = async () => {
+            if (failed) {
+                failed = false;
+                throw new Error("offline");
+            }
+            return contacts;
+        };
+        stub.listContactInvites = async () => invites;
+        stub.contactAction = async (id: string, action: string) => {
+            const row = contacts.find((c) => c.id === id)!;
+            const updated = {
+                ...row,
+                state: action === "block" ? "blocked" : action === "approve" ? "active" : "removed",
+            } as Contact;
+            contacts = contacts.filter((c) => c.id !== id);
+            if (updated.state !== "removed") contacts.push(updated);
+            return updated;
+        };
+        stub.withdrawContactInvite = async () => {
+            invites = [];
+        };
+        stub.createContactInvite = async () => {
+            const invite = {
+                id: "inv_new",
+                state: "open" as const,
+                created_at: Date.now(),
+                expires_at: Date.now() + 7 * 86400000,
+            };
+            invites = [invite, ...invites];
+            return { invite, link };
+        };
+        stub.openContactInviteLink = async () => ({
+            inviter: { address: "bob@example.com", name: "bob", journal: "example.com", fingerprint: "GS46 2NR3" },
+            key_changed: false,
+            contact: null,
+        });
+        stub.acceptContactInvite = async () => contact("ct_b", "bob", "pending_out");
+    }
     // Find in chat uses the real client with an in-memory stand-in for the journal's search.
     if (params.get("find") === "1")
         stub.api = {
@@ -513,9 +612,12 @@ function mountChats(): void {
     // `tasks=1`: the chat's Tasks & decisions open on the demo's items; with `look.tasks=new` a
     // row opens its item inside, read from the same items.
     const taskItems = chatsDemoItems();
+    const taskState = params.get("taskState");
     if (params.get("tasks") === "1") {
         stub.loadChatTasks = async () => undefined;
         stub.readItem = async (num: number) => {
+            if (taskState === "detail-loading") return new Promise(() => undefined);
+            if (taskState === "detail-failure") throw new Error("Item unavailable");
             const item = taskItems.find((entry) => entry.num === num);
             return item ? { item, comments: [] } : null;
         };
@@ -540,15 +642,18 @@ function mountChats(): void {
                           : {}),
                   },
         ),
-        agents:
-            params.get("header") === "reference"
-                ? CHATS_DEMO_AGENTS.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent))
-                : CHATS_DEMO_AGENTS,
+        agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
+            params.get("header") === "reference" && agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent,
+        ),
+        agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
         events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
+        ...(params.get("toast") === "1"
+            ? { feedback: { kind: "archived", id: "fixture-archived", message: "Archived" } }
+            : {}),
         // taskBadge=1 adds a needs-you item to the selected chat without opening the Tasks pane.
         inboxItems:
             params.get("taskBadge") === "1"
@@ -569,8 +674,52 @@ function mountChats(): void {
             : {}),
         coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
-        ...(params.get("tasks") === "1" ? { chatTasks: { open: true, scope: selected, items: taskItems } } : {}),
+        ...(params.get("tasks") === "1"
+            ? {
+                  chatTasks: {
+                      open: true,
+                      scope: selected,
+                      items:
+                          taskState === "empty"
+                              ? []
+                              : taskState === "loading" || taskState === "failure"
+                                ? undefined
+                                : taskItems,
+                      loading: taskState === "loading",
+                      error: taskState === "failure" ? "Items unavailable" : undefined,
+                  },
+              }
+            : {}),
         ...(params.get("connection") === "offline" ? { connection: "offline" as const } : {}),
+        ...(params.get("connection") === "reconnecting" ? { connection: "connecting" as const } : {}),
+        ...(params.get("tapLink") === "1"
+            ? {
+                  events: [
+                      {
+                          seq: 1,
+                          convo_id: selected,
+                          ts: CHATS_DEMO_NOW,
+                          sender: "agent:alice",
+                          type: "text",
+                          payload: { body: "[Fixture link](#tap-destination)" },
+                      },
+                  ],
+              }
+            : {}),
+        ...(params.get("blockedLink") === "1"
+            ? {
+                  events: [
+                      {
+                          seq: 1,
+                          convo_id: selected,
+                          ts: CHATS_DEMO_NOW - 1000,
+                          sender: "agent:claude",
+                          type: "text",
+                          payload: { body: "[Blocked fixture](example:blocked)" },
+                      },
+                  ],
+              }
+            : {}),
     };
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");

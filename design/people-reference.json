@@ -1,0 +1,1444 @@
+{
+    "1440-light": {
+        "contact": {
+            "h": 49.984375,
+            "font": "13px",
+            "line": "18.2px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "6px 12px",
+            "gap": "10px"
+        },
+        "pending": {
+            "h": 68.78125
+        },
+        "avatar": {
+            "w": 32,
+            "h": 32,
+            "font": "14px",
+            "weight": "600",
+            "line": "19.6px",
+            "color": "rgb(27, 24, 21)",
+            "bg": "color(srgb 0.882667 0.848157 0.78)",
+            "rad": "50%"
+        },
+        "name": {
+            "font": "13px",
+            "weight": "500",
+            "line": "18.2px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "address": {
+            "font": "12px",
+            "weight": "400",
+            "line": "16.8px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "note": {
+            "font": "11px",
+            "line": "16.8px",
+            "color": "rgb(92, 87, 79)",
+            "display": "block"
+        },
+        "connected": {
+            "w": 80,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(25, 100, 43)",
+            "bg": "color(srgb 0.882745 0.92098 0.891922)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "pendingStatus": {
+            "w": 64,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(130, 74, 0)",
+            "bg": "color(srgb 0.936275 0.907726 0.87)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "blockedStatus": {
+            "w": 64,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(167, 28, 28)",
+            "bg": "color(srgb 0.958588 0.893176 0.893176)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "statusLine": {
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "line": "16.8px",
+            "color": "rgb(25, 100, 43)",
+            "gap": "4px",
+            "display": "none"
+        },
+        "more": {
+            "w": 26,
+            "h": 26,
+            "font": "13px",
+            "color": "rgb(92, 87, 79)",
+            "rad": "6px"
+        },
+        "invite": {
+            "h": 49.984375,
+            "font": "13px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "6px 12px",
+            "gap": "10px"
+        },
+        "linkIcon": {
+            "w": 32,
+            "h": 32,
+            "font": "13px",
+            "color": "rgb(92, 87, 79)",
+            "bg": "rgb(230, 228, 222)",
+            "rad": "50%"
+        },
+        "withdraw": {
+            "w": 85,
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 12px",
+            "rad": "10px"
+        },
+        "add": {
+            "font": "13px",
+            "line": "18.2px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "6px 12px",
+            "gap": "10px",
+            "h": 46.578125
+        },
+        "addNote": {
+            "font": "11px",
+            "line": "15.4px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "makeLink": {
+            "w": 84,
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 12px",
+            "rad": "10px"
+        },
+        "heading": {
+            "h": 32.390625,
+            "font": "11px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "empty": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(92, 87, 79)",
+            "pad": "16px 12px",
+            "gap": "4px",
+            "h": 69.59375
+        },
+        "emptyTitle": {
+            "font": "13px",
+            "weight": "600",
+            "line": "16.8px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "error": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(167, 28, 28)",
+            "gap": "6px"
+        },
+        "retry": {
+            "h": 26,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "sheet": {
+            "w": 520
+        },
+        "sheetHead": {
+            "h": 45,
+            "font": "13px",
+            "bg": "rgb(230, 228, 222)"
+        },
+        "sheetFooter": {
+            "h": 39
+        },
+        "sheetButton": {
+            "h": 26,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "qr": {
+            "w": 176,
+            "h": 176,
+            "rad": "10px"
+        },
+        "linkText": {
+            "font": "12px",
+            "bg": "rgb(230, 228, 222)",
+            "pad": "8px 10px",
+            "rad": "10px"
+        },
+        "acceptDetails": {
+            "font": "12px",
+            "pad": "0px",
+            "gap": "4px 12px"
+        },
+        "acceptAvatar": {
+            "h": 32
+        },
+        "removeScrim": {
+            "align": "center",
+            "bg": "rgba(0, 0, 0, 0.267)"
+        },
+        "removeSheet": {
+            "w": 480,
+            "pad": "12px 16px 16px",
+            "gap": "12px",
+            "rad": "16px",
+            "bg": "rgb(255, 255, 255)"
+        },
+        "removeTitle": {
+            "font": "16px",
+            "weight": "600",
+            "line": "22.4px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "removeBody": {
+            "font": "13px",
+            "line": "18.2px"
+        },
+        "removeFooter": {
+            "gap": "8px",
+            "h": 28
+        },
+        "removeCancel": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)"
+        },
+        "removeButton": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(255, 255, 255)",
+            "bg": "rgb(167, 28, 28)"
+        }
+    },
+    "1440-dark": {
+        "contact": {
+            "h": 49.984375,
+            "font": "13px",
+            "line": "18.2px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "6px 12px",
+            "gap": "10px"
+        },
+        "pending": {
+            "h": 68.78125
+        },
+        "avatar": {
+            "w": 32,
+            "h": 32,
+            "font": "14px",
+            "weight": "600",
+            "line": "19.6px",
+            "color": "rgb(230, 234, 241)",
+            "bg": "color(srgb 0.305647 0.279216 0.220627)",
+            "rad": "50%"
+        },
+        "name": {
+            "font": "13px",
+            "weight": "500",
+            "line": "18.2px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "address": {
+            "font": "12px",
+            "weight": "400",
+            "line": "16.8px",
+            "color": "rgb(175, 184, 198)"
+        },
+        "note": {
+            "font": "11px",
+            "line": "16.8px",
+            "color": "rgb(173, 182, 195)",
+            "display": "block"
+        },
+        "connected": {
+            "w": 80,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(116, 221, 141)",
+            "bg": "color(srgb 0.154667 0.23549 0.239059)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "pendingStatus": {
+            "w": 64,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(255, 180, 82)",
+            "bg": "color(srgb 0.225529 0.214588 0.20898)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "blockedStatus": {
+            "w": 64,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(239, 159, 159)",
+            "bg": "color(srgb 0.209098 0.199059 0.243922)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "statusLine": {
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "line": "16.8px",
+            "color": "rgb(116, 221, 141)",
+            "gap": "4px",
+            "display": "none"
+        },
+        "more": {
+            "w": 26,
+            "h": 26,
+            "font": "13px",
+            "color": "rgb(175, 184, 198)",
+            "rad": "6px"
+        },
+        "invite": {
+            "h": 49.984375,
+            "font": "13px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "6px 12px",
+            "gap": "10px"
+        },
+        "linkIcon": {
+            "w": 32,
+            "h": 32,
+            "font": "13px",
+            "color": "rgb(175, 184, 198)",
+            "bg": "rgb(15, 20, 28)",
+            "rad": "50%"
+        },
+        "withdraw": {
+            "w": 85,
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 12px",
+            "rad": "10px"
+        },
+        "add": {
+            "font": "13px",
+            "line": "18.2px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "6px 12px",
+            "gap": "10px",
+            "h": 46.578125
+        },
+        "addNote": {
+            "font": "11px",
+            "line": "15.4px",
+            "color": "rgb(173, 182, 195)"
+        },
+        "makeLink": {
+            "w": 84,
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 12px",
+            "rad": "10px"
+        },
+        "heading": {
+            "h": 32.390625,
+            "font": "11px",
+            "color": "rgb(173, 182, 195)"
+        },
+        "empty": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(173, 182, 195)",
+            "pad": "16px 12px",
+            "gap": "4px",
+            "h": 69.59375
+        },
+        "emptyTitle": {
+            "font": "13px",
+            "weight": "600",
+            "line": "16.8px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "error": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(239, 159, 159)",
+            "gap": "6px"
+        },
+        "retry": {
+            "h": 26,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "sheet": {
+            "w": 520
+        },
+        "sheetHead": {
+            "h": 45,
+            "font": "13px",
+            "bg": "rgb(15, 20, 28)"
+        },
+        "sheetFooter": {
+            "h": 39
+        },
+        "sheetButton": {
+            "h": 26,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "qr": {
+            "w": 176,
+            "h": 176,
+            "rad": "10px"
+        },
+        "linkText": {
+            "font": "12px",
+            "bg": "rgb(15, 20, 28)",
+            "pad": "8px 10px",
+            "rad": "10px"
+        },
+        "acceptDetails": {
+            "font": "12px",
+            "pad": "0px",
+            "gap": "4px 12px"
+        },
+        "acceptAvatar": {
+            "h": 32
+        },
+        "removeScrim": {
+            "align": "center",
+            "bg": "rgba(0, 0, 0, 0.333)"
+        },
+        "removeSheet": {
+            "w": 480,
+            "pad": "12px 16px 16px",
+            "gap": "12px",
+            "rad": "16px",
+            "bg": "rgb(38, 49, 67)"
+        },
+        "removeTitle": {
+            "font": "16px",
+            "weight": "600",
+            "line": "22.4px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "removeBody": {
+            "font": "13px",
+            "line": "18.2px"
+        },
+        "removeFooter": {
+            "gap": "8px",
+            "h": 28
+        },
+        "removeCancel": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(28, 36, 49)"
+        },
+        "removeButton": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(22, 24, 26)",
+            "bg": "rgb(239, 159, 159)"
+        }
+    },
+    "1000-light": {
+        "contact": {
+            "h": 49.984375,
+            "font": "13px",
+            "line": "18.2px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "6px 12px",
+            "gap": "10px"
+        },
+        "pending": {
+            "h": 68.78125
+        },
+        "avatar": {
+            "w": 32,
+            "h": 32,
+            "font": "14px",
+            "weight": "600",
+            "line": "19.6px",
+            "color": "rgb(27, 24, 21)",
+            "bg": "color(srgb 0.882667 0.848157 0.78)",
+            "rad": "50%"
+        },
+        "name": {
+            "font": "13px",
+            "weight": "500",
+            "line": "18.2px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "address": {
+            "font": "12px",
+            "weight": "400",
+            "line": "16.8px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "note": {
+            "font": "11px",
+            "line": "16.8px",
+            "color": "rgb(92, 87, 79)",
+            "display": "block"
+        },
+        "connected": {
+            "w": 80,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(25, 100, 43)",
+            "bg": "color(srgb 0.882745 0.92098 0.891922)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "pendingStatus": {
+            "w": 64,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(130, 74, 0)",
+            "bg": "color(srgb 0.936275 0.907726 0.87)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "blockedStatus": {
+            "w": 64,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(167, 28, 28)",
+            "bg": "color(srgb 0.958588 0.893176 0.893176)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "statusLine": {
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "line": "16.8px",
+            "color": "rgb(25, 100, 43)",
+            "gap": "4px",
+            "display": "none"
+        },
+        "more": {
+            "w": 26,
+            "h": 26,
+            "font": "13px",
+            "color": "rgb(92, 87, 79)",
+            "rad": "6px"
+        },
+        "invite": {
+            "h": 49.984375,
+            "font": "13px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "6px 12px",
+            "gap": "10px"
+        },
+        "linkIcon": {
+            "w": 32,
+            "h": 32,
+            "font": "13px",
+            "color": "rgb(92, 87, 79)",
+            "bg": "rgb(230, 228, 222)",
+            "rad": "50%"
+        },
+        "withdraw": {
+            "w": 85,
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 12px",
+            "rad": "10px"
+        },
+        "add": {
+            "font": "13px",
+            "line": "18.2px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "6px 12px",
+            "gap": "10px",
+            "h": 46.578125
+        },
+        "addNote": {
+            "font": "11px",
+            "line": "15.4px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "makeLink": {
+            "w": 84,
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 12px",
+            "rad": "10px"
+        },
+        "heading": {
+            "h": 32.390625,
+            "font": "11px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "empty": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(92, 87, 79)",
+            "pad": "16px 12px",
+            "gap": "4px",
+            "h": 69.59375
+        },
+        "emptyTitle": {
+            "font": "13px",
+            "weight": "600",
+            "line": "16.8px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "error": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(167, 28, 28)",
+            "gap": "6px"
+        },
+        "retry": {
+            "h": 26,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "sheet": {
+            "w": 520
+        },
+        "sheetHead": {
+            "h": 45,
+            "font": "13px",
+            "bg": "rgb(230, 228, 222)"
+        },
+        "sheetFooter": {
+            "h": 39
+        },
+        "sheetButton": {
+            "h": 26,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "qr": {
+            "w": 176,
+            "h": 176,
+            "rad": "10px"
+        },
+        "linkText": {
+            "font": "12px",
+            "bg": "rgb(230, 228, 222)",
+            "pad": "8px 10px",
+            "rad": "10px"
+        },
+        "acceptDetails": {
+            "font": "12px",
+            "pad": "0px",
+            "gap": "4px 12px"
+        },
+        "acceptAvatar": {
+            "h": 32
+        }
+    },
+    "1000-dark": {
+        "contact": {
+            "h": 49.984375,
+            "font": "13px",
+            "line": "18.2px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "6px 12px",
+            "gap": "10px"
+        },
+        "pending": {
+            "h": 68.78125
+        },
+        "avatar": {
+            "w": 32,
+            "h": 32,
+            "font": "14px",
+            "weight": "600",
+            "line": "19.6px",
+            "color": "rgb(230, 234, 241)",
+            "bg": "color(srgb 0.305647 0.279216 0.220627)",
+            "rad": "50%"
+        },
+        "name": {
+            "font": "13px",
+            "weight": "500",
+            "line": "18.2px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "address": {
+            "font": "12px",
+            "weight": "400",
+            "line": "16.8px",
+            "color": "rgb(175, 184, 198)"
+        },
+        "note": {
+            "font": "11px",
+            "line": "16.8px",
+            "color": "rgb(173, 182, 195)",
+            "display": "block"
+        },
+        "connected": {
+            "w": 80,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(116, 221, 141)",
+            "bg": "color(srgb 0.154667 0.23549 0.239059)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "pendingStatus": {
+            "w": 64,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(255, 180, 82)",
+            "bg": "color(srgb 0.225529 0.214588 0.20898)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "blockedStatus": {
+            "w": 64,
+            "h": 24,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(239, 159, 159)",
+            "bg": "color(srgb 0.209098 0.199059 0.243922)",
+            "pad": "0px 10px 0px 8px",
+            "display": "flex",
+            "rad": "9px"
+        },
+        "statusLine": {
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "line": "16.8px",
+            "color": "rgb(116, 221, 141)",
+            "gap": "4px",
+            "display": "none"
+        },
+        "more": {
+            "w": 26,
+            "h": 26,
+            "font": "13px",
+            "color": "rgb(175, 184, 198)",
+            "rad": "6px"
+        },
+        "invite": {
+            "h": 49.984375,
+            "font": "13px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "6px 12px",
+            "gap": "10px"
+        },
+        "linkIcon": {
+            "w": 32,
+            "h": 32,
+            "font": "13px",
+            "color": "rgb(175, 184, 198)",
+            "bg": "rgb(15, 20, 28)",
+            "rad": "50%"
+        },
+        "withdraw": {
+            "w": 85,
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 12px",
+            "rad": "10px"
+        },
+        "add": {
+            "font": "13px",
+            "line": "18.2px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "6px 12px",
+            "gap": "10px",
+            "h": 46.578125
+        },
+        "addNote": {
+            "font": "11px",
+            "line": "15.4px",
+            "color": "rgb(173, 182, 195)"
+        },
+        "makeLink": {
+            "w": 84,
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 12px",
+            "rad": "10px"
+        },
+        "heading": {
+            "h": 32.390625,
+            "font": "11px",
+            "color": "rgb(173, 182, 195)"
+        },
+        "empty": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(173, 182, 195)",
+            "pad": "16px 12px",
+            "gap": "4px",
+            "h": 69.59375
+        },
+        "emptyTitle": {
+            "font": "13px",
+            "weight": "600",
+            "line": "16.8px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "error": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(239, 159, 159)",
+            "gap": "6px"
+        },
+        "retry": {
+            "h": 26,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "sheet": {
+            "w": 520
+        },
+        "sheetHead": {
+            "h": 45,
+            "font": "13px",
+            "bg": "rgb(15, 20, 28)"
+        },
+        "sheetFooter": {
+            "h": 39
+        },
+        "sheetButton": {
+            "h": 26,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "qr": {
+            "w": 176,
+            "h": 176,
+            "rad": "10px"
+        },
+        "linkText": {
+            "font": "12px",
+            "bg": "rgb(15, 20, 28)",
+            "pad": "8px 10px",
+            "rad": "10px"
+        },
+        "acceptDetails": {
+            "font": "12px",
+            "pad": "0px",
+            "gap": "4px 12px"
+        },
+        "acceptAvatar": {
+            "h": 32
+        }
+    },
+    "390-light": {
+        "contact": {
+            "h": 70,
+            "font": "17px",
+            "line": "21.25px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "8px 16px",
+            "gap": "12px",
+            "w": 358
+        },
+        "pending": {
+            "h": 70
+        },
+        "avatar": {
+            "w": 32,
+            "h": 32,
+            "font": "14px",
+            "weight": "600",
+            "line": "17.5px",
+            "color": "rgb(27, 24, 21)",
+            "bg": "color(srgb 0.882667 0.848157 0.78)",
+            "rad": "50%"
+        },
+        "name": {
+            "font": "15px",
+            "weight": "500",
+            "line": "18.75px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "address": {
+            "font": "13px",
+            "weight": "400",
+            "line": "16.25px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "note": {
+            "font": "11px",
+            "line": "16.8px",
+            "color": "rgb(92, 87, 79)",
+            "display": "none"
+        },
+        "connected": {
+            "w": 0,
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(25, 100, 43)",
+            "bg": "color(srgb 0.882745 0.92098 0.891922)",
+            "pad": "0px 10px 0px 8px",
+            "display": "none",
+            "rad": "9px"
+        },
+        "pendingStatus": {
+            "w": 0,
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(130, 74, 0)",
+            "bg": "color(srgb 0.936275 0.907726 0.87)",
+            "pad": "0px 10px 0px 8px",
+            "display": "none",
+            "rad": "9px"
+        },
+        "blockedStatus": {
+            "w": 0,
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(167, 28, 28)",
+            "bg": "color(srgb 0.958588 0.893176 0.893176)",
+            "pad": "0px 10px 0px 8px",
+            "display": "none",
+            "rad": "9px"
+        },
+        "statusLine": {
+            "h": 15,
+            "font": "12px",
+            "weight": "500",
+            "line": "15px",
+            "color": "rgb(25, 100, 43)",
+            "gap": "4px",
+            "display": "flex"
+        },
+        "more": {
+            "w": 30,
+            "h": 30,
+            "font": "17px",
+            "color": "rgb(92, 87, 79)",
+            "rad": "6px"
+        },
+        "invite": {
+            "h": 53.546875,
+            "font": "17px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "8px 16px",
+            "gap": "12px"
+        },
+        "linkIcon": {
+            "w": 32,
+            "h": 32,
+            "font": "17px",
+            "color": "rgb(92, 87, 79)",
+            "bg": "rgb(230, 228, 222)",
+            "rad": "50%"
+        },
+        "withdraw": {
+            "w": 88,
+            "h": 30,
+            "font": "15px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "add": {
+            "font": "17px",
+            "line": "21.25px",
+            "color": "rgb(27, 24, 21)",
+            "pad": "8px 16px",
+            "gap": "12px"
+        },
+        "addNote": {
+            "font": "13px",
+            "line": "16.25px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "makeLink": {
+            "w": 88,
+            "h": 30,
+            "font": "15px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "heading": {
+            "h": 41.796875,
+            "font": "12px",
+            "color": "rgb(92, 87, 79)"
+        },
+        "group": {
+            "w": 358,
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "rad": "12px"
+        },
+        "empty": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(92, 87, 79)",
+            "pad": "16px",
+            "gap": "4px"
+        },
+        "emptyTitle": {
+            "font": "13px",
+            "weight": "600",
+            "line": "16.8px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "error": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(167, 28, 28)",
+            "gap": "6px"
+        },
+        "retry": {
+            "h": 30,
+            "font": "13.5px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "sheet": {
+            "w": 390
+        },
+        "sheetHead": {
+            "h": 52,
+            "font": "13px",
+            "bg": "rgb(230, 228, 222)"
+        },
+        "sheetFooter": {
+            "h": 52
+        },
+        "sheetButton": {
+            "h": 30,
+            "font": "13.5px",
+            "weight": "500",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "qr": {
+            "w": 176,
+            "h": 176,
+            "rad": "10px"
+        },
+        "linkText": {
+            "font": "12px",
+            "bg": "rgb(230, 228, 222)",
+            "pad": "8px 10px",
+            "rad": "10px"
+        },
+        "acceptDetails": {
+            "font": "12px",
+            "pad": "0px",
+            "gap": "4px 12px"
+        },
+        "removeScrim": {
+            "align": "flex-end",
+            "bg": "rgba(0, 0, 0, 0.267)"
+        },
+        "removeSheet": {
+            "w": 390,
+            "pad": "12px 16px 16px",
+            "gap": "12px",
+            "rad": "16px 16px 0px 0px",
+            "bg": "rgb(255, 255, 255)"
+        },
+        "removeTitle": {
+            "font": "16px",
+            "weight": "600",
+            "line": "22.4px",
+            "color": "rgb(27, 24, 21)"
+        },
+        "removeBody": {
+            "font": "13px",
+            "line": "18.2px"
+        },
+        "removeFooter": {
+            "gap": "8px",
+            "h": 28
+        },
+        "removeCancel": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(27, 24, 21)",
+            "bg": "rgb(255, 255, 255)"
+        },
+        "removeButton": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(255, 255, 255)",
+            "bg": "rgb(167, 28, 28)"
+        }
+    },
+    "390-dark": {
+        "contact": {
+            "h": 70,
+            "font": "17px",
+            "line": "21.25px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "8px 16px",
+            "gap": "12px",
+            "w": 358
+        },
+        "pending": {
+            "h": 70
+        },
+        "avatar": {
+            "w": 32,
+            "h": 32,
+            "font": "14px",
+            "weight": "600",
+            "line": "17.5px",
+            "color": "rgb(230, 234, 241)",
+            "bg": "color(srgb 0.305647 0.279216 0.220627)",
+            "rad": "50%"
+        },
+        "name": {
+            "font": "15px",
+            "weight": "500",
+            "line": "18.75px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "address": {
+            "font": "13px",
+            "weight": "400",
+            "line": "16.25px",
+            "color": "rgb(175, 184, 198)"
+        },
+        "note": {
+            "font": "11px",
+            "line": "16.8px",
+            "color": "rgb(173, 182, 195)",
+            "display": "none"
+        },
+        "connected": {
+            "w": 0,
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(116, 221, 141)",
+            "bg": "color(srgb 0.154667 0.23549 0.239059)",
+            "pad": "0px 10px 0px 8px",
+            "display": "none",
+            "rad": "9px"
+        },
+        "pendingStatus": {
+            "w": 0,
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(255, 180, 82)",
+            "bg": "color(srgb 0.225529 0.214588 0.20898)",
+            "pad": "0px 10px 0px 8px",
+            "display": "none",
+            "rad": "9px"
+        },
+        "blockedStatus": {
+            "w": 0,
+            "h": 0,
+            "font": "12px",
+            "weight": "500",
+            "color": "rgb(239, 159, 159)",
+            "bg": "color(srgb 0.209098 0.199059 0.243922)",
+            "pad": "0px 10px 0px 8px",
+            "display": "none",
+            "rad": "9px"
+        },
+        "statusLine": {
+            "h": 15,
+            "font": "12px",
+            "weight": "500",
+            "line": "15px",
+            "color": "rgb(116, 221, 141)",
+            "gap": "4px",
+            "display": "flex"
+        },
+        "more": {
+            "w": 30,
+            "h": 30,
+            "font": "17px",
+            "color": "rgb(175, 184, 198)",
+            "rad": "6px"
+        },
+        "invite": {
+            "h": 53.546875,
+            "font": "17px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "8px 16px",
+            "gap": "12px"
+        },
+        "linkIcon": {
+            "w": 32,
+            "h": 32,
+            "font": "17px",
+            "color": "rgb(175, 184, 198)",
+            "bg": "rgb(15, 20, 28)",
+            "rad": "50%"
+        },
+        "withdraw": {
+            "w": 88,
+            "h": 30,
+            "font": "15px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "add": {
+            "font": "17px",
+            "line": "21.25px",
+            "color": "rgb(230, 234, 241)",
+            "pad": "8px 16px",
+            "gap": "12px"
+        },
+        "addNote": {
+            "font": "13px",
+            "line": "16.25px",
+            "color": "rgb(173, 182, 195)"
+        },
+        "makeLink": {
+            "w": 88,
+            "h": 30,
+            "font": "15px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "heading": {
+            "h": 41.796875,
+            "font": "12px",
+            "color": "rgb(173, 182, 195)"
+        },
+        "group": {
+            "w": 358,
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(28, 36, 49)",
+            "rad": "12px"
+        },
+        "empty": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(173, 182, 195)",
+            "pad": "16px",
+            "gap": "4px"
+        },
+        "emptyTitle": {
+            "font": "13px",
+            "weight": "600",
+            "line": "16.8px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "error": {
+            "font": "12px",
+            "line": "16.8px",
+            "color": "rgb(239, 159, 159)",
+            "gap": "6px"
+        },
+        "retry": {
+            "h": 30,
+            "font": "13.5px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "sheet": {
+            "w": 390
+        },
+        "sheetHead": {
+            "h": 52,
+            "font": "13px",
+            "bg": "rgb(15, 20, 28)"
+        },
+        "sheetFooter": {
+            "h": 52
+        },
+        "sheetButton": {
+            "h": 30,
+            "font": "13.5px",
+            "weight": "500",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(38, 49, 67)",
+            "pad": "0px 9px",
+            "rad": "8px"
+        },
+        "qr": {
+            "w": 176,
+            "h": 176,
+            "rad": "10px"
+        },
+        "linkText": {
+            "font": "12px",
+            "bg": "rgb(15, 20, 28)",
+            "pad": "8px 10px",
+            "rad": "10px"
+        },
+        "acceptDetails": {
+            "font": "12px",
+            "pad": "0px",
+            "gap": "4px 12px"
+        },
+        "removeScrim": {
+            "align": "flex-end",
+            "bg": "rgba(0, 0, 0, 0.333)"
+        },
+        "removeSheet": {
+            "w": 390,
+            "pad": "12px 16px 16px",
+            "gap": "12px",
+            "rad": "16px 16px 0px 0px",
+            "bg": "rgb(38, 49, 67)"
+        },
+        "removeTitle": {
+            "font": "16px",
+            "weight": "600",
+            "line": "22.4px",
+            "color": "rgb(230, 234, 241)"
+        },
+        "removeBody": {
+            "font": "13px",
+            "line": "18.2px"
+        },
+        "removeFooter": {
+            "gap": "8px",
+            "h": 28
+        },
+        "removeCancel": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(230, 234, 241)",
+            "bg": "rgb(28, 36, 49)"
+        },
+        "removeButton": {
+            "h": 28,
+            "font": "13px",
+            "weight": "500",
+            "pad": "0px 12px",
+            "rad": "8px",
+            "color": "rgb(22, 24, 26)",
+            "bg": "rgb(239, 159, 159)"
+        }
+    }
+}

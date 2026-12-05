@@ -118,7 +118,18 @@ migrateDefault();
 let looks = resolve();
 const subscribers = new Set<() => void>();
 
+// Publish the resolved shell look before rendering (including sign-in). Theme reads
+// this document state without pulling the look module into its dependency graph.
+function publishShellLook(): void {
+    if (typeof document === "undefined") return;
+    document.documentElement.dataset.shellLook = looks.shell;
+    document.dispatchEvent(new Event("matron-shell-look"));
+}
+
+publishShellLook();
+
 function notify(): void {
+    publishShellLook();
     for (const listener of subscribers) listener();
 }
 

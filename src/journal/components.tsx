@@ -188,7 +188,7 @@ import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
 import { observeSeenRows } from "./seen-tracker";
-import { preloadDeferredUi, useDeferredStatus } from "./lazy";
+import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
 import { createLongPressController, type LongPressController } from "./longPress";
 
 import { MarkdownBody, markdownToPlainText } from "./markdown";
@@ -345,8 +345,16 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { CHATS_FIELD_MAX_PX, ChatsLookContext, loadChatsSkin, useChatsLook, useChatsLookOn } from "./chats-look";
-import { type ChatTab, isRoomConversation, onTab, foldPins, relativeAge } from "./new/chats/model";
+import { copyFeedback, type Feedback, FeedbackContext, useFeedback } from "./feedback";
+import {
+    CHAT_PANE_NARROW_PX,
+    CHATS_FIELD_MAX_PX,
+    ChatsLookContext,
+    loadChatsSkin,
+    useChatsLook,
+    useChatsLookOn,
+} from "./chats-look";
+import { type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -1468,6 +1476,7 @@ interface ConversationRowProps {
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
+    coordinator?: boolean;
     actions: ConversationRowActions;
 }
 
@@ -1492,6 +1501,7 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedCount,
     collapsedUnread,
     agents,
+    coordinator,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const name = pin ? pin.label : conversationTitle(conversation);
@@ -1518,6 +1528,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 collapsedUnread={collapsedUnread}
                 preview={preview}
                 agents={agents}
+                coordinator={coordinator}
                 actions={actions}
             />
         );
@@ -1674,8 +1685,8 @@ function ConversationListView({
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
     // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
     // pins fold. The current look keeps Active / Favorites / Archived.
-    const chatsOn = useChatsLookOn();
     const chatsSkin = useContext(ChatsLookContext);
+    const chatsOn = Boolean(chatsSkin);
     const [chatTab, setChatTab] = useState<ChatTab>("all");
     const [boxFilter, setBoxFilter] = useState<number | null>(null);
     useEffect(() => {
@@ -1978,15 +1989,16 @@ function ConversationListView({
             (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
         ).length;
     }
+    // Use the account's device names when the snapshot/live roster has not named a box.
+    const chatAgents = useMemo(() => {
+        const roster = new Map((state.agentDevices ?? []).map((agent) => [agent.device_id, agent]));
+        for (const agent of state.agents) {
+            if (agent.name?.trim()) roster.set(agent.device_id, agent);
+        }
+        return [...roster.values()];
+    }, [state.agents, state.agentDevices]);
     // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
-    const filterBoxes = chatsOn
-        ? state.agents
-              .filter((agent) =>
-                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
-              )
-              .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
-              .sort((a, b) => a.name.localeCompare(b.name))
-        : [];
+    const filterBoxes = chatsSkin?.filterBoxes(state.conversations, chatAgents, coordinatorId) ?? [];
     // A box that has left the list (its chats archived or gone) no longer filters anything.
     const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
     useEffect(() => {
@@ -2001,33 +2013,26 @@ function ConversationListView({
               ? chatsOn
                   ? archived.filter(inBox)
                   : archived
-              : chatsOn && chatTab !== "archived"
+              : chatsSkin && chatTab !== "archived"
                 ? active.filter(
                       (conversation) =>
                           inBox(conversation) &&
-                          onTab(chatTab, isRoomConversation(conversation), needsYouCounts.get(conversation.id) ?? 0),
+                          chatsSkin.onTab(
+                              chatTab,
+                              chatsSkin.isRoomConversation(conversation),
+                              needsYouCounts.get(conversation.id) ?? 0,
+                          ),
                   )
                 : active;
     // New look: the count beside each tab (none on All), over the whole list, not the search.
-    const chatTabCounts = chatsOn
-        ? (() => {
-              // Counted within the box filter, as the rows are; the search does not change them.
-              let needs = 0;
-              let rooms = 0;
-              let archivedInBox = 0;
-              for (const conversation of state.conversations) {
-                  if (!inBox(conversation) || !inChats(conversation)) continue;
-                  if (state.archivedIds.has(conversation.id)) {
-                      archivedInBox++;
-                      continue;
-                  }
-                  if (!isTopLevelRow(conversation)) continue;
-                  if (isRoomConversation(conversation)) rooms++;
-                  if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
-              }
-              return { all: null, needs, rooms, archived: archivedInBox } as Record<ChatTab, number | null>;
-          })()
-        : undefined;
+    const chatTabCounts = chatsSkin?.chatTabCounts(
+        state.conversations,
+        state.archivedIds,
+        inBox,
+        inChats,
+        isTopLevelRow,
+        needsYouCounts,
+    );
     const hasAnyActive = state.conversations.some(
         (conversation) =>
             !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation) && inChats(conversation),
@@ -2210,8 +2215,8 @@ function ConversationListView({
         (state.selectedConversationId === conversation.id ||
             effectiveUnread(conversation, state.unreadOverrideIds) ||
             (needsYouCounts.get(conversation.id) ?? 0) > 0);
-    const pinFold = chatsOn ? foldPins(pinSection, pinsExpanded, pinMustShow) : { shown: pinSection, hidden: 0 };
-    const pinsFoldable = chatsOn && foldPins(pinSection, false, pinMustShow).hidden > 0;
+    const pinFold = chatsSkin?.foldPins(pinSection, pinsExpanded, pinMustShow) ?? { shown: pinSection, hidden: 0 };
+    const pinsFoldable = chatsSkin && chatsSkin.foldPins(pinSection, false, pinMustShow).hidden > 0;
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -2302,7 +2307,8 @@ function ConversationListView({
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
                 preview={preview}
-                agents={state.agents}
+                agents={chatsOn ? chatAgents : state.agents}
+                coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
             />
         );
@@ -2561,7 +2567,7 @@ function ConversationListView({
                         {PREFERENCES_UNAVAILABLE_ERROR}
                     </div>
                 )}
-                {state.controlError && (
+                {!chatsSkin && state.controlError && (
                     <div className="mj_ConnectionError" role="status">
                         {state.controlError}
                     </div>
@@ -3143,11 +3149,8 @@ const USAGE_COLLAPSE_PX = 720;
 const USAGE_COLLAPSE_WIDE_PX = 960;
 const USAGE_WIDE_METER_COUNT = 4; // >4 meters ⇒ 3rd column ⇒ use the wide threshold
 const TITLE_COLLAPSE_PX = 560;
-// The new Chats look's phone layout (chat-screen.pcss, `@container mj-chat (max-width: 700px)`):
-// at or below this pane width its header moves Files, Compact and the usage into the ⋯ menu.
-const CHAT_PANE_NARROW_PX = 600;
 // Reference pane bands when geometry is not yet available. The new header
-// measures the natural meta line (useNewHeaderFit) once it is laid out.
+// measures the natural meta line (observeHeaderFit) once it is laid out.
 const NEW_HEADER_STEP_PX = [835, 757, 606, 570, 534];
 // 940px of header content (12px padding on each side) is the first width
 // where the extra CPU/RAM column fits. The other bands are independent of vitals.
@@ -3313,18 +3316,6 @@ export function buildUsageMeters(
         .map((entry) => entry.meter);
 }
 
-/** New look: account meters first, box vitals last (the old look keeps its own order). */
-function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): NonNullable<SessionStatus["limits"]> {
-    const rank = (meter: NonNullable<SessionStatus["limits"]>[number]): number => {
-        const base = usageOrderRank(meter);
-        return base < 2 ? base + 7 : base === 4 ? 5 : base === 5 ? 4 : base;
-    };
-    return meters
-        .map((meter, index) => ({ meter, index }))
-        .sort((a, b) => rank(a.meter) - rank(b.meter) || a.index - b.index)
-        .map((entry) => entry.meter);
-}
-
 // "claude-sonnet-4-5" → "sonnet-4-5" for the <560 compact subtitle.
 function shortModelName(model: string): string {
     return model.replace(/^(claude|gpt|openai|anthropic)[-/]/i, "").trim() || model;
@@ -3426,7 +3417,7 @@ export function UsageCluster({
 // pinned-open dismisses on Escape, outside-click, or focus leaving the group.
 // Wrapping `before` (e.g. the h1) + trigger + panel in one relatively-positioned
 // group lets the mouse travel from the trigger into the panel without closing.
-function HeaderDisclosure({
+export function HeaderDisclosure({
     className,
     triggerClassName,
     panelClassName,
@@ -4471,104 +4462,6 @@ function boxVitalsOf(state: ClientState, conversation: { agent_device_id?: numbe
     return id == null ? undefined : state.boxStatuses[id]?.vitals;
 }
 
-/** The prototype's narrow bands are measured from the natural second line, not
- * the (already clipped) line left by the previous band. Recompute on resize,
- * metadata/status changes and font load, without showing intermediate bands.
- * The pane-width bands are the fallback where there is no laid-out header. */
-function useNewHeaderFit(
-    ref: React.RefObject<HTMLElement | null>,
-    enabled: boolean,
-    metaKey: string,
-    codex: boolean,
-    contextPercent: number | undefined,
-    hasMeters: boolean,
-    hasRooms: boolean,
-): { step: number; vitalsHidden: boolean } | undefined {
-    const [fit, setFit] = useState<{ step: number; vitalsHidden: boolean }>();
-    useLayoutEffect(() => {
-        const header = ref.current;
-        if (!enabled || !header) return;
-        let active = true;
-        const measure = (): void => {
-            if (!active || !header.clientWidth || window.innerWidth <= CHAT_PANE_NARROW_PX) return;
-            const css = getComputedStyle(header);
-            const px = (prop: string): number => parseFloat(css.getPropertyValue(prop)) || 0;
-            const content = header.clientWidth - px("padding-left") - px("padding-right");
-            // Source: the Claude grid (Context | Week/Fable) fits above 810px,
-            // the two-cell Codex account above 670px; their vitals columns at
-            // 940px and above 810px respectively.
-            const vitalsHidden = codex ? content <= 810 : content < 940;
-            let step = 0;
-            if (content <= (codex ? 670 : 810)) {
-                const meta = header.querySelector<HTMLElement>(".mj_HeaderMeta");
-                const avatar = header.querySelector<HTMLElement>(".mn_ChatAvatar");
-                const button = header.querySelector<HTMLElement>(".mj_HeaderControls .mj_IconButton");
-                if (!meta || !avatar || !button) return;
-                // Measure the untruncated line in its actual fonts. Absolute layout
-                // prevents the intrinsic width from affecting the header's tracks.
-                const saved = meta.style.cssText;
-                meta.style.position = "absolute";
-                meta.style.width = "max-content";
-                meta.style.maxWidth = "none";
-                meta.style.contain = "none";
-                const natural = meta.getBoundingClientRect().width;
-                meta.style.cssText = saved;
-                const gap = px("column-gap");
-                const controls = header.querySelector<HTMLElement>(".mj_HeaderControls");
-                const buttonGap = controls ? parseFloat(getComputedStyle(controls).columnGap) || 0 : 0;
-                const buttonWidth = button.getBoundingClientRect().width;
-                // 16px of clearance from the second line before the next control.
-                // Back stays where the app places it; do not count it as a control
-                // in the prototype's fitting algorithm.
-                const available = content - avatar.getBoundingClientRect().width - gap - natural - 16;
-                let count = 4 + Number(hasRooms) + Number(contextPercent !== undefined) + Number(hasMeters);
-                const controlsWidth = (): number => count * buttonWidth + (count - 1) * buttonGap;
-                // The remaining Context cell has ordinary 8px label/track/value
-                // gaps. Measure its figure because a 100% reading is wider.
-                const canvas = document.createElement("canvas").getContext("2d");
-                const font = getComputedStyle(meta);
-                let contextWidth = 0;
-                if (canvas && contextPercent !== undefined) {
-                    canvas.font = `400 ${font.fontSize} ${font.fontFamily}`;
-                    const label = canvas.measureText("Context").width;
-                    canvas.font = `500 ${font.fontSize} ${font.fontFamily}`;
-                    // The visible figure uses tabular numbers; Canvas has no
-                    // font-variant-numeric setting. The font's zero has that
-                    // advance (unlike the narrower proportional 1).
-                    const digits = String(Math.round(contextPercent)).replace(/\d/g, "0");
-                    const percent = canvas.measureText(`${digits}%`).width;
-                    contextWidth = label + 44 + percent + 16;
-                }
-                step = 1;
-                if (!contextWidth || available < controlsWidth() + gap + contextWidth) {
-                    step = 2;
-                    if (available < controlsWidth()) {
-                        step = 3;
-                        count -= Number(hasRooms);
-                        if (available < controlsWidth()) {
-                            step = 4;
-                            count -= Number(contextPercent !== undefined);
-                            if (available < controlsWidth()) step = 5;
-                        }
-                    }
-                }
-            }
-            setFit((prev) =>
-                prev?.step === step && prev.vitalsHidden === vitalsHidden ? prev : { step, vitalsHidden },
-            );
-        };
-        measure();
-        const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
-        observer?.observe(header);
-        void document.fonts?.ready.then(measure);
-        return () => {
-            active = false;
-            observer?.disconnect();
-        };
-    }, [ref, enabled, metaKey, codex, contextPercent, hasMeters, hasRooms]);
-    return enabled ? fit : undefined;
-}
-
 function ChatHeader({
     client,
     state,
@@ -4588,9 +4481,9 @@ function ChatHeader({
     const runState = conversation?.session_state;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     // The new Chats look reads Week over Fable; the current look's grid reads Fable over Week.
-    const skinOn = Boolean(useContext(ChatsLookContext));
+    const skin = useContext(ChatsLookContext);
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
-    const meters = skinOn ? newHeaderMeters(builtMeters) : builtMeters;
+    const meters = skin ? skin.newHeaderMeters(builtMeters) : builtMeters;
     const shortModel = status?.model ? shortModelName(status.model) : undefined;
     const browserTools = status?.extras?.includes("browser");
     const browserToolsIndicator = (label?: string): React.ReactNode =>
@@ -4613,10 +4506,7 @@ function ChatHeader({
     const missionLinks =
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
-    const skin = useContext(ChatsLookContext);
-    const boxName = skin
-        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim()
-        : undefined;
+    const boxName = skin?.headerBoxName(state, conversation);
     const room = Boolean(skin && conversation && skin.isRoomConversation(conversation));
     const compactButton = status?.context && (
         <CompactButton
@@ -4637,59 +4527,34 @@ function ChatHeader({
     // has moved everything.
     const rooms = useConversationRooms(state, conversation?.id ?? "");
     const headerRef = useRef<HTMLElement>(null);
-    const fit = useNewHeaderFit(
-        headerRef,
-        Boolean(skin),
-        JSON.stringify([boxName, status?.model, status?.effort, status?.workdir, room]),
-        conversation?.agent_kind === "codex",
-        status?.context ? (normalizePercent(status.context.pct) ?? 0) : undefined,
-        meters.length > 0,
-        rooms.length > 0,
-    );
+    const [fit, setFit] = useState<import("./new/chats/header-fit").HeaderFit>();
+    const metaKey = JSON.stringify([boxName, status?.model, status?.effort, status?.workdir, room]);
+    const codex = conversation?.agent_kind === "codex";
+    const contextPercent = status?.context ? (normalizePercent(status.context.pct) ?? 0) : undefined;
+    const hasMeters = meters.length > 0;
+    const hasRooms = rooms.length > 0;
+    useLayoutEffect(() => {
+        if (!skin || !headerRef.current) return;
+        return skin.observeHeaderFit(headerRef.current, codex, contextPercent, hasMeters, hasRooms, setFit);
+    }, [skin, metaKey, codex, contextPercent, hasMeters, hasRooms]);
     const step = skin ? (narrow ? 6 : (fit?.step ?? collapse.step ?? 0)) : 0;
     const foldRooms = step >= 3;
     const foldCompact = step >= 4;
     const foldFiles = step >= 5;
     const [filesFor, setFilesFor] = useState<string>();
     const closeFiles = useCallback(() => setFilesFor(undefined), []);
-    const narrowItems =
-        skin && conversation && ((foldRooms && rooms.length > 0) || foldFiles || foldCompact)
-            ? (pick: (run: () => void) => void, menu: OverflowMenuControls): React.ReactNode => (
-                  <skin.NarrowHeaderItems
-                      onRooms={foldRooms && rooms.length > 0 ? menu.openRooms : undefined}
-                      onFiles={
-                          foldFiles
-                              ? () => {
-                                    menu.dismiss();
-                                    setFilesFor(conversation.id);
-                                }
-                              : undefined
-                      }
-                      onCompact={
-                          foldCompact && compactButton
-                              ? () =>
-                                    pick(
-                                        () =>
-                                            void client.sendMessage("/snap-compact").catch((error) => {
-                                                console.warn("Snap-compact command failed to send:", error);
-                                            }),
-                                    )
-                              : undefined
-                      }
-                      onUsage={narrow && meters.length > 0 ? menu.openUsage : undefined}
-                  />
-              )
-            : undefined;
-    // First shed the box vitals, then the other account cells, then Context.
-    // The details disclosure always receives all meters.
+    const narrowItems = skin?.narrowHeaderItems(
+        client,
+        conversation?.id,
+        foldRooms && hasRooms,
+        foldFiles,
+        foldCompact,
+        Boolean(compactButton),
+        narrow && hasMeters,
+        setFilesFor,
+    );
     const rowMeters =
-        narrow || step >= 2
-            ? []
-            : step === 1
-              ? meters.filter((meter) => meter.id === "context")
-              : skin && (fit?.vitalsHidden ?? collapse.vitalsHidden)
-                ? meters.filter((meter) => meter.id !== "host_cpu" && meter.id !== "host_ram")
-                : meters;
+        skin?.visibleHeaderMeters(meters, narrow, step, fit?.vitalsHidden ?? collapse.vitalsHidden) ?? meters;
     return (
         <HeaderShell
             mode="parent"
@@ -4767,8 +4632,8 @@ function ChatHeader({
                             skin &&
                             (step >= 1 || rowMeters.length === 0) &&
                             meters.length > 0 && (
-                                <UsageGaugeButton
-                                    glyph={<skin.GaugeGlyph />}
+                                <skin.UsageGaugeButton
+                                    Disclosure={HeaderDisclosure}
                                     panel={
                                         <skin.UsagePanel
                                             meters={meters}
@@ -4879,32 +4744,6 @@ function ChatHeader({
             limits={skin ? rowMeters : meters}
             collapse={skin ? { usageCollapsed: false, titleCollapsed: false } : collapse}
         />
-    );
-}
-
-/** The new look's Usage details button: a gauge that opens every meter, as the bars' popover does. */
-function UsageGaugeButton({
-    panel,
-    glyph,
-}: {
-    /** What the popover shows: every meter, as the new look's usage details. */
-    panel: React.ReactNode;
-    glyph: React.ReactNode;
-}): React.ReactElement {
-    const ref = useRef<HTMLSpanElement>(null);
-    return (
-        <span ref={ref} className="mn_UsageGauge" tabIndex={-1}>
-            <HeaderDisclosure
-                className="mj_HeaderUsageDisclosure mn_UsageGauge_disclosure"
-                triggerClassName="mj_IconButton mn_UsageGauge_trigger"
-                panelClassName="mj_HeaderMenu mj_UsagePopover mn_UsagePopover"
-                label="Usage details"
-                headerRef={ref}
-                trigger={glyph}
-            >
-                {panel}
-            </HeaderDisclosure>
-        </span>
     );
 }
 
@@ -7434,8 +7273,7 @@ function SenderHeader({
     // beside an initial circle. Only the message's own model counts: the session's current model
     // would relabel older messages after a /model switch. Everyone else keeps their own name.
     const skin = useContext(ChatsLookContext);
-    const model = skin && !label ? ownAgentModel(event) : undefined;
-    const name = label ? label.name : skin && model ? skin.agentName(model, event.sender) : displaySender(event.sender);
+    const name = label ? label.name : (skin?.messageAgentName(event) ?? displaySender(event.sender));
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
             {label?.side !== "system" && (skin ? <skin.SenderInitial name={name} /> : <MsgAvatar />)}
@@ -7457,14 +7295,9 @@ function SenderHeader({
     );
 }
 
-/** The model an agent's own message says it was written by, when the event carries one. */
-function ownAgentModel(event: JournalEvent): string | undefined {
-    if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) return undefined;
-    const model = event.payload?.model;
-    return typeof model === "string" && model.trim() ? model : undefined;
-}
-
 function MsgAvatar(): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
+    if (skin) return <span className="mj_MsgAvatar mn_BrandMark" aria-hidden />;
     const mask = `url("${matronLogo}")`;
 
     return <span className="mj_MsgAvatar" style={{ WebkitMaskImage: mask, maskImage: mask }} aria-hidden />;
@@ -7811,6 +7644,7 @@ function Timeline({
     state: ClientState;
     isReadOnly?: boolean;
 }): React.ReactElement {
+    const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     // Search results are durable until the bar closes, including rows mounted later by windowing.
     // Old-look jumps retain their existing transient flash.
@@ -7827,16 +7661,7 @@ function Timeline({
     );
     // The new look names a streaming reply as its agent's last message was named, so the name
     // does not change when the reply lands; "agent" before the agent has written anything.
-    const streamName = useMemo(() => {
-        if (!chatsSkin) return "agent";
-        for (let index = state.events.length - 1; index >= 0; index -= 1) {
-            const event = state.events[index];
-            if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) continue;
-            const model = ownAgentModel(event);
-            return model ? chatsSkin.agentName(model, event.sender) : displaySender(event.sender);
-        }
-        return "agent";
-    }, [chatsSkin, state.events]);
+    const streamName = useMemo(() => chatsSkin?.streamAgentName(state.events) ?? "agent", [chatsSkin, state.events]);
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -8791,7 +8616,9 @@ function Timeline({
                                 type="button"
                                 role="menuitem"
                                 onClick={() => {
-                                    void copyText(markdownToPlainText(asString(menu.state!.target.payload.body)));
+                                    void copyText(markdownToPlainText(asString(menu.state!.target.payload.body))).then(
+                                        (ok) => feedback?.(copyFeedback(ok)),
+                                    );
                                     menu.close();
                                 }}
                             >
@@ -8804,7 +8631,9 @@ function Timeline({
                                 role="menuitem"
                                 onClick={() => {
                                     // The journal stores the markdown source in payload.body.
-                                    void copyText(asString(menu.state!.target.payload.body));
+                                    void copyText(asString(menu.state!.target.payload.body)).then((ok) =>
+                                        feedback?.(copyFeedback(ok)),
+                                    );
                                     menu.close();
                                 }}
                             >
@@ -8980,6 +8809,7 @@ function Composer({
     const textarea = useRef<HTMLTextAreaElement | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const convoId = state.selectedConversationId;
+    const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     const convoIdRef = useRef(convoId);
     convoIdRef.current = convoId;
@@ -9232,6 +9062,7 @@ function Composer({
             if (folder) store.record(folder);
         } catch (error) {
             console.warn("matron: attachments not sent", error);
+            feedback?.({ sendFailure: "attachments" });
             if (caption) restoreDraft(cid, submitted);
         } finally {
             sendingConvos.current.delete(cid);
@@ -9259,6 +9090,7 @@ function Composer({
             }
         } catch (error) {
             console.warn("matron: message not queued (outbox write failed)", error);
+            feedback?.({ sendFailure: "message" });
         } finally {
             sendingConvos.current.delete(cid);
         }
@@ -9270,20 +9102,22 @@ function Composer({
                 // The new look's working line along the bar runs while the chat's agent works.
                 data-running={chatsSkin && client.selectedConversation()?.session_state === "running" ? "" : undefined}
             >
-                {state.connectionError && state.connectionErrorSeq !== dismissedSeq && (
-                    <div className="mj_ConnectionError">
-                        <span role="status">{state.connectionError}</span>
-                        <button
-                            className="mj_ConnectionError_dismiss"
-                            type="button"
-                            aria-label="Dismiss error"
-                            title="Dismiss error"
-                            onClick={() => setDismissedSeq(state.connectionErrorSeq)}
-                        >
-                            <CloseIcon />
-                        </button>
-                    </div>
-                )}
+                {(!chatsSkin || state.connection !== "online") &&
+                    state.connectionError &&
+                    state.connectionErrorSeq !== dismissedSeq && (
+                        <div className="mj_ConnectionError">
+                            <span role="status">{state.connectionError}</span>
+                            <button
+                                className="mj_ConnectionError_dismiss"
+                                type="button"
+                                aria-label="Dismiss error"
+                                title="Dismiss error"
+                                onClick={() => setDismissedSeq(state.connectionErrorSeq)}
+                            >
+                                <CloseIcon />
+                            </button>
+                        </div>
+                    )}
                 <VoiceErrorBanner recorder={voice} />
                 {nonDurable && (
                     <div className="mj_DraftNonDurable" role="status">
@@ -9604,6 +9438,7 @@ function EventSourceSheet({
     opener: HTMLElement | null;
     onClose: () => void;
 }): React.ReactElement {
+    const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     const sheetRef = useRef<HTMLDivElement>(null);
     const doneRef = useRef<HTMLButtonElement>(null);
@@ -9714,7 +9549,7 @@ function EventSourceSheet({
                         type="button"
                         className="mj_Btn mj_Btn_primary mj_EventSource_copy"
                         ref={doneRef}
-                        onClick={() => void copyText(json)}
+                        onClick={() => void copyText(json).then((ok) => feedback?.(copyFeedback(ok)))}
                     >
                         <ClipboardIcon aria-hidden />
                         Copy JSON
@@ -9990,7 +9825,16 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient):
         }));
 }
 
+// Settings, files and task detail can use their new looks independently of Chats.
+const DeferredFeedbackToast = deferred(
+    () =>
+        import(/* webpackChunkName: "feedback" */ "./new/primitives/primitives").then((module) => module.FeedbackToast),
+    () => null,
+    false,
+);
+
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
+    const [feedback, showFeedback] = useState<Feedback>();
     const shellLook = useLook("shell");
     const channelsLook = useLook("channels");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
@@ -10006,8 +9850,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // The new Chats look's skin, once loaded; undefined renders the current look.
     const chatsSkin = useChatsLook();
     useEffect(() => {
-        if (chatsSkin && state.connection === "online") void client.loadChatHeaderBoxes();
-    }, [client, chatsSkin, state.connection, state.session]);
+        if (!chatsSkin) showFeedback(undefined);
+    }, [chatsSkin]);
     // The new tasks look, once its chunk is here: its styles for the chat's item cards are scoped
     // under the wrapper's attribute (the tracker and the tasks pane switch their own markup).
     const tasksLook = useTasksLook();
@@ -10259,7 +10103,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const channelChat = channelsOn && channelOnScreen(state);
     const findInChat =
         state.chatSearch && state.chatSearch.conversationId === state.selectedConversationId ? (
-            <FindInChatBar client={client} search={state.chatSearch} newLook={Boolean(chatsSkin)} />
+            <FindInChatBar client={client} search={state.chatSearch} skin={chatsSkin} />
         ) : null;
     // Remount disclosure when either the conversation or its look changes.
     const pinnedSummary = (
@@ -10272,6 +10116,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         />
     );
 
+    const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
@@ -10330,6 +10175,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />
                 {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
+                {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                 <Timeline client={client} state={state} isReadOnly={childMode} />
                 {/* Channels are read-only in the new look: no message bar under them. */}
                 {channelChat ? null : childMode ? (
@@ -10369,7 +10215,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    <ConnectionBanner client={client} state={state} skin={chatsSkin} />
+                    {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                     <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
@@ -10457,7 +10303,16 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
     return (
         <ShellHistoryContext.Provider value={shellHistoryArrows}>
-            <ChatsLookContext.Provider value={chatsSkin}>{app}</ChatsLookContext.Provider>
+            <ChatsLookContext.Provider value={chatsSkin}>
+                <FeedbackContext.Provider value={showFeedback}>
+                    {app}
+                    {chatsSkin ? (
+                        <chatsSkin.FeedbackHost client={client} state={state} feedback={feedback} show={showFeedback} />
+                    ) : feedback ? (
+                        <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
+                    ) : null}
+                </FeedbackContext.Provider>
+            </ChatsLookContext.Provider>
         </ShellHistoryContext.Provider>
     );
 }
@@ -10466,13 +10321,18 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
     const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
     // /app/reset-password#token=…: the page for a reset link, signed in or not.
     const [resetLink, setResetLink] = useState(takeResetLink);
+    const look = useLook("signin");
     // Where a reset link sent the user next: the sign-in screen (or its Forgot password? step) for
     // the link's own journal, which may not be the one this browser last signed in to.
     const [afterReset, setAfterReset] = useState<{ server: string; forgot: boolean }>();
     if (state.phase === "loading")
         return (
             <div className="mj_App_splash mj_Loading">
-                <img src={matronLogo} alt="Matron" />
+                {look === "new" ? (
+                    <span className="mn_BrandMark mn_SplashMark" data-look="new" role="img" aria-label="Matron" />
+                ) : (
+                    <img src={matronLogo} alt="Matron" />
+                )}
             </div>
         );
     const resetServer = state.config.journal_server_url?.trim() || window.location.origin;

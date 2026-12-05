@@ -222,6 +222,7 @@ Please see LICENSE files in the repository root for full details.
     margin-right: var(--matron-space-2);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_BoxFilter_chip {
@@ -401,6 +402,7 @@ Please see LICENSE files in the repository root for full details.
     margin-top: var(--matron-space-1);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
+    line-height: 1.3;
 }
 
 [data-look="new"] .mn_ChatRow_state_running {
@@ -490,6 +492,7 @@ Please see LICENSE files in the repository root for full details.
     padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
     background: color-mix(in srgb, var(--matron-status-needs-you) var(--mn-needs-tint), var(--matron-surface-card));
     color: var(--matron-status-needs-you);
+    line-height: 1;
 }
 
 [data-look="new"] .mn_ChatRow_unreadCount {
@@ -602,6 +605,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-regular);
+    line-height: 1.3;
 }
 
 [data-look="new"] .mn_ChatRow_mission_link {
@@ -784,4 +788,11 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ChatRow_subs svg {
     width: var(--matron-type-label);
     height: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_ChatRow_unreadCount {
+    line-height: 16px;
+}
+[data-look="new"] .mn_ChatList_newText {
+    line-height: var(--matron-line-body-ratio);
 }

@@ -59,6 +59,7 @@ export interface ChatRowProps {
     collapsedUnread: boolean;
     preview: string;
     agents: ClientState["agents"];
+    coordinator?: boolean;
     actions: ConversationRowActions;
 }
 
@@ -81,10 +82,16 @@ export function ChatRow({
     collapsedUnread,
     preview,
     agents,
+    coordinator,
     actions,
 }: ChatRowProps): React.ReactElement {
-    const boxName = agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name.trim();
     const room = isRoomConversation(conversation);
+    const boxName =
+        room || coordinator
+            ? undefined
+            : agents.find((agent) => agent.device_id === conversation.agent_device_id)?.name?.trim() ||
+              conversation.agent_device_name?.trim() ||
+              undefined;
     const relative = lastTs !== undefined && age !== undefined && Number.isFinite(lastTs);
     const state = rowState(conversation);
     const worker = workerKind(conversation);

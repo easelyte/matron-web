@@ -118,6 +118,15 @@ export const PAGES = {
         wait: '.mn_Settings[data-page="group"]',
         tabBar: false,
     },
+    "settings-people": {
+        params: "screen=chats&list=1&people-settings=list",
+        go: async (page) => {
+            await fromMore("Settings", ".mn_Settings")(page);
+            await page.locator('.mn_SetNav_item[data-group="people"]').click();
+        },
+        wait: ".mn_People_contact",
+        tabBar: false,
+    },
     search: {
         params: "screen=for-you&state=list&view=list&search=demo",
         go: async (page) => {

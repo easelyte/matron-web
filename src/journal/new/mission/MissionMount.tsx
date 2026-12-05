@@ -11,13 +11,14 @@ Please see LICENSE files in the repository root for full details.
  * `look.mission` is `new` (see TrackerPane).
  */
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
+import type { Feedback } from "../../feedback";
 import { copyText } from "../../clipboard";
 import { moveTargets } from "../../tracker/ProjectFiling";
 import type { MissionDetail, Milestone, Project } from "../../types";
-import { Toast } from "../primitives/primitives";
+import { FeedbackToast } from "../primitives/primitives";
 import { missionLink } from "./model";
 import { MissionScreen } from "./MissionScreen";
 
@@ -45,16 +46,11 @@ export function MissionMount({
         [client],
     );
     const onOpenConversation = useCallback((id: string) => void client.selectConversation(id), [client]);
-    const [notice, setNotice] = useState<{ message: string; ok: boolean } | null>(null);
-    useEffect(() => {
-        if (!notice) return;
-        const timer = window.setTimeout(() => setNotice(null), 3000);
-        return () => window.clearTimeout(timer);
-    }, [notice]);
+    const [notice, setNotice] = useState<Feedback | null>(null);
     const onCopyLink = useCallback(async () => {
         const session = client.getSnapshot().session;
         const ok = !!session && (await copyText(missionLink(session.serverUrl, session.username, mission.num)));
-        setNotice({ ok, message: ok ? "Link copied" : session ? "Couldn't copy link." : "Not signed in." });
+        setNotice({ failed: !ok, message: ok ? "Link copied" : session ? "Couldn't copy link." : "Not signed in." });
     }, [client, mission.num]);
 
     return (
@@ -76,11 +72,7 @@ export function MissionMount({
                 onCopyLink={onCopyLink}
                 loadClosedItems={(cursor) => client.fetchMissionClosedItems(mission, cursor)}
             />
-            {notice && (
-                <Toast tone={notice.ok ? "done" : "failed"} onDismiss={() => setNotice(null)}>
-                    {notice.message}
-                </Toast>
-            )}
+            {notice && <FeedbackToast feedback={notice} onExpire={() => setNotice(null)} />}
         </>
     );
 }
