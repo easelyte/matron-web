@@ -109,17 +109,7 @@ function dollarStep(text: string): Step | null {
  * well-formed markdown; stray `**` and backticks from the cut are dropped too.
  */
 export function plainLine(markdown: string): string {
-    return markdown
-        .replace(/```[\s\S]*?(```|$)/g, " ")
-        .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "")
-        .replace(/(^|\s)#{1,6}\s+/g, "$1")
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/(\*\*|__)(.+?)\1/g, "$2")
-        .replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?=[^\w*]|$)/g, "$1$2")
-        .replace(/`([^`]*)`/g, "$1")
-        .replace(/\*\*|`/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
+    return snippetText(markdown.replace(/```[\s\S]*?(```|$)/g, " "));
 }
 
 // Anchored at a line start: output opens with these, a sentence that merely mentions an error
