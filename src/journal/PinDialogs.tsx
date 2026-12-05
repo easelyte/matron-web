@@ -49,16 +49,20 @@ export function SheetHead({
     id,
     title,
     onClose,
+    action,
 }: {
     id: string;
     title: string;
     onClose: () => void;
+    /** A button between the title and the close button (the new look's Pin / Save). */
+    action?: React.ReactNode;
 }): React.ReactElement {
     return (
         <div className="mj_NewSessionSheet_head">
             <h2 className="mj_UploadConfirm_title" id={id}>
                 {title}
             </h2>
+            {action}
             <button type="button" className="mj_NewSessionSheet_close" aria-label="Close" onClick={onClose}>
                 <CloseIcon width="16" height="16" strokeWidth="2" />
             </button>

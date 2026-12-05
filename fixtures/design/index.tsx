@@ -591,6 +591,11 @@ function mountChats(): void {
         });
         stub.acceptContactInvite = async () => contact("ct_b", "bob", "pending_out");
     }
+    // Go to number (Ctrl+J) answers the same titles; a number with none says nothing carries it.
+    stub.lookupNumber = async (num: number) => {
+        const title = ITEM_REF_TITLES[num];
+        return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
+    };
     // Find in chat uses the real client with an in-memory stand-in for the journal's search.
     if (params.get("find") === "1")
         stub.api = {

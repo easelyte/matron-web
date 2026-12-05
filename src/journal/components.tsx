@@ -103,11 +103,12 @@ import {
     NewSignInScreen,
     NewWelcomeScreen,
     PinDialog,
+    GoToNumberDialog,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
-import { GoToNumberDialog, NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
+import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
 import { renderSnippet } from "./snippet";
 
 export { renderSnippet };
@@ -2835,6 +2836,7 @@ function ConversationListView({
                                 type="button"
                                 role="menuitem"
                                 onClick={() => {
+                                    if (shellLook === "new") conversationMenuOpenerRef.current?.focus();
                                     closeConversationMenu();
                                     setPinDialog({ kind: "edit", convoId: menuConversation.id });
                                 }}
@@ -2849,6 +2851,7 @@ function ConversationListView({
                                     type="button"
                                     role="menuitem"
                                     onClick={() => {
+                                        if (shellLook === "new") conversationMenuOpenerRef.current?.focus();
                                         closeConversationMenu();
                                         setPinDialog({ kind: "edit", convoId: menuConversation.id });
                                     }}
@@ -2891,6 +2894,7 @@ function ConversationListView({
                                     type="button"
                                     role="menuitem"
                                     onClick={() => {
+                                        if (shellLook === "new") conversationMenuOpenerRef.current?.focus();
                                         closeConversationMenu();
                                         setPinDialog({ kind: "move", convoId: menuConversation.id });
                                     }}
@@ -3831,6 +3835,7 @@ function HeaderOverflowMenu({
 
     // Opening a pin sheet skips act()'s focus restore: the sheet's field takes focus instead.
     const openPinDialog = (target: PinDialogTarget): void => {
+        if (getLook("shell") === "new") openerRef.current?.focus();
         close();
         setPinDialog(target);
     };

@@ -1,0 +1,206 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_PinSheet,
+[data-look="new"] .mn_DeviceSheet.mj_GoToSheet {
+    --mn-pin-hair: 1px;
+    --mn-pin-grabber: 36px;
+    --mn-pin-radius-full: 999px;
+    --mn-pin-weight-medium: 500;
+}
+
+[data-look="new"] .mn_PinSheet_preview {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PinSheet_glyph {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--matron-height-field);
+    height: var(--matron-height-field);
+    border-radius: var(--mn-pin-radius-full);
+    background: var(--matron-surface-sunken);
+    font-size: var(--matron-type-title);
+}
+
+[data-look="new"] .mn_PinSheet .mj_DeviceSheet_muted {
+    margin-top: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_PinSheet .mn_Cs_filter {
+    padding: 0;
+}
+
+[data-look="new"] .mn_PinSheet .mn_Cs_chips {
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_PinSheet .mn_Cs_chip {
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-5);
+    border: 0;
+    border-radius: var(--mn-pin-radius-full);
+    background: var(--matron-surface-sunken);
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_PinSheet .mn_Cs_chip[aria-pressed="true"] {
+    background: var(--matron-text-primary);
+    color: var(--matron-surface-raised);
+}
+
+[data-look="new"] .mn_PinSheet .mn_PinSheet_list {
+    gap: 0;
+    overflow: auto;
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_PinSheet .mn_PinSheet_row {
+    flex: none;
+    justify-content: center;
+    min-height: var(--matron-height-field);
+    padding: var(--matron-space-3) var(--matron-space-6);
+    border: 0;
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: 0;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-weight: var(--mn-pin-weight-medium);
+}
+
+[data-look="new"] .mn_PinSheet .mn_PinSheet_row:first-child {
+    border-top: 0;
+}
+
+[data-look="new"] .mn_PinSheet .mn_PinSheet_row:hover:not(:disabled),
+[data-look="new"] .mn_PinSheet .mn_PinSheet_row:focus-visible {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_PinSheet .mn_PinSheet_row:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-border-hair));
+}
+
+[data-look="new"] .mn_PinSheet_title {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_DeviceSheet.mj_GoToSheet .mj_SearchHit {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    padding: var(--matron-space-3) var(--matron-space-5);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_DeviceSheet.mj_GoToSheet .mj_SearchHit:hover,
+[data-look="new"] .mn_DeviceSheet.mj_GoToSheet .mj_SearchHit:focus-visible {
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_DeviceSheet.mj_GoToSheet .mj_SearchHit_title {
+    color: var(--matron-text-primary);
+    font: inherit;
+}
+
+[data-look="new"] .mn_DeviceSheet.mj_GoToSheet .mj_SearchHit_snippet,
+[data-look="new"] .mn_DeviceSheet.mj_GoToSheet .mj_GoToSheet_note {
+    color: var(--matron-text-secondary);
+    font: inherit;
+}
+
+[data-look="new"] .mn_PinSheet .mn_Cs_chipCount {
+    color: inherit;
+    opacity: var(--mn-sheet-disabled-opacity);
+}
+
+[data-look="new"] .mn_PinSheet .mn_SearchCapsule_box {
+    margin: 0;
+}
+
+[data-look="new"] .mn_PinSheet .mn_SearchCapsule_input {
+    margin: 0;
+}
+
+/* Pin / Save sits in the head, before the close button, as the design's pin editor has it. */
+[data-look="new"] .mn_PinSheet .mj_NewSessionSheet_head .mn_PinSheet_save {
+    margin-left: auto;
+    height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-accent-fill);
+    border-radius: var(--mn-sheet-radius-button);
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    font: inherit;
+    font-weight: var(--mn-sheet-weight-medium);
+}
+
+[data-look="new"] .mn_PinSheet .mn_PinSheet_save:disabled {
+    opacity: var(--mn-sheet-disabled-opacity);
+}
+
+[data-look="new"] .mn_PinSheet .mn_PinSheet_save:focus-visible {
+    outline: var(--matron-space-1) solid var(--matron-accent-fill);
+    outline-offset: var(--matron-border-hair);
+}
+
+[data-look="new"] .mn_PinSheet_srOnly {
+    position: absolute;
+    width: var(--mn-pin-hair);
+    height: var(--mn-pin-hair);
+    margin: calc(-1 * var(--mn-pin-hair));
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_PinSheet_preview input {
+    flex: 1;
+    min-width: 0;
+}
+
+/* A phone: the pin and Go to number sheets rise from the bottom edge, full width, with a grabber. */
+@media (max-width: 599px) {
+    [data-look="new"].mj_DeviceSheet_scrim:has(> .mn_PinSheet, > .mj_GoToSheet.mn_DeviceSheet) {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    [data-look="new"] .mn_DeviceSheet.mn_PinSheet,
+    [data-look="new"] .mn_DeviceSheet.mj_GoToSheet {
+        position: relative;
+        width: 100%;
+        max-height: 85%;
+        padding-top: calc(var(--matron-space-7) + var(--matron-space-4));
+        padding-bottom: calc(var(--matron-space-7) + env(safe-area-inset-bottom, 0px));
+        border-width: var(--matron-border-hair) 0 0;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        overflow-y: auto;
+    }
+
+    [data-look="new"] .mn_DeviceSheet.mn_PinSheet::before,
+    [data-look="new"] .mn_DeviceSheet.mj_GoToSheet::before {
+        content: "";
+        position: absolute;
+        top: var(--matron-space-4);
+        left: 50%;
+        width: var(--mn-pin-grabber);
+        height: var(--matron-space-2);
+        transform: translateX(-50%);
+        border-radius: var(--mn-pin-radius-full);
+        background: var(--matron-line-default);
+    }
+}
