@@ -579,9 +579,41 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-bar);
     }
 
+    /* Keep the compact model pill inside a real 44px target, rather than extending a
+       pseudo-element outside its box where the scrolling sheet can clip the hit area. */
+    [data-look="new"] .mn_Ns_field:has(> .mn_Ns_model) {
+        padding-block: 0;
+    }
+
     [data-look="new"] .mn_Ns_model {
-        height: var(--mn-pending-ns-model-height-phone);
+        min-width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        justify-content: center;
+        border-color: transparent;
+        background: transparent;
         font-size: var(--mn-pending-ns-model-type-phone);
+    }
+
+    [data-look="new"] .mn_Ns_model:hover:not(:disabled) {
+        border-color: transparent;
+    }
+
+    [data-look="new"] .mn_Ns_model::after {
+        position: absolute;
+        inset-inline: calc(-1 * var(--matron-border-hair));
+        top: 50%;
+        height: var(--mn-pending-ns-model-height-phone);
+        box-sizing: border-box;
+        border: var(--matron-border-hair) solid
+            color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-ns-model-line), transparent);
+        border-radius: inherit;
+        content: "";
+        translate: 0 -50%;
+        pointer-events: none;
+    }
+
+    [data-look="new"] .mn_Ns_model:hover:not(:disabled)::after {
+        border-color: var(--matron-text-primary);
     }
 
     [data-look="new"] .mn_Ns_segItem {
@@ -596,7 +628,6 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"] .mn_Ns_close::before,
     [data-look="new"] .mn_Ns_segItem::before,
-    [data-look="new"] .mn_Ns_model::before,
     [data-look="new"] .mn_Ns_switch::before,
     [data-look="new"] .mn_Ns_row .mn_PillButton::before {
         position: absolute;
