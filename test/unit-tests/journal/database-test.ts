@@ -25,6 +25,20 @@ describe("JournalDatabase", () => {
         globalThis.indexedDB = new IDBFactory();
     });
 
+    it("keeps the snapshot box roster across cached starts", async () => {
+        const database = await JournalDatabase.open("https://journal.example", 1, "alice");
+        const agents = [{ device_id: 7, name: "box-a" }];
+        await database.replaceWithSnapshot({ seq: 1, conversations: [], agents });
+        database.close();
+        const reopened = await JournalDatabase.open("https://journal.example", 1, "alice");
+        expect(await reopened.snapshotAgents()).toEqual(agents);
+        await reopened.replaceWithSnapshot({ seq: 2, conversations: [] });
+        expect(await reopened.snapshotAgents()).toEqual(agents);
+        await reopened.replaceWithSnapshot({ seq: 3, conversations: [], agents: [] });
+        expect(await reopened.snapshotAgents()).toEqual([]);
+        reopened.close();
+    });
+
     it("lets exactly one of two tabs apply an event they both receive", async () => {
         // Two tabs open the same database; desktop notifications rely on only one applying it.
         const tabA = await JournalDatabase.open("https://journal.example", 1, "alice");

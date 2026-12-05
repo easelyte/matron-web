@@ -348,8 +348,8 @@ import {
     VoiceRecordingBar,
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
-import { CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, useChatsLookOn } from "./chats-look";
-import { type ChatTab, isRoomConversation, onTab, foldPins } from "./new/chats/model";
+import { CHATS_FIELD_MAX_PX, ChatsLookContext, type ChatsSkin, useChatsLook, useChatsLookOn } from "./chats-look";
+import type { ChatTab } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -1460,6 +1460,7 @@ interface ConversationRowProps {
     collapsedCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
+    coordinator?: boolean;
     actions: ConversationRowActions;
 }
 
@@ -1484,6 +1485,7 @@ const ConversationRow = React.memo(function ConversationRow({
     collapsedCount,
     collapsedUnread,
     agents,
+    coordinator,
     actions,
 }: ConversationRowProps): React.ReactElement {
     const name = pin ? pin.label : conversationTitle(conversation);
@@ -1510,6 +1512,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 collapsedUnread={collapsedUnread}
                 preview={preview}
                 agents={agents}
+                coordinator={coordinator}
                 actions={actions}
             />
         );
@@ -1666,8 +1669,8 @@ function ConversationListView({
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
     // The new Chats look: its own tabs (All, Needs you, Rooms, Archived), a box filter and the
     // pins fold. The current look keeps Active / Favorites / Archived.
-    const chatsOn = useChatsLookOn();
     const chatsSkin = useContext(ChatsLookContext);
+    const chatsOn = Boolean(chatsSkin);
     const [chatTab, setChatTab] = useState<ChatTab>("all");
     const [boxFilter, setBoxFilter] = useState<number | null>(null);
     useEffect(() => {
@@ -1970,15 +1973,16 @@ function ConversationListView({
             (conversation) => state.archivedIds.has(conversation.id) && inChats(conversation),
         ).length;
     }
+    // Use the account's device names when the snapshot/live roster has not named a box.
+    const chatAgents = useMemo(() => {
+        const roster = new Map((state.agentDevices ?? []).map((agent) => [agent.device_id, agent]));
+        for (const agent of state.agents) {
+            if (agent.name?.trim()) roster.set(agent.device_id, agent);
+        }
+        return [...roster.values()];
+    }, [state.agents, state.agentDevices]);
     // New look: the boxes the box filter offers, the ones with a chat in the list, by name.
-    const filterBoxes = chatsOn
-        ? state.agents
-              .filter((agent) =>
-                  state.conversations.some((conversation) => conversation.agent_device_id === agent.device_id),
-              )
-              .map((agent) => ({ id: agent.device_id, name: agent.name.trim() || `Box ${agent.device_id}` }))
-              .sort((a, b) => a.name.localeCompare(b.name))
-        : [];
+    const filterBoxes = chatsSkin?.filterBoxes(state.conversations, chatAgents, coordinatorId) ?? [];
     // A box that has left the list (its chats archived or gone) no longer filters anything.
     const activeBox = boxFilter !== null && filterBoxes.some((box) => box.id === boxFilter) ? boxFilter : null;
     useEffect(() => {
@@ -1993,33 +1997,26 @@ function ConversationListView({
               ? chatsOn
                   ? archived.filter(inBox)
                   : archived
-              : chatsOn && chatTab !== "archived"
+              : chatsSkin && chatTab !== "archived"
                 ? active.filter(
                       (conversation) =>
                           inBox(conversation) &&
-                          onTab(chatTab, isRoomConversation(conversation), needsYouCounts.get(conversation.id) ?? 0),
+                          chatsSkin.onTab(
+                              chatTab,
+                              chatsSkin.isRoomConversation(conversation),
+                              needsYouCounts.get(conversation.id) ?? 0,
+                          ),
                   )
                 : active;
     // New look: the count beside each tab (none on All), over the whole list, not the search.
-    const chatTabCounts = chatsOn
-        ? (() => {
-              // Counted within the box filter, as the rows are; the search does not change them.
-              let needs = 0;
-              let rooms = 0;
-              let archivedInBox = 0;
-              for (const conversation of state.conversations) {
-                  if (!inBox(conversation) || !inChats(conversation)) continue;
-                  if (state.archivedIds.has(conversation.id)) {
-                      archivedInBox++;
-                      continue;
-                  }
-                  if (!isTopLevelRow(conversation)) continue;
-                  if (isRoomConversation(conversation)) rooms++;
-                  if ((needsYouCounts.get(conversation.id) ?? 0) > 0) needs++;
-              }
-              return { all: null, needs, rooms, archived: archivedInBox } as Record<ChatTab, number | null>;
-          })()
-        : undefined;
+    const chatTabCounts = chatsSkin?.chatTabCounts(
+        state.conversations,
+        state.archivedIds,
+        inBox,
+        inChats,
+        isTopLevelRow,
+        needsYouCounts,
+    );
     const hasAnyActive = state.conversations.some(
         (conversation) =>
             !state.archivedIds.has(conversation.id) && isTopLevelRow(conversation) && inChats(conversation),
@@ -2202,8 +2199,8 @@ function ConversationListView({
         (state.selectedConversationId === conversation.id ||
             effectiveUnread(conversation, state.unreadOverrideIds) ||
             (needsYouCounts.get(conversation.id) ?? 0) > 0);
-    const pinFold = chatsOn ? foldPins(pinSection, pinsExpanded, pinMustShow) : { shown: pinSection, hidden: 0 };
-    const pinsFoldable = chatsOn && foldPins(pinSection, false, pinMustShow).hidden > 0;
+    const pinFold = chatsSkin?.foldPins(pinSection, pinsExpanded, pinMustShow) ?? { shown: pinSection, hidden: 0 };
+    const pinsFoldable = chatsSkin && chatsSkin.foldPins(pinSection, false, pinMustShow).hidden > 0;
     // Move up / Move down step through the pins the Pinned section shows (hidden archived pins
     // keep their place but are hopped over, so every step moves the row on screen).
     const menuPinIndex = conversationMenu
@@ -2294,7 +2291,8 @@ function ConversationListView({
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
                 preview={preview}
-                agents={state.agents}
+                agents={chatsOn ? chatAgents : state.agents}
+                coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
             />
         );
@@ -3302,18 +3300,6 @@ export function buildUsageMeters(
     return meters
         .map((meter, index) => ({ meter, index }))
         .sort((a, b) => usageOrderRank(a.meter) - usageOrderRank(b.meter) || a.index - b.index)
-        .map((entry) => entry.meter);
-}
-
-/** New look: account meters first, box vitals last (the old look keeps its own order). */
-function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): NonNullable<SessionStatus["limits"]> {
-    const rank = (meter: NonNullable<SessionStatus["limits"]>[number]): number => {
-        const base = usageOrderRank(meter);
-        return base < 2 ? base + 7 : base === 4 ? 5 : base === 5 ? 4 : base;
-    };
-    return meters
-        .map((meter, index) => ({ meter, index }))
-        .sort((a, b) => rank(a.meter) - rank(b.meter) || a.index - b.index)
         .map((entry) => entry.meter);
 }
 
@@ -4469,7 +4455,7 @@ function boxVitalsOf(state: ClientState, conversation: { agent_device_id?: numbe
  * The pane-width bands are the fallback where there is no laid-out header. */
 function useNewHeaderFit(
     ref: React.RefObject<HTMLElement | null>,
-    enabled: boolean,
+    skin: ChatsSkin | undefined,
     metaKey: string,
     codex: boolean,
     contextPercent: number | undefined,
@@ -4477,88 +4463,20 @@ function useNewHeaderFit(
     hasRooms: boolean,
 ): { step: number; vitalsHidden: boolean } | undefined {
     const [fit, setFit] = useState<{ step: number; vitalsHidden: boolean }>();
-    useLayoutEffect(() => {
-        const header = ref.current;
-        if (!enabled || !header) return;
-        let active = true;
-        const measure = (): void => {
-            if (!active || !header.clientWidth || window.innerWidth <= CHAT_PANE_NARROW_PX) return;
-            const css = getComputedStyle(header);
-            const px = (prop: string): number => parseFloat(css.getPropertyValue(prop)) || 0;
-            const content = header.clientWidth - px("padding-left") - px("padding-right");
-            // Source: the Claude grid (Context | Week/Fable) fits above 810px,
-            // the two-cell Codex account above 670px; their vitals columns at
-            // 940px and above 810px respectively.
-            const vitalsHidden = codex ? content <= 810 : content < 940;
-            let step = 0;
-            if (content <= (codex ? 670 : 810)) {
-                const meta = header.querySelector<HTMLElement>(".mj_HeaderMeta");
-                const avatar = header.querySelector<HTMLElement>(".mn_ChatAvatar");
-                const button = header.querySelector<HTMLElement>(".mj_HeaderControls .mj_IconButton");
-                if (!meta || !avatar || !button) return;
-                // Measure the untruncated line in its actual fonts. Absolute layout
-                // prevents the intrinsic width from affecting the header's tracks.
-                const saved = meta.style.cssText;
-                meta.style.position = "absolute";
-                meta.style.width = "max-content";
-                meta.style.maxWidth = "none";
-                meta.style.contain = "none";
-                const natural = meta.getBoundingClientRect().width;
-                meta.style.cssText = saved;
-                const gap = px("column-gap");
-                const controls = header.querySelector<HTMLElement>(".mj_HeaderControls");
-                const buttonGap = controls ? parseFloat(getComputedStyle(controls).columnGap) || 0 : 0;
-                const buttonWidth = button.getBoundingClientRect().width;
-                // 16px of clearance from the second line before the next control.
-                // Back stays where the app places it; do not count it as a control
-                // in the prototype's fitting algorithm.
-                const available = content - avatar.getBoundingClientRect().width - gap - natural - 16;
-                let count = 4 + Number(hasRooms) + Number(contextPercent !== undefined) + Number(hasMeters);
-                const controlsWidth = (): number => count * buttonWidth + (count - 1) * buttonGap;
-                // The remaining Context cell has ordinary 8px label/track/value
-                // gaps. Measure its figure because a 100% reading is wider.
-                const canvas = document.createElement("canvas").getContext("2d");
-                const font = getComputedStyle(meta);
-                let contextWidth = 0;
-                if (canvas && contextPercent !== undefined) {
-                    canvas.font = `400 ${font.fontSize} ${font.fontFamily}`;
-                    const label = canvas.measureText("Context").width;
-                    canvas.font = `500 ${font.fontSize} ${font.fontFamily}`;
-                    // The visible figure uses tabular numbers; Canvas has no
-                    // font-variant-numeric setting. The font's zero has that
-                    // advance (unlike the narrower proportional 1).
-                    const digits = String(Math.round(contextPercent)).replace(/\d/g, "0");
-                    const percent = canvas.measureText(`${digits}%`).width;
-                    contextWidth = label + 44 + percent + 16;
-                }
-                step = 1;
-                if (!contextWidth || available < controlsWidth() + gap + contextWidth) {
-                    step = 2;
-                    if (available < controlsWidth()) {
-                        step = 3;
-                        count -= Number(hasRooms);
-                        if (available < controlsWidth()) {
-                            step = 4;
-                            count -= Number(contextPercent !== undefined);
-                            if (available < controlsWidth()) step = 5;
-                        }
-                    }
-                }
-            }
-            setFit((prev) =>
-                prev?.step === step && prev.vitalsHidden === vitalsHidden ? prev : { step, vitalsHidden },
-            );
-        };
-        measure();
-        const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
-        observer?.observe(header);
-        void document.fonts?.ready.then(measure);
-        return () => {
-            active = false;
-            observer?.disconnect();
-        };
-    }, [ref, enabled, metaKey, codex, contextPercent, hasMeters, hasRooms]);
-    return enabled ? fit : undefined;
+    useLayoutEffect(
+        () =>
+            skin?.observeHeaderFit(
+                ref.current,
+                CHAT_PANE_NARROW_PX,
+                codex,
+                contextPercent,
+                hasMeters,
+                hasRooms,
+                setFit,
+            ),
+        [ref, skin, metaKey, codex, contextPercent, hasMeters, hasRooms],
+    );
+    return skin ? fit : undefined;
 }
 
 function ChatHeader({
@@ -4580,9 +4498,9 @@ function ChatHeader({
     const runState = conversation?.session_state;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     // The new Chats look reads Week over Fable; the current look's grid reads Fable over Week.
-    const skinOn = Boolean(useContext(ChatsLookContext));
+    const skin = useContext(ChatsLookContext);
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
-    const meters = skinOn ? newHeaderMeters(builtMeters) : builtMeters;
+    const meters = skin?.newHeaderMeters(builtMeters) ?? builtMeters;
     const shortModel = status?.model ? shortModelName(status.model) : undefined;
     const browserTools = status?.extras?.includes("browser");
     const browserToolsIndicator = (label?: string): React.ReactNode =>
@@ -4605,9 +4523,10 @@ function ChatHeader({
     const missionLinks =
         convoId && state.conversationMissions?.convoId === convoId ? state.conversationMissions.links : [];
     // The new Chats look: an avatar, a box · model · folder line and its own control order.
-    const skin = useContext(ChatsLookContext);
     const boxName = skin
-        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim()
+        ? state.agents.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim() ||
+          state.agentDevices?.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim() ||
+          conversation?.agent_device_name?.trim()
         : undefined;
     const room = Boolean(skin && conversation && skin.isRoomConversation(conversation));
     const compactButton = status?.context && (
@@ -4631,7 +4550,7 @@ function ChatHeader({
     const headerRef = useRef<HTMLElement>(null);
     const fit = useNewHeaderFit(
         headerRef,
-        Boolean(skin),
+        skin,
         JSON.stringify([boxName, status?.model, status?.effort, status?.workdir, room]),
         conversation?.agent_kind === "codex",
         status?.context ? (normalizePercent(status.context.pct) ?? 0) : undefined,
@@ -5740,12 +5659,14 @@ function SystemNoticeRow({
     notice: SystemNotice;
     body: string;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
+    const presentation = skin?.quietNoticePresentation(event, notice);
     return (
-        <details className="mj_SystemNotice" data-notice-kind={notice.kind}>
+        <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
             <summary title={notice.summary}>
                 <ChevronDownIcon className="mj_SystemNotice_chevron" aria-hidden="true" />
                 <span className="mj_SystemNotice_icon" aria-hidden="true">
-                    {notice.icon}
+                    {presentation?.icon ?? notice.icon}
                 </span>
                 <span className="mj_SystemNotice_summary">{notice.summary}</span>
                 <time className="mj_SystemNotice_time" dateTime={new Date(event.ts).toISOString()}>
@@ -6542,7 +6463,10 @@ export function EventContent({
     isReadOnly?: boolean;
     resolvedAction?: (itemId: string) => ReleasedAction | undefined;
 }): React.ReactElement | null {
+    const skin = useContext(ChatsLookContext);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
+    const quiet = skin?.quietLine(event, client);
+    if (quiet) return quiet;
     switch (event.type) {
         case "text": {
             // A tracker fallback text (payload.fallback_for set) is the plain-text mirror the
@@ -6813,7 +6737,8 @@ function EventRow({
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
-    const noticeRow = isSystemNoticeEvent(event);
+    const skin = useContext(ChatsLookContext);
+    const noticeRow = isSystemNoticeEvent(event) || skin?.quietSystemEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
     const handlers = rowHandlers(event, () => liRef.current);
@@ -7368,7 +7293,7 @@ function SenderHeader({
     // beside an initial circle. Only the message's own model counts: the session's current model
     // would relabel older messages after a /model switch. Everyone else keeps their own name.
     const skin = useContext(ChatsLookContext);
-    const model = skin && !label ? ownAgentModel(event) : undefined;
+    const model = !label ? skin?.ownAgentModel(event) : undefined;
     const name = label ? label.name : skin && model ? skin.agentName(model, event.sender) : displaySender(event.sender);
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
@@ -7389,13 +7314,6 @@ function SenderHeader({
             )}
         </span>
     );
-}
-
-/** The model an agent's own message says it was written by, when the event carries one. */
-function ownAgentModel(event: JournalEvent): string | undefined {
-    if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) return undefined;
-    const model = event.payload?.model;
-    return typeof model === "string" && model.trim() ? model : undefined;
 }
 
 function MsgAvatar(): React.ReactElement {
@@ -7761,16 +7679,7 @@ function Timeline({
     );
     // The new look names a streaming reply as its agent's last message was named, so the name
     // does not change when the reply lands; "agent" before the agent has written anything.
-    const streamName = useMemo(() => {
-        if (!chatsSkin) return "agent";
-        for (let index = state.events.length - 1; index >= 0; index -= 1) {
-            const event = state.events[index];
-            if (!event.sender.startsWith("agent:") || isSystemNoticeEvent(event)) continue;
-            const model = ownAgentModel(event);
-            return model ? chatsSkin.agentName(model, event.sender) : displaySender(event.sender);
-        }
-        return "agent";
-    }, [chatsSkin, state.events]);
+    const streamName = useMemo(() => chatsSkin?.streamAgentName(state.events) ?? "agent", [chatsSkin, state.events]);
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -7821,35 +7730,18 @@ function Timeline({
         | undefined
     >(undefined);
     const historyScrollRestored = useRef(false);
-    const { queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs } = useMemo(() => {
-        const queuedReleasePromptSeqs = new Set<number>();
-        const legacyQueuePromptSeqs = new Set<number>();
-        const permissionRequestSeqs = new Set<number>();
-        for (const event of state.events) {
-            if (event.type === "permission_request") {
-                permissionRequestSeqs.add(event.seq);
-                continue;
-            }
-            if (event.type !== "prompt") continue;
-            if (asString(event.payload.kind) === "queued_release") queuedReleasePromptSeqs.add(event.seq);
-            else if (isLegacyQueuePrompt(event)) legacyQueuePromptSeqs.add(event.seq);
-        }
-        return { queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs };
-    }, [state.events]);
-    // One card per tracker item, at its latest card marker, in its latest state (foldItemCards).
-    const itemCards = useMemo(() => foldItemCards(state.events), [state.events]);
+    const {
+        visibleEvents: unfoldedEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    } = useMemo(() => foldTranscript(state.events), [state.events]);
     const visibleEvents = useMemo(
-        () =>
-            state.events.filter(
-                (event) =>
-                    !isFoldedTranscriptEvent(event, {
-                        queuedReleasePromptSeqs,
-                        legacyQueuePromptSeqs,
-                        permissionRequestSeqs,
-                        itemCards,
-                    }),
-            ),
-        [state.events, queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs, itemCards],
+        () => chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents,
+        [unfoldedEvents, chatsSkin],
     );
     // Side labels (ours / theirs) only make sense once another person has written into the room;
     // two of the user's own agents keep their box names. Computed once per event list, not per row.
@@ -7887,48 +7779,22 @@ function Timeline({
                     key: `${conversation}:e-${item.event.seq}`,
                     kind: "event",
                     event: item.event,
-                    continuation: previous?.kind === "event" && sameSection(previous.event, item.event) && !newDay,
-                    lastInSection: next?.kind !== "event" || !sameSection(item.event, next.event),
+                    continuation:
+                        previous?.kind === "event" &&
+                        sameSection(previous.event, item.event) &&
+                        !chatsSkin?.breakQuietSection(previous.event, item.event) &&
+                        !newDay,
+                    lastInSection:
+                        next?.kind !== "event" ||
+                        !sameSection(item.event, next.event) ||
+                        Boolean(chatsSkin?.breakQuietSection(item.event, next.event)),
                 });
             } else {
                 out.push({ key: `${conversation}:m-${item.message.localId}`, kind: "pending", message: item.message });
             }
         });
         return out;
-    }, [timeline, state.selectedConversationId]);
-    const answeredPromptReplies = useMemo(() => {
-        const replies = new Map<string, { choice?: string }>();
-        for (const event of state.events) {
-            if (event.type !== "prompt_reply") continue;
-            const targetSeq = asNumber(event.payload.target_seq, Number.NaN);
-            if (!Number.isSafeInteger(targetSeq) || targetSeq < 0) continue;
-            const choice = asString(event.payload.choice, asString(event.payload.label)) || undefined;
-            replies.set(`${event.convo_id}:${targetSeq}`, { choice });
-        }
-        return replies;
-    }, [state.events]);
-    // Durable, journaled resolution of an agent_spawn ask — no local persistence (§ design
-    // "Resolution state"). A card whose request_id has an entry here is resolved across
-    // restarts and devices because the spawn_outcome event is journaled, not client state.
-    const spawnOutcomes = useMemo(() => {
-        const outcomes = new Map<string, EventPayload>();
-        for (const event of state.events) {
-            if (event.type !== "spawn_outcome") continue;
-            // A non-string request_id (malformed/missing) must never coerce into the map — a
-            // bare `String(...)` here produces a junk "undefined" key that a card whose own
-            // request_id happens to stringify the same way could spuriously match (Task-1
-            // review scope D).
-            if (typeof event.payload.request_id !== "string") continue;
-            outcomes.set(event.payload.request_id, event.payload);
-        }
-        return outcomes;
-    }, [state.events]);
-    // Agent-chat cards settled by the timeline itself (the consent item's closing marker): a
-    // decision made on another device, or the ask lapsing.
-    const agentChatResolutions = useMemo(() => readAgentChatResolutions(state.events), [state.events]);
-    // The Coordinator's answers to chat and spawn cards (`consent_decision`), for their badges.
-    const coordinatorDecisions = useMemo(() => readCoordinatorDecisions(state.events), [state.events]);
-    const releasedActions = useMemo(() => foldReleasedActions(state.events), [state.events]);
+    }, [timeline, state.selectedConversationId, chatsSkin]);
     const resolvedAction = useCallback(
         (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId),
         [releasedActions],
@@ -7942,7 +7808,10 @@ function Timeline({
     const sessionState = client.selectedConversation()?.session_state;
 
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
-    const turns = useMemo(() => (showTheWork ? [] : assembleTurns(visibleEvents)), [showTheWork, visibleEvents]);
+    const turns = useMemo(
+        () => (showTheWork ? [] : assembleTurns(visibleEvents, chatsSkin?.quietSystemEvent)),
+        [showTheWork, visibleEvents, chatsSkin],
+    );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
     // turn — or, with Developer view on, the event — they were started in.
@@ -8116,7 +7985,7 @@ function Timeline({
                 return;
             }
             lastTs = row.event.ts;
-            if (row.kind === "notice") {
+            if (row.kind === "notice" && !chatsSkin) {
                 out.push({ key: `${conversation}:e-${row.event.seq}`, kind: "notice", event: row.event });
                 return;
             }
@@ -8135,7 +8004,7 @@ function Timeline({
             out.push(row);
         }
         return out;
-    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId]);
+    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const scrollToBottom = useCallback((): void => {
         const node = scrollRef.current;
@@ -9867,10 +9736,8 @@ export function PinnedSummary({
     );
 }
 
-// The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
-// the same folding (answered prompts, released queue items, decided permissions, restated item
-// cards, spawn and chat-request outcomes).
-function subChatTranscript(events: JournalEvent[], client: MatronJournalClient): SubChatRow[] {
+/** Shared transcript state: fold replies and card outcomes before hiding display-only events. */
+function foldTranscript(events: readonly JournalEvent[]) {
     const queuedReleasePromptSeqs = new Set<number>();
     const legacyQueuePromptSeqs = new Set<number>();
     const permissionRequestSeqs = new Set<number>();
@@ -9895,33 +9762,60 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient):
     const itemCards = foldItemCards(events);
     const agentChatResolutions = readAgentChatResolutions(events);
     const coordinatorDecisions = readCoordinatorDecisions(events);
+    const visibleEvents = events.filter(
+        (event) =>
+            !isFoldedTranscriptEvent(event, {
+                queuedReleasePromptSeqs,
+                legacyQueuePromptSeqs,
+                permissionRequestSeqs,
+                itemCards,
+            }),
+    );
+    return {
+        visibleEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    };
+}
+
+// The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
+// the same folding (answered prompts, released queue items, decided permissions, restated item
+// cards, spawn and chat-request outcomes).
+function subChatTranscript(
+    events: JournalEvent[],
+    client: MatronJournalClient,
+    filter?: (events: JournalEvent[]) => JournalEvent[],
+): SubChatRow[] {
+    const {
+        visibleEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    } = foldTranscript(events);
     const resolvedAction = (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId);
-    return events
-        .filter(
-            (event) =>
-                !isFoldedTranscriptEvent(event, {
-                    queuedReleasePromptSeqs,
-                    legacyQueuePromptSeqs,
-                    permissionRequestSeqs,
-                    itemCards,
-                }),
-        )
-        .map((event) => ({
-            event,
-            content: (
-                <EventContent
-                    client={client}
-                    event={event}
-                    answeredPromptReplies={answeredPromptReplies}
-                    spawnOutcomes={spawnOutcomes}
-                    agentChatResolutions={agentChatResolutions}
-                    coordinatorDecisions={coordinatorDecisions}
-                    itemCards={itemCards}
-                    isReadOnly
-                    resolvedAction={resolvedAction}
-                />
-            ),
-        }));
+    return (filter?.(visibleEvents) ?? visibleEvents).map((event) => ({
+        event,
+        content: (
+            <EventContent
+                client={client}
+                event={event}
+                answeredPromptReplies={answeredPromptReplies}
+                spawnOutcomes={spawnOutcomes}
+                agentChatResolutions={agentChatResolutions}
+                coordinatorDecisions={coordinatorDecisions}
+                itemCards={itemCards}
+                isReadOnly
+                resolvedAction={resolvedAction}
+            />
+        ),
+    }));
 }
 
 function SignedInApp({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
@@ -9939,9 +9833,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
     // The new Chats look's skin, once loaded; undefined renders the current look.
     const chatsSkin = useChatsLook();
-    useEffect(() => {
-        if (chatsSkin && state.connection === "online") void client.loadChatHeaderBoxes();
-    }, [client, chatsSkin, state.connection, state.session]);
     // The new tasks look, once its chunk is here: its styles for the chat's item cards are scoped
     // under the wrapper's attribute (the tracker and the tasks pane switch their own markup).
     const tasksLook = useTasksLook();
@@ -10194,6 +10085,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         />
     );
 
+    const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
     const chatView = state.selectedConversationId ? (
         <div
             className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
@@ -10252,6 +10144,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />
                 {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
+                {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                 <Timeline client={client} state={state} isReadOnly={childMode} />
                 {/* Channels are read-only in the new look: no message bar under them. */}
                 {channelChat ? null : childMode ? (
@@ -10291,7 +10184,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    <ConnectionBanner client={client} state={state} skin={chatsSkin} />
+                    {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                     <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
@@ -10333,7 +10226,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 parentId={sidePane.parentId}
                                 childId={sidePane.childId}
                                 area={chatArea}
-                                transcript={subChatTranscript}
+                                transcript={(events, client) =>
+                                    subChatTranscript(events, client, chatsSkin?.quietTranscript)
+                                }
                             />
                         ) : sidePane?.kind === "tasks" && state.chatTasks ? (
                             <ChatTasksPane

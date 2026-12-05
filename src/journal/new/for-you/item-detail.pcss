@@ -29,6 +29,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-head-glyph: 14px;
     --mn-pending-head-glyph-status: 11px;
     --mn-pending-page-line: 26px;
+    --mn-pending-box-line: 15px;
+    --mn-pending-composer-line: 16px;
+    --mn-pending-phone-title-tracking: -0.01em;
     --mn-pending-page-tracking: -0.2px;
     --mn-pending-fact-tracking: 0.05em;
     --mn-pending-pill-tint: 11%;
@@ -72,6 +75,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
     white-space: nowrap;
+    line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerMenu {
@@ -107,6 +111,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--matron-line-meta);
 }
 
 /* FD-1: the kind glyph at 14, in its kind's colour (an approval in the accent). */
@@ -234,6 +239,7 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-medium);
     letter-spacing: var(--mn-pending-fact-tracking);
     text-transform: uppercase;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerFields dd {
@@ -259,6 +265,7 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     color: inherit;
     font: inherit;
+    font-weight: var(--mn-pending-weight-medium);
     text-align: start;
     cursor: pointer;
 }
@@ -270,6 +277,8 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-tertiary);
     text-decoration: underline;
     text-decoration-color: var(--matron-text-tertiary);
+    line-height: var(--mn-pending-box-line);
+    font-weight: var(--mn-pending-weight-medium);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerFields_dot {
@@ -392,12 +401,12 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
-    line-height: var(--matron-line-body-ratio);
+    line-height: 1.42;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerThread .mj_TrackerProse {
     font-size: var(--matron-type-body);
-    line-height: var(--matron-line-body-ratio);
+    line-height: 1.42;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComment,
@@ -554,6 +563,7 @@ Please see LICENSE files in the repository root for full details.
     font-family: inherit;
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-pending-weight-medium);
+    line-height: var(--matron-line-body-ratio);
 }
 
 /* The first option is the recommended one until the user has chosen; then the choice is filled.
@@ -633,6 +643,7 @@ Please see LICENSE files in the repository root for full details.
     font-weight: var(--mn-pending-weight-semibold);
     letter-spacing: var(--mn-pending-fact-tracking);
     text-transform: uppercase;
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerConsent .mj_SpawnDetail_value {
@@ -694,6 +705,7 @@ Please see LICENSE files in the repository root for full details.
     font-family: inherit;
     font-size: var(--matron-type-body);
     font-weight: var(--mn-pending-weight-medium);
+    line-height: var(--matron-line-body-ratio);
 }
 
 [data-look="new"] .mn_FyDetail .mj_PromptCard_spawn .mj_PromptOptions button.mj_PromptOption_affirmative {
@@ -765,6 +777,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-family: inherit;
     font-size: var(--matron-type-body);
+    line-height: var(--mn-pending-composer-line);
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:focus-visible {
@@ -937,5 +950,22 @@ Please see LICENSE files in the repository root for full details.
         width: max(100%, var(--matron-height-glass));
         height: max(100%, var(--matron-height-glass));
         translate: -50% -50%;
+    }
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_input::placeholder {
+    color: var(--matron-text-secondary);
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemTitle {
+        letter-spacing: var(--mn-pending-phone-title-tracking);
+    }
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kind,
+    [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
+        line-height: 1;
+    }
+    /* Keep the editable field at 16px to avoid iOS focus zoom. */
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
+        line-height: normal;
     }
 }

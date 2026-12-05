@@ -110,7 +110,11 @@ export const CHATS_DEMO_CONVERSATIONS: Conversation[] = [
     chat("c-d1", "🐣 [d6] Build cache", 7 * HOUR, { snippet: "Cache warmed", agent_device_id: 14 }),
     chat("c-e1", "🐣 [e7] Release notes", 9 * HOUR, { snippet: "Draft ready", agent_device_id: 15 }),
     chat("c-f1", "🐣 [f8] Metrics review", 11 * HOUR, { snippet: "Dashboards checked", agent_device_id: 16 }),
-    chat("c-g1", "🐣 [g9] Staging deploy", 13 * HOUR, { snippet: "Deploy queued", agent_device_id: 17 }),
+    chat("c-g1", "🐣 [g9] Staging deploy", 13 * HOUR, {
+        snippet: "Deploy queued",
+        agent_device_id: 17,
+        agent_device_name: "box-g",
+    }),
     // The Coordinator's own chat: one unread, and two items wait on you from it (chatsDemoItems).
     // Old enough to sit at the foot of the list.
     chat(CHATS_DEMO_COORDINATOR, "Coordinator", 40 * HOUR, {
@@ -214,13 +218,63 @@ function demoQuestion(
     } as unknown as TrackerItem;
 }
 
-export function chatsDemoEvents(): JournalEvent[] {
+export function chatsDemoEvents(quiet = false): JournalEvent[] {
     let seq = 0;
     const at = (minutesAgo: number): number => CHATS_DEMO_NOW - minutesAgo * MIN;
     const ev = (type: string, payload: Record<string, unknown>, sender: string, minutesAgo: number): JournalEvent => {
         seq += 1;
         return { seq, convo_id: CHATS_DEMO_SELECTED, ts: at(minutesAgo), sender, type, payload };
     };
+    if (quiet) {
+        const marker = (type: string, payload: Record<string, unknown>) => ev(type, payload, "agent:alice", 2);
+        return [
+            marker("mission", { action: "created", num: 12, title: "Example project" }),
+            marker("mission", { action: "updated", num: 12, title: "Draft" }),
+            marker("mission", { action: "updated", num: 12, title: "Example release" }),
+            marker("mission", { action: "joined", num: 12 }),
+            marker("mission", { action: "left", num: 12 }),
+            marker("mission", { action: "closed", num: 12 }),
+            marker("memory", { action: "saved", created: true, name: "Example" }),
+            marker("memory", { action: "saved", name: "Example" }),
+            marker("memory", { action: "deleted", name: "Example" }),
+            marker("coordinator", { role: "assigned" }),
+            marker("coordinator", { role: "released" }),
+            marker("routine", { action: "saved", routine_id: "example", name: "Daily check", created: true }),
+            marker("routine", { action: "deleted", routine_id: "example", name: "Daily check" }),
+            ...["applied now", "applied deferred", "missed", "no_coordinator", "failed timeout"].map((outcome) =>
+                marker("routine", { action: "fired", routine_id: "example", name: "Daily check", outcome }),
+            ),
+            marker("consent_decision", { kind: "spawn", decision: "approve" }),
+            marker("spawn_outcome", { outcome: "started", room_id: "example-room", request_id: "example-spawn" }),
+            marker("spawn_outcome", { outcome: "failed", error_code: "timeout" }),
+            ...["restart", "reminder", "handoff", "other"].map((kind) =>
+                marker("text", { body: "Example notice", notice: { kind, icon: "ℹ️", summary: `Example ${kind}` } }),
+            ),
+            marker("text", { body: "✅ Compacted context" }),
+            marker("text", { body: "📬 Sending 2 queued messages:" }),
+            marker("text", { body: "[Session ended (exit 1)]" }),
+            ...[
+                "unseen",
+                "routine",
+                "alert",
+                "control",
+                "room",
+                "invite",
+                "spawn",
+                "consent",
+                "queue",
+                "slow_tool",
+            ].map((kind) =>
+                marker("text", { body: "Example notice", notice: { kind, icon: "ℹ️", summary: `Example ${kind}` } }),
+            ),
+            marker("text", { body: "⚠️ Could not deliver your message" }),
+            marker("text", { body: "The session couldn’t resume" }),
+            marker("text", {
+                body: "🚀 Spawn example-spawn: session started",
+                notice: { kind: "spawn", summary: "Session started" },
+            }),
+        ];
+    }
     return [
         ev("text", { body: "Can you move the chat list to the new look?" }, "user:alice", 14),
         ev("text", { body: "Yes. I'll start with the tabs and the rows.", from: "assistant" }, "agent:ash", 13),

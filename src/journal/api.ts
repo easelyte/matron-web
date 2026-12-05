@@ -402,6 +402,7 @@ function parseDevice(raw: unknown): DeviceParseResult {
             last_seen_at: device.last_seen_at ?? undefined,
             connected: device.connected,
             is_self: device.is_self,
+            ...(device.wakeable === true ? { wakeable: true } : {}),
             ...(typeof device.tag_char === "string" || device.tag_char === null ? { tag_char: device.tag_char } : {}),
             ...(typeof device.created_at === "number" ? { created_at: device.created_at } : {}),
             ...(typeof device.lag === "number" ? { lag: device.lag } : {}),
@@ -809,6 +810,20 @@ export class JournalApi {
     public async contacts(signal?: AbortSignal): Promise<Contact[]> {
         const response = await this.json<{ contacts?: Contact[] }>("/contacts", { signal });
         return Array.isArray(response.contacts) ? response.contacts : [];
+    }
+
+    /** Mutate a contact, including answering a pending request. */
+    public async contactAction(
+        id: string,
+        action: "remove" | "block" | "unblock" | InviteAskDecision,
+    ): Promise<Contact> {
+        const answer = action === "approve" || action === "decline";
+        const suffix = action === "remove" ? "" : answer ? "/answer" : "/" + action;
+        const response = await this.json<{ contact: Contact }>(`/contacts/${encodeURIComponent(id)}${suffix}`, {
+            method: action === "remove" ? "DELETE" : "POST",
+            ...(answer ? { body: { decision: action } } : {}),
+        });
+        return response.contact;
     }
 
     /** POST /contacts/invites — mints an invite; the link comes back this once. */

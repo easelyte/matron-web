@@ -165,6 +165,62 @@ describe("chats list, new look", () => {
     const tab = (key: string): HTMLButtonElement =>
         container.querySelector<HTMLButtonElement>(`.mn_ChatTabs_tab[data-tab="${key}"]`)!;
 
+    it("uses disconnected account devices for missing roster names, but not for rooms or the Coordinator", async () => {
+        await render(
+            signedInClient(
+                [
+                    convo("live", { agent_device_name: "old-live" }),
+                    convo("offline", { agent_device_id: 2, agent_device_name: "old-offline" }),
+                    convo("deleted", { agent_device_id: 98, agent_device_name: "cedar" }),
+                    convo("missing", { agent_device_id: 99 }),
+                    convo("legacy", { agent_device_id: null }),
+                    convo("coord", { agent_device_id: 2, agent_device_name: "cedar" }),
+                    convo("room", {
+                        agent_device_id: 98,
+                        agent_device_name: "cedar",
+                        participant_convos: ["live", "offline"],
+                    }),
+                ],
+                {
+                    agents: [BOXES[0]],
+                    agentDevices: BOXES,
+                    coordinatorConvoId: "coord",
+                },
+            ),
+        );
+        await turnOn();
+        const row = (id: string): HTMLElement =>
+            [...panel().querySelectorAll<HTMLElement>(".mn_ChatRow")].find(
+                (element) => element.querySelector(".mn_ChatRow_title")?.textContent === `Chat ${id}`,
+            )!;
+        const chip = (id: string): Element | null => row(id).querySelector(".mn_ChatRow_box");
+        expect(chip("live")?.textContent).toBe("box-a");
+        expect(chip("offline")?.textContent).toBe("box-b");
+        expect(row("offline").querySelector(".mn_ChatAvatar")?.textContent).toBe("B");
+        expect(row("offline").querySelector(".mn_ChatAvatar")?.getAttribute("data-box")).toBe(
+            chip("offline")?.getAttribute("data-box"),
+        );
+        expect(chip("deleted")?.textContent).toBe("cedar");
+        expect(row("deleted").querySelector(".mn_ChatAvatar")?.textContent).toBe("C");
+        expect(row("deleted").querySelector(".mn_ChatAvatar")?.getAttribute("data-box")).toBe(
+            chip("deleted")?.getAttribute("data-box"),
+        );
+        expect(chip("missing")).toBeNull();
+        expect(chip("legacy")).toBeNull();
+        expect(chip("coord")).toBeNull();
+        expect([...panel().querySelectorAll(".mn_BoxFilter_chip")].map((element) => element.textContent)).toContain(
+            "box-b",
+        );
+        await act(async () => tab("rooms").click());
+        expect(chip("room")).toBeNull();
+        await act(async () => tab("all").click());
+        const deletedFilter = [...panel().querySelectorAll<HTMLButtonElement>(".mn_BoxFilter_chip")].find(
+            (element) => element.textContent === "cedar",
+        )!;
+        await act(async () => deletedFilter.click());
+        expect(names()).toEqual(["Chat deleted"]);
+    });
+
     it("leaves the current look untouched while the switch is off", async () => {
         await render(signedInClient([convo("c1")]));
         expect(panel().hasAttribute("data-look")).toBe(false);

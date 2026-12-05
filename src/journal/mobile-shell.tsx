@@ -48,7 +48,7 @@ export function ConnectionBanner({
 }: {
     client: MatronJournalClient;
     state: ClientState;
-    /** The new Chats look's chunk, when that look is on: the warning shows as its toast. */
+    /** The new Chats look's chunk, when that look is on: the warning shows as its strip. */
     skin?: ChatsSkin;
 }): React.ReactElement | null {
     const down = state.connection !== "online";
@@ -67,7 +67,6 @@ export function ConnectionBanner({
             <skin.ConnectionToast
                 connection={state.connection === "offline" ? "offline" : "connecting"}
                 error={state.connectionError}
-                onReconnect={() => client.reconnect()}
             />
         );
     return (

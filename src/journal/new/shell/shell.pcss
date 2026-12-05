@@ -52,6 +52,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-rail-shape-h: 32px;
     --mn-pending-rail-glyph-stroke: 1.5px;
     --mn-pending-rail-label-line: 1.15;
+    --mn-pending-tab-label-line: 13px;
     --mn-pending-rail-rule: 30px;
     --mn-pending-hairline: 1px;
     --mn-pending-rail-fade: 0.12s;
@@ -938,7 +939,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] .mn_ShellTab_label {
     font-size: var(--matron-type-label);
-    font-weight: 500;
+    font-weight: 400;
+    line-height: var(--mn-pending-tab-label-line);
 }
 
 /* ---------- More sheet ---------- */
@@ -1105,4 +1107,8 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
     font-weight: 500;
     cursor: pointer;
+}
+
+[data-shell="new"] .mn_ShellTab[aria-current="page"] .mn_ShellTab_label {
+    font-weight: 600;
 }
