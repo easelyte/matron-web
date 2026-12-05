@@ -299,7 +299,10 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
 
         await click(button(paused, "Run now"));
         expect(run).toHaveBeenCalledWith("rt_1");
-        expect(sheet.textContent).toContain("Not sent: there is no Coordinator to run it.");
+        expect(document.querySelector(".mn_Toast")?.getAttribute("role")).toBe("alert");
+        expect(document.querySelector(".mn_Toast_text")?.textContent).toBe(
+            "Not sent: there is no Coordinator to run it.",
+        );
 
         await click(button(sheet, "Done"));
         expect(routinesSheet()).toBeNull();
@@ -410,7 +413,7 @@ describe("Coordinator sheets and pin dialogs, new look", () => {
         await type(sheet.querySelector("#mj-routine-title"), "Morning sweep");
         await click(sheet.querySelector('button[data-action="run-routine"]'));
         expect(runRoutine).toHaveBeenCalledWith("rt_1");
-        expect(sheet.textContent).toContain("Sent to the Coordinator.");
+        expect(document.querySelector(".mn_Toast_text")?.textContent).toBe("Sent to the Coordinator.");
         await click(sheet.querySelector('button[data-action="save-routine"]'));
         expect(save).toHaveBeenLastCalledWith("rt_1", "daily-sweep", {
             title: "Morning sweep",

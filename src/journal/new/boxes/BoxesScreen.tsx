@@ -13,8 +13,8 @@ Please see LICENSE files in the repository root for full details.
  * under 560px (measured with a ResizeObserver, so only one layout is in the DOM) two-line rows
  * with a meter grid instead. Old readings (CPU and RAM past HOST_VITALS_STALE_MS, an asleep
  * box's disk, a provider's account meters past USAGE_STALE_MS by the account's newest provider read time)
- * show muted with their age, never in a threshold colour. An asleep box has a Wake
- * button (one request: the journal boots a box a request is aimed at); "Most spare" marks the box
+ * show muted with their age, never in a threshold colour. An asleep box the journal marks wakeable
+ * has a Wake button (one request: the journal boots a box a request is aimed at); "Most spare" marks the box
  * whose account has the most weekly allowance left per remaining day.
  */
 
@@ -344,7 +344,7 @@ function WakeControl({
 interface RowProps {
     row: BoxRow;
     onOpen: (id: number) => void;
-    /** Present when the row can be woken (asleep, and the screen has onWake). */
+    /** Present when the row can be woken (asleep, wakeable, and the screen has onWake). */
     onWake?: (id: number) => void;
     wake?: Waking["phase"] | null;
 }
@@ -830,7 +830,7 @@ export function BoxesScreen({
     };
 
     const wakeProps = (row: BoxRow): Pick<RowProps, "onWake" | "wake"> =>
-        onWake && row.state === "asleep" ? { onWake: wake, wake: wakePhase(wakes[row.id], clock) } : {};
+        onWake && row.state === "asleep" && row.wakeable ? { onWake: wake, wake: wakePhase(wakes[row.id], clock) } : {};
     const selected = selectedId === null ? undefined : rows.find((row) => row.id === selectedId);
     const hostRef = useRef<HTMLElement>(null);
     const narrow = useNarrow(hostRef);

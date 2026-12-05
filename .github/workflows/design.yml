@@ -22,8 +22,9 @@ jobs:
                   node-version: 22
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
-            - run: pnpm exec playwright install --with-deps chromium
+            - run: pnpm exec playwright install --with-deps chromium webkit
             - run: pnpm build:design
+            - run: pnpm design:ios-tap
             # Screenshots of each design state at the frame sizes, light and dark, named like the
             # frames of the design commit pinned in design.lock: the current look and the new look.
             - run: pnpm design:shoot --look current
@@ -49,6 +50,7 @@ jobs:
             - run: pnpm design:chat-activity --strict
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
+            - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
             - run: pnpm design:chat-find
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
@@ -70,6 +72,7 @@ jobs:
             - run: pnpm design:chats-list --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:menus --strict
+            - run: node scripts/design/tasks-empty.mjs --strict
             - run: node scripts/design/box-picker.mjs --strict
             # The message bar in each chat view (a chat, the Coordinator, an agent room, a For you item,
             # an item in a chat's Tasks sidebar) at 1440, 1280, 1000, 772, 700 and 390: its column less

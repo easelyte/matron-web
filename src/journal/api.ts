@@ -402,6 +402,7 @@ function parseDevice(raw: unknown): DeviceParseResult {
             last_seen_at: device.last_seen_at ?? undefined,
             connected: device.connected,
             is_self: device.is_self,
+            ...(device.wakeable === true ? { wakeable: true } : {}),
             ...(typeof device.tag_char === "string" || device.tag_char === null ? { tag_char: device.tag_char } : {}),
             ...(typeof device.created_at === "number" ? { created_at: device.created_at } : {}),
             ...(typeof device.lag === "number" ? { lag: device.lag } : {}),

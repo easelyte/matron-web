@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from "../agent-spawn-card";
 import { JOURNAL_ATTACHMENTS_MAX, JOURNAL_BODY_MAX, bodyTooLongMessage } from "../api";
 import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } from "../client";
+import { copyFeedback, useFeedback } from "../feedback";
 import { copyText } from "../clipboard";
 import { isSendKey } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
@@ -467,6 +468,7 @@ function SendUpGlyph(): React.ReactElement {
 
 /** The new look's label over an approval's task, with a Copy for the task's text. */
 function SpawnTaskHead({ task }: { task: string }): React.ReactElement {
+    const feedback = useFeedback(useDetailVariant() === "new");
     const [copied, setCopied] = useState<boolean | null>(null);
     useEffect(() => {
         if (copied === null) return undefined;
@@ -480,7 +482,9 @@ function SpawnTaskHead({ task }: { task: string }): React.ReactElement {
                 type="button"
                 className="mj_SpawnTaskHead_copy"
                 aria-label="Copy the task"
-                onClick={() => void copyText(task).then(setCopied)}
+                onClick={() =>
+                    void copyText(task).then((ok) => (feedback ? feedback(copyFeedback(ok)) : setCopied(ok)))
+                }
             >
                 <ClipboardIcon aria-hidden="true" />
                 {copied === null ? "Copy" : copied ? "Copied" : "Copy failed"}
@@ -526,6 +530,7 @@ function CommentCard({
     const who = comment.author === "user" && !author ? "You" : author?.box || (author?.conversation ? null : "Agent");
     const convoId = author?.convoId;
     const body = comment.body.trim();
+    const feedback = useFeedback(useDetailVariant() === "new");
     const [copyLabel, setCopyLabel] = useState("Copy");
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const mountedRef = useRef(true);
@@ -551,6 +556,10 @@ function CommentCard({
         clearCopyTimer();
         const copied = await copyText(body);
         if (!mountedRef.current || operation !== copyOperationRef.current) return;
+        if (feedback) {
+            feedback(copyFeedback(copied));
+            return;
+        }
         setCopyLabel(copied ? "Copied" : "Copy failed");
         clearCopyTimer();
         timerRef.current = setTimeout(() => {
@@ -1878,7 +1887,7 @@ export function ItemDetail({
             </div>
 
             <div className="mj_TrackerComposer" ref={voice.containerRef}>
-                <VoiceErrorBanner recorder={voice} />
+                <VoiceErrorBanner recorder={voice} newLook={variant === "new"} />
                 {heldVoice.map((held) => (
                     <div key={held.entry.id} className="mj_TrackerComposer_heldVoice" role="status">
                         <span className="mj_TrackerComposer_heldVoiceText">Voice note not sent</span>

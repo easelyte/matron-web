@@ -27,7 +27,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-weight-bold: 700;
     --mn-pending-sheet-width: 480px;
     --mn-pending-menu-width: 156px;
-    --mn-pending-toast-width: 420px;
+    --mn-pending-toast-radius: 18px;
+    --mn-pending-toast-origin: 0px;
+    --mn-pending-toast-glow: 10px;
     --mn-pending-layer-menu: 1000;
     --mn-pending-layer-sheet: 900;
     --mn-pending-layer-toast: 1100;
@@ -702,13 +704,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_ToastRegion {
     position: fixed;
-    top: var(--matron-space-7);
-    right: 0;
-    left: 0;
+    top: calc(var(--mn-toast-top, var(--mn-pending-toast-origin)) + var(--matron-space-4));
+    right: var(--mn-toast-right, var(--mn-pending-toast-origin));
+    left: var(--mn-toast-left, var(--mn-pending-toast-origin));
     z-index: var(--mn-pending-layer-toast);
     display: flex;
     justify-content: flex-end;
-    padding: 0 var(--matron-space-7);
+    padding: 0 var(--matron-space-4);
     pointer-events: none;
 }
 
@@ -722,22 +724,44 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Toast {
     display: flex;
     align-items: center;
-    gap: var(--matron-space-4);
+    gap: var(--matron-space-6);
     box-sizing: border-box;
-    max-width: min(100%, var(--mn-pending-toast-width));
-    min-height: var(--matron-height-glass);
-    padding: 0 var(--matron-space-4) 0 var(--matron-space-7);
+    max-width: 100%;
+    min-height: var(--matron-height-send);
+    padding: 0 var(--matron-space-6);
+    border: 0;
+    border-radius: var(--mn-pending-toast-radius);
+    line-height: 1.3;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     box-shadow:
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
         inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
-        var(--matron-shadow-float);
+        inset 0 0 var(--mn-pending-toast-glow) var(--matron-glass-rim-glow),
+        var(--matron-shadow-glass);
     pointer-events: auto;
 }
 
 [data-look="new"] .mn_Toast_text {
     flex: 1;
     min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_Toast_action {
+    margin-left: auto;
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+    color: var(--matron-accent-fill);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_ToastRegion {
+        left: 0;
+        right: 0;
+        padding: 0 var(--matron-space-7);
+        justify-content: center;
+    }
 }
 
 @media (max-width: 599px) {

@@ -399,7 +399,7 @@ export const ResetPasswordPage = deferred<ResetPasswordPageProps>(
     () => import("./PasswordReset").then((module) => module.ResetPasswordPage),
     (props, failed) =>
         !failed && getLook("signin") === "new" ? (
-            <SignInFrame title={RESET_TITLE} brand={props.brand} logo={props.logo} />
+            <SignInFrame title={RESET_TITLE} brand={props.brand} />
         ) : (
             <div className="mj_Login" aria-busy={!failed}>
                 <main className="mj_Login_column">
@@ -597,13 +597,13 @@ export const RESET_TITLE = "Reset your password";
 
 const signInTitle = (view: SignInView): string => view.title ?? `Sign in to ${view.brand}`;
 
-function SignInFrame({ title, brand, logo }: { title: string; brand: string; logo: string }): React.ReactElement {
+function SignInFrame({ title, brand }: { title: string; brand: string }): React.ReactElement {
     return (
         <div className="mn_SignInPage" {...lookAttribute("new")}>
             <main className="mn_SignIn">
                 <section className="mn_SignIn_card">
                     <header className="mn_SignIn_head">
-                        <img className="mn_SignIn_logo" src={logo} alt={brand} />
+                        <span className="mn_SignIn_logo mn_BrandMark" role="img" aria-label={brand} />
                         <h1 className="mn_SignIn_title">{title}</h1>
                         <p className="mn_SignIn_loading" role="status">
                             Loading…
@@ -628,11 +628,7 @@ export function signInScreenLoader(
     const Chunk = deferred<SignInChunkProps>(
         load,
         (props, failed) =>
-            failed ? (
-                props.currentLook
-            ) : (
-                <SignInFrame title={signInTitle(props.view)} brand={props.view.brand} logo={props.view.logo} />
-            ),
+            failed ? props.currentLook : <SignInFrame title={signInTitle(props.view)} brand={props.view.brand} />,
         false,
     );
     function SignInLoader(props: SignInChunkProps): React.ReactElement {
