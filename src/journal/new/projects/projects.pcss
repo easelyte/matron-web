@@ -64,13 +64,14 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Px {
     display: grid;
     flex: 1;
-    grid-template-columns: var(--mn-projects-side) minmax(0, 1fr);
+    grid-template-columns: min(var(--mn-projects-side), calc(100% - 417px)) auto minmax(0, 1fr);
     min-height: 0;
 }
 
 [data-look="new"] .mn_PxSide,
 [data-look="new"] .mn_PxMain {
     min-height: 0;
+    min-width: 0;
     overflow: auto;
     overscroll-behavior: contain;
 }
@@ -81,7 +82,6 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-1);
     box-sizing: border-box;
     padding: 0 var(--matron-space-5) var(--matron-space-6);
-    border-right: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-sunken);
 }
 

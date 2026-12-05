@@ -29,6 +29,7 @@ import React, { useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "../../icons";
 import { SearchCapsule } from "../primitives/primitives";
+import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
 import { FIRST_GROUP, matchGroups, SETTINGS_GROUPS, type SettingsGroupKey } from "./groups";
 import "./settings.pcss";
 
@@ -95,6 +96,8 @@ export function SettingsLayout({
         signOutFocus.current = "button";
     };
 
+    const grid = useRef<HTMLDivElement>(null);
+    const split = useListSplit(grid, "matron-list-width.settings", 170, 150, 360);
     const pane = useRef<HTMLDivElement>(null);
     const nav = useRef<HTMLUListElement>(null);
     // Where focus goes after the next render: the open group's heading, or a list entry.
@@ -135,7 +138,11 @@ export function SettingsLayout({
                     Done
                 </button>
             </header>
-            <div className="mn_SetGrid">
+            <div
+                ref={grid}
+                className="mn_SetGrid"
+                style={{ "--mn-set-nav-width": `${split.width}px` } as React.CSSProperties}
+            >
                 <nav className="mn_SetNav" aria-label="Settings groups">
                     <div className="mn_SetSearch">
                         <SearchCapsule value={query} onChange={setQuery} placeholder="Search settings" />
@@ -203,6 +210,7 @@ export function SettingsLayout({
                         )}
                     </div>
                 </nav>
+                <ListSplitDivider split={split} label="Resize settings navigation" />
                 <div ref={pane} className="mn_SetPane">
                     <button
                         type="button"
