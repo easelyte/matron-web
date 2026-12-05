@@ -17,6 +17,7 @@ Please see LICENSE files in the repository root for full details.
  * The "…" menu and the tasks card offer Close mission… and Move to project…; both open a sheet.
  */
 
+import { snippetText } from "../../plain-text";
 import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
@@ -101,7 +102,7 @@ function MilestoneRow({
     now: number;
     onJump: (milestone: Milestone) => void;
 }): React.ReactElement {
-    const body = milestone.body.replace(/\s*\n+\s*/g, " ").trim();
+    const body = snippetText(milestone.body);
     const mine = milestone.kind === "user_input";
     return (
         <button
