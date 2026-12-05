@@ -889,4 +889,10 @@ Please see LICENSE files in the repository root for full details.
         display: block;
         flex: none;
     }
+
+    /* Leave room for the switch's 44px hit band inside the clipped card. */
+    [data-look="new"] .mn_SetPhoneDeveloper .mj_SettingsSheet_switchRow,
+    [data-look="new"] .mn_SetGroup[data-group="developer"] .mj_SettingsSheet_switchRow {
+        min-height: calc(var(--matron-height-glass) + var(--matron-space-2));
+    }
 }
