@@ -285,6 +285,9 @@ describe("Channels navigation", () => {
         expect(more.getAttribute("aria-label")).toBe("More, 2 need you, 3 unread");
         expect(more.querySelector(".mn_ShellBadge")?.textContent).toBe("2");
         await act(async () => more.click());
+        expect(more.getAttribute("aria-current")).toBe("page");
+        expect(container.querySelector(".mn_ShellMore")?.getAttribute("role")).not.toBe("dialog");
+        expect(container.querySelectorAll(".mn_ShellMore_row")).toHaveLength(5);
         expect(
             [...container.querySelectorAll(".mn_ShellMore [data-nav]")].map((item) => item.getAttribute("data-nav")),
         ).toEqual(["projects", "memories", "channels", "ops", "settings"]);

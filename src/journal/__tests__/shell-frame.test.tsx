@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * The new app frame behind the `shell` look switch: the wrapper's markers, the rail's names, the
- * phone tab bar with its More sheet, and the stylesheet's width steps. The current frame must
+ * phone tab bar with its More page, and the stylesheet's width steps. The current frame must
  * stay as it is while the switch is off.
  */
 
@@ -350,26 +350,74 @@ describe("the phone tab bar", () => {
         const client = signedInClient([convo("c1")]);
         await render(client);
         await act(async () => tab("more").click());
-        const sheet = (): HTMLElement | null => container.querySelector(".mn_ShellMore");
-        expect([...sheet()!.querySelectorAll("[data-nav]")].map((b) => b.getAttribute("data-nav"))).toEqual([
+        const page = (): HTMLElement | null => container.querySelector(".mn_ShellMore");
+        expect([...page()!.querySelectorAll("[data-nav]")].map((b) => b.getAttribute("data-nav"))).toEqual([
             "projects",
             "memories",
             "ops",
             "settings",
         ]);
-        expect(sheet()!.querySelectorAll(".mn_ShellMore_chevron")).toHaveLength(4);
-        expect(sheet()!.querySelector('[data-nav="integrations"]')).toBeNull();
-        expect(document.activeElement).toBe(sheet()!.querySelector("button"));
+        expect(page()!.querySelectorAll(".mn_ShellMore_chevron")).toHaveLength(4);
+        expect(page()!.querySelector('[data-nav="integrations"]')).toBeNull();
+        expect(page()!.tagName).toBe("SECTION");
+        expect(page()!.getAttribute("aria-labelledby")).toBe("mn-more-title");
+        expect(page()!.querySelectorAll(".mn_ShellMore_row")).toHaveLength(4);
+        expect(container.querySelector(".mn_ShellMore_scrim")).toBeNull();
+        expect(page()!.getAttribute("role")).not.toBe("dialog");
+        expect(tab("more").getAttribute("aria-current")).toBe("page");
+        expect(tab("chats").hasAttribute("aria-current")).toBe(false);
+        expect(document.activeElement).toBe(page()!.querySelector("h1"));
+        expect(window.location.pathname).toBe("/app/more");
         await act(async () => {
-            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            // Browser history traversal is asynchronous.
+            await new Promise<void>((resolve) => window.addEventListener("popstate", () => resolve(), { once: true }));
         });
-        expect(sheet()).toBeNull();
+        expect(page()).toBeNull();
+        expect(window.location.pathname).toBe("/app/chats");
         expect(document.activeElement).toBe(tab("more"));
         await act(async () => tab("more").click());
-        await act(async () => sheet()!.querySelector<HTMLButtonElement>('[data-nav="memories"]')!.click());
+        await act(async () => page()!.querySelector<HTMLButtonElement>('[data-nav="memories"]')!.click());
         expect(client.getSnapshot().trackerView).toMatchObject({ open: true, view: "memories" });
-        expect(sheet()).toBeNull();
+        expect(page()).toBeNull();
         expect(tab("more").getAttribute("aria-current")).toBe("page");
+    });
+
+    it("restores the More page and its heading when browser history returns to it", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        await act(async () => tab("more").click());
+        await act(async () => tab("for-you").click());
+        await act(async () => {
+            const popped = new Promise<void>((resolve) =>
+                window.addEventListener("popstate", () => resolve(), { once: true }),
+            );
+            window.history.back();
+            await popped;
+        });
+        expect(window.location.pathname).toBe("/app/more");
+        expect(tab("more").getAttribute("aria-current")).toBe("page");
+        expect(document.activeElement).toBe(container.querySelector(".mn_ShellMore_title"));
+        await act(async () => {
+            const popped = new Promise<void>((resolve) =>
+                window.addEventListener("popstate", () => resolve(), { once: true }),
+            );
+            window.history.forward();
+            await popped;
+        });
+        expect(window.location.pathname).toBe("/app/for-you");
+        expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        expect(tab("for-you").getAttribute("aria-current")).toBe("page");
+    });
+
+    it("does not leave More or its tab bar mounted when switching to the current frame", async () => {
+        setLook("shell", "new");
+        await render(signedInClient([convo("c1")]));
+        await act(async () => tab("more").click());
+        await act(async () => setLook("shell", "current"));
+        expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        expect(tabBar()).toBeNull();
+        expect(wrapper().hasAttribute("data-shell")).toBe(false);
     });
 
     it("opens Search from its circle, which then is the current one", async () => {
@@ -405,19 +453,31 @@ describe("the phone tab bar", () => {
         expect(tab("chats").getAttribute("aria-current")).toBe("page");
     });
 
-    it("traps Tab inside More", async () => {
+    it("keeps More in screen order, lets Tab leave the page and switches tabs", async () => {
         setLook("shell", "new");
         await render(signedInClient([convo("c1")]));
         await act(async () => tab("more").click());
-        const rows = [...container.querySelectorAll<HTMLButtonElement>(".mn_ShellMore button")];
+        const rows = [...container.querySelectorAll<HTMLButtonElement>(".mn_ShellMore_row")];
+        const title = container.querySelector<HTMLHeadingElement>(".mn_ShellMore_title")!;
+        expect(document.activeElement).toBe(title);
+        act(() => title.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+        expect(document.activeElement).toBe(rows[0]);
+        act(() => rows[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+        expect(document.activeElement).toBe(rows[1]);
+        act(() => rows[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })));
         expect(document.activeElement).toBe(rows[0]);
         rows[rows.length - 1].focus();
         const tabKey = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-        act(() => {
-            document.dispatchEvent(tabKey);
-        });
-        expect(tabKey.defaultPrevented).toBe(true);
-        expect(document.activeElement).toBe(rows[0]);
+        act(() => rows[rows.length - 1].dispatchEvent(tabKey));
+        expect(tabKey.defaultPrevented).toBe(false);
+        expect(
+            rows[rows.length - 1].compareDocumentPosition(tab("coordinator")) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        await act(async () => tab("for-you").click());
+        expect(container.querySelector(".mn_ShellMore")).toBeNull();
+        expect(tab("for-you").getAttribute("aria-current")).toBe("page");
+        expect(document.activeElement).toBe(tab("for-you"));
+        expect(window.location.pathname).toBe("/app/for-you");
     });
 
     describe("on a window that changes width", () => {
@@ -448,13 +508,13 @@ describe("the phone tab bar", () => {
             expect(container.querySelector(".mn_ShellMore")).not.toBeNull();
             act(() => window_.resize(800));
             expect(container.querySelector(".mn_ShellMore")).toBeNull();
-            expect(tab("more").getAttribute("aria-expanded")).toBe("false");
+            expect(tab("more").hasAttribute("aria-haspopup")).toBe(false);
             const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
             act(() => {
                 document.dispatchEvent(escape);
             });
             expect(escape.defaultPrevented).toBe(false);
-            // Back to phone width the sheet stays closed until asked for.
+            // Back to phone width the page stays closed until asked for.
             act(() => window_.resize(390));
             expect(container.querySelector(".mn_ShellMore")).toBeNull();
         });
@@ -675,6 +735,12 @@ describe("the frame's stylesheet", () => {
         const body = css.replace(/^\[data-shell="new"\] \{[^}]*--mn-pending-[^}]*\}/m, "");
         expect(body).not.toMatch(/(?<![\w-])\d*\.?\d+(?:px|rem|em|ms|s|vh|vw)\b/);
         expect(body).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/);
+    });
+
+    it("uses the prototype's 66px More row height through the row class", () => {
+        expect(raw).toContain("--mn-pending-more-row-height: 66px;");
+        const row = /\.mn_ShellMore_row \{([^}]*)\}/.exec(css)![1];
+        expect(row).toContain("min-height: var(--mn-pending-more-row-height)");
     });
 
     it("has the four width steps on the app's own width", () => {
