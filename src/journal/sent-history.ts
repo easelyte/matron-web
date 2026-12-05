@@ -72,6 +72,14 @@ export class SentMessageHistory {
         return draft;
     }
 
+    /** Escape: restore the stashed draft and leave the walk without stepping through newer entries. */
+    public cancelRecall(convoId: string): string | undefined {
+        if (this.walk?.convoId !== convoId) return undefined;
+        const draft = this.walk.stashedDraft;
+        this.endRecall();
+        return draft;
+    }
+
     /** Ends the walk (the user edited the field, sent, or left the conversation). Idempotent. */
     public endRecall(): void {
         this.walk = undefined;

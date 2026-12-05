@@ -363,3 +363,46 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-body);
     }
 }
+
+/* Developer view: the flat timeline uses compact rows, separately from the deep
+   detail cards inside the folded turn. Keep the exact command and output visible. */
+[data-look="new"] .mj_EventTile:not(.mj_AgentTurn) :is(.mj_ToolCard, .mj_DiffCard, .mj_SubagentCard) {
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"] .mj_EventTile:not(.mj_AgentTurn) :is(.mj_ToolCard summary, .mj_DiffCard_header),
+[data-look="new"] .mj_HelperTile .mj_TurnCard_toggle {
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-2) var(--matron-space-4);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mj_EventTile:not(.mj_AgentTurn) .mj_ToolCard summary:hover,
+[data-look="new"] .mj_HelperTile .mj_TurnCard_toggle:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_EventTile:not(.mj_AgentTurn) .mj_ToolCard_args {
+    font-size: var(--matron-type-meta);
+}
+
+[data-look="new"] .mj_EventTile:not(.mj_AgentTurn) .mj_ToolCard_failed {
+    border-color: color-mix(in srgb, var(--matron-status-failed) 35%, var(--matron-line-default));
+}
+
+[data-look="new"] .mj_EventTile:not(.mj_AgentTurn) .mj_ToolCard[open] .mj_ToolCard_meta,
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_body {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_EventTile:not(.mj_AgentTurn) .mj_ToolCard pre {
+    background: var(--matron-surface-sunken);
+}
+
+@media (max-width: 599.9px) {
+    [data-look="new"] .mj_EventTile:not(.mj_AgentTurn) .mj_ToolCard summary,
+    [data-look="new"] .mj_HelperTile .mj_TurnCard_toggle {
+        min-height: var(--matron-height-glass);
+        box-sizing: border-box;
+    }
+}

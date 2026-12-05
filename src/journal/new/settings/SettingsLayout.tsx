@@ -48,11 +48,13 @@ function shown(element: HTMLElement | null): boolean {
 export function SettingsLayout({
     groups,
     initialGroup,
+    phoneDeveloper,
     onClose,
     onSignOut,
 }: {
     groups: Record<SettingsGroupKey, React.ReactNode>;
     initialGroup?: SettingsGroupKey;
+    phoneDeveloper?: React.ReactNode;
     onClose: () => void;
     onSignOut: () => void;
 }): React.ReactElement {
@@ -167,7 +169,7 @@ export function SettingsLayout({
                     </div>
                     <ul ref={nav} className="mn_SetNav_list">
                         {matches.map((group) => (
-                            <li key={group.key}>
+                            <li key={group.key} data-group-entry={group.key}>
                                 <button
                                     type="button"
                                     className="mn_SetNav_item"
@@ -181,6 +183,7 @@ export function SettingsLayout({
                             </li>
                         ))}
                     </ul>
+                    {!searching && phoneDeveloper && <div className="mn_SetPhoneDeveloper">{phoneDeveloper}</div>}
                     <div ref={signOutArea} className="mn_SetSignOutArea">
                         {confirmingSignOut ? (
                             <div
