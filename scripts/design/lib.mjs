@@ -127,10 +127,11 @@ async function holdBack(route, page, slow) {
  * back each script whose text contains `slow.marker` until `slow.until(page)` resolves, as a slow
  * network would.
  */
-export async function openPage(browser, { viewport, now, theme, url, slow, installed = false }) {
+export async function openPage(browser, { viewport, now, theme, url, slow, installed = false, device }) {
     const context = await browser.newContext({
-        viewport,
         deviceScaleFactor: 1,
+        ...device,
+        viewport: viewport ?? device?.viewport,
         locale: "en-US",
         timezoneId: "UTC",
         colorScheme: theme,

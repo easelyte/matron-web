@@ -7278,6 +7278,8 @@ function SenderHeader({
 }
 
 function MsgAvatar(): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
+    if (skin) return <span className="mj_MsgAvatar mn_BrandMark" aria-hidden />;
     const mask = `url("${matronLogo}")`;
 
     return <span className="mj_MsgAvatar" style={{ WebkitMaskImage: mask, maskImage: mask }} aria-hidden />;
@@ -10289,13 +10291,18 @@ export function MatronApp({ client }: { client: MatronJournalClient }): React.Re
     const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
     // /app/reset-password#token=…: the page for a reset link, signed in or not.
     const [resetLink, setResetLink] = useState(takeResetLink);
+    const look = useLook("signin");
     // Where a reset link sent the user next: the sign-in screen (or its Forgot password? step) for
     // the link's own journal, which may not be the one this browser last signed in to.
     const [afterReset, setAfterReset] = useState<{ server: string; forgot: boolean }>();
     if (state.phase === "loading")
         return (
             <div className="mj_App_splash mj_Loading">
-                <img src={matronLogo} alt="Matron" />
+                {look === "new" ? (
+                    <span className="mn_BrandMark mn_SplashMark" data-look="new" role="img" aria-label="Matron" />
+                ) : (
+                    <img src={matronLogo} alt="Matron" />
+                )}
             </div>
         );
     const resetServer = state.config.journal_server_url?.trim() || window.location.origin;
