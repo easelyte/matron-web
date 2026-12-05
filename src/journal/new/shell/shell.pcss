@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] {
     --mn-pending-more-icon: 18px;
+    --mn-pending-more-row-height: 66px;
     --mn-pending-more-chevron: 14px;
     --mn-pending-more-title-tracking: -0.02em;
     --mn-pending-more-label-weight: 500;
@@ -81,7 +82,6 @@ Please see LICENSE files in the repository root for full details.
     /* Keep a little room between the scrolling content and the floating tabs. */
     --mn-pending-tab-content-gap: 10px;
     --mn-pending-tab-cell: 50px;
-    --mn-pending-sheet-max: 70vh;
     /* The chat's back button and the header room it needs, as the phone layout has them. */
     --mn-pending-back-room: 46px;
     /* The room a live voice note's bar, pinned along the bottom, takes from the list above it. */
@@ -526,7 +526,7 @@ Please see LICENSE files in the repository root for full details.
     width: calc(var(--mj-left-panel-width) + var(--mn-pending-rail));
 }
 
-/* The phone tab bar and its More sheet exist only under 600 wide. */
+/* The phone tab bar and its More page exist only under 600 wide. */
 [data-shell="new"] .mn_ShellTabBarHost {
     display: none;
 }
@@ -876,6 +876,17 @@ Please see LICENSE files in the repository root for full details.
         );
     }
 
+    /* More participates in the content layout, with the same bottom space as other phone
+       destinations. Its tab bar remains fixed; the previous destination is not interactive. */
+    [data-shell="new"] .mj_App:has(.mn_ShellMore[data-look="new"]) > .mj_Sidebar_outerWrapper {
+        display: contents;
+    }
+
+    [data-shell="new"] .mj_App:has(.mn_ShellMore[data-look="new"]) > :not(.mj_Sidebar_outerWrapper),
+    [data-shell="new"] .mj_App:has(.mn_ShellMore[data-look="new"]) .mj_ConversationListPanel {
+        display: none;
+    }
+
     [data-shell="new"][data-tabbar="on"] .mn_ShellTabBarHost {
         display: flex;
         position: fixed;
@@ -962,38 +973,33 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--mn-pending-tab-label-line);
 }
 
-/* ---------- More sheet ---------- */
+/* ---------- More page ---------- */
 
-[data-shell="new"] .mn_ShellMore_scrim {
-    position: fixed;
-    z-index: 60;
-    inset: 0;
-    background: var(--matron-surface-scrim);
+[data-shell="new"] .mn_ShellMore[data-look="new"] {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    background: var(--matron-surface-page);
 }
 
-[data-shell="new"] .mn_ShellMore {
-    position: fixed;
-    z-index: 61;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    display: flex;
-    max-height: var(--mn-pending-sheet-max);
-    flex-direction: column;
+[data-shell="new"] [data-look="new"] .mn_ShellMore_rows {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: auto;
-    padding: var(--matron-space-4) 0 calc(var(--matron-space-7) + env(safe-area-inset-bottom, 0));
-    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
-    background: var(--matron-surface-raised);
-    box-shadow: var(--matron-shadow-popover);
+    padding-top: var(--matron-space-4);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_row {
     position: relative;
     display: flex;
-    min-height: var(--matron-height-glass);
+    min-height: var(--mn-pending-more-row-height);
+    box-sizing: border-box;
+    width: 100%;
     align-items: center;
     gap: var(--matron-space-5);
-    padding: var(--matron-space-4) var(--matron-space-7);
+    padding: var(--matron-space-4) var(--matron-space-6);
     border: 0;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: transparent;
@@ -1007,15 +1013,28 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
+[data-shell="new"] [data-look="new"] .mn_ShellMore_glyph {
+    display: flex;
+    width: var(--matron-height-pill);
+    flex: none;
+    align-items: center;
+}
+
 [data-shell="new"] [data-look="new"] .mn_ShellMore_label {
     flex: 1 1 auto;
     font-weight: var(--mn-pending-more-label-weight);
 }
 
 [data-shell="new"] [data-look="new"] .mn_ShellMore_title {
+    display: flex;
+    min-height: calc(var(--matron-height-glass) + var(--matron-space-4));
+    box-sizing: border-box;
+    align-items: center;
+    flex: none;
     margin: 0;
-    padding: var(--matron-space-4) var(--matron-space-7);
+    padding: var(--matron-space-4) var(--matron-space-7) 0;
     font-size: var(--matron-type-root-title);
+    font-weight: var(--mn-pending-weight-bold);
     letter-spacing: var(--mn-pending-more-title-tracking);
     color: var(--matron-text-primary);
 }

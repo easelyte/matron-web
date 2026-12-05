@@ -95,8 +95,7 @@ const openFile = (name) => async (page) => {
 export const PAGES = {
     "for-you": { params: "screen=for-you&state=list&view=list", wait: ".mn_FyRows", tabBar: true },
     "for-you-item": { params: "screen=for-you&state=detail-question", wait: ".mn_FyDetail", tabBar: false },
-    // The sheet's scrim covers the tab bar.
-    more: { params: "screen=for-you&state=list&view=list", go: openMore, wait: ".mn_ShellMore", tabBar: false },
+    more: { params: "screen=for-you&state=list&view=list", go: openMore, wait: ".mn_ShellMore", tabBar: true },
     ops: {
         params: "screen=for-you&state=list&view=list",
         go: fromMore("Boxes", ".mj_OpsPane_top"),
