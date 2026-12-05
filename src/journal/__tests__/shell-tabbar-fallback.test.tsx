@@ -17,8 +17,8 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
-import { setLook } from "../look";
-import { LookSwitches } from "../SettingsSheet";
+import { setAllLooks, setLook } from "../look";
+import { OldLookSwitch } from "../SettingsSheet";
 import type { ClientState, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -92,7 +92,7 @@ beforeEach(() => {
 afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
-    setLook("shell", "current");
+    setAllLooks("current");
     consoleError.mockRestore();
 });
 
@@ -100,10 +100,10 @@ const wrapper = (): HTMLElement => container.querySelector<HTMLElement>(".mj_App
 const tabBar = (): HTMLElement | null => container.querySelector('[data-testid="shell-tab-bar"]');
 
 describe("the new frame's tab bar chunk", () => {
-    it("is fetched when the New app frame switch in Settings turns on", async () => {
-        await act(async () => root.render(<LookSwitches />));
+    it("is fetched when the old look switch in Settings turns off", async () => {
+        await act(async () => root.render(<OldLookSwitch />));
         const before = mockChunk.fetches;
-        await act(async () => container.querySelector<HTMLButtonElement>('[data-setting="look-shell"]')!.click());
+        await act(async () => container.querySelector<HTMLButtonElement>('[data-setting="old-look"]')!.click());
         expect(mockChunk.fetches).toBe(before + 1);
     });
 

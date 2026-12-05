@@ -2,7 +2,7 @@
     "name": "Matron",
     "short_name": "Matron",
     "display": "standalone",
-    "theme_color": "#ffffff",
+    "theme_color": "#e6e4de",
     "start_url": "index.html",
     "icons": [
         {

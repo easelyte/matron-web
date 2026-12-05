@@ -314,6 +314,24 @@ describe("MatronJournalClient state handling", () => {
         }
     });
 
+    it("hydrates the snapshot roster on a cached start without fetching a snapshot", async () => {
+        const client = new MatronJournalClient();
+        const agents = [{ device_id: 11, name: "box-a" }];
+        const database = { ...fakeDatabase(), snapshotAgents: jest.fn().mockResolvedValue(agents) };
+        jest.spyOn(JournalDatabase, "open").mockResolvedValue(database as unknown as JournalDatabase);
+        jest.spyOn(JournalConnection.prototype, "start").mockImplementation(() => undefined);
+        jest.spyOn(JournalApi.prototype, "messages").mockResolvedValue({ events: [] });
+        const snapshot = jest.spyOn(JournalApi.prototype, "snapshot");
+        try {
+            await internals(client).startSession(SESSION);
+            expect(client.getSnapshot().agents).toEqual(agents);
+            expect(snapshot).not.toHaveBeenCalled();
+        } finally {
+            await client.logout();
+            jest.restoreAllMocks();
+        }
+    });
+
     it("hydrates collapsed parents and folds a selected child after a cross-tab collapse", async () => {
         const client = new MatronJournalClient();
         const conversations = [

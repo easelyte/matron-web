@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 // The media viewer's overlay (see ./media-viewer for the decision table and the shared model).
 // Its own chunk: it loads the first time a viewer opens.
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ChatsLookContext } from "./chats-look";
 import type { MatronJournalClient } from "./client";
@@ -743,8 +743,9 @@ export function MediaViewer({
         if (item) announce(`${item.filename || item.caption || "Media"}, ${safeIndex + 1} of ${items.length}`);
     }, [safeIndex, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Keyboard: Esc close, ←/→ (PDF pages first, then items), +/- zoom, f fit, focus trap.
-    useEffect(() => {
+    // Keyboard: Esc close, ←/→ (PDF pages first, then items), +/- zoom, f fit, focus trap. A layout
+    // effect, so it is listening in the same commit that removes the loading frame's handler.
+    useLayoutEffect(() => {
         const onKey = (event: KeyboardEvent): void => {
             if (event.key === "Escape") {
                 event.preventDefault();

@@ -9,10 +9,11 @@ Please see LICENSE files in the repository root for full details.
  * The file preview panel in the new look (see open.ts for when and where it opens). A header with
  * the type badge, the name, "kind · size", Open and close; the preview under it, drawn by the
  * Files viewer's own renderers. An attachment is read through the client's media cache, a file on
- * a box through the Files API. Resizable from its left edge, 320 to 520, kept for the session.
+ * a box through the Files API. Resizable from its left edge, 320 to 520, remembered across page loads.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePersistedSplit } from "../../use-persisted-split";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import type { FileMeta, FilesApiLike } from "../../files/filesApi";
@@ -119,9 +120,6 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         link.remove();
     }
 
-    /** The width the user dragged to, kept for the page session. */
-    let sessionWidth = PREVIEW_DEFAULT;
-
     /** Overlays above the panel that own Escape while they are open. */
     const ESCAPE_OWNERS =
         ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu'], [role='dialog']";
@@ -189,8 +187,10 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
             .filter(Boolean)
             .join(" · ");
 
-        const [preferred, setPreferred] = useState(sessionWidth);
+        const persisted = usePersistedSplit("matron-list-width.file-preview", PREVIEW_DEFAULT, clampWidth, -1);
+        const preferred = persisted.width;
         const preferredRef = useRef(preferred);
+        preferredRef.current = preferred;
         const [placement, setPlacement] = useState<PreviewPlacement>({ mode: "over", width: preferred });
         const panelRef = useRef<HTMLElement>(null);
         const closeRef = useRef<HTMLButtonElement>(null);
@@ -199,7 +199,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         const measureRef = useRef<() => void>(() => undefined);
 
         // Placement follows the window, the row and the pane beside it: measured, never polled, at
-        // most once a frame. Too narrow for a preview (under 772, a phone), it closes.
+        // most once a frame. Too narrow for a preview (under 778, a phone), it closes.
         useLayoutEffect(() => {
             if (!row || !host) return undefined;
             const measure = (): void => {
@@ -277,14 +277,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
             return () => document.removeEventListener("keydown", onKey, true);
         }, [onClose]);
 
-        const resize = useCallback((width: number): void => {
-            const next = clampWidth(width);
-            sessionWidth = next;
-            preferredRef.current = next;
-            setPreferred(next);
-            measureRef.current();
-        }, []);
-        const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+        useLayoutEffect(() => measureRef.current(), [preferred]);
 
         const open = (): void => {
             const target = openerRef.current.isConnected ? openerRef.current : (panelRef.current ?? document.body);
@@ -311,30 +304,14 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                     tabIndex={0}
                     onKeyDown={(event) => {
                         const step = event.shiftKey ? 40 : 10;
-                        if (event.key === "ArrowLeft") resize(preferredRef.current + step);
-                        else if (event.key === "ArrowRight") resize(preferredRef.current - step);
-                        else if (event.key === "Home") resize(PREVIEW_MAX);
-                        else if (event.key === "End") resize(PREVIEW_MIN);
+                        if (event.key === "ArrowLeft") persisted.resize(preferredRef.current + step);
+                        else if (event.key === "ArrowRight") persisted.resize(preferredRef.current - step);
+                        else if (event.key === "Home") persisted.resize(PREVIEW_MAX);
+                        else if (event.key === "End") persisted.resize(PREVIEW_MIN);
                         else return;
                         event.preventDefault();
                     }}
-                    onPointerDown={(event) => {
-                        event.preventDefault();
-                        // From the chosen width, never the one the room narrowed it to.
-                        drag.current = { startX: event.clientX, startWidth: preferredRef.current };
-                        event.currentTarget.setPointerCapture?.(event.pointerId);
-                    }}
-                    onPointerMove={(event) => {
-                        if (!drag.current) return;
-                        resize(drag.current.startWidth - (event.clientX - drag.current.startX));
-                    }}
-                    onPointerUp={() => {
-                        drag.current = null;
-                    }}
-                    onPointerCancel={() => {
-                        drag.current = null;
-                    }}
-                    onDoubleClick={() => resize(PREVIEW_DEFAULT)}
+                    {...persisted.handle}
                 />
                 {onTasks ? (
                     // SH-16 option C: the task sidebar is open underneath; this goes back to it.

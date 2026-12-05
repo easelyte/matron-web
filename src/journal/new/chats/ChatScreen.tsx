@@ -54,7 +54,7 @@ export function ChatAvatar({
 
 /**
  * The header's second line: the box chip, "Opus · high" and the working folder. A room says
- * "Agent room" instead.
+ * "Agent room" when no model is reported, but still identifies its owning box.
  */
 export function ChatHeaderMeta({
     boxName,
@@ -69,7 +69,6 @@ export function ChatHeaderMeta({
     workdir?: string;
     room?: boolean;
 }): React.ReactElement {
-    if (room) return <span className="mn_ChatMeta_part">Agent room</span>;
     return (
         <>
             {boxName && (
@@ -78,7 +77,9 @@ export function ChatHeaderMeta({
                     {boxName}
                 </span>
             )}
-            {model && <span className="mn_ChatMeta_part">{modelEffortLine(model, effort)}</span>}
+            {(model || room) && (
+                <span className="mn_ChatMeta_part">{model ? modelEffortLine(model, effort) : "Agent room"}</span>
+            )}
             {workdir && <FolderPath path={workdir} />}
         </>
     );
@@ -108,7 +109,7 @@ export function splitFolderPath(path: string): { head: string; tail: string } {
 
 /**
  * A usage meter's word in the header: "Context", "Week", "Fable", "Session"; null keeps the
- * current short tag.
+ * current short tag in the grid and the server label in the details.
  */
 export function usageWord(meter: { id?: string | null; label: string }): string | null {
     switch (meter.id) {
@@ -125,6 +126,12 @@ export function usageWord(meter: { id?: string | null; label: string }): string 
         case "host_ram":
             return "RAM";
         default: {
+            if (meter.id?.startsWith("week_fable_")) return "Fable";
+            if (meter.id?.startsWith("codex:") && /· Weekly$/.test(meter.label)) return "Weekly";
+            if (!meter.id) {
+                if (/^week(?: \(all models\))?$/i.test(meter.label)) return "Week";
+                if (/^(?:fable|week \(fable\))$/i.test(meter.label)) return "Fable";
+            }
             const model = meter.id?.match(/^week_(.+)$/)?.[1];
             return model ? model.charAt(0).toUpperCase() + model.slice(1) : null;
         }
@@ -270,10 +277,12 @@ export function SenderInitial({ name }: { name: string }): React.ReactElement {
  */
 export function NarrowHeaderItems({
     onFiles,
+    onRooms,
     onCompact,
     onUsage,
 }: {
     onFiles?: () => void;
+    onRooms?: () => void;
     onCompact?: () => void;
     onUsage?: () => void;
 }): React.ReactElement {
@@ -307,6 +316,18 @@ export function NarrowHeaderItems({
                 >
                     <PulseIcon aria-hidden />
                     Usage
+                </button>
+            )}
+            {onRooms && (
+                <button
+                    className="mj_ConversationMenu_item"
+                    type="button"
+                    role="menuitem"
+                    aria-haspopup="menu"
+                    onClick={onRooms}
+                >
+                    <RoomsGlyph />
+                    Rooms…
                 </button>
             )}
             <div className="mj_OverflowSection_separator" role="separator" />
@@ -356,12 +377,14 @@ function UsageDetailRow({
     const level = norm === null ? "unknown" : usageLevel(norm);
     const stale = isSampleStale(meter.sampled_at_ms, now);
     const reset = resetDisplay(meter.resets_at, meter.resets, now, meter.resets_at_ms);
-    const detail =
+    const detail = [
         meter.used != null && meter.limit != null
             ? `${compactTokens(meter.used)}/${compactTokens(meter.limit)}`
-            : reset
-              ? `resets ${reset}`
-              : "";
+            : undefined,
+        reset ? `resets ${reset}` : undefined,
+    ]
+        .filter(Boolean)
+        .join(" · ");
     const percent = norm === null ? "unknown" : `${Math.round(norm)}%`;
     const value = stale ? `last sampled ${formatSampleAge(sampleAgeMs(meter.sampled_at_ms, now) ?? 0)}` : percent;
     return (

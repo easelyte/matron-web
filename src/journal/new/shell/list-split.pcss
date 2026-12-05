@@ -1,0 +1,25 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_ListSplitDivider {
+    position: relative;
+    z-index: 1;
+    width: var(--matron-border-hair);
+    background: var(--matron-line-default);
+    cursor: col-resize;
+    touch-action: none;
+}
+
+[data-look="new"] .mn_ListSplitDivider::before {
+    position: absolute;
+    inset: 0 calc(var(--matron-border-hair) / 2 - var(--matron-space-2));
+    content: "";
+}
+
+[data-look="new"] .mn_ListSplitDivider:is(:hover, :focus-visible) {
+    background: var(--matron-accent-fill);
+}

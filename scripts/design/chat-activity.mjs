@@ -23,7 +23,7 @@ import { chromium } from "@playwright/test";
 import { openPage, serve } from "./lib.mjs";
 
 const NOW = Date.parse("2026-06-10T10:42:00Z");
-const WIDTHS = [1440, 1280, 1000, 772, 700, 390];
+const WIDTHS = [1440, 1280, 1000, 778, 700, 390];
 const GAP = 8;
 const SCROLL = 500;
 const strict = process.argv.includes("--strict");

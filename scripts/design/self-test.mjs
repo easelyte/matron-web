@@ -123,7 +123,7 @@ const frame = (width, extra = {}) => ({
     shell: true,
     viewport: { width, height: 800 },
     scrollWidth: width,
-    rail: width >= 600 ? { width: 76 } : null,
+    rail: width >= 600 ? { width: 82 } : null,
     navLabels: { total: 6, shown: width >= 900 ? 6 : 0 },
     tabBar: null,
     chatList: false,
@@ -133,7 +133,10 @@ const frame = (width, extra = {}) => ({
     pins: null,
     ...extra,
 });
-expect("frame check passes an opened item at 1280", layoutProblems("item", 1280, frame(1280)).length === 0);
+expect(
+    "frame check passes an opened item at 1280",
+    layoutProblems("item", 1280, frame(1280, { list: true })).length === 0,
+);
 expect("frame check passes an opened item at 700", layoutProblems("item", 700, frame(700)).length === 0);
 expect(
     "frame check passes For you at 1280",
@@ -163,20 +166,24 @@ frameFails("the chat list beside an opened item at 1280", "item", 1280, { chatLi
 frameFails("the chat list beside For you at 1280", "for-you", 1280, { chatList: true }, "shown beside for-you");
 frameFails("the chat list hidden on Chats at 850", "chats", 850, {}, "hidden on the Chats screen");
 frameFails("no rail at 700", "item", 700, { rail: null }, "no rail");
-frameFails("a rail at 390", "chats", 390, { rail: { width: 76 }, chatList: true, tabBar: { top: 720 } }, "rail shown");
+frameFails("a rail at 390", "chats", 390, { rail: { width: 82 }, chatList: true, tabBar: { top: 720 } }, "rail shown");
 frameFails("no tab bar on a list at 390", "chats", 390, { chatList: true }, "no tab bar");
 frameFails("a tab bar on an opened item at 390", "item", 390, { tabBar: { top: 720 } }, "opened item");
 frameFails("horizontal overflow", "item", 1280, { scrollWidth: 1300 }, "overflows");
+expect("frame check passes an opened item at 777", layoutProblems("item", 777, frame(777)).length === 0);
+expect("frame check passes a split item at 778", layoutProblems("item", 778, frame(778, { list: true })).length === 0);
+frameFails("a split item at 777", "item", 777, { list: true }, "still shown");
+frameFails("a stacked item at 778", "item", 778, {}, "hidden beside");
 const pinFacts = (shown, more) => ({
     navLabels: { total: 6, shown: 6 },
     pins: { shown, more, labels: shown + (more ? 1 : 0), tiles: shown + (more ? 1 : 0) },
 });
-expect("pin check passes 3 and +5 at 830 tall", pinProblems(830, pinFacts(3, "+5")).length === 0);
-expect("pin check fails 4 pins at 830 tall", pinProblems(830, pinFacts(4, "+4")).length > 0);
-expect("pin check fails 3 pins at 460 tall", pinProblems(460, pinFacts(3, "+5")).length > 0);
+expect("pin check passes 4 and +4 at 830 tall", pinProblems(830, pinFacts(4, "+4")).length === 0);
+expect("pin check fails 5 pins at 830 tall", pinProblems(830, pinFacts(5, "+3")).length > 0);
+expect("pin check fails 4 pins at 460 tall", pinProblems(460, pinFacts(4, "+4")).length > 0);
 expect(
     "pin check fails a hidden pin label",
-    pinProblems(830, { ...pinFacts(3, "+5"), pins: { shown: 3, more: "+5", labels: 3, tiles: 4 } }).length > 0,
+    pinProblems(830, { ...pinFacts(4, "+4"), pins: { shown: 4, more: "+4", labels: 4, tiles: 5 } }).length > 0,
 );
 expect(
     "pin sweep fails a taller window with fewer pins",

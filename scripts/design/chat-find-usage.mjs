@@ -78,9 +78,9 @@ const DESIGN = {
         border: 1,
         shadow: "0px 14px 40px",
         shadowColor: [0, 0, 0, 0.267],
-        // Right edge on the gauge's right edge, 6px under the gauge.
+        // Right edge on the gauge's right edge, below the header row.
         rightOfGauge: 0,
-        belowGauge: 6,
+        belowGauge: 15,
         // Where the first row starts: the design's 35.8 minus its account line (16.8 + 8 gap).
         firstRowY: 11,
         rowX: 17,

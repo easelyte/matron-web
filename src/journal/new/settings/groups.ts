@@ -61,8 +61,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
     {
         key: "appearance",
         label: "Appearance",
-        keywords:
-            "appearance light dark system theme look new for you settings boxes app frame navigation keyboard shortcuts",
+        keywords: "appearance light dark system theme use the old look keyboard shortcuts",
     },
     { key: "forYou", label: "For you", keywords: "send things i need to read notices seen" },
     { key: "archive", label: "Archive", keywords: "archive idle chats auto-archive" },
