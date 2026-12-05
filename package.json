@@ -37,6 +37,7 @@
         "design:typing": "node scripts/design/chat-typing.mjs",
         "design:chat-drop": "node scripts/design/chat-drop.mjs",
         "design:chat-palette": "node scripts/design/chat-palette.mjs",
+        "design:voice-bar": "node scripts/design/voice-bar.mjs",
         "design:chat-activity": "node scripts/design/chat-activity.mjs",
         "design:chat-find-usage": "node scripts/design/chat-find-usage.mjs",
         "design:file-preview": "node scripts/design/file-preview.mjs",
