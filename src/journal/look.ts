@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Per-screen look switch. Each screen that is being moved to the shared design renders in one
+ * Test/fixture-only look switch. Real users always get the new look. Each screen that is being moved to the shared design renders in one
  * of two looks: `current` (the old look) or `new` (built from the design
  * tokens in src/design/matron-tokens.css). The choice is per screen, so one screen can move
  * while the rest stay as they are.
@@ -40,8 +40,8 @@ export const LOOK_SCREENS = [
 ] as const;
 export const LOOK_VALUES = ["current", "new"] as const;
 // Webpack replaces NODE_ENV from mode, and the fixture flag via DefinePlugin.
-export const DEFAULT_LOOK: Look =
-    process.env.NODE_ENV === "test" || process.env.MATRON_FIXTURES === "true" ? "current" : "new";
+const LOOK_HARNESS = process.env.NODE_ENV === "test" || process.env.MATRON_FIXTURES === "true";
+export const DEFAULT_LOOK: Look = LOOK_HARNESS ? "current" : "new";
 
 export type LookScreen = (typeof LOOK_SCREENS)[number];
 export type Look = (typeof LOOK_VALUES)[number];
@@ -88,33 +88,15 @@ function storedLook(screen: LookScreen): Look | null {
 const overridden = new Set<LookScreen>();
 
 function resolve(): Record<LookScreen, Look> {
-    const overrides = urlOverrides();
+    const overrides = LOOK_HARNESS ? urlOverrides() : {};
     const looks = {} as Record<LookScreen, Look>;
     for (const screen of LOOK_SCREENS) {
         const fromUrl = overridden.has(screen) ? undefined : overrides[screen];
-        looks[screen] = fromUrl ?? storedLook(screen) ?? DEFAULT_LOOK;
+        looks[screen] = LOOK_HARNESS ? (fromUrl ?? storedLook(screen) ?? DEFAULT_LOOK) : "new";
     }
     return looks;
 }
 
-// Retire pre-v2 opt-outs once, before resolving saved choices or URL overrides.
-function migrateDefault(): void {
-    if (DEFAULT_LOOK !== "new") return;
-    try {
-        const storage = window.localStorage;
-        const marker = "matron-look.default-v2";
-        if (storage.getItem(marker) !== null) return;
-        for (const screen of LOOK_SCREENS) {
-            const key = lookStorageKey(screen);
-            if (storage.getItem(key) === "current") storage.removeItem(key);
-        }
-        storage.setItem(marker, "1");
-    } catch {
-        // Storage unavailable: fall back to the default for this page load.
-    }
-}
-
-migrateDefault();
 let looks = resolve();
 const subscribers = new Set<() => void>();
 
@@ -149,6 +131,7 @@ function saveLook(screen: LookScreen, look: Look): void {
 
 /** Saves the choice for a screen. A URL override for the same screen stops applying. */
 export function setLook(screen: LookScreen, look: Look): void {
+    if (!LOOK_HARNESS) return;
     saveLook(screen, look);
     if (looks[screen] === look) return;
     looks = { ...looks, [screen]: look };
@@ -157,6 +140,7 @@ export function setLook(screen: LookScreen, look: Look): void {
 
 /** Sets the browser-wide appearance, replacing every screen's saved choice at once. */
 export function setAllLooks(look: Look): void {
+    if (!LOOK_HARNESS) return;
     const next = { ...looks };
     let changed = false;
     for (const screen of LOOK_SCREENS) {
@@ -207,7 +191,7 @@ export function useLook(screen: LookScreen): Look {
 }
 
 // No window outside a browser (a server render, a node test): nothing to listen to there.
-if (typeof window !== "undefined") {
+if (LOOK_HARNESS && typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
         if (event.key === null || event.key.startsWith("matron-look.")) reloadLooks();
     });

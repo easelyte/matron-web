@@ -12,7 +12,8 @@ import { TextEncoder as NodeTextEncoder } from "node:util";
 import { JournalApiError } from "../api";
 import { MatronJournalClient, type TwoFactorChallenge } from "../client";
 import { MatronApp } from "../components";
-import { reloadLooks } from "../look";
+import { lookStorageKey, reloadLooks } from "../look";
+import * as clipboard from "../clipboard";
 import { groupedSecret, SecuritySettings } from "../TwoFactor";
 import type { ClientState, MatronConfig, TwoFactorSetup, TwoFactorStatus } from "../types";
 
@@ -95,7 +96,7 @@ describe("two-factor sign-in", () => {
         await act(async () => root.render(<MatronApp client={client} />));
         await act(async () => type($<HTMLInputElement>("#mj_LoginForm_username")!, "alice"));
         await act(async () => type($<HTMLInputElement>("#mj_LoginForm_password")!, "hunter22"));
-        await submitForm($("form.mj_LoginForm"));
+        await submitForm($("form.mj_LoginForm, form.mn_SignIn_form"));
     }
 
     it("asks for a code after a right password, then finishes signing in", async () => {
@@ -180,6 +181,75 @@ describe("two-factor sign-in", () => {
         expect(done.disabled).toBe(false);
         await click(done);
         expect(finish).toHaveBeenCalled();
+    });
+    describe("new look required enrollment", () => {
+        beforeEach(() => {
+            localStorage.setItem(lookStorageKey("signin"), "new");
+            reloadLooks({ fresh: true });
+        });
+
+        const enrol = { ...CHALLENGE, kind: "enrol" as const };
+        const byText = (label: string): HTMLButtonElement | undefined =>
+            [...container.querySelectorAll("button")].find((button) => button.textContent === label);
+
+        function enrolledClient(): MatronJournalClient {
+            const client = signedOutClient();
+            jest.spyOn(client, "login").mockResolvedValue(enrol);
+            jest.spyOn(client, "loginTwoFactorSetup").mockResolvedValue(SETUP);
+            return client;
+        }
+
+        it("shows QR and manual key, copies the real key, then gates Continue on saving codes", async () => {
+            const client = enrolledClient();
+            const finish = jest.fn().mockResolvedValue(undefined);
+            const enable = jest
+                .spyOn(client, "loginTwoFactorEnable")
+                .mockResolvedValue({ recoveryCodes: CODES, finish });
+            const copy = jest.spyOn(clipboard, "copyText").mockResolvedValue(true);
+            await signIn(client);
+            expect($(".mn_SignIn_title")?.textContent).toBe("Set up two-factor sign-in");
+            expect($(".mn_SignIn_setup .mj_QrCode")).not.toBeNull();
+            expect($("[data-two-factor-secret]")).toBeNull();
+            expect(document.activeElement).toBe($("#mj_LoginForm_code"));
+            await click(byText("Enter key manually")!);
+            expect($("[data-two-factor-secret]")?.textContent).toBe(groupedSecret(SETUP.secret));
+            await click(byText("Copy key")!);
+            expect(copy).toHaveBeenCalledWith(SETUP.secret);
+            expect($("[data-action=copy-secret] + [role=status]")?.textContent).toBe("Copied");
+            await click(byText("Show QR code")!);
+            expect($("[data-two-factor-secret]")).toBeNull();
+            await act(async () => type($<HTMLInputElement>("#mj_LoginForm_code")!, "654321"));
+            await submitForm($("[data-two-factor-step=enrol]"));
+            expect(enable).toHaveBeenCalledWith(enrol, "654321");
+            expect($(".mn_SignIn_title")?.textContent).toBe("Recovery Codes");
+            expect($("[data-recovery-codes]")?.querySelectorAll("li")).toHaveLength(10);
+            expect(document.activeElement).toBe($("[data-recovery-saved]"));
+            await click($("[data-action=copy-recovery-codes]"));
+            expect(copy).toHaveBeenCalledWith(CODES.join("\n"));
+            expect($("[data-action=copy-recovery-codes] + [role=status]")?.textContent).toBe("Copied");
+            const done = byText("Continue")!;
+            expect(done.disabled).toBe(true);
+            await click($("[data-recovery-saved]"));
+            expect(done.disabled).toBe(false);
+            await click(done);
+            expect(finish).toHaveBeenCalledTimes(1);
+        });
+
+        it("shows an expired challenge in the card before returning to sign in", async () => {
+            const client = enrolledClient();
+            jest.spyOn(client, "loginTwoFactorEnable").mockRejectedValue(
+                new JournalApiError("Expired", 403, "two_factor_ticket_invalid"),
+            );
+            await signIn(client);
+            await act(async () => type($<HTMLInputElement>("#mj_LoginForm_code")!, "654321"));
+            await submitForm($("[data-two-factor-step=enrol]"));
+            expect($(".mn_SignIn_title")?.textContent).toBe("Sign in to Matron");
+            expect($(".mn_SignIn_message[role=alert]")?.textContent).toBe(
+                "Sign-in timed out. Enter your password again.",
+            );
+            await click(byText("Back to sign in")!);
+            expect($(".mn_SignIn_form #mj_LoginForm_password")).not.toBeNull();
+        });
     });
 });
 

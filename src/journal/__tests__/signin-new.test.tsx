@@ -13,11 +13,10 @@ import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from "
 import { JournalApiError } from "../api";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore, type TwoFactorChallenge } from "../client";
 import { MatronApp } from "../components";
-import { getLook, LOOK_SCREENS, lookStorageKey, reloadLooks } from "../look";
+import { lookStorageKey, reloadLooks } from "../look";
 import { prefetchSignIn, SIGNIN_CHUNK_TIMEOUT_MS, signInScreenLoader } from "../deferred-ui";
 import type { SignInView } from "../new/signin/types";
 import { FORGOT_CHECK_DEBOUNCE_MS } from "../PasswordReset";
-import { OldLookSwitch } from "../SettingsSheet";
 import type { ClientState, Conversation, MatronConfig, Session } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
@@ -135,27 +134,6 @@ afterEach(async () => {
     jest.restoreAllMocks();
 });
 
-describe("sign-in look switch", () => {
-    it("is a look key with a switch in Settings → Appearance", () => {
-        expect(LOOK_SCREENS).toContain("signin");
-    });
-
-    it("the Appearance switch toggles the stored look", async () => {
-        await act(async () => root.render(<OldLookSwitch />));
-        const toggle = (): HTMLButtonElement => $<HTMLButtonElement>('button[data-setting="old-look"]')!;
-        expect(toggle().getAttribute("aria-checked")).toBe("true");
-
-        await act(async () => toggle().click());
-        expect(localStorage.getItem(lookStorageKey("signin"))).toBe("new");
-        expect(getLook("signin")).toBe("new");
-        expect(toggle().getAttribute("aria-checked")).toBe("false");
-
-        await act(async () => toggle().click());
-        expect(localStorage.getItem(lookStorageKey("signin"))).toBeNull();
-        expect(getLook("signin")).toBe("current");
-    });
-});
-
 it("links the transparent SVG favicon and PNG fallback", () => {
     const html = readFileSync("src/index.html", "utf8");
     expect(html).toMatch(/<link\s+rel="icon"\s+type="image\/png"[\s\S]*?icons\/mark-48\.png"/);
@@ -266,8 +244,12 @@ describe("sign-in screen", () => {
 
             expect($(".mn_SignIn_card .mn_SignIn_step [data-forgot-step=ask]")).not.toBeNull();
             expect(field("mj_LoginForm_identifier")?.value).toBe("alice");
+            expect($(".mn_SignIn_title")?.textContent).toBe("Forgot password?");
+            expect(document.activeElement).toBe(field("mj_LoginForm_identifier"));
             await submitForm();
             expect(forgot).toHaveBeenCalledWith("https://chat.example.com", "alice");
+            expect($(".mn_SignIn_title")?.textContent).toBe("Check your email");
+            expect($(".mn_SignIn_message[role=status] svg")).not.toBeNull();
             const back = [...container.querySelectorAll("button")].find((b) => b.textContent === "Back to sign in");
             await act(async () => back!.click());
             expect($(".mn_SignIn_form #mj_LoginForm_password")).not.toBeNull();

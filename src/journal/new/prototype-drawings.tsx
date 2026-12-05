@@ -6,6 +6,12 @@ Please see LICENSE files in the repository root for full details.
 */
 
 export const prototypeDrawings = {
+    mail: (
+        <>
+            <rect x="3.5" y="6" width="17" height="12" rx="2.5" />
+            <path d="M4 7.5l8 5.5 8-5.5" />
+        </>
+    ),
     alert: (
         <>
             <path d="M12 4l9 15.5H3z" />
