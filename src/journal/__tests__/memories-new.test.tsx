@@ -272,12 +272,12 @@ describe("MemoriesScreen detail", () => {
         const w = writer();
         render({ selectedName: "tz", writer: w });
         click($(".mn_MemView_actions .mn_MemButton_danger"));
-        expect($(".mn_MemConfirm_text").textContent).toContain("Delete this memory?");
-        click($(".mn_MemConfirm .mn_MemButton:not(.mn_MemButton_dangerFill)"));
-        expect(container.querySelector(".mn_MemConfirm")).toBeNull();
+        expect(document.querySelector(".mn_Sheet_title")!.textContent).toBe("Delete this memory?");
+        click(document.querySelector(".mn_Sheet_footer button:first-child")!);
+        expect(document.querySelector(".mn_Sheet_confirm")).toBeNull();
         expect(w.deleteMemory).not.toHaveBeenCalled();
         click($('.mn_MemBar_actions [aria-label="Delete"]'));
-        await clickAsync($(".mn_MemButton_dangerFill"));
+        await clickAsync(document.querySelector(".mn_Sheet_footer .mn_PillButton_danger")!);
         expect(w.deleteMemory).toHaveBeenCalledWith("tz");
     });
 
@@ -286,8 +286,8 @@ describe("MemoriesScreen detail", () => {
         w.deleteMemory.mockResolvedValue(false);
         render({ selectedName: "tz", writer: w });
         click($(".mn_MemView_actions .mn_MemButton_danger"));
-        await clickAsync($(".mn_MemButton_dangerFill"));
-        expect(container.querySelector(".mn_MemConfirm")).toBeNull();
+        await clickAsync(document.querySelector(".mn_Sheet_footer .mn_PillButton_danger")!);
+        expect(document.querySelector(".mn_Sheet_confirm")).toBeNull();
         expect(container.querySelector(".mn_MemView")).not.toBeNull();
     });
 });
@@ -471,7 +471,7 @@ describe("Memories in the tracker pane", () => {
         click($(".mn_MemBar_back"));
         expect(client.closeTrackerMemory).toHaveBeenCalled();
         click($(".mn_MemView_actions .mn_MemButton_danger"));
-        await clickAsync($(".mn_MemButton_dangerFill"));
+        await clickAsync(document.querySelector(".mn_Sheet_footer .mn_PillButton_danger")!);
         expect(client.deleteMemory).toHaveBeenCalledWith("tz");
     });
 

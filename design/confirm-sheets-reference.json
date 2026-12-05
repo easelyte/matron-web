@@ -1,0 +1,156 @@
+{
+  "web-rename": {
+    "titleFont": 13,
+    "headerHeight": 34,
+    "buttonFont": 12,
+    "buttonHeight": 26,
+    "fieldWidth": 488,
+    "width": 520,
+    "center": 0,
+    "anchor": 328,
+    "verticalCenter": 0
+  },
+  "web-closeproj": {
+    "titleFont": 13,
+    "headerHeight": 34,
+    "buttonFont": 12,
+    "buttonHeight": 26,
+    "fieldWidth": 0,
+    "width": 520,
+    "center": 0,
+    "anchor": 338,
+    "verticalCenter": 0
+  },
+  "web-merge": {
+    "titleFont": 13,
+    "headerHeight": 34,
+    "buttonFont": 12,
+    "buttonHeight": 26,
+    "fieldWidth": 0,
+    "width": 520,
+    "center": 0,
+    "anchor": 295,
+    "verticalCenter": 0
+  },
+  "web-closemission": {
+    "titleFont": 13,
+    "headerHeight": 34,
+    "buttonFont": 12,
+    "buttonHeight": 26,
+    "fieldWidth": 488,
+    "width": 520,
+    "center": 0,
+    "anchor": 316,
+    "verticalCenter": 0
+  },
+  "web-moveproj": {
+    "titleFont": 13,
+    "headerHeight": 34,
+    "buttonFont": 12,
+    "buttonHeight": 26,
+    "fieldWidth": 0,
+    "width": 520,
+    "center": 0,
+    "anchor": 295,
+    "verticalCenter": 0
+  },
+  "web-memory": {
+    "titleFont": 13,
+    "headerHeight": 34,
+    "buttonFont": 12,
+    "buttonHeight": 26,
+    "fieldWidth": 0,
+    "width": 520,
+    "center": 0,
+    "anchor": 330,
+    "verticalCenter": 0
+  },
+  "web-browsertools": {
+    "titleFont": 13,
+    "headerHeight": 45,
+    "buttonFont": 12,
+    "buttonHeight": 26,
+    "fieldWidth": 0,
+    "width": 520,
+    "center": 0,
+    "anchor": 330,
+    "verticalCenter": 0
+  },
+  "iphone-rename": {
+    "titleFont": 13,
+    "headerHeight": 52,
+    "buttonFont": 14,
+    "buttonHeight": 30,
+    "fieldWidth": 358,
+    "width": 390,
+    "center": 0,
+    "anchor": 0,
+    "verticalCenter": 310
+  },
+  "iphone-closeproj": {
+    "titleFont": 13,
+    "headerHeight": 52,
+    "buttonFont": 14,
+    "buttonHeight": 30,
+    "fieldWidth": 0,
+    "width": 390,
+    "center": 0,
+    "anchor": 0,
+    "verticalCenter": 309
+  },
+  "iphone-merge": {
+    "titleFont": 13,
+    "headerHeight": 52,
+    "buttonFont": 14,
+    "buttonHeight": 30,
+    "fieldWidth": 0,
+    "width": 390,
+    "center": 0,
+    "anchor": 0,
+    "verticalCenter": 277
+  },
+  "iphone-closemission": {
+    "titleFont": 13,
+    "headerHeight": 52,
+    "buttonFont": 14,
+    "buttonHeight": 30,
+    "fieldWidth": 358,
+    "width": 390,
+    "center": 0,
+    "anchor": 0,
+    "verticalCenter": 297
+  },
+  "iphone-moveproj": {
+    "titleFont": 13,
+    "headerHeight": 52,
+    "buttonFont": 14,
+    "buttonHeight": 30,
+    "fieldWidth": 0,
+    "width": 390,
+    "center": 0,
+    "anchor": 0,
+    "verticalCenter": 277
+  },
+  "iphone-memory": {
+    "titleFont": 13,
+    "headerHeight": 52,
+    "buttonFont": 14,
+    "buttonHeight": 30,
+    "fieldWidth": 0,
+    "width": 390,
+    "center": 0,
+    "anchor": 0,
+    "verticalCenter": 303
+  },
+  "iphone-browsertools": {
+    "titleFont": 13,
+    "headerHeight": 52,
+    "buttonFont": 14,
+    "buttonHeight": 30,
+    "fieldWidth": 0,
+    "width": 390,
+    "center": 0,
+    "anchor": 0,
+    "verticalCenter": 317
+  }
+}

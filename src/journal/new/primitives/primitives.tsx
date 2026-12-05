@@ -257,7 +257,15 @@ export function Sheet({
     onClose,
     children,
     footer,
-}: Children & { title: string; onClose: () => void; footer?: React.ReactNode }): React.ReactElement {
+    confirmation = false,
+    busy = false,
+}: Children & {
+    title: string;
+    onClose: () => void;
+    footer?: React.ReactNode;
+    confirmation?: boolean;
+    busy?: boolean;
+}): React.ReactElement {
     const scrim = useRef<HTMLDivElement>(null);
     const titleId = useId();
     useFocusTrap(scrim);
@@ -265,18 +273,18 @@ export function Sheet({
         <div
             {...NEW_LOOK}
             ref={scrim}
-            className="mn_Sheet_scrim"
+            className={cx("mn_Sheet_scrim", confirmation && "mn_Sheet_confirm")}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
             onKeyDown={(event) => {
                 if (event.key === "Escape") {
                     event.stopPropagation();
-                    onClose();
+                    if (!busy) onClose();
                 }
             }}
             onMouseDown={(event) => {
-                if (event.target === event.currentTarget) onClose();
+                if (!busy && event.target === event.currentTarget) onClose();
             }}
         >
             <div className="mn_Sheet">
@@ -284,7 +292,13 @@ export function Sheet({
                     <h2 id={titleId} className="mn_Sheet_title">
                         {title}
                     </h2>
-                    <button type="button" className="mn_Sheet_close" aria-label="Close" onClick={onClose}>
+                    <button
+                        type="button"
+                        className="mn_Sheet_close"
+                        aria-label="Close"
+                        disabled={busy}
+                        onClick={onClose}
+                    >
                         <CloseIcon />
                     </button>
                 </header>

@@ -32,7 +32,7 @@ import type {
 } from "../../types";
 import { closedStatusLabel, missionLabel, statusByline } from "../../tracker/format";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
-import { Card, dismissUnlessBusy, MiniRow, NeedRow, NeedsYouPill, Switch } from "../page/parts";
+import { Card, MiniRow, NeedRow, NeedsYouPill, Switch } from "../page/parts";
 import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import {
     boardColumns,
@@ -151,8 +151,10 @@ function CloseMissionSheet({
     };
     return (
         <Sheet
+            confirmation
+            busy={busy}
             title="Close mission"
-            onClose={dismissUnlessBusy(busy, onDone)}
+            onClose={onDone}
             footer={
                 <>
                     <PillButton variant="outline" onClick={onDone} disabled={busy}>
@@ -222,8 +224,10 @@ function MoveSheet({
     };
     return (
         <Sheet
+            confirmation
+            busy={busy}
             title="Move to project"
-            onClose={dismissUnlessBusy(busy, onDone)}
+            onClose={onDone}
             footer={
                 <>
                     <PillButton variant="outline" onClick={onDone} disabled={busy}>
@@ -352,6 +356,7 @@ export function MissionScreen({
     const [inputsOnly, setInputsOnly] = useState(false);
     const [limit, setLimit] = useState(MILESTONE_STEP);
     const [sheet, setSheet] = useState<"close" | "move" | null>(null);
+    const menuTrigger = useRef<HTMLButtonElement>(null);
     const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
 
     const [done, setDone] = useState<TrackerItem[] | null>(null);
@@ -581,6 +586,7 @@ export function MissionScreen({
                         <button
                             type="button"
                             className="mn_IconButton"
+                            ref={menuTrigger}
                             aria-label="Mission actions"
                             aria-haspopup="menu"
                             onClick={(event) => {
@@ -637,7 +643,10 @@ export function MissionScreen({
                     at={menuAt}
                     label={`Mission #${mission.num}`}
                     items={menuItems}
-                    onClose={() => setMenuAt(null)}
+                    onClose={(reason) => {
+                        if (reason !== "outside") menuTrigger.current?.focus();
+                        setMenuAt(null);
+                    }}
                 />
             ) : null}
             {sheet === "close" && onClose ? (

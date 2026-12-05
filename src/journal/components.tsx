@@ -81,6 +81,7 @@ import {
 } from "./system-notice";
 import { dateTimeFormat, formatClockTime } from "./date-format";
 import {
+    BrowserToolsMenuRow,
     AcceptInviteSheet,
     ChatTasksPane,
     CoordinatorChooserSheet,
@@ -238,7 +239,6 @@ import { FileViewerPanel, useFileViewerPanel } from "./file-viewer";
 import { FilePreviewHost } from "./new/file-preview/host";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
-import { browserRestartCommand, browserToolsState } from "./browser-tools";
 import { foldReleasedActions, type ReleasedAction } from "./queued-release";
 import { paneCoversChat, SubChatPane, type SubChatRow, useChatArea } from "./subchat-pane";
 import { chatSidePane, subtaskDescription } from "./subtask";
@@ -347,14 +347,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { copyFeedback, type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import {
-    CHAT_PANE_NARROW_PX,
-    CHATS_FIELD_MAX_PX,
-    ChatsLookContext,
-    loadChatsSkin,
-    useChatsLook,
-    useChatsLookOn,
-} from "./chats-look";
+import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, loadChatsSkin, useChatsLook } from "./chats-look";
 import { type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -3800,23 +3793,20 @@ function HeaderOverflowMenu({
     );
 
     const [pinDialog, setPinDialog] = useState<PinDialogTarget>();
+    const [browserConfirm, setBrowserConfirm] = useState(false);
     const id = conversation.id;
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
     const isPinned = state.pinnedIds.has(id);
     const isFavorite = state.favoriteIds.has(id);
     // The new look has no Favorites.
-    const chatsOn = useChatsLookOn();
+    const chatsSkin = useContext(ChatsLookContext);
+    const chatsOn = !!chatsSkin;
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
-    // "Enable browser tools" restarts the session with the extra. Shown only while it is off or a
-    // request is in flight, and never on a bridge that reports no extras. A Codex session gets
-    // the bridge's own refusal reply.
-    const browserState = browserToolsState(
-        state.events,
-        conversation.session_state === "running",
-        state.sessionStatus?.extras,
-    );
-    const showBrowserRow = browserState === "idle" || browserState === "queued" || browserState === "restarting";
+    // Warm the action before its menu opens; the initial bundle does not need its controller.
+    useEffect(() => {
+        void BrowserToolsMenuRow.preload().catch(() => undefined);
+    }, []);
     const act = (run: () => void): void => {
         const opener = openerRef.current;
         close();
@@ -3865,6 +3855,14 @@ function HeaderOverflowMenu({
             >
                 {glyph ?? <KebabIcon aria-hidden />}
             </button>
+            {chatsSkin && browserConfirm && (
+                <chatsSkin.BrowserRestartSheet
+                    client={client}
+                    state={state}
+                    conversation={conversation}
+                    onDone={() => setBrowserConfirm(false)}
+                />
+            )}
             {open && (
                 <div
                     className={`mj_HeaderMenu mj_ConversationMenu${extras ? " mj_ConversationMenu_withSections" : ""}`}
@@ -3903,35 +3901,21 @@ function HeaderOverflowMenu({
                             setUsageOpen(true);
                         },
                     })}
-                    {showBrowserRow && (
-                        <button
-                            className="mj_ConversationMenu_item"
-                            type="button"
-                            role="menuitem"
-                            aria-disabled={browserState !== "idle" || undefined}
-                            onClick={() => {
-                                if (browserState === "idle")
-                                    act(
-                                        () =>
-                                            void client.sendMessage(
-                                                browserRestartCommand(state.sessionStatus?.extras),
-                                                id,
-                                            ),
-                                    );
-                            }}
-                        >
-                            <Icon>
-                                <circle cx="12" cy="12" r="9" />
-                                <ellipse cx="12" cy="12" rx="4" ry="9" />
-                                <path d="M3 12h18" />
-                            </Icon>
-                            {browserState === "idle"
-                                ? "Enable browser tools"
-                                : browserState === "queued"
-                                  ? "Browser tools: restarting after this step"
-                                  : "Browser tools: restarting…"}
-                        </button>
-                    )}
+                    <BrowserToolsMenuRow
+                        client={client}
+                        state={state}
+                        conversation={conversation}
+                        act={act}
+                        onConfirm={
+                            chatsOn
+                                ? () => {
+                                      close();
+                                      openerRef.current?.focus();
+                                      setBrowserConfirm(true);
+                                  }
+                                : undefined
+                        }
+                    />
                     {state.journalPins ? (
                         journalPinned ? (
                             <>
@@ -5651,12 +5635,14 @@ function SystemNoticeRow({
     notice: SystemNotice;
     body: string;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
+    const presentation = skin?.quietNoticePresentation(event, notice);
     return (
-        <details className="mj_SystemNotice" data-notice-kind={notice.kind}>
+        <details className={presentation?.className ?? "mj_SystemNotice"} data-notice-kind={notice.kind}>
             <summary title={notice.summary}>
                 <ChevronDownIcon className="mj_SystemNotice_chevron" aria-hidden="true" />
                 <span className="mj_SystemNotice_icon" aria-hidden="true">
-                    {notice.icon}
+                    {presentation?.icon ?? notice.icon}
                 </span>
                 <span className="mj_SystemNotice_summary">{notice.summary}</span>
                 <time className="mj_SystemNotice_time" dateTime={new Date(event.ts).toISOString()}>
@@ -6454,7 +6440,10 @@ export function EventContent({
     isReadOnly?: boolean;
     resolvedAction?: (itemId: string) => ReleasedAction | undefined;
 }): React.ReactElement | null {
+    const skin = useContext(ChatsLookContext);
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
+    const quiet = skin?.quietLine(event, client);
+    if (quiet) return quiet;
     switch (event.type) {
         case "text": {
             // A tracker fallback text (payload.fallback_for set) is the plain-text mirror the
@@ -6724,7 +6713,8 @@ function EventRow({
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
-    const noticeRow = isSystemNoticeEvent(event);
+    const skin = useContext(ChatsLookContext);
+    const noticeRow = isSystemNoticeEvent(event) || skin?.quietSystemEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
     const handlers = rowHandlers(event, () => liRef.current);
@@ -7718,35 +7708,18 @@ function Timeline({
         | undefined
     >(undefined);
     const historyScrollRestored = useRef(false);
-    const { queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs } = useMemo(() => {
-        const queuedReleasePromptSeqs = new Set<number>();
-        const legacyQueuePromptSeqs = new Set<number>();
-        const permissionRequestSeqs = new Set<number>();
-        for (const event of state.events) {
-            if (event.type === "permission_request") {
-                permissionRequestSeqs.add(event.seq);
-                continue;
-            }
-            if (event.type !== "prompt") continue;
-            if (asString(event.payload.kind) === "queued_release") queuedReleasePromptSeqs.add(event.seq);
-            else if (isLegacyQueuePrompt(event)) legacyQueuePromptSeqs.add(event.seq);
-        }
-        return { queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs };
-    }, [state.events]);
-    // One card per tracker item, at its latest card marker, in its latest state (foldItemCards).
-    const itemCards = useMemo(() => foldItemCards(state.events), [state.events]);
+    const {
+        visibleEvents: unfoldedEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    } = useMemo(() => foldTranscript(state.events), [state.events]);
     const visibleEvents = useMemo(
-        () =>
-            state.events.filter(
-                (event) =>
-                    !isFoldedTranscriptEvent(event, {
-                        queuedReleasePromptSeqs,
-                        legacyQueuePromptSeqs,
-                        permissionRequestSeqs,
-                        itemCards,
-                    }),
-            ),
-        [state.events, queuedReleasePromptSeqs, legacyQueuePromptSeqs, permissionRequestSeqs, itemCards],
+        () => chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents,
+        [unfoldedEvents, chatsSkin],
     );
     // Side labels (ours / theirs) only make sense once another person has written into the room;
     // two of the user's own agents keep their box names. Computed once per event list, not per row.
@@ -7784,48 +7757,22 @@ function Timeline({
                     key: `${conversation}:e-${item.event.seq}`,
                     kind: "event",
                     event: item.event,
-                    continuation: previous?.kind === "event" && sameSection(previous.event, item.event) && !newDay,
-                    lastInSection: next?.kind !== "event" || !sameSection(item.event, next.event),
+                    continuation:
+                        previous?.kind === "event" &&
+                        sameSection(previous.event, item.event) &&
+                        !chatsSkin?.breakQuietSection(previous.event, item.event) &&
+                        !newDay,
+                    lastInSection:
+                        next?.kind !== "event" ||
+                        !sameSection(item.event, next.event) ||
+                        Boolean(chatsSkin?.breakQuietSection(item.event, next.event)),
                 });
             } else {
                 out.push({ key: `${conversation}:m-${item.message.localId}`, kind: "pending", message: item.message });
             }
         });
         return out;
-    }, [timeline, state.selectedConversationId]);
-    const answeredPromptReplies = useMemo(() => {
-        const replies = new Map<string, { choice?: string }>();
-        for (const event of state.events) {
-            if (event.type !== "prompt_reply") continue;
-            const targetSeq = asNumber(event.payload.target_seq, Number.NaN);
-            if (!Number.isSafeInteger(targetSeq) || targetSeq < 0) continue;
-            const choice = asString(event.payload.choice, asString(event.payload.label)) || undefined;
-            replies.set(`${event.convo_id}:${targetSeq}`, { choice });
-        }
-        return replies;
-    }, [state.events]);
-    // Durable, journaled resolution of an agent_spawn ask — no local persistence (§ design
-    // "Resolution state"). A card whose request_id has an entry here is resolved across
-    // restarts and devices because the spawn_outcome event is journaled, not client state.
-    const spawnOutcomes = useMemo(() => {
-        const outcomes = new Map<string, EventPayload>();
-        for (const event of state.events) {
-            if (event.type !== "spawn_outcome") continue;
-            // A non-string request_id (malformed/missing) must never coerce into the map — a
-            // bare `String(...)` here produces a junk "undefined" key that a card whose own
-            // request_id happens to stringify the same way could spuriously match (Task-1
-            // review scope D).
-            if (typeof event.payload.request_id !== "string") continue;
-            outcomes.set(event.payload.request_id, event.payload);
-        }
-        return outcomes;
-    }, [state.events]);
-    // Agent-chat cards settled by the timeline itself (the consent item's closing marker): a
-    // decision made on another device, or the ask lapsing.
-    const agentChatResolutions = useMemo(() => readAgentChatResolutions(state.events), [state.events]);
-    // The Coordinator's answers to chat and spawn cards (`consent_decision`), for their badges.
-    const coordinatorDecisions = useMemo(() => readCoordinatorDecisions(state.events), [state.events]);
-    const releasedActions = useMemo(() => foldReleasedActions(state.events), [state.events]);
+    }, [timeline, state.selectedConversationId, chatsSkin]);
     const resolvedAction = useCallback(
         (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId),
         [releasedActions],
@@ -7839,7 +7786,10 @@ function Timeline({
     const sessionState = client.selectedConversation()?.session_state;
 
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
-    const turns = useMemo(() => (showTheWork ? [] : assembleTurns(visibleEvents)), [showTheWork, visibleEvents]);
+    const turns = useMemo(
+        () => (showTheWork ? [] : assembleTurns(visibleEvents, chatsSkin?.quietSystemEvent)),
+        [showTheWork, visibleEvents, chatsSkin],
+    );
     turnsRef.current = turns;
     // Helpers (subagents, Codex runs) this conversation started: one card each, anchored to the
     // turn — or, with Developer view on, the event — they were started in.
@@ -8013,7 +7963,7 @@ function Timeline({
                 return;
             }
             lastTs = row.event.ts;
-            if (row.kind === "notice") {
+            if (row.kind === "notice" && !chatsSkin) {
                 out.push({ key: `${conversation}:e-${row.event.seq}`, kind: "notice", event: row.event });
                 return;
             }
@@ -8032,7 +7982,7 @@ function Timeline({
             out.push(row);
         }
         return out;
-    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId]);
+    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const scrollToBottom = useCallback((): void => {
         const node = scrollRef.current;
@@ -9774,10 +9724,8 @@ export function PinnedSummary({
     );
 }
 
-// The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
-// the same folding (answered prompts, released queue items, decided permissions, restated item
-// cards, spawn and chat-request outcomes).
-function subChatTranscript(events: JournalEvent[], client: MatronJournalClient): SubChatRow[] {
+/** Shared transcript state: fold replies and card outcomes before hiding display-only events. */
+function foldTranscript(events: readonly JournalEvent[]) {
     const queuedReleasePromptSeqs = new Set<number>();
     const legacyQueuePromptSeqs = new Set<number>();
     const permissionRequestSeqs = new Set<number>();
@@ -9802,33 +9750,60 @@ function subChatTranscript(events: JournalEvent[], client: MatronJournalClient):
     const itemCards = foldItemCards(events);
     const agentChatResolutions = readAgentChatResolutions(events);
     const coordinatorDecisions = readCoordinatorDecisions(events);
+    const visibleEvents = events.filter(
+        (event) =>
+            !isFoldedTranscriptEvent(event, {
+                queuedReleasePromptSeqs,
+                legacyQueuePromptSeqs,
+                permissionRequestSeqs,
+                itemCards,
+            }),
+    );
+    return {
+        visibleEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    };
+}
+
+// The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
+// the same folding (answered prompts, released queue items, decided permissions, restated item
+// cards, spawn and chat-request outcomes).
+function subChatTranscript(
+    events: JournalEvent[],
+    client: MatronJournalClient,
+    filter?: (events: JournalEvent[]) => JournalEvent[],
+): SubChatRow[] {
+    const {
+        visibleEvents,
+        answeredPromptReplies,
+        spawnOutcomes,
+        itemCards,
+        agentChatResolutions,
+        coordinatorDecisions,
+        releasedActions,
+    } = foldTranscript(events);
     const resolvedAction = (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId);
-    return events
-        .filter(
-            (event) =>
-                !isFoldedTranscriptEvent(event, {
-                    queuedReleasePromptSeqs,
-                    legacyQueuePromptSeqs,
-                    permissionRequestSeqs,
-                    itemCards,
-                }),
-        )
-        .map((event) => ({
-            event,
-            content: (
-                <EventContent
-                    client={client}
-                    event={event}
-                    answeredPromptReplies={answeredPromptReplies}
-                    spawnOutcomes={spawnOutcomes}
-                    agentChatResolutions={agentChatResolutions}
-                    coordinatorDecisions={coordinatorDecisions}
-                    itemCards={itemCards}
-                    isReadOnly
-                    resolvedAction={resolvedAction}
-                />
-            ),
-        }));
+    return (filter?.(visibleEvents) ?? visibleEvents).map((event) => ({
+        event,
+        content: (
+            <EventContent
+                client={client}
+                event={event}
+                answeredPromptReplies={answeredPromptReplies}
+                spawnOutcomes={spawnOutcomes}
+                agentChatResolutions={agentChatResolutions}
+                coordinatorDecisions={coordinatorDecisions}
+                itemCards={itemCards}
+                isReadOnly
+                resolvedAction={resolvedAction}
+            />
+        ),
+    }));
 }
 
 // Settings, files and task detail can use their new looks independently of Chats.
@@ -10263,7 +10238,9 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 parentId={sidePane.parentId}
                                 childId={sidePane.childId}
                                 area={chatArea}
-                                transcript={subChatTranscript}
+                                transcript={(events, client) =>
+                                    subChatTranscript(events, client, chatsSkin?.quietTranscript)
+                                }
                             />
                         ) : sidePane?.kind === "tasks" && state.chatTasks ? (
                             <ChatTasksPane

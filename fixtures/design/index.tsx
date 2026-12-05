@@ -653,7 +653,12 @@ function mountChats(): void {
         ),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: selected === CHATS_DEMO_SELECTED ? (params.has("long") ? longThread() : chatsDemoEvents()) : [],
+        events:
+            selected === CHATS_DEMO_SELECTED
+                ? params.has("long")
+                    ? longThread()
+                    : chatsDemoEvents(params.has("quiet"))
+                : [],
         pendingMessages: [],
         connection: "online",
         journalPins: CHATS_DEMO_PINS,
@@ -680,6 +685,7 @@ function mountChats(): void {
             : {}),
         coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
+        ...(params.get("browser-confirm") === "1" ? { sessionStatus: { extras: [] } } : {}),
         ...(params.get("tasks") === "1"
             ? {
                   chatTasks: {
