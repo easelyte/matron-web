@@ -61,7 +61,7 @@ function applyChromeColor(resolved: "light" | "dark"): void {
     const newShell = shellLook === "new";
     document
         .querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')
-        ?.setAttribute("content", newShell && resolved === "dark" ? "black-translucent" : "default");
+        ?.setAttribute("content", "default");
     const phoneChrome = window.matchMedia?.("(max-width: 599px)").matches;
     const tokens = getComputedStyle(document.documentElement);
     const chromeColor = newShell
