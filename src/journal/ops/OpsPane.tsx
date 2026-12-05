@@ -24,7 +24,7 @@ import "../ops.pcss";
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
-import { CheckIcon, CloseIcon } from "../icons";
+import { CheckIcon, ChevronLeftIcon, CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import { normalizePercent, resetDisplay, usageLevel } from "../status";
@@ -203,7 +203,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     const noBridge = devices !== null && targets.length === 0;
 
     return (
-        <div className="mj_OpsPane" data-spec="ops.pane">
+        <div className="mj_OpsPane" data-spec="ops.pane" data-boxes-look={boxesLook}>
             <div className="mj_TrackerPane_top mj_OpsPane_top">
                 <button
                     type="button"
@@ -212,6 +212,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                     onClick={() => client.closeOpsView()}
                 >
                     <CloseIcon />
+                    <ChevronLeftIcon className="mj_OpsPane_backIcon" aria-hidden="true" />
                 </button>
                 <h1 className="mj_TrackerPane_title">Ops</h1>
                 {targets.length > 1 ? (

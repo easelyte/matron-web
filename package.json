@@ -52,6 +52,7 @@
         "design:chat-header": "node scripts/design/chat-header.mjs",
         "design:tasks-narrow": "node scripts/design/tasks-narrow.mjs",
         "design:phone": "node scripts/design/phone.mjs",
+        "design:phone-chrome": "node scripts/design/phone-chrome.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
         "conformance": "node scripts/conformance/replay.mjs",
