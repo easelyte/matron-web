@@ -291,9 +291,9 @@ describe("leaving Chats for a page that hides the list", () => {
             await render(signedInClient([convo("c1")]));
             const resizer = container.querySelector<HTMLElement>('[data-id="lp-resizer"]')!;
             await act(async () => {
-                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 511 }));
-                // The list starts past the new frame's 76 rail: 376 is 300 of list (the default is 435).
-                resizer.dispatchEvent(new MouseEvent("pointermove", { clientX: 376, bubbles: true }));
+                resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 517 }));
+                // The list starts past the new frame's 82 rail: 382 is 300 of list (the default is 435).
+                resizer.dispatchEvent(new MouseEvent("pointermove", { clientX: 382, bubbles: true }));
                 resizer.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
             });
             expect(listWidth()).toBe("300px");
@@ -309,7 +309,7 @@ describe("leaving Chats for a page that hides the list", () => {
             root = createRoot(container);
             await render(signedInClient([convo("c1")]));
             expect(listWidth()).toBe("300px");
-            widthGetter.mockReturnValue(785);
+            widthGetter.mockReturnValue(791);
             await act(async () => window.dispatchEvent(new Event("resize")));
             expect(listWidth()).toBe("293px");
             expect(localStorage.getItem("matron_sidebar_width")).toBe("300");
@@ -650,7 +650,7 @@ describe("the chat's covering panes", () => {
     it("cover the chat from the phone line, or from the stacked step in the new frame", () => {
         expect(chatOverlayQuery()).toBe("(max-width: 700px)");
         setLook("shell", "new");
-        expect(chatOverlayQuery()).toBe("(max-width: 771px)");
+        expect(chatOverlayQuery()).toBe("(max-width: 777px)");
     });
 });
 
@@ -678,7 +678,7 @@ describe("the frame's stylesheet", () => {
     it("has the four width steps on the app's own width", () => {
         const steps = [...raw.matchAll(/@container shell \(max-width: (\d+)px\)/g)].map((m) => Number(m[1]));
         expect(steps).toEqual([899, SHELL_STACKED_MAX, 599]);
-        expect(SHELL_STACKED_MAX).toBe(771);
+        expect(SHELL_STACKED_MAX).toBe(777);
         // The rail's widths in the stylesheet are the ones the steps are worked out from.
         expect(raw).toContain(`--mn-pending-rail: ${SHELL_RAIL_WIDTH}px;`);
         expect(raw).toContain(`--mn-pending-rail-icons: ${SHELL_RAIL_ICONS_WIDTH}px;`);
@@ -750,7 +750,7 @@ describe("the frame's stylesheet", () => {
             // Either the stacked chat without a voice note, or the voice note's column minus its bar.
             expect(selector).toMatch(/:not\(\.mj_ChatView_wrapper_voiceNote\)$|> :not\(\.mj_VoiceNoteBar\)$/);
         }
-        const stacked = raw.slice(raw.indexOf("(max-width: 771px)"), raw.indexOf("(max-width: 599px)"));
+        const stacked = raw.slice(raw.indexOf("(max-width: 777px)"), raw.indexOf("(max-width: 599px)"));
         expect(stacked).toContain(".mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {");
     });
 });

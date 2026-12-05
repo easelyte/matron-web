@@ -106,6 +106,16 @@ describe("new For you split in the new app frame", () => {
         return { list, detail: screenWidth - DIVIDER - list };
     }
 
+    it.each([
+        [777, "true"],
+        [778, null],
+    ])("follows the new shell stack line at %ipx", (width, stacked) => {
+        container.dataset.shell = "new";
+        Object.defineProperty(container, "clientWidth", { value: width });
+        render(width);
+        expect(container.querySelector(".mn_ForYouHost")!.getAttribute("data-stacked")).toBe(stacked);
+    });
+
     it("at 850 wide, the list gives way so the item keeps 416", () => {
         const { list, detail } = render(850);
         expect(detail).toBeGreaterThanOrEqual(SPLIT_DETAIL_MIN);

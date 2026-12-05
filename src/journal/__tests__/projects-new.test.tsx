@@ -362,6 +362,18 @@ describe("ProjectsScreen", () => {
         expect(props.onPage).toHaveBeenCalledWith({ kind: "quiet" });
     });
 
+    it.each([
+        [599, "phone"],
+        [600, "stacked"],
+        [777, "stacked"],
+        [778, "wide"],
+    ])("uses the new frame's width at %ipx (%s)", (width, layout) => {
+        container.dataset.shell = "new";
+        Object.defineProperty(container, "clientWidth", { value: width });
+        render();
+        expect(container.querySelector(".mn_PxHost")!.getAttribute("data-layout")).toBe(layout);
+    });
+
     it("narrow: a detail takes the full width, with no sidebar", () => {
         render({ layout: "phone", detail: <p className="probe">A mission</p> });
         expect(container.querySelector(".mn_PxSide")).toBeNull();

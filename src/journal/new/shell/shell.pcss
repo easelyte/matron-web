@@ -11,11 +11,10 @@ Please see LICENSE files in the repository root for full details.
    `shell` container), which useShellSteps in shell-layout.ts measures for the script's side:
 
      900 and up   full rail with labels          list and detail side by side
-     772 to 899   icons-only rail                list and detail side by side
-     600 to 771   icons-only rail                list and detail stacked
+     778 to 899   icons-only rail                list and detail side by side
+     600 to 777   icons-only rail                list and detail stacked
 
-   The stacked line is 772 rather than the spec's 760: the rail is 76 wide (as the design
-   prototype draws it), and 76 + the list's 280 + the detail's 416 make 772.
+   The stacked line is 778: the rail's 82 + the list's 280 + the detail's 416.
      under 600    the phone tab bar, no rail     list and detail stacked                  */
 
 [data-shell="new"] {
@@ -23,31 +22,27 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-history-glyph: 19px;
     --mn-pending-history-stroke: 1.5px;
     --mn-pending-history-disabled-opacity: 0.32;
-    --mn-pending-rail: 76px;
+    --mn-pending-rail: 82px;
     /* Under 900, icons only (shell-layout.ts SHELL_RAIL_ICONS_WIDTH; the stacked step follows it). */
-    --mn-pending-rail-icons: 76px;
+    --mn-pending-rail-icons: 82px;
     --mn-viewer-nav-start: var(--mn-pending-rail);
-    --mn-pending-rail-tile-w: 64px;
-    --mn-pending-rail-label-max: 68px;
-    /* The rail's tiles, as the design prototype draws them. A destination tile is 52.65 tall
-       (its shape 2 down, the label 3 under the shape, 3 under the label) and 3 from the next;
-       an avatar tile (the Coordinator, a pin, "+N") 57.65 (its circle 2 down, the label 4 under
-       it) and a pin 7 from the next. Icons only, the label and the room above it go: 37 and 39.
-       Hairlines set the pins apart: 10 above each, 12 under the first and 11 under the second. */
-    --mn-pending-rail-tile: 52.65px;
+    --mn-pending-rail-tile-w: 70px;
+    --mn-pending-rail-label-max: 62px;
+    /* Every tile is 70 by 52, with its glyph and optional label centred vertically. */
+    --mn-pending-rail-tile: 52px;
     --mn-pending-rail-tile-gap: 3px;
-    --mn-pending-rail-tile-short: 37px;
-    --mn-pending-rail-avatar-tile: 57.65px;
-    --mn-pending-rail-avatar-tile-short: 39px;
+    --mn-pending-rail-tile-short: var(--mn-pending-rail-tile);
+    --mn-pending-rail-avatar-tile: var(--mn-pending-rail-tile);
+    --mn-pending-rail-avatar-tile-short: var(--mn-pending-rail-tile);
     --mn-pending-rail-pin-gap: 7px;
-    --mn-pending-rail-tile-top: 2px;
-    --mn-pending-rail-label-gap: 3px;
-    --mn-pending-rail-avatar-top: 2px;
-    --mn-pending-rail-avatar-gap: 4px;
-    /* Where the prototype centres a count badge: 10.5 above a destination's shape centre (2 right
-       of its glyph's corner); on an avatar 13.5 above its centre and 15 to either side. */
-    --mn-pending-rail-badge-up: 10.5px;
-    --mn-pending-rail-avatar-badge-up: 13.5px;
+    --mn-pending-rail-label-gap: 2px;
+    --mn-pending-rail-avatar-gap: 0px;
+    /* Badges are anchored near the tile top; their offsets from the centred shapes change
+       when labels are hidden. */
+    --mn-pending-rail-badge-up: 11.2px;
+    --mn-pending-rail-avatar-badge-up: 13.2px;
+    --mn-pending-rail-badge-up-short: 18.5px;
+    --mn-pending-rail-avatar-badge-up-short: 20.5px;
     --mn-pending-rail-avatar-badge-side: 15px;
     --mn-pending-rail-rule-above: 10px;
     --mn-pending-rail-rule-below: 12px;
@@ -91,8 +86,7 @@ Please see LICENSE files in the repository root for full details.
     /* The glyph on the rail's active shape: white in light, the page colour in dark, as the
        prototype has it. The system-dark case is in shell-phone.pcss. */
     --mn-rail-on-glyph: var(--matron-accent-on);
-    /* The rail labels' tracking, the prototype's: "Coordinator" still fits the 64 tile in the
-       widest fallback face measured (DejaVu Sans, 63.6). */
+    /* The rail labels' tracking, the prototype's: "Coordinator" still fits the 62px label box in the design face. */
     --mn-pending-rail-label-tracking: -0.01em;
 
     container: shell / inline-size;
@@ -106,7 +100,7 @@ Please see LICENSE files in the repository root for full details.
 /* ---------- Rail (SH-1, SH-2, SH-4, SH-12) ---------- */
 
 /* The rail is its own sunken column with a hairline at its edge, as in the design prototype; it
-   is 76 wide at every width (shell-layout.ts SHELL_RAIL_WIDTH), its 64 wide tiles centred. */
+   is 82 wide at every width (shell-layout.ts SHELL_RAIL_WIDTH), its 70 wide tiles centred. */
 [data-shell="new"] .mj_NavRail {
     --mn-rail-bg: var(--matron-surface-sunken);
 
@@ -114,6 +108,7 @@ Please see LICENSE files in the repository root for full details.
     flex: 0 0 var(--mn-pending-rail);
     gap: 0;
     padding-top: calc(var(--matron-space-6) + var(--matron-space-1));
+    padding-right: var(--mn-pending-hairline);
     background: var(--mn-rail-bg);
     box-shadow: inset calc(-1 * var(--mn-pending-hairline)) 0 0 var(--matron-line-default);
 }
@@ -123,10 +118,10 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-pending-rail-tile);
     margin-top: var(--mn-pending-rail-tile-gap);
     flex: none;
-    justify-content: flex-start;
+    justify-content: center;
     gap: var(--mn-pending-rail-label-gap);
     box-sizing: border-box;
-    padding: var(--mn-pending-rail-tile-top) 0 0;
+    padding: 0;
     border-radius: 0;
     outline: none;
     color: var(--matron-text-secondary);
@@ -203,7 +198,6 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] {
     height: var(--mn-pending-rail-avatar-tile);
     margin-top: 0;
-    padding-top: var(--mn-pending-rail-avatar-top);
     gap: var(--mn-pending-rail-avatar-gap);
 }
 
@@ -392,7 +386,6 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_RailPin {
     height: var(--mn-pending-rail-avatar-tile);
     margin-top: 0;
-    padding-top: var(--mn-pending-rail-avatar-top);
     gap: var(--mn-pending-rail-avatar-gap);
 }
 
@@ -534,7 +527,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* The Chats list column belongs to Chats alone. On every other destination, the Coordinator
    among them, at every width, the sidebar keeps only its rail (and, under 600, the tab bar host)
-   and the page takes the room. Under 772 the sidebar is already down to its rail with a page open; these
+   and the page takes the room. Under 778 the sidebar is already down to its rail with a page open; these
    rules say the same, and under 600 its display: contents still wins. */
 [data-shell="new"][data-chat-list="hidden"] .mj_Sidebar_outerWrapper {
     flex: none;
@@ -546,7 +539,7 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
-/* ---------- 772 to 899: icons-only rail (SH-15) ---------- */
+/* ---------- 778 to 899: icons-only rail (SH-15) ---------- */
 
 @container shell (max-width: 899px) {
     [data-shell="new"] .mn_MediaViewer {
@@ -554,6 +547,9 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-shell="new"] .mj_NavRail {
+        --mn-pending-rail-badge-up: var(--mn-pending-rail-badge-up-short);
+        --mn-pending-rail-avatar-badge-up: var(--mn-pending-rail-avatar-badge-up-short);
+
         width: var(--mn-pending-rail-icons);
         flex-basis: var(--mn-pending-rail-icons);
     }
@@ -563,12 +559,15 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-shell="new"] .mj_NavRail_entry {
+        gap: 0;
         height: var(--mn-pending-rail-tile-short);
     }
 
     [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"],
     [data-shell="new"] .mn_RailPin {
+        gap: 0;
         height: var(--mn-pending-rail-avatar-tile-short);
+        padding-top: var(--matron-space-1);
     }
 
     [data-shell="new"] .mn_RailPins {
@@ -576,9 +575,9 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* ---------- Under 772: the list and the opened page stack (SH-15) ---------- */
+/* ---------- Under 778: the list and the opened page stack (SH-15) ---------- */
 
-@container shell (max-width: 771px) {
+@container shell (max-width: 777px) {
     [data-shell="new"] .mj_Sidebar_outerWrapper {
         flex: 1 1 auto;
         width: 100%;
@@ -630,7 +629,7 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* The phone layout's rules (700 and under) that a stacked frame needs at every stacked
-       width, so 700 to 771 works as a phone does. Cosmetic ones stay at 700. */
+       width, so 700 to 777 works as a phone does. Cosmetic ones stay at 700. */
 
     /* Back on the list a live voice note's bar stays, pinned along the bottom of the window. */
     [data-shell="new"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {
@@ -734,7 +733,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Under 600: the phone tab bar replaces the rail (SH-5, SH-15) ---------- */
 
-/* If the tab bar's code could not be loaded (data-tabbar="failed"), a phone keeps the 600 to 771
+/* If the tab bar's code could not be loaded (data-tabbar="failed"), a phone keeps the 600 to 777
    layout instead: the icons-only rail, and the tracker's own switch, so it still has a way around. */
 
 @container shell (max-width: 599px) {

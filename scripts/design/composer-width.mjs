@@ -32,7 +32,7 @@ const value = (name) => (argv.indexOf(name) >= 0 ? argv[argv.indexOf(name) + 1] 
 const PROTO = value("--proto");
 const REFERENCE = path.join("design", "composer-width-reference.json");
 const TOLERANCE = 1;
-const WIDTHS = [1440, 1280, 1000, 772, 700, 390];
+const WIDTHS = [1440, 1280, 1000, 778, 700, 390];
 const LOOKS = [
     "for-you",
     "shell",

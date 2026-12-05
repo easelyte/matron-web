@@ -83,11 +83,11 @@ Please see LICENSE files in the repository root for full details.
     display: none;
 }
 
-@container fy (max-width: 700px) {
-    [data-look="new"] .mn_FyDetail .mj_TrackerBack {
-        display: inline-flex;
-    }
+[data-look="new"].mn_ForYouHost[data-stacked] .mn_FyDetail .mj_TrackerBack {
+    display: inline-flex;
+}
 
+@container fy (max-width: 700px) {
     /* On a phone the header reads "#N" with no kind word (FD-1). The glyph shows the kind; screen
        readers still hear the word. */
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_kindWord {

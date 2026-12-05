@@ -108,7 +108,7 @@ describe("where the file preview goes", () => {
         });
     });
 
-    it("always lies over the item from 760 to 899 wide", () => {
+    it("always lies over the item from 778 to 899 wide", () => {
         expect(placePreview({ windowWidth: 850, room: 2000, hostMin: SPLIT_DETAIL_MIN, preferred: 380 }).mode).toBe(
             "over",
         );
@@ -362,9 +362,9 @@ describe("a file chip with the new file preview", () => {
         expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
     });
 
-    it("opens the viewer directly wherever the frame stacks (765), and previews from 772", async () => {
-        expect(SHELL_STACKED_MAX).toBe(771);
-        windowWide(765);
+    it("opens the viewer directly wherever the frame stacks (777), and previews from 778", async () => {
+        expect(SHELL_STACKED_MAX).toBe(777);
+        windowWide(777);
         const own = jest.fn();
         const first = await scene(own);
         await act(async () => first.chip.click());
@@ -372,14 +372,14 @@ describe("a file chip with the new file preview", () => {
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
         await act(async () => root?.unmount());
         container?.remove();
-        windowWide(772);
+        windowWide(778);
         const second = await scene(own);
         await act(async () => second.chip.click());
         expect(own).toHaveBeenCalledTimes(1);
         expect(document.querySelector("aside.mn_FilePreview")).not.toBeNull();
     });
 
-    it("under 772 wide, a tap does the chip's own action with no preview step", async () => {
+    it("under 778 wide, a tap does the chip's own action with no preview step", async () => {
         narrowWindow(true);
         const own = jest.fn();
         const { chip } = await scene(own);
@@ -546,7 +546,7 @@ describe("the file preview panel follows the page", () => {
         expect(localStorage.getItem(key)).toBe("520");
     });
 
-    it("closes when the window narrows under 760", async () => {
+    it("closes when the window narrows under 778", async () => {
         const onClose = jest.fn();
         await open(notes, onClose);
         narrowWindow(true);
