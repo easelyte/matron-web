@@ -5,7 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { quietTranscript, quietSystemEvent, quietNoticeFailure } from "../new/chats/quiet-system";
+import {
+    quietTranscript,
+    quietSystemEvent,
+    quietNoticeFailure,
+    groupSystemRows,
+    systemThreadRows,
+} from "../new/chats/quiet-system";
 import { assembleTurns } from "../turn-assembly";
 import type { JournalEvent } from "../types";
 
@@ -13,13 +19,13 @@ function event(seq: number, type: string, payload: JournalEvent["payload"]): Jou
     return { seq, type, payload, convo_id: "example", sender: "agent:alice", ts: seq };
 }
 
-test("only consecutive renames of the same mission collapse", () => {
+test("only the latest rename of each mission survives across messages", () => {
     const rename = (seq: number, num: number) => event(seq, "mission", { action: "updated", num });
     const events = [rename(1, 1), rename(2, 1), rename(3, 2), event(4, "text", { body: "Example" }), rename(5, 2)];
-    expect(quietTranscript(events).map((e) => e.seq)).toEqual([2, 3, 4, 5]);
+    expect(quietTranscript(events).map((e) => e.seq)).toEqual([2, 4, 5]);
 });
 
-test("hide delivered routines and queue notices, not uncertain prompts or failures", () => {
+test("keep routine cards and uncertain prompts and failures, hide legacy queue progress", () => {
     const events = ["applied now", "applied deferred", "missed", "no_coordinator", "failed timeout"].map((outcome, i) =>
         event(i, "routine", { action: "fired", outcome }),
     );
@@ -28,7 +34,7 @@ test("hide delivered routines and queue notices, not uncertain prompts or failur
         event(6, "prompt", { kind: "queued_release" }),
         event(7, "text", { body: "[Session ended (exit 1)]" }),
     );
-    expect(quietTranscript(events).map((e) => e.seq)).toEqual([2, 3, 4, 6, 7]);
+    expect(quietTranscript(events).map((e) => e.seq)).toEqual([0, 1, 2, 3, 4, 6, 7]);
 });
 
 test("only matched notices disappear", () => {
@@ -82,4 +88,81 @@ test("an unpaired tagged failure retains its error tone", () => {
     expect(quietNoticeFailure(failed)).toBe(true);
     expect(quietTranscript([failed])).toEqual([failed]);
     expect(quietNoticeFailure(event(2, "text", { body: "Example reply: failed" }))).toBe(false);
+});
+
+test("hide health and idle notices, merge warnings, and retain failures", () => {
+    const notice = (seq: number, kind: string, summary: string) =>
+        event(seq, "text", { body: summary, notice: { kind, summary } });
+    const events = [
+        notice(1, "routine", "Routine session-health"),
+        notice(2, "handoff", "Session was idle, auto-resuming"),
+        notice(3, "slow_tool", "Bash still running (5m)"),
+        notice(4, "slow_tool", "Bash is STILL running (10m)"),
+        notice(5, "routine", "Routine session-health failed"),
+        event(6, "text", { body: "Reply" }),
+        notice(7, "slow_tool", "Bash still running (5m)"),
+        event(8, "text", { body: "Session was idle, auto-resuming" }),
+    ];
+    const result = quietTranscript(events);
+    expect(result.map((e) => e.seq)).toEqual([4, 5, 6, 7]);
+    expect(result[0].payload.notice).toMatchObject({ summary: "Bash running · 10m" });
+    expect(result[3].payload.notice).toMatchObject({ summary: "Bash running · 5m" });
+});
+test("consecutive quiet rows fold, but cards, unseen, links, errors, closed missions and messages interrupt", () => {
+    const notice = (seq: number, kind: string, summary: string) =>
+        event(seq, "text", { body: summary, notice: { kind, summary } });
+    const events = [
+        notice(1, "other", "One"),
+        notice(2, "future", "Two"),
+        notice(3, "unseen", "3 important things unseen"),
+        notice(4, "other", "Three"),
+        event(5, "permission_request", {}),
+        notice(6, "other", "Four"),
+        notice(7, "alert", "Failed"),
+        notice(8, "other", "Five"),
+        event(9, "mission", { action: "closed" }),
+        notice(10, "other", "Six"),
+        notice(11, "other", "https://example.com"),
+        notice(12, "other", "Seven"),
+        event(13, "text", { body: "Reply" }),
+        notice(14, "other", "Eight"),
+        event(15, "future_kind", {}),
+    ];
+    const rows = events.map((e) => ({ key: String(e.seq), kind: "event", event: e }));
+    expect(
+        groupSystemRows(rows, events).map((row) =>
+            row.kind === "systemGroup" && "events" in row ? row.events.map((e) => e.seq) : row.key,
+        ),
+    ).toEqual([[1, 2], "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", [14, 15]]);
+    expect(
+        systemThreadRows(assembleTurns(events, quietSystemEvent), false).map((row) => "event" in row && row.event.seq),
+    ).toEqual(events.map((e) => e.seq));
+});
+
+test("routine fire markers hide successful health checks and retain a matched routine task", () => {
+    const fire = (seq: number, name: string, outcome: string) =>
+        event(seq, "routine", { action: "fired", routine_id: name, name, outcome });
+    const task = event(2, "text", {
+        body: "Summarize the release",
+        notice: { kind: "routine", summary: "Routine briefing: Daily briefing" },
+    });
+    const rows = quietTranscript([
+        fire(1, "session-health", "applied now"),
+        task,
+        fire(3, "briefing", "applied now"),
+        fire(4, "session-health", "failed timeout"),
+    ]);
+    expect(rows.map((row) => row.seq)).toEqual([3, 4]);
+    expect(rows[0].payload.task).toBe("Summarize the release");
+    expect(quietNoticeFailure(rows[1])).toBe(true);
+});
+
+test("malformed requests are quiet but valid consent requests never fold", () => {
+    expect(quietSystemEvent(event(1, "permission_request", { kind: "agent_spawn", task: "Example" }))).toBe(true);
+    expect(quietSystemEvent(event(2, "permission_request", { kind: "agent_chat" }))).toBe(true);
+    expect(
+        quietSystemEvent(
+            event(3, "permission_request", { kind: "agent_spawn", request_id: "example", task: "Example" }),
+        ),
+    ).toBe(false);
 });

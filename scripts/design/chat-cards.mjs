@@ -22,11 +22,8 @@ fs.mkdirSync(shots, { recursive: true });
 // The generic ask drawing is also the visual reference for prompts and room requests;
 // the item embed is shared by all four item kinds. Compare chrome, not fixture content.
 const cases = [
-    ["spawn", ".mj_PromptCard_spawn", 2],
     ["permission", ".mj_PromptCard_permission:not(.mj_AskCard_settled)", 3],
     ["prompt", ".mj_AskCard:not(.mj_PromptCard_permission, .mj_PromptCard_chat)", 3],
-    ["invite", '.mj_PromptCard_chat:has-text("Documentation review")', 3],
-    ["join", '.mj_PromptCard_chat:has-text("Example review")', 3],
     ["question", '.mj_ItemEmbed:has-text("Review example question")', 0],
     ["decision", '.mj_ItemEmbed:has-text("Review example decision")', 0],
     ["notice", '.mj_ItemEmbed:has-text("Review example notice")', 0],
@@ -166,73 +163,8 @@ const errors = new Set([
     "deliveryError",
     "resumeError",
 ]);
-const measureQuiet = (el) => {
-    const s = getComputedStyle(el);
-    const rgb = (v) =>
-        v
-            .match(/[\d.]+/g)
-            .slice(0, 3)
-            .map(Number);
-    return {
-        font: parseFloat(s.fontSize),
-        weight: Number(s.fontWeight),
-        line: parseFloat(s.lineHeight),
-        radius: parseFloat(s.borderRadius),
-        top: parseFloat(s.paddingTop),
-        bottom: parseFloat(s.paddingBottom),
-        left: parseFloat(s.paddingLeft),
-        right: parseFloat(s.paddingRight),
-        height: el.getBoundingClientRect().height,
-        gap: parseFloat(s.gap),
-        icon:
-            el.querySelector(".mj_SystemNotice_icon svg, :scope > svg")?.getBoundingClientRect().width ??
-            parseFloat(
-                getComputedStyle(el.querySelector(".mj_TrackerMissionNotice_flag, .mj_SystemNotice_icon")).fontSize,
-            ),
-        color: rgb(s.color),
-        background: rgb(s.backgroundColor),
-    };
-};
-
 let failures = 0;
 async function checkQuiet(name, platform, viewport, theme) {
-    const { width } = viewport;
-    if (proto) {
-        const page = await browser.newPage({ viewport });
-        await page.goto(
-            `${pathToFileURL(proto).href}#screen=convos&dev=${width === 390 ? "phone" : "web"}&theme=${theme}&capfreeze=1&nofit=1&chrome=0`,
-        );
-        await page.evaluate(() => {
-            S.chat = "ch7";
-            S.pv = "chat";
-            render();
-        });
-        const row = page.locator(".sysn").filter({ hasText: "Session restarted after an update" }).first();
-        await row.waitFor();
-        const metrics = await row.evaluate(measureQuiet);
-        const errorColor = await row.evaluate((el) => {
-            const color = getComputedStyle(el).getPropertyValue("--fail").trim();
-            const probe = document.createElement("span");
-            el.append(probe);
-            probe.style.color = color;
-            const rgb = getComputedStyle(probe)
-                .color.match(/[\d.]+/g)
-                .slice(0, 3)
-                .map(Number);
-            probe.remove();
-            return rgb;
-        });
-        Object.assign(
-            reference[name],
-            Object.fromEntries(
-                Object.keys(sections).map((key) => [
-                    key,
-                    errors.has(key) ? { ...metrics, color: errorColor } : metrics,
-                ]),
-            ),
-        );
-        await page.close();
-    }
     const { context, page } = await openPage(browser, {
         viewport,
         theme,
@@ -240,33 +172,39 @@ async function checkQuiet(name, platform, viewport, theme) {
         url: `${base}/?screen=chats&quiet=1&look.shell=new&look.chats=new&platform=${platform}&theme=${theme}`,
     });
     await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    // The compact system-line geometry and card actions are checked in system-lines.mjs.
+    // This broader inventory still guards every supported notice kind and failure tone.
+    await page.locator(".mj_ChatView_messageList").waitFor();
+    await page.locator(".mj_SystemGroup").evaluateAll((groups) => groups.forEach((group) => (group.open = true)));
     for (const [key, seq] of Object.entries(sections)) {
         const row = page
             .locator(`[data-event-id="${seq}"] :is(.mj_TrackerMissionNotice,.mj_SystemNotice,.mj_QuietLine)`)
             .first();
-        if (!(await row.count())) {
+        if (!(await row.count()) || !(await row.isVisible())) {
             console.log(name, key, "missing");
             failures++;
             continue;
         }
-        const actual = await row.evaluate(measureQuiet);
-        const expected = reference[name]?.[key];
-        for (const [metric, value] of Object.entries(actual)) {
-            const want = expected?.[metric];
-            const delta = Array.isArray(value)
-                ? Math.max(...value.map((v, i) => Math.abs(v - want?.[i])))
-                : Math.abs(value - want);
-            if (!Number.isFinite(delta) || delta > (Array.isArray(value) ? 2 : 1)) {
-                console.log(name, key, metric, value, "!=", want);
-                failures++;
-            }
-        }
-        if (theme === "light") {
-            await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
-            await row.screenshot({ path: `${shots}/${name}-${key}.png` });
+        const actual = await row.evaluate((el) => {
+            const probe = document.createElement("span");
+            probe.style.color = "var(--matron-status-failed)";
+            el.append(probe);
+            const failed = getComputedStyle(el).color === getComputedStyle(probe).color;
+            probe.remove();
+            return { font: parseFloat(getComputedStyle(el).fontSize), failed };
+        });
+        if (actual.font !== 12 || actual.failed !== errors.has(key)) {
+            console.log(name, key, actual);
+            failures++;
         }
     }
-    for (const seq of [2, 14, 15, 27, 41]) {
+    for (const seq of [14, 15]) {
+        if (!(await page.locator(`[data-event-id="${seq}"] .mj_SystemCard`).count())) {
+            console.log(name, "missing routine card", seq);
+            failures++;
+        }
+    }
+    for (const seq of [2, 27, 41]) {
         if (await page.locator(`[data-event-id="${seq}"]`).count()) {
             console.log(name, "hidden event visible", seq);
             failures++;

@@ -409,23 +409,42 @@ export function observeSeenRows({
         { root, threshold: [0, 0.5] },
     );
     const isRow = (node: Node): node is Element => node instanceof Element && node.hasAttribute(SEEN_ROW_ATTRIBUTE);
+    // New-look disclosure groups are a single windowed list row, with independently
+    // visible journal rows inside. A collapsed detail has no intersecting children.
+    // Called only after `mutations` below exists; `watch` is false for removed nodes.
+    const eventRows = (node: Node, watch = true): Element[] => {
+        if (isRow(node)) return [node];
+        if (node instanceof Element && node.classList.contains("mj_SystemGroupRow")) {
+            // Watch inside this group only, not the whole list: streaming text elsewhere
+            // must not wake the observer.
+            if (watch) mutations.observe(node, { childList: true, subtree: true });
+            return Array.from(node.querySelectorAll(`[${SEEN_ROW_ATTRIBUTE}]`));
+        }
+        return [];
+    };
     const mutations = new MutationObserver((records) => {
         let removed = false;
         for (const record of records) {
+            if (
+                record.target !== list &&
+                (!(record.target instanceof Element) || !record.target.closest(".mj_SystemGroupRow"))
+            )
+                continue;
             record.addedNodes.forEach((node) => {
-                if (isRow(node)) intersection.observe(node);
+                for (const row of eventRows(node)) intersection.observe(row);
             });
             record.removedNodes.forEach((node) => {
-                if (!isRow(node)) return;
-                intersection.unobserve(node);
-                removed = intersecting.delete(node) || removed;
+                for (const row of eventRows(node, false)) {
+                    intersection.unobserve(row);
+                    removed = intersecting.delete(row) || removed;
+                }
             });
         }
         if (removed) report();
     });
 
-    for (const row of Array.from(list.children)) if (isRow(row)) intersection.observe(row);
     mutations.observe(list, { childList: true });
+    for (const child of Array.from(list.children)) for (const row of eventRows(child)) intersection.observe(row);
     root.addEventListener("scroll", scheduleReport, { passive: true });
     window.addEventListener("resize", scheduleReport);
 
