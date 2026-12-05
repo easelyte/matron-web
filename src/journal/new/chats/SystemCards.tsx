@@ -1,0 +1,129 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React, { useState, useRef, useSyncExternalStore } from "react";
+import type { MatronJournalClient } from "../../client";
+import { subagentStatus } from "../../subagent-card";
+import { formatClockTime } from "../../date-format";
+
+export function SystemCard({
+    icon,
+    title,
+    where,
+    status,
+    task,
+    actions,
+    menuActions,
+    children,
+}: {
+    icon: React.ReactNode;
+    title: string;
+    where?: string;
+    status: string;
+    task: React.ReactNode;
+    actions?: React.ReactNode;
+    menuActions?: React.ReactNode;
+    children?: React.ReactNode;
+}): React.ReactElement {
+    const [showTask, setShowTask] = useState(false);
+    const menu = useRef<HTMLDetailsElement>(null);
+    const toggle = (
+        <button
+            type="button"
+            aria-expanded={showTask}
+            onClick={() => {
+                setShowTask((v) => !v);
+                if (menu.current) menu.current.open = false;
+            }}
+        >
+            {showTask ? "Hide task" : "Show task"}
+        </button>
+    );
+    return (
+        <article className="mj_SystemCard">
+            <div className="mj_SystemCard_top">
+                <span aria-hidden="true" className="mj_SystemCard_icon">
+                    {icon}
+                </span>
+                <div className="mj_SystemCard_desc">
+                    <b>{title}</b>
+                    {where && <span>{where}</span>}
+                </div>
+                <span className="mj_SystemCard_status">{status}</span>
+                {!actions && (
+                    <details className="mj_SystemCard_menu" ref={menu}>
+                        <summary aria-label="More actions">⋯</summary>
+                        <div>
+                            {menuActions}
+                            {toggle}
+                        </div>
+                    </details>
+                )}
+            </div>
+            {actions && (
+                <div className="mj_SystemCard_actions">
+                    {toggle}
+                    {actions}
+                </div>
+            )}
+            {showTask && <div className="mj_SystemCard_task">{task}</div>}
+            {children}
+        </article>
+    );
+}
+
+const noSubscribe = () => () => undefined;
+
+/** The child's durable state can advance long after the spawn outcome was journaled. */
+export function SpawnSystemCard({
+    source,
+    childId,
+    menuActions,
+    ...props
+}: Omit<React.ComponentProps<typeof SystemCard>, "menuActions"> & {
+    source?: Pick<MatronJournalClient, "subscribe" | "getSnapshot">;
+    childId?: string;
+    menuActions: (finished: boolean) => React.ReactNode;
+}): React.ReactElement {
+    const state = useSyncExternalStore(source?.subscribe ?? noSubscribe, () => {
+        const child = childId && source?.getSnapshot().conversations.find((c) => c.id === childId);
+        return child ? subagentStatus(child) : undefined;
+    });
+    const status =
+        state === "done" ? "Done" : state === "stopped" ? "Stopped" : state === "failed" ? "Failed" : props.status;
+    return (
+        <SystemCard
+            {...props}
+            status={status}
+            menuActions={menuActions(state === "done" || state === "stopped" || state === "failed")}
+        />
+    );
+}
+
+export function SystemGroup({
+    count,
+    ts,
+    children,
+    expanded,
+}: {
+    count: number;
+    ts: number;
+    children: React.ReactNode;
+    expanded?: boolean;
+}): React.ReactElement {
+    return (
+        <li className="mj_SystemGroupRow">
+            <details className="mj_SystemGroup" open={expanded || undefined}>
+                <summary>
+                    <span>{count} updates</span>
+                    <time>{formatClockTime(ts)}</time>
+                </summary>
+                <ol>{children}</ol>
+            </details>
+        </li>
+    );
+}
