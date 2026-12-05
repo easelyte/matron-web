@@ -19,6 +19,9 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-si-error-tint: 10%;
     --mn-pending-si-focus-ring: 3px;
     --mn-pending-si-focus-mix: 28%;
+    --mn-pending-si-message-icon: 24px;
+    --mn-pending-si-sr-only: 1px;
+    --mn-pending-si-key-tracking: 0.06em;
 }
 
 [data-look="new"] .mn_SignIn_note {
@@ -219,4 +222,137 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Welcome_logo {
     width: var(--mn-pending-si-welcome-logo);
     height: var(--mn-pending-si-welcome-logo);
+}
+
+[data-look="new"] .mn_SignIn_card:has([data-two-factor-step="expired"]) .mn_SignIn_note {
+    display: none;
+}
+
+[data-look="new"] .mn_SignIn_message,
+[data-look="new"] .mn_SignIn_setup {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-6);
+    text-align: center;
+}
+
+[data-look="new"] .mn_SignIn_message {
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-7) 0;
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_SignIn_message p,
+[data-look="new"] .mn_SignIn_setup p {
+    margin: 0;
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_SignIn_messageIcon {
+    width: var(--mn-pending-si-message-icon);
+    height: var(--mn-pending-si-message-icon);
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_SignIn_message[role="alert"] .mn_SignIn_messageIcon {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_SignIn_setupHint {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_SignIn_key,
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_list {
+    background: var(--matron-surface-sunken);
+    padding: var(--matron-space-6);
+    border: 0;
+    border-radius: var(--matron-radius-row);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_SignIn_setup > :is(svg, canvas, img, .mj_QrCode_pending) {
+    align-self: center;
+    border-radius: var(--matron-radius-row);
+}
+
+[data-look="new"]
+    .mn_SignIn_step
+    :is([data-forgot-step], [data-reset-password], [data-two-factor-step="enrol"], [data-two-factor-step="expired"])
+    .mj_TwoFactorStep_back,
+[data-look="new"] .mn_SignIn_secondary,
+[data-look="new"] .mn_SignIn_step .mj_TwoFactorSetup_actions :is(button, a) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: var(--matron-height-field);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--mn-pending-radius-field);
+    padding: 0 var(--matron-space-6);
+    background: var(--matron-surface-raised);
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-weight: var(--mn-pending-weight-medium);
+    cursor: pointer;
+    text-decoration: none;
+}
+
+[data-look="new"]
+    .mn_SignIn_step
+    :is([data-forgot-step], [data-reset-password], [data-two-factor-step="enrol"], [data-two-factor-step="expired"])
+    .mj_TwoFactorStep_back {
+    width: 100%;
+}
+
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes {
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes > p {
+    font: inherit;
+}
+
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--matron-space-2) var(--matron-space-6);
+    list-style-position: inside;
+    font-size: var(--matron-type-body);
+    font-weight: var(--mn-pending-weight-regular, 400);
+}
+
+[data-look="new"] .mn_SignIn_step .mj_TwoFactorSetup_actions {
+    font: inherit;
+    justify-content: flex-start;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mn_SignIn_step .mj_RecoveryCodes_saved input {
+    accent-color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_SignIn_copyStatus {
+    position: absolute;
+    width: var(--mn-pending-si-sr-only);
+    height: var(--mn-pending-si-sr-only);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_SignIn_key {
+    letter-spacing: var(--mn-pending-si-key-tracking);
+    user-select: all;
+}
+
+[data-look="new"] .mn_SignIn_recoveryFooter {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    padding-top: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_SignIn_step a:focus-visible,
+[data-look="new"] .mn_SignIn_step input[type="checkbox"]:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-status-working);
+    outline-offset: var(--matron-space-1);
 }

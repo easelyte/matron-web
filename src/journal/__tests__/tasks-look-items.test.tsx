@@ -72,6 +72,50 @@ const within = (variant: DetailVariant, element: React.ReactElement): React.Reac
     <DetailVariantContext.Provider value={variant}>{element}</DetailVariantContext.Provider>
 );
 
+describe("item thread jump to latest", () => {
+    it.each(["current", "new"] as const)("tracks the scroll position in the %s look", async (variant) => {
+        const element = await mount(
+            within(
+                variant,
+                <ItemSkin>
+                    <ItemDetail item={trackerItem()} comments={[]} client={client()} onBack={() => undefined} />
+                </ItemSkin>,
+            ),
+        );
+        const scroll = element.querySelector<HTMLDivElement>(".mj_TrackerDetail_scroll")!;
+        const jump = () => element.querySelector<HTMLButtonElement>(".mj_JumpToBottom");
+        Object.defineProperties(scroll, {
+            scrollHeight: { value: 1200 },
+            clientHeight: { value: 400 },
+        });
+        scroll.scrollTo = jest.fn((options?: ScrollToOptions | number) => {
+            scroll.scrollTop = (typeof options === "object" ? (options.top ?? 0) : 0) - 400;
+            scroll.dispatchEvent(new Event("scroll"));
+        });
+        const move = async (top: number): Promise<void> => {
+            await act(async () => {
+                scroll.scrollTop = top;
+                scroll.dispatchEvent(new Event("scroll"));
+            });
+        };
+        await move(800);
+        expect(jump()).toBeNull();
+        await move(100);
+        if (variant === "current") {
+            expect(jump()).toBeNull();
+            return;
+        }
+        expect(jump()).not.toBeNull();
+        await act(async () => jump()!.click());
+        expect(scroll.scrollTo).toHaveBeenCalledWith({ top: 1200, behavior: "smooth" });
+        expect(jump()).toBeNull();
+        await move(200);
+        expect(jump()).not.toBeNull();
+        await move(800);
+        expect(jump()).toBeNull();
+    });
+});
+
 describe("rows and cards in the new tasks look", () => {
     it.each(["current", "new"] as const)("carries the new look only in the new variant (%s)", async (variant) => {
         const element = await mount(
