@@ -2625,13 +2625,34 @@ let opsMode: OpsFixtureMode | null = null;
     stub.linkDeny = async () => undefined;
     // Settings → Security: two-factor on, and Change Password… accepts "old-password" as the
     // current password (anything else is a wrong password), signing out the phone when asked.
+    // ?tfa=off starts with it off (Set Up…); ?tfa=required has it required for everyone.
+    let tfaOn = fixtureParams.get("tfa") !== "off";
+    let tfaRequired = fixtureParams.get("tfa") === "required";
     stub.twoFactorStatus = async () => ({
-        enabled: true,
-        enabled_at: now - 12 * DAY_MS,
-        recovery_codes_left: 8,
-        required: false,
+        enabled: tfaOn,
+        enabled_at: tfaOn ? now - 12 * DAY_MS : null,
+        recovery_codes_left: tfaOn ? 8 : 0,
+        required: tfaRequired,
         available: true,
     });
+    const fixtureCodes = Array.from({ length: 10 }, (_, i) => `ab${i}k-${i}xq${9 - i}`);
+    stub.twoFactorSetup = async () => ({
+        secret: "JBSWY3DPEHPK3PXP",
+        otpauth_uri: "otpauth://totp/Matron:alice?secret=JBSWY3DPEHPK3PXP&issuer=Matron",
+        issuer: "Matron",
+        account: "alice",
+    });
+    stub.twoFactorEnable = async () => {
+        tfaOn = true;
+        return { recovery_codes: fixtureCodes, signed_out: 0 };
+    };
+    stub.twoFactorRecoveryCodes = async () => ({ recovery_codes: fixtureCodes });
+    stub.twoFactorDisable = async () => {
+        tfaOn = false;
+    };
+    stub.twoFactorPolicy = async (required: boolean) => {
+        tfaRequired = required;
+    };
     // ?admin=1 makes the fixture account an admin, so Settings → Users shows.
     stub.isAdmin = async () => fixtureParams.has("admin");
     stub.changePassword = async (current: string, _next: string, signOutOthers: boolean) => {
