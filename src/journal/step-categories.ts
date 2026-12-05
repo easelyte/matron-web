@@ -486,7 +486,7 @@ export function readablePattern(pattern: string | undefined): string | null {
 
 const quote = (value: string): string => `“${value}”`;
 
-/** A folder's last two segments ("anton/core"). */
+/** A folder's last two segments ("app/core"). */
 export function folderLabel(path: string): string {
     const parts = path.replace(/\/+$/, "").split("/").filter(Boolean);
     const label = parts.slice(-2).join("/") || path;
@@ -1304,6 +1304,7 @@ function toolPhrase(words: string[], vars: Map<string, string[]>, simple?: Simpl
         case "ping":
         case "traceroute":
         case "tailscale":
+        case "wg":
         case "openssl":
         case "nc":
         case "ufw":

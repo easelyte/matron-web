@@ -117,6 +117,7 @@ import {
     CommandPalette,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
+import { JumpToBottom } from "./jump-to-bottom";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
@@ -5470,8 +5471,47 @@ function AgentChatRequestCard({
     if (request.topic) fields.push(["about", "About", request.topic]);
     if (request.justification) fields.push(["why", "Why", request.justification]);
 
+    if (skin)
+        return (
+            <skin.SystemCard
+                icon="↔"
+                title={`${request.fromName || "Agent"} · ${request.ask === "join" ? "Join agent chat" : "Agent chat"}${request.topic ? " · " + request.topic : ""}`}
+                where={request.toName}
+                status={
+                    settled
+                        ? settled.kind === "expired"
+                            ? "Expired"
+                            : settled.approved
+                              ? "Approved"
+                              : "Declined"
+                        : "Asked"
+                }
+                task={
+                    <>
+                        {fields.map(([key, label, value]) => (
+                            <div key={key}>
+                                <b>{label}: </b>
+                                {value}
+                            </div>
+                        ))}
+                    </>
+                }
+                actions={
+                    !isReadOnly && !settled ? agentConsentButtons(skin, sending, handleAnswer, "Decline") : undefined
+                }
+            >
+                {sending && promptStatus("pending", "Sending…")}
+                {!settled && phase.kind === "failed" && <div role="alert">{phase.message}</div>}
+                {settled?.kind === "answered" && coordinatorDecision && (
+                    <span title={agentChatOutcomeText(settled, coordinatorDecision)}>
+                        {agentChatOutcomeText(settled, coordinatorDecision)}
+                    </span>
+                )}
+            </skin.SystemCard>
+        );
+
     return (
-        <div className={`mj_PromptCard mj_PromptCard_chat${skin?.askCardClass(!!settled) ?? ""}`}>
+        <div className={`mj_PromptCard mj_PromptCard_chat`}>
             {promptCardHeader(event.ts, "Agent chat request")}
             <div className="mj_PromptBody">
                 <span className="mj_PromptGlyph" aria-hidden="true">
@@ -6496,6 +6536,7 @@ export function EventContent({
                 return (
                     <AgentSpawnCard
                         timeline
+                        statusSource={skin ? client : undefined}
                         key={`${event.convo_id}:${event.seq}`}
                         event={event}
                         outcome={(requestId ? spawnOutcomes.get(requestId) : undefined) ?? null}
@@ -6660,7 +6701,11 @@ function EventRow({
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
     const skin = useContext(ChatsLookContext);
-    const noticeRow = isSystemNoticeEvent(event) || skin?.quietSystemEvent(event);
+    const compactCard =
+        skin &&
+        event.type === "permission_request" &&
+        ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind));
+    const noticeRow = isSystemNoticeEvent(event) || skin?.quietSystemEvent(event) || compactCard;
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
     const handlers = rowHandlers(event, () => liRef.current);
@@ -6723,6 +6768,15 @@ function EventRow({
                             isReadOnly={isReadOnly}
                             resolvedAction={resolvedAction}
                         />
+                        {skin &&
+                            noticeRow &&
+                            !compactCard &&
+                            !systemNotice(event) &&
+                            !(
+                                event.type === "routine" &&
+                                event.payload.action === "fired" &&
+                                !skin.quietNoticeFailure(event)
+                            ) && <time className="mj_SystemRow_time">{formatClockTime(event.ts)}</time>}
                     </div>
                 </div>
             </div>
@@ -7551,6 +7605,7 @@ type TimelineRow =
     // Show the work OFF: one agent tile per operator turn, and a bridge notice as a one-line row.
     | { key: string; kind: "turn"; turn: Turn }
     | { key: string; kind: "notice"; event: JournalEvent }
+    | { key: string; kind: "systemGroup"; events: JournalEvent[] }
     // Developer view: a helper's card, after the event it started at.
     | { key: string; kind: "helper"; child: Conversation };
 
@@ -7848,10 +7903,10 @@ function Timeline({
         answeredPromptReplies,
         spawnOutcomes,
     ]);
-    const turnRows = useMemo(
-        () => threadRows(turns, { liveLastTurn: lastTurnLive.mode === "running" && Boolean(lastTurnLive.running) }),
-        [turns, lastTurnLive],
-    );
+    const turnRows = useMemo(() => {
+        const live = lastTurnLive.mode === "running" && Boolean(lastTurnLive.running);
+        return chatsSkin?.systemThreadRows(turns, live) ?? threadRows(turns, { liveLastTurn: live });
+    }, [turns, lastTurnLive, chatsSkin]);
     // Forget first-seen stamps once nothing is running, so a later step starts its own clock.
     useEffect(() => {
         if (!sessionRunning) liveSeenRef.current.clear();
@@ -7863,7 +7918,7 @@ function Timeline({
     const showActivityIndicator = showTheWork || !lastTurnHasCard;
     // With Show the work OFF the list is one row per operator turn (plus notices and
     // pending sends) in place of one row per event; the windowing below treats both the same.
-    const displayRows = useMemo((): TimelineRow[] => {
+    const unfoldedRows = useMemo((): TimelineRow[] => {
         const conversation = state.selectedConversationId ?? "";
         const out: TimelineRow[] = [];
         if (showTheWork) {
@@ -7930,6 +7985,10 @@ function Timeline({
         }
         return out;
     }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
+    const displayRows = useMemo(
+        () => chatsSkin?.groupSystemRows(unfoldedRows, visibleEvents) ?? unfoldedRows,
+        [chatsSkin, unfoldedRows, visibleEvents],
+    );
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const scrollToBottom = useCallback((): void => {
         const node = scrollRef.current;
@@ -8132,7 +8191,7 @@ function Timeline({
         const list = listRef.current;
         if (!seenConversationId || !root || !list) return;
         return observeSeenRows({ tracker: client.seen, convoId: seenConversationId, root, list });
-    }, [client, seenConversationId]);
+    }, [client, seenConversationId, chatsSkin]);
 
     // New messages are announced through a live region of their own. The list is not one: with
     // the transcript windowed, rows mount and unmount as the reader scrolls, and a live list would
@@ -8185,6 +8244,10 @@ function Timeline({
             focusTarget.seq,
         );
         let index = seq === undefined ? -1 : rowKeys.indexOf(`${state.selectedConversationId}:e-${seq}`);
+        if (index < 0)
+            index = displayRows.findIndex(
+                (row) => row.kind === "systemGroup" && row.events.some((event) => event.seq === seq),
+            );
         // Show the work OFF: a step or a narration line lives inside its turn's tile.
         const turnOfSeq =
             seq === undefined || index >= 0
@@ -8230,6 +8293,8 @@ function Timeline({
             const live = focusRun.current === run;
             const target = live ? rowFor() : null;
             if (target) {
+                const group = target.closest<HTMLDetailsElement>(".mj_SystemGroup");
+                if (group) group.open = true;
                 if (!flashed) {
                     if (findMatches?.get(focusTarget.seq) !== "current") flash(target);
                     flashed = true;
@@ -8253,6 +8318,7 @@ function Timeline({
     }, [
         client,
         focusTarget,
+        displayRows,
         state.selectedConversationId,
         visibleEvents,
         rowKeys,
@@ -8356,6 +8422,39 @@ function Timeline({
                         }
                         if (row.kind === "helper") {
                             return <DevHelperRow key={row.key} client={client} child={row.child} />;
+                        }
+                        if (row.kind === "systemGroup") {
+                            if (!chatsSkin) return null;
+                            return (
+                                <chatsSkin.SystemGroup
+                                    key={row.key}
+                                    count={row.events.length}
+                                    ts={row.events.at(-1)!.ts}
+                                    expanded={row.events.some(
+                                        (event) => findMatches?.has(event.seq) || focusTarget?.seq === event.seq,
+                                    )}
+                                >
+                                    {row.events.map((event) => (
+                                        <MemoEventRow
+                                            key={event.seq}
+                                            client={client}
+                                            event={event}
+                                            answeredPromptReplies={answeredPromptReplies}
+                                            spawnOutcomes={spawnOutcomes}
+                                            agentChatResolutions={agentChatResolutions}
+                                            coordinatorDecisions={coordinatorDecisions}
+                                            itemCards={itemCards}
+                                            isReadOnly={isReadOnly}
+                                            resolvedAction={resolvedAction}
+                                            findMatch={findMatches?.get(event.seq)}
+                                            continuation={false}
+                                            lastInSection
+                                            inRoom={roomWithPerson}
+                                            rowHandlers={menu.rowHandlers}
+                                        />
+                                    ))}
+                                </chatsSkin.SystemGroup>
+                            );
                         }
                         if (row.kind === "event") {
                             return (
@@ -8489,9 +8588,7 @@ function Timeline({
                 </button>
             )}
             {!isFollowingTail && (
-                <button
-                    className="mj_JumpToBottom"
-                    aria-label="Jump to bottom"
+                <JumpToBottom
                     onClick={() => {
                         pendingPlace.current = undefined;
                         setFollow(true);
@@ -8499,7 +8596,7 @@ function Timeline({
                     }}
                 >
                     {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
-                </button>
+                </JumpToBottom>
             )}
             {menu.state && (
                 <EventRowMenu

@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import { ChatsLookContext } from "../chats-look";
 import type { MatronJournalClient } from "../client";
 import { CompactNudge } from "../compact-nudge";
+import { resetSessionStops } from "../coordinator-consent";
 import { EventContent, ToolStream } from "../components";
 import {
     timelinePartsContext,
@@ -92,22 +93,21 @@ describe("new Chats timeline parts", () => {
                 ),
             );
             // Match the prototype order without a CSS-only reorder that would leave tab order reversed.
-            for (const card of [".mj_PromptCard_spawn", ".mj_PromptCard_chat"]) {
-                const buttons = container.querySelectorAll(card + " .mj_PromptOptions button");
+            for (const card of container.querySelectorAll(".mj_SystemCard")) {
+                const buttons = card.querySelectorAll(".mj_PromptOptions button");
+                if (!buttons.length) continue;
                 expect([...buttons].map((button) => button.textContent)).toEqual(["Approve", "Decline"]);
             }
-            const spawn = container.querySelector(".mj_PromptCard_spawn")!;
-            expect(spawn.querySelector(".mj_PromptLabel")?.textContent).toBe("alice wants to start a session");
-            expect(spawn.querySelector(".mj_SpawnDetail_from")).toBeNull();
-            expect(spawn.querySelector(".mj_SpawnDetail_target .mn_ChatMeta_dot")).not.toBeNull();
-            expect(spawn.querySelector(".mj_SpawnTask")?.textContent).toBeTruthy();
+            const spawn = container.querySelector(".mj_SystemCard")!;
+            expect(spawn.textContent).toContain("alice");
+            expect(spawn.querySelector(".mj_SystemCard_desc")).not.toBeNull();
+            expect(spawn.querySelector(".mj_SystemCard_task")).toBeNull();
             for (const part of [
                 "mj_ToolCard",
                 "mj_LiveTool",
                 "mj_DiffCard",
                 "mj_QueuedReleaseCard",
-                "mj_PromptCard_chat",
-                "mj_PromptCard_spawn",
+                "mj_SystemCard",
                 "mj_QuietLine",
                 "mj_CoordinatorNotice",
                 "mj_CompactNudge",
@@ -118,4 +118,86 @@ describe("new Chats timeline parts", () => {
             await act(async () => root.unmount());
         }
     });
+});
+
+test("compact spawn menu retains open, stop and retry, and follows the child outcome", async () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    let child = { id: "child-example", session_state: "running", session_outcome: null as string | null };
+    const listeners = new Set<() => void>();
+    const sendMessage = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const selectConversation = jest.fn();
+    const client = {
+        getSnapshot: () => ({ conversations: [child] }),
+        subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        sendMessage,
+        selectConversation,
+    } as unknown as MatronJournalClient;
+    const event: JournalEvent = {
+        seq: 1,
+        convo_id: "example-chat",
+        sender: "agent:alice",
+        ts: 1,
+        type: "permission_request",
+        payload: {
+            kind: "agent_spawn",
+            request_id: "example-spawn",
+            task: "Review notes",
+            from_name: "alice",
+            target_name: "box-a",
+        },
+    };
+    const button = (label: string) => [...container.querySelectorAll("button")].find((el) => el.textContent === label)!;
+    try {
+        await act(async () =>
+            root.render(
+                <ChatsLookContext.Provider value={skin}>
+                    <EventContent
+                        client={client}
+                        event={event}
+                        answeredPromptReplies={new Map()}
+                        spawnOutcomes={
+                            new Map([
+                                [
+                                    "example-spawn",
+                                    { outcome: "started", room_id: "example-room", child_convo_id: "child-example" },
+                                ],
+                            ])
+                        }
+                        coordinatorDecisions={
+                            new Map([
+                                [
+                                    "example-chat:1",
+                                    { kind: "spawn", approved: true, reason: "", askId: "example-spawn" },
+                                ],
+                            ])
+                        }
+                    />
+                </ChatsLookContext.Provider>,
+            ),
+        );
+        expect(container.querySelector(".mj_SystemCard_status")?.textContent).toBe("Started");
+        expect(container.querySelector(".mj_SystemCard_menu")?.contains(button("Stop session"))).toBe(true);
+        await act(async () => button("Open").click());
+        expect(selectConversation).toHaveBeenCalledWith("example-room", { suppressNotFound: true });
+        await act(async () => button("Stop session").click());
+        expect(container.querySelector(".mj_CoordinatorBadge_error")).not.toBeNull();
+        await act(async () => button("Stop session").click());
+        expect(sendMessage.mock.calls).toEqual([
+            ["/stop", "child-example"],
+            ["/stop", "child-example"],
+        ]);
+        await act(async () => {
+            child = { ...child, session_state: "done", session_outcome: "interrupted" };
+            listeners.forEach((listener) => listener());
+        });
+        expect(container.querySelector(".mj_SystemCard_status")?.textContent).toBe("Stopped");
+        expect(button("Stop session")).toBeUndefined();
+    } finally {
+        await act(async () => root.unmount());
+        resetSessionStops();
+    }
 });
