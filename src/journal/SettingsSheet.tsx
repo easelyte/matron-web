@@ -964,6 +964,7 @@ export function SettingsSheet({
     onOpenRoutines,
     onSignOut,
     onClose,
+    phoneSectionTabs = false,
 }: {
     client: MatronJournalClient;
     session?: Session;
@@ -986,6 +987,7 @@ export function SettingsSheet({
     onOpenRoutines?: () => void;
     onSignOut: () => void;
     onClose: () => void;
+    phoneSectionTabs?: boolean;
 }): React.ReactElement {
     const preference = useSyncExternalStore(subscribe, getSnapshot);
     const [developerView, setDeveloperView] = useShowTheWork();
@@ -993,6 +995,10 @@ export function SettingsSheet({
     const shellLook = useLook("shell");
     const settingsLook = useLook("settings");
     const sheetRef = useRef<HTMLDivElement>(null);
+    const [listPage, setListPage] = useState(true);
+    const withTabs = phoneSectionTabs && settingsLook === "new" && listPage;
+    const withTabsRef = useRef(withTabs);
+    withTabsRef.current = withTabs;
     // The latest onClose without re-running the focus effect when a caller passes a new function.
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
@@ -1022,6 +1028,25 @@ export function SettingsSheet({
                     "button:not([disabled]), select:not([disabled]), input:not([disabled])",
                 ) ?? []),
             ];
+            if (withTabsRef.current) {
+                // Settings and the section tabs are one phone destination. Keep focus on
+                // that page (not on the covered destination) and include its navigation.
+                const controls = [
+                    ...focusable,
+                    ...document.querySelectorAll<HTMLElement>('[data-testid="shell-tab-bar"] button'),
+                ].filter((element) => element.getClientRects().length > 0);
+                if (!controls.length) return;
+                const index = controls.indexOf(document.activeElement as HTMLElement);
+                const next =
+                    index < 0
+                        ? event.shiftKey
+                            ? controls.length - 1
+                            : 0
+                        : (index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
+                event.preventDefault();
+                controls[next].focus();
+                return;
+            }
             if (focusable.length === 0) return;
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
@@ -1351,7 +1376,7 @@ export function SettingsSheet({
                 ref={sheetRef}
                 className={settingsLook === "new" ? "mj_SettingsSheet mn_SettingsSheet" : "mj_SettingsSheet"}
                 role="dialog"
-                aria-modal="true"
+                aria-modal={!withTabs}
                 aria-labelledby="mj-settings-title"
                 tabIndex={-1}
                 {...(settingsLook === "new" ? lookAttribute("new") : {})}
@@ -1363,6 +1388,7 @@ export function SettingsSheet({
                             phoneDeveloper={developerGroup("-phone")}
                             onClose={onClose}
                             onSignOut={onSignOut}
+                            onListPageChange={setListPage}
                         />
                     </Suspense>
                 ) : (

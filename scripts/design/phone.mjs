@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * sheet, Settings, Search, Memories (list, a memory, the new-memory form), Chats (the list, an
  * open chat, the New Chat sheet, the chat's tasks sheet and a task in it), the full file viewer,
  * the mission page, Projects (this week as tiles and as a list, its page picker, a project) and
- * Boxes on Ops (fleet, history, a box).
+ * Boxes on Ops (fleet, history, a box), Coordinator, rooms and Channels.
  * Each page is opened at 390x844 and 430x932, light and dark, with iPhone safe-area insets emulated (Chromium's own override, and
  * viewport-fit=cover as the app's index.html sets), and checked for:
  *
@@ -52,6 +52,7 @@ const LOOKS = [
     "mission",
     "projects",
     "newsession",
+    "channels",
 ]
     .map((k) => `look.${k}=new`)
     .join("&");
@@ -106,7 +107,7 @@ export const PAGES = {
         params: "screen=for-you&state=list&view=list",
         go: fromMore("Settings", ".mn_Settings"),
         wait: ".mn_Settings",
-        tabBar: false,
+        tabBar: true,
     },
     "settings-group": {
         params: "screen=for-you&state=list&view=list",
@@ -164,6 +165,9 @@ export const PAGES = {
     },
     chats: { params: "screen=chats&list=1", wait: '.mj_ConversationListPanel[data-look="new"]', tabBar: true },
     chat: { params: "screen=chats", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
+    coordinator: { params: "screen=chats&coordinator=1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
+    room: { params: "screen=chats&chat=r-1", wait: '.mj_ChatView_body[data-look="new"]', tabBar: false },
+    channels: { params: "screen=channels&view=list", wait: ".mn_ChList", tabBar: true },
     mission: { params: "screen=mission", wait: ".mj_TrackerPane_body .mn_ConvoRow", tabBar: true },
     // Wait on the loaded screens, not the pane: the pane holds a "Loading…" placeholder until the
     // lazy Projects chunk and its data land, and Projects takes its phone layout once measured.
@@ -788,6 +792,26 @@ async function main() {
                             if (!b || b.width === 0) return false;
                             return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
                         });
+                        if (
+                            [
+                                "chat",
+                                "coordinator",
+                                "room",
+                                "for-you-item",
+                                "viewer-image",
+                                "viewer-notes",
+                                "viewer-wide",
+                            ].includes(name)
+                        ) {
+                            if (await tabBar(tab).isVisible()) found.inset.push("detail tab bar still laid out");
+                        }
+                        if (["chat", "coordinator", "room"].includes(name)) {
+                            const gap = await tab
+                                .locator(".mj_Composer_wrapper:visible")
+                                .evaluate((el) => innerHeight - el.getBoundingClientRect().bottom);
+                            if (Math.abs(gap - (8 + INSETS.bottom)) > 0.5)
+                                found.inset.push(`composer ${gap}px above bottom, want ${8 + INSETS.bottom}px`);
+                        }
                         if (bar !== page.tabBar)
                             found.inset.push(
                                 `tab bar ${bar ? "shown" : "hidden"}, want ${page.tabBar ? "shown" : "hidden"}`,
@@ -800,6 +824,12 @@ async function main() {
                                 animations: "disabled",
                                 caret: "hide",
                             });
+                        if (name === "settings") {
+                            await tabBar(tab).getByRole("button", { name: /^More/ }).click();
+                            await tab.locator(".mn_ShellMore").waitFor();
+                            if (await tab.locator(".mn_Settings").isVisible())
+                                found.inset.push("Settings stayed open after tab navigation");
+                        }
                         const n = Object.values(found).reduce((s, a) => s + a.length, 0);
                         total += n;
                         console.log(`${n ? "FAIL" : "ok  "} ${id}${n ? ` (${n})` : ""}`);

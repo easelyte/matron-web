@@ -194,10 +194,10 @@ describe("the Chats list column", () => {
         }
     });
 
-    it("drops Back on the Coordinator, a root page, in the new frame only", async () => {
+    it("keeps Back on the Coordinator on phones", async () => {
         const back = (): Element | null => container.querySelector(".mj_ChatHeader .mj_BackButton");
         for (const [shell, over, shown] of [
-            ["new", coordinator, false],
+            ["new", coordinator, true],
             ["new", { selectedConversationId: "c1" }, true],
             ["new", pinned, true],
             ["current", coordinator, true],
@@ -208,6 +208,20 @@ describe("the Chats list column", () => {
             window.history.replaceState(null, "", "/");
             await render(signedInClient([convo("c1"), convo("coord")], over));
             expect(back() !== null).toBe(shown);
+        }
+    });
+
+    it("keeps the Coordinator as a root page at rail widths", async () => {
+        const width = mockWindowWidth(1200);
+        try {
+            setLook("shell", "new");
+            await render(signedInClient([convo("c1"), convo("coord")], coordinator));
+            expect(container.querySelector(".mj_ChatHeader .mj_BackButton")).toBeNull();
+            await act(async () => width.resize(390));
+            expect(container.querySelector(".mj_ChatHeader .mj_BackButton")).not.toBeNull();
+            expect(wrapper().dataset.tabbar).toBeUndefined();
+        } finally {
+            width.restore();
         }
     });
 
@@ -431,25 +445,22 @@ describe("the phone tab bar", () => {
         expect(tabBar()!.querySelectorAll('[data-tab][aria-current="page"]')).toHaveLength(0);
     });
 
-    it("lands Chats on the list after the Coordinator, directly or by way of For you", async () => {
+    it("returns to Chats from the Coordinator with Back, then allows tab navigation", async () => {
         setLook("shell", "new");
         const coordinatorOpen = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
         const client = signedInClient([convo("c1"), convo("coord")], coordinatorOpen);
         await render(client);
         expect(tab("coordinator").getAttribute("aria-current")).toBe("page");
-        await act(async () => tab("chats").click());
+        expect(wrapper().dataset.tabbar).toBeUndefined();
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_ChatHeader .mj_BackButton")!.click());
         expect(client.getSnapshot().selectedConversationId).toBeUndefined();
         expect(tab("chats").getAttribute("aria-current")).toBe("page");
         expect(wrapper().dataset.tabbar).toBe("on");
 
-        await act(async () => root.unmount());
-        root = createRoot(container);
-        const again = signedInClient([convo("c1"), convo("coord")], coordinatorOpen);
-        await render(again);
         await act(async () => tab("for-you").click());
         await act(async () => tab("chats").click());
-        expect(again.getSnapshot().trackerView?.open).toBeFalsy();
-        expect(again.getSnapshot().selectedConversationId).toBeUndefined();
+        expect(client.getSnapshot().trackerView?.open).toBeFalsy();
+        expect(client.getSnapshot().selectedConversationId).toBeUndefined();
         expect(tab("chats").getAttribute("aria-current")).toBe("page");
     });
 
@@ -680,15 +691,15 @@ describe("shell layout rules", () => {
     });
     const at = (over: Partial<ClientState>): ClientState => ({ ...base, ...over });
 
-    it("shows the tab bar on roots and lists, and on the Coordinator", () => {
+    it("shows the tab bar on roots and lists", () => {
         expect(shellTabBarVisible(at({}))).toBe(true);
         expect(shellTabBarVisible(at(tracker({})))).toBe(true);
         expect(shellTabBarVisible(at(tracker({ view: "missions" })))).toBe(true);
-        expect(shellTabBarVisible(at({ coordinatorConvoId: "coord", selectedConversationId: "coord" }))).toBe(true);
     });
 
-    it("hides it on a chat, an item, a mission, a project and a memory", () => {
+    it("hides it on chats, items and memories, but not mission or project lists", () => {
         expect(shellTabBarVisible(at({ selectedConversationId: "c1" }))).toBe(false);
+        expect(shellTabBarVisible(at({ coordinatorConvoId: "coord", selectedConversationId: "coord" }))).toBe(false);
         expect(shellTabBarVisible(at(tracker({ selectedItemId: 4 })))).toBe(false);
         // A mission and a project are list pages: the tab bar stays (SH-5).
         expect(shellTabBarVisible(at(tracker({ view: "missions", selectedMissionId: 4 })))).toBe(true);
@@ -697,12 +708,6 @@ describe("shell layout rules", () => {
         // The new-memory form is a pushed page too: its name is empty, not absent.
         expect(shellTabBarVisible(at(tracker({ view: "memories", selectedMemoryName: "" })))).toBe(false);
         expect(shellTabBarVisible(at(tracker({ view: "memories" })))).toBe(true);
-    });
-
-    it("keeps the tabs on chats in the iPhone home-screen app, but not on pushed tracker details", () => {
-        expect(shellTabBarVisible(at({ selectedConversationId: "c1" }), true)).toBe(true);
-        expect(shellTabBarVisible(at(tracker({ selectedItemId: 4 })), true)).toBe(false);
-        expect(shellTabBarVisible(at(tracker({ selectedMemoryName: "m" })), true)).toBe(false);
     });
 
     it("picks the selected tab", () => {

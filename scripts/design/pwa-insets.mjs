@@ -106,7 +106,7 @@ try {
                     status: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
                     bottom: bar && innerHeight - bar.bottom,
                     searchBottom: search && innerHeight - search.bottom,
-                    gap: bar && composer && bar.top - composer.bottom,
+                    composerBottom: composer && innerHeight - composer.bottom,
                     titleTop: title?.top,
                     titleVisible:
                         title &&
@@ -129,7 +129,7 @@ try {
             console.log(theme, name, {
                 ...facts,
                 screenHeaderTop: facts.headerTop + statusHeight,
-                screenTabEnd: screenHeight - facts.bottom,
+                screenTabEnd: facts.bottom === undefined ? undefined : screenHeight - facts.bottom,
             });
             const color = theme === "dark" ? "#141a24" : "#f7f5f0";
             const rgb = theme === "dark" ? "rgb(20, 26, 36)" : "rgb(247, 245, 240)";
@@ -147,15 +147,20 @@ try {
                     problems.push(theme + " " + name + ": " + error.message);
                 }
             };
-            check(() => assert.equal(facts.bottom, 34, "tab bottom"));
-            check(() => assert.equal(facts.searchBottom, 34, "search bottom"));
-            check(() => assert.equal(facts.tabHeight, 62, "tab height"));
-            check(() => assert.equal(facts.tabColor, rgb, "tab page colour"));
+            if (name === "chats") {
+                check(() => assert.equal(facts.bottom, 34, "tab bottom"));
+                check(() => assert.equal(facts.searchBottom, 34, "search bottom"));
+                check(() => assert.equal(facts.tabHeight, 62, "tab height"));
+                check(() => assert.equal(facts.tabColor, rgb, "tab page colour"));
+            } else {
+                check(() => assert.equal(facts.tabHeight, undefined, "tabs hidden on chat"));
+                check(() => assert.equal(facts.searchBottom, undefined, "search hidden on chat"));
+            }
             check(() => assert.equal(facts.headerTop + statusHeight, 54, "header starts below band"));
             check(() => assert.ok(facts.titleTop >= 0 && facts.titleVisible, "title visible below status bar"));
             check(() => assert.equal(facts.status, "default"));
             if (name !== "chats") {
-                check(() => assert.equal(facts.gap, 8, "composer gap"));
+                check(() => assert.equal(facts.composerBottom, 34 + 8, "composer clearance above safe area"));
                 check(() => assert.equal(facts.composerHeight, 60, "composer height"));
                 check(() => assert.equal(facts.fieldHeight, 44, "field height"));
                 check(() => assert.equal(facts.composerPaddingTop, "8px"));
@@ -197,8 +202,23 @@ try {
                     window.visualViewport.dispatchEvent(new Event("resize"));
                 });
                 const visible = await page.locator(".mn_ShellTabBar").isVisible();
-                check(() => assert.ok(visible, "tabs return on keyboard close"));
-                console.log(theme, name, { keyboardGap, tabsHidden: hidden, tabsRestored: visible });
+                check(() => assert.ok(!visible, "tabs remain hidden on keyboard close"));
+                console.log(theme, name, { keyboardGap, tabsHidden: hidden, tabsVisibleAfterKeyboard: visible });
+            }
+            if (name === "chats") {
+                await page.evaluate(() => {
+                    const viewport = window.visualViewport;
+                    Object.defineProperty(viewport, "height", { configurable: true, value: viewport.height - 300 });
+                    viewport.dispatchEvent(new Event("resize"));
+                });
+                const hidden = await page.locator(".mn_ShellTabBar").isHidden();
+                check(() => assert.ok(hidden, "list tabs hide for keyboard"));
+                await page.evaluate(() => {
+                    delete window.visualViewport.height;
+                    window.visualViewport.dispatchEvent(new Event("resize"));
+                });
+                const restored = await page.locator(".mn_ShellTabBar").isVisible();
+                check(() => assert.ok(restored, "list tabs return after keyboard"));
             }
             await page.close();
         }
