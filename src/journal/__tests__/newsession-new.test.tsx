@@ -65,7 +65,7 @@ describe("new session picker model", () => {
         const expected = boxRow(device(1, "box-a"), weekly(91), undefined, NOW);
         expect(a.row).toEqual(expected);
         expect(a.row.nearLimit?.text).toBe("Week 91%");
-        expect(capacityLine(a)).toBe("2 live · Week 91% · 88 GiB free");
+        expect(capacityLine(a)).toBe("2 live · 88 GiB free");
     });
 
     it("drops expired or undated usage without inventing a percentage", () => {
@@ -94,6 +94,7 @@ describe("new session picker model", () => {
         const boxes = rows(entries);
         expect(boxes.map((box) => box.row.name)).toEqual(["box-a", "box-b", "box-c"]);
         expect(boxes.map((box) => Boolean(box.row.mostSpare))).toEqual([false, true, false]);
+        expect(capacityLine(boxes[1])).toBe("2 live · Week 34% · 88 GiB free");
         const screen = boxRows(
             entries.map(([d]) => d),
             (d) => entries.find(([e]) => e.device_id === d.device_id)?.[1],
@@ -213,7 +214,7 @@ describe("New session sheet, new look", () => {
     /** A box's row: its radio and, beside it, its check or Wake. `q` searches both. */
     const boxRowFor = (dialog: HTMLElement, name: string) => {
         const picks = [...dialog.querySelectorAll<HTMLElement>(".mn_Ns_pick")];
-        const index = picks.findIndex((pick) => pick.querySelector(".mn_BoxChip")?.textContent?.includes(name));
+        const index = picks.findIndex((pick) => pick.querySelector(".mn_Ns_boxName")?.textContent?.includes(name));
         const pick = picks[index] as HTMLButtonElement;
         const trail = dialog.querySelectorAll<HTMLElement>(".mn_Ns_boxTrail")[index];
         const q = (selector: string): HTMLElement | null =>
@@ -242,7 +243,7 @@ describe("New session sheet, new look", () => {
         // Not in the design: no "Remember as my defaults" and no Cancel; the × closes the sheet.
         expect(dialog.querySelector('input[type="checkbox"]')).toBeNull();
         expect(dialog.textContent).not.toContain("Remember");
-        expect(dialog.querySelector(".mn_Ns_foot")?.textContent).toBe("Start");
+        expect(dialog.querySelector(".mn_Ns_foot")?.textContent).toBe("Start session");
         expect(dialog.querySelector('.mn_Ns_head button[aria-label="Close"]')).not.toBeNull();
         const folders = [...dialog.querySelectorAll('.mn_Ns_folders [role="radio"]')].map((n) => n.textContent);
         expect(folders).toEqual(["/srv/project", "/home/user/workspace", "Other folder…"]);
@@ -262,15 +263,16 @@ describe("New session sheet, new look", () => {
         const b = boxRowFor(dialog, "box-b");
         const c = boxRowFor(dialog, "box-c");
         expect(a.q(".mn_Ns_state")?.textContent).toBe("Online");
+        expect(dialog.querySelector(".mn_BoxChip_dot")).toBeNull();
         expect(a.q(".mn_Ns_tag_near")?.textContent).toBe("Near limit · Week 91%");
         expect(a.q(".mn_Ns_tag_near")?.getAttribute("title")).toBe("Claude Week at 91%");
-        expect(a.q(".mn_Ns_meta")?.textContent).toBe("2 live · Week 91% · 88 GiB free");
+        expect(a.q(".mn_Ns_meta")?.textContent).toBe("2 live · 88 GiB free");
         expect(a.q('[role="radio"]')?.getAttribute("aria-checked")).toBe("true");
         expect(b.q(".mn_Ns_tag_spare")?.textContent).toBe("Most spare");
         expect(b.q(".mn_Ns_tag_spare")?.getAttribute("title")).toMatch(/^Claude Week: 70% left/);
         expect(c.q(".mn_Ns_state")?.textContent).toBe("Asleep");
         expect(c.pick.disabled).toBe(true);
-        expect(c.q('button[aria-label="Wake box-c"]')).not.toBeNull();
+        expect(c.q('button[aria-label="Wake box-c"]')?.classList.contains("mn_PillButton_outline")).toBe(true);
         expect(a.q('button[aria-label^="Wake"]')).toBeNull();
         expect(dialog.querySelector(".mn_Ns_usage")).toBeNull();
         expect(dialog.querySelector(".mj_NewSessionSheet_usage")).toBeNull();
@@ -352,7 +354,7 @@ describe("New session sheet, new look", () => {
         await act(async () => byText(dialog, ".mn_Ns_segItem", "High").click());
         await act(async () => dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
         await act(async () => typeInto(dialog.querySelector("textarea")!, "Fix the flaky test."));
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(start).toHaveBeenCalledWith(10, "/home/user/workspace", true, {
             model: "sonnet",
             agent: "claude",
@@ -384,7 +386,7 @@ describe("New session sheet, new look", () => {
         expect(dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled).toBe(true);
         expect(dialog.textContent).toContain("Codex picks its own model");
         expect(dialog.textContent).toContain("Not available for Codex sessions");
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(start).toHaveBeenCalledWith(10, "/srv/project", false, {
             model: undefined,
             agent: "codex",
@@ -405,14 +407,14 @@ describe("New session sheet, new look", () => {
         });
         const dialog = await open(client);
         await act(async () => byText(dialog, '.mn_Ns_folders [role="radio"]', "Other folder…").click());
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(start).not.toHaveBeenCalled();
         expect(dialog.querySelector('.mn_Ns_fieldError[role="alert"]')?.textContent).toBe(
             "That folder doesn’t exist on the box.",
         );
         const input = dialog.querySelector<HTMLInputElement>(".mn_Ns_input")!;
         await act(async () => typeInto(input, "/opt/elsewhere"));
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(start).toHaveBeenCalledWith(10, "/opt/elsewhere", false, expect.anything());
         const error = dialog.querySelector('.mn_Ns_fieldError[role="alert"]')!;
         expect(input.getAttribute("aria-describedby")).toBe(error.id);
@@ -424,7 +426,7 @@ describe("New session sheet, new look", () => {
         jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "error", message: "Box is busy." });
         const onClose = jest.fn();
         const dialog = await open(client, { onClose });
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(dialog.querySelector('.mn_Ns_foot [role="alert"]')?.textContent).toBe("Box is busy.");
         expect(onClose).not.toHaveBeenCalled();
     });
@@ -435,7 +437,7 @@ describe("New session sheet, new look", () => {
         jest.spyOn(client, "startSessionRpc").mockReturnValue(new Promise((resolve) => (finish = resolve)));
         const onClose = jest.fn();
         const dialog = await open(client, { onClose });
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(byText(dialog, "button", "Starting…").hasAttribute("disabled")).toBe(true);
         await act(async () => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
         expect(onClose).not.toHaveBeenCalled();
@@ -453,7 +455,7 @@ describe("New session sheet, new look", () => {
         const options = jest.spyOn(client, "sessionOptions").mockRejectedValueOnce(new Error("down"));
         const dialog = await open(client);
         expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Couldn’t reach the box.");
-        expect((byText(dialog, "button", "Start") as HTMLButtonElement).disabled).toBe(true);
+        expect((byText(dialog, "button", "Start session") as HTMLButtonElement).disabled).toBe(true);
         await act(async () => typeInto(dialog.querySelector("textarea")!, "Review the notes"));
         list.mockResolvedValue([BOX_A]);
         await act(async () => byText(dialog, "button", "Retry").click());
@@ -462,7 +464,7 @@ describe("New session sheet, new look", () => {
         options.mockResolvedValue(OPTIONS);
         await act(async () => byText(dialog, "button", "Retry").click());
         expect(dialog.querySelector(".mn_Ns_folders")).not.toBeNull();
-        expect((byText(dialog, "button", "Start") as HTMLButtonElement).disabled).toBe(false);
+        expect((byText(dialog, "button", "Start session") as HTMLButtonElement).disabled).toBe(false);
         expect(dialog.querySelector("textarea")?.value).toBe("Review the notes");
     });
 
@@ -473,18 +475,18 @@ describe("New session sheet, new look", () => {
         const start = jest.spyOn(client, "startSessionRpc");
         const dialog = await open(client);
         expect(dialog.querySelector('[role="status"]')?.textContent).toContain("Loading…");
-        const button = byText(dialog, "button", "Start") as HTMLButtonElement;
+        const button = byText(dialog, "button", "Start session") as HTMLButtonElement;
         expect(button.disabled).toBe(true);
         button.click();
         expect(start).not.toHaveBeenCalled();
         await act(async () => finish([BOX_A]));
-        expect((byText(dialog, "button", "Start") as HTMLButtonElement).disabled).toBe(false);
+        expect((byText(dialog, "button", "Start session") as HTMLButtonElement).disabled).toBe(false);
     });
 
     it("says so when the account has no box", async () => {
         const dialog = await open(new MatronJournalClient(), { boxes: [] });
         expect(dialog.textContent).toContain("No box connected");
-        expect((byText(dialog, "button", "Start") as HTMLButtonElement).disabled).toBe(true);
+        expect((byText(dialog, "button", "Start session") as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("wakes a sleeping box from its row and picks it when no box was up", async () => {
@@ -527,7 +529,7 @@ describe("New session sheet, new look", () => {
             jest.spyOn(client, "startSessionRpc").mockReturnValue(new Promise((resolve) => (finish = resolve)));
             const options = jest.spyOn(client, "sessionOptions").mockResolvedValue(OPTIONS);
             const dialog = await open(client);
-            await act(async () => byText(dialog, "button", "Start").click());
+            await act(async () => byText(dialog, "button", "Start session").click());
             const second = byText(dialog, '.mn_Ns_folders [role="radio"]', "/home/user/workspace");
             expect(second.getAttribute("aria-disabled")).toBe("true");
             expect(second.hasAttribute("disabled")).toBe(false);
@@ -606,7 +608,7 @@ describe("New session sheet, new look", () => {
                 message: "Couldn't reach that box — try again.",
             });
             const dialog = await open(client);
-            await act(async () => byText(dialog, "button", "Start").click());
+            await act(async () => byText(dialog, "button", "Start session").click());
             expect(boxRowFor(dialog, "box-a").q('button[aria-label="Wake box-a"]')).not.toBeNull();
             expect(dialog.querySelector('.mn_Ns_foot [role="alert"]')?.textContent).toBe(
                 "Couldn't reach that box — try again.",
@@ -619,14 +621,14 @@ describe("New session sheet, new look", () => {
         const start = jest.spyOn(client, "startSessionRpc").mockResolvedValue({ kind: "error", message: "No." });
         const dialog = await open(client);
         const key = (call: number): string => (start.mock.calls[call][3] as { idempotencyKey: string }).idempotencyKey;
-        await act(async () => byText(dialog, "button", "Start").click());
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         await act(async () => byText(dialog, '.mn_Ns_folders [role="radio"]', "/home/user/workspace").click());
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         await act(async () => byText(dialog, ".mn_Ns_segItem", "High").click());
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         await act(async () => dialog.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         const keys = [0, 1, 2, 3, 4].map(key);
         expect(new Set(keys).size).toBe(5);
     });
@@ -640,7 +642,7 @@ describe("New session sheet, new look", () => {
         jest.spyOn(client, "selectConversation").mockResolvedValue(undefined);
         const onClose = jest.fn();
         const dialog = await open(client, { onClose });
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         await act(async () => byText(dialog, "button", "Try again").click());
         expect(start).toHaveBeenCalledTimes(2);
         expect(start.mock.calls[1]).toEqual(start.mock.calls[0]);
@@ -666,7 +668,7 @@ describe("New session sheet, new look", () => {
         expect(byText(dialog, ".mn_Ns_segItem", "High").getAttribute("aria-checked")).toBe("true");
         await act(async () => byText(dialog, '.mn_Ns_folders [role="radio"]', "/srv/project").click());
         await act(async () => byText(dialog, ".mn_Ns_segItem", "Codex").click());
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(start).toHaveBeenCalledWith(10, "/srv/project", false, expect.objectContaining({ agent: "codex" }));
         expect(localStorage.getItem("matron.newSessionDefaults.10")).toBe(stored);
     });
@@ -756,7 +758,7 @@ describe("New session sheet, new look", () => {
         expect(menuItems().map((item) => item.textContent)).toEqual(["Default", "Opus", "Sonnet"]);
         expect(menuItems()[0].getAttribute("aria-checked")).toBe("true");
         await act(async () => key(menu()!, "Escape"));
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(start).toHaveBeenCalledWith(10, "/srv/project", false, expect.objectContaining({ model: undefined }));
     });
 
@@ -767,7 +769,7 @@ describe("New session sheet, new look", () => {
         await pickModel(dialog, "Sonnet");
         expect(menu()).toBeNull();
         expect(modelButton(dialog).textContent).toBe("Sonnet");
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(start).toHaveBeenCalledWith(10, "/srv/project", false, {
             model: "sonnet",
             agent: "claude",
@@ -835,7 +837,7 @@ describe("New session sheet, new look", () => {
         expect(menu()).toBeNull();
         expect(modelButton(dialog).textContent).toBe("Default");
         expect(modelButton(dialog).disabled).toBe(true);
-        await act(async () => byText(dialog, "button", "Start").click());
+        await act(async () => byText(dialog, "button", "Start session").click());
         expect(start).toHaveBeenLastCalledWith(
             10,
             "/srv/project",

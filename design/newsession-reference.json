@@ -1,0 +1,74 @@
+{
+    "web-light": {
+        "dots": 1,
+        "outsideDots": 0,
+        "capacity": "N live \u00b7 N GB free",
+        "near": true,
+        "label": "Start session",
+        "wake": {
+            "background": [255, 255, 255, 255],
+            "borderColour": [216, 209, 197, 255],
+            "borderWidth": 1,
+            "height": 26
+        },
+        "start": {
+            "background": [10, 96, 109, 255],
+            "width": 156,
+            "height": 28
+        }
+    },
+    "web-dark": {
+        "dots": 1,
+        "outsideDots": 0,
+        "capacity": "N live \u00b7 N GB free",
+        "near": true,
+        "label": "Start session",
+        "wake": {
+            "background": [38, 49, 67, 255],
+            "borderColour": [44, 54, 70, 255],
+            "borderWidth": 1,
+            "height": 26
+        },
+        "start": {
+            "background": [110, 205, 220, 255],
+            "width": 156,
+            "height": 28
+        }
+    },
+    "iphone-light": {
+        "dots": 1,
+        "outsideDots": 0,
+        "capacity": "N live \u00b7 N GB free",
+        "near": true,
+        "label": "Start session",
+        "wake": {
+            "background": [255, 255, 255, 255],
+            "borderColour": [216, 209, 197, 255],
+            "borderWidth": 1,
+            "height": 44
+        },
+        "start": {
+            "background": [10, 96, 109, 255],
+            "width": 346,
+            "height": 44
+        }
+    },
+    "iphone-dark": {
+        "dots": 1,
+        "outsideDots": 0,
+        "capacity": "N live \u00b7 N GB free",
+        "near": true,
+        "label": "Start session",
+        "wake": {
+            "background": [38, 49, 67, 255],
+            "borderColour": [44, 54, 70, 255],
+            "borderWidth": 1,
+            "height": 44
+        },
+        "start": {
+            "background": [110, 205, 220, 255],
+            "width": 346,
+            "height": 44
+        }
+    }
+}
