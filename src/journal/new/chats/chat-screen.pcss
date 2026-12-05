@@ -1161,14 +1161,6 @@ Please see LICENSE files in the repository root for full details.
     top: auto;
     right: var(--mn-send-right);
     bottom: var(--mn-pending-cap-gap);
-    z-index: 3;
-    width: var(--matron-height-send);
-    height: var(--matron-height-send);
-    background: var(--matron-surface-card);
-    box-shadow:
-        0 0 0 var(--matron-border-hair) var(--matron-line-default),
-        var(--matron-shadow-float);
-    color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mj_StopTurn ~ .mj_JumpToBottom,
@@ -1181,8 +1173,6 @@ Please see LICENSE files in the repository root for full details.
     right: calc(var(--mn-send-right) + 2 * (var(--matron-height-send) + var(--mn-pending-cap-gap)));
 }
 
-[data-look="new"] .mj_JumpToBottom:hover,
-[data-look="new"] .mj_JumpToLastOwn:hover,
 [data-look="new"] .mj_StopTurn:hover {
     background: var(--matron-surface-sunken);
 }
@@ -1896,4 +1886,221 @@ Please see LICENSE files in the repository root for full details.
         line-height: 15px;
         color: var(--matron-text-secondary);
     }
+}
+
+/* Compact timeline notices and disclosure runs. */
+[data-look="new"] .mj_SystemGroupRow {
+    list-style: none;
+    min-width: 0;
+}
+
+[data-look="new"] .mj_SystemGroup {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_SystemGroup > summary {
+    cursor: pointer;
+    box-sizing: border-box;
+    align-content: center;
+    min-height: var(--matron-height-button);
+    padding: var(--matron-space-1) var(--matron-space-4);
+}
+
+[data-look="new"] .mj_SystemGroup > summary time {
+    float: right;
+}
+
+[data-look="new"] .mj_SystemGroup > ol {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .markdown-body {
+    position: relative;
+}
+
+[data-look="new"] .mj_EventTile_systemNotice :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine) {
+    width: 100%;
+    box-sizing: border-box;
+    background: transparent;
+    border-radius: 0;
+    margin: 0;
+    padding: var(--matron-space-1) var(--matron-space-4);
+    gap: var(--matron-space-4);
+    font-size: var(--matron-type-meta);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_QuietLine_failed {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_chevron {
+    display: none;
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_time {
+    display: inline;
+}
+
+[data-look="new"] .mj_SystemRow_time {
+    position: absolute;
+    right: var(--matron-space-4);
+    top: var(--matron-space-1);
+    pointer-events: none;
+}
+
+[data-look="new"] :is(.mj_SystemRow_time, .mj_SystemGroup time, .mj_SystemNotice_time) {
+    font-size: var(--matron-type-label);
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice:has(.mj_SystemRow_time) :is(.mj_TrackerMissionNotice, .mj_QuietLine) {
+    padding-right: calc(var(--matron-space-7) * 4);
+}
+
+[data-look="new"] .mj_SystemCard {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+    border-radius: var(--matron-radius-card);
+    padding: var(--matron-space-4) var(--matron-space-6);
+    color: var(--matron-text-primary);
+    min-width: 0;
+}
+
+[data-look="new"] .mj_SystemCard_top {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_SystemCard_desc {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--matron-space-1) var(--matron-space-4);
+}
+
+[data-look="new"] .mj_SystemCard_desc b {
+    font-size: var(--matron-type-body);
+    font-weight: 600;
+    line-height: var(--matron-line-body-ratio);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] :is(.mj_SystemCard_desc span, .mj_SystemCard_task, .mj_SystemCard button) {
+    font-size: var(--matron-type-meta);
+    color: var(--matron-text-secondary);
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mj_SystemCard_status {
+    font-size: var(--matron-type-label);
+    background: var(--matron-surface-sunken);
+    border-radius: var(--matron-radius-chip);
+    padding: var(--matron-space-1) var(--matron-space-3);
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_SystemCard_menu {
+    position: relative;
+    flex: none;
+}
+
+[data-look="new"] .mj_SystemCard_menu summary {
+    cursor: pointer;
+    list-style: none;
+    min-width: var(--matron-height-button);
+    min-height: var(--matron-height-button);
+    text-align: center;
+    align-content: center;
+    font-size: var(--matron-type-bar);
+}
+
+[data-look="new"] .mj_SystemCard_menu > div {
+    position: absolute;
+    right: 0;
+    z-index: 10;
+    background: var(--matron-surface-raised);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    padding: var(--matron-space-4);
+    min-width: 12em;
+    box-shadow: var(--matron-shadow-popover);
+}
+
+[data-look="new"] .mj_SystemCard button {
+    cursor: pointer;
+    min-height: var(--matron-height-button);
+    padding: var(--matron-space-1) var(--matron-space-4);
+    border: 0;
+    border-radius: var(--matron-radius-row);
+    background: transparent;
+}
+
+[data-look="new"] .mj_SystemCard_actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-2);
+    margin-left: var(--matron-space-7);
+}
+
+[data-look="new"] .mj_SystemCard_actions .mj_PromptOptions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-2);
+    padding: 0;
+    margin: 0;
+}
+
+[data-look="new"] .mj_SystemCard:has(.mj_SystemCard_actions) .mj_SystemCard_desc {
+    flex-direction: column;
+    gap: 0;
+}
+
+[data-look="new"] .mj_SystemCard .mj_PromptOption_affirmative {
+    background: transparent;
+    color: var(--matron-accent-fill);
+}
+
+[data-look="new"] .mj_SystemCard button:hover {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mj_SystemCard_task {
+    padding-top: var(--matron-space-4);
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mj_SystemCard_task pre {
+    white-space: pre-wrap;
+}
+
+@container mj-chat (max-width: 600px) {
+    [data-look="new"] :is(.mj_SystemGroup > summary, .mj_SystemCard button, .mj_SystemCard_menu summary) {
+        min-height: var(--matron-height-glass);
+        min-width: var(--matron-height-glass);
+    }
+}
+
+[data-look="new"] .mj_SystemCard_menu > div > button {
+    display: block;
+    width: 100%;
+    text-align: left;
+}
+
+[data-look="new"] .mj_SystemCard_menu .mj_CoordinatorBadge {
+    margin: 0;
 }

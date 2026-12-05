@@ -13,7 +13,11 @@ import { workerKind, type MatronJournalClient } from "../../client";
 import { bridgeTextKind } from "../../turn-assembly";
 import { noticeText } from "../../turn-card";
 import { asNumber, asString, isObject, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
-import { quietNoticeFailure, quietSystemEvent } from "./quiet-system";
+import { unanswerableAgentRequestNotice } from "../../agent-chat";
+import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./quiet-system";
+import { SystemCard } from "./SystemCards";
+import { routineNotice } from "../../coordinator-notices";
+import { formatClockTime } from "../../date-format";
 import { systemNotice, type SystemNotice } from "../../system-notice";
 
 function hasQuietLine(event: JournalEvent): boolean {
@@ -85,12 +89,48 @@ function quietNoticeText(event: JournalEvent, text: string): React.ReactElement 
 
 export function quietLine(event: JournalEvent, client: MatronJournalClient): React.ReactElement | undefined {
     switch (event.type) {
+        case "permission_request": {
+            if (!malformedAgentRequest(event)) return undefined;
+            const spawn = event.payload.kind === "agent_spawn";
+            const text = spawn
+                ? asString(event.payload.topic) || "Agent spawn request"
+                : unanswerableAgentRequestNotice(event.payload);
+            return (
+                <details className="mj_SystemNotice">
+                    <summary>
+                        <span aria-hidden="true" className="mj_SystemNotice_icon">
+                            {spawn ? "↗" : "↔"}
+                        </span>
+                        <span className="mj_SystemNotice_summary">{text}</span>
+                        <time className="mj_SystemNotice_time">{formatClockTime(event.ts)}</time>
+                    </summary>
+                    <div className="mj_SystemNotice_body">{asString(event.payload.task) || text}</div>
+                </details>
+            );
+        }
         case "mission":
             return <MissionNotice client={client} event={event} label={quietNoticeText} />;
         case "memory":
             return <MemoryNotice client={client} event={event} label={quietNoticeText} />;
+        case "routine": {
+            if (event.payload.action !== "fired" || routineNotice(event.payload)?.glyph === "warning")
+                return <CoordinatorEventNotice event={event} warningClass=" mj_QuietLine_failed" />;
+            const p = event.payload;
+            return (
+                <SystemCard
+                    icon="◷"
+                    title={`Coordinator · ${asString(p.name)}`}
+                    where={
+                        asString(p.target_name) ||
+                        client.getSnapshot().conversations.find((c) => c.id === event.convo_id)?.agent_device_name ||
+                        undefined
+                    }
+                    status={p.outcome === "applied deferred" ? "Queued" : "Done"}
+                    task={asString(p.task) || "Task text not recorded."}
+                />
+            );
+        }
         case "coordinator":
-        case "routine":
         case "consent_decision":
             return <CoordinatorEventNotice event={event} warningClass=" mj_QuietLine_failed" />;
         default:

@@ -20,12 +20,13 @@ Please see LICENSE files in the repository root for full details.
  * The secret and the recovery codes are only ever shown here, in the user's own browser.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { JournalApiError } from "./api";
 import type { HeldSignIn, MatronJournalClient, TwoFactorChallenge } from "./client";
 import { AccountEmailRow } from "./AccountEmail";
 import { ChangePassword } from "./ChangePassword";
+import { SignInStepContext } from "./new/signin/step-context";
 import { useLook } from "./look";
 import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
@@ -101,10 +102,16 @@ export function RecoveryCodes({
     busy?: boolean;
     focusSaved?: boolean;
 }): React.ReactElement {
+    const presentation = useContext(SignInStepContext);
     const [saved, setSaved] = useState(false);
     const feedback = useFeedback(useLook("settings") === "new");
     const [copied, setCopied] = useState(false);
     const text = `Matron recovery codes\nEach code works once, in place of a code from your authenticator app.\n\n${codes.join("\n")}\n`;
+    const done = (
+        <button type="button" className="mj_RecoveryCodes_done" disabled={!saved || busy} onClick={onDone}>
+            {doneLabel}
+        </button>
+    );
     return (
         <div className="mj_RecoveryCodes">
             <p>
@@ -119,17 +126,21 @@ export function RecoveryCodes({
                 ))}
             </ol>
             <div className="mj_TwoFactorSetup_actions">
-                <button
-                    type="button"
-                    data-action="copy-recovery-codes"
-                    onClick={() =>
-                        void copyText(codes.join("\n")).then((ok) =>
-                            feedback ? feedback(copyFeedback(ok)) : setCopied(ok),
-                        )
-                    }
-                >
-                    {copied ? "Copied" : "Copy"}
-                </button>
+                {presentation ? (
+                    <presentation.CopyButton text={codes.join("\n")} label="Copy" action="copy-recovery-codes" />
+                ) : (
+                    <button
+                        type="button"
+                        data-action="copy-recovery-codes"
+                        onClick={() =>
+                            void copyText(codes.join("\n")).then((ok) =>
+                                feedback ? feedback(copyFeedback(ok)) : setCopied(ok),
+                            )
+                        }
+                    >
+                        {copied ? "Copied" : "Copy"}
+                    </button>
+                )}
                 <a
                     href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`}
                     download="matron-recovery-codes.txt"
@@ -142,15 +153,13 @@ export function RecoveryCodes({
                 <input
                     type="checkbox"
                     checked={saved}
-                    autoFocus={focusSaved}
+                    autoFocus={focusSaved || !!presentation}
                     data-recovery-saved
                     onChange={(event) => setSaved(event.target.checked)}
                 />
                 I&apos;ve saved these codes
             </label>
-            <button type="button" className="mj_RecoveryCodes_done" disabled={!saved || busy} onClick={onDone}>
-                {doneLabel}
-            </button>
+            {presentation ? <div className="mn_SignIn_recoveryFooter">{done}</div> : done}
         </div>
     );
 }
@@ -335,6 +344,8 @@ function EnrolStep({
     challenge: TwoFactorChallenge;
     onBack: (message?: string) => void;
 }): React.ReactElement {
+    const presentation = useContext(SignInStepContext);
+    const [expired, setExpired] = useState<string>();
     const [setup, setSetup] = useState<TwoFactorSetup>();
     const [code, setCode] = useState("");
     const [busy, setBusy] = useState(false);
@@ -351,13 +362,21 @@ function EnrolStep({
                 if (live) setSetup(loaded);
             },
             (failure: unknown) => {
-                if (live) onBackRef.current(messageOf(failure));
+                if (live) {
+                    if (presentation && ticketSpent(failure))
+                        setExpired(
+                            failure instanceof JournalApiError && failure.code === "two_factor_ticket_invalid"
+                                ? "Sign-in timed out. Enter your password again."
+                                : messageOf(failure),
+                        );
+                    else onBackRef.current(messageOf(failure));
+                }
             },
         );
         return () => {
             live = false;
         };
-    }, [client, challenge]);
+    }, [client, challenge, presentation]);
 
     const submit = async (event: React.FormEvent): Promise<void> => {
         event.preventDefault();
@@ -369,11 +388,17 @@ function EnrolStep({
             setHeld({ codes: result.recoveryCodes, finish: result.finish });
         } catch (failure) {
             if (ticketSpent(failure)) {
-                onBack(
+                const message =
                     failure instanceof JournalApiError && failure.code === "bad_code"
                         ? "Too many wrong codes. Enter your password again."
-                        : messageOf(failure),
-                );
+                        : messageOf(failure);
+                if (presentation)
+                    setExpired(
+                        failure instanceof JournalApiError && failure.code === "two_factor_ticket_invalid"
+                            ? "Sign-in timed out. Enter your password again."
+                            : message,
+                    );
+                else onBack(message);
                 return;
             }
             setError(messageOf(failure));
@@ -382,9 +407,21 @@ function EnrolStep({
         setBusy(false);
     };
 
+    if (expired && presentation) {
+        return (
+            <div className="mj_LoginForm mj_TwoFactorStep" data-two-factor-step="expired">
+                <presentation.Message icon="alert">{expired}</presentation.Message>
+                <button className="mj_TwoFactorStep_back" type="button" autoFocus onClick={() => onBack(expired)}>
+                    Back to sign in
+                </button>
+            </div>
+        );
+    }
+
     if (held) {
         return (
             <div className="mj_LoginForm mj_TwoFactorStep" data-two-factor-step="recovery-codes">
+                {presentation && <presentation.Title>Recovery Codes</presentation.Title>}
                 <p className="mj_TwoFactorStep_text">
                     <strong>Two-factor sign-in is on.</strong>
                 </p>
@@ -405,11 +442,23 @@ function EnrolStep({
 
     return (
         <form className="mj_LoginForm mj_TwoFactorStep" data-two-factor-step="enrol" onSubmit={(e) => void submit(e)}>
+            {presentation && <presentation.Title>Set up two-factor sign-in</presentation.Title>}
             <p className="mj_TwoFactorStep_text">
                 This server requires two-factor sign-in. Set it up with an authenticator app such as Google
                 Authenticator or 1Password, then enter the code it shows.
             </p>
-            {setup ? <SetupCode setup={setup} /> : <p role="status">Getting a setup code…</p>}
+            {setup ? (
+                presentation ? (
+                    <presentation.Setup
+                        setup={setup}
+                        qr={<QrCode value={setup.otpauth_uri} size={180} label="Two-factor setup QR code" />}
+                    />
+                ) : (
+                    <SetupCode setup={setup} />
+                )
+            ) : (
+                <p role="status">Getting a setup code…</p>
+            )}
             <label className="mj_LoginField" htmlFor="mj_LoginForm_code">
                 <span className="mj_LoginField_label">Code from the app</span>
                 <CodeInput id="mj_LoginForm_code" value={code} onChange={setCode} allowRecovery={false} />

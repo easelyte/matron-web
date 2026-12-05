@@ -244,8 +244,12 @@ describe("sign-in screen", () => {
 
             expect($(".mn_SignIn_card .mn_SignIn_step [data-forgot-step=ask]")).not.toBeNull();
             expect(field("mj_LoginForm_identifier")?.value).toBe("alice");
+            expect($(".mn_SignIn_title")?.textContent).toBe("Forgot password?");
+            expect(document.activeElement).toBe(field("mj_LoginForm_identifier"));
             await submitForm();
             expect(forgot).toHaveBeenCalledWith("https://chat.example.com", "alice");
+            expect($(".mn_SignIn_title")?.textContent).toBe("Check your email");
+            expect($(".mn_SignIn_message[role=status] svg")).not.toBeNull();
             const back = [...container.querySelectorAll("button")].find((b) => b.textContent === "Back to sign in");
             await act(async () => back!.click());
             expect($(".mn_SignIn_form #mj_LoginForm_password")).not.toBeNull();

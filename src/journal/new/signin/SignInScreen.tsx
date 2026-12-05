@@ -16,9 +16,11 @@ Please see LICENSE files in the repository root for full details.
  * frame shares. Loaded in its own chunk (deferred-ui.tsx), so the current look never downloads it.
  */
 
-import React, { type ReactNode } from "react";
+import React, { useState, type ReactNode } from "react";
 
 import { lookAttribute } from "../../look";
+import { SignInStepContext } from "./step-context";
+import { StepTitleContext, stepPresentation } from "./StepPresentation";
 import type { SignInView } from "./types";
 import "../primitives/primitives.pcss";
 import "./signin-frame.pcss";
@@ -31,6 +33,7 @@ export function SignInScreen({
     /** The current look, which deferred-ui shows if this chunk cannot load. Not drawn here. */
     currentLook?: ReactNode;
 }): React.ReactElement {
+    const [stepTitle, setStepTitle] = useState<string>();
     return (
         <div className="mn_SignInPage" {...lookAttribute("new")}>
             <main className="mn_SignIn">
@@ -38,11 +41,19 @@ export function SignInScreen({
                     <header className="mn_SignIn_head">
                         <span className="mn_SignIn_logo mn_BrandMark" role="img" aria-label={view.brand} />
                         <h1 className="mn_SignIn_title" id="mn_SignIn_title">
-                            {view.title ?? `Sign in to ${view.brand}`}
+                            {stepTitle ?? view.title ?? `Sign in to ${view.brand}`}
                         </h1>
-                        {view.serverNote && <p className="mn_SignIn_note">{view.serverNote}</p>}
+                        {view.serverNote && !stepTitle && <p className="mn_SignIn_note">{view.serverNote}</p>}
                     </header>
-                    {view.step ? <div className="mn_SignIn_step">{view.step}</div> : <SignInForm view={view} />}
+                    {view.step ? (
+                        <StepTitleContext.Provider value={setStepTitle}>
+                            <SignInStepContext.Provider value={stepPresentation}>
+                                <div className="mn_SignIn_step">{view.step}</div>
+                            </SignInStepContext.Provider>
+                        </StepTitleContext.Provider>
+                    ) : (
+                        <SignInForm view={view} />
+                    )}
                 </section>
                 {view.privacyPolicyUrl && (
                     <a className="mn_SignIn_privacy" href={view.privacyPolicyUrl} target="_blank" rel="noreferrer">

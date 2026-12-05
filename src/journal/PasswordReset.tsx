@@ -19,13 +19,14 @@ Please see LICENSE files in the repository root for full details.
  * sends mail stay in the first download (reset-link.ts).
  */
 
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 
 import { JournalApiError } from "./api";
 import { newPasswordProblem } from "./password-rules";
 import { errorMessage, type MatronJournalClient } from "./client";
 import { NewSignInScreen, RESET_TITLE } from "./deferred-ui";
 import { useLook } from "./look";
+import { SignInStepContext } from "./new/signin/step-context";
 import type { SignInView } from "./new/signin/types";
 
 const ignore = (): void => undefined;
@@ -55,6 +56,7 @@ export function ForgotPasswordForm({
     initialIdentifier: string;
     onBack: () => void;
 }): React.ReactElement {
+    const presentation = useContext(SignInStepContext);
     const [identifier, setIdentifier] = useState(initialIdentifier);
     const [busy, setBusy] = useState(false);
     const [sent, setSent] = useState(false);
@@ -77,10 +79,23 @@ export function ForgotPasswordForm({
     if (sent) {
         return (
             <div className="mj_LoginForm mj_TwoFactorStep" data-forgot-step="sent">
-                <p className="mj_TwoFactorStep_text" role="status">
-                    {RESET_LINK_SENT}
-                </p>
-                <button className="mj_LoginSubmit" type="button" data-autofocus onClick={onBack}>
+                {presentation ? (
+                    <>
+                        <presentation.Title>Check your email</presentation.Title>
+                        <presentation.Message icon="mail">{RESET_LINK_SENT}</presentation.Message>
+                    </>
+                ) : (
+                    <p className="mj_TwoFactorStep_text" role="status">
+                        {RESET_LINK_SENT}
+                    </p>
+                )}
+                <button
+                    className="mj_LoginSubmit"
+                    type="button"
+                    data-autofocus
+                    autoFocus={!!presentation}
+                    onClick={onBack}
+                >
                     Back to sign in
                 </button>
             </div>
@@ -89,6 +104,7 @@ export function ForgotPasswordForm({
 
     return (
         <form className="mj_LoginForm mj_TwoFactorStep" data-forgot-step="ask" onSubmit={(e) => void submit(e)}>
+            {presentation && <presentation.Title>Forgot password?</presentation.Title>}
             <label className="mj_LoginField" htmlFor="mj_LoginForm_identifier">
                 <span className="mj_LoginField_label">Username or email</span>
                 <input
@@ -96,7 +112,8 @@ export function ForgotPasswordForm({
                     type="text"
                     value={identifier}
                     onChange={(event) => setIdentifier(event.target.value)}
-                    autoComplete="username"
+                    placeholder={presentation ? "alice@example.com" : undefined}
+                    autoComplete={presentation ? "email" : "username"}
                     autoCorrect="off"
                     autoCapitalize="none"
                     autoFocus
@@ -123,6 +140,27 @@ export function ForgotPasswordForm({
 export const PASSWORD_RESET_DONE =
     "Your password has been reset. You've been signed out everywhere; sign in with your new password.";
 export const RESET_LINK_INVALID = "This link has expired or has already been used. Ask for a new one.";
+
+function ResetAction({ children, onClick }: { children: React.ReactNode; onClick: () => void }): React.ReactElement {
+    const presentation = useContext(SignInStepContext);
+    return (
+        <button className="mj_LoginSubmit" type="button" autoFocus={!!presentation} onClick={onClick}>
+            {children}
+        </button>
+    );
+}
+
+function ResetMessage({ invalid }: { invalid?: boolean }): React.ReactElement {
+    const presentation = useContext(SignInStepContext);
+    const message = invalid ? RESET_LINK_INVALID : PASSWORD_RESET_DONE;
+    return presentation ? (
+        <presentation.Message icon={invalid ? "alert" : "check"}>{message}</presentation.Message>
+    ) : (
+        <p className="mj_TwoFactorStep_text" role={invalid ? "alert" : "status"}>
+            {message}
+        </p>
+    );
+}
 
 export function ResetPasswordPage({
     client,
@@ -224,28 +262,18 @@ export function ResetPasswordPage({
             )}
             {phase === "done" && (
                 <div className="mj_LoginForm mj_TwoFactorStep">
-                    <p className="mj_TwoFactorStep_text" role="status">
-                        {PASSWORD_RESET_DONE}
-                    </p>
-                    <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("sign-in")}>
-                        Sign in
-                    </button>
+                    <ResetMessage />
+                    <ResetAction onClick={() => onLeave("sign-in")}>Sign in</ResetAction>
                 </div>
             )}
             {phase === "invalid" && (
                 <div className="mj_LoginForm mj_TwoFactorStep">
-                    <p className="mj_TwoFactorStep_text" role="alert">
-                        {RESET_LINK_INVALID}
-                    </p>
+                    <ResetMessage invalid />
                     {signedIn ? (
-                        <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("sign-in")}>
-                            Back to {brand}
-                        </button>
+                        <ResetAction onClick={() => onLeave("sign-in")}>Back to {brand}</ResetAction>
                     ) : (
                         <>
-                            <button className="mj_LoginSubmit" type="button" onClick={() => onLeave("forgot")}>
-                                Forgot password?
-                            </button>
+                            <ResetAction onClick={() => onLeave("forgot")}>Forgot password?</ResetAction>
                             <button className="mj_TwoFactorStep_back" type="button" onClick={() => onLeave("sign-in")}>
                                 Back to sign in
                             </button>

@@ -76,11 +76,13 @@ jobs:
             - run: pnpm design:fidelity
             # For you row typography and spacing against the prototype at 1440, 1000 and 390.
             - run: pnpm design:for-you --strict
+            - run: pnpm design:foryou-actions --strict
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:chat-cards --strict
+            - run: pnpm design:system-lines
             - run: pnpm design:menus --strict
             - run: node scripts/design/tasks-empty.mjs --strict
             - run: pnpm design:empty-states --strict

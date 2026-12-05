@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
  * Headlines for a helper's own thread (a Claude subagent or a Codex run, Developer view OFF):
  * the helper's activity as a short list of plain-English lines, in the order it happened —
  *
- *     Read 4 files in anton/core
+ *     Read 4 files in app/core
  *     Searched the code for “commit_loop_store”
  *     Ran the tests: 134 passed
  *     Edited paths.py and watchdog.py
