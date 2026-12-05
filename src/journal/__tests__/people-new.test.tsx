@@ -91,12 +91,23 @@ function signedInClient(events: JournalEvent[] = []) {
         favoriteIds: favoriteStore.read(SESSION).ids,
         unreadOverrideIds: unreadStore.read(SESSION).ids,
     };
+    let contacts = [BOB];
     const api = {
         devices: jest.fn(() => Promise.resolve({ devices: [] })),
         defaults: jest.fn(() => new Promise(() => undefined)),
         twoFactorStatus: jest.fn().mockRejectedValue(new JournalApiError("Not found", 404, "not_found")),
         accountEmail: jest.fn().mockRejectedValue(new JournalApiError("Not found", 404, "not_found")),
-        contacts: jest.fn(async () => [BOB]),
+        contacts: jest.fn(async () => contacts),
+        contactAction: jest.fn(async (id: string, action: string) => {
+            const row = contacts.find((c) => c.id === id)!;
+            const updated = {
+                ...row,
+                state: action === "block" ? "blocked" : action === "approve" ? "active" : "removed",
+            } as Contact;
+            contacts = contacts.filter((c) => c.id !== id);
+            if (updated.state !== "removed") contacts.push(updated);
+            return updated;
+        }),
         contactInvites: jest.fn(async () => [OPEN_INVITE]),
         createContactInvite: jest.fn(async () => ({ invite: OPEN_INVITE, link: LINK })),
         openContactInvite: jest.fn(async () => OPENED),
@@ -177,16 +188,16 @@ describe("Settings → People", () => {
         expect(peopleGroup().closest("[data-look]")!.getAttribute("data-look")).toBe("new");
         expect(peopleGroup().classList.contains("mn_People")).toBe(true);
         expect(peopleGroup().querySelector(".mj_PeopleList_footer")).toBeNull();
-        const rows = [...peopleGroup().querySelectorAll(".mn_PeopleActions .mj_SettingsSheet_row")];
+        const rows = [...peopleGroup().querySelectorAll(".mn_PeopleActions .mn_People_row")];
         expect(rows.map((row) => row.querySelector("span")!.textContent)).toEqual([
+            "Make an open invite link",
             "Open an invite link",
-            "Invite someone on another Matron",
         ]);
         const invite = peopleGroup().querySelector<HTMLButtonElement>('[data-action="invite-remote"]')!;
-        expect(invite.textContent).toBe("Invite");
+        expect(invite.textContent).toBe("Make link");
         // The button keeps the row's words as its name.
         expect(document.getElementById(invite.getAttribute("aria-labelledby")!)!.textContent).toBe(
-            "Invite someone on another Matron",
+            "Make an open invite link",
         );
         // Contacts and open invites are listed as before.
         expect(peopleGroup().querySelector('[data-contact="bob@b.example"]')).not.toBeNull();
@@ -194,10 +205,58 @@ describe("Settings → People", () => {
 
         // Its sheets open in the same look, and mint as before.
         await act(async () => invite.click());
+        expect(api.createContactInvite).not.toHaveBeenCalled();
+        await act(async () => sheet()!.querySelector<HTMLButtonElement>(".mj_UploadConfirm_send")!.click());
         expect(api.createContactInvite).toHaveBeenCalledTimes(1);
         expect(sheet()!.classList.contains("mn_PeopleSheet")).toBe(true);
         expect(scrimLook()).toBe("new");
         expect(sheet()!.querySelector("[data-invite-link]")!.textContent).toBe(LINK);
+    });
+
+    it("blocks, unblocks and removes contacts from their menu", async () => {
+        await looks(["settings"]);
+        const { client, api } = signedInClient();
+        await openSettings(client);
+        const action = async (label: string) => {
+            await act(async () => peopleGroup().querySelector<HTMLButtonElement>(".mn_People_more")!.click());
+            const button = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+                (b) => b.textContent === label,
+            )!;
+            await act(async () => button.click());
+        };
+        await action("Block");
+        expect(api.contactAction).toHaveBeenCalledWith(BOB.id, "block");
+        expect(peopleGroup().querySelector('[data-state="blocked"]')).not.toBeNull();
+        await action("Unblock");
+        expect(api.contactAction).toHaveBeenCalledWith(BOB.id, "unblock");
+        expect(peopleGroup().textContent).toContain("No contacts yet");
+    });
+
+    it("removes a contact", async () => {
+        await looks(["settings"]);
+        const { client, api } = signedInClient();
+        await openSettings(client);
+        await act(async () => peopleGroup().querySelector<HTMLButtonElement>(".mn_People_more")!.click());
+        const remove = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+            (b) => b.textContent === "Remove",
+        )!;
+        await act(async () => remove.click());
+        expect(api.contactAction).toHaveBeenCalledWith(BOB.id, "remove");
+        expect(peopleGroup().textContent).toContain("No contacts yet");
+    });
+
+    it.each(["Accept", "Decline"])("answers a pending request with %s", async (label) => {
+        await looks(["settings"]);
+        const { client, api } = signedInClient();
+        api.contacts.mockResolvedValue([{ ...BOB, state: "pending_in" }]);
+        await openSettings(client);
+        await act(async () => peopleGroup().querySelector<HTMLButtonElement>(".mn_People_review")!.click());
+        const button = [...sheet()!.querySelectorAll<HTMLButtonElement>("button")].find(
+            (b) => b.textContent === label,
+        )!;
+        await act(async () => button.click());
+        expect(api.contactAction).toHaveBeenCalledWith(BOB.id, label === "Accept" ? "approve" : "decline");
+        expect(sheet()).toBeNull();
     });
 
     it("opens the paste sheet in the Settings look", async () => {

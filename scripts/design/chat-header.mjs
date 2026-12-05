@@ -17,10 +17,15 @@ Please see LICENSE files in the repository root for full details.
  *
  *   node scripts/design/chat-header.mjs [--strict]       (after `pnpm build:design`)
  *
+ *   node scripts/design/chat-header.mjs --proto <file> --write  (refresh header geometry)
+ *
  * Without --strict the mismatches are listed and the exit code stays 0; with it any mismatch
  * (or a header that does not settle) exits 1.
  */
 
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 
 import { openPage, serve } from "./lib.mjs";
@@ -34,9 +39,9 @@ const WIDTHS = [1440, 1280, 1100, 1000, 900, 778, 700, 390];
  * What the prototype's header measures (matron-ui-proposal-v3, "2 Chats and chat", the open chat's
  * header; the Web app (installed) frame at each window width, the iPhone frame at 390; the same
  * numbers in light and dark). Positions are in px from the header's top (baselines), its centre
- * (bar and button centres) or its right edge (rightPad, usageToBtn). At 700 the prototype puts Back in a
- * bar above the header and the app keeps it in the header, so the left edge there (titleX) is not
- * compared. The gap is from the end of the visible title text to the mission chip; the
+ * (bar and button centres), its left edge (x positions) or its right edge (rightPad). At 700 the
+ * prototype puts Back in a bar above the header and the app keeps it in the header, so its left
+ * positions are not compared. The gap is from the end of the visible title text to the mission chip; the
  * phone puts the chip on the second line instead.
  */
 const EXPECTED = {
@@ -47,7 +52,6 @@ const EXPECTED = {
         titleFs: 15,
         titleFw: 600,
         titleBase: 25.25,
-        titleX: 66,
         avatarW: 36,
         boxBase: 44.75,
         dotW: 7,
@@ -86,7 +90,6 @@ const EXPECTED = {
         titleFs: 15,
         titleFw: 600,
         titleBase: 25.25,
-        titleX: 66,
         avatarW: 36,
         boxBase: 44.75,
         dotW: 7,
@@ -124,7 +127,6 @@ const EXPECTED = {
         titleFs: 15,
         titleFw: 600,
         titleBase: 25.25,
-        titleX: 66,
         avatarW: 36,
         boxBase: 44.75,
         dotW: 7,
@@ -152,7 +154,6 @@ const EXPECTED = {
         titleFs: 15,
         titleFw: 600,
         titleBase: 25.25,
-        titleX: 66,
         avatarW: 36,
         boxBase: 44.75,
         dotW: 7,
@@ -180,7 +181,6 @@ const EXPECTED = {
         titleFs: 15,
         titleFw: 600,
         titleBase: 25.25,
-        titleX: 66,
         avatarW: 36,
         boxBase: 44.75,
         dotW: 7,
@@ -208,7 +208,6 @@ const EXPECTED = {
         titleFs: 15,
         titleFw: 600,
         titleBase: 25.25,
-        titleX: 66,
         avatarW: 36,
         boxBase: 44.75,
         dotW: 7,
@@ -236,7 +235,6 @@ const EXPECTED = {
         titleFs: 15,
         titleFw: 600,
         titleBase: 25.25,
-        titleX: 66,
         avatarW: 36,
         boxBase: 44.75,
         dotW: 7,
@@ -262,7 +260,6 @@ const EXPECTED = {
         titleFs: 16,
         titleFw: 600,
         titleBase: 23.7,
-        titleX: 68,
         boxBase: 43.3,
         dotW: 7,
         modelBase: 42.3,
@@ -301,6 +298,7 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
         if (!h) return null;
         const hr = h.getBoundingClientRect();
         const ctx = document.createElement("canvas").getContext("2d");
+        // Use the header as the origin, never page or viewport coordinates.
         const rel = (r) => ({
             x: r.left - hr.left,
             y: r.top - hr.top,
@@ -374,7 +372,7 @@ const METRICS = // evaluated in page: (cfg) => metrics. cfg = selector map
                 ...paint(badge),
                 w: b.w,
                 h: b.h,
-                x: b.x + b.w / 2 - glyph.r,
+                glyphOffset: b.x + b.w / 2 - glyph.r,
                 y: b.y + b.h / 2 - glyph.y,
             };
         }
@@ -480,7 +478,8 @@ function summarize(m) {
     }
     o.boxVisible = Boolean(m.boxChip && m.meta && m.boxChip.r <= m.meta.r + 0.5 && m.boxChip.dot?.w === 7);
     if (m.boxChip) {
-        o.boxX = r(m.boxChip.x - m.titleBox.x);
+        o.boxX = r(m.boxChip.x);
+        o.boxTitleOffset = r(m.boxChip.x - m.titleBox.x);
         o.boxW = r(m.boxChip.w);
         o.boxGap = r(m.boxChip.t.x - m.boxChip.dot.r);
         o.boxFw = m.boxChip.t.fw;
@@ -556,6 +555,76 @@ const APP = {
     buttons: ".mj_HeaderControls button:not(.mn_UsageGridTrigger), .mj_BackButton",
 };
 
+const REFERENCE = new URL("../../design/chat-header-reference.json", import.meta.url);
+const FULL_WIDTHS = [1500, ...WIDTHS.filter((width) => width !== 390)];
+
+if (process.argv.includes("--write")) {
+    const protoIndex = process.argv.indexOf("--proto");
+    if (protoIndex === -1 || !process.argv[protoIndex + 1]) throw new Error("--write requires --proto <file>");
+    const proto = pathToFileURL(resolve(process.argv[protoIndex + 1]));
+    const browser = await chromium.launch();
+    const reference = {};
+    try {
+        for (const width of [...FULL_WIDTHS, 390]) {
+            const page = await browser.newPage({ viewport: { width: width + 600, height: 1160 } });
+            const phone = width === 390;
+            const frame = phone ? ".fw .frame.phone" : ".fw .frame:not(.phone)";
+            proto.hash = phone
+                ? "screen=convos&dev=phone&theme=light"
+                : `screen=convos&dev=web&inst=1&theme=light&mw=${width}&h=860`;
+            await page.goto(proto.href);
+            await page.addStyleTag({ content: "#fw2, .fw { zoom: 1 !important; }" });
+            await page.waitForTimeout(1200);
+            await page.evaluate(() => document.fonts.ready);
+            if (width === 700 || phone) {
+                await page
+                    .locator(`${frame} .crow${phone ? "" : ".sel"}`)
+                    .first()
+                    .click();
+            }
+            await page.locator(`${frame} .chx`).waitFor({ state: "visible" });
+            reference[width] = await page.evaluate(
+                ({ frame, phone }) => {
+                    const header = document.querySelector(`${frame} .chx`);
+                    const hr = header.getBoundingClientRect();
+                    const round = (v) => Math.round(v * 100) / 100;
+                    const x = (rect) => round(rect.left - hr.left);
+                    const visible = (selector) =>
+                        [...header.querySelectorAll(selector)].filter((el) => el.getBoundingClientRect().width > 0);
+                    const textX = (el) => {
+                        const range = document.createRange();
+                        range.selectNodeContents(el);
+                        return x(range.getBoundingClientRect());
+                    };
+                    const titleX = textX(header.querySelector(".ttl2"));
+                    if (phone) return { titleX };
+                    return {
+                        titleX,
+                        hdrW: round(hr.width),
+                        boxX: x(header.querySelector(".bx").getBoundingClientRect()),
+                        labelXs: visible(".ulb").map(textX),
+                        trackXs: visible(".tr").map((el) => x(el.getBoundingClientRect())),
+                        folderW: round(header.querySelector(".midp").getBoundingClientRect().width),
+                    };
+                },
+                { frame, phone },
+            );
+            // Back is placed differently in the stacked app header.
+            if (width === 700) {
+                delete reference[width].boxX;
+                delete reference[width].folderW;
+            }
+            await page.close();
+        }
+        writeFileSync(REFERENCE, JSON.stringify(reference, null, 2) + "\n");
+        console.log("chat-header: refreshed prototype geometry");
+    } finally {
+        await browser.close();
+    }
+    process.exit(0);
+}
+
+const fullGeometry = JSON.parse(readFileSync(REFERENCE, "utf8"));
 const { server, base } = await serve();
 const browser = await chromium.launch();
 const failures = [];
@@ -580,7 +649,7 @@ for (const theme of ["light", "dark"])
         await page.evaluate(() => document.fonts.ready);
         const measured = await page.evaluate(METRICS, APP);
         const actual = summarize(measured);
-        for (const [key, want] of Object.entries(EXPECTED[width])) {
+        for (const [key, want] of Object.entries({ ...EXPECTED[width], titleX: fullGeometry[width].titleX })) {
             if ((SKIP[width] ?? []).includes(key)) continue;
             checked++;
             if (!close(actual[key], want))
@@ -597,7 +666,7 @@ for (const theme of ["light", "dark"])
                 {
                     w: 17,
                     h: 17,
-                    x: 2,
+                    glyphOffset: 2,
                     y: -1.5,
                     fs: 11,
                     fw: 600,
@@ -696,7 +765,6 @@ for (const theme of ["light", "dark"])
 // then each icon is tested with 16px of clearance after the natural meta line.
 // The two 12px header paddings are outside those container widths.
 // The reference fixture uses invented box/path text of the same measured width.
-const FULL_WIDTHS = [1500, ...WIDTHS.filter((width) => width !== 390)];
 const BUTTONS = [
     "Search in chat",
     "Tasks and decisions",
@@ -707,64 +775,51 @@ const BUTTONS = [
 ];
 const withGauge = (buttons) => [buttons[0], "Usage details", ...buttons.slice(1)];
 const fullLabels = ["Context", "Week", "Fable", "CPU", "RAM"];
-// Header-relative positions and folder widths measured in the 82px-rail prototype.
+// Non-coordinate full-usage expectations; geometry is measured into the reference JSON.
 const FULL_EXPECTED = {
     1500: {
         labels: fullLabels,
-        labelXs: [325, 482, 482, 626, 626],
-        trackXs: [378, 522, 522, 661, 661],
         labelWidths: [45, 32, 32, 27, 27],
         labelBases: [33.59, 24.2, 43, 24.2, 43],
         labelTextGaps: [8, 8, 9, 9, 8],
         buttonLabels: BUTTONS,
         chipNameVisible: true,
-        folderW: 100,
     },
     1440: {
         labels: fullLabels.slice(0, 3),
-        labelXs: [404, 561, 561],
-        trackXs: [457, 601, 601],
         labelWidths: [45, 32, 32],
         labelBases: [33.59, 24.2, 43],
         labelTextGaps: [8, 8, 9],
         buttonLabels: BUTTONS,
         chipNameVisible: true,
-        folderW: 122.83,
     },
     1280: {
         labels: ["Context"],
-        labelXs: [352],
-        trackXs: [405],
         labelWidths: [45],
         labelBases: [33.59],
         labelTextGaps: [8],
         buttonLabels: withGauge(BUTTONS),
         chipNameVisible: true,
-        folderW: 122.83,
     },
     1100: {
         labels: [],
         buttonLabels: withGauge(BUTTONS.filter((b) => b !== "2 agent chat rooms")),
         chipNameVisible: false,
-        folderW: 122.83,
     },
     1000: {
         labels: [],
         buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
         chipNameVisible: false,
-        folderW: 106,
     },
     900: {
         labels: [],
         buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
         chipNameVisible: false,
-        folderW: 39,
     },
     778: {
         labels: [],
         buttonLabels: withGauge([BUTTONS[0], BUTTONS[1], BUTTONS[5]]),
         chipNameVisible: false,
-        folderW: 39,
     },
     // Back is in the header in the app, above it in the prototype: it takes
     // 50px of the name block. The box/model still fit; only the path clips.
@@ -800,7 +855,17 @@ for (const theme of ["light", "dark"]) {
     for (const width of FULL_WIDTHS) {
         const name = `${width} ${theme} (full usage)`;
         const actual = await read(width);
-        const want = FULL_EXPECTED[width];
+        const { hdrW, labelXs, trackXs, titleX, ...leftGeometry } = fullGeometry[width];
+        // The grid is right-aligned: its header-relative x shifts by the
+        // change in available header width, not by the header's page position.
+        const dx = actual.hdrW - hdrW;
+        const want = {
+            ...FULL_EXPECTED[width],
+            ...leftGeometry,
+            ...(width === 700 ? {} : { titleX }),
+            labelXs: labelXs.map((x) => x + dx),
+            trackXs: trackXs.map((x) => x + dx),
+        };
         const n = want.labels.length;
         check(name, actual, {
             ...want,
@@ -814,7 +879,7 @@ for (const theme of ["light", "dark"]) {
             modelVisible: true,
             folderVisible: true,
             chipPartsVisible: true,
-            boxX: 0,
+            boxTitleOffset: 0,
             boxW: 63,
             boxGap: 5,
             boxFw: 500,
