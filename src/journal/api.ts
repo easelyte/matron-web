@@ -19,6 +19,9 @@ import {
     endpointUrl,
     type Grant,
     type GrantAnswer,
+    type ShareRequest,
+    type SessionShare,
+    type PersonRoom,
     type LinkStart,
     type LinkStatus,
     type PairPreview,
@@ -785,6 +788,63 @@ export class JournalApi {
             signal,
         });
         return response?.delivered === true;
+    }
+
+    public async grants(): Promise<Grant[]> {
+        return (await this.json<{ grants: Grant[] }>("/grants?direction=out")).grants;
+    }
+
+    public async share(kind: "mission" | "project", id: string, body: ShareRequest): Promise<Grant> {
+        return (
+            await this.json<{ grant: Grant }>(`/${kind}s/${encodeURIComponent(id)}/shares`, { method: "POST", body })
+        ).grant;
+    }
+
+    public async revokeGrant(id: string): Promise<void> {
+        await this.json(`/grants/${encodeURIComponent(id)}`, { method: "DELETE" });
+    }
+
+    public async sessionShares(convoId?: string): Promise<SessionShare[]> {
+        return (
+            await this.json<{ session_shares: SessionShare[] }>(
+                "/session-shares" + (convoId ? `?convo_id=${encodeURIComponent(convoId)}` : ""),
+            )
+        ).session_shares;
+    }
+
+    public async shareSession(convoId: string, contact: string): Promise<SessionShare> {
+        return (
+            await this.json<{ session_share: SessionShare }>("/session-shares", {
+                method: "POST",
+                body: { convo_id: convoId, contact },
+            })
+        ).session_share;
+    }
+
+    public async unshareSession(id: string): Promise<void> {
+        await this.json(`/session-shares/${encodeURIComponent(id)}`, { method: "DELETE" });
+    }
+
+    public async answerSessionShare(id: string, decision: GrantAnswer["decision"]): Promise<SessionShare> {
+        return (
+            await this.json<{ session_share: SessionShare }>(`/session-shares/${encodeURIComponent(id)}/answer`, {
+                method: "POST",
+                body: { decision },
+            })
+        ).session_share;
+    }
+
+    public async personRoom(id: string): Promise<PersonRoom> {
+        return (await this.json<{ person_room: PersonRoom }>(`/person-rooms/${encodeURIComponent(id)}`)).person_room;
+    }
+
+    public async answerPersonRoom(id: string, decision: GrantAnswer["decision"]): Promise<PersonRoom> {
+        return (
+            await this.json<{ person_room: PersonRoom }>(`/person-rooms/${encodeURIComponent(id)}/answer`, {
+                method: "POST",
+                body: { decision },
+            })
+        ).person_room;
     }
 
     /** GET /grants/:id — one share, as the caller's side reads it. */

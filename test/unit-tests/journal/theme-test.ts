@@ -14,6 +14,7 @@ type ThemeModule = typeof import("../../../src/journal/theme");
 
 let theme: ThemeModule;
 let systemPrefersDark = false;
+let phone = false;
 const mediaQueryListeners = new Set<() => void>();
 
 const mediaQuery = {
@@ -77,7 +78,9 @@ beforeAll(async () => {
     Object.defineProperty(window, "matchMedia", {
         configurable: true,
         writable: true,
-        value: jest.fn(() => mediaQuery),
+        value: jest.fn((query: string) =>
+            query === "(max-width: 599px)" ? { ...mediaQuery, matches: phone } : mediaQuery,
+        ),
     });
 
     theme = await import("../../../src/journal/theme");
@@ -89,6 +92,7 @@ beforeEach(() => {
     reloadLooks({ fresh: true });
     theme.setTheme(null);
     systemPrefersDark = false;
+    phone = false;
     let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (!themeColor) {
         themeColor = document.createElement("meta");
@@ -268,6 +272,40 @@ describe("pre-paint bootstrap parity", () => {
         });
     });
 
+    it.each([
+        ["new", "#141a24", "#f7f5f0"],
+        ["current", "#262421", "#ffffff"],
+    ] as const)("matches phone chrome for the %s shell before CSS loads", (look, dark, light) => {
+        phone = true;
+        window.history.replaceState(null, "", `?look.shell=${look}`);
+        reloadLooks({ fresh: true });
+        const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
+        const status = document.createElement("meta");
+        status.name = "apple-mobile-web-app-status-bar-style";
+        document.head.append(status);
+        try {
+            for (const [preference, color] of [
+                ["dark", dark],
+                ["light", light],
+            ] as const) {
+                localStorage.setItem(theme.THEME_STORAGE_KEY, preference);
+                status.content = "black-translucent";
+                new Function(bootstrapScript())();
+                const expectedStatus = look === "new" && preference === "dark" ? "black-translucent" : "default";
+                expect(status.content).toBe(expectedStatus);
+                expect(meta.content).toBe(color);
+                // Before CSS loads, applyTheme keeps the pre-paint colour rather than clearing it.
+                status.content = "";
+                theme.applyTheme(preference);
+                expect(meta.content).toBe(color);
+                expect(status.content).toBe(expectedStatus);
+            }
+        } finally {
+            status.remove();
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
     it("updates the native chrome when the shell look changes without a theme change", () => {
         const stylesheet = document.createElement("style");
         stylesheet.textContent = readFileSync("src/design/matron-tokens.css", "utf8");
@@ -305,7 +343,7 @@ describe("pre-paint bootstrap parity", () => {
 });
 
 describe("dark-canvas single-source drift guard", () => {
-    it("keeps one bootstrap dark literal per look and reads the new runtime colour from the token", () => {
+    it("keeps bootstrap and cold-start fallbacks aligned with the surface tokens", () => {
         const themeSource = readFileSync("src/journal/theme.ts", "utf8");
         const tokens = readFileSync("src/design/matron-tokens.css", "utf8");
         const newCanvas = tokens.match(
@@ -319,12 +357,17 @@ describe("dark-canvas single-source drift guard", () => {
             );
 
         // The current look still mirrors shell.pcss; the new look mirrors the generated
-        // token only in the pre-paint script. The runtime must read that token directly.
+        // tokens in the pre-paint script and cold-start fallback. Runtime prefers the actual token.
+        const page = tokens.match(
+            /:root\[data-theme="dark"\]\s*\{[^}]*--matron-surface-page:\s*(#[0-9a-fA-F]{3,8});/,
+        )?.[1];
+        if (!page) throw new Error("Missing dark page surface token");
         const currentCanvas = darkCanvasFromStylesheet().toLowerCase();
-        expect(darkLiterals(bootstrapScript())).toEqual([newCanvas.toLowerCase(), currentCanvas]);
+        expect(darkLiterals(bootstrapScript())).toEqual([page, newCanvas, currentCanvas]);
+        // Runtime reads the token; before the stylesheet arrives it keeps the pre-paint colour.
         expect(darkLiterals(themeSource)).toEqual([currentCanvas]);
+        expect(themeSource).toContain('getPropertyValue("--matron-surface-page")');
         expect(themeSource).toContain('getPropertyValue("--matron-surface-sunken")');
-        expect(themeSource).not.toContain(newCanvas);
     });
 
     it("fails when the dark block omits the token even if it exists elsewhere", () => {

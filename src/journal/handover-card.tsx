@@ -41,11 +41,13 @@ export function HandoverSection({
     details,
     loadGrant,
     answerGrant,
+    onPhase,
 }: {
     card: PeopleCard;
     details: HandoverDetails;
     loadGrant?: (grantId: string) => Promise<Grant>;
     answerGrant?: (grantId: string, answer: GrantAnswer) => Promise<Grant>;
+    onPhase?: (phase: HandoverPhase) => void;
 }): React.ReactElement {
     const out = card.direction === "out";
     const { grantId } = details;
@@ -54,6 +56,9 @@ export function HandoverSection({
     const approveFirst = useLook("chats") === "new";
     // Until the journal says otherwise the card is open; a card with nothing to read it from stays so.
     const [phase, setPhase] = useState<HandoverPhase | null>(() => (grantId && loadGrant ? null : "open"));
+    useEffect(() => {
+        if (phase) onPhase?.(phase);
+    }, [phase, onPhase]);
     const [answer, setAnswer] = useState<AnswerState>({ kind: "idle" });
     const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set());
     // The owner's say on what they keep: the asking agent's choice to start, theirs to change.

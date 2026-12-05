@@ -42,6 +42,7 @@ jobs:
             # height, no overflow, no page errors, nothing past the local server.
             - run: pnpm design:shell
             - run: pnpm design:top-bar --strict
+            - run: pnpm design:pwa-insets
             # Typing in the new Chats look, at the bottom of a long thread and mid-thread: the
             # timeline never moves, except to keep the last message above a bar that grew a line.
             - run: pnpm design:typing
@@ -50,6 +51,7 @@ jobs:
             - run: pnpm design:chat-activity --strict
             # Find in chat directly under the header, and the usage popup's size, rows and type.
             - run: pnpm design:chat-find-usage
+            - run: pnpm design:file-preview
             - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
             - run: pnpm design:chat-find
@@ -88,6 +90,7 @@ jobs:
             # tile sizes and pitch, hairlines, badges, rings, state colours and each glyph's drawing.
             - run: pnpm design:rail --strict
             - run: pnpm design:people --strict
+            - run: pnpm design:sharing --strict
             # The production build: the manifest makes the app installable (Chrome's own verdict plus
             # the fields other platforms need), and the service worker never answers or stores API or
             # journal requests from a cache. Reported until the installable-app work lands; then drop
