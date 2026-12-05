@@ -221,9 +221,9 @@
             "bg": "rgb(255, 255, 255)"
         },
         "removeTitle": {
-            "font": "16px",
+            "font": "13px",
             "weight": "600",
-            "line": "22.4px",
+            "line": "18.2px",
             "color": "rgb(27, 24, 21)"
         },
         "removeBody": {
@@ -249,8 +249,8 @@
             "weight": "500",
             "pad": "0px 12px",
             "rad": "8px",
-            "color": "rgb(255, 255, 255)",
-            "bg": "rgb(167, 28, 28)"
+            "color": "rgb(167, 28, 28)",
+            "bg": "rgb(255, 255, 255)"
         }
     },
     "1440-dark": {
@@ -475,9 +475,9 @@
             "bg": "rgb(38, 49, 67)"
         },
         "removeTitle": {
-            "font": "16px",
+            "font": "13px",
             "weight": "600",
-            "line": "22.4px",
+            "line": "18.2px",
             "color": "rgb(230, 234, 241)"
         },
         "removeBody": {
@@ -503,8 +503,8 @@
             "weight": "500",
             "pad": "0px 12px",
             "rad": "8px",
-            "color": "rgb(22, 24, 26)",
-            "bg": "rgb(239, 159, 159)"
+            "color": "rgb(239, 159, 159)",
+            "bg": "rgb(28, 36, 49)"
         }
     },
     "1000-light": {
@@ -1153,9 +1153,9 @@
             "bg": "rgb(255, 255, 255)"
         },
         "removeTitle": {
-            "font": "16px",
+            "font": "13px",
             "weight": "600",
-            "line": "22.4px",
+            "line": "18.2px",
             "color": "rgb(27, 24, 21)"
         },
         "removeBody": {
@@ -1181,8 +1181,8 @@
             "weight": "500",
             "pad": "0px 12px",
             "rad": "8px",
-            "color": "rgb(255, 255, 255)",
-            "bg": "rgb(167, 28, 28)"
+            "color": "rgb(167, 28, 28)",
+            "bg": "rgb(255, 255, 255)"
         }
     },
     "390-dark": {
@@ -1409,9 +1409,9 @@
             "bg": "rgb(38, 49, 67)"
         },
         "removeTitle": {
-            "font": "16px",
+            "font": "13px",
             "weight": "600",
-            "line": "22.4px",
+            "line": "18.2px",
             "color": "rgb(230, 234, 241)"
         },
         "removeBody": {
@@ -1437,8 +1437,8 @@
             "weight": "500",
             "pad": "0px 12px",
             "rad": "8px",
-            "color": "rgb(22, 24, 26)",
-            "bg": "rgb(239, 159, 159)"
+            "color": "rgb(239, 159, 159)",
+            "bg": "rgb(28, 36, 49)"
         }
     }
 }

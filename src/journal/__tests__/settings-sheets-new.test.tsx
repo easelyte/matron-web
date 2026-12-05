@@ -9,10 +9,12 @@ Please see LICENSE files in the repository root for full details.
  * The Settings sheets (Change Password, the email address, Rename, Tag, Revoke, Link a Device,
  * Add Agent) open over the page, outside the Settings sheet. In the new Settings look they carry
  * the look themselves: data-look="new" on the scrim and the mn_DeviceSheet hook on the sheet. In
- * Link a Device's question, Approve comes first in the new look.
+ * Link a Device places Deny before Approve in both looks.
  */
 
 import { act } from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createRoot, type Root } from "react-dom/client";
 import { TextEncoder as NodeTextEncoder } from "node:util";
 
@@ -161,8 +163,12 @@ describe("Settings sheets in each look", () => {
             );
             const cancel = actions.find((button) => button.textContent === "Cancel");
             if (primary && cancel && !["Add Agent", "Link a Device"].includes(title)) {
-                expect(actions.indexOf(primary) < actions.indexOf(cancel)).toBe(fresh);
+                expect(actions.indexOf(cancel)).toBeLessThan(actions.indexOf(primary));
             }
+            expect(Boolean(sheet().querySelector('[aria-label="Close"]'))).toBe(!fresh);
+            // Without a head X, a visible Cancel or Close is the way out.
+            if (fresh)
+                expect(actions.some((button) => ["Cancel", "Close"].includes(button.textContent ?? ""))).toBe(true);
             const first = sheet().querySelector("[data-autofocus]");
             if (first) expect(document.activeElement).toBe(first);
             await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
@@ -170,7 +176,7 @@ describe("Settings sheets in each look", () => {
             expect(document.activeElement).toBe(document.querySelector(opener));
         });
 
-        it(`puts ${fresh ? "Approve before" : "Deny before"} the other answer when a device asks to link`, async () => {
+        it("puts Deny before Approve when a device asks to link", async () => {
             jest.useFakeTimers();
             const { client, api } = settingsClient();
             await openGroup(look, "devices", client);
@@ -180,11 +186,19 @@ describe("Settings sheets in each look", () => {
             });
 
             const answers = [...sheet().querySelectorAll<HTMLButtonElement>(".mj_LinkDeviceSheet_decide button")];
-            expect(answers.map((button) => button.textContent)).toEqual(
-                fresh ? ["Approve", "Deny"] : ["Deny", "Approve"],
-            );
+            expect(answers.map((button) => button.textContent)).toEqual(["Deny", "Approve"]);
             await act(async () => answers.find((button) => button.textContent === "Approve")!.click());
             expect(api.linkApprove).toHaveBeenCalledWith("KTNM-3VQ8");
         });
     });
+});
+
+it("uses the prototype body-size title and outlined destructive styling in the new look", () => {
+    const css = readFileSync(resolve(__dirname, "../new/settings/sheets.pcss"), "utf8");
+    expect(css).toMatch(
+        /\[data-look="new"\] \.mn_DeviceSheet \.mj_UploadConfirm_title \{[^}]*font-size: var\(--matron-type-body\)/,
+    );
+    expect(css).toMatch(
+        /button\.mj_DeviceSheet_destructive:hover:not\(:disabled\) \{[^}]*border-color: var\(--matron-status-failed\);[^}]*background: var\(--matron-surface-card\);[^}]*color: var\(--matron-status-failed\)/,
+    );
 });

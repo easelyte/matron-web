@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PinSheet_preview {
     display: flex;
     align-items: center;
-    gap: var(--matron-space-4);
+    gap: var(--matron-space-6);
 }
 
 [data-look="new"] .mn_PinSheet_glyph {
@@ -27,7 +27,11 @@ Please see LICENSE files in the repository root for full details.
     height: var(--matron-height-field);
     border-radius: var(--mn-pin-radius-full);
     background: var(--matron-surface-sunken);
-    font-size: var(--matron-type-title);
+    font-size: var(--matron-type-bar);
+}
+
+[data-look="new"] .mn_PinSheet_glyph[data-emoji="true"] {
+    font-size: var(--matron-type-page);
 }
 
 [data-look="new"] .mn_PinSheet .mj_DeviceSheet_muted {
@@ -131,6 +135,18 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
 }
 
+/* The design's pin search is the flat sunken field at every width, not the phone's glass capsule. */
+@media (max-width: 599px) {
+    [data-look="new"][data-look="new"] .mn_PinSheet .mn_SearchCapsule_field .mn_SearchCapsule_box {
+        border: 0;
+        border-radius: var(--mn-pending-radius-field);
+        background: var(--matron-surface-sunken);
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
 [data-look="new"] .mn_PinSheet .mn_SearchCapsule_input {
     margin: 0;
 }
@@ -203,4 +219,89 @@ Please see LICENSE files in the repository root for full details.
         border-radius: var(--mn-pin-radius-full);
         background: var(--matron-line-default);
     }
+}
+
+[data-look="new"] .mn_PinPicker {
+    --mn-pending-picker-height: 210px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PinPicker_tools {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_PinPicker_search {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_PinPicker_grid {
+    display: grid;
+    max-height: var(--mn-pending-picker-height);
+    overflow: auto;
+    gap: var(--matron-space-3);
+    grid-template-columns: repeat(auto-fill, minmax(var(--matron-height-glass), 1fr));
+}
+
+[data-look="new"] .mn_PinPicker_grid button,
+[data-look="new"] .mn_PinPicker_tools > button,
+[data-look="new"] .mn_PinPicker > button {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-row);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_PinPicker_grid button {
+    height: var(--matron-height-glass);
+    font-size: var(--matron-type-page);
+}
+
+[data-look="new"] .mn_PinPicker button[aria-pressed="true"] {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-surface-selected);
+}
+
+[data-look="new"] .mn_PinPicker_tools > button {
+    height: var(--matron-height-control);
+    padding: 0 var(--matron-space-6);
+    font: inherit;
+}
+
+[data-look="new"] .mn_PinPicker_grid button:focus-visible {
+    outline: var(--matron-border-hair) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-border-hair));
+}
+
+[data-look="new"] .mn_PinSheet .mn_PinSheet_nameHint {
+    margin-inline-start: calc(var(--matron-height-field) + var(--matron-space-6));
+    margin-top: var(--matron-space-3);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_PinPicker_grid {
+    --mn-pending-picker-tint: 16%;
+    --mn-pending-picker-hover-tint: 10%;
+}
+
+[data-look="new"] .mn_PinPicker_grid button:hover {
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-picker-hover-tint), transparent);
+}
+
+[data-look="new"] .mn_PinPicker_grid button[aria-pressed="true"] {
+    color: var(--matron-accent-fill);
+    background: color-mix(in srgb, var(--matron-accent-fill) var(--mn-pending-picker-tint), transparent);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-accent-fill);
+}
+
+[data-look="new"] .mn_PinPicker_none {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: var(--matron-space-6);
+    color: var(--matron-text-secondary);
 }

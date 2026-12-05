@@ -373,12 +373,13 @@ it("uses the shared new sheet in the shell look, focuses the field, submits and 
         expect(document.activeElement).toBe(sheet.querySelector("input"));
         expect(
             Array.from(sheet.querySelectorAll(".mj_UploadConfirm_actions button")).map((button) => button.textContent),
-        ).toEqual(["Go", "Cancel"]);
+        ).toEqual(["Cancel", "Go"]);
         await submit("42");
         expect(client.openNumberHit).toHaveBeenCalled();
         expect(document.activeElement).toBe(opener);
         await act(async () => opener.click());
-        await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+        expect(document.querySelector('.mn_DeviceSheet [aria-label="Close"]')).toBeNull();
+        await act(async () => document.querySelector<HTMLElement>(".mj_DeviceSheet_scrim")!.click());
         expect(document.activeElement).toBe(opener);
     } finally {
         localStorage.clear();

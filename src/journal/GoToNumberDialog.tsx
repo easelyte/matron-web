@@ -112,17 +112,8 @@ export function GoToNumberDialog({
                 {result}
             </div>
             <div className="mj_UploadConfirm_actions">
-                {Sheet ? (
-                    <>
-                        {primary}
-                        {cancel}
-                    </>
-                ) : (
-                    <>
-                        {cancel}
-                        {primary}
-                    </>
-                )}
+                {cancel}
+                {primary}
             </div>
         </>
     );
