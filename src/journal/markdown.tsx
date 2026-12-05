@@ -579,6 +579,19 @@ function trackerLinkNumber(
 const isModifiedClick = (event: React.MouseEvent): boolean =>
     event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
+/**
+ * True for a root-relative path that resolves to this page's origin. Browsers
+ * read a leading "/\" like "//", so both are rejected before resolving.
+ */
+export function isSameOriginImage(src: string): boolean {
+    if (!/^\/(?![/\\])/.test(src)) return false;
+    try {
+        return new URL(src, window.location.href).origin === window.location.origin;
+    } catch {
+        return false;
+    }
+}
+
 function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin, richText = false) {
     // Keep single-word cells (including hyphenated identifiers) atomic. Longer
     // cells can shrink and wrap naturally, so only a truly wide table scrolls.
@@ -681,10 +694,10 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
             );
         },
         img({ node: _node, src, alt, title }) {
-            // Only same-origin paths draw inline: the page CSP blocks remote
+            // Only same-origin images draw inline: the page CSP blocks remote
             // images, and loading them would leak reads to third parties.
             // Document previews have their own inert image renderer.
-            if (richText && src && /^\/(?!\/)/.test(src)) {
+            if (richText && src && isSameOriginImage(src)) {
                 return (
                     <img
                         className="mn_MarkdownImage"

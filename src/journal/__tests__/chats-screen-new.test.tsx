@@ -327,7 +327,7 @@ describe("new chat screen", () => {
                 {
                     ...EVENTS[1],
                     payload: {
-                        body: "| Box | Name |\n| --- | --- |\n| devbox1 | lab-vm2 |\n\n- [x] Built\n- [ ] Tested\n\n![Sample](/icons/180.png)\n\n![Remote](https://images.example/r.png)",
+                        body: "| Box | Name |\n| --- | --- |\n| devbox1 | lab-vm2 |\n\n- [x] Built\n- [ ] Tested\n\n![Sample](/icons/180.png)\n\n![Remote](https://images.example/r.png)\n\n![Slash](/\\host.example/s.png)\n\n![Scheme](//host.example/p.png)",
                     },
                 },
             ],
@@ -349,7 +349,12 @@ describe("new chat screen", () => {
             [true, true],
             [true, false],
         ]);
-        expect([...prose().querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual(["/icons/180.png"]);
+        // The parser percent-encodes the backslash, so "/\\host" stays a path on this origin.
+        expect([...prose().querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+            "/icons/180.png",
+            "/%5Chost.example/s.png",
+        ]);
+        for (const img of prose().querySelectorAll("img")) expect(new URL(img.src).origin).toBe(window.location.origin);
         await act(async () => setLook("chats", "current"));
         expect(currentTable().parentElement).toBe(prose());
         expect(prose().querySelector("img")).toBeNull();

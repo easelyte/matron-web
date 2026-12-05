@@ -18,6 +18,7 @@ import {
     MarkdownBody,
     RichTextContext,
     loadHighlighter,
+    isSameOriginImage,
 } from "../../../src/journal/markdown";
 import type { TrackerLinkHandler } from "../../../src/journal/types";
 
@@ -666,5 +667,20 @@ describe("https /u/<name>/<n> links to this deployment", () => {
         const container = await render("[#412](https://elsewhere.example/u/alice/412)", onTrackerLink);
         expect(container.querySelector("a.mj_TrackerLink")).toBeNull();
         expect(container.querySelector("a")?.getAttribute("target")).toBe("_blank");
+    });
+});
+
+describe("isSameOriginImage", () => {
+    it("accepts root-relative paths on this origin", () => {
+        expect(isSameOriginImage("/icons/180.png")).toBe(true);
+        expect(isSameOriginImage("/%5Chost.example/x.png")).toBe(true);
+    });
+
+    it("rejects paths a browser would resolve to another host", () => {
+        expect(isSameOriginImage("//host.example/x.png")).toBe(false);
+        expect(isSameOriginImage("/\\host.example/x.png")).toBe(false);
+        expect(isSameOriginImage("/\\/host.example/x.png")).toBe(false);
+        expect(isSameOriginImage("https://host.example/x.png")).toBe(false);
+        expect(isSameOriginImage("icons/180.png")).toBe(false);
     });
 });
