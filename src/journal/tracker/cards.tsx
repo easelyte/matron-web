@@ -333,9 +333,11 @@ export function MilestoneCard({
 export function MemoryNotice({
     client,
     event,
+    label,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
+    label?: (event: JournalEvent, text: string) => React.ReactNode;
 }): React.ReactElement {
     const payload = event.payload;
     const name = asString(payload.name).trim();
@@ -354,7 +356,7 @@ export function MemoryNotice({
             <span className="mj_TrackerMissionNotice_flag" aria-hidden="true">
                 🧠
             </span>
-            {text}
+            {label?.(event, text) ?? text}
         </button>
     );
 }
@@ -362,9 +364,11 @@ export function MemoryNotice({
 export function MissionNotice({
     client,
     event,
+    label,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
+    label?: (event: JournalEvent, text: string) => React.ReactNode;
 }): React.ReactElement {
     const payload = event.payload;
     const num = asNumber(payload.num);
@@ -398,7 +402,7 @@ export function MissionNotice({
             <span className="mj_TrackerMissionNotice_flag" aria-hidden="true">
                 🏁
             </span>
-            {text}
+            {label?.(event, text) ?? text}
         </button>
     );
 }

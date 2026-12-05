@@ -26,6 +26,10 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-weight-semibold: 600;
     --mn-pending-weight-bold: 700;
     --mn-pending-sheet-width: 480px;
+    --mn-pending-confirm-width: 520px;
+    --mn-pending-confirm-row: 34px;
+    --mn-pending-confirm-phone-row: 52px;
+    --mn-pending-confirm-scrim: rgba(0, 0, 0, 0.4);
     --mn-pending-menu-width: 156px;
     --mn-pending-toast-radius: 18px;
     --mn-pending-toast-origin: 0px;
@@ -764,6 +768,77 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+/* Small action confirmations follow the responsive sheet placement. */
+[data-look="new"].mn_Sheet_confirm {
+    background: var(--mn-pending-confirm-scrim);
+}
+
+[data-look="new"].mn_Sheet_confirm .mn_Sheet {
+    width: min(100%, var(--mn-pending-confirm-width));
+    border-radius: var(--matron-radius-card);
+}
+
+[data-look="new"].mn_Sheet_confirm .mn_Sheet_header {
+    background: var(--matron-surface-sunken);
+    padding: var(--matron-space-1) var(--matron-space-6);
+    min-height: var(--mn-pending-confirm-row);
+    box-sizing: border-box;
+    border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"].mn_Sheet_confirm .mn_Sheet_title {
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"].mn_Sheet_confirm .mn_Sheet_footer {
+    border-top: 0;
+    padding: var(--matron-space-3) var(--matron-space-6);
+}
+
+[data-look="new"].mn_Sheet_confirm .mn_Sheet_body {
+    padding-top: var(--matron-space-6);
+}
+
+[data-look="new"].mn_Sheet_confirm .mn_PillButton {
+    height: var(--matron-height-button);
+}
+
+[data-look="new"].mn_Sheet_confirm .mn_PillButton_outline {
+    border-color: var(--matron-line-default);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"].mn_Sheet_confirm .mn_PillButton_danger {
+    background: transparent;
+    color: var(--matron-status-failed);
+}
+
+@media (max-width: 599px) {
+    [data-look="new"].mn_Sheet_confirm {
+        align-items: flex-end;
+        padding: 0;
+    }
+    [data-look="new"].mn_Sheet_confirm .mn_Sheet {
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        padding-bottom: max(var(--mn-pending-confirm-row), env(safe-area-inset-bottom));
+    }
+    [data-look="new"].mn_Sheet_confirm .mn_PillButton {
+        font-size: var(--matron-type-title);
+    }
+    [data-look="new"].mn_Sheet_confirm .mn_Sheet_header {
+        min-height: var(--mn-pending-confirm-phone-row);
+        padding-inline: var(--matron-space-7);
+    }
+    [data-look="new"].mn_Sheet_confirm .mn_Sheet::before {
+        content: "";
+        width: var(--matron-height-send);
+        height: var(--matron-space-2);
+        border-radius: var(--matron-space-2);
+        background: var(--matron-line-default);
+        margin: var(--matron-space-3) auto var(--matron-space-2);
+        flex-shrink: 0;
+    }
+}
 @media (max-width: 599px) {
     [data-look="new"].mn_Menu:not(.mn_Menu_opaque) .mn_Menu_item {
         font-size: var(--matron-type-row-title);

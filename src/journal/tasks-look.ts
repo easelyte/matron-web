@@ -29,17 +29,20 @@ type SkinComponent = React.ComponentType<object>;
  * whether the look is on and its chunk loaded, and starts the fetch when the switch turns on. A
  * failed fetch is tried again when the browser comes back online (lazy.tsx).
  */
-export function makeTasksLook(load: () => Promise<SkinComponent>): () => boolean {
+export function makeTasksLook(
+    load: () => Promise<SkinComponent>,
+): (() => boolean) & { preload: () => Promise<SkinComponent> } {
     // Opt-in: fetched only while the switch is on, never at idle.
     const skin = deferred<object>(load, () => null, false);
-    return function useTasksLook(): boolean {
+    function useTasksLook(): boolean {
         const look = useLook("tasks");
         const status = useDeferredStatus(skin);
         useEffect(() => {
             if (look === "new") skin.preload().catch(() => undefined);
         }, [look]);
         return look === "new" && status === "loaded";
-    };
+    }
+    return Object.assign(useTasksLook, { preload: skin.preload });
 }
 
 export const useTasksLook = makeTasksLook(() =>

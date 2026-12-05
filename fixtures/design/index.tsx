@@ -55,6 +55,7 @@ import {
     itemRefsEvent,
     chatsDemoHeaderData,
     chatsDemoItems,
+    chatsDemoTasks,
 } from "./chats-demo";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
@@ -591,6 +592,11 @@ function mountChats(): void {
         });
         stub.acceptContactInvite = async () => contact("ct_b", "bob", "pending_out");
     }
+    // Go to number (Ctrl+J) answers the same titles; a number with none says nothing carries it.
+    stub.lookupNumber = async (num: number) => {
+        const title = ITEM_REF_TITLES[num];
+        return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
+    };
     // Find in chat uses the real client with an in-memory stand-in for the journal's search.
     if (params.get("find") === "1")
         stub.api = {
@@ -716,7 +722,7 @@ function mountChats(): void {
             payload: sharePayload,
         },
     ];
-    const taskItems = chatsDemoItems();
+    const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1") {
         stub.loadChatTasks = async () => undefined;
@@ -757,7 +763,7 @@ function mountChats(): void {
             : selected === CHATS_DEMO_SELECTED
               ? params.has("long")
                   ? longThread()
-                  : chatsDemoEvents()
+                  : chatsDemoEvents(params.has("quiet"))
               : [],
         pendingMessages: [],
         connection: "online",
@@ -785,6 +791,7 @@ function mountChats(): void {
             : {}),
         coordinatorConvoId: params.has("coordinator") ? selected : CHATS_DEMO_COORDINATOR,
         ...chatsPartsState(params.get("parts"), selected),
+        ...(params.get("browser-confirm") === "1" ? { sessionStatus: { extras: [] } } : {}),
         ...(params.get("tasks") === "1"
             ? {
                   chatTasks: {

@@ -260,6 +260,17 @@ describe("ProjectScreen", () => {
         expect(document.querySelector('[role="dialog"]')).toBeNull();
     });
 
+    it("returns focus to the menu trigger when Escape dismisses a confirmation", () => {
+        render({ onRename: jest.fn() });
+        const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Project actions"]')!;
+        click(trigger);
+        click(byText('[role="menuitem"]', "Rename…"));
+        const dialog = document.querySelector('[role="dialog"]')!;
+        act(() => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+    });
+
     it("closes the project after confirming", async () => {
         const onCloseProject = jest.fn().mockResolvedValue(null);
         render({ onCloseProject });

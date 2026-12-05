@@ -114,6 +114,11 @@ export function SheetFrame({
 
 type MediaBrowserSheetProps = ComponentProps<typeof import("./media-browser").MediaBrowserSheet>;
 
+export const BrowserToolsMenuRow = deferred<ComponentProps<typeof import("./browser-tools-menu").BrowserToolsMenuRow>>(
+    () => import("./browser-tools-menu").then((module) => module.BrowserToolsMenuRow),
+    () => null,
+);
+
 export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
     () => import("./media-browser").then((module) => module.MediaBrowserSheet),
     (props, failed) => (
@@ -225,6 +230,28 @@ export function RoutinesSheet(props: RoutinesSheetProps): React.ReactElement {
 
 export function PinDialog(props: PinDialogProps): React.ReactElement {
     const Dialog = useLook("shell") === "new" ? NewPinDialog : CurrentPinDialog;
+    return <Dialog {...props} />;
+}
+
+type GoToNumberDialogProps = Pick<ComponentProps<typeof import("./GoToNumberDialog").GoToNumberDialog>, "client">;
+
+const CurrentGoToNumberDialog = deferred<GoToNumberDialogProps>(
+    () => import("./GoToNumberDialog").then((module) => module.GoToNumberDialog),
+    (props, failed) => (
+        <NewSheetFrame label="Go to number" failed={failed} onClose={() => props.client.closeGoToNumber()} />
+    ),
+);
+
+const NewGoToNumberDialog = deferred<GoToNumberDialogProps>(
+    () => loadNewCoordinatorSheets().then((module) => module.GoToNumberDialogNew),
+    (props, failed) => (
+        <NewSheetFrame label="Go to number" failed={failed} onClose={() => props.client.closeGoToNumber()} />
+    ),
+    false,
+);
+
+export function GoToNumberDialog(props: GoToNumberDialogProps): React.ReactElement {
+    const Dialog = useLook("shell") === "new" ? NewGoToNumberDialog : CurrentGoToNumberDialog;
     return <Dialog {...props} />;
 }
 

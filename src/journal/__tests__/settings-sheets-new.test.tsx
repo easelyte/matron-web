@@ -136,6 +136,8 @@ describe("Settings sheets in each look", () => {
         it.each<[string, string, string]>([
             ["account", '[data-action="change-password"]', "Change Password"],
             ["account", '[data-action="account-email"]', "Change Email Address"],
+            ["account", '[data-action="two-factor-setup"]', "Set Up Two-Factor"],
+            ["devices", '[data-device="1"] [data-device-action="revoke"]', "Sign out this device?"],
             ["devices", '[data-device="2"] [data-device-action="rename"]', "Rename device"],
             ["devices", '[data-device="2"] [data-device-action="tag"]', "Tag character"],
             ["devices", '[data-device="2"] [data-device-action="revoke"]', "Revoke “box-a”?"],
@@ -144,6 +146,7 @@ describe("Settings sheets in each look", () => {
         ])(`opens the %s sheet from %s ${fresh ? "in" : "outside"} the new look`, async (group, opener, title) => {
             const { client } = settingsClient();
             await openGroup(look, fresh || group !== "account" ? group : "security", client);
+            document.querySelector<HTMLButtonElement>(opener)!.focus();
             await click(opener);
 
             expect(sheet().querySelector("h2, .mj_UploadConfirm_title")!.textContent).toBe(title);
@@ -152,6 +155,19 @@ describe("Settings sheets in each look", () => {
             expect(scrim.closest(".mj_SettingsSheet")).toBeNull();
             expect(scrim.getAttribute("data-look")).toBe(fresh ? "new" : null);
             expect(sheet().classList.contains("mn_DeviceSheet")).toBe(fresh);
+            const actions = [...sheet().querySelectorAll<HTMLButtonElement>(".mj_UploadConfirm_actions button")];
+            const primary = actions.find((button) =>
+                button.matches(".mj_UploadConfirm_send, .mj_DeviceSheet_destructive"),
+            );
+            const cancel = actions.find((button) => button.textContent === "Cancel");
+            if (primary && cancel && !["Add Agent", "Link a Device"].includes(title)) {
+                expect(actions.indexOf(primary) < actions.indexOf(cancel)).toBe(fresh);
+            }
+            const first = sheet().querySelector("[data-autofocus]");
+            if (first) expect(document.activeElement).toBe(first);
+            await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+            expect(sheet()).toBeNull();
+            expect(document.activeElement).toBe(document.querySelector(opener));
         });
 
         it(`puts ${fresh ? "Approve before" : "Deny before"} the other answer when a device asks to link`, async () => {

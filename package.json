@@ -30,6 +30,7 @@
         "design:composer-width": "node scripts/design/composer-width.mjs",
         "design:projects-pages": "node scripts/design/projects-pages.mjs",
         "design:rail": "node scripts/design/rail.mjs",
+        "design:pwa-insets": "node scripts/design/pwa-insets.mjs",
         "design:pwa": "node scripts/design/pwa.mjs",
         "design:shell": "node scripts/design/shell.mjs",
         "design:top-bar": "node scripts/design/top-bar.mjs",
@@ -49,6 +50,8 @@
         "design:check": "node scripts/design/sync.mjs",
         "design:sync": "node scripts/design/sync.mjs --write",
         "design:item-refs": "node scripts/design/item-refs.mjs",
+        "design:icons": "node scripts/design/icons.mjs",
+        "design:chat-cards": "node scripts/design/chat-cards.mjs",
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
         "design:ios-tap": "node scripts/design/ios-tap.mjs"

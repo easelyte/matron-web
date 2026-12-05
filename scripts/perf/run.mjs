@@ -25,6 +25,7 @@ Please see LICENSE files in the repository root for full details.
  *   --out=FILE            write the JSON result here (default perf-results.json)
  *   --budget=FILE         compare against a budget file and exit 1 on a breach
  *   --profile=DIR         save a CPU profile (.cpuprofile, opens in DevTools) per browser page
+ *   --diagnostics=DIR     resource waterfall and Chrome layout/style counters per page
  *   --headed              show the browser
  *
  * See docs/perf.md for what each scenario measures.
@@ -53,6 +54,8 @@ const RUNS = Number(args.runs ?? 3);
 const CPU = Number(args.cpu ?? 1);
 const LATENCY = Number(args.latency ?? 0);
 const PROFILE = args.profile ? path.resolve(String(args.profile)) : null;
+const DIAGNOSTICS = args.diagnostics ? path.resolve(String(args.diagnostics)) : PROFILE;
+let diagnosticsCount = 0;
 let currentScenario = "";
 let profileCount = 0;
 const ONLY = args.only ? new Set(String(args.only).split(",")) : null;
@@ -162,6 +165,21 @@ async function newPage(browser) {
             return close();
         };
     }
+    if (DIAGNOSTICS) {
+        fs.mkdirSync(DIAGNOSTICS, { recursive: true });
+        const close = context.close.bind(context);
+        context.close = async () => {
+            const resources = await page.evaluate(() => ({
+                timeOrigin: performance.timeOrigin,
+                resources: performance.getEntriesByType("resource").map((entry) => entry.toJSON()),
+                marks: performance.getEntriesByType("mark").map((entry) => entry.toJSON()),
+            }));
+            const counters = await metrics(cdp);
+            fs.writeFileSync(path.join(DIAGNOSTICS, `${currentScenario}-${++diagnosticsCount}.json`),
+                JSON.stringify({ ...resources, counters }, null, 2));
+            return close();
+        };
+    }
     return { context, page, cdp };
 }
 
@@ -257,6 +275,7 @@ async function signIn(page, appUrl, username, password) {
     await page.goto(`${appUrl}/app/`);
     await page.fill("#mj_LoginForm_username", username);
     await page.fill("#mj_LoginForm_password", password);
+    if (DIAGNOSTICS) await page.evaluate(() => performance.mark("sign-in-click"));
     const clickedAt = Date.now();
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     return clickedAt;
@@ -292,6 +311,7 @@ async function coldLoad(browser, env) {
         const t0 = await signIn(page, env.appUrl, env.manifest.username, env.password);
         await settled(page, (sel) => document.querySelectorAll(sel).length > 0, ROWS);
         const toList = Date.now() - t0;
+        if (DIAGNOSTICS) await page.evaluate(() => performance.mark("list-ready"));
         await quiet(page);
         const nav = await page.evaluate(() => {
             const fcp = performance.getEntriesByName("first-contentful-paint")[0];
@@ -326,6 +346,7 @@ async function warmLoad(browser, env) {
         await page.reload();
         await settled(page, (sel) => document.querySelectorAll(sel).length > 0, ROWS);
         const toList = Date.now() - t0;
+        if (DIAGNOSTICS) await page.evaluate(() => performance.mark("list-ready"));
         await quiet(page);
         const fcp = await page.evaluate(() => performance.getEntriesByName("first-contentful-paint")[0]?.startTime);
         const lt = await longTaskStats(page);
