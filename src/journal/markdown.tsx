@@ -680,9 +680,10 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
             );
         },
         img({ node: _node, src, alt, title }) {
-            // The URL has already passed react-markdown's sanitizer. Document
-            // previews have their own inert image renderer.
-            if (richText && src && /^(https:\/\/|\/(?!\/))/i.test(src)) {
+            // Only same-origin paths draw inline: the page CSP blocks remote
+            // images, and loading them would leak reads to third parties.
+            // Document previews have their own inert image renderer.
+            if (richText && src && /^\/(?!\/)/.test(src)) {
                 return (
                     <img
                         className="mn_MarkdownImage"

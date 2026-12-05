@@ -327,7 +327,7 @@ describe("new chat screen", () => {
                 {
                     ...EVENTS[1],
                     payload: {
-                        body: "| Box | Name |\n| --- | --- |\n| devbox1 | lab-vm2 |\n\n- [x] Built\n- [ ] Tested\n\n![Sample](/icons/180.png)",
+                        body: "| Box | Name |\n| --- | --- |\n| devbox1 | lab-vm2 |\n\n- [x] Built\n- [ ] Tested\n\n![Sample](/icons/180.png)\n\n![Remote](https://images.example/r.png)",
                     },
                 },
             ],
@@ -349,7 +349,7 @@ describe("new chat screen", () => {
             [true, true],
             [true, false],
         ]);
-        expect(prose().querySelector("img")?.getAttribute("src")).toBe("/icons/180.png");
+        expect([...prose().querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual(["/icons/180.png"]);
         await act(async () => setLook("chats", "current"));
         expect(currentTable().parentElement).toBe(prose());
         expect(prose().querySelector("img")).toBeNull();

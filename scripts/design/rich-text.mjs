@@ -12,8 +12,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
-import { OUT, openPage, serve } from "./lib.mjs";
+import { OUT, ensureDesign, openPage, serve } from "./lib.mjs";
 
+ensureDesign();
 const { server, base } = await serve();
 const browser = await chromium.launch();
 const failures = [];
