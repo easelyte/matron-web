@@ -10043,20 +10043,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useEffect(() => {
         let cancelled = false;
         let cancelIdle: (() => void) | undefined;
-        let frame = 0;
         // Do not start unrelated lazy downloads while the first screen is still waiting for
-        // its skin. Give the ready screen a paint before handing the rest to the idle loader.
+        // its skin; the idle loader then waits for a quiet moment.
         void preloadSignedInSkins().then(() => {
-            if (cancelled) return;
-            frame = requestAnimationFrame(() => {
-                frame = requestAnimationFrame(() => {
-                    cancelIdle = preloadDeferredUi();
-                });
-            });
+            if (!cancelled) cancelIdle = preloadDeferredUi();
         });
         return () => {
             cancelled = true;
-            cancelAnimationFrame(frame);
             cancelIdle?.();
         };
     }, []);
