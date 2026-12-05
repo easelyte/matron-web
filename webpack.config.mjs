@@ -18,6 +18,7 @@ import webpack from "webpack";
 import "webpack-dev-server";
 
 import packageJson from "./package.json" with { type: "json" };
+import { shellFiles } from "./scripts/pwa/shell-list.mjs";
 
 dotenv.config();
 
@@ -36,6 +37,37 @@ class VersionAssetPlugin {
                     stage: webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
                 },
                 () => compilation.emitAsset("version", new webpack.sources.RawSource(this.version)),
+            );
+        });
+    }
+}
+
+// Lazy chunks fetched on first use rather than at idle, by webpackChunkName. They go in the shell
+// so an installed app can still open them offline.
+const SHELL_ON_FIRST_USE = ["media-viewer"];
+
+// Writes the offline shell list into sw.js: the page ("./"), the main entry's bundles, the
+// chunks named in SHELL_ON_FIRST_USE and the woff2 fonts, all with content hashes (shell-list.mjs).
+// The list changes with every build that changes the app, so the browser sees a new worker and
+// refreshes the cache (shell-sw.ts).
+class ShellListPlugin {
+    apply(compiler) {
+        compiler.hooks.thisCompilation.tap("ShellListPlugin", (compilation) => {
+            compilation.hooks.processAssets.tap(
+                { name: "ShellListPlugin", stage: webpack.Compilation.PROCESS_ASSETS_STAGE_PRE_PROCESS },
+                () => {
+                    const list = shellFiles(compilation, SHELL_ON_FIRST_USE);
+                    const build = createHash("sha256").update(list.join("\n")).digest("hex").slice(0, 12);
+                    const marker = "self.__MATRON_SHELL__";
+                    compilation.updateAsset("sw.js", (source) => {
+                        const text = source.source().toString();
+                        const at = text.indexOf(marker);
+                        if (at < 0) throw new Error("ShellListPlugin: sw.js has no " + marker);
+                        const replaced = new webpack.sources.ReplaceSource(source);
+                        replaced.replace(at, at + marker.length - 1, `(${JSON.stringify({ files: list, build })})`);
+                        return replaced;
+                    });
+                },
             );
         });
     }
@@ -199,8 +231,12 @@ export default (_environment, arguments_) => {
                 "process.env.MATRON_FIXTURES": JSON.stringify("false"),
                 "process.env.VERSION": JSON.stringify(version),
                 "process.env.PUBLIC_PATH": JSON.stringify(publicPath),
+                // The off switch for the offline shell: sw.js clears its caches and unregisters,
+                // and pages stop registering it (shell-sw.ts, app-worker.ts).
+                "process.env.OFFLINE_SHELL_OFF": JSON.stringify(process.env.OFFLINE_SHELL_OFF === "1" ? "1" : ""),
             }),
             new VersionAssetPlugin(version),
+            new ShellListPlugin(),
         ],
         devServer: {
             host: "127.0.0.1",

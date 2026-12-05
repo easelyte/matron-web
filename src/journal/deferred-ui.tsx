@@ -334,6 +334,8 @@ export function ChatTasksFrame({ close, failed }: { close: () => void; failed: b
 export const TrackerPane = deferred<TrackerPaneProps>(
     () => import("./tracker/TrackerPane").then((module) => module.TrackerPane),
     (props, failed) => <TrackerFrame close={() => props.client.closeTrackerView()} failed={failed} />,
+    true,
+    true,
 );
 
 export const OpsPane = deferred<OpsPaneProps>(

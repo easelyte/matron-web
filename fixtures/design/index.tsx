@@ -26,6 +26,8 @@ Please see LICENSE files in the repository root for full details.
  *   &view=list                                             For you with no item open, at any width
  *   &view=chats                                            the Chats list: no tracker view, no chat open
  *   &pins=N                                                N journal pins on the fixture's conversations
+ *   ?screen=chats&pins=0                                    Chats demo without rail pins
+ *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
@@ -57,6 +59,7 @@ import {
     chatsDemoItems,
     chatsDemoTasks,
 } from "./chats-demo";
+import { RICH_TEXT } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
 import { parseBoxStatus } from "../../src/journal/api";
@@ -502,6 +505,16 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
+        if (params.get("errors") === "project") {
+            state.projectLoadError = { id: String(project.detail.project.num), message: "Fixture load failed" };
+            let attempts = 0;
+            client.loadProject = async () => {
+                if (++attempts > 1)
+                    (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                        projectLoadError: undefined,
+                    });
+            };
+        }
     } else {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
@@ -525,7 +538,7 @@ function longThread(): JournalEvent[] {
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
  *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
- *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread. */
+ *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -762,6 +775,7 @@ function mountChats(): void {
         },
     ];
     const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
+    if (params.get("railProjectBadge") === "1") taskItems[0] = { ...taskItems[0], mission_id: "rail-demo" };
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1" || params.get("taskList") === "1") {
         stub.loadChatTasks = async () => undefined;
@@ -797,16 +811,27 @@ function mountChats(): void {
         ),
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
-        events: sharingCard
-            ? sharingEvents
-            : selected === CHATS_DEMO_SELECTED
-              ? params.has("long")
-                  ? longThread()
-                  : chatsDemoEvents(params.has("quiet"), params.has("previewImage"))
-              : [],
+        events: params.has("richText")
+            ? [
+                  {
+                      seq: 1,
+                      convo_id: CHATS_DEMO_SELECTED,
+                      ts: CHATS_DEMO_NOW,
+                      sender: "agent:alice",
+                      type: "text",
+                      payload: { body: RICH_TEXT, from: "assistant" },
+                  },
+              ]
+            : sharingCard
+              ? sharingEvents
+              : selected === CHATS_DEMO_SELECTED
+                ? params.has("long")
+                    ? longThread()
+                    : chatsDemoEvents(params.has("quiet"), params.has("previewImage"))
+                : [],
         pendingMessages: [],
         connection: "online",
-        journalPins: CHATS_DEMO_PINS,
+        journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
         ...(params.get("toast") === "1"
             ? { feedback: { kind: "archived", id: "fixture-archived", message: "Archived" } }
             : {}),
@@ -1164,13 +1189,26 @@ async function mountScreen(): Promise<void> {
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
-                    body: opened?.item.body ?? selectedItem.body,
+                    body: params.has("richText") ? RICH_TEXT : (opened?.item.body ?? selectedItem.body),
                     attachments: opened?.item.attachments ?? selectedItem.attachments,
                     comment_count: comments.length || selectedItem.comment_count,
                     last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,
                 },
                 comments,
             };
+    }
+    if (params.get("errors") === "inline" && selectedItem) {
+        const detail = state.trackerItem;
+        state.trackerItem = undefined;
+        state.itemLoadError = { id: String(selectedItem.num), message: "Fixture load failed" };
+        let attempts = 0;
+        client.loadItem = async () => {
+            if (++attempts > 1)
+                (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                    trackerItem: detail,
+                    itemLoadError: undefined,
+                });
+        };
     }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
@@ -1395,13 +1433,39 @@ function readySelector(): string {
     return view === "chats" ? ".mj_ConversationListPanel" : ".mj_TrackerPane_body";
 }
 
-(params.has("gallery")
-    ? mountGallery()
-    : mountScreen()
-          .then(() => waitFor(readySelector()))
-          // The new frame's rail pins and tab bar are lazy chunks too.
-          .then(() => preloadShellChunks())
-          .then(() => shellChunksRendered())
+async function mountErrorFixture(): Promise<void> {
+    const mode = params.get("errors");
+    if (mode === "inline" || mode === "project") {
+        await mountScreen();
+        await waitFor(".mn_ErrorContent");
+        return;
+    }
+    const { ErrorView } = await import("../../src/journal/error-view");
+    const { ApprovalKeySheet } = await import("../../src/journal/tracker/ApprovalKeySheet");
+    const { ChunkUpdatePrompt } = await import("../../src/journal/update-check");
+    const { reportChunkError } = await import("../../src/journal/chunk-error");
+    const root = createRoot(document.getElementById("matron")!);
+    const retry = (): void => root.render(<p>Recovered</p>);
+    if (mode === "chunk") {
+        reportChunkError(new Error("ChunkLoadError"));
+        root.render(<ChunkUpdatePrompt />);
+    } else if (mode === "approve") {
+        root.render(<ApprovalKeySheet title="Review request" body="Allow the requested change?" onBack={retry} />);
+    } else {
+        root.render(<ErrorView page={mode === "page"} retry={retry} />);
+    }
+    await waitFor(mode === "chunk" ? ".mn_Toast" : mode === "approve" ? ".mn_ApprovalSheet" : ".mn_ErrorContent");
+}
+
+(params.has("errors")
+    ? mountErrorFixture()
+    : params.has("gallery")
+      ? mountGallery()
+      : mountScreen()
+            .then(() => waitFor(readySelector()))
+            // The new frame's rail pins and tab bar are lazy chunks too.
+            .then(() => preloadShellChunks())
+            .then(() => shellChunksRendered())
 )
     .then(
         () =>

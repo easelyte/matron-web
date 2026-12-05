@@ -30,7 +30,7 @@ import React, {
 
 import { ChevronLeftIcon, ComposeIcon, Icon, SearchIcon, TrashIcon } from "../../icons";
 import { lookAttribute } from "../../look";
-import { MarkdownBody } from "../../markdown";
+import { MarkdownBody, RichTextContext } from "../../markdown";
 import { formatRelativeTime } from "../../tracker/format";
 import { memoryTypeLabel } from "../../tracker/MemoriesList";
 import {
@@ -68,6 +68,7 @@ import {
     type TypeFilter,
 } from "./model";
 import { usePersistedSplit } from "../../use-persisted-split";
+import "../rich-text.pcss";
 import "./memories.pcss";
 
 export const LIST_WIDTH_KEY = "matron-list-width.memories";
@@ -395,31 +396,33 @@ export function MemoriesScreen({
                     {selected === undefined ? (
                         <ScreenEmpty icon="memories">Select a memory</ScreenEmpty>
                     ) : (
-                        <TrackerHeadStacked.Provider value={stacked}>
-                            <MemoryPane
-                                key={selectedName}
-                                memory={selected}
-                                gone={gone}
-                                now={now}
-                                writer={writer}
-                                suggestions={suggestions}
-                                editing={editingSelected}
-                                onEdit={() => setEditing(selectedName ?? null)}
-                                onEditDone={() => setEditing(null)}
-                                onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
-                                onClose={() => guard(onClose)}
-                                onCreated={onCreated}
-                                leaving={pendingLeave !== null}
-                                onLeave={() => {
-                                    const pending = pendingLeave;
-                                    setPendingLeave(null);
-                                    dirty.current = false;
-                                    pending?.run();
-                                }}
-                                onStay={() => setPendingLeave(null)}
-                                onDirty={reportDirty}
-                            />
-                        </TrackerHeadStacked.Provider>
+                        <RichTextContext.Provider value>
+                            <TrackerHeadStacked.Provider value={stacked}>
+                                <MemoryPane
+                                    key={selectedName}
+                                    memory={selected}
+                                    gone={gone}
+                                    now={now}
+                                    writer={writer}
+                                    suggestions={suggestions}
+                                    editing={editingSelected}
+                                    onEdit={() => setEditing(selectedName ?? null)}
+                                    onEditDone={() => setEditing(null)}
+                                    onCancelEdit={() => guard(() => (selected === null ? onClose() : setEditing(null)))}
+                                    onClose={() => guard(onClose)}
+                                    onCreated={onCreated}
+                                    leaving={pendingLeave !== null}
+                                    onLeave={() => {
+                                        const pending = pendingLeave;
+                                        setPendingLeave(null);
+                                        dirty.current = false;
+                                        pending?.run();
+                                    }}
+                                    onStay={() => setPendingLeave(null)}
+                                    onDirty={reportDirty}
+                                />
+                            </TrackerHeadStacked.Provider>
+                        </RichTextContext.Provider>
                     )}
                 </section>
             </div>

@@ -15,13 +15,16 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
+import { RichTextContext } from "../markdown";
 import { TasksDetailContext } from "./detail-variant";
 
 export function ItemSkin({ children }: { children: React.ReactNode }): React.ReactElement {
     return (
         <div className="mn_ItemSkin" data-look="new">
             <div className="mn_FyDetail">
-                <TasksDetailContext.Provider value>{children}</TasksDetailContext.Provider>
+                <RichTextContext.Provider value>
+                    <TasksDetailContext.Provider value>{children}</TasksDetailContext.Provider>
+                </RichTextContext.Provider>
             </div>
         </div>
     );

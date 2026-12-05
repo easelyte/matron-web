@@ -256,6 +256,14 @@ describe("MemoriesScreen detail", () => {
         expect(view.querySelector(".mn_MemFacts dd")!.textContent).toBe("Global");
     });
 
+    it("renders the same scrollable markdown tables in memory notes", () => {
+        const note = memory({ name: "example-note", body: "| Box | Status |\n| --- | --- |\n| devbox1 | Ready |" });
+        render({ memories: [note], selectedName: note.name });
+        const region = $(".mn_MemView_body .mn_MarkdownTable");
+        expect(region.getAttribute("role")).toBe("region");
+        expect(region.querySelector("tbody td")?.textContent).toBe("devbox1");
+    });
+
     it("shows the list alone for a name that is no longer there", () => {
         render({ selectedName: "gone" });
         expect($(".mn_Memories").getAttribute("data-has-detail")).toBeNull();

@@ -18,6 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * Approve and Decline on a line under the row (rowConsentAnswers), so it is answered in place.
  */
 
+import { ApprovalKeySheet } from "./ApprovalKeySheet";
 import React from "react";
 
 import type { TrackerItem } from "../types";
@@ -71,6 +72,7 @@ export const ItemRow = React.memo(function ItemRow({
 }): React.ReactElement {
     // The new tasks look's styles are scoped under its attribute on the row's root.
     const look = useVariantLook();
+    const [approval, setApproval] = React.useState(false);
     const notice = item.kind === "notice";
     // A notice awaiting the user is still in "Needs you", but it is not the urgent orange state.
     const urgent = needsUser(item) && !notice;
@@ -170,11 +172,26 @@ export const ItemRow = React.memo(function ItemRow({
         return (
             <div className="mj_TrackerItemRow_wrap mj_TrackerItemRow_answerWrap" {...look}>
                 {row}
+                {approval && (
+                    <ApprovalKeySheet
+                        title={item.title}
+                        body={item.body}
+                        onBack={() => setApproval(false)}
+                        onDecline={
+                            answers.includes("Decline") && !needsApprovalKey(item, "Decline")
+                                ? () => {
+                                      setApproval(false);
+                                      onAnswer?.(item.num, "Decline");
+                                  }
+                                : undefined
+                        }
+                    />
+                )}
                 <div className="mj_TrackerItemRow_answers" role="group" aria-label={`Answer number ${item.num}`}>
                     {answers.map((label) =>
                         // An approval that needs the approval key is made on the iPhone or Mac: the
                         // row says so where its Approve would be, and keeps its Decline.
-                        needsApprovalKey(item, label) ? (
+                        needsApprovalKey(item, label) && look["data-look"] !== "new" ? (
                             <span key={label} className="mj_TrackerItemRow_keyNote">
                                 {APPROVE_ON_DEVICE}
                             </span>
@@ -185,7 +202,9 @@ export const ItemRow = React.memo(function ItemRow({
                                 className={`mj_TrackerAction${isAffirmativeAnswer(label) ? " mj_TrackerAction_affirmative" : ""}`}
                                 aria-label={`${label}, number ${item.num}`}
                                 disabled={answerBusy}
-                                onClick={() => onAnswer?.(item.num, label)}
+                                onClick={() =>
+                                    needsApprovalKey(item, label) ? setApproval(true) : onAnswer?.(item.num, label)
+                                }
                             >
                                 {label}
                             </button>

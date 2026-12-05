@@ -1,0 +1,608 @@
+{
+  "1440-light-page": {
+    "width": 254,
+    "height": 162,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 20,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 28
+      },
+      "text": {
+        "y": 88,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 120.1875,
+        "height": 26
+      }
+    }
+  },
+  "1440-light-inline": {
+    "width": 265,
+    "height": 154,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 14,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 26
+      }
+    }
+  },
+  "1440-light-project": {
+    "width": 1062,
+    "height": 154,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 14,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 26
+      }
+    }
+  },
+  "1440-light-chunk": {
+    "width": 263,
+    "height": 44,
+    "gap": 12,
+    "padding": 8,
+    "buttonHeight": 26,
+    "titleFont": 13,
+    "color": "rgb(27, 24, 21)",
+    "background": "rgb(255, 255, 255)"
+  },
+  "1440-light-approve": {
+    "width": 448,
+    "height": 277,
+    "gap": 12,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 20,
+    "color": "rgb(27, 24, 21)",
+    "background": "rgb(255, 255, 255)"
+  },
+  "1440-dark-page": {
+    "width": 254,
+    "height": 162,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 20,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 28
+      },
+      "text": {
+        "y": 88,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 120.1875,
+        "height": 26
+      }
+    }
+  },
+  "1440-dark-inline": {
+    "width": 265,
+    "height": 154,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 14,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 26
+      }
+    }
+  },
+  "1440-dark-project": {
+    "width": 1062,
+    "height": 154,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 14,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 26
+      }
+    }
+  },
+  "1440-dark-chunk": {
+    "width": 263,
+    "height": 44,
+    "gap": 12,
+    "padding": 8,
+    "buttonHeight": 26,
+    "titleFont": 13,
+    "color": "rgb(230, 234, 241)",
+    "background": "rgb(28, 36, 49)"
+  },
+  "1440-dark-approve": {
+    "width": 448,
+    "height": 277,
+    "gap": 12,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 20,
+    "color": "rgb(230, 234, 241)",
+    "background": "rgb(28, 36, 49)"
+  },
+  "1000-light-page": {
+    "width": 254,
+    "height": 162,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 20,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 28
+      },
+      "text": {
+        "y": 88,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 120.1875,
+        "height": 26
+      }
+    }
+  },
+  "1000-light-inline": {
+    "width": 265,
+    "height": 154,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 14,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 26
+      }
+    }
+  },
+  "1000-light-project": {
+    "width": 622,
+    "height": 154,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 14,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 26
+      }
+    }
+  },
+  "1000-light-chunk": {
+    "width": 263,
+    "height": 44,
+    "gap": 12,
+    "padding": 8,
+    "buttonHeight": 26,
+    "titleFont": 13,
+    "color": "rgb(27, 24, 21)",
+    "background": "rgb(255, 255, 255)"
+  },
+  "1000-light-approve": {
+    "width": 448,
+    "height": 277,
+    "gap": 12,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 20,
+    "color": "rgb(27, 24, 21)",
+    "background": "rgb(255, 255, 255)"
+  },
+  "1000-dark-page": {
+    "width": 254,
+    "height": 162,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 20,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 28
+      },
+      "text": {
+        "y": 88,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 120.1875,
+        "height": 26
+      }
+    }
+  },
+  "1000-dark-inline": {
+    "width": 265,
+    "height": 154,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 14,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 26
+      }
+    }
+  },
+  "1000-dark-project": {
+    "width": 622,
+    "height": 154,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 14,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 26
+      }
+    }
+  },
+  "1000-dark-chunk": {
+    "width": 263,
+    "height": 44,
+    "gap": 12,
+    "padding": 8,
+    "buttonHeight": 26,
+    "titleFont": 13,
+    "color": "rgb(230, 234, 241)",
+    "background": "rgb(28, 36, 49)"
+  },
+  "1000-dark-approve": {
+    "width": 448,
+    "height": 277,
+    "gap": 12,
+    "padding": 16,
+    "buttonHeight": 26,
+    "titleFont": 20,
+    "color": "rgb(230, 234, 241)",
+    "background": "rgb(28, 36, 49)"
+  },
+  "390-light-page": {
+    "width": 254,
+    "height": 180,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 44,
+    "titleFont": 20,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 28
+      },
+      "text": {
+        "y": 88,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 120.1875,
+        "height": 44
+      }
+    }
+  },
+  "390-light-inline": {
+    "width": 265,
+    "height": 172,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 44,
+    "titleFont": 14,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 44
+      }
+    }
+  },
+  "390-light-project": {
+    "width": 332,
+    "height": 172,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 44,
+    "titleFont": 14,
+    "color": "rgb(92, 87, 79)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 44
+      }
+    }
+  },
+  "390-light-chunk": {
+    "width": 206,
+    "height": 81,
+    "gap": 12,
+    "padding": 8,
+    "buttonHeight": 44,
+    "titleFont": 15,
+    "color": "rgb(27, 24, 21)",
+    "background": "rgb(255, 255, 255)"
+  },
+  "390-light-approve": null,
+  "390-dark-page": {
+    "width": 254,
+    "height": 180,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 44,
+    "titleFont": 20,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 28
+      },
+      "text": {
+        "y": 88,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 120.1875,
+        "height": 44
+      }
+    }
+  },
+  "390-dark-inline": {
+    "width": 265,
+    "height": 172,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 44,
+    "titleFont": 14,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 44
+      }
+    }
+  },
+  "390-dark-project": {
+    "width": 332,
+    "height": 172,
+    "gap": 8,
+    "padding": 16,
+    "buttonHeight": 44,
+    "titleFont": 14,
+    "color": "rgb(175, 184, 198)",
+    "background": "rgba(0, 0, 0, 0)",
+    "elements": {
+      "icon": {
+        "y": 16,
+        "height": 28
+      },
+      "title": {
+        "y": 52,
+        "height": 19.59375
+      },
+      "text": {
+        "y": 79.59375,
+        "height": 18.1875
+      },
+      "button": {
+        "y": 111.78125,
+        "height": 44
+      }
+    }
+  },
+  "390-dark-chunk": {
+    "width": 206,
+    "height": 81,
+    "gap": 12,
+    "padding": 8,
+    "buttonHeight": 44,
+    "titleFont": 15,
+    "color": "rgb(230, 234, 241)",
+    "background": "rgb(28, 36, 49)"
+  },
+  "390-dark-approve": null
+}

@@ -1,0 +1,58 @@
+[data-look="new"].mn_ApprovalScrim {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    place-items: center;
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-scrim);
+}
+[data-look="new"] .mn_ApprovalSheet {
+    width: min(100%, calc(28 * var(--matron-space-7)));
+    box-sizing: border-box;
+    max-height: 100%;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-6);
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-card);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-sheet);
+    color: var(--matron-text-primary);
+}
+[data-look="new"] .mn_ApprovalSheet h2,
+[data-look="new"] .mn_ApprovalSheet p {
+    margin: 0;
+    line-height: var(--matron-line-body-ratio);
+}
+[data-look="new"] .mn_ApprovalSheet h2 {
+    font-size: var(--matron-type-page);
+}
+[data-look="new"] .mn_ApprovalSheet p {
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_ApprovalSummary {
+    padding: var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    overflow-wrap: anywhere;
+}
+[data-look="new"] .mn_ApprovalSummary p {
+    margin-top: var(--matron-space-3);
+}
+[data-look="new"] .mn_ApprovalActions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--matron-space-4);
+}
+[data-look="new"] .mn_ApprovalActions button {
+    min-height: var(--matron-height-button);
+    padding: 0 var(--matron-space-6);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: inherit;
+    cursor: pointer;
+}
