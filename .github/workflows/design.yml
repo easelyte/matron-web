@@ -90,6 +90,7 @@ jobs:
             - run: pnpm design:empty-states --strict
             - run: pnpm design:tasks-narrow
             - run: node scripts/design/box-picker.mjs --strict
+            - run: node scripts/design/newsession.mjs --strict
             # The message bar in each chat view (a chat, the Coordinator, an agent room, a For you item,
             # an item in a chat's Tasks sidebar) at 1440, 1280, 1000, 772, 700 and 390: its column less
             # the prototype's gutters (design/composer-width-reference.json), within 1px.

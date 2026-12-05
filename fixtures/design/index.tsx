@@ -395,6 +395,12 @@ function stubClient(client: MatronJournalClient): void {
     }
     // The box list can stall, fail once (Retry returns the normal fixture), or be empty.
     const roster = params.get("boxPicker");
+    if (roster === "ready") {
+        const devices = opsDevices("fleet") as Array<Record<string, unknown>>;
+        const hot = (opsDevices("problems")[0] as Record<string, unknown>).status;
+        devices[0] = { ...devices[0], status: hot };
+        stub.listAgents = async () => devices.map((device) => ({ ...device, status: parseBoxStatus(device.status) }));
+    }
     if (roster === "loading" || roster === "error" || roster === "empty") {
         const list = client.listAgents.bind(client);
         let first = true;

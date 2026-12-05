@@ -36,7 +36,7 @@ import { openStarted } from "../../new-session-ui";
 import { effectiveStatus } from "../../ops/model";
 import { type BoxDefaults, type DeviceDTO } from "../../types";
 import { useFocusTrap } from "../../use-focus-trap";
-import { BoxChip, PillButton, PopoverMenu, type MenuCloseReason } from "../primitives/primitives";
+import { PillButton, PopoverMenu, type MenuCloseReason } from "../primitives/primitives";
 import { canWake, capacityLine, pickerBoxes, stateWord, type PickerBox } from "./model";
 import "./newsession.pcss";
 
@@ -837,7 +837,7 @@ export function NewSessionSheetNew({
                                 disabled={starting || rosterUnavailable}
                                 onClick={() => void submit()}
                             >
-                                {starting ? "Starting…" : "Start"}
+                                {starting ? "Starting…" : "Start session"}
                             </PillButton>
                         )}
                     </footer>
@@ -884,9 +884,7 @@ function BoxPick({
             onClick={onPick}
         >
             <span className="mn_Ns_boxLine">
-                <span className="mn_Ns_boxName">
-                    <BoxChip name={row.name} tone={up ? "done" : "working"} />
-                </span>
+                <span className="mn_Ns_boxName">{row.name}</span>
                 <span className="mn_Ns_state" data-state={row.state}>
                     {up ? "Online" : wake === "waking" ? "Waking…" : wake === "failed" ? "Didn’t wake" : stateWord(row)}
                 </span>
@@ -928,7 +926,7 @@ function BoxTrail({
             ) : !canWake(row) ? null : wake === "waking" ? (
                 <span className="mj_Spinner" role="status" aria-label={`Waking ${row.name}`} />
             ) : (
-                <PillButton variant="filled" aria-label={`Wake ${row.name}`} onClick={onWake}>
+                <PillButton variant="outline" aria-label={`Wake ${row.name}`} onClick={onWake}>
                     {wake === "failed" ? "Try again" : "Wake"}
                 </PillButton>
             )}
