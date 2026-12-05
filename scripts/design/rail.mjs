@@ -21,9 +21,10 @@ Please see LICENSE files in the repository root for full details.
  * a hash of its drawing (viewBox, element names and geometry, whitespace normalised). The
  * reference holds only these numbers and hashes, so it can be committed; the prototype is not
  * needed to compare. Checks emoji and letter pin font sizes at 1440 and 1000.
- * Checks installed rail fit at 1440 and 900, both themes, with and without pins:
- * label overflow in the normal and a wider fallback face, the Coordinator's top inset,
- * and the clearance from each preceding label to the next badge (including Projects).
+ * Checks browser and installed rail fit at 1440 and 900, both themes, with and without pins:
+ * equal destination label steps, pin and separator pitches, Coordinator avatar size and centre
+ * relative to the list header, label overflow in both normal and wider fallback faces, and
+ * clearance from each preceding label to the next badge (including Projects).
  * Also checks the installed window's history arrows at 1440 and 1000:
  * appearance against the prototype, placement against the app's fixture headers (the controls
  * beside the arrows can differ). Writes .design-out/rail/<step>.json, and a side-by-side pair
@@ -398,17 +399,101 @@ async function measureProto(browser, step) {
     return { out, shot };
 }
 
-// The prototype Mac frame includes 28px of simulated native window controls. The
-// installed web app's native title bar is outside the document, leaving 27px to
-// the first tile (24px clearance + 3px tile margin). Check the actual label boxes,
-// not just their declared max-width and font size. DejaVu Sans is deliberately
-// wider than Helvetica on Linux; the override also supports Apple system fonts.
-async function measureInstalledFit(browser, base, width, theme, pins) {
+// Label pitches exclude the flexible spacer before Search and distinguish the pin separators.
+function readSteps(s) {
+    const rail = document.querySelector(s.rail);
+    const coord = rail.querySelector(s.coordinator);
+    const avatar = coord.querySelector(s.coordinatorAvatar);
+    const box = (e) => e.getBoundingClientRect();
+    const mid = (e) => box(e).top + box(e).height / 2;
+    const r1 = (n) => Math.round(n * 10) / 10;
+    const labelY = (e) => box(e.querySelector(s.label)).top;
+    const nav = [...rail.querySelectorAll(s.nav)];
+    const pins = [...rail.querySelectorAll(s.pin)];
+    const header = document.querySelector(s.rail === ".mj_NavRail" ? ".mj_ConversationListHeader" : ".fw .frame .colh");
+    const dest = nav.slice(0, -2);
+    return {
+        avatarWidth: r1(box(avatar).width),
+        avatarHeight: r1(box(avatar).height),
+        avatarCentre: r1(mid(avatar) - box(header).top),
+        headerCentre: r1(mid(header) - box(header).top),
+        centreOffset: r1(mid(avatar) - mid(header)),
+        coordinatorToFirst: r1(labelY(pins[0] ?? dest[0]) - labelY(coord)),
+        coordinatorToProjects: r1(labelY(dest[0]) - labelY(coord)),
+        ...(pins.length
+            ? {
+                  pinPitch: pins.slice(1).map((p, i) => r1(labelY(p) - labelY(pins[i]))),
+                  lastPinToProjects: r1(labelY(dest[0]) - labelY(pins.at(-1))),
+              }
+            : {}),
+        destinationPitch: dest.slice(1).map((n, i) => r1(labelY(n) - labelY(dest[i]))),
+        footPitch: r1(labelY(nav.at(-1)) - labelY(nav.at(-2))),
+        boxesToSearch: r1(labelY(nav.at(-2)) - labelY(dest.at(-1))),
+    };
+}
+
+async function measureStepProto(browser, width, theme, pins, dev, step, outDir) {
+    const page = await browser.newPage({ viewport: { width: width + 600, height: HEIGHT + 300 }, colorScheme: theme });
+    try {
+        await page.goto(
+            `file://${path.resolve(PROTO)}#screen=convos&dev=${dev}&theme=${theme}&mw=${width}&h=${HEIGHT}`,
+        );
+        await page.waitForTimeout(900);
+        await page.addStyleTag({ content: "#fw2,.fw{zoom:1!important}" });
+        // The snapshot has no zero-pin setting. Remove the entire pin section, including
+        // its separators, just as the app does when there are no pins.
+        if (!pins)
+            await page.locator(".fw .frame .rail").evaluate((r) => {
+                r.querySelectorAll(".rsep,.rscroll").forEach((e) => e.remove());
+            });
+        const geometry = await page.evaluate(readSteps, SELECTORS.proto);
+        fs.writeFileSync(path.join(outDir, `${step}--prototype.png`), await shoot(page, SELECTORS.proto.rail));
+        return geometry;
+    } finally {
+        await page.close();
+    }
+}
+
+function stepProblems(got, want, pins) {
+    if (!want) return ["missing prototype geometry reference"];
+    const problems = [];
+    // Different demo pin counts and the flexible footer spacer do not affect the pitches.
+    for (const key of [
+        "avatarWidth",
+        "avatarHeight",
+        "avatarCentre",
+        "headerCentre",
+        "centreOffset",
+        "coordinatorToFirst",
+        "lastPinToProjects",
+        "footPitch",
+    ]) {
+        if (key in want && off(key, want[key], got[key])) problems.push(`${key}: ${got[key]} (want ${want[key]})`);
+    }
+    if (got.destinationPitch.length !== want.destinationPitch.length) problems.push("destination count differs");
+    if (pins !== Boolean(got.pinPitch?.length)) problems.push("unexpected pin count");
+    const pitch = want.destinationPitch[0];
+    for (const [i, step] of got.destinationPitch.entries()) {
+        if (Math.abs(step - pitch) > 1) problems.push(`destination step ${i + 1}: ${step} (want ${pitch} ±1)`);
+    }
+    // The prototype’s first label step is 56px vs 55px for the destinations (its tile
+    // step is 57px). That is within the 1px label-step tolerance.
+    if (!pins && Math.abs(got.coordinatorToFirst - pitch) > 1)
+        problems.push(`Coordinator to Projects: ${got.coordinatorToFirst} (want ${pitch} ±1)`);
+    if (pins)
+        for (const step of got.pinPitch ?? []) {
+            if (Math.abs(step - want.pinPitch[0]) > 1) problems.push(`pin step: ${step} (want ${want.pinPitch[0]} ±1)`);
+        }
+    return problems;
+}
+
+// Check actual label boxes, also in a deliberately wider fallback face.
+async function measureRailFit(browser, base, width, theme, pins, installed, step, outDir) {
     const { context, page } = await openPage(browser, {
         viewport: { width, height: HEIGHT },
         now: NOW,
         theme,
-        installed: true,
+        installed,
         url: `${base}/?screen=chats&chat=c-desk&theme=${theme}&platform=web&${LOOKS}&railProjectBadge=1${pins ? "" : "&pins=0"}`,
     });
     const read = () =>
@@ -436,35 +521,33 @@ async function measureInstalledFit(browser, base, width, theme, pins) {
         });
     try {
         const normal = await read();
+        const geometry = await page.evaluate(readSteps, SELECTORS.app);
+        fs.writeFileSync(path.join(outDir, `${step}--app.png`), await shoot(page, SELECTORS.app.rail));
         await page.addStyleTag({
             content:
                 '.mj_NavRail_label { font-family: -apple-system, "DejaVu Sans", Helvetica, sans-serif !important; }',
         });
         await page.evaluate(() => document.fonts.ready);
         const fallback = await read();
-        return { normal, fallback };
+        return { normal, fallback, geometry };
     } finally {
         await context.close();
     }
 }
 
-function fitProblems(measured, pins) {
+function fitProblems(measured, installed, pins) {
     const problems = [];
-    for (const [face, facts] of Object.entries(measured)) {
-        if (!facts.standalone) problems.push(`${face}: standalone mode not active`);
-        if (facts.avatarTop < 28) problems.push(`${face}: Coordinator avatar top ${facts.avatarTop}px, want >= 28`);
+    for (const [face, facts] of Object.entries(measured).filter(([face]) => face !== "geometry")) {
+        if (facts.standalone !== installed) problems.push(`${face}: incorrect display mode`);
         for (const label of facts.labels) {
             if (!label.client || label.scroll > label.client)
                 problems.push(`${face}: ${label.text} clipped (${label.scroll}/${label.client}px)`);
         }
         if (!facts.gaps.length) problems.push(`${face}: no badges measured`);
+        if (!pins && !facts.gaps.some((g) => g.above === "Coordinator" && g.below === "Projects"))
+            problems.push(`${face}: no Projects badge measured after Coordinator`);
         for (const { above, below, gap } of facts.gaps) {
             if (gap < 4) problems.push(`${face}: ${above} to ${below} badge gap ${gap}px, want >= 4`);
-        }
-        if (!pins) {
-            const gap = facts.gaps.find((g) => g.above === "Coordinator" && g.below === "Projects");
-            if (!gap || gap.gap < 12)
-                problems.push(`${face}: Coordinator to Projects badge gap ${gap?.gap}px, want >= 12`);
         }
     }
     return problems;
@@ -655,13 +738,41 @@ async function main() {
         for (const width of [1440, 900]) {
             for (const theme of ["light", "dark"]) {
                 for (const pins of [false, true]) {
-                    const step = `standalone-${width}-${theme}-${pins ? "pins" : "no-pins"}`;
-                    const measured = await measureInstalledFit(browser, base, width, theme, pins);
-                    fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured, null, 2));
-                    const problems = fitProblems(measured, pins);
-                    fitFailures += problems.length;
-                    console.log(`${problems.length ? "off " : "ok  "} ${step}`);
-                    for (const problem of problems) console.log(`  ${problem}`);
+                    for (const installed of [false, true]) {
+                        const step = `geometry-${installed ? "standalone" : "browser"}-${width}-${theme}-${pins ? "pins" : "no-pins"}`;
+                        const measured = await measureRailFit(
+                            browser,
+                            base,
+                            width,
+                            theme,
+                            pins,
+                            installed,
+                            step,
+                            outDir,
+                        );
+                        if (PROTO)
+                            reference[step] = await measureStepProto(
+                                browser,
+                                width,
+                                theme,
+                                pins,
+                                installed ? "pwa" : "web",
+                                step,
+                                outDir,
+                            );
+                        fs.writeFileSync(path.join(outDir, `${step}.json`), JSON.stringify(measured, null, 2));
+                        const problems = [
+                            ...fitProblems(measured, installed, pins),
+                            ...stepProblems(measured.geometry, reference[step], pins),
+                        ];
+                        fitFailures += problems.length;
+                        console.log(`${problems.length ? "off " : "ok  "} ${step}`);
+                        for (const problem of problems) console.log(`  ${problem}`);
+                    }
+                    if (PROTO) {
+                        const step = `geometry-mac-${width}-${theme}-${pins ? "pins" : "no-pins"}`;
+                        reference[step] = await measureStepProto(browser, width, theme, pins, "mac", step, outDir);
+                    }
                 }
             }
         }
@@ -719,7 +830,7 @@ async function main() {
         for (const line of lines) console.log(line);
     }
     console.log(`rail: ${problems} measure${problems === 1 ? "" : "s"} off the prototype`);
-    console.log(`rail: ${fitFailures} installed fit failures`);
+    console.log(`rail: ${fitFailures} rail geometry/fit failures`);
     if (flag("--strict") && problems + fitFailures > 0) process.exit(1);
 }
 

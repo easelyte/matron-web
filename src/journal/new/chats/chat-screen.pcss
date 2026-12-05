@@ -1635,6 +1635,21 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-body);
     line-height: var(--matron-line-body-ratio);
 }
+[data-look="new"] .mj_PinnedSummary_body {
+    padding: var(--matron-space-1) var(--matron-space-6) var(--matron-space-6)
+        calc(var(--matron-space-6) + var(--matron-space-7));
+}
+[data-look="new"] .mn_PinnedSummary_content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    overflow-wrap: anywhere;
+}
+[data-look="new"] .mn_PinnedSummary_content p {
+    margin: 0;
+}
 [data-look="new"] .mj_PinnedSummary_label,
 [data-look="new"] .mj_PinnedSummary_meta {
     font-size: var(--matron-type-label);

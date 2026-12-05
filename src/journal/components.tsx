@@ -384,7 +384,14 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, loadChatsSkin, useChatsLook } from "./chats-look";
+import {
+    CHAT_PANE_NARROW_PX,
+    CHATS_FIELD_MAX_PX,
+    ChatsLookContext,
+    loadChatsSkin,
+    useChatsLook,
+    type ChatsSkin,
+} from "./chats-look";
 import { type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -9535,9 +9542,13 @@ const PINNED_SUMMARY_CLAMP_CHARS = 160;
 export function PinnedSummary({
     summary,
     defaultCollapsed = false,
+    skin,
+    source,
 }: {
     summary: ConversationSummary | null;
     defaultCollapsed?: boolean;
+    skin?: ChatsSkin;
+    source?: string;
 }): React.ReactElement | null {
     const bodyId = useId();
     const [collapsed, setCollapsed] = useState(defaultCollapsed);
@@ -9556,7 +9567,8 @@ export function PinnedSummary({
         return null;
     }
     const bullets = summary.bullets;
-    const lead = bullets[0] ?? "";
+    const blocks = skin?.summaryBlocks(source ?? "");
+    const lead = blocks?.[0]?.text ?? bullets[0] ?? "";
     const toggleExpanded = (index: number): void => {
         setExpanded((prev) => {
             const next = new Set(prev);
@@ -9585,30 +9597,36 @@ export function PinnedSummary({
             {!collapsed && (
                 <div className="mj_PinnedSummary_body" id={bodyId} aria-live="polite">
                     <div className="mj_PinnedSummary_scroll">
-                        <ul className="mj_PinnedSummary_list">
-                            {bullets.map((text, index) => {
-                                const clampable = text.length > PINNED_SUMMARY_CLAMP_CHARS;
-                                const open = expanded.has(index);
-                                return (
-                                    <li key={index} className="mj_PinnedSummary_item">
-                                        <span
-                                            className={clampable && !open ? "mj_PinnedSummary_item_clamp" : undefined}
-                                        >
-                                            {text}
-                                        </span>
-                                        {clampable && (
-                                            <button
-                                                type="button"
-                                                className="mj_PinnedSummary_more"
-                                                onClick={() => toggleExpanded(index)}
+                        {skin && blocks ? (
+                            <skin.SummaryBody blocks={blocks} />
+                        ) : (
+                            <ul className="mj_PinnedSummary_list">
+                                {bullets.map((text, index) => {
+                                    const clampable = text.length > PINNED_SUMMARY_CLAMP_CHARS;
+                                    const open = expanded.has(index);
+                                    return (
+                                        <li key={index} className="mj_PinnedSummary_item">
+                                            <span
+                                                className={
+                                                    clampable && !open ? "mj_PinnedSummary_item_clamp" : undefined
+                                                }
                                             >
-                                                {open ? "Show less" : "Expand"}
-                                            </button>
-                                        )}
-                                    </li>
-                                );
-                            })}
-                        </ul>
+                                                {text}
+                                            </span>
+                                            {clampable && (
+                                                <button
+                                                    type="button"
+                                                    className="mj_PinnedSummary_more"
+                                                    onClick={() => toggleExpanded(index)}
+                                                >
+                                                    {open ? "Show less" : "Expand"}
+                                                </button>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
                     </div>
                 </div>
             )}
@@ -10018,13 +10036,16 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             <FindInChatBar client={client} search={state.chatSearch} skin={chatsSkin} />
         ) : null;
     // Remount disclosure when either the conversation or its look changes.
+    const summaryConversation = state.conversations.find(
+        (conversation) => conversation.id === state.selectedConversationId,
+    );
     const pinnedSummary = (
         <PinnedSummary
             key={`summary:${state.selectedConversationId ?? "no-convo"}:${chatsSkin ? "new" : "current"}`}
             defaultCollapsed={Boolean(chatsSkin)}
-            summary={conversationSummary(
-                state.conversations.find((conversation) => conversation.id === state.selectedConversationId),
-            )}
+            summary={conversationSummary(summaryConversation)}
+            skin={chatsSkin}
+            source={summaryConversation?.summary}
         />
     );
 

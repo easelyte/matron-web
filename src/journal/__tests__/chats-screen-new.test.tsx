@@ -489,6 +489,41 @@ describe("new chat screen", () => {
         expect(bar().getAttribute("aria-expanded")).toBe("false");
     });
 
+    it("renders a single summary bullet followed by prose as paragraphs, with just the header control", async () => {
+        await lookOn();
+        const summary = "- Status\n\nThe release is ready.";
+        await render({
+            conversations: [{ ...CONVERSATION, summary }],
+            events: [{ ...EVENTS[1], payload: { ...EVENTS[1].payload, body: summary } }],
+        });
+        const bar = container.querySelector<HTMLButtonElement>(".mj_PinnedSummary_bar")!;
+        await act(async () => bar.click());
+        const body = container.querySelector(".mj_PinnedSummary_body")!;
+        expect([...body.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Status", "The release is ready."]);
+        expect(body.querySelector("li")).toBeNull();
+        expect(body.querySelector("button")).toBeNull();
+        expect(container.querySelector(".mj_Markdown li")?.textContent).toBe("Status");
+        expect(container.querySelector(".mj_Markdown p")?.textContent).toBe("The release is ready.");
+        expect(bar.getAttribute("aria-expanded")).toBe("true");
+        await act(async () => bar.click());
+        expect(bar.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it.each(["•", "-"])(
+        "keeps multiple %s summary bullets and shows the full text without per-bullet controls",
+        async (marker) => {
+            await lookOn();
+            const long = "The release is ready. ".repeat(10) + "Await the final decision.";
+            await render({
+                conversations: [{ ...CONVERSATION, summary: `${marker} ${long}\n${marker} Record the result.` }],
+            });
+            await act(async () => container.querySelector<HTMLButtonElement>(".mj_PinnedSummary_bar")!.click());
+            const body = container.querySelector(".mj_PinnedSummary_body")!;
+            expect([...body.querySelectorAll("li")].map((li) => li.textContent)).toEqual([long, "Record the result."]);
+            expect(body.querySelector(".mj_PinnedSummary_item_clamp, button")).toBeNull();
+        },
+    );
+
     it("adds nothing while the look is off", async () => {
         await render();
         expect(body().hasAttribute("data-look")).toBe(false);
