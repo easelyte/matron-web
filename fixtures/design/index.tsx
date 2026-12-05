@@ -802,6 +802,7 @@ function mountChats(): void {
                 ? convo
                 : {
                       ...convo,
+                      ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
                       ...(params.get("usage") === "1"
                           ? {
@@ -832,7 +833,7 @@ function mountChats(): void {
               : selected === CHATS_DEMO_SELECTED
                 ? params.has("long")
                     ? longThread()
-                    : chatsDemoEvents(params.has("quiet"), params.has("previewImage"))
+                    : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
                 : [],
         pendingMessages: [],
         connection: "online",

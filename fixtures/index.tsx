@@ -1089,6 +1089,53 @@ if (fixtureParams.get("twofactor") === "1") {
     });
 }
 if (fixtureParams.get("welcome") === "1") state.selectedConversationId = undefined;
+// Sign-in steps, with ?screen=login (fixtures only; no mail is sent and no secret is real):
+//   &reset=new|used opens the reset link page (/reset-password#token=…): the new-password form, or
+//     (used) the one whose link the server has already spent, which ends on the expired step.
+//     &forgot=1 plus the Forgot password? link reaches the request and sent steps.
+//   &twofactor=enrol answers a right password with the forced two-factor setup step; &tfaexpire=1
+//     makes its challenge expire, and a code of 000000 is wrong. Any other 6-digit code enrols.
+if (fixtureParams.get("screen") === "login") {
+    const stub = client as unknown as Record<string, unknown>;
+    const reset = fixtureParams.get("reset");
+    if (reset)
+        window.history.replaceState(
+            null,
+            "",
+            "/reset-password" + window.location.search + (reset === "used" ? "#token=spent" : "#token=fixture"),
+        );
+    stub.forgotPassword = async () => undefined;
+    stub.resetPassword = async (_server: string, token: string) => {
+        if (token === "spent") throw new JournalApiError("Invalid token.", 400, "invalid_token");
+    };
+    if (fixtureParams.get("twofactor") === "enrol") {
+        const expired = () => new JournalApiError("Sign-in timed out.", 401, "two_factor_ticket_invalid");
+        stub.login = async () => ({
+            kind: "enrol",
+            serverUrl: window.location.origin,
+            username: "alice",
+            ticket: "t".repeat(64),
+        });
+        stub.loginTwoFactorSetup = async () => {
+            if (fixtureParams.get("tfaexpire") === "1") throw expired();
+            return {
+                secret: "JBSWY3DPEHPK3PXP",
+                otpauth_uri: "otpauth://totp/Matron:alice?secret=JBSWY3DPEHPK3PXP&issuer=Matron",
+                issuer: "Matron",
+                account: "alice",
+            };
+        };
+        stub.loginTwoFactorEnable = async (_challenge: unknown, code: string) => {
+            if (code.trim() === "000000") throw new JournalApiError("That code is wrong.", 401, "bad_code_retry");
+            return {
+                recoveryCodes: Array.from({ length: 10 }, (_, i) => `ab${i}k-${i}xq${9 - i}`),
+                finish: async () => {
+                    (client as unknown as { patch: (p: ClientState) => void }).patch(state);
+                },
+            };
+        };
+    }
+}
 
 // ?links=1: an agent message whose tracker links show what each number points at — a bare link
 // (title shown), a link that carries the right title (kind only), one whose title belongs to

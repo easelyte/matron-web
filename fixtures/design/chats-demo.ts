@@ -230,13 +230,93 @@ function demoQuestion(
     } as unknown as TrackerItem;
 }
 
-export function chatsDemoEvents(quiet = false, previewImage = false): JournalEvent[] {
+export function chatsDemoEvents(quiet = false, previewImage = false, systemDay = false): JournalEvent[] {
     let seq = 0;
     const at = (minutesAgo: number): number => CHATS_DEMO_NOW - minutesAgo * MIN;
     const ev = (type: string, payload: Record<string, unknown>, sender: string, minutesAgo: number): JournalEvent => {
         seq += 1;
         return { seq, convo_id: CHATS_DEMO_SELECTED, ts: at(minutesAgo), sender, type, payload };
     };
+    if (systemDay) {
+        const mark = (type: string, payload: Record<string, unknown>, minute: number) =>
+            ev(type, payload, "agent:alice", 162 - minute);
+        const notice = (kind: string, summary: string, minute: number) =>
+            mark("text", { body: summary, notice: { kind, icon: "◇", summary } }, minute);
+        const rename = (title: string, minute: number) =>
+            mark("mission", { action: "updated", num: 12, title }, minute);
+        const consent = (name: string, minute: number) =>
+            mark(
+                "permission_request",
+                {
+                    kind: "agent_chat",
+                    request: "invite",
+                    room_id: "room-" + name,
+                    from_device_id: minute,
+                    target_device_id: 11,
+                    from_name: name,
+                    to_name: "box-a",
+                    topic: "Review checklist",
+                    justification: "Discuss the release checklist.",
+                },
+                minute,
+            );
+        return [
+            rename("Draft", 2),
+            notice("routine", "Routine session-health", 4),
+            notice("handoff", "Session was idle, auto-resuming", 7),
+            rename("Review", 12),
+            notice("unseen", "19 important things unseen", 15),
+            consent("alice", 18),
+            mark("text", { body: "I’ll coordinate the release review.", from: "assistant" }, 21),
+            mark(
+                "permission_request",
+                {
+                    kind: "agent_spawn",
+                    request_id: "spawn-example",
+                    from_name: "bob",
+                    target_name: "box-b",
+                    topic: "Review release notes",
+                    task: "Check the notes for clarity.",
+                    workdir: "/srv/example",
+                },
+                23,
+            ),
+            mark("consent_decision", { kind: "spawn", request_id: "spawn-example", decision: "approve" }, 23),
+            mark(
+                "spawn_outcome",
+                {
+                    request_id: "spawn-example",
+                    outcome: "started",
+                    room_id: "room-example",
+                    child_convo_id: "child-example",
+                },
+                23,
+            ),
+            rename("Readiness", 25),
+            notice("routine", "Routine session-health", 26),
+            notice("slow_tool", "Bash still running (5m)", 27),
+            notice("slow_tool", "Bash is STILL running (10m)", 32),
+            mark(
+                "routine",
+                {
+                    action: "fired",
+                    routine_id: "daily-example",
+                    name: "Daily briefing",
+                    outcome: "applied now",
+                    target_name: "box-b",
+                    task: "Summarize open decisions.",
+                },
+                60,
+            ),
+            notice("handoff", "Session was idle, auto-resuming", 65),
+            consent("carol", 68),
+            mark("text", { body: "The briefing has been delivered.", from: "assistant" }, 70),
+            rename("Release ready", 519),
+            mark("mission", { action: "closed", num: 12 }, 520),
+            mark("memory", { action: "saved", name: "Release checklist" }, 521),
+            notice("queue", "Queued messages delivered", 522),
+        ];
+    }
     if (quiet) {
         const marker = (type: string, payload: Record<string, unknown>) => ev(type, payload, "agent:alice", 2);
         return [
