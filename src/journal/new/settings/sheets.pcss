@@ -17,7 +17,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-sheet-weight-medium: 500;
     --mn-sheet-weight-semibold: 600;
     --mn-sheet-disabled-opacity: 0.45;
-    --mn-sheet-sheet-width: 520px;
+    --mn-sheet-sheet-width: 480px;
+    --mn-sheet-dialog-width: 520px;
     --mn-sheet-close: 28px;
     --mn-sheet-tint: 10%;
     --mn-sheet-max-height: 86dvh;
@@ -35,7 +36,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_DeviceSheet {
     width: min(100%, var(--mn-sheet-sheet-width));
-    max-height: var(--mn-sheet-max-height);
     gap: var(--matron-space-6);
     padding: var(--matron-space-6) var(--matron-space-7) var(--matron-space-7);
     border: var(--matron-border-hair) solid var(--matron-line-default);
@@ -247,14 +247,17 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-status-failed);
 }
 
-/* Settings dialogs: sunken title strip, stacked fields and distinct action row. */
-[data-look="new"] .mn_DeviceSheet {
+/* Settings dialogs: sunken title strip, stacked fields and distinct action row. The People sheets keep
+   the design's own measurements, so they are left out. */
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) {
+    width: min(100%, var(--mn-sheet-dialog-width));
+    max-height: var(--mn-sheet-max-height);
     --mn-sheet-body-top: 14px;
     gap: var(--matron-space-6);
     padding: 0 var(--matron-space-7) var(--matron-space-7);
 }
 
-[data-look="new"] .mn_DeviceSheet > .mj_NewSessionSheet_head {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) > .mj_NewSessionSheet_head {
     margin-inline: calc(-1 * var(--matron-space-7));
     padding: var(--mn-sheet-body-top) var(--matron-space-7);
     background: var(--matron-surface-sunken);
@@ -262,30 +265,30 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
 }
 
-[data-look="new"] .mn_DeviceSheet > .mj_UploadConfirm_actions {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) > .mj_UploadConfirm_actions {
     margin-top: var(--matron-space-3);
     padding-top: var(--matron-space-6);
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
-[data-look="new"] .mn_DeviceSheet label {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) label {
     margin-bottom: var(--matron-space-2);
     font-weight: var(--mn-sheet-weight-medium);
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_DeviceSheet_warning {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_DeviceSheet_warning {
     padding: 0;
     background: transparent;
     color: var(--matron-status-needs-you);
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes,
-[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup,
-[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_body {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes,
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_TwoFactorSetup,
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_LinkDeviceSheet_body {
     gap: var(--matron-space-6);
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_list {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     justify-content: start;
     gap: var(--matron-space-2) var(--matron-space-7);
@@ -296,15 +299,15 @@ Please see LICENSE files in the repository root for full details.
     font-variant-numeric: tabular-nums;
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup_actions {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_TwoFactorSetup_actions {
     justify-content: flex-start;
     flex-wrap: wrap;
     gap: var(--matron-space-3);
     font: inherit;
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup_actions :is(button, a),
-[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_done {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_TwoFactorSetup_actions :is(button, a),
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_done {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -320,28 +323,28 @@ Please see LICENSE files in the repository root for full details.
     text-decoration: none;
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_done {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_done {
     border-color: var(--matron-accent-fill);
     background: var(--matron-accent-fill);
     color: var(--matron-accent-on);
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_done:disabled {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_done:disabled {
     opacity: var(--mn-sheet-disabled-opacity);
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_saved {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_saved {
     gap: var(--matron-space-4);
     margin: 0;
     font: inherit;
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_AccountEmail_remove {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_AccountEmail_remove {
     margin-right: 0;
 }
 
-[data-look="new"] .mn_DeviceSheet .mj_LinkDeviceSheet_code,
-[data-look="new"] .mn_DeviceSheet .mj_TwoFactorSetup_secret {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_LinkDeviceSheet_code,
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_TwoFactorSetup_secret {
     padding: var(--matron-space-4) var(--matron-space-6);
 }
 
@@ -358,20 +361,23 @@ Please see LICENSE files in the repository root for full details.
         padding-bottom: calc(var(--matron-space-7) + env(safe-area-inset-bottom));
     }
 
-    [data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_list {
+    [data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_list {
         overflow-wrap: anywhere;
     }
 
     /* The prototype's phone sheets carry a grabber at the top edge. The pin sheets draw their own. */
-    [data-look="new"] .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet) {
+    [data-look="new"] .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet, .mn_PeopleSheet, .mn_PeopleRemove) {
         position: relative;
     }
 
-    [data-look="new"] .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet) > .mj_NewSessionSheet_head {
+    [data-look="new"]
+        .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet, .mn_PeopleSheet, .mn_PeopleRemove)
+        > .mj_NewSessionSheet_head {
         padding-top: calc(var(--mn-sheet-body-top) + var(--matron-space-3));
     }
 
-    [data-look="new"] .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet)::before {
+    [data-look="new"]
+        .mn_DeviceSheet:not([class*="PinSheet"], .mj_GoToSheet, .mn_PeopleSheet, .mn_PeopleRemove)::before {
         content: "";
         position: absolute;
         top: var(--matron-space-3);
@@ -385,6 +391,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* A dark scheme keeps the native checkbox in the accent colour. */
-[data-look="new"] .mn_DeviceSheet .mj_RecoveryCodes_saved input {
+[data-look="new"] .mn_DeviceSheet:not(.mn_PeopleSheet, .mn_PeopleRemove) .mj_RecoveryCodes_saved input {
     accent-color: var(--matron-accent-fill);
 }
