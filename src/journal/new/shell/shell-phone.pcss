@@ -25,6 +25,74 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 599px) {
     .mj_App_wrapper[data-shell="new"] {
         background: var(--matron-surface-page);
+        overflow: clip;
+        overscroll-behavior-x: none;
+    }
+
+    /* Keep vertical surfaces from acquiring a horizontal scroll range or
+       bouncing sideways. Do not restrict touch-action: nested code, tables,
+       chip strips and viewers must still pan, and page pinch zoom stays enabled. */
+    .mj_App_wrapper[data-shell="new"]
+        :is(
+            .mj_ChatView_messagePanel,
+            .mj_ConversationList,
+            .mn_FyList,
+            .mn_FyDetail,
+            .mj_TrackerDetail_scroll,
+            .mn_ShellMore_rows,
+            .mj_OpsPane_body,
+            .mn_Search,
+            .mn_MemScroll,
+            .mn_MemDetail,
+            .mn_ChList,
+            .mn_PageHost,
+            .mn_PxMain,
+            .mn_PxSide,
+            .mn_PxDetail,
+            .mn_PxSheet,
+            .mj_ChatTasks_body,
+            .mj_SubChatPane_body,
+            .mj_MediaBrowser_body,
+            .mj_PinnedSummary_scroll,
+            .mj_SlashPalette,
+            .mj_CommandPalette_list
+        ),
+    :root:has(.mj_App_wrapper[data-shell="new"])
+        :is(
+            .mn_SetNav,
+            .mn_SetPane,
+            .mn_Ns_body,
+            .mj_MdPreview_body,
+            .mn_ShortcutSheet_body,
+            .mn_PinSheet_list,
+            .mn_DeviceSheet.mn_PinSheet,
+            .mn_DeviceSheet.mj_GoToSheet,
+            .mn_PinPicker_grid,
+            .mn_Cs_body,
+            .mn_BlockedLinkDialog,
+            .mn_SessionStatusSheet,
+            .mj_ConversationMenu,
+            .mj_HeaderMenu,
+            .mj_EventSource_body,
+            .mj_UploadConfirm_body,
+            .mj_MediaViewer_pageRail,
+            .mj_PinSheet_list,
+            .mj_FolderList
+        ) {
+        overflow-x: hidden;
+        overscroll-behavior-x: none;
+    }
+
+    :root:has([data-shell="new"]) #matron,
+    [data-shell="new"] .mj_App {
+        overscroll-behavior-x: none;
+    }
+
+    /* Installed history controls add two buttons to the detail's already
+       full header. Let the group move onto another line rather than extend
+       the scrollable pane past the viewport. */
+    [data-shell="new"] .mj_TrackerDetail_head:has(> .mn_ShellHistory) {
+        flex-wrap: wrap;
     }
 
     /* The app reserves the tab bar and bottom inset together. Do not reserve
@@ -119,6 +187,7 @@ Please see LICENSE files in the repository root for full details.
     :root:has(.mj_App_wrapper[data-shell="new"]),
     body:has(.mj_App_wrapper[data-shell="new"]) {
         background: var(--matron-surface-page);
+        overscroll-behavior-x: none;
     }
 }
 

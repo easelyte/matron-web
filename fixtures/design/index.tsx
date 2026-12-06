@@ -833,7 +833,7 @@ function mountChats(): void {
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
         events:
-            params.has("richText") || params.has("richTextChips")
+            params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
                 ? [
                       {
                           seq: 1,
@@ -844,7 +844,16 @@ function mountChats(): void {
                           payload: {
                               body: params.has("richTextChips")
                                   ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
-                                  : RICH_TEXT,
+                                  : params.has("scrollStress")
+                                    ? [
+                                          "Scroll stress: " + "unbrokenword".repeat(32),
+                                          "https://example.com/" + "longpath".repeat(48),
+                                          "```js\nconst value = '" + "longcode".repeat(48) + "';\n```",
+                                          "| Name | Value | Details |\n| --- | --- | --- |\n| " +
+                                              "widecell".repeat(24) +
+                                              " | value | details |",
+                                      ].join("\n\n")
+                                    : RICH_TEXT,
                               from: "assistant",
                           },
                       },
