@@ -3136,6 +3136,11 @@ export class MatronJournalClient {
         return this.api.usageHistory(weeks);
     }
 
+    public usageTokens(): Promise<unknown> {
+        if (!this.api) return Promise.reject(new Error("Not signed in."));
+        return this.api.usageTokens();
+    }
+
     /** One Ops snapshot section from a box (`x_ops_snapshot`, else the built-in `ops_snapshot`), mapped onto the page's section state. Read-only. */
     public async opsSnapshot<S extends OpsSection>(agentDeviceId: number, section: S): Promise<OpsSectionState<S>> {
         const reply = await opsSnapshotReply((method) => this.agentRpc(agentDeviceId, method, { section }));
