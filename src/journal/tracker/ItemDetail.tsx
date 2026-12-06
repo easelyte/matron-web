@@ -38,11 +38,13 @@ import {
     CheckIcon,
     RefreshIcon,
     SwapIcon,
+    ProjectsIcon,
     KebabIcon,
     PlusCircleIcon,
     SendIcon,
 } from "../icons";
-import { parseOwnTrackerUrl } from "../link-path";
+import { Sheet } from "../new/primitives/primitives";
+import { itemLink, parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
 import { MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "../media-viewer";
 import { namedPastedFiles } from "../pasted-files";
@@ -56,6 +58,7 @@ import {
     type TrackerComment,
     type TrackerCommentWrite,
     type TrackerItem,
+    type Mission,
     type TrackerLink,
     type TrackerLinkHandler,
     type TrackerResolution,
@@ -973,6 +976,9 @@ export function ItemDetail({
     const [busy, setBusy] = useState(false);
     const [replyFailure, setReplyFailure] = useState<ReplyFailure | null>(null);
     const [menuOpen, setMenuOpen] = useState(false);
+    const [moveTo, setMoveTo] = useState<{ itemId: string; missions?: Mission[]; error?: string }>();
+    const [itemActionStatus, setItemActionStatus] = useState<string>();
+
     // The voice-note path reads the draft and tray from a callback that outlives renders.
     const replyRef = useRef(reply);
     replyRef.current = reply;
@@ -1145,6 +1151,7 @@ export function ItemDetail({
     const agents = snapshot.agents;
     const originLabel = useMemo(() => itemOriginLabel(item, conversations, agents), [item, conversations, agents]);
     const variant = useDetailVariant();
+    const actionFeedback = useFeedback(variant === "new");
     const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
     // The new look's reply box names who the reply goes to: the agent that wrote last, else the
     // origin's box.
@@ -1510,6 +1517,43 @@ export function ItemDetail({
     // spawn consent card is answered in place and routing it elsewhere makes no sense.
     const canRoute = !isConsentItem(item);
     const showMenu = canRoute || canReopen || resolutions.length > 0;
+    const canMove = variant === "new" && canRoute;
+    const openMove = async (): Promise<void> => {
+        setMenuOpen(false);
+        setMoveTo({ itemId: item.id });
+        await client.loadMissions();
+        const state = client.getSnapshot();
+        setMoveTo((current) =>
+            current?.itemId === item.id
+                ? {
+                      itemId: item.id,
+                      missions: state.missionsError ? undefined : state.missions,
+                      error: state.missionsError,
+                  }
+                : current,
+        );
+    };
+    const move = async (mission: Mission): Promise<void> => {
+        if (busy || !canMove || moveTo?.itemId !== item.id) return;
+        setBusy(true);
+        try {
+            const ok = await client.moveItemToMission(item.num, mission.num);
+            if (ok) {
+                setMoveTo(undefined);
+                setItemActionStatus("Moved to " + mission.title);
+            } else setMoveTo((current) => current && { ...current, error: "Couldn't move the item. Try again." });
+        } finally {
+            setBusy(false);
+        }
+    };
+    const copyLink = async (): Promise<void> => {
+        setMenuOpen(false);
+        const session = client.getSnapshot().session;
+        if (!session) return;
+        const ok = await copyText(itemLink(session.serverUrl, session.username, item.num));
+        if (actionFeedback) actionFeedback(copyFeedback(ok));
+        else setItemActionStatus(ok ? "Link copied" : "Couldn't copy link");
+    };
 
     // matron://item / matron://mission deep links inside the item body + comment threads open the
     // target tracker surface in-app (F6) — same handler the timeline uses.
@@ -1592,6 +1636,34 @@ export function ItemDetail({
 
     const detail = (
         <div className="mj_TrackerDetail">
+            {moveTo?.itemId === item.id && canMove && (
+                <Sheet title="Move to mission" onClose={() => setMoveTo(undefined)} busy={busy}>
+                    {moveTo.error && <p role="alert">{moveTo.error}</p>}
+                    {moveTo.error && !moveTo.missions && (
+                        <button type="button" onClick={() => void openMove()}>
+                            Try again
+                        </button>
+                    )}
+                    {!moveTo.missions && !moveTo.error && <p>Loading missions…</p>}
+                    {moveTo.missions
+                        ?.filter((m) => m.state === "open" && m.num !== missionNum)
+                        .map((m) => (
+                            <button
+                                key={m.id}
+                                className="mj_TrackerMenu_item"
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void move(m)}
+                            >
+                                #{m.num} · {m.title}
+                            </button>
+                        ))}
+                    {moveTo.missions && !moveTo.missions.some((m) => m.state === "open" && m.num !== missionNum) && (
+                        <p>No other open missions.</p>
+                    )}
+                </Sheet>
+            )}
+            {itemActionStatus && <p role="status">{itemActionStatus}</p>}
             <div className="mj_TrackerDetail_head">
                 <button
                     type="button"
@@ -1686,6 +1758,28 @@ export function ItemDetail({
                                         {isRouteElsewhere(item) ? "Handle here" : "Route elsewhere"}
                                     </button>
                                 ) : null}
+                                {canMove && (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mj_TrackerMenu_item"
+                                        onClick={() => void openMove()}
+                                    >
+                                        <ProjectsIcon />
+                                        Move to mission…
+                                    </button>
+                                )}
+                                {variant === "new" && canRoute && (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mj_TrackerMenu_item"
+                                        onClick={() => void copyLink()}
+                                    >
+                                        <ClipboardIcon />
+                                        Copy link
+                                    </button>
+                                )}
                             </div>
                         ) : null}
                     </div>

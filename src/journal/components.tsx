@@ -3866,7 +3866,7 @@ function HeaderOverflowMenu({
     const chatsSkin = useContext(ChatsLookContext);
     const chatsOn = !!chatsSkin;
     const coordinator = chatsOn && id === state.coordinatorConvoId;
-    const phone = useWindowAtMost(SHELL_PHONE_MAX);
+    const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
     const [routinesOpen, setRoutinesOpen] = useState(false);
     const [allEvents, setAllEvents] = useCoordinatorEvents();
     const isArchived = state.archivedIds.has(id);
@@ -4706,7 +4706,7 @@ function ChatHeader({
         Boolean(compactButton),
         narrow && hasMeters,
         setFilesFor,
-        phoneWide,
+        phoneWide && window.innerWidth <= SHELL_PHONE_MAX,
         rooms.length,
     );
     const avatar = skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />;

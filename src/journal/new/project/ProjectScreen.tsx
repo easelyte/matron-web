@@ -481,7 +481,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
         setFeedback({ message: ok ? "Asked the Coordinator." : "Couldn't reach the Coordinator.", failed: !ok });
     };
 
-    const phone = useWindowAtMost(SHELL_PHONE_MAX);
+    const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
     const menuItems: MenuItem[] = open
         ? [
               ...(phone && onAddMission

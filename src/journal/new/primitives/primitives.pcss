@@ -557,6 +557,7 @@ Please see LICENSE files in the repository root for full details.
         .mn_Menu_icon,
         .mn_Menu_icon svg,
         .mj_ConversationMenu_item svg,
+        .mj_TrackerMenu_item svg,
         .mj_NotifyMenu_check,
         .mj_NotifyMenu_check svg
     ) {
@@ -898,4 +899,9 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] :is(.mn_Cs_head, .mj_MediaViewer_header, .mj_EventSource_header) {
         --mn-sheet-title-control: var(--matron-height-glass);
     }
+}
+
+[data-look="new"].mj_TrackerMenu_list .mj_TrackerMenu_item {
+    display: flex;
+    align-items: center;
 }
