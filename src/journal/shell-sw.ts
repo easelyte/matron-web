@@ -117,7 +117,7 @@ export function installShellHandlers(scope: ShellWorkerScope, shell: readonly st
         const kind = shellRequestKind(event.request, scope.registration.scope);
         if (kind === "page") {
             event.respondWith(
-                scope.fetch(event.request).catch(async (error: unknown) => {
+                scope.fetch(event.request, { cache: "reload" }).catch(async (error: unknown) => {
                     const cache = await scope.caches.open(cacheName);
                     const page = await cache.match(pageUrl);
                     if (page) return page;

@@ -776,6 +776,39 @@ async function main() {
                 }
             }
         }
+        // Coordinator is the single-pane destination: its header avatar shares the rail's first
+        // avatar centre, rather than the list-header centre measured above.
+        for (const width of [1440, 1000, 778, 700, 600]) {
+            for (const installed of [false, true]) {
+                const { context, page } = await openPage(browser, {
+                    viewport: { width, height: HEIGHT },
+                    now: NOW,
+                    theme: "light",
+                    installed,
+                    url: `${base}/?screen=chats&chat=c-coord&coordinator=1&theme=light&platform=web&${LOOKS}`,
+                });
+                try {
+                    const offset = await page.evaluate(() => {
+                        const centre = (selector) => {
+                            const rect = document.querySelector(selector).getBoundingClientRect();
+                            if (!rect.height) throw new Error(`Invisible avatar: ${selector}`);
+                            return rect.top + rect.height / 2;
+                        };
+                        return (
+                            centre(".mj_ChatHeader .mn_ChatAvatar") -
+                            centre('.mj_NavRail_entry[data-nav="coordinator"] .mj_NavRail_icon')
+                        );
+                    });
+                    const ok = Math.abs(offset) <= 1;
+                    console.log(
+                        `${ok ? "ok" : "off"} Coordinator avatar alignment ${width} installed=${installed}: ${offset}px`,
+                    );
+                    if (!ok) fitFailures++;
+                } finally {
+                    await context.close();
+                }
+            }
+        }
         for (const width of [1440, 1000]) {
             let sharedAppearance;
             for (const [name, screen] of Object.entries(HISTORY_SCREENS)) {

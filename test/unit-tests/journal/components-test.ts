@@ -1500,6 +1500,57 @@ describe("message model DOM contracts", () => {
         }
     });
 
+    it.each(["author", "avatar", "mission", "convo", "bridge"])("Coordinator new look: %s", async (part) => {
+        const { setLook, reloadLooks } = await import("../../../src/journal/look");
+        const { loadChatsSkin } = await import("../../../src/journal/chats-look");
+        setLook("chats", "new");
+        await loadChatsSkin();
+        const bridgeUrl = `${window.location.origin}/journal/u/alice/12`;
+        const client = signedInClient({
+            events: [
+                {
+                    ...textEvent(
+                        1,
+                        `[Mission](matron://mission/12) and [Daily desk](matron://convo/c2) and [Bridge](${bridgeUrl})`,
+                    ),
+                    sender: "agent:foxtrot",
+                },
+            ],
+        });
+        internals(client).state = { ...client.getSnapshot(), coordinatorConvoId: "c1" };
+        jest.spyOn(client, "trackerLinkInfo").mockResolvedValue({
+            status: "found",
+            hit: { kind: "mission", id: "m12", num: 12, title: "Release" },
+        });
+        const open = jest.spyOn(client, "openTrackerLink").mockImplementation(() => undefined);
+        try {
+            rendered = await renderClient(client);
+            const body = rendered.container;
+            if (part === "author") {
+                expect(body.querySelector(".mj_SenderName_displayName")?.textContent).toBe("Coordinator");
+                expect(body.querySelector(".mj_SenderName .mn_CoordinatorGlyph")).not.toBeNull();
+            } else if (part === "avatar") {
+                expect(body.querySelector(".mj_ChatHeader .mn_CoordinatorGlyph")).not.toBeNull();
+            } else {
+                const [href, kind, target, title] =
+                    part === "mission"
+                        ? ["matron://mission/12", "mission", 12, "Release"]
+                        : part === "convo"
+                          ? ["matron://convo/c2", "convo", "c2", "Daily desk"]
+                          : [bridgeUrl, "link", bridgeUrl, "Release"];
+                const chip = body.querySelector<HTMLElement>(`a[href="${href}"] .mn_ItemRef`);
+                expect(chip?.querySelector(".mn_ItemRef_title")?.textContent).toContain(title);
+                await act(async () => chip?.click());
+                expect(open).toHaveBeenCalledWith(kind, target);
+            }
+        } finally {
+            await act(async () => {
+                setLook("chats", "current");
+                reloadLooks();
+            });
+        }
+    });
+
     it("renders a first-in-group non-self timestamp exactly once in the header", async () => {
         rendered = await renderClient(signedInClient({ events: [textEvent(1, "first")] }));
 

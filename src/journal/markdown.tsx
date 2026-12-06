@@ -457,7 +457,7 @@ function keepItemRefPunctuation() {
                 const href = child.properties?.href;
                 if (typeof href !== "string") continue;
                 const tracker = parseMatronHref(href);
-                if (tracker?.kind !== "item" && tracker?.kind !== "link") continue;
+                if (!tracker || !["item", "mission", "convo", "link"].includes(tracker.kind)) continue;
                 const previous = children[i - 1];
                 const next = children[i + 1];
                 const opening = previous?.type === "text" ? previous.value?.match(/[(\[“‘]+$/u)?.[0] : undefined;
@@ -702,11 +702,17 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
                                 num={target.num}
                                 linkText={hastText(node)}
                                 inlineItem={tracker.kind === "item"}
+                                inlineMission={tracker.kind === "mission"}
                                 autoItem={tracker.kind === "link"}
                                 ItemRef={skin?.ItemRef}
                             >
                                 {children}
                             </TrackerLinkTarget>
+                        ) : tracker.kind === "convo" && skin ? (
+                            <skin.ItemRef
+                                kind="convo"
+                                title={hastText(node) === href ? String(tracker.target) : hastText(node)}
+                            />
                         ) : (
                             children
                         )}
