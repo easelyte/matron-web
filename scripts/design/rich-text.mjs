@@ -470,7 +470,9 @@ try {
                         );
                         check(
                             `${name} table ${i} wrap`,
-                            t.style.overflowWrap === "anywhere" &&
+                            // Cells break only overlong words, so a wide table keeps its scroll range on a
+                            // phone; inline code in a cell may break anywhere (checked by the hash containment case).
+                            t.style.overflowWrap === "break-word" &&
                                 t.style.wordBreak === "normal" &&
                                 t.style.paddingLeft === t.header.paddingLeft &&
                                 t.header.textAlign === "left",

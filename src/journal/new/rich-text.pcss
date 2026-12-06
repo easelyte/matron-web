@@ -268,7 +268,9 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-3) var(--matron-space-4);
     white-space: normal;
     word-break: normal;
-    overflow-wrap: anywhere;
+    /* Words keep their width, so a truly wide table still scrolls on a phone;
+       only inline code (below) may break anywhere. */
+    overflow-wrap: break-word;
     min-width: 4ch;
     border: 0;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
