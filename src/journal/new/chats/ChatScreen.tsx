@@ -15,7 +15,16 @@ import React, { useEffect, useRef, useState } from "react";
 import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
-import { CloseIcon, CompactIcon, ConversationsIcon, Icon, MediaBrowserIcon, PulseIcon, SearchIcon } from "../../icons";
+import {
+    CloseIcon,
+    CompactIcon,
+    CompressIcon,
+    RingIcon,
+    ConversationsIcon,
+    Icon,
+    MediaBrowserIcon,
+    SearchIcon,
+} from "../../icons";
 import {
     compactTokens,
     formatSampleAge,
@@ -272,45 +281,49 @@ export function NarrowHeaderItems({
     onRooms,
     onCompact,
     onUsage,
+    phone,
+    roomCount,
 }: {
     onFiles?: () => void;
     onRooms?: () => void;
     onCompact?: () => void;
     onUsage?: () => void;
+    phone: boolean;
+    roomCount: number;
 }): React.ReactElement {
+    const files = onFiles && (
+        <button
+            className="mj_ConversationMenu_item"
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            onClick={onFiles}
+        >
+            <MediaBrowserIcon />
+            {phone ? "Media" : "Media, files & links"}
+        </button>
+    );
+    const compact = onCompact && (
+        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onCompact}>
+            <CompressIcon />
+            Compact context
+        </button>
+    );
+    const usage = onUsage && (
+        <button
+            className="mj_ConversationMenu_item"
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            onClick={onUsage}
+        >
+            <RingIcon />
+            Usage
+        </button>
+    );
     return (
         <>
-            {onFiles && (
-                <button
-                    className="mj_ConversationMenu_item"
-                    type="button"
-                    role="menuitem"
-                    aria-haspopup="dialog"
-                    onClick={onFiles}
-                >
-                    <MediaBrowserIcon aria-hidden />
-                    Media, files and links
-                </button>
-            )}
-            {onCompact && (
-                <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onCompact}>
-                    <CompactIcon aria-hidden />
-                    Compact conversation
-                </button>
-            )}
-            {onUsage && (
-                <button
-                    className="mj_ConversationMenu_item"
-                    type="button"
-                    role="menuitem"
-                    aria-haspopup="dialog"
-                    onClick={onUsage}
-                >
-                    <PulseIcon aria-hidden />
-                    Usage
-                </button>
-            )}
-            {onRooms && (
+            {!phone && onRooms && (
                 <button
                     className="mj_ConversationMenu_item"
                     type="button"
@@ -319,10 +332,25 @@ export function NarrowHeaderItems({
                     onClick={onRooms}
                 >
                     <RoomsGlyph />
-                    Rooms…
+                    Rooms · {roomCount}
                 </button>
             )}
-            <div className="mj_OverflowSection_separator" role="separator" />
+            {phone ? (
+                <>
+                    {files}
+                    {usage}
+                    {compact}
+                </>
+            ) : (
+                <>
+                    {compact}
+                    {files}
+                    {usage}
+                </>
+            )}
+            {!phone && (onRooms || onCompact || onFiles || onUsage) && (
+                <div className="mj_OverflowSection_separator" role="separator" />
+            )}
         </>
     );
 }
@@ -565,6 +593,8 @@ export function narrowHeaderItems(
     hasCompact: boolean,
     hasUsage: boolean,
     openFiles: (id: string) => void,
+    phone: boolean,
+    roomCount: number,
 ):
     | ((
           pick: (run: () => void) => void,
@@ -574,6 +604,8 @@ export function narrowHeaderItems(
     if (!conversationId || !(foldRooms || foldFiles || foldCompact)) return undefined;
     return (pick, menu) => (
         <NarrowHeaderItems
+            phone={phone}
+            roomCount={roomCount}
             onRooms={foldRooms ? menu.openRooms : undefined}
             onFiles={
                 foldFiles

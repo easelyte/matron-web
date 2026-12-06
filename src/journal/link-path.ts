@@ -56,3 +56,7 @@ export function parseOwnTrackerUrl(href: string, origin: string = window.locatio
 export function othersLinkMessage(link: TrackerLinkPath): string {
     return `#${link.num} is on ${link.user}'s tracker. The web app shows only your own; the Matron app for Mac opens what ${link.user} shares with you.`;
 }
+
+export function itemLink(serverUrl: string, user: string, num: number): string {
+    return `${serverUrl.replace(/\/+$/, "")}/u/${encodeURIComponent(user)}/${num}`;
+}

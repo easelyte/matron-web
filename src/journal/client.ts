@@ -3149,6 +3149,11 @@ export class MatronJournalClient {
         return this.api.usageHistory(weeks);
     }
 
+    public usageTokens(): Promise<unknown> {
+        if (!this.api) return Promise.reject(new Error("Not signed in."));
+        return this.api.usageTokens();
+    }
+
     /** One Ops snapshot section from a box (`x_ops_snapshot`, else the built-in `ops_snapshot`), mapped onto the page's section state. Read-only. */
     public async opsSnapshot<S extends OpsSection>(agentDeviceId: number, section: S): Promise<OpsSectionState<S>> {
         const reply = await opsSnapshotReply((method) => this.agentRpc(agentDeviceId, method, { section }));
@@ -5594,6 +5599,22 @@ export class MatronJournalClient {
         if (!api) return false;
         try {
             await api.patchItem(id, { labels });
+        } catch (error) {
+            if (this.api === api) this.patch({ trackerError: errorMessage(error) });
+            return false;
+        }
+        if (this.api !== api) return true;
+        if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
+        if (this.inboxTracked()) await this.loadInbox();
+        if (this.state.missions) await this.loadMissions();
+        return true;
+    }
+
+    public async moveItemToMission(id: number | string, mission: number): Promise<boolean> {
+        const api = this.api;
+        if (!api) return false;
+        try {
+            await api.patchItem(id, { mission });
         } catch (error) {
             if (this.api === api) this.patch({ trackerError: errorMessage(error) });
             return false;

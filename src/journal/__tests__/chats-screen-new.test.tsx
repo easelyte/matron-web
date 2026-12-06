@@ -835,9 +835,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(header().querySelector(".mj_UsageCluster")).toBeNull();
 
         const items = await openMenu();
-        expect(items.slice(0, 3)).toEqual(["Media, files and links", "Compact conversation", "Usage"]);
+        expect(items.slice(0, 3)).toEqual(["Media", "Usage", "Compact context"]);
         expect(container.querySelector(".mj_ConversationMenu")?.getAttribute("data-look")).toBe("new");
-        expect(container.querySelector(".mj_ConversationMenu > [role=separator]")).not.toBeNull();
+        expect(container.querySelector(".mj_ConversationMenu > .mj_OverflowSection_separator")).toBeNull();
 
         // Compact sends the same command as the button.
         const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
@@ -845,7 +845,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             [...container.querySelectorAll<HTMLButtonElement>('.mj_ConversationMenu [role="menuitem"]')].find(
                 (button) => button.textContent === name,
             )!;
-        await act(async () => item("Compact conversation").click());
+        await act(async () => item("Compact context").click());
         expect(send).toHaveBeenCalledWith("/snap-compact");
 
         // Usage opens the usage popover with every meter.
@@ -857,9 +857,53 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
         // Files opens the media browser.
         await openMenu();
-        await act(async () => item("Media, files and links").click());
+        await act(async () => item("Media").click());
         expect(container.querySelector('[role="dialog"][aria-label="Usage"]')).toBeNull();
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
+    });
+
+    it.each([390, 1440])("Coordinator own menu and event filter at %s", async (width) => {
+        setPane(width, width);
+        const client = await render({
+            coordinatorConvoId: CONVERSATION.id,
+            sessionStatus: STATUS,
+            events: [
+                ...EVENTS,
+                {
+                    seq: 3,
+                    convo_id: CONVERSATION.id,
+                    ts: T + 2000,
+                    sender: "agent:claude",
+                    type: "routine",
+                    payload: { routine_id: "r", name: "Daily routine", action: "fired" },
+                },
+            ],
+        });
+        const notifier = notificationsFor(client) as unknown as { view: unknown; emitSettings(): void };
+        notifier.view = { mode: "all", events: {}, convos: [], device_level: "all" };
+        await act(async () => notifier.emitSettings());
+        await lookOn();
+        await settle();
+        expect(await openMenu()).toEqual(
+            width === 390
+                ? ["Media", "Usage", "Compact context", "Notifications", "Routines", "Show all events"]
+                : ["Routines", "Show all events", "Notifications"],
+        );
+        expect(body().textContent).not.toContain("Daily routine");
+        await act(async () =>
+            [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+                .find((item) => item.textContent === "Show all events")!
+                .click(),
+        );
+        expect(body().textContent).toContain("Daily routine");
+        expect(localStorage.getItem("matron.coordinatorAllEvents")).toBe("true");
+        await openMenu();
+        await act(async () =>
+            [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+                .find((item) => item.textContent === "Hide routine events")!
+                .click(),
+        );
+        expect(body().textContent).not.toContain("Daily routine");
     });
 
     it.each([false, true])("opens session status from the phone avatar (Coordinator: %s)", async (coordinator) => {
@@ -978,16 +1022,58 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect(container.querySelector(".mj_ConversationMenu .mj_RoomsMenu")).toBeNull();
         expect(container.querySelector(".mj_ConversationMenu .mj_NotifyMenu")).toBeNull();
         expect(items).not.toContain("Planning room");
-        expect(items.filter((item) => item === "Rooms…")).toHaveLength(1);
+        expect(items).toContain("Notifications");
+        expect(items.filter((item) => item === "Rooms · 1")).toHaveLength(1);
         await act(async () => {
             Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
-                .find((item) => item.textContent?.trim() === "Rooms…")!
+                .find((item) => item.textContent?.trim() === "Rooms · 1")!
                 .click();
         });
         expect(container.querySelector(".mj_ConversationMenu")).toBeNull();
         expect(container.querySelector('.mj_RoomsMenu[aria-label="Agent chat rooms"]')?.textContent).toContain(
             "Planning room",
         );
+        await openMenu();
+        await act(async () =>
+            [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+                .find((item) => item.textContent === "Notifications")!
+                .click(),
+        );
+        expect(
+            container.querySelector('[role="menu"][aria-label="Notifications"] [role="menuitemradio"]'),
+        ).not.toBeNull();
+    });
+
+    it("shows the muted notification entry and unmute choice", async () => {
+        setPane(390, 390);
+        const client = await withRoomAndSettings();
+        const notifier = notificationsFor(client) as unknown as { view: unknown; emitSettings(): void };
+        notifier.view = {
+            mode: "all",
+            events: {},
+            device_level: "all",
+            convos: [{ convo_id: CONVERSATION.id, level: null, mute_until: Date.now() + 3600000 }],
+        };
+        await act(async () => notifier.emitSettings());
+        await lookOn();
+        await settle();
+        expect(await openMenu()).toEqual([
+            "Media",
+            "Usage",
+            "Compact context",
+            "Notifications · off",
+            "Pin",
+            "Mark as unread",
+            "Archive",
+        ]);
+        await act(async () =>
+            [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+                .find((x) => x.textContent === "Notifications · off")!
+                .click(),
+        );
+        const unmute = container.querySelector('[data-mute="unmute"]');
+        expect(unmute?.querySelector("svg")).not.toBeNull();
+        expect(container.querySelector('[role="menu"][aria-label="Notifications"]')).not.toBeNull();
     });
 
     it("shows Rooms as an icon button with its count, and never a Rooms · n pill, in the new look", async () => {
@@ -1038,7 +1124,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, true, true, true]);
         await resizeTo(590);
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, true, true]);
-        expect(await openMenu()).toContain("Rooms…");
+        expect(await openMenu()).toContain("Rooms · 1");
         await act(async () =>
             container.querySelector<HTMLButtonElement>('button[aria-label="Conversation actions"]')!.click(),
         );
@@ -1047,7 +1133,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await resizeTo(500);
         expect([gauge(), rows(), rooms(), compact(), files()]).toEqual([true, 0, false, false, false]);
         const items = await openMenu();
-        expect(items.slice(0, 2)).toEqual(["Media, files and links", "Compact conversation"]);
+        expect(items.slice(0, 3)).toEqual(["Rooms · 1", "Compact context", "Media, files & links"]);
     });
 
     it("hydrates the new header's box name and persisted vitals after a cold sign-in", async () => {
