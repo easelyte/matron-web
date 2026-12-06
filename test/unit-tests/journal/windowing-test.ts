@@ -50,11 +50,15 @@ describe("windowRange", () => {
 function List({
     keys,
     followTail,
+    canFollowTail,
+    isScrollingDown,
     resetKey,
     onWindowed,
 }: {
     keys: string[];
     followTail: boolean;
+    canFollowTail?: () => boolean;
+    isScrollingDown?: () => boolean;
     resetKey?: string;
     onWindowed?: (windowed: ReturnType<typeof useWindowedList>) => void;
 }): React.ReactElement {
@@ -64,6 +68,8 @@ function List({
         keys,
         estimate: () => 50,
         followTail,
+        canFollowTail,
+        isScrollingDown,
         anchorable: () => true,
         resetKey,
     });
@@ -129,21 +135,29 @@ describe("useWindowedList", () => {
     });
 
     /** A minimal layout: rows are 100 px, spacers their style height, the scroller 500 px tall. */
-    const withLayout = (): void => {
+    const withLayout = (rowHeight = ROW_HEIGHT): void => {
         const heightOf = (element: HTMLElement): number =>
-            element.classList.contains("spacer") ? parseFloat(element.style.height) || 0 : ROW_HEIGHT;
+            element.classList.contains("spacer") ? parseFloat(element.style.height) || 0 : rowHeight;
+        const exactTop = (element: HTMLElement): number => {
+            let top = 0;
+            for (let node = element.previousElementSibling; node; node = node.previousElementSibling) {
+                top += heightOf(node as HTMLElement);
+            }
+            return top;
+        };
+        define(HTMLElement.prototype, "getBoundingClientRect", {
+            value(this: HTMLElement) {
+                return new DOMRect(0, exactTop(this), 100, heightOf(this));
+            },
+        });
         define(HTMLElement.prototype, "offsetHeight", {
             get(this: HTMLElement) {
-                return this.tagName === "LI" ? heightOf(this) : 0;
+                return this.tagName === "LI" ? Math.round(heightOf(this)) : 0;
             },
         });
         define(HTMLElement.prototype, "offsetTop", {
             get(this: HTMLElement) {
-                let top = 0;
-                for (let node = this.previousElementSibling; node; node = node.previousElementSibling) {
-                    top += heightOf(node as HTMLElement);
-                }
-                return top;
+                return Math.round(exactTop(this));
             },
         });
         let scrollTop = 0;
@@ -184,6 +198,17 @@ describe("useWindowedList", () => {
         expect(scroller().scrollTop).toBe(scroller().scrollHeight - VIEWPORT);
     });
 
+    it("retains fractional row heights in the new-look spacer rather than rounding each edge", () => {
+        const height = 100.25;
+        withLayout(height);
+        const keys = rows(30);
+        act(() => root.render(React.createElement(List, { keys, followTail: true, canFollowTail: () => true })));
+        const first = keys.indexOf(mounted()[0]);
+        expect(first).toBe(15);
+        const spacer = container.querySelector<HTMLElement>(".spacer")!;
+        expect(parseFloat(spacer.style.height)).toBe(first * height);
+    });
+
     it("mounts the rows at the new position after a scroll", () => {
         withLayout();
         act(() => root.render(React.createElement(List, { keys: rows(1000), followTail: true })));
@@ -211,6 +236,26 @@ describe("useWindowedList", () => {
         const before = topOf(reading);
         act(() => root.render(React.createElement(List, { keys: [...rows(80, "old"), ...keys], followTail: false })));
         expect(topOf(reading)).toBe(before);
+    });
+
+    it("does not restore an anchor backwards against downward input, but anchors when idle", () => {
+        withLayout();
+        const keys = rows(40);
+        let scrollingDown = true;
+        const isScrollingDown = (): boolean => scrollingDown;
+        const render = (keys: string[]): void => {
+            act(() => root.render(React.createElement(List, { keys, followTail: false, isScrollingDown })));
+        };
+        render(keys);
+        act(() => {
+            scroller().scrollTop = 1000;
+            scroller().dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        render(keys.slice(1));
+        expect(scroller().scrollTop).toBe(1000);
+        scrollingDown = false;
+        render(keys.slice(2));
+        expect(scroller().scrollTop).toBe(900);
     });
 
     it("opens a new list at its tail even though the reader had scrolled away in the last one", () => {

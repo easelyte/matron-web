@@ -29,6 +29,7 @@ Please see LICENSE files in the repository root for full details.
  *   ?screen=chats&pins=0                                    Chats demo without rail pins
  *   &railProjectBadge=1                                     a needs-you item on an open mission
  *   ?screen=chats&coordinator=1                            the open chat is the Coordinator
+ *   &stream=1                                             live chat fixture (starts on fixture-stream event)
  *   &voiceReview=1|0                                      enable/disable the new chat recorder's review step
  *
  * The clock comes from the fixture (the driver freezes Date at fixture.clock.now before load).
@@ -960,6 +961,73 @@ function mountChats(): void {
                       },
                   ]
                 : state.events;
+    }
+    // Opt-in live turn, started by the browser check after the initial layout settles.
+    if (params.has("stream")) {
+        const events: JournalEvent[] = Array.from({ length: 64 }, (_, index) => ({
+            seq: index + 1,
+            convo_id: selected,
+            ts: CHATS_DEMO_NOW - (64 - index) * 1000,
+            sender: index % 2 ? "agent:ash" : "user:alice",
+            type: "text",
+            payload: { body: index % 2 ? "The example is ready for review." : "Please check the next example." },
+        }));
+        state.events = [...events];
+        document.addEventListener(
+            "fixture-stream",
+            () => {
+                let tick = 0;
+                let text = "";
+                const timer = setInterval(() => {
+                    tick++;
+                    events.push({
+                        seq: events.length + 1,
+                        convo_id: selected,
+                        ts: CHATS_DEMO_NOW + tick * 100,
+                        sender: "agent:ash",
+                        type: "tool_output",
+                        payload: { command: `Check example ${tick}`, exit_code: 0, snippet: "Passed" },
+                    });
+                    text += "The next example has passed the review. ";
+                    (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                        events: [...events],
+                        textStreams: { "example-stream": text },
+                    });
+                    document.documentElement.dataset.streamTick = String(tick);
+                    if (tick === 60) clearInterval(timer);
+                }, 100);
+            },
+            { once: true },
+        );
+    }
+    // Delayed history delivery for the post-jump scroll check.
+    if (params.has("scrollResize")) {
+        const makeEvent = (seq: number): JournalEvent => ({
+            seq,
+            convo_id: selected,
+            ts: CHATS_DEMO_NOW + seq * 1000,
+            sender: seq % 2 ? "agent:ash" : "user:alice",
+            type: "text",
+            payload: { body: "The example is ready for review." },
+        });
+        state.events = Array.from({ length: 64 }, (_, index) => makeEvent(index + 10));
+        state.hasOlderHistory = params.has("delayedHistory");
+        const patch = (changes: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(changes);
+        stub.loadOlderHistory = async () => {
+            patch({ loadingHistory: true });
+            document.addEventListener(
+                "fixture-history",
+                () => {
+                    patch({
+                        events: [...[6, 7, 8, 9].map(makeEvent), ...state.events],
+                        loadingHistory: false,
+                        hasOlderHistory: false,
+                    });
+                },
+                { once: true },
+            );
+        };
     }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");

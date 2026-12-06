@@ -1274,6 +1274,156 @@ describe("new chat screen: the message bar", () => {
         expect(glyphPaths(sendButton())).toEqual(["M12 19V6M6.5 11.5L12 6l5.5 5.5"]);
     });
 
+    it("keeps following through programmatic scroll events while the new chat settles", async () => {
+        const client = await render();
+        await lookOn();
+        const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
+        let top = 0;
+        let height = 1000;
+        const write = jest.fn((value: number) => {
+            top = Math.min(value, height - 300);
+        });
+        Object.defineProperties(panel, {
+            scrollHeight: { configurable: true, get: () => height },
+            clientHeight: { configurable: true, value: 300 },
+            scrollTop: { configurable: true, get: () => top, set: write },
+        });
+        await act(async () => {
+            patchState(client, { textStreams: { example: "History and live text arrive" } });
+        });
+        expect(top).toBe(700);
+        expect(write).toHaveBeenCalledTimes(1);
+        write.mockClear();
+
+        // The browser can deliver a scroll event from the previous pin after new rows
+        // have grown the list. It is not evidence that the reader scrolled up.
+        height += 100;
+        await act(async () => {
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        expect(container.querySelector(".mj_JumpToBottom")).toBeNull();
+        await act(async () => {
+            patchState(client, { textStreams: { example: "More live text" } });
+        });
+        expect(top).toBe(800);
+        expect(write).toHaveBeenCalledTimes(1);
+
+        // At a settled tail, scrolling to a reading position must still release it.
+        top = 400;
+        await act(async () => {
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        expect(container.querySelector(".mj_JumpToBottom")).not.toBeNull();
+        write.mockClear();
+        await act(async () => {
+            height += 20;
+            patchState(client, { textStreams: { example: "More live text arrives" } });
+        });
+        expect(write).not.toHaveBeenCalled();
+        expect(top).toBe(400);
+    });
+
+    it("does not restore a history request's old scroll position after jumping and scrolling again", async () => {
+        const events = EVENTS.map((event) => ({ ...event, seq: event.seq + 1 }));
+        const client = await render({ events, hasOlderHistory: true });
+        await lookOn();
+        const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
+        let top = 1700;
+        let height = 2000;
+        const write = jest.fn((value: number) => {
+            top = Math.min(value, height - 300);
+        });
+        Object.defineProperties(panel, {
+            scrollHeight: { configurable: true, get: () => height },
+            clientHeight: { configurable: true, value: 300 },
+            scrollTop: { configurable: true, get: () => top, set: write },
+        });
+        const load = jest.spyOn(client, "loadOlderHistory").mockImplementation(async () => {
+            patchState(client, { loadingHistory: true });
+        });
+        const scroll = async (position: number): Promise<void> => {
+            await act(async () => {
+                top = position;
+                panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+            });
+        };
+        await act(async () => {
+            panel.dispatchEvent(new WheelEvent("wheel", { deltaY: -1500, bubbles: true }));
+        });
+        await scroll(200);
+        if (!load.mock.calls.length)
+            await act(async () => container.querySelector<HTMLButtonElement>(".mj_LoadHistory")!.click());
+        expect(load).toHaveBeenCalledTimes(1);
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_JumpToBottom")!.click());
+        expect(top).toBe(1700);
+        await scroll(900);
+        await scroll(1100);
+        write.mockClear();
+        await act(async () => {
+            height += 100;
+            patchState(client, { events: [EVENTS[0], ...events], loadingHistory: false, hasOlderHistory: false });
+        });
+        // JSDOM has no row geometry. The browser check exercises the windowed list's
+        // live anchor; the old request must never write to the scroller.
+        expect(write).not.toHaveBeenCalled();
+        expect(top).toBe(1100);
+    });
+
+    it.each(["wheel", "touchmove"])("releases the live tail on upward %s before the scroll event", async (input) => {
+        const client = await render();
+        await lookOn();
+        const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
+        let top = 700;
+        let height = 1000;
+        const write = jest.fn((value: number) => {
+            top = Math.min(value, height - 300);
+        });
+        Object.defineProperties(panel, {
+            scrollHeight: { configurable: true, get: () => height },
+            clientHeight: { configurable: true, value: 300 },
+            scrollTop: { configurable: true, get: () => top, set: write },
+        });
+        const jump = () => container.querySelector(".mj_JumpToBottom");
+        await act(async () => {
+            if (input === "wheel") {
+                panel.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, bubbles: true }));
+            } else {
+                for (const [type, clientY] of [
+                    ["touchstart", 100],
+                    ["touchmove", 130],
+                ] as const) {
+                    panel.dispatchEvent(new TouchEvent(type, { touches: [{ clientY } as Touch], bubbles: true }));
+                }
+            }
+            // A stream frame arrives before the browser delivers the native scroll event.
+            top -= 30;
+            height += 20;
+            patchState(client, { textStreams: { example: "More text" } });
+        });
+        expect(write).not.toHaveBeenCalled();
+        expect(top).toBe(670);
+        expect(jump()).not.toBeNull();
+
+        // Still within the old 80px tail threshold: more chunks must not re-arm following.
+        await act(async () => {
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        });
+        await act(async () => {
+            height += 20;
+            patchState(client, { textStreams: { example: "More text arrives" } });
+        });
+        expect(write).not.toHaveBeenCalled();
+        expect(jump()).not.toBeNull();
+
+        // A deliberate return to the actual tail resumes following and hides the jump arrow.
+        await act(async () => {
+            top = height - 300;
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        expect(jump()).toBeNull();
+    });
+
     it("uses the prototype jump arrow only in the new look", async () => {
         await render();
         const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
