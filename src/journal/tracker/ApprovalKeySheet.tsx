@@ -11,6 +11,7 @@ import { useFocusTrap } from "../use-focus-trap";
 import { PrototypeIcon } from "../new/prototype-icon";
 import { approvalKeyNote } from "./format";
 import "./approval-key.pcss";
+import "../new/primitives/primitives.pcss";
 
 export function ApprovalKeySheet({
     title,

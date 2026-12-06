@@ -24,6 +24,7 @@ import { lookAttribute } from "../../look";
 import { useFocusTrap } from "../../use-focus-trap";
 import { formatShortcut, SHELL_SHORTCUTS, type ShortcutKeys } from "./shell-shortcuts";
 import "./shortcut-sheet.pcss";
+import "../primitives/primitives.pcss";
 
 function Keys({ keys, mac }: { keys: ShortcutKeys | null; mac: boolean }): React.ReactElement {
     if (!keys)

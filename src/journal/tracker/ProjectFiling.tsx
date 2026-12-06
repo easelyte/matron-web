@@ -15,7 +15,7 @@ import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useRowContextMenu } from "../context-menu";
-import { useLook } from "../look";
+import { lookAttribute, useLook } from "../look";
 import { CheckIcon } from "../icons";
 import { SheetHead, useSheetLifecycle } from "../PinDialogs";
 import type { Project } from "../types";
@@ -44,6 +44,7 @@ export function NewProjectSheet({
     onCreate: (title: string, body: string) => Promise<string | null>;
     onClose: () => void;
 }): React.ReactElement {
+    const projectLook = useLook("projects");
     const [title, setTitle] = useState("");
     const [body, setBody] = useState("");
     const [creating, setCreating] = useState(false);
@@ -74,6 +75,7 @@ export function NewProjectSheet({
             role="dialog"
             aria-modal="true"
             aria-labelledby="mj-new-project-title"
+            {...(projectLook === "new" ? lookAttribute("new") : {})}
         >
             <form
                 className="mj_UploadConfirm mj_NewSessionSheet mj_ProjectSheet"
@@ -146,6 +148,7 @@ export function MoveToProjectSheet({
     onMove: (projectId: string) => Promise<string | null>;
     onClose: () => void;
 }): React.ReactElement {
+    const projectLook = useLook("projects");
     const [moving, setMoving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const mountedRef = useSheetLifecycle(onClose);
@@ -170,6 +173,7 @@ export function MoveToProjectSheet({
             role="dialog"
             aria-modal="true"
             aria-labelledby="mj-move-project-title"
+            {...(projectLook === "new" ? lookAttribute("new") : {})}
         >
             <div className="mj_UploadConfirm mj_NewSessionSheet mj_ProjectSheet">
                 <SheetHead id="mj-move-project-title" title="Move to project" onClose={onClose} />
@@ -226,6 +230,7 @@ export function MergeProjectSheet({
     onMerge: (intoId: string) => Promise<string | null>;
     onClose: () => void;
 }): React.ReactElement {
+    const projectLook = useLook("projects");
     const [chosenId, setChosenId] = useState<string | null>(null);
     const [merging, setMerging] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -266,6 +271,7 @@ export function MergeProjectSheet({
             role="dialog"
             aria-modal="true"
             aria-labelledby="mj-merge-project-title"
+            {...(projectLook === "new" ? lookAttribute("new") : {})}
         >
             <div className="mj_UploadConfirm mj_NewSessionSheet mj_ProjectSheet">
                 {chosen ? (

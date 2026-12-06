@@ -31,7 +31,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_header {
     display: flex;
     flex: none;
-    align-items: center;
+    align-items: flex-start;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
@@ -52,6 +52,13 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FilePreview_badge {
     flex: none;
+    margin-block-start: calc(
+        (
+                var(--mn-sheet-title-control) - var(--mn-pending-preview-badge-type) * var(--matron-line-body-ratio) -
+                    2 * var(--mn-pending-preview-badge-pad)
+            ) /
+            2
+    );
     border-radius: var(--mn-pending-preview-badge-radius);
     padding: var(--mn-pending-preview-badge-pad) var(--matron-space-3);
     background: var(--mn-pending-preview-badge-bg);
@@ -65,6 +72,7 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     width: var(--mn-pending-preview-tile);
     height: var(--mn-pending-preview-tile);
+    margin-block-start: calc((var(--mn-sheet-title-control) - var(--mn-pending-preview-tile)) / 2);
     flex: none;
     place-items: center;
     border-radius: var(--matron-radius-row);
@@ -89,16 +97,20 @@ Please see LICENSE files in the repository root for full details.
     flex: 1 1 auto;
 }
 
+/* Long filenames must not move the close control to the next row on a phone. */
+[data-look="new"] .mn_MediaViewer_title,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_header > .mj_MediaViewer_name {
+    flex: 1 1 0;
+}
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_headerSpacer {
+    flex: none;
+}
+
 [data-look="new"].mn_FilePreview .mn_FilePreview_name,
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_name {
-    overflow: hidden;
     color: var(--matron-text-primary);
     font-family: inherit;
-    font-size: var(--matron-type-body);
-    font-weight: var(--mn-pending-preview-weight);
-    line-height: var(--matron-line-body-ratio);
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 [data-look="new"].mn_FilePreview .mn_FilePreview_kind,
@@ -123,6 +135,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mn_FilePreview .mn_FilePreview_open,
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_download {
+    margin-block-start: calc((var(--mn-sheet-title-control) - var(--mn-pending-preview-button)) / 2);
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -270,6 +283,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"].mn_MediaViewer .mj_MediaViewer_download,
     [data-look="new"].mn_MediaViewer .mj_MediaViewer_close {
+        margin-block-start: 0;
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
         border: 0;

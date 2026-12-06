@@ -166,7 +166,7 @@ try {
                     [sheet.background, theme === "light" ? "rgb(255, 255, 255)" : "rgb(28, 36, 49)", "source surface"],
                     [sheet.padding, "10px 12px", "body padding"],
                     [sheet.headerPadding, "10px 12px", "header padding"],
-                    [sheet.titleFont, "14px", "title"],
+                    [sheet.titleFont, phone ? "20px" : "16px", "title"],
                     [sheet.columns, phone ? 2 : 4, "metadata columns"],
                     [sheet.jsonPad, "10px 12px", "JSON padding"],
                     [sheet.jsonRadius, "10px", "JSON radius"],

@@ -107,6 +107,7 @@ jobs:
             # tile sizes and pitch, hairlines, badges, rings, state colours and each glyph's drawing.
             - run: pnpm design:rail --strict
             - run: pnpm design:people --strict
+            - run: pnpm design:sheet-titles --strict
             - run: pnpm design:sharing --strict
             # The production build: the manifest makes the app installable (Chrome's own verdict plus
             # the fields other platforms need), and the service worker never answers or stores API or

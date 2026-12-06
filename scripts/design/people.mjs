@@ -71,6 +71,7 @@ function check(label, actual, expected) {
 }
 async function compare(page, key, names) {
     const expected = reference[key];
+    const phone = key.startsWith("390-");
     for (const name of names) {
         if (!expected[name]) continue;
         const measured = await page
@@ -95,7 +96,19 @@ async function compare(page, key, names) {
                 };
             });
         for (const [field, value] of Object.entries(expected[name]))
-            check(`${key} ${name} ${field}`, measured[field], value);
+            check(
+                `${key} ${name} ${field}`,
+                measured[field],
+                name === "removeTitle" && field === "font"
+                    ? phone
+                        ? "20px"
+                        : "16px"
+                    : name === "removeTitle" && field === "line"
+                      ? phone
+                          ? "26px"
+                          : "22px"
+                      : value,
+            );
     }
 }
 

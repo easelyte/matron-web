@@ -77,7 +77,11 @@ try {
                 compare(key + " title size", actual.titleFont, 13);
             } else if (ref) {
                 for (const metric of ["gap", "padding", "titleFont"])
-                    compare(key + " " + metric, actual[metric], ref[metric]);
+                    compare(
+                        key + " " + metric,
+                        actual[metric],
+                        mode === "approve" && metric === "titleFont" ? (width < 600 ? 20 : 16) : ref[metric],
+                    );
                 compare(key + " colour", actual.color, ref.color);
                 compare(key + " button height", actual.buttonHeight, ref.buttonHeight, 2);
                 if (mode === "approve") {
