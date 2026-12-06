@@ -773,8 +773,11 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
-    /* With nothing left in it, the bar itself goes. On a list page the installed window's Back and
-       Forward keep it; a detail page carries them in its own head (TrackerHeadArrows). */
+    /* Projects has its own Back/title/filter row. Do not retain the tracker bar solely
+       for installed-window history on phones. Its own content handles loading (the
+       shared trackerLoading flag may also be set by an unrelated background read).
+       Other page headers that own history already claim it from the tracker. */
+    [data-shell="new"] .mj_TrackerPane[data-head="page"]:has(.mn_PxBar) > .mj_TrackerPane_top:not(.mj_OpsPane_top),
     [data-shell="new"][data-tabbar="on"]
         .mj_TrackerPane_top:not(.mj_OpsPane_top):not(:has(.mj_TrackerPane_spinner)):not(:has(.mn_ShellHistory)),
     [data-shell="new"]
@@ -909,6 +912,22 @@ Please see LICENSE files in the repository root for full details.
         min-height: var(--matron-height-glass);
         align-items: center;
         padding-left: calc(var(--matron-height-glass) + var(--matron-space-5));
+    }
+
+    /* A phone's own Back is the navigation control for these screens. Until phone
+       history has its own design, do not let it add buttons or a second row. Root
+       screens without Back retain history inline. */
+    [data-shell="new"] .mj_TrackerDetail_head .mn_ShellHistory,
+    [data-shell="new"] .mn_PageHead .mn_ShellHistory,
+    [data-shell="new"] .mn_MemBar .mn_ShellHistory,
+    [data-shell="new"] .mj_ChatHeader:has(.mj_BackButton) .mn_ShellHistory,
+    [data-shell="new"] .mj_SubChatPane_header .mn_ShellHistory,
+    [data-shell="new"] .mj_ChatTasks_header .mn_ShellHistory,
+    [data-shell="new"]
+        .mj_TrackerPane[data-head="page"]:has(.mn_PxBar)
+        > .mj_TrackerPane_top:not(.mj_OpsPane_top)
+        > .mn_ShellHistory {
+        display: none;
     }
 
     /* The tracker's switch is hidden here, so the arrows take the bar's end themselves. */

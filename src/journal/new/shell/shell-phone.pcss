@@ -88,13 +88,6 @@ Please see LICENSE files in the repository root for full details.
         overscroll-behavior-x: none;
     }
 
-    /* Installed history controls add two buttons to the detail's already
-       full header. Let the group move onto another line rather than extend
-       the scrollable pane past the viewport. */
-    [data-shell="new"] .mj_TrackerDetail_head:has(> .mn_ShellHistory) {
-        flex-wrap: wrap;
-    }
-
     /* The app reserves the tab bar and bottom inset together. Do not reserve
        either a second time in the outer frame, even with a hidden composer. */
     .mj_App_wrapper[data-shell="new"][data-tabbar="on"] {

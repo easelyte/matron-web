@@ -12,7 +12,9 @@ Please see LICENSE files in the repository root for full details.
  *
  *   header   the title block (the topmost text, button or drawing of a glass-header screen) starts at
  *            least HEADER_GAP below the status band, so the glass never covers the first line
- *            (the prototype puts the back circle 6 under the status bar, a root title 8)
+ *            (the prototype puts the back circle 6 under the status bar, a root title 8);
+ *            no extra tracker/history strip, safe-area reserved once, and no history controls
+ *            in a phone header which already has its own Back
  *   tabs     on every list screen the tab bar is the floating glass pill (rounded, translucent,
  *            shadowed, in from both sides) with the search circle as its own 62 circle, both
  *            ending 18px above the screen edge, not a flat strip across the screen
@@ -68,12 +70,89 @@ const HEADERS = [
     "newsession",
     "projects-picker",
 ];
+// Additional covering destinations, audited here without changing the normal-browser sweep.
+const PAGES_WITH_COVERS = {
+    ...PAGES,
+    "projects-refresh": { ...PAGES.projects, params: "screen=projects&trackerLoading=1" },
+    subchat: { params: "screen=chats&subchat=1", wait: ".mj_SubChatPane_covering", tabBar: false },
+    files: {
+        params: "screen=chats",
+        go: async (page) => {
+            await page.getByRole("button", { name: "Conversation actions" }).click();
+            await page.getByRole("menuitem", { name: "Media, files and links" }).click();
+            await page.getByRole("tab", { name: "Files" }).click();
+        },
+        wait: ".mj_MediaBrowser_head",
+        tabBar: false,
+    },
+};
+
+// The active page's navigation header (not its subsequent filters, tabs, or detail metadata).
+// Project/mission heads deliberately include the prototype's metadata and tabs below the first row.
+const NAV_HEADERS = {
+    "for-you": ".mn_FyHeader",
+    "for-you-item": ".mj_TrackerDetail_head",
+    more: ".mn_ShellMore_title",
+    ops: ".mj_OpsPane_top",
+    settings: ".mn_SetHead",
+    "settings-group": ".mn_SetHead",
+    "settings-people": ".mn_SetPeopleHead",
+    search: ".mn_Search_header",
+    memories: ".mn_MemHeader",
+    memory: ".mn_MemBar",
+    "memory-new": ".mn_MemBar",
+    chats: '[data-testid="conversation-list-header"]',
+    chat: ".mj_ChatHeader",
+    coordinator: ".mj_ChatHeader",
+    room: ".mj_ChatHeader",
+    channels: ".mn_ChList h1",
+    mission: ".mn_PageHead",
+    projects: ".mn_PxBar",
+    "projects-list": ".mn_PxBar",
+    "projects-refresh": ".mn_PxBar",
+    project: ".mn_PageHead",
+    boxes: ".mn_Boxes_title",
+    "boxes-history": ".mn_Boxes_title",
+    "boxes-detail": ".mn_Boxes_title",
+    tasks: ".mj_ChatTasks_header",
+    task: ".mj_TrackerDetail_head",
+    subchat: ".mj_SubChatPane_header",
+    files: ".mj_MediaBrowser_head",
+};
+const BACK_HEADERS = new Set([
+    "for-you-item",
+    "memory",
+    "memory-new",
+    "chat",
+    "room",
+    "mission",
+    "projects",
+    "projects-list",
+    "projects-refresh",
+    "project",
+    "tasks",
+    "task",
+    "subchat",
+    "boxes",
+    "boxes-history",
+    "boxes-detail",
+]);
+const COVER_HEADERS = new Set([
+    "more",
+    "settings",
+    "settings-group",
+    "settings-people",
+    "tasks",
+    "task",
+    "subchat",
+    "files",
+]);
 const BARS = { chat: ".mj_Composer_wrapper:visible", coordinator: ".mj_Composer_wrapper:visible" };
 BARS["for-you-item"] = ".mn_FyDetail .mj_TrackerComposer_row:visible";
 
 async function facts(tab) {
     return tab.evaluate(
-        ({ bar, name }) => {
+        ({ bar, name, navSelector, cover }) => {
             const vh = innerHeight;
             const vw = innerWidth;
             const shown = (el) => {
@@ -162,7 +241,29 @@ async function facts(tab) {
                 tasks: ".mj_ChatTasks_title",
             }[name];
             const title = titleSelector && [...document.querySelectorAll(titleSelector)].find(shown);
+            const nav = navSelector && [...document.querySelectorAll(navSelector)].find(shown);
+            const navRect = rect(nav);
+            // Sheets can cover the still-mounted underlying page. Test chrome on the
+            // foreground surface, including a sibling band outside the navigation head.
+            const foreground = (el) => {
+                if (!cover || nav?.contains(el)) return true;
+                const r = rect(el);
+                return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            };
+            const history = [...document.querySelectorAll(".mn_ShellHistory")].filter(shown).filter(foreground);
+            const trackerBands = [...document.querySelectorAll(".mj_TrackerPane_top:not(.mj_OpsPane_top)")]
+                .filter(shown)
+                .filter(foreground);
             return {
+                appTop: rect(document.querySelector(".mj_App")).top,
+                navTop: navRect?.top,
+                navHeight: navRect?.height,
+                history: history.map((el) => ({
+                    top: rect(el).top,
+                    bottom: rect(el).bottom,
+                    inline: !!nav?.contains(el),
+                })),
+                trackerBands: trackerBands.map((el) => rect(el).height),
                 titleExpected: !!titleSelector,
                 titleLeading: title ? parseFloat(getComputedStyle(title).lineHeight) : null,
                 titleTop: rect(title)?.top,
@@ -198,7 +299,12 @@ async function facts(tab) {
                         : null,
             };
         },
-        { bar: BARS[tab.__name] ?? null, name: tab.__name },
+        {
+            bar: BARS[tab.__name] ?? null,
+            name: tab.__name,
+            navSelector: NAV_HEADERS[tab.__name] ?? null,
+            cover: COVER_HEADERS.has(tab.__name),
+        },
     );
 }
 
@@ -217,9 +323,9 @@ async function main() {
     const browser = await chromium.launch();
     const problems = [];
     try {
-        for (const [name, page] of Object.entries(PAGES)) {
+        for (const [name, page] of Object.entries(PAGES_WITH_COVERS)) {
             if (only && !only.includes(name)) continue;
-            if (!HEADERS.includes(name) && !page.tabBar && !BARS[name]) continue;
+            if (!NAV_HEADERS[name] && !HEADERS.includes(name) && !page.tabBar && !BARS[name]) continue;
             for (const { size, top } of RUNS) {
                 for (const theme of THEMES) {
                     const now = page.params.startsWith("screen=chats") ? "2026-06-10T10:42:00Z" : list.clock.now;
@@ -237,6 +343,30 @@ async function main() {
                         const id = `${name} ${size.width}x${size.height} top ${top} ${theme}`;
                         const bad = (message) => problems.push(`${id}: ${message}`);
                         const near = (a, b) => Math.abs(a - b) <= 1;
+                        if (!near(f.appTop, top)) bad(`app starts at ${f.appTop}, expected one ${top}px status inset`);
+                        if (NAV_HEADERS[name]) {
+                            if (f.navTop === undefined) bad("missing navigation header");
+                            else {
+                                if (f.navTop < top - 1 || f.navTop > top + 24)
+                                    bad(
+                                        `navigation header starts at ${f.navTop}, expected immediately below status inset ${top} (no extra band)`,
+                                    );
+                                if (
+                                    ["projects", "projects-list", "projects-refresh", "files"].includes(name) &&
+                                    !near(f.navTop, top)
+                                )
+                                    bad(`navigation header starts at ${f.navTop}, expected exactly ${top}`);
+                                if (!["project", "mission"].includes(name) && f.navHeight > 76)
+                                    bad(`navigation header is ${f.navHeight}px tall (more than one row)`);
+                            }
+                            if (f.trackerBands.length) bad(`extra tracker header band: ${f.trackerBands.join(", ")}px`);
+                            for (const h of f.history) {
+                                if (BACK_HEADERS.has(name)) bad("history controls duplicate the page Back");
+                                else if (!h.inline) bad("history controls outside the navigation header");
+                                else if (h.top > f.navTop + 32 || h.bottom > f.navTop + 65)
+                                    bad("history controls on a second header row");
+                            }
+                        }
                         if (HEADERS.includes(name) && f.top < top + HEADER_GAP)
                             bad(
                                 `title block starts at ${f.top.toFixed(1)} (${f.topName}), want >= ${top + HEADER_GAP}`,

@@ -510,6 +510,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     }
     if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
+        // A background tracker read must not reintroduce a shell bar above Projects.
+        if (params.get("trackerLoading") === "1") state.trackerLoading = true;
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
@@ -939,6 +941,26 @@ function mountChats(): void {
               }
             : {}),
     };
+    // A covering sub-chat, with a real child conversation and a local transcript.
+    if (params.get("subchat") === "1") {
+        const parent = state.conversations.find((conversation) => conversation.id === selected)!;
+        const childId = "fixture-subchat";
+        state.conversations.push({ ...parent, id: childId, parent_convo_id: selected, title: "Review the notes" });
+        state.subChatPane = { parentId: selected, childId };
+        stub.conversationEvents = async (id: string) =>
+            id === childId
+                ? [
+                      {
+                          seq: 1,
+                          convo_id: childId,
+                          ts: CHATS_DEMO_NOW,
+                          sender: "agent:alice",
+                          type: "text",
+                          payload: { body: "Review complete." },
+                      },
+                  ]
+                : state.events;
+    }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
