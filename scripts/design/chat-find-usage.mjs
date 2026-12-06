@@ -239,7 +239,8 @@ function checkUsage(label, m, theme, phone) {
         colour(`${label} head background`, p.head.background, c.sunken);
         near(`${label} head title x`, p.title.x, d.title.x);
         equal(`${label} head title weight`, p.title.fontWeight, "600");
-        equal(`${label} head title size`, p.title.fontSize, DESIGN.row.fontSize);
+        // The phone sheet title follows the shared sheet-title style (design:sheet-titles), not the row size.
+        equal(`${label} head title size`, p.title.fontSize, "20px");
         near(`${label} close size`, p.close.w, d.close.size);
         near(`${label} close height`, p.close.h, d.close.size);
         near(`${label} close right inset`, m.box.w - p.close.right, d.close.rightInset);
