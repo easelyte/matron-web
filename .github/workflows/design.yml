@@ -49,6 +49,8 @@ jobs:
             - run: pnpm design:typing
             - run: pnpm design:stream-scroll
             - run: pnpm design:scroll-resize
+            # One tap on the update prompt runs the new build without closing the app.
+            - run: pnpm design:sw-update
             - run: pnpm design:chat-recall-developer --strict
             # The activity pill in the new Chats look: 8px above the bar, level with the jump arrow,
             # and fixed while the thread scrolls.
@@ -111,6 +113,7 @@ jobs:
             - run: pnpm design:chats-list --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:chat-cards --strict
+            - run: pnpm design:reply-cards --strict
             - run: pnpm design:system-lines
             - run: pnpm design:menus --strict
             - run: node scripts/design/tasks-empty.mjs --strict

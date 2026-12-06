@@ -6,6 +6,8 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../../../src/journal/show-the-work";
+import { loadChatsSkin } from "../../../src/journal/chats-look";
+import { reloadLooks, setLook } from "../../../src/journal/look";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TextEncoder as NodeTextEncoder } from "node:util";
@@ -4847,5 +4849,132 @@ describe("read state reporting", () => {
                 (observer.root as Element | undefined)?.classList?.contains("mj_ChatView_messagePanel"),
             ),
         ).toBe(false);
+    });
+});
+
+describe("new chat action menu", () => {
+    let rendered: Awaited<ReturnType<typeof renderClient>>;
+    let client: MatronJournalClient;
+    beforeEach(async () => {
+        setLook("chats", "new");
+        await loadChatsSkin();
+        client = signedInWithRooms([
+            { ...CONVERSATION, agent_kind: "claude" },
+            { ...CONVERSATION, id: "c2", title: "Two", agent_kind: "codex" },
+        ]);
+        rendered = await renderClient(client);
+    });
+    afterEach(async () => {
+        await act(async () => rendered.root.unmount());
+        rendered.container.remove();
+        localStorage.clear();
+        reloadLooks({ fresh: true });
+        jest.restoreAllMocks();
+    });
+    async function rowMenu(id: string): Promise<void> {
+        const name = id === "c1" ? "One" : "Two";
+        const row = [...rendered.container.querySelectorAll<HTMLButtonElement>(".mn_ChatRow")].find((el) =>
+            el.textContent?.includes(name),
+        )!;
+        await act(async () =>
+            row.dispatchEvent(
+                new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+            ),
+        );
+    }
+    it("targets the nonselected chat for row actions", async () => {
+        const mark = jest.spyOn(client, "markConversationUnread");
+        await rowMenu("c2");
+        await act(async () => (menuItem(rendered.container, "Mark as unread") as HTMLElement).click());
+        expect(mark).toHaveBeenCalledWith("c2");
+        expect(client.getSnapshot().selectedConversationId).toBe("c1");
+    });
+    it("offers Model and effort only for live-change agents", async () => {
+        await rowMenu("c2");
+        expect(menuItem(rendered.container, "Model and effort…")).toBeUndefined();
+        await rowMenu("c1");
+        expect(menuItem(rendered.container, "Model and effort…")).toBeDefined();
+        await act(async () => (menuItem(rendered.container, "Model and effort…") as HTMLElement).click());
+        expect(document.body.querySelector('[aria-label="Session status"]')).not.toBeNull();
+    });
+    it("does not offer Move up or Move down", async () => {
+        await act(async () =>
+            internals(client).patch({
+                journalPins: [
+                    {
+                        convo_id: "c1",
+                        label: "One",
+                        emoji: "",
+                        position: 0,
+                        device_id: null,
+                        created_at: 0,
+                        updated_at: 0,
+                    },
+                    {
+                        convo_id: "c2",
+                        label: "Two",
+                        emoji: "",
+                        position: 1,
+                        device_id: null,
+                        created_at: 0,
+                        updated_at: 0,
+                    },
+                ],
+            }),
+        );
+        await rowMenu("c2");
+        expect(menuItem(rendered.container, "Move Pin…")).toBeDefined();
+        expect(menuItem(rendered.container, "Move up")).toBeUndefined();
+        expect(menuItem(rendered.container, "Move down")).toBeUndefined();
+    });
+    it("expands and collapses subagents from the desktop row", async () => {
+        await act(async () =>
+            internals(client).patch({
+                conversations: [
+                    ...client.getSnapshot().conversations,
+                    { ...CONVERSATION, id: "c1:sub:child", parent_convo_id: "c1", title: "Child" },
+                ],
+            }),
+        );
+        const control = button(rendered.container, "Collapse subagents");
+        expect(control.getAttribute("aria-expanded")).toBe("true");
+        await act(async () => control.click());
+        expect(client.getSnapshot().collapsedSubagentParentIds.has("c1")).toBe(true);
+        await act(async () => button(rendered.container, "Show subagents").click());
+        expect(client.getSnapshot().collapsedSubagentParentIds.has("c1")).toBe(false);
+    });
+});
+
+describe("new phone attachment choices", () => {
+    it("offers Photo and File and opens the existing picker with the appropriate accept filter", async () => {
+        const previousWidth = window.innerWidth;
+        Object.defineProperty(window, "innerWidth", { value: 390, configurable: true });
+        setLook("chats", "new");
+        await loadChatsSkin();
+        const rendered = await renderClient(signedInClient());
+        try {
+            const input = rendered.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+            const pick = jest.spyOn(input, "click").mockImplementation(() => undefined);
+            await act(async () => button(rendered.container, "Attach a file").click());
+            const menu = document.body.querySelector('[aria-label="Attach"][role="menu"]')!;
+            expect([...menu.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)).toEqual([
+                "Photo",
+                "File",
+            ]);
+            await act(async () => (menuItem(document.body, "Photo") as HTMLElement).click());
+            expect(input.accept).toBe("image/*");
+            expect(pick).toHaveBeenCalledTimes(1);
+            await act(async () => button(rendered.container, "Attach a file").click());
+            await act(async () => (menuItem(document.body, "File") as HTMLElement).click());
+            expect(input.accept).toBe("");
+            expect(pick).toHaveBeenCalledTimes(2);
+        } finally {
+            await act(async () => rendered.root.unmount());
+            rendered.container.remove();
+            Object.defineProperty(window, "innerWidth", { value: previousWidth, configurable: true });
+            localStorage.clear();
+            reloadLooks({ fresh: true });
+            jest.restoreAllMocks();
+        }
     });
 });

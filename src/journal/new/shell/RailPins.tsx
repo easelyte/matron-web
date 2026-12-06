@@ -18,6 +18,8 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { CloseIcon, FileEditIcon, SwapIcon } from "../../icons";
+import { PopoverMenu } from "../primitives/primitives";
 import type { ClientState, Conversation, ConvoPin } from "../../types";
 
 export interface RailPin {
@@ -30,6 +32,7 @@ export interface RailPin {
     needsYou: number;
     /** The chat's agent is working. */
     running: boolean;
+    unavailable?: boolean;
 }
 
 /**
@@ -66,7 +69,7 @@ function pinName(pin: RailPin): string {
         pin.unread > 0 ? `${pin.unread} unread` : "",
         pin.running ? "working" : "",
     ].filter(Boolean);
-    return [pin.label, ...counts].join(", ");
+    return [pin.label, ...(pin.unavailable ? ["conversation unavailable"] : []), ...counts].join(", ");
 }
 
 /** The gap kept between the "+N" popover and the window's top and bottom edges (--matron-space-4). */
@@ -76,12 +79,28 @@ export function RailPins({
     pins,
     openId,
     onOpen,
+    onPinAction,
+    journalPins,
 }: {
+    onPinAction?: (id: string, action: "edit" | "move" | "remove") => void;
+    journalPins?: boolean;
     pins: RailPin[];
     /** The chat on screen, if any: its pin gets the ring (the "+N" tile when it is folded). */
     openId: string | undefined;
     onOpen: (id: string) => void;
 }): React.ReactElement | null {
+    const [pinMenu, setPinMenu] = useState<{ pin: RailPin; at: { x: number; y: number }; opener: HTMLElement }>();
+    const openPinMenu = (pin: RailPin, event: React.MouseEvent<HTMLButtonElement>): void => {
+        if (!onPinAction) return;
+        event.preventDefault();
+        const rect = event.currentTarget.getBoundingClientRect();
+        setPopover(null);
+        setPinMenu({
+            pin,
+            at: { x: event.clientX || rect.right, y: event.clientY || rect.top },
+            opener: event.currentTarget,
+        });
+    };
     const host = useRef<HTMLDivElement>(null);
     const [slots, setSlots] = useState(Number.POSITIVE_INFINITY);
     // The popover is fixed to the window beside "+N": the rail scrolls, so it would clip it.
@@ -238,11 +257,13 @@ export function RailPins({
                     key={pin.id}
                     type="button"
                     className="mj_NavRail_entry mn_RailPin"
+                    data-unavailable={pin.unavailable || undefined}
                     data-pin={pin.id}
                     data-open={pin.id === openId ? "true" : undefined}
                     aria-label={pinName(pin)}
                     title={pin.label}
-                    onClick={() => open(pin.id)}
+                    onContextMenu={(event) => openPinMenu(pin, event)}
+                    onClick={(event) => (pin.unavailable ? openPinMenu(pin, event) : open(pin.id))}
                 >
                     <Avatar pin={pin} />
                     <span className="mj_NavRail_label" aria-hidden="true">
@@ -287,9 +308,11 @@ export function RailPins({
                                     type="button"
                                     role="menuitem"
                                     className="mn_RailPins_row"
+                                    data-unavailable={pin.unavailable || undefined}
                                     data-pin={pin.id}
                                     aria-label={pinName(pin)}
-                                    onClick={() => open(pin.id)}
+                                    onContextMenu={(event) => openPinMenu(pin, event)}
+                                    onClick={(event) => (pin.unavailable ? openPinMenu(pin, event) : open(pin.id))}
                                 >
                                     <Avatar pin={pin} />
                                     <span className="mn_RailPins_rowLabel">{pin.label}</span>
@@ -298,6 +321,42 @@ export function RailPins({
                         </div>
                     )}
                 </span>
+            )}
+            {pinMenu && onPinAction && (
+                <PopoverMenu
+                    at={pinMenu.at}
+                    label="Pin actions"
+                    onClose={() => {
+                        pinMenu.opener.focus();
+                        setPinMenu(undefined);
+                    }}
+                    items={[
+                        ...(journalPins && !pinMenu.pin.unavailable
+                            ? [
+                                  {
+                                      label: "Edit Pin…",
+                                      icon: <FileEditIcon />,
+                                      onSelect: () => onPinAction(pinMenu.pin.id, "edit"),
+                                  },
+                              ]
+                            : []),
+                        ...(journalPins
+                            ? [
+                                  {
+                                      label: "Move Pin…",
+                                      icon: <SwapIcon />,
+                                      onSelect: () => onPinAction(pinMenu.pin.id, "move"),
+                                  },
+                              ]
+                            : []),
+                        {
+                            label: "Unpin",
+                            icon: <CloseIcon />,
+                            destructive: true,
+                            onSelect: () => onPinAction(pinMenu.pin.id, "remove"),
+                        },
+                    ]}
+                />
             )}
         </div>
     );
@@ -310,7 +369,9 @@ export function ConversationRailPins({
     inChats,
     needsYouCounts,
     onOpen,
+    onPinAction,
 }: {
+    onPinAction?: (id: string, action: "edit" | "move" | "remove") => void;
     state: ClientState;
     shownPins: ConvoPin[];
     inChats: (conversation: Conversation) => boolean;
@@ -321,15 +382,13 @@ export function ConversationRailPins({
     // The new frame's rail pins: the pins the chat list's Pinned section shows (shownPins, so an
     // archived pin leaves the rail as it leaves that section), in the journal's order, or this
     // browser's own while the journal has none. A pin whose chat is gone, or that this tab has not
-    // seen yet, stays in the list only: the list shows it as unavailable with nothing to open, so
-    // the rail, whose only action is to open the chat, leaves it out.
+    // seen yet, remains manageable through the pin-only actions rather than opening a missing chat.
     const pins = useMemo((): RailPin[] => {
         const byId = new Map(state.conversations.map((conversation) => [conversation.id, conversation]));
-        const pins: Array<{ id: string; label: string; emoji: string }> = journalPins
+        const pins: Array<{ id: string; label: string; emoji: string; unavailable?: boolean }> = journalPins
             ? [...shownPins]
-                  .filter((pin) => !pin.missing)
                   .sort((a, b) => a.position - b.position)
-                  .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji }))
+                  .map((pin) => ({ id: pin.convo_id, label: pin.label, emoji: pin.emoji, unavailable: pin.missing }))
             : // This browser's pins in the order they were pinned (the set keeps it), not by recency.
               [...state.pinnedIds]
                   .filter((id) => !state.archivedIds.has(id))
@@ -339,7 +398,7 @@ export function ConversationRailPins({
                   });
         return pins.flatMap((pin) => {
             const conversation = byId.get(pin.id);
-            return conversation && inChats(conversation)
+            return conversation && !pin.unavailable && inChats(conversation)
                 ? [
                       {
                           ...pin,
@@ -348,10 +407,20 @@ export function ConversationRailPins({
                           running: conversation.session_state === "running",
                       },
                   ]
-                : [];
+                : journalPins && (!conversation || pin.unavailable)
+                  ? [{ ...pin, unavailable: true, unread: 0, needsYou: 0, running: false }]
+                  : [];
         });
     }, [journalPins, shownPins, state.conversations, state.pinnedIds, state.archivedIds, inChats, needsYouCounts]);
     // Settings covers the chat without closing it, but Tracker and Ops cover the destination.
     const openId = state.trackerView?.open || state.opsView?.open ? undefined : state.selectedConversationId;
-    return pins.length ? <RailPins pins={pins} openId={openId} onOpen={onOpen} /> : null;
+    return pins.length ? (
+        <RailPins
+            pins={pins}
+            openId={openId}
+            onOpen={onOpen}
+            onPinAction={onPinAction}
+            journalPins={Boolean(journalPins)}
+        />
+    ) : null;
 }

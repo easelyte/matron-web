@@ -27,7 +27,7 @@ export interface WindowClientLike {
     postMessage(message: unknown): void;
 }
 export interface WorkerEventLike {
-    data?: { json(): unknown } | null;
+    data?: { json(): unknown } | { type: string } | null;
     notification?: { data?: { convo_id?: string; seq?: number } | null; close(): void };
     waitUntil(promise: Promise<unknown>): void;
 }
@@ -190,7 +190,9 @@ export function installPushHandlers(scope: ServiceWorkerScopeLike): void {
         event.waitUntil(
             (async () => {
                 try {
-                    const content = parsePushPayload(event.data?.json());
+                    const content = parsePushPayload(
+                        event.data && "json" in event.data ? event.data.json() : undefined,
+                    );
                     const windows = await appWindows();
                     if (decidePushDisplay(windows) === "show") await show(content);
                 } catch {
@@ -225,6 +227,15 @@ export function installPushHandlers(scope: ServiceWorkerScopeLike): void {
             })(),
         );
     });
-    scope.addEventListener("install", (event) => event.waitUntil(scope.skipWaiting()));
+    scope.addEventListener("message", (event) => {
+        if (
+            event.data &&
+            typeof event.data === "object" &&
+            "type" in event.data &&
+            event.data.type === "SKIP_WAITING"
+        ) {
+            event.waitUntil(scope.skipWaiting());
+        }
+    });
     scope.addEventListener("activate", (event) => event.waitUntil(scope.clients.claim()));
 }

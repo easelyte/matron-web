@@ -629,7 +629,7 @@ export function narrowHeaderItems(
                     ? () =>
                           pick(
                               () =>
-                                  void client.sendMessage("/snap-compact").catch((error) => {
+                                  void client.sendMessage("/snap-compact", conversationId).catch((error) => {
                                       console.warn("Snap-compact command failed to send:", error);
                                   }),
                           )

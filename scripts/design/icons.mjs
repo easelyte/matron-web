@@ -67,7 +67,7 @@ const MAPPING = [
     ["buttons", "chats&parts=media", "convos&voice=1&chat=ch1", "play", 'button[aria-label="Play recording.wav"] svg'],
     ["buttons", "chats&tasks=1&taskList=1", "convos&manyPins=1&pinedit=1&pinall=1", "grip", ".mn_TaskGrip"],
     ["chat header", "chats&status=1&usage=1", "convos", ".uring", ".mn_UsageRing", "usage"],
-    ["menus", "chats&chat=c-desk", "convos", "pin", '.mj_ConversationMenu_item:has-text("Move pin") svg', "menu"],
+    ["menus", "chats&chat=c-desk", "convos", "swap", '.mj_ConversationMenu_item:has-text("Move Pin") svg', "menu"],
     ["Settings", "for-you&state=list&view=list", "settings", "search", ".mn_SetSearch svg", "settings"],
     ["Boxes", "for-you&state=list&view=list&ops=fleet", "boxes", "chevL", ".mn_BxBack svg", "boxes"],
     ["For you", "for-you&state=list&view=list", "foryou", "projects", ".mn_FyRow_mission svg"],
