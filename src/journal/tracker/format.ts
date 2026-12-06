@@ -449,18 +449,24 @@ export function oneLine(text: string): string {
     return snippetText(text);
 }
 
-const SIZE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
+const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-/** Human-readable byte size. 0 → "0 B"; keeps one decimal above KiB (e.g. "1.4 MiB"). */
+/** Human-readable byte size. 0 → "0 B"; keeps one decimal above KB (e.g. "1.5 MB"). */
 export function humanizeSize(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
     let value = bytes;
     let unit = 0;
-    while (value >= 1024 && unit < SIZE_UNITS.length - 1) {
-        value /= 1024;
+    while (value >= 1000 && unit < SIZE_UNITS.length - 1) {
+        value /= 1000;
         unit += 1;
     }
-    const rounded = unit === 0 ? Math.round(value) : Math.round(value * 10) / 10;
+    let rounded = unit === 0 ? Math.round(value) : Math.round(value * 10) / 10;
+    // Rounding can reach 1000 (999,960 B → 1000 KB); roll over to the next unit.
+    while (rounded >= 1000 && unit < SIZE_UNITS.length - 1) {
+        value /= 1000;
+        unit += 1;
+        rounded = Math.round(value * 10) / 10;
+    }
     return `${rounded} ${SIZE_UNITS[unit]}`;
 }
 

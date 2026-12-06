@@ -87,6 +87,19 @@ describe("client approval-key lock", () => {
         expect(blip.getSnapshot().approvalKeyLock).toBe(true);
     });
 
+    it("clears the earlier failure when a new check starts, and keeps the lock it already knew", async () => {
+        const pending = new Promise(() => undefined);
+        const approvalKeys = jest.fn().mockRejectedValue(new Error("offline"));
+        const client = clientWith({ approvalKeys }, { approvalKeyLock: true });
+        await client.loadApprovalKeys();
+        expect(client.getSnapshot().approvalKeysError).toBe("Couldn't check approval keys.");
+
+        approvalKeys.mockReturnValue(pending);
+        void client.loadApprovalKeys();
+        expect(client.getSnapshot().approvalKeysError).toBeUndefined();
+        expect(client.getSnapshot().approvalKeyLock).toBe(true);
+    });
+
     it("locks when a consent switch's write is refused for want of an approval", async () => {
         const client = clientWith(
             {
@@ -109,6 +122,34 @@ describe("client approval-key lock", () => {
                 .mockRejectedValue(new JournalApiError("needs approval", 403, "approval_required")),
         });
         expect(await client.setCoordinator(null)).toBe(COORDINATOR_LOCKED);
+        expect(client.getSnapshot().approvalKeyLock).toBe(true);
+    });
+
+    it("drops an older answer that arrives after a newer one", async () => {
+        const answers: Array<(value: unknown) => void> = [];
+        const approvalKeys = jest.fn(() => new Promise((resolve) => answers.push(resolve)));
+        const client = clientWith({ approvalKeys });
+        const older = client.loadApprovalKeys();
+        const newer = client.loadApprovalKeys();
+        answers[1]({ keys: [{ revoked_at: null }] });
+        await newer;
+        answers[0]({ keys: [] });
+        await older;
+        expect(client.getSnapshot().approvalKeyLock).toBe(true);
+    });
+
+    it("keeps a lock from an approval refusal over a read that started before it", async () => {
+        let answer!: (value: unknown) => void;
+        const client = clientWith({
+            approvalKeys: jest.fn(() => new Promise((resolve) => (answer = resolve))),
+            putCoordinator: jest
+                .fn()
+                .mockRejectedValue(new JournalApiError("needs approval", 403, "approval_required")),
+        });
+        const read = client.loadApprovalKeys();
+        expect(await client.setCoordinator(null)).toBe(COORDINATOR_LOCKED);
+        answer({ keys: [] });
+        await read;
         expect(client.getSnapshot().approvalKeyLock).toBe(true);
     });
 });

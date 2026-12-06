@@ -853,6 +853,8 @@ export class MatronJournalClient {
     // clears it.
     private defaultsErrorKey?: UserDefaultKey;
     private defaultsSeq = 0;
+    // Bumped by each GET /approval-keys and by an approval refusal: only the latest answer applies.
+    private approvalKeysSeq = 0;
     private defaultsViewers = 0;
     // Per-box defaults (Settings → Boxes). What the group shows for a box is its journal value
     // (`boxDefaultsServer`, from GET /devices, a PUT answer or a `box_defaults` frame) with the
@@ -3703,30 +3705,32 @@ export class MatronJournalClient {
      * reads it on open and when the page is shown again. A journal without the route (404) has no
      * keys. Any other failure is tried once more; if the state is still unknown after that,
      * `approvalKeysError` says so (Settings keeps the guarded rows locked and offers a retry). A
-     * failed re-read keeps a state already known.
+     * failed re-read keeps a state already known. Reads can overlap (Settings shown again, an
+     * `approval_invalid` refusal); an answer that a newer read or refusal has superseded is dropped.
      */
     public async loadApprovalKeys(): Promise<void> {
         const api = this.api;
         if (!api) return;
+        const seq = ++this.approvalKeysSeq;
+        this.patch({ approvalKeysError: undefined });
+        const stale = (): boolean => this.api !== api || this.approvalKeysSeq !== seq;
         for (let attempt = 0; attempt < 2; attempt += 1) {
             try {
                 const lock = parseApprovalKeyLock(await api.approvalKeys());
-                if (this.api !== api) return;
+                if (stale()) return;
                 if (lock !== undefined) {
                     this.patch({ approvalKeyLock: lock, approvalKeysError: undefined });
                     return;
                 }
             } catch (error) {
-                if (this.api !== api) return;
+                if (stale()) return;
                 if (error instanceof JournalApiError && error.status === 404) {
                     this.patch({ approvalKeyLock: false, approvalKeysError: undefined });
                     return;
                 }
             }
         }
-        if (this.state.approvalKeyLock === undefined) {
-            this.patch({ approvalKeysError: "Couldn't check approval keys." });
-        }
+        this.patch({ approvalKeysError: "Couldn't check approval keys." });
     }
 
     /**
@@ -3738,6 +3742,7 @@ export class MatronJournalClient {
     private lockOnApprovalRefusal(error: unknown): boolean {
         const code = error instanceof JournalApiError ? error.code : undefined;
         if (code === "approval_required") {
+            this.approvalKeysSeq += 1; // newer than any read still in flight
             this.patch({ approvalKeyLock: true, approvalKeysError: undefined });
             return true;
         }

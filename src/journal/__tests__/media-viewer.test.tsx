@@ -136,8 +136,11 @@ describe("media render classification (pure)", () => {
 
     it("formatMediaSize renders machine size strings", () => {
         expect(formatMediaSize(512)).toBe("512 B");
-        expect(formatMediaSize(2048)).toBe("2 KiB");
-        expect(formatMediaSize(1_468_006)).toBe("1.4 MiB");
+        expect(formatMediaSize(2048)).toBe("2 KB");
+        expect(formatMediaSize(1_468_006)).toBe("1.5 MB");
+        expect(formatMediaSize(999)).toBe("999 B");
+        expect(formatMediaSize(1000)).toBe("1 KB");
+        expect(formatMediaSize(1_500_000)).toBe("1.5 MB");
         expect(formatMediaSize(undefined)).toBeUndefined();
     });
 });

@@ -679,7 +679,11 @@ describe("Settings sheet: Coordinator consent approval", () => {
         expect(toggle()).toBeNull();
     });
 
-    const lockNote = (): Element | null => document.querySelector('.mj_SettingsSheet [data-setting="approval-lock"]');
+    const lockStatus = (): Element | null => document.querySelector('.mj_SettingsSheet [data-setting="approval-lock"]');
+    // The status region is always mounted; "no note" means it is empty.
+    const lockNote = (): Element | null => (lockStatus()?.textContent ? lockStatus() : null);
+    const retryButton = (): HTMLButtonElement | null =>
+        document.querySelector<HTMLButtonElement>('[data-setting="approval-keys-retry"]');
 
     it("locks the Coordinator and both switches when the account has an approval key", async () => {
         const putCoordinatorConsent = jest.fn();
@@ -726,12 +730,49 @@ describe("Settings sheet: Coordinator consent approval", () => {
 
         expect(approvalKeys).toHaveBeenCalledTimes(2);
         expect(toggle()?.disabled).toBe(true);
-        expect(lockNote()?.textContent).toContain("Couldn't check approval keys.");
-        await act(async () =>
-            document.querySelector<HTMLButtonElement>('[data-setting="approval-keys-retry"]')!.click(),
-        );
+        expect(retryButton()!.closest('[role="alert"]')?.textContent).toContain("Couldn't check approval keys.");
+        await act(async () => retryButton()!.click());
         expect(toggle()?.disabled).toBe(false);
         expect(lockNote()).toBeNull();
+    });
+
+    it("shows Checking… again, without the old failure or Retry, while a Retry is in flight", async () => {
+        const approvalKeys = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockImplementation(() => new Promise(() => undefined));
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                approvalKeys,
+            }),
+        );
+        expect(retryButton()).not.toBeNull();
+
+        await act(async () => retryButton()!.click());
+        expect(retryButton()).toBeNull();
+        expect(document.querySelector(".mj_SettingsSheet")!.textContent).not.toContain("Couldn't check");
+        expect(lockNote()?.textContent).toBe("Checking…");
+        expect(toggle()?.disabled).toBe(true);
+    });
+
+    it("keeps one live region mounted while unlocked, so the lock text is announced when it lands", async () => {
+        await openSettings(
+            withApi({
+                coordinator: jest.fn().mockResolvedValue({ convo_id: null, consent: true, transfer_consent: false }),
+                putCoordinatorTransferConsent: jest
+                    .fn()
+                    .mockRejectedValue(new JournalApiError("needs approval", 403, "approval_required")),
+            }),
+        );
+        const region = lockStatus();
+        expect(region?.getAttribute("role")).toBe("status");
+        expect(region?.textContent).toBe("");
+
+        await act(async () => transferToggle()!.click());
+        expect(lockStatus()).toBe(region);
+        expect(region?.textContent).toContain("Change this on your iPhone or Mac.");
     });
 
     it("reads the key state again when the page is shown again", async () => {

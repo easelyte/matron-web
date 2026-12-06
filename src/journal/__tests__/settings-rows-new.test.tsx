@@ -260,10 +260,14 @@ describe("Settings rows in each look", () => {
                 .mockResolvedValue({ enabled: true, keys: [{ key_id: "k", revoked_at: null }] });
             await open(look, "coordinator", settingsClient({ approvalKeys }));
 
-            expect(lock()!.textContent).toContain("Couldn't check approval keys.");
-            expect(lock()!.getAttribute("role")).toBe("alert");
-            expect(lock()!.classList.contains("mj_SettingsSheet_lockNote_retry")).toBe(true);
-            expect(lock()!.classList.contains("mn_SetNote")).toBe(fresh);
+            // The failure and its Retry sit in an alert of their own; the lock note's status region
+            // stays mounted beside it, empty.
+            const failure = find('[data-setting="approval-keys-retry"]')!.closest<HTMLElement>('[role="alert"]')!;
+            expect(failure.textContent).toContain("Couldn't check approval keys.");
+            expect(failure.classList.contains("mj_SettingsSheet_lockNote_retry")).toBe(true);
+            expect(failure.classList.contains("mn_SetNote")).toBe(fresh);
+            expect(lock()!.getAttribute("role")).toBe("status");
+            expect(lock()!.textContent).toBe("");
             expect(find('button[data-setting="coordinator-consent"]')!.hasAttribute("disabled")).toBe(true);
             await act(async () => find<HTMLButtonElement>('[data-setting="approval-keys-retry"]')!.click());
 
