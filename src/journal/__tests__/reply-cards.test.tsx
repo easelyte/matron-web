@@ -92,7 +92,7 @@ test.each(["Approve", "Reply", "Step-up"])("card handles %s through the tracker 
                 expect.any(String),
             );
         }
-        expect(host.textContent).toContain(label === "Reply" ? "✓ Replied" : "✓ Approve");
+        expect(host.textContent).toContain("Replied");
     } finally {
         act(() => root.unmount());
         host.remove();

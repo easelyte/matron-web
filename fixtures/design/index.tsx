@@ -1075,8 +1075,14 @@ function mountChats(): void {
                 : conversation,
         );
         state.agents = state.agents.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-a" } : agent));
-        const item = { ...chatsDemoItems()[0], title: "Review the example release" };
         const mode = params.get("replyCards");
+        const item = {
+            ...chatsDemoItems()[0],
+            title:
+                mode === "long"
+                    ? "Review the example release and verify the remaining checklist"
+                    : "Review the example release",
+        };
         const comment = {
             id: "example-comment",
             item_id: item.id,

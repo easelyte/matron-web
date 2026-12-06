@@ -16,6 +16,7 @@ import {
     type TrackerCommentWrite,
     type TrackerItemKind,
 } from "../../types";
+import { formatClockTime } from "../../date-format";
 import { InlineBody } from "../../tracker/ItemAttachments";
 import { needsApprovalKey, newestActionSet } from "../../tracker/format";
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
@@ -116,7 +117,13 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     useEffect(() => {
         const node = content.current;
         if (!node || expanded) return;
-        const measure = (): void => setOverflow(node.scrollHeight > node.clientHeight + 1);
+        const measure = (): void => {
+            const prose = node.querySelector(".mj_TrackerProse:only-child > p:only-child");
+            setOverflow(
+                node.scrollHeight > node.clientHeight + 1 ||
+                    Boolean(prose && prose.scrollHeight > prose.clientHeight + 1),
+            );
+        };
         measure();
         if (typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(measure);
@@ -169,25 +176,44 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     const link = (
         <a
             href={`matron://item/${num}`}
+            title={asString(payload.title)}
             onClick={(e) => {
                 e.preventDefault();
                 client.openTrackerItem(num);
             }}
         >
-            #{num} {asString(payload.title)}
+            #{num}
         </a>
     );
     return (
         <div className={`mj_PromptCard mj_ReplyCard${answered ? " mj_ReplyCard_answered" : ""}`}>
+            {!answered && (
+                <div className="mj_ReplyCard_event">
+                    <b>
+                        {payload.action === "reopened"
+                            ? "Reopened"
+                            : payload.by === "user"
+                              ? "User replied"
+                              : "Agent replied"}
+                    </b>
+                    <time dateTime={new Date(event.ts).toISOString()}>{formatClockTime(event.ts)}</time>
+                </div>
+            )}
             <div className="mj_ReplyCard_head">
                 {answered ? (
-                    <span>✓ {answered}</span>
+                    <>
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                            <path d="m3 8 3 3 7-7" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span>Replied</span>
+                    </>
                 ) : (
                     <span aria-hidden="true">
                         <TrackerGlyph kind={kind} />
                     </span>
                 )}
                 {link}
+                {!answered && <b>{asString(payload.title)}</b>}
             </div>
             {!answered && (
                 <>
@@ -219,8 +245,14 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                                 Choose answers
                             </button>
                         )}
-                        {actions.map((label) => (
-                            <button key={label} type="button" disabled={busy} onClick={() => void write(label)}>
+                        {actions.map((label, index) => (
+                            <button
+                                key={label}
+                                className={index === 0 ? "mj_ReplyCard_primary" : undefined}
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void write(label)}
+                            >
                                 {label}
                             </button>
                         ))}
@@ -235,7 +267,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                     </div>
                     {reply && (
                         <form
-                            className="mj_ReplyCard_actions"
+                            className="mj_ReplyCard_actions mj_ReplyCard_form"
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 if (draft.trim()) void write();
@@ -247,6 +279,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                             <input
                                 autoFocus
                                 aria-label="Reply"
+                                placeholder="Reply…"
                                 value={draft}
                                 onChange={(e) => setDraft(e.target.value)}
                             />
