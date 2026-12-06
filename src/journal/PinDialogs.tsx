@@ -22,6 +22,7 @@ import { clampPinLabel, PIN_LABEL_MAX, pinChooserView, pinLabelFromTitle } from 
 import { displayTitle } from "./SessionTag";
 import { type ClientState, type Conversation, conversationTitle } from "./types";
 import { useFocusTrap } from "./use-focus-trap";
+import "./new/primitives/primitives.pcss";
 
 export type PinDialogTarget = { kind: "edit"; convoId: string } | { kind: "move"; convoId: string };
 

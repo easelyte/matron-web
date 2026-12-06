@@ -193,11 +193,12 @@ describe("Settings sheets in each look", () => {
     });
 });
 
-it("uses the prototype body-size title and outlined destructive styling in the new look", () => {
+it("uses the shared sheet title and outlined destructive styling in the new look", () => {
     const css = readFileSync(resolve(__dirname, "../new/settings/sheets.pcss"), "utf8");
-    expect(css).toMatch(
-        /\[data-look="new"\] \.mn_DeviceSheet \.mj_UploadConfirm_title \{[^}]*font-size: var\(--matron-type-body\)/,
-    );
+    const shared = readFileSync(resolve(__dirname, "../new/primitives/primitives.pcss"), "utf8");
+    expect(shared).toMatch(/\.mn_DeviceSheet \.mj_UploadConfirm_title,[\s\S]*?font-size: var\(--mn-sheet-title-size\)/);
+    expect(shared).toContain("--mn-sheet-title-size: var(--matron-type-bar)");
+    expect(shared).toContain("--mn-sheet-title-size: var(--matron-type-page)");
     expect(css).toMatch(
         /button\.mj_DeviceSheet_destructive:hover:not\(:disabled\) \{[^}]*border-color: var\(--matron-status-failed\);[^}]*background: var\(--matron-surface-card\);[^}]*color: var\(--matron-status-failed\)/,
     );

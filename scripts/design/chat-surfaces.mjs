@@ -168,11 +168,14 @@ try {
                         await trigger.click({ timeout: 6000 });
                         const dialog = page.locator(".mn_BlockedLinkDialog");
                         const m = await measure(dialog);
+                        // At phone size the new two-line title wraps; everything below it is unchanged.
+                        const titleHeight = width === 390 ? 52 : 22;
+                        const dialogHeight = 82.39 - 16.8 + titleHeight;
                         assertMetrics(name, m, {
                             x: (width - 337) / 2,
-                            y: (860 - 82.39) / 2,
+                            y: (860 - dialogHeight) / 2,
                             w: 337,
-                            h: 82.39,
+                            h: dialogHeight,
                             padX: 10,
                             padRight: 10,
                             padY: 8,
@@ -193,7 +196,9 @@ try {
                         assertMetrics(name + " title", title, {
                             x: m.x + 11,
                             y: m.y + 9,
-                            h: 16.8,
+                            h: titleHeight,
+                            font: width === 390 ? 20 : 16,
+                            line: width === 390 ? 26 : 22,
                             text: "This link can't be opened from Matron",
                             weight: "600",
                             color: colors.ink,

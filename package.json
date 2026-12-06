@@ -69,6 +69,7 @@
         "design:icons": "node scripts/design/icons.mjs",
         "design:chat-cards": "node scripts/design/chat-cards.mjs",
         "design:system-lines": "node scripts/design/system-lines.mjs",
+        "design:sheet-titles": "node scripts/design/sheet-titles.mjs",
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
         "design:ios-tap": "node scripts/design/ios-tap.mjs",

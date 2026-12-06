@@ -37,17 +37,23 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_EventSource_scrim .mj_EventSource_header h2 {
     flex: 0 1 auto;
-    font-size: var(--matron-type-title);
-    font-weight: var(--mn-pending-weight-semibold);
 }
 
 [data-look="new"].mj_EventSource_scrim .mj_EventSource_headerIcon {
     width: var(--matron-type-bar);
     height: var(--matron-type-bar);
+    margin-block-start: calc((var(--mn-sheet-title-control) - var(--matron-type-bar)) / 2);
     color: var(--matron-text-secondary);
 }
 
 [data-look="new"].mj_EventSource_scrim .mj_EventSource_typeChip {
+    margin-block-start: calc(
+        (
+                var(--mn-sheet-title-control) - var(--matron-type-label) * var(--matron-line-body-ratio) - 2 *
+                    var(--matron-space-1)
+            ) /
+            2
+    );
     padding: var(--matron-space-1) var(--matron-space-3);
     border-radius: var(--matron-radius-chip);
     color: var(--matron-text-secondary);

@@ -427,8 +427,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_Sheet_title {
     flex: 1;
     margin: 0;
-    font-size: var(--matron-type-bar);
-    font-weight: var(--mn-pending-weight-semibold);
 }
 
 [data-look="new"] .mn_Sheet_body {
@@ -673,15 +671,13 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"].mn_Sheet_confirm .mn_Sheet_header {
+    flex-wrap: wrap;
+    align-content: center;
     background: var(--matron-surface-sunken);
     padding: var(--matron-space-1) var(--matron-space-6);
     min-height: var(--mn-pending-confirm-row);
     box-sizing: border-box;
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-}
-
-[data-look="new"].mn_Sheet_confirm .mn_Sheet_title {
-    font-size: var(--matron-type-body);
 }
 
 [data-look="new"].mn_Sheet_confirm .mn_Sheet_footer {
@@ -767,19 +763,139 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 50%;
 }
 
-/* Phone sheet titles share the even line boxes of the screen chrome,
-   including sheets portalled outside the app frame. */
-@media (max-width: 599px) {
-    [data-look="new"] :is(.mn_Sheet_title, .mn_ShortcutSheet_title, .mn_MemBar_title) {
+/* Shared title treatment, including the new-look portals outside the shell. */
+[data-look="new"] {
+    --mn-sheet-title-control: var(--matron-height-control);
+    --mn-sheet-title-size: var(--matron-type-bar);
+    --mn-sheet-title-line: calc(var(--matron-type-bar) + var(--matron-space-3));
+}
+
+@media (width < 600px) {
+    [data-look="new"] {
+        --mn-sheet-title-size: var(--matron-type-page);
+        --mn-sheet-title-line: var(--mn-header-line-page);
+    }
+    [data-look="new"] .mn_MemBar_title {
         line-height: var(--mn-header-line-sheet);
     }
+}
 
-    [data-look="new"].mn_Sheet_confirm .mn_Sheet_title,
-    [data-look="new"] .mn_Cs_title {
-        line-height: var(--mn-header-line-label);
-    }
+[data-look="new"]
+    :is(
+        .mn_Sheet_header,
+        .mn_ShortcutSheet_header,
+        .mn_Ns_head,
+        .mn_Cs_head,
+        .mn_DeviceSheet .mj_NewSessionSheet_head,
+        .mj_ProjectSheet .mj_NewSessionSheet_head,
+        .mn_SetHead,
+        .mn_PxSheet_head,
+        .mn_UsagePanel_sheetHead,
+        .mn_FilePreview_header,
+        .mj_MediaViewer_header
+    ) {
+    align-items: flex-start;
+}
 
-    [data-look="new"] .mn_Ns_title {
-        line-height: var(--mn-header-line-meta);
+[data-look="new"] :is(.mn_Sheet_header, .mn_ShortcutSheet_header) {
+    --mn-sheet-title-control: var(--matron-height-pill);
+}
+
+[data-look="new"] :is(.mn_PxSheet_head, .mj_EventSource_header, .mn_SetHead) {
+    --mn-sheet-title-control: var(--matron-height-button);
+}
+
+[data-look="new"] :is(.mn_DeviceSheet, .mj_ProjectSheet) .mj_NewSessionSheet_head {
+    --mn-sheet-title-control: var(--matron-height-button);
+}
+
+[data-look="new"]
+    :is(
+        .mn_Sheet_title,
+        .mn_ShortcutSheet_title,
+        .mn_Ns_title,
+        .mn_Cs_title,
+        .mn_DeviceSheet .mj_UploadConfirm_title,
+        .mj_ProjectSheet .mj_UploadConfirm_title,
+        .mn_SetHead_title,
+        .mn_BlockedLinkDialog > b,
+        .mn_PxSheet .mn_PxSide_title,
+        .mn_ApprovalSheet h2,
+        .mn_UsagePanel_sheetHead > b,
+        .mn_FilePreview_name,
+        .mj_MediaViewer_name
+    ) {
+    min-width: 0;
+    margin: 0;
+    font-size: var(--mn-sheet-title-size);
+    font-weight: var(--mn-pending-weight-semibold);
+    line-height: var(--mn-sheet-title-line);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: normal;
+}
+
+/* Centre the first line rather than the entire two-line block. */
+[data-look="new"]
+    :is(
+        .mn_Sheet_header,
+        .mn_ShortcutSheet_header,
+        .mn_Ns_head,
+        .mn_Cs_head,
+        .mn_DeviceSheet .mj_NewSessionSheet_head,
+        .mj_ProjectSheet .mj_NewSessionSheet_head,
+        .mn_SetHead,
+        .mn_PxSheet_head,
+        .mn_UsagePanel_sheetHead,
+        .mn_FilePreview_header,
+        .mj_MediaViewer_header
+    ):has(> :is(button[aria-label^="Close"], .mn_SetDone))
+    > :is(
+        .mn_Sheet_title,
+        .mn_ShortcutSheet_title,
+        .mn_Ns_title,
+        .mn_Cs_title,
+        .mj_UploadConfirm_title,
+        .mn_SetHead_title,
+        .mn_PxSide_title,
+        b,
+        .mn_FilePreview_title,
+        .mn_MediaViewer_title,
+        .mj_MediaViewer_name
+    ) {
+    margin-block-start: max(
+        calc(0 * var(--mn-sheet-title-line)),
+        calc((var(--mn-sheet-title-control) - var(--mn-sheet-title-line)) / 2)
+    );
+}
+
+[data-look="new"]
+    :is(
+        .mn_Sheet_header,
+        .mn_ShortcutSheet_header,
+        .mn_Ns_head,
+        .mn_Cs_head,
+        .mn_DeviceSheet .mj_NewSessionSheet_head,
+        .mj_ProjectSheet .mj_NewSessionSheet_head,
+        .mn_SetHead,
+        .mn_PxSheet_head,
+        .mn_UsagePanel_sheetHead,
+        .mn_FilePreview_header,
+        .mj_MediaViewer_header
+    )
+    > :is(button[aria-label^="Close"], .mn_SetDone) {
+    margin-block-start: max(
+        calc(0 * var(--mn-sheet-title-line)),
+        calc((var(--mn-sheet-title-line) - var(--mn-sheet-title-control)) / 2)
+    );
+}
+
+@media (width < 600px) {
+    [data-look="new"] :is(.mn_Cs_head, .mj_MediaViewer_header, .mj_EventSource_header) {
+        --mn-sheet-title-control: var(--matron-height-glass);
     }
 }

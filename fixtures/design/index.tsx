@@ -585,6 +585,45 @@ function mountChats(): void {
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
+    if (params.has("sheet-titles")) {
+        const patch = (value: Partial<ClientState>): void =>
+            (client as unknown as { patch(value: Partial<ClientState>): void }).patch(value);
+        stub.loadCoordinatorConsent = async () => patch({ coordinatorConvoId: null, approvalKeyLock: false });
+        stub.loadApprovalKeys = async () => patch({ approvalKeyLock: false });
+        const routine = {
+            id: "demo-routine",
+            name: "demo",
+            title: "Demo routine",
+            schedule: "0 9 * * *",
+            trigger: null,
+            tz: "UTC",
+            prompt: "Review the work",
+            enabled: true,
+            origin: "user",
+            next_at: null,
+            last_fired_at: null,
+            last_outcome: null,
+            created_at: Date.now(),
+            updated_at: Date.now(),
+        };
+        stub.watchRoutines = () => {
+            patch({ routines: { list: [routine] } });
+            return () => undefined;
+        };
+        stub.loadRoutines = async () => patch({ routines: { list: [routine] } });
+        stub.isAdmin = async () => true;
+        stub.twoFactorStatus = async () => ({
+            enabled: params.has("two-factor-enabled"),
+            enabled_at: params.has("two-factor-enabled") ? Date.now() : null,
+            recovery_codes_left: 8,
+            required: false,
+            available: true,
+        });
+        stub.listDevices = async () => [
+            { device_id: 1, kind: "agent", name: "Demo box", connected: true, is_self: false },
+            { device_id: 2, kind: "app", name: "Demo device", connected: true, is_self: true },
+        ];
+    }
     // People settings: in-memory journal replies for the design check.
     if (params.has("people-settings")) {
         const mode = params.get("people-settings");
