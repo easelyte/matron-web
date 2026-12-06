@@ -2156,6 +2156,64 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
 }
 
+/* Width option B: on wide chat panes, share the prototype's 840px reading
+   column. The avatar takes 29px, agent content is capped at 800px and the
+   composer reaches the system lane's right edge. Smaller panes stay as-is. */
+@container mj-chat (width > 880px) {
+    [data-look="new"].mj_ChatView_body > * {
+        --mn-reading-width: 840px;
+        --mn-agent-width: 800px;
+        --mn-own-width: 520px;
+        --mn-reading-edge: calc((100% - var(--mn-reading-width)) / 2);
+        --mn-bar-width: calc(var(--mn-reading-width) - var(--mn-pending-bubble-indent));
+        --mn-send-right: calc(var(--mn-reading-edge) + var(--mn-pending-bar-pad-x));
+        --mn-pill-left: calc(var(--mn-reading-edge) + var(--mn-pending-bubble-indent) + var(--mn-pending-pill-inset));
+    }
+
+    [data-look="new"] .mj_ChatView_messageList {
+        padding-inline: var(--mn-reading-edge);
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"]:not(.mj_EventTile_systemNotice) .mj_EventTile_line {
+        max-width: calc(var(--mn-agent-width) + var(--mn-pending-bubble-indent));
+        border: 0;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"]:not(.mj_EventTile_systemNotice) .mj_EventTile_content {
+        padding: 0;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
+    [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
+        max-width: var(--mn-own-width);
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown {
+        --mn-pending-bubble-max: 100%;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown:has(.mn_MarkdownTable) {
+        width: 100%;
+    }
+
+    [data-look="new"] .mj_EventTile .mn_MarkdownTable,
+    [data-look="new"] .mj_EventTile .mn_MarkdownTable table {
+        width: 100%;
+    }
+
+    [data-look="new"].mj_ChatView_body .mj_ChatView_timeline :is(.mj_AskCard, .mj_PromptCard_spawn, .mj_ItemEmbed) {
+        max-width: 100%;
+    }
+
+    [data-look="new"] .mj_Composer_wrapper {
+        margin-inline: calc(var(--mn-reading-edge) + var(--mn-pending-bubble-indent)) var(--mn-reading-edge);
+    }
+
+    [data-look="new"].mj_ChatView_body :is(.mj_PinnedSummary, .mj_CompactNudge) {
+        margin-inline: var(--mn-reading-edge);
+    }
+}
+
 [data-look="new"].mj_ChatView_body .mn_ChatAvatar.mn_CoordinatorAvatar,
 [data-look="new"] .mn_SenderInitial.mn_CoordinatorAvatar {
     color: var(--matron-accent-fill);
