@@ -15,7 +15,7 @@ Please see LICENSE files in the repository root for full details.
  *            (the prototype puts the back circle 6 under the status bar, a root title 8)
  *   tabs     on every list screen the tab bar is the floating glass pill (rounded, translucent,
  *            shadowed, in from both sides) with the search circle as its own 62 circle, both
- *            sitting on the home-indicator inset once, not a flat strip across the screen
+ *            ending 18px above the screen edge, not a flat strip across the screen
  *   bar      the message bar of a chat and the reply bar of an item are as far above the bottom
  *            edge as in from the sides (within 1)
  *   list     For you's first row starts the prototype's 8 under the tab underline
@@ -42,6 +42,7 @@ export const HEADER_GAP = 4;
 /** The prototype's gap between For you's tab underline and its first row. */
 export const LIST_INSET = 8;
 const TAB_BAR = 62;
+const TAB_BOTTOM = 18;
 
 /** The screens with a glass header: the title block sits under the status band. */
 const HEADERS = [
@@ -125,6 +126,7 @@ async function facts(tab) {
             return {
                 top,
                 topName,
+                contentPadding: parseFloat(getComputedStyle(document.querySelector(".mj_App")).paddingBottom),
                 tabs: tb && {
                     left: tb.left,
                     right: vw - tb.right,
@@ -188,6 +190,8 @@ async function main() {
                         if (HEADERS.includes(name) && f.top < top + HEADER_GAP)
                             bad(`title block starts at ${f.top.toFixed(1)} (${f.topName}), want >= ${top + HEADER_GAP}`);
                         if (page.tabBar) {
+                            if (!near(f.contentPadding, TAB_BAR + TAB_BOTTOM))
+                                bad(`content padding ${f.contentPadding}, want ${TAB_BAR + TAB_BOTTOM}`);
                             const t = f.tabs;
                             if (!t) bad("no tab bar");
                             else {
@@ -198,7 +202,7 @@ async function main() {
                                         `tab bar is a flat strip (alpha ${t.alpha}, shadow ${t.shadow}, blur ${t.blur}), want glass`,
                                     );
                                 if (t.radius < TAB_BAR / 2 - 1) bad(`tab bar corner ${t.radius}, want a ${TAB_BAR / 2} pill`);
-                                if (!near(t.bottom, insets.bottom)) bad(`tab bar ${t.bottom} above the bottom, want the ${insets.bottom} inset`);
+                                if (!near(t.bottom, TAB_BOTTOM)) bad(`tab bar ${t.bottom} above the bottom, want ${TAB_BOTTOM}`);
                                 if (t.left <= 0) bad("tab bar touches the left edge");
                             }
                             const s = f.search;
@@ -207,7 +211,7 @@ async function main() {
                                 if (!near(s.width, TAB_BAR) || !near(s.height, TAB_BAR)) bad(`search ${s.width}x${s.height}, want a ${TAB_BAR} circle`);
                                 if (s.alpha >= 1 || !s.shadow || !s.blur) bad("search circle is flat, want glass");
                                 if (!(f.gapBetween > 0)) bad(`search circle is not separate (gap ${f.gapBetween})`);
-                                if (!near(s.bottom, insets.bottom)) bad(`search ${s.bottom} above the bottom, want ${insets.bottom}`);
+                                if (!near(s.bottom, TAB_BOTTOM)) bad(`search ${s.bottom} above the bottom, want ${TAB_BOTTOM}`);
                             }
                         }
                         if (BARS[name]) {

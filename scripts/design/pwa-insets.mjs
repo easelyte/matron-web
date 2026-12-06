@@ -108,6 +108,10 @@ try {
                     searchBottom: search && innerHeight - search.bottom,
                     composerBottom: composer && innerHeight - composer.bottom,
                     titleTop: title?.top,
+                    titleLineHeight: titleNode && getComputedStyle(titleNode).lineHeight,
+                    titleTextLineHeight: titleNode?.querySelector(".mj_ChatHeader_truncated") &&
+                        getComputedStyle(titleNode.querySelector(".mj_ChatHeader_truncated")).lineHeight,
+                    headerHeight: rect(box(".mj_ChatHeader"))?.height,
                     titleVisible:
                         title &&
                         [title.top + 1, title.bottom - 1].every((y) =>
@@ -148,8 +152,8 @@ try {
                 }
             };
             if (name === "chats") {
-                check(() => assert.equal(facts.bottom, 34, "tab bottom"));
-                check(() => assert.equal(facts.searchBottom, 34, "search bottom"));
+                check(() => assert.equal(facts.bottom, 18, "tab bottom"));
+                check(() => assert.equal(facts.searchBottom, 18, "search bottom"));
                 check(() => assert.equal(facts.tabHeight, 62, "tab height"));
                 check(() => assert.match(facts.tabColor, /\/ 0\.\d+\)|rgba\(/, "tab bar is translucent glass, not a flat strip"));
             } else {
@@ -160,6 +164,9 @@ try {
             check(() => assert.ok(facts.titleTop >= 0 && facts.titleVisible, "title visible below status bar"));
             check(() => assert.equal(facts.status, "default"));
             if (name !== "chats") {
+                check(() => assert.equal(facts.titleLineHeight, "18px", "whole-pixel title line"));
+                check(() => assert.equal(facts.titleTextLineHeight, facts.titleLineHeight, "text inherits line box"));
+                check(() => assert.ok(Number.isInteger(facts.headerHeight), "whole-pixel header height"));
                 check(() => assert.equal(facts.composerBottom, 16, "message bar as far above the bottom edge as in from the sides"));
                 check(() => assert.equal(facts.composerHeight, 60, "composer height"));
                 check(() => assert.equal(facts.fieldHeight, 44, "field height"));

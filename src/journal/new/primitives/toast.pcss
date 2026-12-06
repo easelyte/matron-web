@@ -119,6 +119,11 @@
 }
 
 @media (max-width: 599px) {
+    :root:has(.mj_App_wrapper[data-shell="new"][data-phone-home-screen][data-tabbar="on"])
+        [data-look="new"].mn_ToastRegion_bottom {
+        bottom: calc(var(--matron-height-tab) + 2 * var(--matron-space-7) + var(--mn-phone-tab-bottom, 0px));
+    }
+
     [data-look="new"].mn_ToastRegion {
         left: 0;
         right: 0;

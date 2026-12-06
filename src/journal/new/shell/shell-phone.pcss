@@ -36,11 +36,11 @@ Please see LICENSE files in the repository root for full details.
     /* The installed page keeps the status bar's inset: where the system draws its status band over
        the page (env top above 0), the frame's own padding (mobile.pcss) leaves the headers below
        it; where the band is outside the viewport the inset is 0 and nothing changes. Only the
-       bottom is the page's: the tab bar sits on the home-indicator inset, and the message bar
+       bottom is the page's: the floating tab bar overlaps the home-indicator inset, and the message bar
        has its own side-equal gap. The tab bar and the search circle stay the floating glass
        pill and circle, as on the Chats list. */
     .mj_App_wrapper[data-shell="new"][data-phone-home-screen] {
-        --mn-pending-tab-bar-bottom: 0px;
+        --mn-pending-tab-bar-bottom: var(--mn-phone-tab-bottom);
         --mn-pending-tab-content-gap: 0px;
     }
 
@@ -55,6 +55,14 @@ Please see LICENSE files in the repository root for full details.
 
     [data-shell="new"][data-phone-home-screen][data-keyboard-open] .mn_ShellTabBarHost {
         display: none;
+    }
+
+    /* The native iPhone floating capsule in the prototype ends 18px from the
+       screen edge (the PWA strip instead ends at 34px). Keep the floating
+       treatment, without adding space if the browser owns the inset already.
+       Define the offset on the document so portalled bottom toasts can share it. */
+    :root:has(.mj_App_wrapper[data-shell="new"][data-phone-home-screen]) {
+        --mn-phone-tab-bottom: min(18px, env(safe-area-inset-bottom, 0px));
     }
 
     /* Paint the document itself too: iOS samples it for native status chrome. */
@@ -113,7 +121,7 @@ Please see LICENSE files in the repository root for full details.
 @media (max-width: 599px) {
     [data-shell="new"][data-tabbar="on"]:not([data-keyboard-open]):has(.mn_Settings[data-page="list"])
         .mj_SettingsScrim {
-        bottom: calc(var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0));
+        bottom: calc(var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom));
         background: var(--matron-surface-page);
     }
 

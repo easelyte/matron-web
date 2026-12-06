@@ -79,7 +79,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-pin-popover-max: 100vh;
     --mn-pending-tab-bar: 62px;
     --mn-pending-tab-bar-side: 20px;
-    --mn-pending-tab-bar-bottom: var(--matron-space-4);
+    --mn-pending-tab-bar-bottom: calc(var(--matron-space-4) + env(safe-area-inset-bottom, 0px));
     /* Keep a little room between the scrolling content and the floating tabs. */
     --mn-pending-tab-content-gap: 10px;
     --mn-pending-tab-cell: 50px;
@@ -918,7 +918,7 @@ Please see LICENSE files in the repository root for full details.
 
     /* A live voice note's bar sits above the tab bar, not under it. */
     [data-shell="new"][data-tabbar="on"] .mj_Chat_mobileHidden.mj_ChatView_wrapper_voiceNote {
-        bottom: calc(var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0));
+        bottom: calc(var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom));
     }
 
     /* With a page open the sidebar shows nothing but the tab bar, which is fixed to the window. */
@@ -928,8 +928,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-shell="new"][data-tabbar="on"] .mj_App {
         padding-bottom: calc(
-            var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + var(--mn-pending-tab-content-gap) +
-                env(safe-area-inset-bottom, 0)
+            var(--mn-pending-tab-bar) + var(--mn-pending-tab-bar-bottom) + var(--mn-pending-tab-content-gap)
         );
     }
 
@@ -949,7 +948,7 @@ Please see LICENSE files in the repository root for full details.
         position: fixed;
         z-index: 50;
         right: var(--mn-pending-tab-bar-side);
-        bottom: calc(var(--mn-pending-tab-bar-bottom) + env(safe-area-inset-bottom, 0));
+        bottom: var(--mn-pending-tab-bar-bottom);
         left: var(--mn-pending-tab-bar-side);
         gap: var(--matron-space-4);
     }
