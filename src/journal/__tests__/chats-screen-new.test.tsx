@@ -1323,6 +1323,66 @@ describe("new chat screen: the message bar", () => {
         expect(top).toBe(400);
     });
 
+    it.each(["jump", "send", "scroll"])(
+        "keeps a %s to latest authoritative through delayed stream scroll events",
+        async (action) => {
+            const client = await render();
+            await lookOn();
+            const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
+            let top = 700;
+            let height = 1000;
+            Object.defineProperties(panel, {
+                scrollHeight: { configurable: true, get: () => height },
+                clientHeight: { configurable: true, value: 300 },
+                scrollTop: {
+                    configurable: true,
+                    get: () => top,
+                    set: (value: number) => {
+                        top = Math.min(value, height - 300);
+                    },
+                },
+            });
+            const stream = async (text: string): Promise<void> => {
+                await act(async () => {
+                    height += 100;
+                    patchState(client, { textStreams: { reply: text } });
+                });
+            };
+            // A durable send, followed by multiple reply chunks.
+            await act(async () =>
+                patchState(client, {
+                    sendTick: 1,
+                    events: [...EVENTS, { ...EVENTS[0], seq: 3, ts: T + 2000, payload: { body: "Another question" } }],
+                }),
+            );
+            await stream("First chunk");
+            await stream("Second chunk");
+            await act(async () => {
+                panel.dispatchEvent(new WheelEvent("wheel", { deltaY: -300, bubbles: true }));
+                top -= 300;
+                panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+            });
+            expect(container.querySelector(".mj_JumpToBottom")).not.toBeNull();
+            await act(async () => {
+                if (action === "jump") container.querySelector<HTMLButtonElement>(".mj_JumpToBottom")!.click();
+                else if (action === "send") patchState(client, { sendTick: 2 });
+                else {
+                    panel.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, bubbles: true }));
+                    top = height - 300;
+                    panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+                }
+            });
+            expect(top).toBe(height - 300);
+            // The stream grows before the browser delivers the jump's scroll event.
+            height += 100;
+            await act(async () => panel.dispatchEvent(new Event("scroll", { bubbles: true })));
+            await stream("Third chunk");
+            await stream("Fourth chunk");
+            expect(top).toBe(height - 300);
+            expect(container.querySelector(".mj_JumpToBottom")).toBeNull();
+        },
+    );
+
     it("does not restore a history request's old scroll position after jumping and scrolling again", async () => {
         const events = EVENTS.map((event) => ({ ...event, seq: event.seq + 1 }));
         const client = await render({ events, hasOlderHistory: true });

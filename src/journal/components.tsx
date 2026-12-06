@@ -8050,10 +8050,6 @@ function Timeline({
         [chatsSkin, unfoldedRows, visibleEvents],
     );
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
-    const scrollToBottom = useCallback((): void => {
-        const node = scrollRef.current;
-        if (node) node.scrollTop = node.scrollHeight;
-    }, []);
     const cancelPendingScrollFrame = useCallback((): void => {
         if (pendingScrollFrame.current === undefined) return;
         cancelAnimationFrame(pendingScrollFrame.current);
@@ -8074,6 +8070,20 @@ function Timeline({
     // input (or an explicit move away from a settled tail) rather than following transient
     // geometry from the browser's programmatic scroll events.
     const readerScrolled = useRef(false);
+    const focusRun = useRef(0);
+    const scrollToBottom = useCallback((): void => {
+        // A send or explicit jump supersedes any outstanding message reveal.
+        focusRun.current += 1;
+        readerScrolled.current = false;
+        lastScrollInput.current = -Infinity;
+        scrollingDown.current = false;
+        const node = scrollRef.current;
+        if (!node) return;
+        node.scrollTop = node.scrollHeight;
+        lastScrollTop.current = node.scrollTop;
+        lastScrollHeight.current = node.scrollHeight;
+        lastClientHeight.current = node.clientHeight;
+    }, []);
     useEffect(() => {
         const node = scrollRef.current;
         if (!node) return;
@@ -8129,7 +8139,9 @@ function Timeline({
             // A scroll notification from that work doesn't need another range/anchor pass
             // or a follow-state update. In particular, an intermediate scroll position
             // while history is arriving must not turn following off.
-            if (followingTail.current && (near || !readerScrolled.current)) {
+            // Growth between a tail pin and its scroll notification is not a reader
+            // scroll, even after earlier input. Only an actual move up releases it.
+            if (followingTail.current && (near || !readerScrolled.current || !movedUp)) {
                 lastScrollTop.current = top;
                 lastScrollHeight.current = height;
                 cancelPendingScrollFrame();
@@ -8138,7 +8150,9 @@ function Timeline({
             }
             // Do not let an upward gesture re-arm following merely because it is within the
             // near-bottom threshold. Only a return to the actual tail resumes it.
-            setFollow(near && (followingTail.current || top > lastScrollTop.current));
+            const resumeTail = near && (followingTail.current || top > lastScrollTop.current);
+            if (resumeTail) readerScrolled.current = false;
+            setFollow(resumeTail);
         }
         if (chatsSkin) windowed.onScroll();
         lastScrollTop.current = top;
@@ -8205,7 +8219,7 @@ function Timeline({
     // A send goes to the bottom. Only a new send: on mount the timeline opens at the bottom anyway,
     // or at the remembered place.
     const seenSendTick = useRef(state.sendTick);
-    useEffect(() => {
+    const followSend = useCallback(() => {
         if (seenSendTick.current === state.sendTick) return;
         seenSendTick.current = state.sendTick;
         cancelPendingScrollFrame();
@@ -8214,7 +8228,13 @@ function Timeline({
         pendingPlace.current = undefined;
         setFollow(true);
         scrollToBottom();
-    }, [state.sendTick, cancelPendingScrollFrame, scrollToBottom]);
+    }, [state.sendTick, cancelPendingScrollFrame, scrollToBottom, setFollow]);
+    useLayoutEffect(() => {
+        if (chatsSkin) followSend();
+    }, [chatsSkin, followSend]);
+    useEffect(() => {
+        if (!chatsSkin) followSend();
+    }, [chatsSkin, followSend]);
 
     useLayoutEffect(() => {
         const node = scrollRef.current;
@@ -8364,7 +8384,6 @@ function Timeline({
     // transcript is windowed), so it is revealed first at its estimated position. Sizing rows for
     // real as they mount moves the target, so the position is re-checked each frame until it holds
     // still — and given up the moment the user scrolls themself.
-    const focusRun = useRef(0);
     const focusHighlight = useRef<{ row: HTMLElement; timer: ReturnType<typeof setTimeout> } | undefined>(undefined);
     const focusTarget = state.focusTarget;
     const { reveal } = windowed;
