@@ -236,6 +236,9 @@ Please see LICENSE files in the repository root for full details.
         width: 100vw;
         height: 100dvh;
         border-radius: 0;
+        /* Portalled to the document, outside the shell's safe-area padding. */
+        padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0)
+            env(safe-area-inset-left, 0);
     }
 
     /* Visuals stay 24 tall; the hit area grows to 44. */

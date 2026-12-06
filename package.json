@@ -57,6 +57,7 @@
         "design:phone-usage-sheet": "node scripts/design/phone-usage-sheet.mjs",
         "design:phone": "node scripts/design/phone.mjs",
         "design:phone-chrome": "node scripts/design/phone-chrome.mjs",
+        "design:phone-scroll": "node scripts/design/phone-scroll.mjs",
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
         "conformance": "node scripts/conformance/replay.mjs",

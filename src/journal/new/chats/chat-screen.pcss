@@ -129,7 +129,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-head-button-radius: 6px;
     --mn-pending-head-badge-x: 20.5px;
     --mn-pending-head-badge-y: -5px;
-    --mn-pending-head-phone-title-lh: 17.6px;
+    --mn-pending-head-phone-title-lh: var(--mn-header-line-title);
+    --mn-pending-head-phone-meta-lh: var(--mn-header-line-meta);
     --mn-pending-head-phone-pad-top: 6px;
 
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -190,6 +191,11 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-row-title);
     font-weight: var(--mn-pending-weight-semibold);
     line-height: var(--mn-pending-head-title-lh);
+}
+
+[data-look="new"] .mj_ChatHeader .mj_ChatHeader_truncated {
+    line-height: inherit;
+    letter-spacing: -0.005em;
 }
 
 /* One line with an ellipsis above a phone window (the 700px rule's two-line wrap is a phone's). */
@@ -1441,6 +1447,8 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
+    /* Whole-pixel line boxes keep the title baseline and centred block aligned
+       beside the composited glass controls, including a two-line title. */
     [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
         font-size: var(--mn-pending-type-chat-title);
         line-height: var(--mn-pending-head-phone-title-lh);
@@ -1485,6 +1493,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_HeaderMeta {
         gap: var(--matron-space-3);
         font-size: var(--matron-type-label);
+        line-height: var(--mn-pending-head-phone-meta-lh);
     }
 
     [data-look="new"] .mj_ChatHeader .mj_MissionChip_trigger {
@@ -1878,10 +1887,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mn_Sheet_confirm:has(.mn_BrowserRestartText) .mn_Sheet_header {
         min-height: var(--matron-height-glass);
     }
-}
-[data-look="new"] .mj_ChatHeader .mj_ChatHeader_truncated {
-    line-height: 1.1;
-    letter-spacing: -0.005em;
 }
 [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) .mj_TurnCard_elapsedTotal {
     font-size: var(--matron-type-meta);

@@ -511,6 +511,8 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
     }
     if (screen === "projects") {
         tracker.trackerView = { open: true, view: "missions" };
+        // A background tracker read must not reintroduce a shell bar above Projects.
+        if (params.get("trackerLoading") === "1") state.trackerLoading = true;
     } else if (screen === "project") {
         tracker.trackerView = { open: true, view: "missions", selectedProjectId: project.detail.project.num };
         tracker.trackerProject = project.detail;
@@ -834,7 +836,7 @@ function mountChats(): void {
         agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
         selectedConversationId: params.has("list") ? undefined : selected,
         events:
-            params.has("richText") || params.has("richTextChips")
+            params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
                 ? [
                       {
                           seq: 1,
@@ -845,7 +847,16 @@ function mountChats(): void {
                           payload: {
                               body: params.has("richTextChips")
                                   ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
-                                  : RICH_TEXT,
+                                  : params.has("scrollStress")
+                                    ? [
+                                          "Scroll stress: " + "unbrokenword".repeat(32),
+                                          "https://example.com/" + "longpath".repeat(48),
+                                          "```js\nconst value = '" + "longcode".repeat(48) + "';\n```",
+                                          "| Name | Value | Details |\n| --- | --- | --- |\n| " +
+                                              "widecell".repeat(24) +
+                                              " | value | details |",
+                                      ].join("\n\n")
+                                    : RICH_TEXT,
                               from: "assistant",
                           },
                       },
@@ -931,6 +942,26 @@ function mountChats(): void {
               }
             : {}),
     };
+    // A covering sub-chat, with a real child conversation and a local transcript.
+    if (params.get("subchat") === "1") {
+        const parent = state.conversations.find((conversation) => conversation.id === selected)!;
+        const childId = "fixture-subchat";
+        state.conversations.push({ ...parent, id: childId, parent_convo_id: selected, title: "Review the notes" });
+        state.subChatPane = { parentId: selected, childId };
+        stub.conversationEvents = async (id: string) =>
+            id === childId
+                ? [
+                      {
+                          seq: 1,
+                          convo_id: childId,
+                          ts: CHATS_DEMO_NOW,
+                          sender: "agent:alice",
+                          type: "text",
+                          payload: { body: "Review complete." },
+                      },
+                  ]
+                : state.events;
+    }
     // Opt-in live turn, started by the browser check after the initial layout settles.
     if (params.has("stream")) {
         const events: JournalEvent[] = Array.from({ length: 64 }, (_, index) => ({

@@ -17,6 +17,7 @@ pnpm design:for-you --strict # For you row type and spacing at 1440, 1000 and 39
 pnpm design:foryou-actions --strict # Action pill geometry, plain previews and ellipsis at 390, 700 and 1280
 pnpm design:shell          # the new app frame at each width step: .design-out/shell/
 pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
+pnpm design:phone-scroll --webkit # installed phone root and vertical scroll ranges at 390 and 375
 pnpm design:ios-tap        # WebKit + iPhone touch profile; install WebKit with Playwright first
 pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
 pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any
@@ -88,6 +89,13 @@ pnpm design:self-test      # every check must fail on a value made wrong on purp
   harness params it adds: `memories=demo`, `search=demo` and `ops=<mode>` (made-up data,
   `fixtures/design/screens-demo.ts` and `fixtures/ops.ts`).
   `--shots <dir>` saves a PNG of every page.
+- **Phone scroll.** `design:phone-scroll` audits all phone states above in installed mode at
+  390x844 and 375x812. It measures the document, app shell and every scrolling container,
+  failing if a vertical surface has horizontal overflow or lacks the horizontal overscroll
+  guard. A separate chat with long words, URLs, code and a table verifies that wide content
+  still scrolls inside its own container. Intentional horizontal strips and viewers are
+  explicitly exempted. `--webkit` uses mobile WebKit with simulated insets, `--measure` prints
+  every measured width, and `--only name,name` selects a subset.
 - **Gallery.** `/?gallery=1` shows one entry per component in the design repo's
   `components/components.md`, each in its states, with `data-component` and `data-state`
   attributes for the probes. `&look=new` shows the new-look primitives' own entries

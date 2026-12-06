@@ -262,7 +262,8 @@ const EXPECTED = {
         titleBase: 23.7,
         boxBase: 43.3,
         dotW: 7,
-        modelBase: 42.3,
+        // Prototype 42.3; the phone header uses whole-pixel line boxes so iOS draws the text sharp.
+        modelBase: 43,
         modelGap: 6,
         metaFs: 11,
         groups: 0,
