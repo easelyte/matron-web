@@ -23,6 +23,51 @@ import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
 import { TrackerGlyph } from "../../tracker/glyphs";
 import "./reply-cards.pcss";
 
+type ItemDetail = Awaited<ReturnType<MatronJournalClient["readItem"]>>;
+type CachedRead = { revision: string; promise: Promise<ItemDetail>; fetchedAt?: number };
+
+// Weak keys isolate clients; the revision includes the session generation. Pending reads
+// stay shared even under cache pressure; only completed reads count toward the LRU.
+const itemReads = new WeakMap<MatronJournalClient, Map<number, CachedRead>>();
+const CACHE_TTL_MS = 30_000;
+const CACHE_LIMIT = 100;
+
+function readCardItem(client: MatronJournalClient, num: number, revision: string): Promise<ItemDetail> {
+    let reads = itemReads.get(client);
+    if (!reads) {
+        reads = new Map();
+        itemReads.set(client, reads);
+    }
+    const cached = reads.get(num);
+    if (
+        cached?.revision === revision &&
+        (cached.fetchedAt === undefined || Date.now() - cached.fetchedAt < CACHE_TTL_MS)
+    ) {
+        reads.delete(num);
+        reads.set(num, cached);
+        return cached.promise;
+    }
+    const entry: CachedRead = { revision, promise: client.readItem(num) };
+    reads.set(num, entry);
+    const cache = reads;
+    void entry.promise.then(
+        (value) => {
+            if (cache.get(num) !== entry) return;
+            if (!value || client.trackerItemRevision(num) !== revision) {
+                cache.delete(num);
+                return;
+            }
+            entry.fetchedAt = Date.now();
+            const completed = [...cache].filter(([, read]) => read.fetchedAt !== undefined);
+            for (const [key] of completed.slice(0, Math.max(0, completed.length - CACHE_LIMIT))) cache.delete(key);
+        },
+        () => {
+            if (cache.get(num) === entry) cache.delete(num);
+        },
+    );
+    return entry.promise;
+}
+
 export function answeredLabel(comment: TrackerComment, thread: readonly TrackerComment[]): string | undefined {
     if (comment.chosen_actions?.length) return comment.chosen_actions.join(", ");
     if (comment.chosen_action) return comment.chosen_action;
@@ -60,8 +105,13 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     const kind = (
         ["task", "question", "decision", "notice"].includes(asString(payload.kind)) ? payload.kind : "task"
     ) as TrackerItemKind;
-    const revision = useSyncExternalStore(client.subscribe, () => client.getSnapshot().trackerItemRevision);
-    const [detail, setDetail] = useState<Awaited<ReturnType<MatronJournalClient["readItem"]>>>(null);
+    const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
+    const initialRevision = useRef(revision);
+    const markerAnswered =
+        asString(marker.chosen_action) ||
+        (Array.isArray(marker.chosen_actions) && marker.chosen_actions.length > 0) ||
+        (payload.by === "user" && !payload.person && payload.action !== "reopened");
+    const [detail, setDetail] = useState<ItemDetail>(null);
     const [expanded, setExpanded] = useState(false);
     const [overflow, setOverflow] = useState(false);
     const [reply, setReply] = useState(false);
@@ -72,20 +122,28 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
     const [sent, setSent] = useState<string>();
     const content = useRef<HTMLDivElement>(null);
     const retry = useRef<{ body: string; key: string }>(undefined);
+    const mounted = useRef(false);
     useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+    useEffect(() => {
+        if (markerAnswered && revision === initialRevision.current) return;
         let active = true;
-        void client.readItem(num).then(
+        void readCardItem(client, num, revision).then(
             (value) => {
-                if (active) setDetail(value);
+                if (active && client.trackerItemRevision(num) === revision) setDetail(value);
             },
             () => {
-                if (active) setDetail(null);
+                if (active && client.trackerItemRevision(num) === revision) setDetail(null);
             },
         );
         return () => {
             active = false;
         };
-    }, [client, num, revision]);
+    }, [client, num, revision, markerAnswered]);
     const comment = detail?.comments.find((entry) => entry.id === id);
     const body = comment?.body ?? asString(marker.body);
     const hasBody = Boolean(body || comment?.attachments?.length);
@@ -93,7 +151,8 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         sent ??
         (comment
             ? answeredLabel(comment, detail?.comments ?? [])
-            : asString(marker.chosen_action) ||
+            : (Array.isArray(marker.chosen_actions) ? marker.chosen_actions.join(", ") : "") ||
+              asString(marker.chosen_action) ||
               (payload.by === "user" && !payload.person && payload.action !== "reopened"
                   ? asString(marker.action) || "Replied"
                   : detail?.comments.some(
@@ -137,10 +196,10 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         try {
             const fresh = await client.readItem(num);
             if (!fresh) {
-                setError("Item unavailable");
+                if (mounted.current) setError("Item unavailable");
                 return;
             }
-            setDetail(fresh);
+            if (mounted.current) setDetail(fresh);
             const target = fresh.comments.find((entry) => entry.id === id);
             if (target && answeredLabel(target, fresh.comments)) return;
             if (label) {
@@ -153,7 +212,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                 )
                     return;
                 if (needsApprovalKey(fresh.item, label, target)) {
-                    setApproval(true);
+                    if (mounted.current) setApproval(true);
                     return;
                 }
             }
@@ -163,14 +222,15 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
             const outcome = label
                 ? { ok: await client.commentItem(num, write, retry.current.key) }
                 : await client.postTrackerComment(num, write, retry.current.key);
+            if (!mounted.current) return;
             if (outcome.ok) {
                 setSent(label ?? "Replied");
                 retry.current = undefined;
             } else setError("Could not send. Try again.");
         } catch {
-            setError("Could not send. Try again.");
+            if (mounted.current) setError("Could not send. Try again.");
         } finally {
-            setBusy(false);
+            if (mounted.current) setBusy(false);
         }
     }
     const link = (
