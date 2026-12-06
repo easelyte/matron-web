@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
 import { ApprovalKeySheet } from "./ApprovalKeySheet";
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PrototypeIcon } from "../new/prototype-icon";
+import { AttachGlyph } from "../new/composer-glyphs";
 import { createPortal } from "react-dom";
 
 import { AgentSpawnCard, type AgentSpawnDecision, isAnswerableAgentSpawn } from "../agent-spawn-card";
@@ -27,6 +28,8 @@ import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } f
 import { copyFeedback, useFeedback } from "../feedback";
 import { copyText } from "../clipboard";
 import { JumpToBottom } from "../jump-to-bottom";
+import { ComposerAttach, useFileDrop } from "../composer-attachments";
+import { SHELL_PHONE_MAX, useWindowAtMost } from "../new/shell/shell-layout";
 import { isSendKey, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
@@ -40,7 +43,6 @@ import {
     SwapIcon,
     ProjectsIcon,
     KebabIcon,
-    PlusCircleIcon,
     SendIcon,
 } from "../icons";
 import { Sheet } from "../new/primitives/primitives";
@@ -479,11 +481,6 @@ function SpawnConsentCard({
             </div>
         </div>
     );
-}
-
-/** The new look's attach and send glyphs (FD-11): a paperclip and an up arrow. */
-function PaperclipGlyph(): React.ReactElement {
-    return <PrototypeIcon name="clip" />;
 }
 
 function SendUpGlyph(): React.ReactElement {
@@ -1006,7 +1003,6 @@ export function ItemDetail({
     const [heldVoice, setHeldVoice] = useState<HeldVoiceNote[]>([]);
     const heldVoiceRef = useRef(heldVoice);
     heldVoiceRef.current = heldVoice;
-    const fileInput = useRef<HTMLInputElement>(null);
     // Stable idempotency keys bound to a draft — its TEXT and its staged files (draftOf). A failed
     // send keeps the draft, so a retry of the SAME draft must reuse its key — otherwise a comment
     // that committed before its response was lost would be duplicated on retry (F1). A changed
@@ -1151,6 +1147,8 @@ export function ItemDetail({
     const agents = snapshot.agents;
     const originLabel = useMemo(() => itemOriginLabel(item, conversations, agents), [item, conversations, agents]);
     const variant = useDetailVariant();
+    const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
+    const drop = useFileDrop(variant === "new" && !phone && !busy, addFiles, item.id);
     const actionFeedback = useFeedback(variant === "new");
     const originParts = useMemo(() => itemOriginParts(item, conversations, agents), [item, conversations, agents]);
     // The new look's reply box names who the reply goes to: the agent that wrote last, else the
@@ -2026,7 +2024,12 @@ export function ItemDetail({
                 <WorkingIndicator label={working} />
             </div>
 
-            <div className="mj_TrackerComposer" ref={voice.containerRef}>
+            <div className="mj_TrackerComposer" ref={voice.containerRef} {...(variant === "new" ? drop.handlers : {})}>
+                {drop.active && (
+                    <div className="mj_DragOverlay" data-look="new" aria-hidden="true">
+                        Drop files to attach
+                    </div>
+                )}
                 {variant === "new" && showJump && (
                     <JumpToBottom
                         onClick={() => {
@@ -2104,26 +2107,13 @@ export function ItemDetail({
                     <VoiceRecordingBar recorder={voice} sendLabel="Stop and send voice reply" />
                 ) : (
                     <div className="mj_TrackerComposer_row">
-                        <button
-                            type="button"
-                            className="mj_ComposerControl mj_ComposerAttach mj_TrackerComposer_attach"
-                            aria-label="Attach photos or files"
-                            title="Attach photos or files"
+                        <ComposerAttach
+                            className="mj_TrackerComposer_attach"
+                            inputClassName="mj_TrackerComposer_file"
+                            label="Attach photos or files"
                             disabled={busy}
-                            onClick={() => fileInput.current?.click()}
-                        >
-                            {variant === "new" ? <PaperclipGlyph /> : <PlusCircleIcon />}
-                        </button>
-                        <input
-                            ref={fileInput}
-                            className="mj_TrackerComposer_file"
-                            type="file"
-                            multiple
-                            hidden
-                            onChange={(event) => {
-                                if (event.target.files) addFiles([...event.target.files]);
-                                event.target.value = "";
-                            }}
+                            glyph={variant === "new" ? <AttachGlyph /> : undefined}
+                            onFiles={addFiles}
                         />
                         <textarea
                             ref={replyBoxRef}

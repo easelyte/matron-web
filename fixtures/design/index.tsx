@@ -56,6 +56,7 @@ import {
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
+    coordinatorIdentityEvents,
     ITEM_REF_TITLES,
     itemRefsEvent,
     chatsDemoHeaderData,
@@ -582,7 +583,10 @@ function mountChats(): void {
             });
         };
     }
+    if (params.has("coordinatorIdentity")) localStorage.setItem("matron.coordinatorAllEvents", "true");
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
+        if (params.has("coordinatorIdentity") && num === 12)
+            return { status: "found", hit: { kind: "mission", id: "mission_12", num, title: "Release readiness" } };
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
@@ -908,6 +912,9 @@ function mountChats(): void {
                         ? longThread()
                         : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
                     : [],
+        ...(params.has("coordinatorIdentity")
+            ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
+            : {}),
         pendingMessages: [],
         connection: "online",
         journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
@@ -1068,6 +1075,56 @@ function mountChats(): void {
                 { once: true },
             );
         };
+    }
+    if (params.has("replyCards")) {
+        state.conversations = state.conversations.map((conversation) =>
+            conversation.id === selected
+                ? { ...conversation, title: "Example release", session_state: "idle", snippet: "Ready for review" }
+                : conversation,
+        );
+        state.agents = state.agents.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-a" } : agent));
+        const mode = params.get("replyCards");
+        const item = {
+            ...chatsDemoItems()[0],
+            title:
+                mode === "long"
+                    ? "Review the example release and verify the remaining checklist"
+                    : "Review the example release",
+        };
+        const comment = {
+            id: "example-comment",
+            item_id: item.id,
+            author: "agent" as const,
+            device_id: 1,
+            kind: "comment" as const,
+            body:
+                mode === "long"
+                    ? "The example release is ready for review. ".repeat(25)
+                    : "The example release is ready. Shall we proceed?",
+            attachments: [],
+            created_at: CHATS_DEMO_NOW,
+            actions: ["Approve", "Wait"],
+            chosen_action: mode === "answered" ? "Approve" : null,
+        };
+        client.readItem = async () => ({ item, comments: [comment] });
+        state.events = [
+            {
+                seq: 1,
+                ts: CHATS_DEMO_NOW,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "item",
+                payload: {
+                    action: "commented",
+                    by: "agent",
+                    num: item.num,
+                    item_id: item.id,
+                    kind: item.kind,
+                    title: item.title,
+                    comment,
+                },
+            },
+        ];
     }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-notifications")) {

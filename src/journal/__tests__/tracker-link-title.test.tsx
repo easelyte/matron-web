@@ -239,10 +239,19 @@ describe("inline item references", () => {
         expect(run.nextSibling?.textContent).toBe(" before Friday.");
     });
 
-    it("does not group separated punctuation or non-item deep links", async () => {
+    it("does not group separated punctuation or deep links that are not chips", async () => {
         const info = jest.fn().mockResolvedValue(found("item", "Paint the gate"));
-        const view = await render("[#12](matron://item/12) , [#5](matron://mission/5).", info, true);
+        const view = await render("[#12](matron://item/12) , [#5](matron://project/5).", info, true);
         expect(view.querySelector(".mn_ItemRef_run")).toBeNull();
+    });
+
+    it("keeps punctuation with the new mission and conversation chips", async () => {
+        const info = jest.fn().mockResolvedValue(found("mission", "Release readiness"));
+        const view = await render("([Release](matron://mission/12)) and [Daily desk](matron://convo/c2).", info, true);
+        const runs = view.querySelectorAll(".mn_ItemRef_run");
+        expect(runs).toHaveLength(2);
+        expect(runs[0].textContent).toBe("(Mission #12 Release readiness)");
+        expect(runs[1].textContent).toBe("Chat Daily desk.");
     });
 
     it("leaves legacy item reference punctuation unchanged", async () => {

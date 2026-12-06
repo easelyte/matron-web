@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
 
 import "../primitives/primitives.pcss";
 import "../rich-text.pcss";
+import "../composer-drop.pcss";
 import "./boxes.pcss";
 import "./chat-list.pcss";
 import "./chat-screen.pcss";
@@ -24,12 +25,12 @@ import "./media-browser.pcss";
 import "./composer-parts.pcss";
 import "../people/people-card.pcss";
 
+export { AttachGlyph } from "../composer-glyphs";
 export * from "./model";
 export * from "./screen-model";
 export {
     ActivityText,
     activityElapsed,
-    AttachGlyph,
     ChatAvatar,
     PhoneStatusAvatar,
     ChatHeaderMeta,
@@ -75,3 +76,5 @@ export { groupSystemRows, groupableSystemEvent, systemThreadRows, quietNoticeFai
 export { SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 
 export { EmptyState } from "../primitives/EmptyState";
+
+export { ReplyCard } from "./ReplyCard";

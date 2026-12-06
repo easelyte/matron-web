@@ -796,3 +796,32 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ChatList_newText {
     line-height: var(--matron-line-body-ratio);
 }
+
+[data-look="new"] .mn_ChatRow_disclosure {
+    background: transparent;
+    border: 0;
+    color: var(--matron-text-secondary);
+    cursor: pointer;
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-1);
+    right: 10px;
+    bottom: 4px;
+    padding: var(--matron-space-1);
+    border-radius: var(--matron-radius-chip);
+}
+[data-look="new"] .mn_ChatRow_disclosure svg {
+    width: 14px;
+    height: 14px;
+}
+@media (min-width: 600px) {
+    [data-look="new"] .mn_ChatRow_side > .mn_ChatRow_subs {
+        visibility: hidden;
+    }
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mn_ChatRow_disclosure {
+        display: none;
+    }
+}

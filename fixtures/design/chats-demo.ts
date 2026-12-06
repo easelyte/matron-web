@@ -230,6 +230,62 @@ function demoQuestion(
     } as unknown as TrackerItem;
 }
 
+/** A short Coordinator transcript with both bridge notices and actionable system cards. */
+export function coordinatorIdentityEvents(convoId: string, origin: string): JournalEvent[] {
+    const events: Pick<JournalEvent, "type" | "payload">[] = [
+        {
+            type: "text",
+            payload: {
+                body: "I’ve checked the release. [Release readiness](matron://mission/12) is on track; I filed [the review item](matron://item/21).",
+                from: "assistant",
+            },
+        },
+        {
+            type: "text",
+            payload: {
+                body: "A chat is waiting for your review.",
+                notice: { kind: "unseen", icon: "◉", summary: "1 important thing unseen" },
+            },
+        },
+        {
+            type: "text",
+            payload: {
+                body: "Build box requested an agent chat about the release checklist.",
+                notice: { kind: "consent", icon: "↔", summary: "Build box → an agent chat · #4134" },
+            },
+        },
+        { type: "mission", payload: { action: "closed", num: 12 } },
+        {
+            type: "permission_request",
+            payload: {
+                kind: "agent_chat",
+                request: "invite",
+                room_id: "room-design-review",
+                from_device_id: 12,
+                target_device_id: 11,
+                from_name: "Review box",
+                to_name: "Build box",
+                topic: "Review checklist",
+                justification: "Discuss the final release checklist.",
+            },
+        },
+        {
+            type: "text",
+            payload: {
+                body: `See [Daily desk](matron://convo/c-desk) for the notes, and [the related mission](${origin}/journal/u/alice/12) for the latest status.`,
+                from: "assistant",
+            },
+        },
+    ];
+    return events.map((event, index) => ({
+        ...event,
+        seq: index + 1,
+        convo_id: convoId,
+        ts: CHATS_DEMO_NOW - (events.length - index) * MIN,
+        sender: "agent:build-box",
+    }));
+}
+
 export function chatsDemoEvents(quiet = false, previewImage = false, systemDay = false): JournalEvent[] {
     let seq = 0;
     const at = (minutesAgo: number): number => CHATS_DEMO_NOW - minutesAgo * MIN;

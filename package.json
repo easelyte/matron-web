@@ -38,6 +38,7 @@
         "design:top-bar": "node scripts/design/top-bar.mjs",
         "design:stream-scroll": "node scripts/design/stream-scroll.mjs",
         "design:scroll-resize": "node scripts/design/scroll-resize.mjs",
+        "design:sw-update": "node scripts/design/sw-update.mjs",
         "design:typing": "node scripts/design/chat-typing.mjs",
         "design:chat-drop": "node scripts/design/chat-drop.mjs",
         "design:chat-palette": "node scripts/design/chat-palette.mjs",
@@ -69,6 +70,7 @@
         "design:item-refs": "node scripts/design/item-refs.mjs",
         "design:icons": "node scripts/design/icons.mjs",
         "design:chat-cards": "node scripts/design/chat-cards.mjs",
+        "design:reply-cards": "node scripts/design/reply-cards.mjs",
         "design:system-lines": "node scripts/design/system-lines.mjs",
         "design:sheet-titles": "node scripts/design/sheet-titles.mjs",
         "design:people": "node scripts/design/people.mjs",
@@ -76,7 +78,8 @@
         "design:ios-tap": "node scripts/design/ios-tap.mjs",
         "design:boot": "node scripts/design/boot.mjs",
         "design:empty-states": "node scripts/design/empty-states.mjs",
-        "design:errors": "node scripts/design/errors.mjs"
+        "design:errors": "node scripts/design/errors.mjs",
+        "design:item-drop": "node scripts/design/item-drop.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

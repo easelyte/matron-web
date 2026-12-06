@@ -37,6 +37,7 @@ import {
 import type { SessionStatus } from "../../types";
 import { reportChunkError } from "../../chunk-error";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
+import { CoordinatorIcon } from "../shell/rail-icons";
 import { boxInitial, boxSlot } from "./model";
 import { modelEffortLine } from "./screen-model";
 
@@ -47,20 +48,22 @@ import { modelEffortLine } from "./screen-model";
 export function ChatAvatar({
     boxName,
     room = false,
+    coordinator = false,
     running = false,
 }: {
     boxName?: string;
     room?: boolean;
+    coordinator?: boolean;
     running?: boolean;
 }): React.ReactElement {
     const slot = boxName ? boxSlot(boxName) : undefined;
     return (
         <span
-            className={`mn_ChatAvatar${room ? " mn_ChatAvatar_room" : ""}${running ? " mn_RunRing" : ""}`}
-            data-box={room ? undefined : slot}
+            className={`mn_ChatAvatar${coordinator ? " mn_CoordinatorAvatar" : ""}${room ? " mn_ChatAvatar_room" : ""}${running ? " mn_RunRing" : ""}`}
+            data-box={room || coordinator ? undefined : slot}
             aria-hidden="true"
         >
-            {room ? <ConversationsIcon /> : boxInitial(boxName)}
+            {coordinator ? <CoordinatorIcon /> : room ? <ConversationsIcon /> : boxInitial(boxName)}
         </span>
     );
 }
@@ -242,11 +245,6 @@ export function SendGlyph(): React.ReactElement {
     return <PrototypeIcon name="send" className="mn_SendGlyph" />;
 }
 
-/** Attach: a plain plus, no circle. */
-export function AttachGlyph(): React.ReactElement {
-    return <PrototypeIcon name="plus" className="mn_BarGlyph" />;
-}
-
 /** Voice note: the mic capsule on its stand. */
 export function MicGlyph(): React.ReactElement {
     return <PrototypeIcon name="mic" className="mn_BarGlyph" />;
@@ -264,10 +262,16 @@ export function StopGlyph(): React.ReactElement {
 }
 
 /** The 22px initial circle beside an agent's message. */
-export function SenderInitial({ name }: { name: string }): React.ReactElement {
+export function SenderInitial({
+    name,
+    coordinator = false,
+}: {
+    name: string;
+    coordinator?: boolean;
+}): React.ReactElement {
     return (
-        <span className="mn_SenderInitial" aria-hidden="true">
-            {boxInitial(name)}
+        <span className={`mn_SenderInitial${coordinator ? " mn_CoordinatorAvatar" : ""}`} aria-hidden="true">
+            {coordinator ? <CoordinatorIcon /> : boxInitial(name)}
         </span>
     );
 }
@@ -620,7 +624,7 @@ export function narrowHeaderItems(
                     ? () =>
                           pick(
                               () =>
-                                  void client.sendMessage("/snap-compact").catch((error) => {
+                                  void client.sendMessage("/snap-compact", conversationId).catch((error) => {
                                       console.warn("Snap-compact command failed to send:", error);
                                   }),
                           )

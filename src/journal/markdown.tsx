@@ -457,7 +457,7 @@ function keepItemRefPunctuation() {
                 const href = child.properties?.href;
                 if (typeof href !== "string") continue;
                 const tracker = parseMatronHref(href);
-                if (tracker?.kind !== "item" && tracker?.kind !== "link") continue;
+                if (!tracker || !["item", "mission", "convo", "link"].includes(tracker.kind)) continue;
                 const previous = children[i - 1];
                 const next = children[i + 1];
                 const opening = previous?.type === "text" ? previous.value?.match(/[(\[“‘]+$/u)?.[0] : undefined;
@@ -638,14 +638,14 @@ export function isSameOriginImage(src: string): boolean {
 }
 
 function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin, richText = false) {
-    // Keep single-word cells (including hyphenated identifiers) atomic. Longer
+    // Keep short single-word cells (including hyphenated identifiers) atomic. Longer
     // cells can shrink and wrap naturally, so only a truly wide table scrolls.
     const cell =
         (Tag: "th" | "td") =>
         ({ node, ...props }: ComponentPropsWithoutRef<"td"> & ExtraProps) => (
             <Tag
                 {...props}
-                className={node && /^\S+$/.test(hastText(node).trim()) ? "mn_MarkdownCellAtomic" : props.className}
+                className={node && /^\S{1,12}$/.test(hastText(node).trim()) ? "mn_MarkdownCellAtomic" : props.className}
             />
         );
     return {
@@ -702,11 +702,17 @@ function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?
                                 num={target.num}
                                 linkText={hastText(node)}
                                 inlineItem={tracker.kind === "item"}
+                                inlineMission={tracker.kind === "mission"}
                                 autoItem={tracker.kind === "link"}
                                 ItemRef={skin?.ItemRef}
                             >
                                 {children}
                             </TrackerLinkTarget>
+                        ) : tracker.kind === "convo" && skin ? (
+                            <skin.ItemRef
+                                kind="convo"
+                                title={hastText(node) === href ? String(tracker.target) : hastText(node)}
+                            />
                         ) : (
                             children
                         )}

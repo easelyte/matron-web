@@ -6,7 +6,12 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import manifest from "../../../res/manifest.json";
-import { registerAppWorker, runsInstalled, unregisterAppWorker } from "../../../src/journal/app-worker";
+import {
+    registerAppWorker,
+    reloadAppVersion,
+    runsInstalled,
+    unregisterAppWorker,
+} from "../../../src/journal/app-worker";
 import {
     SHELL_CACHE_PREFIX,
     installShellHandlers,
@@ -133,6 +138,18 @@ describe("installShellHandlers", () => {
         installShellHandlers(scope, ["./", "assets/gone.0123abcd.js"], "b");
         await expect(fire("install", {})).rejects.toThrow("could not be fetched");
         expect(stores.get(SHELL_CACHE_PREFIX + "b")?.size ?? 0).toBe(0);
+    });
+
+    it("bypasses the browser HTTP cache when navigating", async () => {
+        const network = jest.fn(async (_url: string, _init?: { cache?: string }) => ({
+            ok: true,
+            type: "basic",
+            body: "fresh",
+        }));
+        const { scope, fire } = fakeWorker(network);
+        installShellHandlers(scope, [], "new");
+        await fire("fetch", { request: get(scopeUrl, "navigate") });
+        expect(network).toHaveBeenCalledWith(scopeUrl, { cache: "reload" });
     });
 
     it("leaves API and journal requests to the network and caches nothing for them", async () => {
@@ -346,5 +363,72 @@ describe("web app manifest", () => {
             expect(icons.some((i) => i.sizes === size && i.purpose === "maskable")).toBe(true);
         }
         for (const icon of icons) expect(icon.src).toMatch(/^\/?icons\//);
+    });
+});
+
+describe("reloadAppVersion", () => {
+    function page(standalone = false) {
+        const waiting = { postMessage: jest.fn() };
+        const registration = Object.assign(new EventTarget(), {
+            scope: scopeUrl,
+            waiting,
+            installing: null,
+            update: jest.fn(async () => undefined),
+        });
+        const controller = {};
+        const workers = Object.assign(new EventTarget(), {
+            controller,
+            getRegistration: jest.fn(async () => registration),
+        });
+        const reload = jest.fn();
+        const caches = {
+            keys: jest.fn(async () => ["matron-shell-old", "matron-shell-new", "other"]),
+            open: jest.fn(async (name: string) => ({
+                match: async () => ({
+                    text: async () =>
+                        name === "matron-shell-old" ? "assets/main.0123abcd.js" : "assets/main.1234abcd.js",
+                }),
+            })),
+            delete: jest.fn(async () => true),
+        };
+        const win = {
+            navigator: { serviceWorker: workers, standalone },
+            location: { reload },
+            document: { scripts: [{ src: scopeUrl + "assets/main.0123abcd.js" }] },
+            caches,
+            setTimeout: window.setTimeout.bind(window),
+            clearTimeout: window.clearTimeout.bind(window),
+        } as unknown as Window;
+        return { win, workers, waiting, reload, caches };
+    }
+
+    it("messages the waiting worker and reloads once only when the controller changes", async () => {
+        const { win, workers, waiting, reload } = page();
+        await reloadAppVersion(win);
+        await reloadAppVersion(win);
+        expect(waiting.postMessage).toHaveBeenCalledTimes(1);
+        expect(waiting.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+        workers.dispatchEvent(new Event("controllerchange"));
+        expect(reload).not.toHaveBeenCalled();
+        workers.controller = {};
+        workers.dispatchEvent(new Event("controllerchange"));
+        workers.dispatchEvent(new Event("controllerchange"));
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("falls back on iOS after three seconds, deleting the old shell only", async () => {
+        jest.useFakeTimers();
+        try {
+            const { win, reload, caches } = page(true);
+            await reloadAppVersion(win);
+            await jest.advanceTimersByTimeAsync(2999);
+            expect(reload).not.toHaveBeenCalled();
+            await jest.advanceTimersByTimeAsync(1);
+            expect(caches.delete).toHaveBeenCalledTimes(1);
+            expect(caches.delete).toHaveBeenCalledWith("matron-shell-old");
+            expect(reload).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

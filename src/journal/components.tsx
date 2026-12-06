@@ -68,6 +68,7 @@ import {
     workerKind,
 } from "./client";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
+import { ComposerAttach, useFileDrop } from "./composer-attachments";
 import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
 import { effectiveUnread } from "./conversation-flags";
@@ -172,7 +173,6 @@ import {
     CheckCircleIcon,
     Icon,
     XOctagonIcon,
-    PlusCircleIcon,
     RefreshIcon,
     ArrowUpCircleIcon,
     ProjectsIcon,
@@ -1497,6 +1497,7 @@ export interface ConversationRowActions {
     menuButton(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
     /** The new Chats look's mission line: opens the conversation's mission. */
     openMission(num: number): void;
+    toggleSubagents?(conversationId: string): void;
 }
 
 interface ConversationRowProps {
@@ -1520,6 +1521,7 @@ interface ConversationRowProps {
     /** The displayed age, rather than a changing clock that invalidates every memoised row. */
     age?: string;
     collapsedCount: number;
+    hasChildren?: boolean;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
     coordinator?: boolean;
@@ -1545,6 +1547,7 @@ const ConversationRow = React.memo(function ConversationRow({
     timestamp,
     age,
     collapsedCount,
+    hasChildren,
     collapsedUnread,
     agents,
     coordinator,
@@ -1571,6 +1574,7 @@ const ConversationRow = React.memo(function ConversationRow({
                 lastTs={conversation.last_ts ?? conversation.created_at}
                 age={age}
                 collapsedCount={collapsedCount}
+                hasChildren={hasChildren}
                 collapsedUnread={collapsedUnread}
                 preview={preview}
                 agents={agents}
@@ -1936,7 +1940,7 @@ function ConversationListView({
     );
 
     useEffect(() => {
-        if (!conversationMenu) return;
+        if (!conversationMenu || chatsOn) return;
         const onPointerDown = (event: PointerEvent): void => {
             if (!conversationMenuRef.current || conversationMenuElementRef.current?.contains(event.target as Node))
                 return;
@@ -1956,7 +1960,7 @@ function ConversationListView({
             document.removeEventListener("keydown", onKeyDown);
             document.removeEventListener("scroll", onScroll, true);
         };
-    }, [Boolean(conversationMenu), closeConversationMenu]);
+    }, [Boolean(conversationMenu), closeConversationMenu, chatsOn]);
 
     useLayoutEffect(() => {
         if (!conversationMenu || !conversationMenuElementRef.current) return;
@@ -2162,6 +2166,9 @@ function ConversationListView({
                 event.stopPropagation();
                 openAtElement(conversationId, event.currentTarget);
             },
+            toggleSubagents(id) {
+                client.toggleSubagentCollapse(id);
+            },
             openMission(num) {
                 client.openTrackerMission(num);
             },
@@ -2258,7 +2265,7 @@ function ConversationListView({
         : -1;
     const shownPinIds = shownPins.map((pin) => pin.convo_id);
     const nestedChildRows = (conversation: Conversation): React.ReactElement[] =>
-        tab === "archived"
+        tab === "archived" || (chatsOn && phoneWide && window.innerWidth <= SHELL_PHONE_MAX)
             ? []
             : childRowsOf(conversation.id)
                   .filter(
@@ -2303,7 +2310,8 @@ function ConversationListView({
         // for real hosts, so the running-child count below always measures exactly what collapse hides.
         const collapsedSubagentChildren =
             !isSubagent &&
-            state.collapsedSubagentParentIds.has(conversation.id) &&
+            (state.collapsedSubagentParentIds.has(conversation.id) ||
+                (chatsOn && phoneWide && window.innerWidth <= SHELL_PHONE_MAX)) &&
             hasSubagentChildRows(conversation, sidebarIndex)
                 ? childRowsOf(conversation.id).filter(
                       (child) =>
@@ -2337,6 +2345,7 @@ function ConversationListView({
                 isNew={isNew}
                 timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
                 age={chatsOn ? relativeAge(renderNow - (conversation.last_ts ?? conversation.created_at)) : undefined}
+                hasChildren={hasSubagentChildRows(conversation, sidebarIndex)}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
@@ -2452,6 +2461,12 @@ function ConversationListView({
                             shownPins={shownPins}
                             inChats={inChats}
                             needsYouCounts={needsYouCounts}
+                            onPinAction={(id, action) => {
+                                if (action === "remove") {
+                                    if (journalPins) void client.removePin(id);
+                                    else client.unpinConversation(id);
+                                } else setPinDialog({ kind: action, convoId: id });
+                            }}
                             onOpen={(id) => {
                                 setAccountOpen(false);
                                 closeConversationMenu();
@@ -2810,7 +2825,25 @@ function ConversationListView({
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />
             )}
-            {conversationMenu && menuConversation && (
+            {chatsOn && conversationMenu && menuConversation && (
+                <HeaderOverflowMenu
+                    key={menuConversation.id + ":" + conversationMenu.left + ":" + conversationMenu.top}
+                    client={client}
+                    conversation={menuConversation}
+                    state={state}
+                    row={{
+                        ...conversationMenu,
+                        opener: conversationMenuOpenerRef.current,
+                        onDone: closeConversationMenu,
+                        restoreFocus: restoreFocusAfterMenuAction,
+                        headerWidth:
+                            window.innerWidth <= SHELL_STACKED_MAX
+                                ? window.innerWidth
+                                : Math.max(0, window.innerWidth - width),
+                    }}
+                />
+            )}
+            {!chatsOn && conversationMenu && menuConversation && (
                 <div
                     className="mj_HeaderMenu mj_ConversationMenu"
                     data-look={chatsOn ? "new" : undefined}
@@ -3785,11 +3818,20 @@ function useCoordinatorEvents(): [boolean, (value: boolean) => void] {
 function HeaderOverflowMenu({
     client,
     conversation,
-    state,
+    state: suppliedState,
     extras,
     usage,
     glyph,
+    row,
 }: {
+    row?: {
+        left: number;
+        top: number;
+        opener: HTMLElement | null;
+        onDone: () => void;
+        restoreFocus: () => void;
+        headerWidth: number;
+    };
     client: MatronJournalClient;
     conversation: Conversation;
     state: ClientState;
@@ -3803,8 +3845,12 @@ function HeaderOverflowMenu({
      *  show the meters itself; given a way to close it. */
     usage?: (close: () => void) => React.ReactNode;
 }): React.ReactElement {
-    const [open, setOpen] = useState(false);
-    const openerRef = useRef<HTMLButtonElement>(null);
+    // The list deliberately ignores transient status/events when memoizing rows. Read a
+    // live snapshot while its menu is open so the selected/cached target never sees stale offers.
+    const liveState = useSyncExternalStore(client.subscribe, client.getSnapshot);
+    const state = row ? liveState : suppliedState;
+    const [open, setOpen] = useState(Boolean(row));
+    const openerRef = useRef<HTMLButtonElement>((row?.opener as HTMLButtonElement | null) ?? null);
     const panelRef = useRef<HTMLDivElement>(null);
     const restoreFrameRef = useRef<number | undefined>(undefined);
     const close = useCallback(() => setOpen(false), []);
@@ -3858,6 +3904,48 @@ function HeaderOverflowMenu({
 
     const [pinDialog, setPinDialog] = useState<PinDialogTarget>();
     const [browserConfirm, setBrowserConfirm] = useState(false);
+    const [statusSheet, setStatusSheet] =
+        useState<React.ComponentType<import("./new/chats/SessionStatusSheet").SessionStatusSheetProps>>();
+    const [statusRequested, setStatusRequested] = useState(false);
+    const [filesOpen, setFilesOpen] = useState(false);
+    const [targetEvents, setTargetEvents] = useState<ClientState["events"]>([]);
+    const targetSelected = state.selectedConversationId === conversation.id;
+    useEffect(() => {
+        if (!row || targetSelected) return;
+        let active = true;
+        void client
+            .conversationEvents(conversation.id)
+            .then((events) => {
+                if (active) setTargetEvents(events);
+            })
+            .catch(() => undefined);
+        return () => {
+            active = false;
+        };
+    }, [client, conversation.id, Boolean(row), targetSelected]);
+    const targetStatus = targetSelected ? state.sessionStatus : client.cachedSessionStatus(conversation.id);
+    const targetState = targetSelected ? state : { ...state, sessionStatus: targetStatus, events: targetEvents };
+    const meters = buildUsageMeters(
+        targetStatus,
+        targetStatus?.limits?.filter((limit) => limit.label.trim()),
+        boxVitalsOf(state, conversation),
+    );
+    const showStatus = (): void => {
+        openerRef.current?.focus();
+        close();
+        setStatusRequested(true);
+        void import(/* webpackChunkName: "session-status-sheet" */ "./new/chats/SessionStatusSheet").then(
+            (module) => setStatusSheet(() => module.SessionStatusSheet),
+            () => setStatusRequested(false),
+        );
+    };
+    useLayoutEffect(() => {
+        if (!row || !open || !panelRef.current) return;
+        const rect = panelRef.current.getBoundingClientRect();
+        panelRef.current.style.left = Math.max(8, Math.min(row.left, window.innerWidth - rect.width - 8)) + "px";
+        panelRef.current.style.top = Math.max(8, Math.min(row.top, window.innerHeight - rect.height - 8)) + "px";
+    }, [row, open, targetStatus]);
+
     const id = conversation.id;
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
     const isPinned = state.pinnedIds.has(id);
@@ -3867,8 +3955,36 @@ function HeaderOverflowMenu({
     const chatsOn = !!chatsSkin;
     const coordinator = chatsOn && id === state.coordinatorConvoId;
     const phone = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
+    // A row has no laid-out header to measure; use the same pane-width fallback bands.
+    const rowStep = phone ? 6 : NEW_HEADER_STEP_PX.filter((px) => (row?.headerWidth ?? Infinity) < px).length;
     const [routinesOpen, setRoutinesOpen] = useState(false);
     const [allEvents, setAllEvents] = useCoordinatorEvents();
+    useEffect(() => {
+        if (
+            row &&
+            !open &&
+            !notifyOpen &&
+            !roomsOpen &&
+            !usageOpen &&
+            !pinDialog &&
+            !browserConfirm &&
+            !statusRequested &&
+            !filesOpen &&
+            !routinesOpen
+        )
+            row.onDone();
+    }, [
+        row,
+        open,
+        notifyOpen,
+        roomsOpen,
+        usageOpen,
+        pinDialog,
+        browserConfirm,
+        statusRequested,
+        filesOpen,
+        routinesOpen,
+    ]);
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
     // Warm the action before its menu opens; the initial bundle does not need its controller.
@@ -3884,6 +4000,10 @@ function HeaderOverflowMenu({
         // selection and unmounts this whole header, so skip rather than focus a dead node.
         // Cancel any in-flight frame before scheduling a new one and clear the ref when it
         // runs, so rapid actions can't leave a stale callback to fire after unmount.
+        if (row) {
+            row.restoreFocus();
+            return;
+        }
         if (restoreFrameRef.current != null) cancelAnimationFrame(restoreFrameRef.current);
         restoreFrameRef.current = requestAnimationFrame(() => {
             restoreFrameRef.current = undefined;
@@ -3918,7 +4038,7 @@ function HeaderOverflowMenu({
             className="mj_HeaderOverflow"
             onBlur={(event) => {
                 // Tab / Shift+Tab out of the menu closes it (focus left the whole control).
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                if (!row && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
                     close();
                     if (usage) closeUsage();
                     closeRooms();
@@ -3926,23 +4046,25 @@ function HeaderOverflowMenu({
                 }
             }}
         >
-            <button
-                ref={openerRef}
-                type="button"
-                className="mj_IconButton mj_HeaderOverflowTrigger"
-                aria-label="Conversation actions"
-                aria-haspopup="menu"
-                aria-expanded={open}
-                onPointerDown={toggle.onPointerDown}
-                onKeyDown={toggle.onKeyDown}
-                onClick={toggle.onClick}
-            >
-                {glyph ?? <KebabIcon aria-hidden />}
-            </button>
+            {!row && (
+                <button
+                    ref={openerRef}
+                    type="button"
+                    className="mj_IconButton mj_HeaderOverflowTrigger"
+                    aria-label="Conversation actions"
+                    aria-haspopup="menu"
+                    aria-expanded={open}
+                    onPointerDown={toggle.onPointerDown}
+                    onKeyDown={toggle.onKeyDown}
+                    onClick={toggle.onClick}
+                >
+                    {glyph ?? <KebabIcon aria-hidden />}
+                </button>
+            )}
             {chatsSkin && browserConfirm && (
                 <chatsSkin.BrowserRestartSheet
                     client={client}
-                    state={state}
+                    state={targetState}
                     conversation={conversation}
                     onDone={() => setBrowserConfirm(false)}
                 />
@@ -3953,6 +4075,7 @@ function HeaderOverflowMenu({
                     data-look={chatsOn ? "new" : undefined}
                     role="menu"
                     ref={panelRef}
+                    style={row ? { position: "fixed", left: row.left, top: row.top, right: "auto" } : undefined}
                     onKeyDown={(event) => {
                         const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
                         const currentIndex = items.findIndex((item) => item === document.activeElement);
@@ -3974,6 +4097,27 @@ function HeaderOverflowMenu({
                         }
                     }}
                 >
+                    {row &&
+                        chatsSkin &&
+                        chatsSkin.narrowHeaderItems(
+                            client,
+                            id,
+                            !coordinator && !phone && rowStep >= 3 && rooms.length > 0,
+                            rowStep >= 5,
+                            rowStep >= 4,
+                            Boolean(targetStatus?.context),
+                            phone && meters.length > 0,
+                            () => setFilesOpen(true),
+                            phone,
+                            rooms.length,
+                        )?.(act, {
+                            dismiss: close,
+                            openRooms: () => {
+                                close();
+                                setRoomsOpen(true);
+                            },
+                            openUsage: showStatus,
+                        })}
                     {extras?.(act, {
                         dismiss: close,
                         openRooms: () => {
@@ -4014,9 +4158,25 @@ function HeaderOverflowMenu({
                         </>
                     ) : (
                         <>
+                            {chatsOn &&
+                                (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
+                                workerKind(conversation) !== "codex" && (
+                                    <button
+                                        className="mj_ConversationMenu_item"
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={showStatus}
+                                    >
+                                        <Icon strokeWidth="1.5">
+                                            <path d="M12 3.5l1.9 5.4 5.4 1.9-5.4 1.9L12 18.1l-1.9-5.4-5.4-1.9 5.4-1.9z" />
+                                            <path d="M18.5 15.5v4M16.5 17.5h4" />
+                                        </Icon>
+                                        Model and effort…
+                                    </button>
+                                )}
                             <BrowserToolsMenuRow
                                 client={client}
-                                state={state}
+                                state={targetState}
                                 conversation={conversation}
                                 act={act}
                                 onConfirm={
@@ -4147,6 +4307,16 @@ function HeaderOverflowMenu({
             {notifyOpen && (
                 <div
                     ref={notifyPanelRef}
+                    style={
+                        row && !phone
+                            ? {
+                                  position: "fixed",
+                                  right: "auto",
+                                  left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
+                                  top: Math.max(8, Math.min(row.top, window.innerHeight - 350)),
+                              }
+                            : undefined
+                    }
                     className="mj_HeaderMenu mj_NotifyMenu"
                     data-look="new"
                     role="menu"
@@ -4169,6 +4339,15 @@ function HeaderOverflowMenu({
             {roomsOpen && rooms.length > 0 && (
                 <div
                     ref={roomsPanelRef}
+                    style={
+                        row
+                            ? {
+                                  position: "fixed",
+                                  left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
+                                  top: row.top,
+                              }
+                            : undefined
+                    }
                     className="mj_HeaderMenu mj_RoomsMenu mn_OverflowRoomsMenu"
                     role="menu"
                     aria-label="Agent chat rooms"
@@ -4196,6 +4375,19 @@ function HeaderOverflowMenu({
                     {usage(closeUsage)}
                 </div>
             )}
+            {filesOpen && <MediaBrowserPortal client={client} convoId={id} onClose={() => setFilesOpen(false)} />}
+            {statusRequested &&
+                statusSheet &&
+                React.createElement(statusSheet, {
+                    client,
+                    conversation,
+                    status: targetStatus,
+                    boxStatus: state.boxStatuses[conversation.agent_device_id ?? -1],
+                    boxName: chatsSkin?.headerBoxName(state, conversation),
+                    meters,
+                    now: Date.now(),
+                    onClose: () => setStatusRequested(false),
+                })}
             {routinesOpen && <RoutinesSheet client={client} onClose={() => setRoutinesOpen(false)} />}
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />
@@ -4709,7 +4901,14 @@ function ChatHeader({
         phoneWide && window.innerWidth <= SHELL_PHONE_MAX,
         rooms.length,
     );
-    const avatar = skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />;
+    const avatar = skin && (
+        <skin.ChatAvatar
+            boxName={boxName}
+            room={room}
+            coordinator={!!conversation && conversation.id === state.coordinatorConvoId}
+            running={runState === "running"}
+        />
+    );
     const rowMeters =
         skin?.visibleHeaderMeters(meters, narrow, step, fit?.vitalsHidden ?? collapse.vitalsHidden) ?? meters;
     return (
@@ -7456,10 +7655,18 @@ function SenderHeader({
     // beside an initial circle. Only the message's own model counts: the session's current model
     // would relabel older messages after a /model switch. Everyone else keeps their own name.
     const skin = useContext(ChatsLookContext);
-    const name = label ? label.name : (skin?.messageAgentName(event) ?? displaySender(event.sender));
+    const coordinatorId = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConvoId);
+    const coordinator =
+        !!skin && event.convo_id === coordinatorId && (event.sender === "agent" || event.sender.startsWith("agent:"));
+    const name = coordinator
+        ? "Coordinator"
+        : label
+          ? label.name
+          : (skin?.messageAgentName(event) ?? displaySender(event.sender));
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
-            {label?.side !== "system" && (skin ? <skin.SenderInitial name={name} /> : <MsgAvatar />)}
+            {label?.side !== "system" &&
+                (skin ? <skin.SenderInitial name={name} coordinator={coordinator} /> : <MsgAvatar />)}
             <span className="mj_SenderName_displayName">{name}</span>
             {label?.detail && <span className="mj_SenderName_detail">{label.detail}</span>}
             {sideText && <span className="mj_SenderName_side">{sideText}</span>}
@@ -7844,7 +8051,12 @@ function Timeline({
     );
     // The new look names a streaming reply as its agent's last message was named, so the name
     // does not change when the reply lands; "agent" before the agent has written anything.
-    const streamName = useMemo(() => chatsSkin?.streamAgentName(state.events) ?? "agent", [chatsSkin, state.events]);
+    const coordinatorStream =
+        !!chatsSkin && !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
+    const streamName = useMemo(
+        () => (coordinatorStream ? "Coordinator" : (chatsSkin?.streamAgentName(state.events) ?? "agent")),
+        [coordinatorStream, chatsSkin, state.events],
+    );
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -8823,7 +9035,11 @@ function Timeline({
                             data-self="false"
                         >
                             <span className="mj_SenderName">
-                                {chatsSkin ? <chatsSkin.SenderInitial name={streamName} /> : <MsgAvatar />}
+                                {chatsSkin ? (
+                                    <chatsSkin.SenderInitial name={streamName} coordinator={coordinatorStream} />
+                                ) : (
+                                    <MsgAvatar />
+                                )}
                                 <span className="mj_SenderName_displayName">{streamName}</span>
                             </span>
                             <div className="mj_EventTile_line">
@@ -9065,7 +9281,26 @@ function Composer({
     const [dismissedSeq, setDismissedSeq] = useState(0);
     const textarea = useRef<HTMLTextAreaElement | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
+    const attachTrigger = useRef<HTMLButtonElement>(null);
+    const attachMenu = useRef<HTMLDivElement>(null);
+    const [attachOpen, setAttachOpen] = useState(false);
+    const closeAttach = useCallback(() => setAttachOpen(false), []);
+    const phoneAttach = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
+    useDismissablePopover(attachOpen, closeAttach, { openerRef: attachTrigger, panelRef: attachMenu });
+    useLayoutEffect(() => {
+        if (attachOpen) attachMenu.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
+    }, [attachOpen]);
+    const chooseAttachment = (photo: boolean): void => {
+        closeAttach();
+        attachTrigger.current?.focus();
+        const input = fileInput.current;
+        if (!input) return;
+        // Set accept synchronously before opening the platform picker, retaining the same staging path.
+        input.accept = photo ? "image/*" : "";
+        input.click();
+    };
     const convoId = state.selectedConversationId;
+    useEffect(() => closeAttach(), [convoId, phoneAttach, closeAttach]);
     const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     const convoIdRef = useRef(convoId);
@@ -9411,24 +9646,63 @@ function Composer({
                 ) : (
                     <div className="mj_ComposerRow">
                         {/* Mac composer: attach outside the field on the left; mic and the send glyph on the right. */}
-                        <button
-                            className="mj_ComposerControl mj_ComposerAttach"
-                            title="Attach a file"
-                            aria-label="Attach a file"
-                            onClick={() => fileInput.current?.click()}
-                        >
-                            {chatsSkin ? <chatsSkin.AttachGlyph /> : <PlusCircleIcon />}
-                        </button>
-                        <input
-                            ref={fileInput}
-                            type="file"
-                            multiple
-                            hidden
-                            onChange={(event) => {
-                                if (event.target.files) client.stageFiles([...event.target.files]);
-                                event.target.value = "";
+                        <ComposerAttach
+                            onFiles={(files) => client.stageFiles(files)}
+                            glyph={chatsSkin ? <chatsSkin.AttachGlyph /> : undefined}
+                            buttonRef={attachTrigger}
+                            inputRef={fileInput}
+                            menuExpanded={chatsSkin && phoneAttach ? attachOpen : undefined}
+                            onActivate={() => {
+                                if (chatsSkin && phoneAttach) setAttachOpen(!attachOpen);
+                                else chooseAttachment(false);
                             }}
                         />
+                        {chatsSkin &&
+                            phoneAttach &&
+                            attachOpen &&
+                            createPortal(
+                                <div
+                                    ref={attachMenu}
+                                    className="mj_HeaderMenu mj_ConversationMenu"
+                                    data-look="new"
+                                    role="menu"
+                                    aria-label="Attach"
+                                    style={{
+                                        position: "fixed",
+                                        left: 8,
+                                        right: "auto",
+                                        top: "auto",
+                                        bottom: Math.max(
+                                            8,
+                                            window.innerHeight -
+                                                (attachTrigger.current?.getBoundingClientRect().top ??
+                                                    window.innerHeight) +
+                                                8,
+                                        ),
+                                    }}
+                                    onKeyDown={(event) => onMenuKeyDown(event, closeAttach, attachTrigger)}
+                                >
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mj_ConversationMenu_item"
+                                        onClick={() => chooseAttachment(true)}
+                                    >
+                                        <MediaBrowserIcon />
+                                        Photo
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mj_ConversationMenu_item"
+                                        onClick={() => chooseAttachment(false)}
+                                    >
+                                        <FileIcon />
+                                        File
+                                    </button>
+                                </div>,
+                                document.body,
+                            )}
                         <div className="mj_ComposerField" onClick={() => textarea.current?.focus()}>
                             <div className="mj_ComposerInput">
                                 <textarea
@@ -10014,7 +10288,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         shellLook === "new",
         useLook("chats") === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
     );
-    const [dragActive, setDragActive] = useState(state.dragActive);
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
     // The new Chats look's skin, once loaded; undefined renders the current look.
@@ -10121,7 +10394,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         closeFileViewer,
     ]);
 
-    const isFileDrag = (event: React.DragEvent): boolean => Array.from(event.dataTransfer.types).includes("Files");
     const selected = client.selectedConversation();
     const childMode = selected != null && isSubChat(selected);
 
@@ -10330,33 +10602,19 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
     const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode && !channelChat);
-    useEffect(() => {
-        if (chatsSkin) setDragActive(false);
-    }, [chatsSkin, state.selectedConversationId, dropAllowed]);
+    const drop = useFileDrop(
+        dropAllowed,
+        (files) => {
+            if (!childMode) client.stageFiles(files);
+        },
+        state.selectedConversationId,
+    );
     const chatView = state.selectedConversationId ? (
         <div
-            className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
-            onDragOver={(event) => {
-                if (!isFileDrag(event)) return;
-                event.preventDefault();
-                if (dropAllowed) setDragActive(true);
-            }}
-            onDrop={(event) => {
-                if (!isFileDrag(event)) return;
-                event.preventDefault();
-                setDragActive(false);
-                if (childMode || !dropAllowed) return;
-                const files = [...event.dataTransfer.files];
-                if (files.length > 0) client.stageFiles(files);
-            }}
-            onDragLeave={(event) => {
-                const nextTarget = event.relatedTarget;
-                if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
-                setDragActive(false);
-            }}
-            onDragEnd={() => setDragActive(false)}
+            className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
+            {...drop.handlers}
         >
-            {dragActive && dropAllowed && (
+            {drop.active && (
                 <div className="mj_DragOverlay" {...(chatsSkin ? lookAttribute("new") : {})} aria-hidden="true">
                     Drop files to attach
                 </div>

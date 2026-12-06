@@ -870,6 +870,8 @@ export interface ClientState {
     trackerProject?: ProjectDetail | null;
     /** True while the project page's Latest feed fetches its next pages. */
     trackerProjectFeedLoading?: boolean;
+    /** Bumped on item markers and successful comment writes, so open chat reply cards refresh. */
+    trackerItemRevision?: number;
     trackerItem?: { item: TrackerItem; comments: TrackerComment[] } | null;
     trackerMission?: MissionDetail | null;
     /** The selected conversation's missions, for the chat header's mission chip. Absent until
