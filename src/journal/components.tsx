@@ -141,6 +141,8 @@ import {
     ChecklistIcon,
     CloseIcon,
     SwapIcon,
+    AlarmIcon,
+    CodeBracketsIcon,
     BellIcon,
     BellSlashIcon,
     FolderIcon,
@@ -3749,6 +3751,37 @@ interface OverflowMenuControls {
 
 // Header "⋯" overflow: the selected conversation's actions (same set as the sidebar
 // row menu), opened by click only (never hover — these mutate state).
+const coordinatorEventListeners = new Set<() => void>();
+let coordinatorEventsOverride: boolean | undefined;
+function useCoordinatorEvents(): [boolean, (value: boolean) => void] {
+    const value = useSyncExternalStore(
+        (listener) => {
+            coordinatorEventListeners.add(listener);
+            return () => coordinatorEventListeners.delete(listener);
+        },
+        () => {
+            try {
+                return coordinatorEventsOverride ?? localStorage.getItem("matron.coordinatorAllEvents") === "true";
+            } catch {
+                return coordinatorEventsOverride ?? false;
+            }
+        },
+        () => false,
+    );
+    return [
+        value,
+        (next) => {
+            coordinatorEventsOverride = next;
+            try {
+                localStorage.setItem("matron.coordinatorAllEvents", String(next));
+            } catch {
+                /* in-memory fallback */
+            }
+            coordinatorEventListeners.forEach((listener) => listener());
+        },
+    ];
+}
+
 function HeaderOverflowMenu({
     client,
     conversation,
@@ -3832,6 +3865,10 @@ function HeaderOverflowMenu({
     // The new look has no Favorites.
     const chatsSkin = useContext(ChatsLookContext);
     const chatsOn = !!chatsSkin;
+    const coordinator = chatsOn && id === state.coordinatorConvoId;
+    const phone = useWindowAtMost(SHELL_PHONE_MAX);
+    const [routinesOpen, setRoutinesOpen] = useState(false);
+    const [allEvents, setAllEvents] = useCoordinatorEvents();
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
     // Warm the action before its menu opens; the initial bundle does not need its controller.
@@ -3861,6 +3898,21 @@ function HeaderOverflowMenu({
         setPinDialog(target);
     };
 
+    const notificationRow = chatsOn && settings.view && (
+        <button
+            className="mj_ConversationMenu_item"
+            type="button"
+            role="menuitem"
+            aria-haspopup="menu"
+            onClick={() => {
+                close();
+                setNotifyOpen(true);
+            }}
+        >
+            {silenced ? <BellSlashIcon /> : <BellIcon />}
+            {silenced ? "Notifications · off" : "Notifications"}
+        </button>
+    );
     return (
         <div
             className="mj_HeaderOverflow"
@@ -3933,139 +3985,163 @@ function HeaderOverflowMenu({
                             setUsageOpen(true);
                         },
                     })}
-                    {chatsOn && settings.view && (
-                        <button
-                            className="mj_ConversationMenu_item"
-                            type="button"
-                            role="menuitem"
-                            aria-haspopup="menu"
-                            onClick={() => {
-                                close();
-                                setNotifyOpen(true);
-                            }}
-                        >
-                            {silenced ? <BellSlashIcon /> : <BellIcon />}
-                            {silenced ? "Notifications · off" : "Notifications"}
-                        </button>
-                    )}
-                    <BrowserToolsMenuRow
-                        client={client}
-                        state={state}
-                        conversation={conversation}
-                        act={act}
-                        onConfirm={
-                            chatsOn
-                                ? () => {
-                                      close();
-                                      openerRef.current?.focus();
-                                      setBrowserConfirm(true);
-                                  }
-                                : undefined
-                        }
-                    />
-                    {state.journalPins ? (
-                        journalPinned ? (
-                            <>
-                                <button
-                                    className="mj_ConversationMenu_item"
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => openPinDialog({ kind: "edit", convoId: id })}
-                                >
-                                    <FileEditIcon aria-hidden />
-                                    {chatsOn ? "Edit Pin…" : "Edit pin…"}
-                                </button>
-                                <button
-                                    className="mj_ConversationMenu_item"
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => openPinDialog({ kind: "move", convoId: id })}
-                                >
-                                    {chatsOn ? <SwapIcon /> : <PinIcon aria-hidden />}
-                                    {chatsOn ? "Move Pin…" : "Move pin…"}
-                                </button>
-                                <button
-                                    className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => act(() => void client.removePin(id))}
-                                >
-                                    {chatsOn ? <CloseIcon /> : <PinIcon aria-hidden />}
-                                    Unpin
-                                </button>
-                            </>
-                        ) : (
+                    {(!coordinator || phone) && notificationRow}
+                    {coordinator ? (
+                        <>
                             <button
                                 className="mj_ConversationMenu_item"
                                 type="button"
                                 role="menuitem"
-                                onClick={() => openPinDialog({ kind: "edit", convoId: id })}
+                                onClick={() => {
+                                    close();
+                                    openerRef.current?.focus();
+                                    setRoutinesOpen(true);
+                                }}
                             >
-                                <PinIcon aria-hidden />
-                                {chatsOn ? "Pin to Sidebar…" : "Pin to sidebar…"}
+                                <AlarmIcon />
+                                Routines
                             </button>
-                        )
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => act(() => setAllEvents(!allEvents))}
+                            >
+                                {allEvents ? <MarkReadIcon /> : <CodeBracketsIcon />}
+                                {allEvents ? "Hide routine events" : "Show all events"}
+                            </button>
+                            {!phone && notificationRow}
+                        </>
                     ) : (
-                        <button
-                            className={`mj_ConversationMenu_item${chatsOn && isPinned ? " mn_Menu_item_destructive" : ""}`}
-                            type="button"
-                            role="menuitem"
-                            onClick={() =>
-                                act(() => (isPinned ? client.unpinConversation(id) : client.pinConversation(id)))
-                            }
-                        >
-                            {chatsOn && isPinned ? <CloseIcon /> : <PinIcon aria-hidden />}
-                            {isPinned ? "Unpin" : "Pin"}
-                        </button>
-                    )}
-                    {chatsOn ? null : (
-                        <button
-                            className="mj_ConversationMenu_item"
-                            type="button"
-                            role="menuitem"
-                            onClick={() =>
-                                act(() =>
-                                    isFavorite ? client.unfavoriteConversation(id) : client.favoriteConversation(id),
+                        <>
+                            <BrowserToolsMenuRow
+                                client={client}
+                                state={state}
+                                conversation={conversation}
+                                act={act}
+                                onConfirm={
+                                    chatsOn
+                                        ? () => {
+                                              close();
+                                              openerRef.current?.focus();
+                                              setBrowserConfirm(true);
+                                          }
+                                        : undefined
+                                }
+                            />
+                            {state.journalPins ? (
+                                journalPinned ? (
+                                    <>
+                                        <button
+                                            className="mj_ConversationMenu_item"
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => openPinDialog({ kind: "edit", convoId: id })}
+                                        >
+                                            <FileEditIcon aria-hidden />
+                                            {chatsOn ? "Edit Pin…" : "Edit pin…"}
+                                        </button>
+                                        <button
+                                            className="mj_ConversationMenu_item"
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => openPinDialog({ kind: "move", convoId: id })}
+                                        >
+                                            {chatsOn ? <SwapIcon /> : <PinIcon aria-hidden />}
+                                            {chatsOn ? "Move Pin…" : "Move pin…"}
+                                        </button>
+                                        <button
+                                            className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => act(() => void client.removePin(id))}
+                                        >
+                                            {chatsOn ? <CloseIcon /> : <PinIcon aria-hidden />}
+                                            Unpin
+                                        </button>
+                                    </>
+                                ) : (
+                                    <button
+                                        className="mj_ConversationMenu_item"
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => openPinDialog({ kind: "edit", convoId: id })}
+                                    >
+                                        <PinIcon aria-hidden />
+                                        {chatsOn ? "Pin to Sidebar…" : "Pin to sidebar…"}
+                                    </button>
                                 )
-                            }
-                        >
-                            {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
-                            {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
-                        </button>
+                            ) : (
+                                <button
+                                    className={`mj_ConversationMenu_item${chatsOn && isPinned ? " mn_Menu_item_destructive" : ""}`}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() =>
+                                        act(() =>
+                                            isPinned ? client.unpinConversation(id) : client.pinConversation(id),
+                                        )
+                                    }
+                                >
+                                    {chatsOn && isPinned ? <CloseIcon /> : <PinIcon aria-hidden />}
+                                    {isPinned ? "Unpin" : "Pin"}
+                                </button>
+                            )}
+                            {chatsOn ? null : (
+                                <button
+                                    className="mj_ConversationMenu_item"
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() =>
+                                        act(() =>
+                                            isFavorite
+                                                ? client.unfavoriteConversation(id)
+                                                : client.favoriteConversation(id),
+                                        )
+                                    }
+                                >
+                                    {isFavorite ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
+                                    {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+                                </button>
+                            )}
+                            {!isArchived && (
+                                <button
+                                    className="mj_ConversationMenu_item"
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() =>
+                                        act(() =>
+                                            isUnread
+                                                ? client.markConversationRead(id)
+                                                : client.markConversationUnread(id),
+                                        )
+                                    }
+                                >
+                                    {isUnread ? <MarkReadIcon aria-hidden /> : <MarkUnreadIcon aria-hidden />}
+                                    {isUnread ? "Mark as read" : "Mark as unread"}
+                                </button>
+                            )}
+                            {chatsOn && <MenuSeparator />}
+                            <button
+                                className="mj_ConversationMenu_item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() =>
+                                    act(() =>
+                                        isArchived ? client.unarchiveConversation(id) : client.archiveConversation(id),
+                                    )
+                                }
+                            >
+                                {isArchived ? (
+                                    <UnarchiveIcon aria-hidden />
+                                ) : chatsOn ? (
+                                    <FolderIcon />
+                                ) : (
+                                    <ArchiveIcon aria-hidden />
+                                )}
+                                {isArchived ? "Unarchive" : "Archive"}
+                            </button>
+                        </>
                     )}
-                    {!isArchived && (
-                        <button
-                            className="mj_ConversationMenu_item"
-                            type="button"
-                            role="menuitem"
-                            onClick={() =>
-                                act(() =>
-                                    isUnread ? client.markConversationRead(id) : client.markConversationUnread(id),
-                                )
-                            }
-                        >
-                            {isUnread ? <MarkReadIcon aria-hidden /> : <MarkUnreadIcon aria-hidden />}
-                            {isUnread ? "Mark as read" : "Mark as unread"}
-                        </button>
-                    )}
-                    {chatsOn && <MenuSeparator />}
-                    <button
-                        className="mj_ConversationMenu_item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() =>
-                            act(() => (isArchived ? client.unarchiveConversation(id) : client.archiveConversation(id)))
-                        }
-                    >
-                        {isArchived ? (
-                            <UnarchiveIcon aria-hidden />
-                        ) : chatsOn ? (
-                            <FolderIcon />
-                        ) : (
-                            <ArchiveIcon aria-hidden />
-                        )}
-                        {isArchived ? "Unarchive" : "Archive"}
-                    </button>
                 </div>
             )}
             {notifyOpen && (
@@ -4120,6 +4196,7 @@ function HeaderOverflowMenu({
                     {usage(closeUsage)}
                 </div>
             )}
+            {routinesOpen && <RoutinesSheet client={client} onClose={() => setRoutinesOpen(false)} />}
             {pinDialog && (
                 <PinDialog client={client} state={state} target={pinDialog} onClose={() => setPinDialog(undefined)} />
             )}
@@ -4623,7 +4700,7 @@ function ChatHeader({
     const narrowItems = skin?.narrowHeaderItems(
         client,
         conversation?.id,
-        foldRooms && hasRooms,
+        foldRooms && hasRooms && conversation?.id !== state.coordinatorConvoId,
         foldFiles,
         foldCompact,
         Boolean(compactButton),
@@ -7841,10 +7918,25 @@ function Timeline({
         coordinatorDecisions,
         releasedActions,
     } = useMemo(() => foldTranscript(state.events), [state.events]);
-    const visibleEvents = useMemo(
-        () => chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents,
-        [unfoldedEvents, chatsSkin],
-    );
+    const [allCoordinatorEvents] = useCoordinatorEvents();
+    const quietCoordinator =
+        !!chatsSkin &&
+        !!state.coordinatorConvoId &&
+        state.selectedConversationId === state.coordinatorConvoId &&
+        !allCoordinatorEvents;
+    const visibleEvents = useMemo(() => {
+        const events = chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents;
+        return quietCoordinator
+            ? events.filter(
+                  (event) =>
+                      !chatsSkin?.quietSystemEvent(event) ||
+                      event.type === "permission_request" ||
+                      event.type === "spawn_outcome" ||
+                      event.type === "item" ||
+                      chatsSkin?.quietNoticeFailure(event),
+              )
+            : events;
+    }, [unfoldedEvents, chatsSkin, quietCoordinator]);
     // Side labels (ours / theirs) only make sense once another person has written into the room;
     // two of the user's own agents keep their box names. Computed once per event list, not per row.
     const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
