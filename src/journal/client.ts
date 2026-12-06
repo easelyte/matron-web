@@ -694,6 +694,7 @@ export class MatronJournalClient {
     private readonly listeners = new Set<() => void>();
     private readonly liveListeners = new Set<LiveListener>();
     private api?: JournalApi;
+    private readonly trackerItemRevisions = new Map<number, number>();
     // What tracker links point at, per session generation (trackerLinkInfo).
     private readonly trackerLinkCache = new Map<string, { outcome: Promise<NumberLookupOutcome>; until: number }>();
     // Monotonic guard so only the latest message-search request writes its results — an earlier
@@ -958,6 +959,17 @@ export class MatronJournalClient {
 
     public readonly getSnapshot = (): ClientState => this.state;
 
+    /** Stable snapshot for readers interested in only one tracker item. */
+    public trackerItemRevision(num: number): string {
+        return `${this.sessionGen}:${this.trackerItemRevisions.get(num) ?? 0}`;
+    }
+
+    private bumpTrackerItemRevision(num: number): void {
+        const revision = (this.state.trackerItemRevision ?? 0) + 1;
+        if (num) this.trackerItemRevisions.set(num, revision);
+        this.patch({ trackerItemRevision: revision });
+    }
+
     /**
      * Observes what the socket delivers, for side effects that live outside the client (desktop
      * notifications): every server frame as it arrives, and each journal event once it is newly
@@ -1119,6 +1131,7 @@ export class MatronJournalClient {
 
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
+        this.trackerItemRevisions.clear();
         for (const controller of this.inFlightUploads.values()) controller.abort();
         this.inFlightUploads.clear();
         this.uploadConvos.clear();
@@ -5325,6 +5338,7 @@ export class MatronJournalClient {
         // Reflect the written item at once (a Seen tap closes a notice in the same write), so the
         // row leaves "Needs you" and the badge drops before the refetches below land.
         if (written) this.applyWrittenItem(written);
+        this.bumpTrackerItemRevision(written?.num ?? Number(String(id).replace(/^#/, "")));
         if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
         if (this.inboxTracked()) await this.loadInbox();
         if (this.state.inboxDone) void this.loadInboxDone();
@@ -5799,6 +5813,7 @@ export class MatronJournalClient {
     // scheduleInboxRefetch). The missions list refetch is coalesced the same way. `mission` is treated as pure invalidation. Item/mission numbers on the
     // wire are the human #num; milestone markers carry `mission_num` for their parent mission.
     private handleTrackerMarker(event: JournalEvent): void {
+        if (event.type === "item") this.bumpTrackerItemRevision(asNumber(event.payload.num));
         // The inbox feeds the For you badge on the rail, so it follows item markers even while the
         // pane is closed; everything else is refetched only for an open pane.
         if (event.type === "item" && (this.inboxTracked() || this.state.inboxDone)) this.scheduleInboxRefetch();
@@ -5922,6 +5937,7 @@ export class MatronJournalClient {
 
     private async startSession(session: Session): Promise<void> {
         this.sessionGen += 1;
+        this.trackerItemRevisions.clear();
         this.pinImportStarted = false;
         this.stagedPins = null;
         this.archiveOnJournal = readArchiveSince(session) !== undefined;

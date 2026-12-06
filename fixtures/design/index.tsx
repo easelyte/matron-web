@@ -1068,6 +1068,56 @@ function mountChats(): void {
             );
         };
     }
+    if (params.has("replyCards")) {
+        state.conversations = state.conversations.map((conversation) =>
+            conversation.id === selected
+                ? { ...conversation, title: "Example release", session_state: "idle", snippet: "Ready for review" }
+                : conversation,
+        );
+        state.agents = state.agents.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-a" } : agent));
+        const mode = params.get("replyCards");
+        const item = {
+            ...chatsDemoItems()[0],
+            title:
+                mode === "long"
+                    ? "Review the example release and verify the remaining checklist"
+                    : "Review the example release",
+        };
+        const comment = {
+            id: "example-comment",
+            item_id: item.id,
+            author: "agent" as const,
+            device_id: 1,
+            kind: "comment" as const,
+            body:
+                mode === "long"
+                    ? "The example release is ready for review. ".repeat(25)
+                    : "The example release is ready. Shall we proceed?",
+            attachments: [],
+            created_at: CHATS_DEMO_NOW,
+            actions: ["Approve", "Wait"],
+            chosen_action: mode === "answered" ? "Approve" : null,
+        };
+        client.readItem = async () => ({ item, comments: [comment] });
+        state.events = [
+            {
+                seq: 1,
+                ts: CHATS_DEMO_NOW,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "item",
+                payload: {
+                    action: "commented",
+                    by: "agent",
+                    num: item.num,
+                    item_id: item.id,
+                    kind: item.kind,
+                    title: item.title,
+                    comment,
+                },
+            },
+        ];
+    }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");

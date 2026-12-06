@@ -1,0 +1,362 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { MatronJournalClient } from "../../client";
+import {
+    asNumber,
+    asString,
+    isObject,
+    type JournalEvent,
+    type TrackerComment,
+    type TrackerCommentWrite,
+    type TrackerItemKind,
+} from "../../types";
+import { formatClockTime } from "../../date-format";
+import { InlineBody } from "../../tracker/ItemAttachments";
+import { needsApprovalKey, newestActionSet } from "../../tracker/format";
+import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
+import { TrackerGlyph } from "../../tracker/glyphs";
+import "./reply-cards.pcss";
+
+type ItemDetail = Awaited<ReturnType<MatronJournalClient["readItem"]>>;
+type CachedRead = { revision: string; promise: Promise<ItemDetail>; fetchedAt?: number };
+
+// Weak keys isolate clients; the revision includes the session generation. Pending reads
+// stay shared even under cache pressure; only completed reads count toward the LRU.
+const itemReads = new WeakMap<MatronJournalClient, Map<number, CachedRead>>();
+const CACHE_TTL_MS = 30_000;
+const CACHE_LIMIT = 100;
+
+function readCardItem(client: MatronJournalClient, num: number, revision: string): Promise<ItemDetail> {
+    let reads = itemReads.get(client);
+    if (!reads) {
+        reads = new Map();
+        itemReads.set(client, reads);
+    }
+    const cached = reads.get(num);
+    if (
+        cached?.revision === revision &&
+        (cached.fetchedAt === undefined || Date.now() - cached.fetchedAt < CACHE_TTL_MS)
+    ) {
+        reads.delete(num);
+        reads.set(num, cached);
+        return cached.promise;
+    }
+    const entry: CachedRead = { revision, promise: client.readItem(num) };
+    reads.set(num, entry);
+    const cache = reads;
+    void entry.promise.then(
+        (value) => {
+            if (cache.get(num) !== entry) return;
+            if (!value || client.trackerItemRevision(num) !== revision) {
+                cache.delete(num);
+                return;
+            }
+            entry.fetchedAt = Date.now();
+            const completed = [...cache].filter(([, read]) => read.fetchedAt !== undefined);
+            for (const [key] of completed.slice(0, Math.max(0, completed.length - CACHE_LIMIT))) cache.delete(key);
+        },
+        () => {
+            if (cache.get(num) === entry) cache.delete(num);
+        },
+    );
+    return entry.promise;
+}
+
+export function answeredLabel(comment: TrackerComment, thread: readonly TrackerComment[]): string | undefined {
+    if (comment.chosen_actions?.length) return comment.chosen_actions.join(", ");
+    if (comment.chosen_action) return comment.chosen_action;
+    if (comment.author === "user" && !comment.contributor && !comment.attribution) return comment.action || "Replied";
+    const index = thread.findIndex((entry) => entry.id === comment.id);
+    if (index < 0) return undefined;
+    const later = thread.slice(index + 1);
+    const tap = [...later]
+        .reverse()
+        .find(
+            (entry) =>
+                entry.reply_to === comment.id && entry.author === "user" && !entry.contributor && !entry.attribution,
+        );
+    if (tap) return tap.selected?.join(", ") || tap.action || "Replied";
+    if (
+        later.some(
+            (entry) =>
+                entry.author === "user" &&
+                !entry.contributor &&
+                !entry.attribution &&
+                entry.kind === "comment" &&
+                !entry.reply_to &&
+                !entry.action,
+        )
+    )
+        return "Replied";
+    return undefined;
+}
+
+export function ReplyCard({ client, event }: { client: MatronJournalClient; event: JournalEvent }): React.ReactElement {
+    const { payload } = event;
+    const num = asNumber(payload.num);
+    const marker = isObject(payload.comment) ? payload.comment : {};
+    const id = asString(marker.id);
+    const kind = (
+        ["task", "question", "decision", "notice"].includes(asString(payload.kind)) ? payload.kind : "task"
+    ) as TrackerItemKind;
+    const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
+    const initialRevision = useRef(revision);
+    const markerAnswered =
+        asString(marker.chosen_action) ||
+        (Array.isArray(marker.chosen_actions) && marker.chosen_actions.length > 0) ||
+        (payload.by === "user" && !payload.person && payload.action !== "reopened");
+    const [detail, setDetail] = useState<ItemDetail>(null);
+    const [expanded, setExpanded] = useState(false);
+    const [overflow, setOverflow] = useState(false);
+    const [reply, setReply] = useState(false);
+    const [draft, setDraft] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [approval, setApproval] = useState(false);
+    const [sent, setSent] = useState<string>();
+    const content = useRef<HTMLDivElement>(null);
+    const retry = useRef<{ body: string; key: string }>(undefined);
+    const mounted = useRef(false);
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+    useEffect(() => {
+        if (markerAnswered && revision === initialRevision.current) return;
+        let active = true;
+        void readCardItem(client, num, revision).then(
+            (value) => {
+                if (active && client.trackerItemRevision(num) === revision) setDetail(value);
+            },
+            () => {
+                if (active && client.trackerItemRevision(num) === revision) setDetail(null);
+            },
+        );
+        return () => {
+            active = false;
+        };
+    }, [client, num, revision, markerAnswered]);
+    const comment = detail?.comments.find((entry) => entry.id === id);
+    const body = comment?.body ?? asString(marker.body);
+    const hasBody = Boolean(body || comment?.attachments?.length);
+    const answered =
+        sent ??
+        (comment
+            ? answeredLabel(comment, detail?.comments ?? [])
+            : (Array.isArray(marker.chosen_actions) ? marker.chosen_actions.join(", ") : "") ||
+              asString(marker.chosen_action) ||
+              (payload.by === "user" && !payload.person && payload.action !== "reopened"
+                  ? asString(marker.action) || "Replied"
+                  : detail?.comments.some(
+                          (entry) =>
+                              entry.created_at > event.ts &&
+                              entry.author === "user" &&
+                              entry.kind === "comment" &&
+                              !entry.contributor &&
+                              !entry.attribution &&
+                              !entry.action &&
+                              !entry.reply_to,
+                      )
+                    ? "Replied"
+                    : undefined));
+    const live =
+        detail &&
+        comment &&
+        detail.item.state === "open" &&
+        newestActionSet(detail.item, [], detail.comments)?.commentId === id;
+    const actions = live && !comment.multi_select ? (comment.actions ?? []) : [];
+    useEffect(() => {
+        const node = content.current;
+        if (!node || expanded) return;
+        const measure = (): void => {
+            const prose = node.querySelector(".mj_TrackerProse:only-child > p:only-child");
+            setOverflow(
+                node.scrollHeight > node.clientHeight + 1 ||
+                    Boolean(prose && prose.scrollHeight > prose.clientHeight + 1),
+            );
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, [body, expanded, answered]);
+    async function write(label?: string): Promise<void> {
+        if (busy) return;
+        setBusy(true);
+        setError("");
+        try {
+            const fresh = await client.readItem(num);
+            if (!fresh) {
+                if (mounted.current) setError("Item unavailable");
+                return;
+            }
+            if (mounted.current) setDetail(fresh);
+            const target = fresh.comments.find((entry) => entry.id === id);
+            if (target && answeredLabel(target, fresh.comments)) return;
+            if (label) {
+                if (
+                    !target ||
+                    fresh.item.state !== "open" ||
+                    newestActionSet(fresh.item, [], fresh.comments)?.commentId !== id ||
+                    !target.actions?.includes(label) ||
+                    target.multi_select
+                )
+                    return;
+                if (needsApprovalKey(fresh.item, label, target)) {
+                    if (mounted.current) setApproval(true);
+                    return;
+                }
+            }
+            const write: TrackerCommentWrite = label ? { action: label, reply_to: id } : { body: draft.trim() };
+            const keyBody = JSON.stringify(write);
+            if (retry.current?.body !== keyBody) retry.current = { body: keyBody, key: crypto.randomUUID() };
+            const outcome = label
+                ? { ok: await client.commentItem(num, write, retry.current.key) }
+                : await client.postTrackerComment(num, write, retry.current.key);
+            if (!mounted.current) return;
+            if (outcome.ok) {
+                setSent(label ?? "Replied");
+                retry.current = undefined;
+            } else setError("Could not send. Try again.");
+        } catch {
+            if (mounted.current) setError("Could not send. Try again.");
+        } finally {
+            if (mounted.current) setBusy(false);
+        }
+    }
+    const link = (
+        <a
+            href={`matron://item/${num}`}
+            title={asString(payload.title)}
+            onClick={(e) => {
+                e.preventDefault();
+                client.openTrackerItem(num);
+            }}
+        >
+            #{num}
+        </a>
+    );
+    return (
+        <div className={`mj_PromptCard mj_ReplyCard${answered ? " mj_ReplyCard_answered" : ""}`}>
+            {!answered && (
+                <div className="mj_ReplyCard_event">
+                    <b>
+                        {payload.action === "reopened"
+                            ? "Reopened"
+                            : payload.by === "user"
+                              ? "User replied"
+                              : "Agent replied"}
+                    </b>
+                    <time dateTime={new Date(event.ts).toISOString()}>{formatClockTime(event.ts)}</time>
+                </div>
+            )}
+            <div className="mj_ReplyCard_head">
+                {answered ? (
+                    <>
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                            <path d="m3 8 3 3 7-7" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span>Replied</span>
+                    </>
+                ) : (
+                    <span aria-hidden="true">
+                        <TrackerGlyph kind={kind} />
+                    </span>
+                )}
+                {link}
+                {!answered && <b>{asString(payload.title)}</b>}
+            </div>
+            {!answered && (
+                <>
+                    {hasBody && (
+                        <div ref={content} className={`mj_ReplyCard_body${expanded ? " mj_ReplyCard_expanded" : ""}`}>
+                            <InlineBody
+                                client={client}
+                                body={body}
+                                attachments={comment?.attachments ?? []}
+                                label={`reply-${event.seq}`}
+                                onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
+                            />
+                        </div>
+                    )}
+                    {!hasBody && payload.action === "reopened" && <span>Reopened</span>}
+                    {(overflow || expanded) && (
+                        <button
+                            type="button"
+                            className="mj_ReplyCard_text"
+                            aria-expanded={expanded}
+                            onClick={() => setExpanded(!expanded)}
+                        >
+                            {expanded ? "less" : "more"}
+                        </button>
+                    )}
+                    <div className="mj_ReplyCard_actions">
+                        {live && comment.multi_select && (
+                            <button type="button" onClick={() => client.openTrackerItem(num)}>
+                                Choose answers
+                            </button>
+                        )}
+                        {actions.map((label, index) => (
+                            <button
+                                key={label}
+                                className={index === 0 ? "mj_ReplyCard_primary" : undefined}
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void write(label)}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                        <button
+                            type="button"
+                            className="mj_ReplyCard_text"
+                            aria-expanded={reply}
+                            onClick={() => setReply(!reply)}
+                        >
+                            Reply
+                        </button>
+                    </div>
+                    {reply && (
+                        <form
+                            className="mj_ReplyCard_actions mj_ReplyCard_form"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                if (draft.trim()) void write();
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === "Escape") setReply(false);
+                            }}
+                        >
+                            <input
+                                autoFocus
+                                aria-label="Reply"
+                                placeholder="Reply…"
+                                value={draft}
+                                onChange={(e) => setDraft(e.target.value)}
+                            />
+                            <button type="submit" disabled={busy || !draft.trim()}>
+                                Send
+                            </button>
+                            <button type="button" className="mj_ReplyCard_text" onClick={() => setReply(false)}>
+                                Cancel
+                            </button>
+                        </form>
+                    )}
+                    {error && <span role="alert">{error}</span>}
+                    {approval && (
+                        <ApprovalKeySheet title="Approval requested" body={body} onBack={() => setApproval(false)} />
+                    )}
+                </>
+            )}
+        </div>
+    );
+}
