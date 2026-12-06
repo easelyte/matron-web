@@ -4893,3 +4893,37 @@ describe("new chat action menu", () => {
         expect(client.getSnapshot().collapsedSubagentParentIds.has("c1")).toBe(false);
     });
 });
+
+describe("new phone attachment choices", () => {
+    it("offers Photo and File and opens the existing picker with the appropriate accept filter", async () => {
+        const previousWidth = window.innerWidth;
+        Object.defineProperty(window, "innerWidth", { value: 390, configurable: true });
+        setLook("chats", "new");
+        await loadChatsSkin();
+        const rendered = await renderClient(signedInClient());
+        try {
+            const input = rendered.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+            const pick = jest.spyOn(input, "click").mockImplementation(() => undefined);
+            await act(async () => button(rendered.container, "Attach a file").click());
+            const menu = document.body.querySelector('[aria-label="Attach"][role="menu"]')!;
+            expect([...menu.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)).toEqual([
+                "Photo",
+                "File",
+            ]);
+            await act(async () => (menuItem(document.body, "Photo") as HTMLElement).click());
+            expect(input.accept).toBe("image/*");
+            expect(pick).toHaveBeenCalledTimes(1);
+            await act(async () => button(rendered.container, "Attach a file").click());
+            await act(async () => (menuItem(document.body, "File") as HTMLElement).click());
+            expect(input.accept).toBe("");
+            expect(pick).toHaveBeenCalledTimes(2);
+        } finally {
+            await act(async () => rendered.root.unmount());
+            rendered.container.remove();
+            Object.defineProperty(window, "innerWidth", { value: previousWidth, configurable: true });
+            localStorage.clear();
+            reloadLooks({ fresh: true });
+            jest.restoreAllMocks();
+        }
+    });
+});

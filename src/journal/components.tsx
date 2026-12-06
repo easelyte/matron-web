@@ -2461,6 +2461,12 @@ function ConversationListView({
                             shownPins={shownPins}
                             inChats={inChats}
                             needsYouCounts={needsYouCounts}
+                            onPinAction={(id, action) => {
+                                if (action === "remove") {
+                                    if (journalPins) void client.removePin(id);
+                                    else client.unpinConversation(id);
+                                } else setPinDialog({ kind: action, convoId: id });
+                            }}
                             onOpen={(id) => {
                                 setAccountOpen(false);
                                 closeConversationMenu();
@@ -9251,7 +9257,26 @@ function Composer({
     const [dismissedSeq, setDismissedSeq] = useState(0);
     const textarea = useRef<HTMLTextAreaElement | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
+    const attachTrigger = useRef<HTMLButtonElement>(null);
+    const attachMenu = useRef<HTMLDivElement>(null);
+    const [attachOpen, setAttachOpen] = useState(false);
+    const closeAttach = useCallback(() => setAttachOpen(false), []);
+    const phoneAttach = useWindowAtMost(SHELL_PHONE_MAX) && window.innerWidth <= SHELL_PHONE_MAX;
+    useDismissablePopover(attachOpen, closeAttach, { openerRef: attachTrigger, panelRef: attachMenu });
+    useLayoutEffect(() => {
+        if (attachOpen) attachMenu.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
+    }, [attachOpen]);
+    const chooseAttachment = (photo: boolean): void => {
+        closeAttach();
+        attachTrigger.current?.focus();
+        const input = fileInput.current;
+        if (!input) return;
+        // Set accept synchronously before opening the platform picker, retaining the same staging path.
+        input.accept = photo ? "image/*" : "";
+        input.click();
+    };
     const convoId = state.selectedConversationId;
+    useEffect(() => closeAttach(), [convoId, phoneAttach, closeAttach]);
     const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
     const convoIdRef = useRef(convoId);
@@ -9601,10 +9626,62 @@ function Composer({
                             className="mj_ComposerControl mj_ComposerAttach"
                             title="Attach a file"
                             aria-label="Attach a file"
-                            onClick={() => fileInput.current?.click()}
+                            ref={attachTrigger}
+                            aria-haspopup={chatsSkin && phoneAttach ? "menu" : undefined}
+                            aria-expanded={chatsSkin && phoneAttach ? attachOpen : undefined}
+                            onClick={() => {
+                                if (chatsSkin && phoneAttach) setAttachOpen(!attachOpen);
+                                else chooseAttachment(false);
+                            }}
                         >
                             {chatsSkin ? <chatsSkin.AttachGlyph /> : <PlusCircleIcon />}
                         </button>
+                        {chatsSkin &&
+                            phoneAttach &&
+                            attachOpen &&
+                            createPortal(
+                                <div
+                                    ref={attachMenu}
+                                    className="mj_HeaderMenu mj_ConversationMenu"
+                                    data-look="new"
+                                    role="menu"
+                                    aria-label="Attach"
+                                    style={{
+                                        position: "fixed",
+                                        left: 8,
+                                        right: "auto",
+                                        top: "auto",
+                                        bottom: Math.max(
+                                            8,
+                                            window.innerHeight -
+                                                (attachTrigger.current?.getBoundingClientRect().top ??
+                                                    window.innerHeight) +
+                                                8,
+                                        ),
+                                    }}
+                                    onKeyDown={(event) => onMenuKeyDown(event, closeAttach, attachTrigger)}
+                                >
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mj_ConversationMenu_item"
+                                        onClick={() => chooseAttachment(true)}
+                                    >
+                                        <MediaBrowserIcon />
+                                        Photo
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mj_ConversationMenu_item"
+                                        onClick={() => chooseAttachment(false)}
+                                    >
+                                        <FileIcon />
+                                        File
+                                    </button>
+                                </div>,
+                                document.body,
+                            )}
                         <input
                             ref={fileInput}
                             type="file"
