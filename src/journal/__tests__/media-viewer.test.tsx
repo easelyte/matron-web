@@ -470,6 +470,107 @@ describe("MediaViewer zoom controls", () => {
         });
     };
 
+    // iOS delivers touch release before compatibility mouse events. A quick second tap may
+    // be consumed by double-tap recognition instead of delivering another click.
+    const touchRelease = async (target: HTMLElement, id: number, cancelable = true): Promise<boolean> => {
+        const touch = {
+            identifier: id,
+            target,
+            clientX: 20,
+            clientY: 20,
+            pageX: 20,
+            pageY: 20,
+            screenX: 20,
+            screenY: 20,
+            radiusX: 1,
+            radiusY: 1,
+            rotationAngle: 0,
+            force: 1,
+        } satisfies Touch;
+        const end = new TouchEvent("touchend", {
+            bubbles: true,
+            cancelable,
+            touches: [],
+            changedTouches: [touch],
+        });
+        await act(async () => {
+            for (const type of ["pointerdown", "pointerup"]) {
+                const pointer = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 });
+                Object.defineProperty(pointer, "pointerType", { value: "touch" });
+                target.dispatchEvent(pointer);
+                if (type === "pointerdown") {
+                    target.dispatchEvent(
+                        new TouchEvent("touchstart", { bubbles: true, touches: [touch], changedTouches: [touch] }),
+                    );
+                }
+            }
+            target.dispatchEvent(end);
+        });
+        return end.defaultPrevented;
+    };
+
+    it.each(["image", "pdf"] as const)(
+        "%s: rapid touch releases step immediately without compatibility clicks",
+        async (kind) => {
+            if (kind === "image") await openImage();
+            else await openPdf();
+            const selector = kind === "image" ? ".mj_MediaViewer_img" : ".mj_MediaViewer_canvas";
+            let expected = 1;
+            let id = 0;
+            for (const [label, factor, count] of [
+                ["Zoom in", 1.25, 4],
+                ["Zoom out", 1 / 1.25, 2],
+                ["Zoom in", 1.25, 3],
+                ["Zoom out", 1 / 1.25, 8],
+            ] as const) {
+                const target = button(label);
+                for (let i = 0; i < count; i++) {
+                    const cancelled = await touchRelease(target, ++id);
+                    // Compatibility click only follows an uncancelled touchend. It can be delayed
+                    // or absent on the second tap. The scale must already be updated on release.
+                    expected = Math.max(1, expected * factor);
+                    expect(scale(selector)).toBeCloseTo(expected);
+                    expect(cancelled).toBe(true);
+                    if (i % 2 === 1) {
+                        await act(async () =>
+                            target.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })),
+                        );
+                    }
+                    expect(scale(selector)).toBeCloseTo(expected);
+                }
+            }
+            // Mouse/keyboard activation still goes through the native click handler.
+            await act(async () => button("Zoom in").click());
+            expect(scale(selector)).toBeCloseTo(1.25);
+            await act(async () =>
+                rendered!.container
+                    .querySelector(selector)!
+                    .dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+            );
+            expect(scale(selector)).toBe(1);
+        },
+    );
+
+    it("non-cancelable touch releases fall back to clicks (including a double-click pair)", async () => {
+        await openImage();
+        const target = button("Zoom in");
+        for (const detail of [1, 2]) {
+            expect(await touchRelease(target, detail, false)).toBe(false);
+            await act(async () => {
+                target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+                if (detail === 2) target.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail }));
+            });
+        }
+        expect(scale(".mj_MediaViewer_img")).toBeCloseTo(1.5625);
+    });
+
+    it("image: rapid touch taps clamp at maximum scale", async () => {
+        await openImage();
+        const target = button("Zoom in");
+        for (let i = 0; i < 16; i++) expect(await touchRelease(target, i)).toBe(true);
+        expect(scale(".mj_MediaViewer_img")).toBe(10);
+    });
+
     async function openImage(): Promise<void> {
         rendered = await render(
             <MediaViewer

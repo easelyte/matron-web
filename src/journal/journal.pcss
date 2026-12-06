@@ -5244,6 +5244,8 @@ button.mj_File {
 }
 
 .mj_MediaViewer_zoomBtn {
+    /* Tell WebKit these are immediate tap targets, not page double-tap zoom targets. */
+    touch-action: manipulation;
     display: inline-flex;
     width: 28px;
     height: var(--mj-control-h-sm);
