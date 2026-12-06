@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { deleteShellCaches, workerServesPush } from "./shell-sw";
+import { deleteShellCaches, SHELL_CACHE_PREFIX, workerServesPush } from "./shell-sw";
 import { pushScope } from "./web-push";
 
 interface AppWorkerEnvironment {
@@ -79,5 +79,120 @@ export async function unregisterAppWorker(
         await registration.unregister();
     } catch {
         /* The browser refused; the new sw.js removes itself on activate anyway. */
+    }
+}
+
+/** A reload is a page-wide operation, shared by the normal and chunk-error prompts. */
+const reloading = new WeakSet<Window>();
+
+export async function reloadAppVersion(win: Window = window): Promise<void> {
+    if (reloading.has(win)) return;
+    reloading.add(win);
+    const workers = win.navigator.serviceWorker;
+    const previous = workers?.controller;
+    if (!previous) {
+        win.location.reload();
+        return;
+    }
+
+    // Identify the running shell by its main entry, not by the waiting worker's cache name.
+    const main = Array.from(win.document.scripts).find((script) => /\/main\.[0-9a-f]{8,}\.js\b/.test(script.src));
+    const mainFile = main && new URL(main.src).pathname.split("/").pop();
+    let finished = false;
+    let timer: number | undefined;
+    let installing: ServiceWorker | null = null;
+    let registration: ServiceWorkerRegistration | undefined;
+    const cleanup = (): void => {
+        win.clearTimeout(timer);
+        workers.removeEventListener("controllerchange", changed);
+        installing?.removeEventListener("statechange", advance);
+        registration?.removeEventListener("updatefound", advance);
+    };
+    const reload = (): void => {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        win.location.reload();
+    };
+    const changed = (): void => {
+        if (workers.controller && workers.controller !== previous) reload();
+    };
+    const advance = (): void => {
+        if (finished || !registration) return;
+        if (
+            installing?.state === "redundant" &&
+            !registration.waiting &&
+            !registration.installing &&
+            timer === undefined
+        ) {
+            cleanup();
+            reloading.delete(win);
+            return;
+        }
+        if (registration.waiting) {
+            registration.waiting.postMessage({ type: "SKIP_WAITING" });
+        } else if (registration.installing !== installing) {
+            installing?.removeEventListener("statechange", advance);
+            installing = registration.installing;
+            installing?.addEventListener("statechange", advance);
+        }
+    };
+
+    workers.addEventListener("controllerchange", changed);
+    // WebKit standalone can lose the controllerchange event. Remove only Matron's shell caches
+    // before reloading; retain the registration (and its push subscription).
+    if ((win.navigator as Navigator & { standalone?: boolean }).standalone === true) {
+        timer = win.setTimeout(async () => {
+            try {
+                if (win.caches && registration && mainFile) {
+                    const names = await win.caches.keys();
+                    await Promise.all(
+                        names
+                            .filter((name) => name.startsWith(SHELL_CACHE_PREFIX))
+                            .map(async (name) => {
+                                const cache = await win.caches.open(name);
+                                const page = await cache.match(registration!.scope);
+                                if (page && (await page.text()).includes(mainFile)) await win.caches.delete(name);
+                            }),
+                    );
+                }
+            } catch {
+                /* Cache storage may be unavailable. */
+            }
+            reload();
+        }, 3000);
+    }
+    try {
+        registration = await workers.getRegistration();
+        if (finished) return;
+        if (!registration) {
+            reload();
+            return;
+        }
+        registration.addEventListener("updatefound", advance);
+        advance();
+        // A waiting worker is already the update we need. Otherwise check for a deployment,
+        // including one whose index changed before the browser noticed sw.js.
+        if (!registration.waiting && !registration.installing) {
+            await registration.update();
+            if (finished) return;
+            advance();
+            // Another window may already have activated the update, or only HTML changed.
+            if (
+                !registration.waiting &&
+                !registration.installing &&
+                !installing &&
+                registration.active === previous &&
+                registration.active.state === "activated" &&
+                timer === undefined
+            )
+                reload();
+        }
+    } catch {
+        // A transient network error should allow the user to retry.
+        if (!finished && timer === undefined) {
+            cleanup();
+            reloading.delete(win);
+        }
     }
 }
