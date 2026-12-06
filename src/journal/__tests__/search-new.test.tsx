@@ -87,6 +87,19 @@ const rowNamed = (text: string): HTMLButtonElement =>
     )!;
 
 describe("search model", () => {
+    it.each(["Generated", "Retitled"])("names Coordinator search rows by ID, not %s", (title) => {
+        const sections = buildSections({
+            filter: "all",
+            number: null,
+            coordinatorId: "c9",
+            titles: [convo("c9", title), convo("other", title)],
+            results: [],
+            chats: [{ ...CHAT, title }],
+        });
+        expect(sections[0].rows.map((row) => row.title)).toEqual([{ plain: "Coordinator" }, { plain: title }]);
+        expect(sections[1].rows[0].title).toEqual({ plain: "Coordinator" });
+    });
+
     it("orders the sections as the design does and leaves empty ones out", () => {
         const sections = buildSections({
             filter: "all",
@@ -260,7 +273,8 @@ describe("SearchScreen", () => {
 
     it("says what it is doing: hint, searching, unavailable, nothing found", () => {
         renderScreen({ query: "" });
-        expect(container.textContent).toContain("Search everything");
+        expect(container.querySelector('[data-look="new"] .mn_EmptyState')?.textContent).toBe("Search everything");
+        expect(container.querySelector('.mn_EmptyState svg[data-empty-icon="search"]')).not.toBeNull();
         expect(container.querySelector(".mn_Search_section")).toBeNull();
 
         renderScreen({ status: "loading", titles: [], results: [], chats: [] });
@@ -273,7 +287,8 @@ describe("SearchScreen", () => {
 
         renderScreen({ query: "zzz", titles: [], results: [], chats: [] });
         expect(container.textContent).toContain("No matches");
-        expect(container.textContent).toContain("Nothing for “zzz”.");
+        expect(container.querySelector('[data-look="new"] .mn_EmptyState')?.textContent).toBe("No matches");
+        expect(container.querySelector('.mn_EmptyState svg[data-empty-icon="search"]')).not.toBeNull();
     });
 
     it("focuses the field, runs Go to on Enter, clears on Escape and moves with the arrow keys", () => {
@@ -507,7 +522,23 @@ describe("TrackerPane with the Search look switch", () => {
         act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
         expect(container.querySelector(".mj_SearchPage")).not.toBeNull();
         expect(container.querySelector(".mn_SearchHost")).toBeNull();
+        expect(container.querySelector(".mn_EmptyState")).toBeNull();
         expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBeNull();
+    });
+
+    it.each([
+        ["", "Search everything"],
+        ["zzz", "No results"],
+    ])("preserves the old empty search for %s", (query, title) => {
+        const client = render();
+        Object.assign(client.getSnapshot(), {
+            globalSearchQuery: query,
+            globalSearch: { query, results: [], chats: [], loading: false, failed: false },
+        });
+        act(() => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
+        expect(container.querySelector(".mj_TrackerEmpty_title")?.textContent).toBe(title);
+        expect(container.querySelector(".mj_TrackerEmpty_hint")).not.toBeNull();
+        expect(container.querySelector(".mn_EmptyState")).toBeNull();
     });
 
     it("loads the new Search when look.search is new, and goes back when set to current", async () => {
@@ -523,6 +554,7 @@ describe("TrackerPane with the Search look switch", () => {
         expect(headings()).toEqual(["Items", "Missions", "Projects", "Memories"]);
         await act(async () => setLook("search", "current"));
         expect(container.querySelector(".mn_SearchHost")).toBeNull();
+        expect(container.querySelector(".mn_EmptyState")).toBeNull();
         expect(container.querySelector(".mj_SearchPage")).not.toBeNull();
     });
 });

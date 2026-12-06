@@ -68,7 +68,7 @@ import {
     workerKind,
 } from "./client";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
-import { isImeComposing, isSendKey, useAutoGrow } from "./composer-input";
+import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
 import { effectiveUnread } from "./conversation-flags";
 import { chipHeadline, chipLabel, isEarlierLink, linkLine, missionSections } from "./conversation-missions";
@@ -1542,10 +1542,10 @@ const ConversationRow = React.memo(function ConversationRow({
     coordinator,
     actions,
 }: ConversationRowProps): React.ReactElement {
-    const name = pin ? pin.label : conversationTitle(conversation);
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
     // The new Chats look draws its own row (box avatar, running ring, state line, time on the right).
     const chatsSkin = useContext(ChatsLookContext);
+    const name = chatsSkin && coordinator ? "Coordinator" : pin ? pin.label : conversationTitle(conversation);
     if (chatsSkin && !isSubagent) {
         return (
             <chatsSkin.ChatRow
@@ -1619,7 +1619,11 @@ const ConversationRow = React.memo(function ConversationRow({
                 )}
                 <span className={`mj_ConversationListText${unread ? " mj_ConversationListText_unread" : ""}`}>
                     <span className="mj_ConversationListName" title={name} data-testid="conversation-name">
-                        {pin ? pin.label : <TaggedTitle conversation={conversation} agents={agents} />}
+                        {pin || (chatsSkin && coordinator) ? (
+                            name
+                        ) : (
+                            <TaggedTitle conversation={conversation} agents={agents} />
+                        )}
                     </span>
                     <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
                         {pin ? (
@@ -4465,6 +4469,13 @@ function boxVitalsOf(state: ClientState, conversation: { agent_device_id?: numbe
     return id == null ? undefined : state.boxStatuses[id]?.vitals;
 }
 
+/** Stable names in the new look, independent of the bridge's generated title. */
+function namedChatTitle(state: ClientState, id: string): string | undefined {
+    return id === state.coordinatorConvoId
+        ? "Coordinator"
+        : state.journalPins?.find((pin) => pin.convo_id === id)?.label;
+}
+
 function ChatHeader({
     client,
     state,
@@ -4486,6 +4497,7 @@ function ChatHeader({
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     // The new Chats look reads Week over Fable; the current look's grid reads Fable over Week.
     const skin = useContext(ChatsLookContext);
+    const namedTitle = skin && conversation ? namedChatTitle(state, conversation.id) : undefined;
     const builtMeters = buildUsageMeters(status, limits, boxVitalsOf(state, conversation));
     const meters = skin ? skin.newHeaderMeters(builtMeters) : builtMeters;
     const shortModel = status?.model ? shortModelName(status.model) : undefined;
@@ -4573,7 +4585,7 @@ function ChatHeader({
                 conversation && !skin ? (
                     <TaggedTitle conversation={conversation} agents={state.agents} />
                 ) : conversation ? (
-                    splitTitle(conversationTitle(conversation)).title || title
+                    (namedTitle ?? (splitTitle(conversationTitle(conversation)).title || title))
                 ) : undefined
             }
             avatar={
@@ -4925,6 +4937,8 @@ function SubChatHeader({
     collapse?: { usageCollapsed: boolean; titleCollapsed: boolean };
 }): React.ReactElement {
     const selected = client.selectedConversation();
+    const skin = useContext(ChatsLookContext);
+    const namedTitle = skin && selected ? namedChatTitle(state, selected.id) : undefined;
     const status = state.sessionStatus;
     const limits = status?.limits?.filter((limit) => limit.label.trim());
     const meters = buildUsageMeters(status, limits, boxVitalsOf(state, selected));
@@ -4962,7 +4976,9 @@ function SubChatHeader({
             onBack={goBack}
             backLabel="Back to parent"
             title={selected ? displayTitle(selected) : "Subagent"}
-            titleNode={selected ? <TaggedTitle conversation={selected} agents={state.agents} /> : undefined}
+            titleNode={
+                namedTitle ?? (selected ? <TaggedTitle conversation={selected} agents={state.agents} /> : undefined)
+            }
             titleGlyph="↳"
             titleBadge={<span className="mj_HeaderSubagentBadge">subagent</span>}
             subtitle={
@@ -9101,6 +9117,7 @@ function Composer({
     const resizeAfterRecall = useRef(false);
     // Size the box to its content for every body change: typing, a restored draft, a recalled line.
     const textareaRef = useAutoGrow(textarea, body, chatsSkin ? CHATS_FIELD_MAX_PX : undefined);
+    const enterKeyHint = useComposerEnterKeyHint();
     useLayoutEffect(() => {
         if (!resizeAfterRecall.current || !textarea.current) return;
         resizeAfterRecall.current = false;
@@ -9244,6 +9261,7 @@ function Composer({
                                     className="mj_ComposerInput_input"
                                     ref={textareaRef}
                                     rows={1}
+                                    enterKeyHint={enterKeyHint}
                                     value={body}
                                     onBlur={flushDraft}
                                     onChange={(event) => {

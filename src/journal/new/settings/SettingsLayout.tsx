@@ -26,6 +26,7 @@ Please see LICENSE files in the repository root for full details.
  * sheet closes on an Escape that reaches the document, so this one stops short of it).
  */
 
+import { EmptyState } from "../primitives/EmptyState";
 import React, { useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "../../icons";
@@ -246,13 +247,13 @@ export function SettingsLayout({
                             <div className="mn_SetGroup" data-group={current.key}>
                                 {groups[current.key]}
                             </div>
-                            <p className="mn_SetEmpty">
+                            <div className="mn_SetEmpty">
                                 <span className="mn_SetEmpty_title">{current.label}</span>
-                                Nothing to set here on this server.
-                            </p>
+                                <EmptyState icon="file">Nothing to set here on this server.</EmptyState>
+                            </div>
                         </div>
                     ) : matches.length === 0 ? (
-                        <p className="mn_SetEmpty_none">No settings match.</p>
+                        <EmptyState icon="search">No settings match.</EmptyState>
                     ) : (
                         <ul className="mn_SetResults" aria-label="Matching groups">
                             {matches.map((group) => (

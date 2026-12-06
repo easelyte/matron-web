@@ -100,14 +100,20 @@ export function ChatRow({
     const autoTitle = conversation.auto_title;
     const mission = autoTitle && autoTitle !== conversation.title;
     const missionNum = mission ? (conversation.mission_num ?? null) : null;
-    const rowTitle = pin ? pin.label : mission ? displayRawTitle(autoTitle) : displayTitle(conversation);
+    const rowTitle = coordinator
+        ? "Coordinator"
+        : pin
+          ? pin.label
+          : mission
+            ? displayRawTitle(autoTitle)
+            : displayTitle(conversation);
     return (
         <div className="mj_ConversationListItem_wrapper" role="listitem">
             <button
                 className={`mj_ConversationListItem mn_ChatRow${selected ? " mj_ConversationListItem_selected" : ""}`}
                 type="button"
                 aria-current={selected ? "page" : undefined}
-                aria-label={`Open ${room ? "room" : "chat"} ${mission && !pin ? rowTitle : name}${
+                aria-label={`Open ${room ? "room" : "chat"} ${mission && !pin && !coordinator ? rowTitle : name}${
                     mission ? `, on mission ${displayTitle(conversation)}` : ""
                 }, ${ROW_STATE_LABELS[state]}${
                     boxName ? `, on ${boxName}` : ""
@@ -138,7 +144,7 @@ export function ChatRow({
                     {/* The avatar carries the box, so the title goes without the box tag. */}
                     <span
                         className="mn_ChatRow_title"
-                        title={mission && !pin ? rowTitle : name}
+                        title={mission && !pin && !coordinator ? rowTitle : name}
                         data-testid="conversation-name"
                     >
                         {rowTitle}

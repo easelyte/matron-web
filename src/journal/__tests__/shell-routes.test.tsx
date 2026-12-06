@@ -31,6 +31,7 @@ const convo = (id: string, title = `Chat ${id}`): Conversation =>
     ({ id, title, session_state: "idle", last_seq: 1, unread_count: 0, snippet: "", created_at: 1 }) as Conversation;
 
 const base: RouteState = {
+    journalPins: null,
     selectedConversationId: undefined,
     coordinatorConvoId: undefined,
     conversations: [convo("c-1", "Release notes"), convo("coord", "Coordinator"), convo("a b/c")],
@@ -673,6 +674,32 @@ describe("ShellHistory, an address not shown yet", () => {
         expect(window.location.pathname).toBe("/example.com/app/ops");
         client.openTrackerView({ view: "inbox" });
         expect(window.location.pathname).toBe("/example.com/app/for-you");
+        stop();
+    });
+
+    it.each([true, false])("keeps the named tab title after a retitle (Coordinator: %s)", async (coordinator) => {
+        goTo("/app/chats/c-1");
+        const client = new FakeClient();
+        client.patch({
+            coordinatorConvoId: coordinator ? "c-1" : undefined,
+            journalPins: [
+                {
+                    convo_id: "c-1",
+                    label: "My desk",
+                    emoji: "",
+                    position: 0,
+                    device_id: null,
+                    created_at: 1,
+                    updated_at: 1,
+                },
+            ],
+        });
+        const stop = new ShellHistory(client.shell).start();
+        await settle();
+        const title = coordinator ? "Coordinator — Matron" : "My desk — Matron";
+        expect(document.title).toBe(title);
+        client.patch({ conversations: [convo("c-1", "Renamed")] });
+        expect(document.title).toBe(title);
         stop();
     });
 

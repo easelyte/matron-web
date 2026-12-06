@@ -467,6 +467,18 @@ describe("the file preview panel", () => {
         expect(request.open).toHaveBeenCalledTimes(1);
     });
 
+    it("shows the prototype empty state when a PDF cannot be read", async () => {
+        const aside = await panel({
+            source: { kind: "blob", blobRef: "pdf1", name: "report.pdf", mime: "application/pdf", size: 1024 },
+            open: jest.fn(),
+        });
+        const empty = aside.querySelector(".mn_EmptyState");
+        expect(aside.dataset.look).toBe("new");
+        expect(empty?.textContent).toBe("Couldn't show this PDF");
+        expect(empty?.querySelector('svg[data-empty-icon="file"]')).not.toBeNull();
+        expect(empty?.querySelector("button")).toBeNull();
+    });
+
     it("shares the inline preview status and Retry when an image request fails", async () => {
         const client = {
             mediaUrl: jest
