@@ -79,6 +79,30 @@ jobs:
             # Measurements of the new look against frames/metrics.json, via the design repo's own
             # compare tool. Reported, not yet a gate: some gaps wait on server data.
             - run: pnpm design:fidelity
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: design-harness
+                  path: .design-out/
+                  if-no-files-found: warn
+                  retention-days: 14
+
+    # Split from the harness job: one job ran past its 25-minute limit once the sheet-title
+    # check landed. Same setup, the remaining checks in parallel.
+    design-checks:
+        name: Design checks
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        steps:
+            - uses: actions/checkout@v4
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm exec playwright install --with-deps chromium webkit
+            - run: pnpm build:design
             # For you row typography and spacing against the prototype at 1440, 1000 and 390.
             - run: pnpm design:for-you --strict
             - run: pnpm design:foryou-actions --strict
@@ -122,7 +146,7 @@ jobs:
             - uses: actions/upload-artifact@v4
               if: always()
               with:
-                  name: design-harness
+                  name: design-checks
                   path: .design-out/
                   if-no-files-found: warn
                   retention-days: 14
