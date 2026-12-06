@@ -258,8 +258,9 @@ import {
     windowAtMost,
 } from "./new/shell/shell-layout";
 import { splitListWidth } from "./new/shell/split";
+import { BackHistoryContext, DetailBack, recordVisit, useVisitChooser, type Visit } from "./new/shell/BackHistory";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
-import { MoreNavigationContext, useInstalledWindow, useShellHistory } from "./new/shell/routes";
+import { routeFromState, MoreNavigationContext, useInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -399,7 +400,7 @@ import {
     useChatsLook,
     type ChatsSkin,
 } from "./chats-look";
-import { type ChatTab, relativeAge } from "./new/chats/model";
+import { boxInitial, boxSlot, isRoomConversation, type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -3670,9 +3671,9 @@ export function HeaderShell({
         <header ref={headerRef} className={`mj_ChatHeader${mode === "child" ? " mj_SubChatHeader" : ""}`} tabIndex={-1}>
             {mode === "parent" && <ShellHistoryArrows at="coordinator" />}
             {onBack && (
-                <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
+                <DetailBack className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
                     <ChevronLeftIcon />
-                </button>
+                </DetailBack>
             )}
             {avatar}
             {withAccessory(
@@ -10570,6 +10571,55 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         },
         shellSteps.stacked,
     );
+    // Follow the same resolved locations that the shell writes into browser history.
+    // A list or loading item does not become a recent detail; signing out drops the stack.
+    const [visits, setVisits] = useState<Visit[]>([]);
+    const historyActive = newShell && shellSteps.phone;
+    const location = historyActive ? routeFromState(state, state.session?.username ?? "") : undefined;
+    const route = location?.route;
+    const visitId = route?.kind === "chat" || route?.kind === "channel" ? route.conversationId : undefined;
+    const visitNum = route?.kind === "number" && route.numberKind === "item" ? route.num : undefined;
+    const current = visitId !== undefined || visitNum !== undefined ? location?.path : undefined;
+    const item = state.trackerItem?.item;
+    const conversation = visitId === undefined ? undefined : state.conversations.find((row) => row.id === visitId);
+    const visitKind = visitNum !== undefined && item?.num === visitNum ? item.kind : undefined;
+    const visitBox = conversation ? chatsSkin?.headerBoxName(state, conversation) : undefined;
+    const visitPin = conversation
+        ? state.journalPins
+            ? state.journalPins.find((pin) => pin.convo_id === conversation.id)
+            : state.pinnedIds.has(conversation.id)
+              ? true
+              : undefined
+        : undefined;
+    const pin = visitPin === true ? true : visitPin ? pinGlyph(visitPin) : undefined;
+    const room = Boolean(conversation && isRoomConversation(conversation));
+    const boxLetter = boxInitial(visitBox);
+    const boxColor = visitBox ? boxSlot(visitBox) : undefined;
+    const routeTitle = location?.title.replace(/ — Matron$/, "") ?? "";
+    const title =
+        visitPin && visitPin !== true
+            ? visitPin.label
+            : conversation
+              ? splitTitle(conversationTitle(conversation)).title || routeTitle
+              : routeTitle;
+    // Memoize by display primitives so transcript/roster updates cannot churn the stack.
+    const visit = useMemo<Visit | undefined>(() => {
+        if (!current) return undefined;
+        if (visitNum !== undefined && visitKind)
+            return { key: current, kind: "item", num: visitNum, itemKind: visitKind, title };
+        if (visitId !== undefined)
+            return { key: current, kind: "chat", id: visitId, title, room, boxLetter, boxColor, pin };
+        return undefined;
+    }, [current, visitNum, visitKind, visitId, title, room, boxLetter, boxColor, pin]);
+    useLayoutEffect(() => {
+        if (!historyActive || !visit || shellHistory.more || addressNotFound) return;
+        setVisits((stack) => recordVisit(stack, visit));
+    }, [historyActive, visit, shellHistory.more, addressNotFound]);
+    const chooseVisit = useVisitChooser(client);
+    const backHistory = useMemo(
+        () => (historyActive ? { current, visits, choose: chooseVisit } : undefined),
+        [historyActive, current, visits, chooseVisit],
+    );
     const { canBack, canForward, back, forward } = shellHistory;
     const shellHistoryArrows = useMemo(
         () =>
@@ -10791,23 +10841,25 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
     return (
         <MoreNavigationContext.Provider value={shellLook === "new" ? shellHistory : undefined}>
-            <ShellHistoryContext.Provider value={shellHistoryArrows}>
-                <ChatsLookContext.Provider value={chatsSkin}>
-                    <FeedbackContext.Provider value={showFeedback}>
-                        {app}
-                        {chatsSkin ? (
-                            <chatsSkin.FeedbackHost
-                                client={client}
-                                state={state}
-                                feedback={feedback}
-                                show={showFeedback}
-                            />
-                        ) : feedback ? (
-                            <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
-                        ) : null}
-                    </FeedbackContext.Provider>
-                </ChatsLookContext.Provider>
-            </ShellHistoryContext.Provider>
+            <BackHistoryContext.Provider value={backHistory}>
+                <ShellHistoryContext.Provider value={shellHistoryArrows}>
+                    <ChatsLookContext.Provider value={chatsSkin}>
+                        <FeedbackContext.Provider value={showFeedback}>
+                            {app}
+                            {chatsSkin ? (
+                                <chatsSkin.FeedbackHost
+                                    client={client}
+                                    state={state}
+                                    feedback={feedback}
+                                    show={showFeedback}
+                                />
+                            ) : feedback ? (
+                                <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
+                            ) : null}
+                        </FeedbackContext.Provider>
+                    </ChatsLookContext.Provider>
+                </ShellHistoryContext.Provider>
+            </BackHistoryContext.Provider>
         </MoreNavigationContext.Provider>
     );
 }

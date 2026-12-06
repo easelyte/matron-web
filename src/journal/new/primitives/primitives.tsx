@@ -354,6 +354,8 @@ export function PopoverMenu({
     items,
     onClose,
     label,
+    heading,
+    empty,
     className,
     align = "start",
     anchor,
@@ -364,6 +366,8 @@ export function PopoverMenu({
     items: MenuItem[];
     onClose: (reason: MenuCloseReason) => void;
     label?: string;
+    heading?: string;
+    empty?: string;
     className?: string;
     align?: "start" | "end";
     anchor?: React.RefObject<HTMLElement | null>;
@@ -423,6 +427,8 @@ export function PopoverMenu({
                 }
             }}
         >
+            {heading && <div className="mn_Menu_caption">{heading}</div>}
+            {!items.length && empty && <div className="mn_Menu_caption">{empty}</div>}
             {items.map((item, index) => (
                 <React.Fragment key={`${index}-${item.label}`}>
                     {item.separated && <div className="mn_Menu_separator" role="separator" />}
@@ -439,7 +445,7 @@ export function PopoverMenu({
                         <span className="mn_Menu_icon" aria-hidden="true">
                             {item.icon}
                         </span>
-                        {item.label}
+                        {heading ? <span className="mn_Menu_label">{item.label}</span> : item.label}
                     </button>
                 </React.Fragment>
             ))}

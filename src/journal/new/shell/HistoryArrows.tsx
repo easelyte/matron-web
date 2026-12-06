@@ -52,8 +52,8 @@ export function HistoryArrows({ controls }: { controls: HistoryArrowControls }):
  * list column on screen, the page's header):
  *
  *   list      the Chats list header, on Chats (the only destination that shows that list)
- *   chat      the chat's header, when the chat is shown stacked (the list is hidden)
- *   coordinator  the left end of the Coordinator's header, at any width: it has no list column
+ *   chat      the chat's header, when stacked above phone width (the list is hidden)
+ *   coordinator  the left end of the Coordinator's header above phone width: it has no list column
  *   subchat   the subagent pane's header, when it covers a chat shown stacked
  *   tasks     the Tasks pane's header, when it covers a chat shown stacked
  *   tracker   the tracker's top bar (For you, Projects, Memories, Search), at any width; on a
@@ -101,6 +101,8 @@ export function ShellHistoryArrows({ at }: { at: HistorySlot }): React.ReactElem
     const head = useContext(TrackerHeadContext);
     // On a phone the tracker's top bar yields to a detail page's own head.
     if (at === "tracker" && head?.claimed) return null;
+    // Option B: the phone Back chevron owns navigation and its hold opens recent history.
+    if (history?.phone && (at === "chat" || at === "coordinator")) return null;
     return history?.slot === at ? <HistoryArrows controls={history.controls} /> : null;
 }
 

@@ -129,6 +129,51 @@ function arrowHosts(): Element[] {
 describe("where Back and Forward sit in the installed window", () => {
     beforeEach(() => setLook("shell", "new"));
 
+    it("shows each recent chat's own list avatar, including the pin glyph", async () => {
+        mockWindow(390, true);
+        setLook("chats", "new");
+        try {
+            const client = signedInClient(
+                [
+                    convo("desk", { agent_device_name: "Alpha" }),
+                    convo("box", { agent_device_name: "Beta" }),
+                    convo("current", { agent_device_name: "Gamma" }),
+                ],
+                {
+                    journalPins: [
+                        {
+                            convo_id: "desk",
+                            label: "Desk",
+                            emoji: "",
+                            position: 0,
+                            device_id: null,
+                            created_at: 1,
+                            updated_at: 1,
+                        },
+                    ],
+                },
+            );
+            await render(client);
+            for (const id of ["desk", "box", "current"]) {
+                await act(async () =>
+                    (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                        selectedConversationId: id,
+                    }),
+                );
+                await settle();
+            }
+            const back = container.querySelector<HTMLButtonElement>(".mj_ChatHeader [data-back-history]")!;
+            await act(async () => back.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+            await settle();
+            const entries = [...document.querySelectorAll(".mn_BackHistoryMenu [role=menuitem]")];
+            expect(entries.map((entry) => entry.querySelector(".mn_ChatAvatar")?.textContent)).toEqual(["B", "D"]);
+            expect(entries[1].querySelector(".mn_ChatAvatar_pin")).not.toBeNull();
+            expect(entries[0].querySelector(".mn_ChatAvatar")?.getAttribute("data-box")).not.toBeNull();
+        } finally {
+            setLook("chats", "current");
+        }
+    });
+
     it("puts them in the Chats list header on Chats, side by side", async () => {
         mockWindow(1200, true);
         await render(signedInClient([convo("c1")], { selectedConversationId: "c1" }));
@@ -165,7 +210,7 @@ describe("where Back and Forward sit in the installed window", () => {
         expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
     });
 
-    it("puts one set at the left end of the Coordinator's header at every width step", async () => {
+    it("puts one set at the left end of the Coordinator's header except on a phone", async () => {
         const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
         for (const width of [1280, 850, 390]) {
             await act(async () => root.unmount());
@@ -174,6 +219,13 @@ describe("where Back and Forward sit in the installed window", () => {
             mockWindow(width, true);
             await render(signedInClient([convo("c1"), convo("coord")], coordinator));
             const hosts = arrowHosts();
+            if (width === 390) {
+                expect(hosts).toHaveLength(0);
+                expect(container.querySelector(".mj_ChatHeader .mj_BackButton")?.getAttribute("aria-haspopup")).toBe(
+                    "menu",
+                );
+                continue;
+            }
             expect(hosts).toHaveLength(1);
             expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
             // Before the avatar and the title, the header's first item.

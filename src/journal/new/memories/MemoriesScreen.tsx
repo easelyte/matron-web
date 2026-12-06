@@ -54,6 +54,7 @@ import {
 } from "../../tracker/memory-scope";
 import type { Memory } from "../../types";
 import { PillButton, SearchCapsule, Sheet } from "../primitives/primitives";
+import { DetailBack } from "../shell/BackHistory";
 import { ShellHistoryArrows, TrackerHeadArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
 import {
     authorLabel,
@@ -537,14 +538,9 @@ function BackBar({
 }): React.ReactElement {
     return (
         <div className="mn_MemBar">
-            <button
-                type="button"
-                className="mn_MemBar_back mn_Glass mn_Glass_capsule"
-                aria-label={backLabel}
-                onClick={onBack}
-            >
+            <DetailBack className="mn_MemBar_back mn_Glass mn_Glass_capsule" aria-label={backLabel} onClick={onBack}>
                 <ChevronLeftIcon />
-            </button>
+            </DetailBack>
             <span className="mn_MemBar_title">{title}</span>
             {children}
             <TrackerHeadArrows />

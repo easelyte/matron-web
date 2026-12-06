@@ -834,6 +834,15 @@ function mountChats(): void {
     ];
     const taskItems = [...chatsDemoItems(), ...(params.get("taskList") === "1" ? chatsDemoTasks() : [])];
     if (params.get("railProjectBadge") === "1") taskItems[0] = { ...taskItems[0], mission_id: "rail-demo" };
+    if (params.has("back-history")) {
+        stub.loadItem = async (num: number) => {
+            const item = taskItems.find((entry) => entry.num === num);
+            if (item)
+                (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                    trackerItem: { item, comments: [] },
+                });
+        };
+    }
     const taskState = params.get("taskState");
     if (params.get("tasks") === "1" || params.get("taskList") === "1") {
         stub.loadChatTasks = async () => undefined;

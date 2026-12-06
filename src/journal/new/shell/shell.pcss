@@ -934,8 +934,8 @@ Please see LICENSE files in the repository root for full details.
         padding-left: calc(var(--matron-height-glass) + var(--matron-space-5));
     }
 
-    /* A phone's own Back is the navigation control for these screens. Until phone
-       history has its own design, do not let it add buttons or a second row. Root
+    /* A phone's own Back opens the recent history on hold. Do not add
+       buttons or a second row alongside it. Root
        screens without Back retain history inline. */
     [data-shell="new"] .mj_TrackerDetail_head .mn_ShellHistory,
     [data-shell="new"] .mn_PageHead .mn_ShellHistory,
@@ -1279,4 +1279,34 @@ Please see LICENSE files in the repository root for full details.
 
 [data-shell="new"] .mn_ShellTab[aria-current="page"] .mn_ShellTab_label {
     font-weight: 600;
+}
+
+/* Detail back holds are native-like: no selection or iOS link/image callout. */
+[data-shell="new"] [data-back-history] {
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+[data-shell="new"] .mn_BxBack[data-back-history],
+[data-shell="new"] .mn_SetBack[data-back-history] {
+    width: var(--matron-height-glass);
+    min-width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    padding-inline: 0;
+    justify-content: center;
+}
+[data-shell="new"] [data-back-history] .mn_BxBack_label,
+[data-shell="new"] [data-back-history] .mn_SetBack_label,
+[data-shell="new"] [data-back-history] .mj_TrackerBack_text {
+    display: none;
+}
+
+/* People has a centered 44pt back circle; reserve the same safe-area gap as the
+   other phone detail headers instead of letting the circle touch the status band. */
+[data-shell="new"] .mn_Settings[data-people-page] > .mn_SetPeopleHead:has(.mn_SetBack[data-back-history]) {
+    box-sizing: border-box;
+    padding-block: var(--matron-space-3);
+    min-height: calc(var(--matron-height-glass) + 2 * var(--matron-space-3));
 }

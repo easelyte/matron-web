@@ -722,9 +722,15 @@ export async function darkAudit(page) {
 }
 
 /** Opens one page in a phone-size window; `standalone` also says navigator.standalone, as an installed iPhone web app does. */
-export async function openPhone(browser, base, page, { size, theme, now, standalone = false, insets = INSETS }) {
+export async function openPhone(
+    browser,
+    base,
+    page,
+    { size, theme, now, standalone = false, insets = INSETS, device },
+) {
     const isWebKit = browser.browserType().name() === "webkit";
     const context = await browser.newContext({
+        ...device,
         viewport: size,
         deviceScaleFactor: 1,
         isMobile: isWebKit,
