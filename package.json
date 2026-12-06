@@ -69,6 +69,7 @@
         "design:item-refs": "node scripts/design/item-refs.mjs",
         "design:icons": "node scripts/design/icons.mjs",
         "design:chat-cards": "node scripts/design/chat-cards.mjs",
+        "design:reply-cards": "node scripts/design/reply-cards.mjs",
         "design:system-lines": "node scripts/design/system-lines.mjs",
         "design:sheet-titles": "node scripts/design/sheet-titles.mjs",
         "design:people": "node scripts/design/people.mjs",

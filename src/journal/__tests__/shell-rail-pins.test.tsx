@@ -275,15 +275,22 @@ describe("pinned chats on the rail", () => {
         ).toEqual(["d", "e", "f"]);
     });
 
-    it("leave out a pin whose chat is gone, and badge unread", async () => {
+    it("keeps a gone pin manageable, and badges unread", async () => {
         setLook("shell", "new");
         await render(
             signedInClient([convo("a", { unread_count: 2, read_up_to_seq: 3 }), convo("b")], {
                 journalPins: [pin("a", 0), pin("gone", 1, { missing: true }), pin("b", 2)],
             }),
         );
-        expect(shownPins()).toEqual(["a", "b"]);
+        expect(shownPins()).toEqual(["a", "gone", "b"]);
         expect(container.querySelector('[data-pin="a"]')!.getAttribute("aria-label")).toBe("Desk a, 2 unread");
+        const gone = container.querySelector<HTMLButtonElement>('[data-pin="gone"]')!;
+        await act(async () => gone.click());
+        const menu = document.body.querySelector('[aria-label="Pin actions"]')!;
+        expect([...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual([
+            "Move Pin…",
+            "Unpin",
+        ]);
     });
 });
 
@@ -305,10 +312,10 @@ describe("which pins the rail shows", () => {
         expect(shownPins()).toEqual(["a", "c"]);
     });
 
-    it("leaves out a pin whose chat this tab has not seen", async () => {
+    it("keeps a pin whose chat this tab has not seen manageable", async () => {
         setLook("shell", "new");
         await render(signedInClient([convo("a")], { journalPins: [pin("a", 0), pin("unseen", 1)] }));
-        expect(shownPins()).toEqual(["a"]);
+        expect(shownPins()).toEqual(["a", "unseen"]);
     });
 
     it("shows this browser's pins in the order they were pinned, archived ones left out", async () => {

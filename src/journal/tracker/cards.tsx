@@ -98,6 +98,8 @@ export function ItemCard({ client, event }: { client: MatronJournalClient; event
     });
     const comment = closed ? parseComment(payload.comment) : null;
 
+    if (skin && comment) return <skin.ReplyCard client={client} event={event} />;
+
     const pill = (
         <span
             className={`mj_TrackerStatusPill ${needsYou ? "mj_TrackerStatusPill_needsyou" : "mj_TrackerStatusPill_muted"}`}
@@ -158,6 +160,8 @@ export function ItemInlineNote({
     client: MatronJournalClient;
     event: JournalEvent;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
+    if (skin) return <skin.ReplyCard client={client} event={event} />;
     const payload = event.payload;
     const num = asNumber(payload.num);
     const kind = itemKind(payload);

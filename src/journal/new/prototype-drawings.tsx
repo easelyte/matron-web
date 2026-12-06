@@ -287,6 +287,7 @@ export const prototypeDrawings = {
             <path d="M9 12l2.2 2.2L15 9.8" />
         </>
     ),
+    swap: <path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5" />,
     star: (
         <>
             <path d="M12 4l2.4 5 5.5.7-4 3.8 1 5.5-4.9-2.7-4.9 2.7 1-5.5-4-3.8 5.5-.7z" />
