@@ -8,12 +8,15 @@ Please see LICENSE files in the repository root for full details.
 import React, { createContext, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { createLongPressController } from "../../longPress";
 import { deferred } from "../../lazy";
-import type { MenuItem } from "../primitives/primitives";
+import type { Conversation, ConvoPin, TrackerItemKind } from "../../types";
 
 export interface Visit {
     key: string;
     title: string;
-    icon: React.ReactNode;
+    icon:
+        | null
+        | { kind: TrackerItemKind; num: number }
+        | { conversation?: Conversation; boxName?: string; pin?: ConvoPin | true };
     go(): void;
 }
 
@@ -29,7 +32,7 @@ export function recentVisits(stack: Visit[], current?: string): Visit[] {
 export const BackHistoryContext = createContext<{ current?: string; visits: Visit[] } | undefined>(undefined);
 
 const Menu = deferred(
-    () => import("../primitives/primitives").then((module) => module.PopoverMenu),
+    () => import("./BackHistoryMenu").then((module) => module.BackHistoryMenu),
     () => null,
     false,
 );
@@ -66,16 +69,6 @@ export function DetailBack({
         setAt(undefined);
         press.onPointerCancel();
     }, [history?.current, Boolean(history), press]);
-    const items: MenuItem[] = history
-        ? recentVisits(history.visits, includeCurrent ? undefined : history.current).map((visit) => ({
-              label: visit.title,
-              icon: visit.icon,
-              onSelect: () => {
-                  onChoose?.();
-                  visit.go();
-              },
-          }))
-        : [];
     return (
         <>
             <button
@@ -90,6 +83,7 @@ export function DetailBack({
                         ? (event) => {
                               held.current = false;
                               if (event.button !== 0 && event.button !== 2) return;
+                              void Menu.preload().catch(() => undefined);
                               press.onPointerDown(event.clientX, event.clientY);
                           }
                         : undefined
@@ -126,11 +120,9 @@ export function DetailBack({
                 <Menu
                     at={at}
                     anchor={anchor}
-                    label="Recently visited"
-                    heading="Recently visited"
-                    empty="No recent chats or items"
-                    className="mn_BackHistoryMenu"
-                    items={items}
+                    visits={history.visits}
+                    current={includeCurrent ? undefined : history.current}
+                    onChoose={onChoose}
                     onClose={(reason) => {
                         setAt(undefined);
                         if (reason === "escape") anchor.current?.focus();

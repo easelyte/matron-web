@@ -134,7 +134,6 @@ import {
     AnthropicMark,
     ArchiveIcon,
     ComposeIcon,
-    ConversationsIcon,
     ArrowUpToLineIcon,
     CheckIcon,
     ChevronDownIcon,
@@ -260,7 +259,6 @@ import {
 } from "./new/shell/shell-layout";
 import { splitListWidth } from "./new/shell/split";
 import { BackHistoryContext, DetailBack, recordVisit, type Visit } from "./new/shell/BackHistory";
-import { TrackerGlyph } from "./tracker/glyphs";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
 import {
     applyRoute,
@@ -10590,40 +10588,42 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             : undefined;
     const item = state.trackerItem?.item;
     const conversation = state.conversations.find((row) => row.id === state.selectedConversationId);
-    const routeTitle = location.title.replace(/ — Matron$/, "");
-    const visitTitle =
-        route.kind === "number"
-            ? `#${route.num} ${routeTitle}`
-            : conversation
-              ? (namedChatTitle(state, conversation.id) ??
-                (splitTitle(conversationTitle(conversation)).title || routeTitle))
-              : routeTitle;
     const visitKind = route.kind === "number" && item?.num === route.num ? item?.kind : undefined;
     const visitBox = chatsSkin?.headerBoxName(state, conversation);
+    const visitPin = state.journalPins
+        ? state.journalPins.find((pin) => pin.convo_id === conversation?.id)
+        : conversation && state.pinnedIds.has(conversation.id)
+          ? (true as const)
+          : undefined;
     useLayoutEffect(() => {
         if (shellLook !== "new" || !current || shellHistory.more || addressNotFound) return;
         if (route.kind === "number" && !visitKind) return;
-        const icon = visitKind ? (
-            <TrackerGlyph kind={visitKind} />
-        ) : chatsSkin ? (
-            <chatsSkin.ChatAvatar
-                boxName={visitBox}
-                room={Boolean(conversation && chatsSkin.isRoomConversation(conversation))}
-            />
-        ) : (
-            <ConversationsIcon />
-        );
+        const icon =
+            route.kind === "number" && visitKind
+                ? { kind: visitKind, num: route.num }
+                : { conversation, boxName: visitBox, pin: visitPin };
         setVisits((stack) =>
             recordVisit(stack, {
                 key: current,
-                title: visitTitle,
+                title: location.title,
                 icon,
                 go: () => {
                     void applyRoute(route, client);
                 },
             }),
         );
-    }, [shellLook, current, visitTitle, visitKind, visitBox, chatsSkin, client, shellHistory.more, addressNotFound]);
+    }, [
+        shellLook,
+        current,
+        location.title,
+        conversation,
+        visitKind,
+        visitBox,
+        visitPin,
+        client,
+        shellHistory.more,
+        addressNotFound,
+    ]);
     const backHistory = useMemo(
         () => (shellLook === "new" && shellSteps.phone ? { current, visits } : undefined),
         [shellLook, shellSteps.phone, current, visits],
