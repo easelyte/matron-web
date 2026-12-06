@@ -281,7 +281,7 @@ const cases = [
         ".mn_DeviceSheet .mj_UploadConfirm_title",
         async (page) => {
             await page.locator(".mn_ChatRow").first().click({ button: "right" });
-            await page.getByRole("menuitem", { name: "Pin to sidebar…" }).click();
+            await page.getByRole("menuitem", { name: "Pin to Sidebar…" }).click();
         },
     ],
     [

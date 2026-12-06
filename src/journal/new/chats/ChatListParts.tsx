@@ -58,6 +58,7 @@ export interface ChatRowProps {
     lastTs?: number;
     age?: string;
     collapsedCount: number;
+    hasChildren?: boolean;
     collapsedUnread: boolean;
     preview: string;
     agents: ClientState["agents"];
@@ -81,6 +82,7 @@ export function ChatRow({
     lastTs,
     age,
     collapsedCount,
+    hasChildren,
     collapsedUnread,
     preview,
     agents,
@@ -233,6 +235,23 @@ export function ChatRow({
                     )}
                 </span>
             </button>
+            {hasChildren && (
+                <button
+                    className="mn_ChatRow_disclosure"
+                    type="button"
+                    aria-expanded={!collapsedCount}
+                    aria-label={collapsedCount ? "Show subagents" : "Collapse subagents"}
+                    onClick={() => actions.toggleSubagents?.(conversation.id)}
+                >
+                    {collapsedCount > 0 && (
+                        <span className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}>
+                            <BranchIcon />
+                            {collapsedCount}
+                        </span>
+                    )}
+                    <ChevronRightIcon style={{ transform: collapsedCount ? undefined : "rotate(90deg)" }} />
+                </button>
+            )}
             <button
                 className="mj_ConversationMenu_trigger"
                 type="button"
