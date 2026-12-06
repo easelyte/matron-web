@@ -51,12 +51,14 @@ function List({
     keys,
     followTail,
     canFollowTail,
+    isScrollingDown,
     resetKey,
     onWindowed,
 }: {
     keys: string[];
     followTail: boolean;
     canFollowTail?: () => boolean;
+    isScrollingDown?: () => boolean;
     resetKey?: string;
     onWindowed?: (windowed: ReturnType<typeof useWindowedList>) => void;
 }): React.ReactElement {
@@ -67,6 +69,7 @@ function List({
         estimate: () => 50,
         followTail,
         canFollowTail,
+        isScrollingDown,
         anchorable: () => true,
         resetKey,
     });
@@ -233,6 +236,26 @@ describe("useWindowedList", () => {
         const before = topOf(reading);
         act(() => root.render(React.createElement(List, { keys: [...rows(80, "old"), ...keys], followTail: false })));
         expect(topOf(reading)).toBe(before);
+    });
+
+    it("does not restore an anchor backwards against downward input, but anchors when idle", () => {
+        withLayout();
+        const keys = rows(40);
+        let scrollingDown = true;
+        const isScrollingDown = (): boolean => scrollingDown;
+        const render = (keys: string[]): void => {
+            act(() => root.render(React.createElement(List, { keys, followTail: false, isScrollingDown })));
+        };
+        render(keys);
+        act(() => {
+            scroller().scrollTop = 1000;
+            scroller().dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        render(keys.slice(1));
+        expect(scroller().scrollTop).toBe(1000);
+        scrollingDown = false;
+        render(keys.slice(2));
+        expect(scroller().scrollTop).toBe(900);
     });
 
     it("opens a new list at its tail even though the reader had scrolled away in the last one", () => {

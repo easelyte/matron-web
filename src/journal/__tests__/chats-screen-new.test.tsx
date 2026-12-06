@@ -1264,6 +1264,52 @@ describe("new chat screen: the message bar", () => {
         expect(top).toBe(400);
     });
 
+    it("does not restore a history request's old scroll position after jumping and scrolling again", async () => {
+        const events = EVENTS.map((event) => ({ ...event, seq: event.seq + 1 }));
+        const client = await render({ events, hasOlderHistory: true });
+        await lookOn();
+        const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
+        let top = 1700;
+        let height = 2000;
+        const write = jest.fn((value: number) => {
+            top = Math.min(value, height - 300);
+        });
+        Object.defineProperties(panel, {
+            scrollHeight: { configurable: true, get: () => height },
+            clientHeight: { configurable: true, value: 300 },
+            scrollTop: { configurable: true, get: () => top, set: write },
+        });
+        const load = jest.spyOn(client, "loadOlderHistory").mockImplementation(async () => {
+            patchState(client, { loadingHistory: true });
+        });
+        const scroll = async (position: number): Promise<void> => {
+            await act(async () => {
+                top = position;
+                panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+            });
+        };
+        await act(async () => {
+            panel.dispatchEvent(new WheelEvent("wheel", { deltaY: -1500, bubbles: true }));
+        });
+        await scroll(200);
+        if (!load.mock.calls.length)
+            await act(async () => container.querySelector<HTMLButtonElement>(".mj_LoadHistory")!.click());
+        expect(load).toHaveBeenCalledTimes(1);
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_JumpToBottom")!.click());
+        expect(top).toBe(1700);
+        await scroll(900);
+        await scroll(1100);
+        write.mockClear();
+        await act(async () => {
+            height += 100;
+            patchState(client, { events: [EVENTS[0], ...events], loadingHistory: false, hasOlderHistory: false });
+        });
+        // JSDOM has no row geometry. The browser check exercises the windowed list's
+        // live anchor; the old request must never write to the scroller.
+        expect(write).not.toHaveBeenCalled();
+        expect(top).toBe(1100);
+    });
+
     it.each(["wheel", "touchmove"])("releases the live tail on upward %s before the scroll event", async (input) => {
         const client = await render();
         await lookOn();

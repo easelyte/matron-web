@@ -969,6 +969,35 @@ function mountChats(): void {
             { once: true },
         );
     }
+    // Delayed history delivery for the post-jump scroll check.
+    if (params.has("scrollResize")) {
+        const makeEvent = (seq: number): JournalEvent => ({
+            seq,
+            convo_id: selected,
+            ts: CHATS_DEMO_NOW + seq * 1000,
+            sender: seq % 2 ? "agent:ash" : "user:alice",
+            type: "text",
+            payload: { body: "The example is ready for review." },
+        });
+        state.events = Array.from({ length: 64 }, (_, index) => makeEvent(index + 10));
+        state.hasOlderHistory = params.has("delayedHistory");
+        const patch = (changes: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(changes);
+        stub.loadOlderHistory = async () => {
+            patch({ loadingHistory: true });
+            document.addEventListener(
+                "fixture-history",
+                () => {
+                    patch({
+                        events: [...[6, 7, 8, 9].map(makeEvent), ...state.events],
+                        loadingHistory: false,
+                        hasOlderHistory: false,
+                    });
+                },
+                { once: true },
+            );
+        };
+    }
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");

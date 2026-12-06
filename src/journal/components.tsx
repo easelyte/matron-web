@@ -8048,6 +8048,11 @@ function Timeline({
     // When the reader last did something that scrolls the transcript (a wheel, a touch, a key, the
     // scrollbar); scrolling within SCROLL_INPUT_MS of it, momentum included, is theirs.
     const lastScrollInput = useRef(-Infinity);
+    const scrollingDown = useRef(false);
+    const isScrollingDown = useCallback(
+        () => scrollingDown.current && performance.now() - lastScrollInput.current < SCROLL_INPUT_MS,
+        [],
+    );
     // Opening/settling is not a reader scroll. Keep the initial tail authoritative until
     // input (or an explicit move away from a settled tail) rather than following transient
     // geometry from the browser's programmatic scroll events.
@@ -8068,6 +8073,11 @@ function Timeline({
                 (event instanceof WheelEvent && event.deltaY < 0) ||
                 (event.type === "touchmove" && y !== undefined && touchY !== undefined && y > touchY) ||
                 (event instanceof KeyboardEvent && ["ArrowUp", "PageUp", "Home"].includes(event.key));
+            const down =
+                (event instanceof WheelEvent && event.deltaY > 0) ||
+                (event.type === "touchmove" && y !== undefined && touchY !== undefined && y < touchY) ||
+                (event instanceof KeyboardEvent && ["ArrowDown", "PageDown", "End"].includes(event.key));
+            if (up || down || event.type === "touchstart" || event.type === "pointerdown") scrollingDown.current = down;
             touchY = y;
             if (up && node.scrollHeight > node.clientHeight) setFollow(false);
         };
@@ -8257,6 +8267,7 @@ function Timeline({
         estimate: estimateTimelineRow,
         followTail: isFollowingTail,
         canFollowTail: chatsSkin ? canFollowTail : undefined,
+        isScrollingDown: chatsSkin ? isScrollingDown : undefined,
         anchorable: isAnchorableTimelineRow,
         resetKey: state.selectedConversationId,
     });
@@ -8316,7 +8327,10 @@ function Timeline({
 
     const loadEarlierMessages = (): void => {
         const node = scrollRef.current;
-        if (node) {
+        // The new look's windowed list anchors the reader at the latest scroll position.
+        // A snapshot from the start of the request can undo scrolling or a jump to latest
+        // when the older page arrives.
+        if (node && !chatsSkin) {
             historyScrollAnchor.current = {
                 conversationId: state.selectedConversationId,
                 scrollHeight: node.scrollHeight,

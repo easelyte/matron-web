@@ -90,6 +90,8 @@ interface WindowedListOptions {
      * and measure the rows with fractional precision.
      */
     canFollowTail?: () => boolean;
+    /** Recent downward reader input (including momentum): don't correct against it. */
+    isScrollingDown?: () => boolean;
     /**
      * Rows that can hold the reader's place. A row that moves when rows are added around it (a
      * day divider, which sits above the day's oldest loaded row) can't.
@@ -130,6 +132,7 @@ export function useWindowedList({
     estimate,
     followTail,
     canFollowTail,
+    isScrollingDown,
     anchorable,
     resetKey,
 }: WindowedListOptions): WindowedList {
@@ -308,10 +311,16 @@ export function useWindowedList({
                 rowTop = before.offsetTop + before.offsetHeight + offsets[index] - offsets[start];
             }
             const target = rowTop - current.offset;
+            // While the reader is moving toward newer messages, a shrinking spacer or
+            // row must not pull the scroller back. Discard this correction, not the input.
+            if (target < scroller.scrollTop && isScrollingDown?.()) {
+                anchor.current = null;
+                return;
+            }
             if (Math.abs(scroller.scrollTop - target) >= 1) scroller.scrollTop = target;
             current.scrollTop = scroller.scrollTop;
         },
-        [scrollRef, mountedRows, hasLayout, estimate, canFollowTail],
+        [scrollRef, mountedRows, hasLayout, estimate, canFollowTail, isScrollingDown],
     );
 
     const sameRange = (left: WindowRange, right: WindowRange): boolean =>
