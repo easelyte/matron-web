@@ -64,6 +64,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-hairline: 1px;
     --mn-pending-rail-fade: 0.12s;
     --mn-pending-rail-coordinator-glyph: 27px;
+    --mn-pending-coordinator-header: 68px;
+    --mn-pending-coordinator-header-icons: 83px;
     --mn-pending-rail-dot: 7px;
     /* The running ring on a pin, as the prototype's rail draws it. */
     --mn-pending-rail-run-gap: 12%;
@@ -557,6 +559,23 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* ---------- 778 to 899: icons-only rail (SH-15) ---------- */
+
+/* The rail's first avatar is the fixed anchor for the Coordinator header. Keep
+   the title, avatar and controls centred together, including in the icons-only rail. */
+@container shell (min-width: 900px) {
+    [data-shell="new"] .mj_ChatView_body[data-look="new"][data-coordinator] > .mj_ChatHeader {
+        min-height: var(--mn-pending-coordinator-header);
+    }
+}
+@container shell (min-width: 600px) and (max-width: 899px) {
+    [data-shell="new"] .mj_ChatView_body[data-look="new"][data-coordinator] > .mj_ChatHeader {
+        min-height: var(--mn-pending-coordinator-header-icons);
+    }
+    /* At the 600px rail boundary the shared phone header hides regular chat avatars. */
+    [data-shell="new"] .mj_ChatView_body[data-look="new"][data-coordinator] > .mj_ChatHeader > .mn_ChatAvatar {
+        display: grid;
+    }
+}
 
 @container shell (max-width: 899px) {
     [data-shell="new"] .mn_MediaViewer {

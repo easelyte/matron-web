@@ -7,11 +7,22 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 
-/** The inline item chip, in place of the link's original text. */
-export function ItemRef({ num, title }: { num: number; title?: string }): React.ReactElement {
+/** The inline item, mission or conversation chip, in place of the link's original text. */
+export function ItemRef({
+    num,
+    title,
+    kind = "item",
+}: {
+    num?: number;
+    title?: string;
+    kind?: "item" | "mission" | "convo";
+}): React.ReactElement {
     return (
-        <span className="mn_ItemRef" title={title}>
-            <span className="mn_ItemRef_number">#{num}</span>
+        <span className="mn_ItemRef" data-kind={kind} title={title}>
+            <span className="mn_ItemRef_number">
+                {kind === "mission" ? "Mission " : kind === "convo" ? "Chat" : ""}
+                {num !== undefined && `#${num}`}
+            </span>
             {title && <span className="mn_ItemRef_title"> {title}</span>}
         </span>
     );

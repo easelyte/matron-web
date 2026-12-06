@@ -4901,7 +4901,14 @@ function ChatHeader({
         phoneWide && window.innerWidth <= SHELL_PHONE_MAX,
         rooms.length,
     );
-    const avatar = skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />;
+    const avatar = skin && (
+        <skin.ChatAvatar
+            boxName={boxName}
+            room={room}
+            coordinator={!!conversation && conversation.id === state.coordinatorConvoId}
+            running={runState === "running"}
+        />
+    );
     const rowMeters =
         skin?.visibleHeaderMeters(meters, narrow, step, fit?.vitalsHidden ?? collapse.vitalsHidden) ?? meters;
     return (
@@ -7648,10 +7655,18 @@ function SenderHeader({
     // beside an initial circle. Only the message's own model counts: the session's current model
     // would relabel older messages after a /model switch. Everyone else keeps their own name.
     const skin = useContext(ChatsLookContext);
-    const name = label ? label.name : (skin?.messageAgentName(event) ?? displaySender(event.sender));
+    const coordinatorId = useSyncExternalStore(client.subscribe, () => client.getSnapshot().coordinatorConvoId);
+    const coordinator =
+        !!skin && event.convo_id === coordinatorId && (event.sender === "agent" || event.sender.startsWith("agent:"));
+    const name = coordinator
+        ? "Coordinator"
+        : label
+          ? label.name
+          : (skin?.messageAgentName(event) ?? displaySender(event.sender));
     return (
         <span className={`mj_SenderName${label ? ` mj_SenderName_room mj_SenderName_${label.side}` : ""}`}>
-            {label?.side !== "system" && (skin ? <skin.SenderInitial name={name} /> : <MsgAvatar />)}
+            {label?.side !== "system" &&
+                (skin ? <skin.SenderInitial name={name} coordinator={coordinator} /> : <MsgAvatar />)}
             <span className="mj_SenderName_displayName">{name}</span>
             {label?.detail && <span className="mj_SenderName_detail">{label.detail}</span>}
             {sideText && <span className="mj_SenderName_side">{sideText}</span>}
@@ -8036,7 +8051,12 @@ function Timeline({
     );
     // The new look names a streaming reply as its agent's last message was named, so the name
     // does not change when the reply lands; "agent" before the agent has written anything.
-    const streamName = useMemo(() => chatsSkin?.streamAgentName(state.events) ?? "agent", [chatsSkin, state.events]);
+    const coordinatorStream =
+        !!chatsSkin && !!state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId;
+    const streamName = useMemo(
+        () => (coordinatorStream ? "Coordinator" : (chatsSkin?.streamAgentName(state.events) ?? "agent")),
+        [coordinatorStream, chatsSkin, state.events],
+    );
     const scrollRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLOListElement>(null);
     const pendingScrollFrame = useRef<number | undefined>(undefined);
@@ -9015,7 +9035,11 @@ function Timeline({
                             data-self="false"
                         >
                             <span className="mj_SenderName">
-                                {chatsSkin ? <chatsSkin.SenderInitial name={streamName} /> : <MsgAvatar />}
+                                {chatsSkin ? (
+                                    <chatsSkin.SenderInitial name={streamName} coordinator={coordinatorStream} />
+                                ) : (
+                                    <MsgAvatar />
+                                )}
                                 <span className="mj_SenderName_displayName">{streamName}</span>
                             </span>
                             <div className="mj_EventTile_line">

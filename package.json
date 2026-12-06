@@ -37,6 +37,7 @@
         "design:top-bar": "node scripts/design/top-bar.mjs",
         "design:stream-scroll": "node scripts/design/stream-scroll.mjs",
         "design:scroll-resize": "node scripts/design/scroll-resize.mjs",
+        "design:sw-update": "node scripts/design/sw-update.mjs",
         "design:typing": "node scripts/design/chat-typing.mjs",
         "design:chat-drop": "node scripts/design/chat-drop.mjs",
         "design:chat-palette": "node scripts/design/chat-palette.mjs",

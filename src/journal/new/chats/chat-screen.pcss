@@ -2010,10 +2010,19 @@ Please see LICENSE files in the repository root for full details.
     padding-right: calc(var(--matron-space-7) * 4);
 }
 
-[data-look="new"] .mj_SystemCard {
+/* Standalone Coordinator notices share the existing system-card surface, while
+   retaining their native disclosure, navigation and notice semantics. */
+[data-look="new"] .mj_SystemCard,
+[data-look="new"][data-coordinator]
+    .mj_EventTile_systemNotice
+    :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
+[data-look="new"][data-coordinator] .mj_ChatView_messageList > .mj_SystemNotice {
     border: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-card);
     border-radius: var(--matron-radius-card);
+}
+
+[data-look="new"] .mj_SystemCard {
     padding: var(--matron-space-4) var(--matron-space-6);
     color: var(--matron-text-primary);
     min-width: 0;
@@ -2145,4 +2154,39 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_SystemCard_menu .mj_CoordinatorBadge {
     margin: 0;
+}
+
+[data-look="new"].mj_ChatView_body .mn_ChatAvatar.mn_CoordinatorAvatar,
+[data-look="new"] .mn_SenderInitial.mn_CoordinatorAvatar {
+    color: var(--matron-accent-fill);
+    background: var(--matron-surface-selected);
+    box-shadow: none;
+}
+[data-look="new"] .mn_CoordinatorAvatar .mn_CoordinatorGlyph {
+    width: 80%;
+    height: 80%;
+}
+[data-look="new"] .mn_CoordinatorAvatar .mn_CoordinatorGlyph_eye {
+    fill: var(--matron-surface-selected);
+}
+[data-look="new"][data-coordinator]
+    .mj_EventTile_systemNotice
+    :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
+[data-look="new"][data-coordinator] .mj_ChatView_messageList > .mj_SystemNotice {
+    padding-block: var(--matron-space-4);
+}
+[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice_summary {
+    font-weight: 600;
+    color: var(--matron-text-primary);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice summary:has(.mj_SystemNotice_chevron) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+}
+[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_chevron {
+    display: inline;
+}
+[data-look="new"][data-coordinator] .mj_SystemRow_time {
+    top: var(--matron-space-4);
 }
