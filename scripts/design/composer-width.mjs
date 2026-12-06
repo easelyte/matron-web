@@ -210,20 +210,14 @@ try {
             }
             const got = await measureApp(browser, view, width);
             const cap = (reference.uncapped ?? []).includes(view) ? Infinity : reference.cardWidth;
-            // Option B supersedes the symmetric reference only for wide chat panes.
-            // The system lane is 840px; the composer starts after the 29px avatar indent.
-            const wideChat = got && ["chat", "coordinator", "room"].includes(view) && got.column > 880;
-            const want = got ? (wideChat ? 811 : Math.min(got.column - 2 * gutter, cap)) : null;
+            const want = got ? Math.min(got.column - 2 * gutter, cap) : null;
             const capped = got && want < got.column - 2 * gutter;
             // Centred: the same space each side, the gutter itself unless the card cap applies.
             const off =
                 !got ||
                 Math.abs(got.width - want) > TOLERANCE ||
-                (wideChat
-                    ? Math.abs(got.left - ((got.column - 840) / 2 + 29)) > TOLERANCE ||
-                      Math.abs(got.right - (got.column - 840) / 2) > TOLERANCE
-                    : Math.abs(got.left - got.right) > TOLERANCE ||
-                      (!capped && Math.abs(got.left - gutter) > TOLERANCE));
+                Math.abs(got.left - got.right) > TOLERANCE ||
+                (!capped && Math.abs(got.left - gutter) > TOLERANCE);
             if (off) failures++;
             results.push({
                 view,
