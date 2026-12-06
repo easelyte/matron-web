@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { act, useRef } from "react";
+import React, { act, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { rowOffsets, useWindowedList, windowRange } from "../../../src/journal/windowing";
@@ -54,6 +54,7 @@ function List({
     isScrollingDown,
     resetKey,
     onWindowed,
+    onCommit,
 }: {
     keys: string[];
     followTail: boolean;
@@ -61,8 +62,12 @@ function List({
     isScrollingDown?: () => boolean;
     resetKey?: string;
     onWindowed?: (windowed: ReturnType<typeof useWindowedList>) => void;
+    onCommit?: () => void;
 }): React.ReactElement {
     const scrollRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        onCommit?.();
+    });
     const windowed = useWindowedList({
         scrollRef,
         keys,
@@ -256,6 +261,33 @@ describe("useWindowedList", () => {
         scrollingDown = false;
         render(keys.slice(2));
         expect(scroller().scrollTop).toBe(900);
+    });
+
+    it("drops the own-message reading anchor when a send or jump resumes following during layout", () => {
+        withLayout();
+        const keys = [...rows(30), "own-message", ...rows(10, "reply")];
+        let following = false;
+        const canFollowTail = (): boolean => following;
+        const render = (keys: string[], onCommit?: () => void): void => {
+            act(() => root.render(React.createElement(List, { keys, followTail: false, canFollowTail, onCommit })));
+        };
+        render(keys);
+        act(() => {
+            scroller().scrollTop = 3000;
+            scroller().dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        expect(topOf("own-message")).toBe(0);
+        // The send/jump layout effect precedes the windowing layout effect, while its
+        // React followTail prop and render-time scrollTop still describe the old place.
+        render([...keys, "chunk1"], () => {
+            following = true;
+            scroller().scrollTop = scroller().scrollHeight;
+        });
+        expect(scroller().scrollTop).toBe(scroller().scrollHeight - VIEWPORT);
+        const bottom = scroller().scrollTop;
+        render([...keys, "chunk1", "chunk2", "chunk3"]);
+        expect(scroller().scrollTop).toBe(scroller().scrollHeight - VIEWPORT);
+        expect(scroller().scrollTop).toBeGreaterThan(bottom);
     });
 
     it("opens a new list at its tail even though the reader had scrolled away in the last one", () => {

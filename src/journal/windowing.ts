@@ -85,7 +85,7 @@ interface WindowedListOptions {
     /** Keep the scroller pinned to the bottom while heights settle. */
     followTail: boolean;
     /**
-     * Opt in to input-first tail following: the guard is synchronous, before the caller's
+     * Opt in to input-first tail following: this is authoritative even before the caller's
      * follow state has committed. Only follow at the actual tail, skip redundant writes,
      * and measure the rows with fractional precision.
      */
@@ -156,7 +156,9 @@ export function useWindowedList({
     // The caller going back to the tail (jump to bottom, sending a message) overrides it.
     if (followTail && !previousFollowTail.current) scrolledAway.current = false;
     previousFollowTail.current = followTail;
-    const following = followTail && !scrolledAway.current && (canFollowTail?.() ?? true);
+    // In the new look, the synchronous decision wins in both directions. Otherwise a
+    // send/jump can leave an old reading anchor active until the next React render.
+    const following = canFollowTail?.() ?? (followTail && !scrolledAway.current);
     const followTailRef = useRef(following);
     const [, setTick] = useState(0);
     const rerender = useCallback(() => setTick((tick) => tick + 1), []);
@@ -251,7 +253,7 @@ export function useWindowedList({
     const captureAnchor = useCallback((): void => {
         // A following new-look list doesn't need a reading anchor. Capture it when
         // the reader actually leaves the tail, not on each opening/settling pass.
-        if (canFollowTail && followTailRef.current && canFollowTail()) {
+        if (canFollowTail?.()) {
             anchor.current = null;
             return;
         }
@@ -288,7 +290,8 @@ export function useWindowedList({
             const scroller = scrollRef.current;
             const before = beforeRef.current;
             if (!scroller || !before || !hasLayout()) return;
-            if (followTailRef.current && (canFollowTail?.() ?? true)) {
+            if (canFollowTail?.() ?? followTailRef.current) {
+                anchor.current = null;
                 // A redundant write can cancel native momentum even when the value is unchanged.
                 if (!canFollowTail || scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 1)
                     scroller.scrollTop = scroller.scrollHeight;
@@ -296,7 +299,10 @@ export function useWindowedList({
             }
             const current = anchor.current;
             if (!current) return;
-            if (scrollTop !== undefined && Math.abs(scrollTop - current.scrollTop) >= 1) return;
+            if (scrollTop !== undefined && Math.abs(scrollTop - current.scrollTop) >= 1) {
+                anchor.current = null;
+                return;
+            }
             const index = renderedKeys.current.indexOf(current.key);
             if (index < 0) return;
             const { start, end } = rendered.current;
@@ -340,12 +346,12 @@ export function useWindowedList({
             return changedViewport && rendered.current.end - rendered.current.start !== renderedKeys.current.length;
         const next = windowRange(
             rowOffsets(renderedKeys.current, (key) => heights.current.get(key) ?? estimate(key)),
-            followTailRef.current ? Number.MAX_SAFE_INTEGER : current.top,
+            (canFollowTail?.() ?? followTailRef.current) ? Number.MAX_SAFE_INTEGER : current.top,
             current.height,
             OVERSCAN_PX,
         );
         return !sameRange(next, rendered.current);
-    }, [readViewport, estimate]);
+    }, [readViewport, estimate, canFollowTail]);
 
     // Read while rendering, before this commit's layout effects move anything.
     const scrollTopAtRender = scrollRef.current?.scrollTop;
