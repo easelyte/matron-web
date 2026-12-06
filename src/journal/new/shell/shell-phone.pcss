@@ -65,6 +65,56 @@ Please see LICENSE files in the repository root for full details.
         --mn-phone-tab-bottom: min(18px, env(safe-area-inset-bottom, 0px));
     }
 
+    /* Installed root headers share the prototype's 8 + 44px row, measured
+       from the end of the system status band, not from the screen edge. */
+    [data-phone-home-screen]
+        [data-look="new"]
+        :is(.mn_FyHeader, .mj_ConversationListHeader, .mn_MemHeader, .mn_Search_header) {
+        padding-block: var(--matron-space-4) 0;
+        padding-inline: var(--matron-space-7);
+    }
+
+    [data-phone-home-screen] [data-look="new"] .mn_MemBarCapsule {
+        box-sizing: border-box;
+    }
+
+    /* For you's 40px tabs have a 44px hit area. Preserve the prototype's
+       3px gap below the title row after the hit-area padding. */
+    [data-phone-home-screen] [data-look="new"] .mn_FyTabs {
+        margin-top: calc(var(--matron-space-1) / -2);
+    }
+
+    /* Even line boxes keep text centred on whole pixels in glass rows.
+       Unitless leading (or an odd line box) can introduce fractional origins. */
+    [data-look="new"]
+        :is(.mn_FyHeader_title, .mj_ConversationListTitle, .mn_MemHeader_title, .mn_Search_title, .mn_ShellMore_title) {
+        line-height: var(--matron-height-glass);
+    }
+
+    [data-look="new"] :is(.mn_MemHeader_count, .mn_Boxes_count, .mn_FyTab_count) {
+        line-height: var(--mn-header-line-meta);
+    }
+
+    [data-look="new"] :is(.mn_FyTab, .mn_MemTab) {
+        line-height: var(--mn-header-line-label);
+    }
+
+    [data-look="new"] .mj_TrackerDetail_head :is(.mj_TrackerItemHead_kind, .mj_TrackerItemHead_age) {
+        line-height: var(--mn-header-line-meta);
+    }
+
+    [data-look="new"] .mn_SetPeopleHead .mn_SetBack {
+        line-height: var(--mn-header-line-label);
+    }
+
+    [data-look="new"] .mn_SetHead {
+        align-items: center;
+    }
+
+    [data-look="new"] .mn_SetHead .mn_SetDone {
+        line-height: var(--mn-header-line-label);
+    }
+
     /* Paint the document itself too: iOS samples it for native status chrome. */
     :root:has(.mj_App_wrapper[data-shell="new"]),
     body:has(.mj_App_wrapper[data-shell="new"]) {

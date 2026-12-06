@@ -129,8 +129,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-head-button-radius: 6px;
     --mn-pending-head-badge-x: 20.5px;
     --mn-pending-head-badge-y: -5px;
-    --mn-pending-head-phone-title-lh: 18px;
-    --mn-pending-head-phone-meta-lh: 16px;
+    --mn-pending-head-phone-title-lh: var(--mn-header-line-title);
+    --mn-pending-head-phone-meta-lh: var(--mn-header-line-meta);
     --mn-pending-head-phone-pad-top: 6px;
 
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -194,7 +194,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatHeader .mj_ChatHeader_truncated {
-    line-height: 1.1;
+    line-height: inherit;
     letter-spacing: -0.005em;
 }
 
@@ -1452,10 +1452,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
         font-size: var(--mn-pending-type-chat-title);
         line-height: var(--mn-pending-head-phone-title-lh);
-    }
-
-    [data-look="new"] .mj_ChatHeader .mj_ChatHeader_truncated {
-        line-height: inherit;
     }
 
     /* The mission chip joins the meta line, as its number alone, and the folder gives way. */

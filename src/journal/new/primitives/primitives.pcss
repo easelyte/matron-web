@@ -15,6 +15,11 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] {
     --mn-pending-glyph: 18px;
+    --mn-header-line-meta: 16px;
+    --mn-header-line-title: 18px;
+    --mn-header-line-label: 20px;
+    --mn-header-line-sheet: 24px;
+    --mn-header-line-page: 26px;
     --mn-pending-radius-button: 8px;
     --mn-pending-radius-field: 11px;
     --mn-pending-badge-header-width: 27px;
@@ -760,4 +765,21 @@ Please see LICENSE files in the repository root for full details.
     position: absolute;
     inset: calc((var(--matron-height-send) - var(--matron-height-glass)) / 2);
     border-radius: 50%;
+}
+
+/* Phone sheet titles share the even line boxes of the screen chrome,
+   including sheets portalled outside the app frame. */
+@media (max-width: 599px) {
+    [data-look="new"] :is(.mn_Sheet_title, .mn_ShortcutSheet_title, .mn_MemBar_title) {
+        line-height: var(--mn-header-line-sheet);
+    }
+
+    [data-look="new"].mn_Sheet_confirm .mn_Sheet_title,
+    [data-look="new"] .mn_Cs_title {
+        line-height: var(--mn-header-line-label);
+    }
+
+    [data-look="new"] .mn_Ns_title {
+        line-height: var(--mn-header-line-meta);
+    }
 }

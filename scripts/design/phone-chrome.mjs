@@ -62,13 +62,18 @@ const HEADERS = [
     "more",
     "search",
     "settings-people",
+    "room",
+    "memory",
+    "memory-new",
+    "newsession",
+    "projects-picker",
 ];
 const BARS = { chat: ".mj_Composer_wrapper:visible", coordinator: ".mj_Composer_wrapper:visible" };
 BARS["for-you-item"] = ".mn_FyDetail .mj_TrackerComposer_row:visible";
 
 async function facts(tab) {
     return tab.evaluate(
-        ({ bar }) => {
+        ({ bar, name }) => {
             const vh = innerHeight;
             const vw = innerWidth;
             const shown = (el) => {
@@ -123,7 +128,50 @@ async function facts(tab) {
             const rows = document.querySelector(".mn_FyRows");
             const first = rows?.querySelector(".mn_FyRow");
             const underline = document.querySelector(".mn_FyTabs");
+            const fyHeader = document.querySelector(".mn_FyHeader");
+            const fyTitle = fyHeader?.querySelector(".mn_FyHeader_title");
+            let fyBaseline = null;
+            if (name === "for-you" && fyTitle) {
+                // A zero-size inline block's bottom edge is its text baseline.
+                const marker = document.createElement("span");
+                marker.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+                fyTitle.append(marker);
+                fyBaseline = rect(marker).bottom;
+                marker.remove();
+            }
+            const titleSelector = {
+                "for-you": ".mn_FyHeader_title",
+                chats: ".mj_ConversationListTitle",
+                chat: ".mj_ChatHeader_heading",
+                coordinator: ".mj_ChatHeader_heading",
+                room: ".mj_ChatHeader_heading",
+                memory: ".mn_MemBar_title",
+                "memory-new": ".mn_MemBar_title",
+                newsession: ".mn_Ns_title",
+                "projects-picker": ".mn_PxSheet .mn_PxSide_title",
+                "for-you-item": ".mj_TrackerItemHead_kind",
+                projects: ".mn_PxBar_title",
+                project: ".mn_PageTitle",
+                mission: ".mn_PageTitle",
+                boxes: ".mn_Boxes_title",
+                settings: ".mn_SetHead_title",
+                "settings-people": ".mn_SetPeopleHead h2",
+                memories: ".mn_MemHeader_title",
+                search: ".mn_Search_title",
+                more: ".mn_ShellMore_title",
+                tasks: ".mj_ChatTasks_title",
+            }[name];
+            const title = titleSelector && [...document.querySelectorAll(titleSelector)].find(shown);
             return {
+                titleExpected: !!titleSelector,
+                titleLeading: title ? parseFloat(getComputedStyle(title).lineHeight) : null,
+                titleTop: rect(title)?.top,
+                titleHeight: rect(title)?.height,
+                fyTabsTop: rect(document.querySelector(".mn_FyTab"))?.top,
+                fyBaseline,
+                fyTitleTop: rect(fyTitle)?.top,
+                fyTitleHeight: rect(fyTitle)?.height,
+                fyHeaderHeight: rect(fyHeader)?.height,
                 top,
                 topName,
                 contentPadding: parseFloat(getComputedStyle(document.querySelector(".mj_App")).paddingBottom),
@@ -145,10 +193,12 @@ async function facts(tab) {
                 gapBetween: tb && sb ? sb.left - tb.right : null,
                 bar: bb && { left: bb.left, right: vw - bb.right, bottom: vh - bb.bottom, height: bb.height },
                 firstRowInset:
-                    first && underline ? first.getBoundingClientRect().top - underline.getBoundingClientRect().bottom : null,
+                    first && underline
+                        ? first.getBoundingClientRect().top - underline.getBoundingClientRect().bottom
+                        : null,
             };
         },
-        { bar: BARS[tab.__name] ?? null },
+        { bar: BARS[tab.__name] ?? null, name: tab.__name },
     );
 }
 
@@ -188,7 +238,27 @@ async function main() {
                         const bad = (message) => problems.push(`${id}: ${message}`);
                         const near = (a, b) => Math.abs(a - b) <= 1;
                         if (HEADERS.includes(name) && f.top < top + HEADER_GAP)
-                            bad(`title block starts at ${f.top.toFixed(1)} (${f.topName}), want >= ${top + HEADER_GAP}`);
+                            bad(
+                                `title block starts at ${f.top.toFixed(1)} (${f.topName}), want >= ${top + HEADER_GAP}`,
+                            );
+                        if (f.titleExpected && f.titleLeading === null) bad("missing visible header title");
+                        if (f.titleLeading !== null && f.titleLeading % 2 !== 0)
+                            bad(`non-even header title line height ${f.titleLeading}`);
+                        if (
+                            ["chats", "search", "memories"].includes(name) &&
+                            (f.titleTop !== top + 8 || f.titleHeight !== 44)
+                        )
+                            bad(`root header title top/height ${f.titleTop}/${f.titleHeight}, want ${top + 8}/44`);
+                        if (name === "for-you") {
+                            if (f.fyTitleTop !== top + 8 || f.fyTitleHeight !== 44 || f.fyHeaderHeight !== 52)
+                                bad(
+                                    `For you header title top/height, header height ${f.fyTitleTop}/${f.fyTitleHeight}/${f.fyHeaderHeight}, want ${top + 8}/44/52`,
+                                );
+                        }
+                        if (name === "for-you" && f.fyBaseline !== top + 40)
+                            bad(`For you title baseline ${f.fyBaseline}, want ${top + 40}`);
+                        if (name === "for-you" && f.fyTabsTop !== top + 55)
+                            bad(`For you tabs start at ${f.fyTabsTop}, want ${top + 55}`);
                         if (page.tabBar) {
                             if (!near(f.contentPadding, TAB_BAR + TAB_BOTTOM))
                                 bad(`content padding ${f.contentPadding}, want ${TAB_BAR + TAB_BOTTOM}`);
@@ -196,22 +266,27 @@ async function main() {
                             if (!t) bad("no tab bar");
                             else {
                                 if (!near(t.height, TAB_BAR)) bad(`tab bar ${t.height} high, want ${TAB_BAR}`);
-                                if (t.left < 16 || t.right < 16) bad(`tab bar not in from the sides (${t.left}, ${t.right})`);
+                                if (t.left < 16 || t.right < 16)
+                                    bad(`tab bar not in from the sides (${t.left}, ${t.right})`);
                                 if (t.alpha >= 1 || !t.shadow || !t.blur)
                                     bad(
                                         `tab bar is a flat strip (alpha ${t.alpha}, shadow ${t.shadow}, blur ${t.blur}), want glass`,
                                     );
-                                if (t.radius < TAB_BAR / 2 - 1) bad(`tab bar corner ${t.radius}, want a ${TAB_BAR / 2} pill`);
-                                if (!near(t.bottom, TAB_BOTTOM)) bad(`tab bar ${t.bottom} above the bottom, want ${TAB_BOTTOM}`);
+                                if (t.radius < TAB_BAR / 2 - 1)
+                                    bad(`tab bar corner ${t.radius}, want a ${TAB_BAR / 2} pill`);
+                                if (!near(t.bottom, TAB_BOTTOM))
+                                    bad(`tab bar ${t.bottom} above the bottom, want ${TAB_BOTTOM}`);
                                 if (t.left <= 0) bad("tab bar touches the left edge");
                             }
                             const s = f.search;
                             if (!s) bad("no search circle");
                             else {
-                                if (!near(s.width, TAB_BAR) || !near(s.height, TAB_BAR)) bad(`search ${s.width}x${s.height}, want a ${TAB_BAR} circle`);
+                                if (!near(s.width, TAB_BAR) || !near(s.height, TAB_BAR))
+                                    bad(`search ${s.width}x${s.height}, want a ${TAB_BAR} circle`);
                                 if (s.alpha >= 1 || !s.shadow || !s.blur) bad("search circle is flat, want glass");
                                 if (!(f.gapBetween > 0)) bad(`search circle is not separate (gap ${f.gapBetween})`);
-                                if (!near(s.bottom, TAB_BOTTOM)) bad(`search ${s.bottom} above the bottom, want ${TAB_BOTTOM}`);
+                                if (!near(s.bottom, TAB_BOTTOM))
+                                    bad(`search ${s.bottom} above the bottom, want ${TAB_BOTTOM}`);
                             }
                         }
                         if (BARS[name]) {
