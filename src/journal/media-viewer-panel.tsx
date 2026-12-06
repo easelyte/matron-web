@@ -189,30 +189,79 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
     };
 }
 
+/** Touch taps must not wait for WebKit's compatibility click/double-tap recognition.
+ * Activate a single stationary touch on release, cancel its synthetic mouse events, and
+ * leave ordinary clicks (mouse, keyboard and assistive technology) alone.
+ */
+function ZoomButton({
+    label,
+    activate,
+    children,
+}: {
+    label: string;
+    activate: () => void;
+    children: React.ReactNode;
+}): React.ReactElement {
+    const start = useRef<{ id: number; x: number; y: number } | null>(null);
+    const isTap = (touch: React.Touch): boolean => {
+        const origin = start.current;
+        return (
+            origin !== null &&
+            touch.identifier === origin.id &&
+            Math.hypot(touch.clientX - origin.x, touch.clientY - origin.y) <= 10
+        );
+    };
+    return (
+        <button
+            type="button"
+            className="mj_MediaViewer_zoomBtn"
+            aria-label={label}
+            onClick={activate}
+            onTouchStart={(event) => {
+                const touch = event.touches[0];
+                start.current =
+                    event.touches.length === 1 ? { id: touch.identifier, x: touch.clientX, y: touch.clientY } : null;
+            }}
+            onTouchMove={(event) => {
+                if (event.touches.length !== 1 || !isTap(event.touches[0])) start.current = null;
+            }}
+            onTouchCancel={() => {
+                start.current = null;
+            }}
+            onTouchEnd={(event) => {
+                const tap =
+                    event.touches.length === 0 && event.changedTouches.length === 1 && isTap(event.changedTouches[0]);
+                start.current = null;
+                // If the browser cannot cancel the click, let onClick handle it instead.
+                if (!tap || !event.cancelable) return;
+                event.preventDefault();
+                activate();
+            }}
+        >
+            {children}
+        </button>
+    );
+}
+
 function ZoomControls({ api, percent }: { api: ZoomApi; percent: number }): React.ReactElement {
     return (
         <div className="mj_MediaViewer_zoom" role="group" aria-label="Zoom controls">
-            <button type="button" className="mj_MediaViewer_zoomBtn" aria-label="Zoom out" onClick={api.zoomOut}>
+            <ZoomButton label="Zoom out" activate={api.zoomOut}>
                 <ZoomOutIcon aria-hidden />
-            </button>
+            </ZoomButton>
             <span className="mj_MediaViewer_zoomPct" aria-live="off">
                 {percent}%
             </span>
-            <button type="button" className="mj_MediaViewer_zoomBtn" aria-label="Zoom in" onClick={api.zoomIn}>
+            <ZoomButton label="Zoom in" activate={api.zoomIn}>
                 <ZoomInIcon aria-hidden />
-            </button>
+            </ZoomButton>
             <span className="mj_MediaViewer_zoomSep" aria-hidden />
-            <button
-                type="button"
-                className="mj_MediaViewer_zoomBtn"
-                aria-label="Toggle fit and 100%"
-                onClick={api.toggleFit}
-            >
+            <ZoomButton label="Toggle fit and 100%" activate={api.toggleFit}>
                 <FitIcon aria-hidden />
-            </button>
-            <button type="button" className="mj_MediaViewer_zoomBtn" aria-label="Reset zoom" onClick={api.reset}>
+            </ZoomButton>
+            <ZoomButton label="Reset zoom" activate={api.reset}>
                 <ResetIcon aria-hidden />
-            </button>
+            </ZoomButton>
         </div>
     );
 }
