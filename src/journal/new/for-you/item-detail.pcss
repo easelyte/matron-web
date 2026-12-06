@@ -465,6 +465,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerBodyHead + .mj_TrackerItemBody:has(.mn_MarkdownTable),
 [data-look="new"] .mn_FyDetail .mj_TrackerComment_agent .mj_TrackerProse:has(.mn_MarkdownTable) {
     box-sizing: border-box;
+    width: calc(100% - var(--mn-fy-indent));
     max-width: min(var(--mn-pending-bubble-max), calc(100% - var(--mn-fy-indent)));
 }
 

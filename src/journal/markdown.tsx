@@ -638,14 +638,14 @@ export function isSameOriginImage(src: string): boolean {
 }
 
 function componentsFor(source: string, onTrackerLink?: TrackerLinkHandler, skin?: ChatsSkin, richText = false) {
-    // Keep single-word cells (including hyphenated identifiers) atomic. Longer
+    // Keep short single-word cells (including hyphenated identifiers) atomic. Longer
     // cells can shrink and wrap naturally, so only a truly wide table scrolls.
     const cell =
         (Tag: "th" | "td") =>
         ({ node, ...props }: ComponentPropsWithoutRef<"td"> & ExtraProps) => (
             <Tag
                 {...props}
-                className={node && /^\S+$/.test(hastText(node).trim()) ? "mn_MarkdownCellAtomic" : props.className}
+                className={node && /^\S{1,12}$/.test(hastText(node).trim()) ? "mn_MarkdownCellAtomic" : props.className}
             />
         );
     return {

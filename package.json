@@ -77,7 +77,8 @@
         "design:ios-tap": "node scripts/design/ios-tap.mjs",
         "design:boot": "node scripts/design/boot.mjs",
         "design:empty-states": "node scripts/design/empty-states.mjs",
-        "design:errors": "node scripts/design/errors.mjs"
+        "design:errors": "node scripts/design/errors.mjs",
+        "design:item-drop": "node scripts/design/item-drop.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

@@ -51,10 +51,10 @@ The application icon:
 
 ## Quick summary
 
-| Status | Count |
-| --- | --- |
-| Passed | 12 |
-| Pending | 2 |
+| Artifact | SHA-256 | Status |
+| --- | --- | --- |
+| Package | \`0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\` | Passed |
+| Notes | — | Pending |
 
 ## Device matrix
 

@@ -151,12 +151,28 @@ describe("the new look's item detail", () => {
         expect(times).toEqual(["14 min ago", "6 min ago"]);
     });
 
-    it("asks an open approval's question in the reply field, with a paperclip and an up arrow", async () => {
+    it("asks an open approval's question in the reply field, with a plus and an up arrow", async () => {
         await mount("new", question({ labels: ["consent"], actions: ["Approve", "Decline"] }));
         const field = container!.querySelector<HTMLTextAreaElement>(".mj_TrackerComposer_input")!;
         expect(field.placeholder).toBe("Ask a question first…");
         expect(container!.querySelector(".mj_TrackerComposer_send path")!.getAttribute("d")).toContain("M12 19V6");
         expect(container!.querySelector(".mj_TrackerFields")?.textContent ?? "").not.toContain("consent");
+    });
+
+    it("stages a dropped file in the item reply tray", async () => {
+        await mount("new", question());
+        const composer = container!.querySelector(".mj_TrackerComposer")!;
+        const file = new File(["hello"], "dropped.txt", { type: "text/plain" });
+        const event = new Event("drop", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [file] } });
+        act(() => composer.dispatchEvent(event));
+        expect(text(".mj_TrackerComposer_chipName")).toBe("dropped.txt");
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("uses the chat attach glyph", async () => {
+        await mount("new", question());
+        expect(container!.querySelector(".mj_TrackerComposer_attach .mn_BarGlyph")).not.toBeNull();
     });
 
     it("draws a session-start approval's card with a Task head and Decline, and no consent link", async () => {

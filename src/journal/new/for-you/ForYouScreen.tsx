@@ -43,6 +43,7 @@ import {
 } from "./model";
 import { RichTextContext } from "../../markdown";
 import "../rich-text.pcss";
+import "../composer-drop.pcss";
 import "./for-you.pcss";
 import "./item-detail.pcss";
 
