@@ -68,7 +68,7 @@ import {
     workerKind,
 } from "./client";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
-import { isImeComposing, isSendKey, useAutoGrow } from "./composer-input";
+import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
 import { effectiveUnread } from "./conversation-flags";
 import { chipHeadline, chipLabel, isEarlierLink, linkLine, missionSections } from "./conversation-missions";
@@ -9014,6 +9014,7 @@ function Composer({
     const resizeAfterRecall = useRef(false);
     // Size the box to its content for every body change: typing, a restored draft, a recalled line.
     const textareaRef = useAutoGrow(textarea, body, chatsSkin ? CHATS_FIELD_MAX_PX : undefined);
+    const enterKeyHint = useComposerEnterKeyHint();
     useLayoutEffect(() => {
         if (!resizeAfterRecall.current || !textarea.current) return;
         resizeAfterRecall.current = false;
@@ -9157,6 +9158,7 @@ function Composer({
                                     className="mj_ComposerInput_input"
                                     ref={textareaRef}
                                     rows={1}
+                                    enterKeyHint={enterKeyHint}
                                     value={body}
                                     onBlur={flushDraft}
                                     onChange={(event) => {

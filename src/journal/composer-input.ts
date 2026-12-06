@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import type React from "react";
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 /** The composer grows with its content up to this height (eight lines), then scrolls. */
 export const COMPOSER_MAX_HEIGHT_PX = 144;
@@ -24,10 +24,86 @@ export function isImeComposing(event: React.KeyboardEvent): boolean {
     return event.nativeEvent.isComposing || event.keyCode === 229;
 }
 
-/** The send key: Enter without Shift (Shift+Enter inserts a newline), and not mid-composition. */
+/*
+ * Touch typing: an on-screen keyboard has no Shift+Return, so there Return must insert a new line
+ * and only the Send button sends. We treat typing as on-screen when the only pointer is coarse (a
+ * phone or a tablet without a trackpad) and no hardware keyboard has been seen. A hardware keyboard
+ * shows itself by keys an on-screen keyboard does not send (Tab, Escape, arrows, a lone modifier)
+ * or by a Cmd/Ctrl/Alt chord; from then on Return sends again, as on desktop.
+ */
+const HARDWARE_ONLY_KEYS = new Set([
+    "Tab",
+    "Escape",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Shift",
+    "Control",
+    "Alt",
+    "Meta",
+    "CapsLock",
+]);
+let hardwareKeyboardSeen = false;
+const touchListeners = new Set<() => void>();
+let listening = false;
+
+function onAnyKeyDown(event: KeyboardEvent): void {
+    if (hardwareKeyboardSeen) return;
+    if (HARDWARE_ONLY_KEYS.has(event.key) || event.metaKey || event.ctrlKey || event.altKey) {
+        hardwareKeyboardSeen = true;
+        document.removeEventListener("keydown", onAnyKeyDown, true);
+        touchListeners.forEach((listener) => listener());
+    }
+}
+
+function coarseOnly(): boolean {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches;
+}
+
+/** True when Return should insert a new line because typing is on an on-screen keyboard. */
+export function isTouchTyping(): boolean {
+    if (hardwareKeyboardSeen || !coarseOnly()) return false;
+    if (!listening && typeof document !== "undefined") {
+        listening = true;
+        document.addEventListener("keydown", onAnyKeyDown, true);
+    }
+    return true;
+}
+
+function subscribeTouchTyping(listener: () => void): () => void {
+    touchListeners.add(listener);
+    return () => touchListeners.delete(listener);
+}
+
+/**
+ * The `enterKeyHint` for a composer: "enter" while typing on an on-screen keyboard (Return makes a
+ * new line there), otherwise "send".
+ */
+export function useComposerEnterKeyHint(): "enter" | "send" {
+    return useSyncExternalStore(
+        subscribeTouchTyping,
+        () => (isTouchTyping() ? "enter" : "send"),
+        () => "send",
+    );
+}
+
+/** Test hook: forget a hardware keyboard seen by an earlier test. */
+export function resetTouchTypingForTests(): void {
+    hardwareKeyboardSeen = false;
+    if (listening) document.removeEventListener("keydown", onAnyKeyDown, true);
+    listening = false;
+}
+
+/**
+ * The send key: Enter without Shift (Shift+Enter inserts a newline), and not mid-composition. On an
+ * on-screen keyboard Return always inserts a newline; the Send button sends.
+ */
 export function isSendKey(event: React.KeyboardEvent): boolean {
     if (isImeComposing(event)) return false;
-    return event.key === "Enter" && !event.shiftKey;
+    if (event.key !== "Enter" || event.shiftKey) return false;
+    return !isTouchTyping();
 }
 
 /**

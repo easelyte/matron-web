@@ -27,7 +27,7 @@ import { type MatronJournalClient, type TrackerCommentOutcome, voiceNoteFile } f
 import { copyFeedback, useFeedback } from "../feedback";
 import { copyText } from "../clipboard";
 import { JumpToBottom } from "../jump-to-bottom";
-import { isSendKey } from "../composer-input";
+import { isSendKey, useComposerEnterKeyHint } from "../composer-input";
 import { stopSpawnedSession } from "../coordinator-consent";
 import { filesDeepLinkHash, handleViewerLinkClick, viewerFilePath } from "../files-link";
 import {
@@ -982,6 +982,7 @@ export function ItemDetail({
     // but only for the item that sent it and only if the focus is still nowhere (the drop itself):
     // a deliberate move to another control while the post was pending is left alone.
     const replyBoxRef = useRef<HTMLTextAreaElement>(null);
+    const replyEnterKeyHint = useComposerEnterKeyHint();
     const refocusReplyRef = useRef<string | null>(null);
     useEffect(() => {
         if (busy || refocusReplyRef.current === null) return;
@@ -2027,6 +2028,7 @@ export function ItemDetail({
                             ref={replyBoxRef}
                             className="mj_TrackerComposer_input"
                             rows={1}
+                            enterKeyHint={variant === "new" ? replyEnterKeyHint : undefined}
                             placeholder={
                                 variant !== "new"
                                     ? "Reply…"
