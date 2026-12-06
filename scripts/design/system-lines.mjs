@@ -153,6 +153,52 @@ try {
             }
         }
     }
+    // Coordinator-specific event cards: keep the existing disclosure content, but give each
+    // standalone event a visible card boundary. Regular chat system lines remain compact.
+    for (const width of [1440, 390]) {
+        for (const theme of ["light", "dark"]) {
+            const { context, page } = await openPage(browser, {
+                viewport: { width, height: 900 },
+                theme,
+                now: Date.parse("2026-06-10T10:42:00Z"),
+                url: `${base}/?screen=chats&chat=c-coord&coordinator=1&coordinatorIdentity=1&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&theme=${theme}`,
+            });
+            try {
+                const list = page.locator(".mj_ChatView_messageList");
+                const cards = list.locator(".mj_SystemNotice[data-notice-kind], .mj_TrackerMissionNotice");
+                assert.equal(await cards.count(), 3);
+                assert.equal(await list.locator(".mj_SystemCard").count(), 1);
+                assert.ok(await list.getByText("Build box → an agent chat · #4134").isVisible());
+                for (const card of await cards.all()) {
+                    const metrics = await card.evaluate((el) => {
+                        const style = getComputedStyle(el);
+                        return {
+                            border: style.borderTopWidth,
+                            radius: parseFloat(style.borderTopLeftRadius),
+                            padding: parseFloat(style.paddingTop),
+                            background: style.backgroundColor,
+                        };
+                    });
+                    assert.equal(metrics.border, "1px");
+                    assert.ok(
+                        metrics.radius > 0 && metrics.padding >= 8 && metrics.background !== "rgba(0, 0, 0, 0)",
+                        JSON.stringify(metrics),
+                    );
+                }
+                await list.getByText("1 important thing unseen").click();
+                assert.ok(await list.getByText("A chat is waiting for your review.").isVisible());
+                assert.equal(await list.locator(".mn_ItemRef").count(), 4);
+                await list.getByText("Build box → an agent chat · #4134").click();
+                await page.screenshot({ path: `${shots}/coordinator-${width}-${theme}.png` });
+                console.log("ok Coordinator event cards", width, theme);
+            } catch (error) {
+                console.error("Coordinator event cards", width, theme, error.message);
+                failures++;
+            } finally {
+                await context.close();
+            }
+        }
+    }
 } finally {
     await browser.close();
     server.close();

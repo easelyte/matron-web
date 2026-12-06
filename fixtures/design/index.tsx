@@ -56,6 +56,7 @@ import {
     CHATS_DEMO_PINS,
     CHATS_DEMO_SELECTED,
     chatsDemoEvents,
+    coordinatorIdentityEvents,
     ITEM_REF_TITLES,
     itemRefsEvent,
     chatsDemoHeaderData,
@@ -582,7 +583,10 @@ function mountChats(): void {
             });
         };
     }
+    if (params.has("coordinatorIdentity")) localStorage.setItem("matron.coordinatorAllEvents", "true");
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
+        if (params.has("coordinatorIdentity") && num === 12)
+            return { status: "found", hit: { kind: "mission", id: "mission_12", num, title: "Release readiness" } };
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
@@ -908,6 +912,9 @@ function mountChats(): void {
                         ? longThread()
                         : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
                     : [],
+        ...(params.has("coordinatorIdentity")
+            ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
+            : {}),
         pendingMessages: [],
         connection: "online",
         journalPins: params.get("pins") === "0" ? [] : CHATS_DEMO_PINS,
