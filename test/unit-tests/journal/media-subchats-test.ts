@@ -625,7 +625,7 @@ describe("the media browser", () => {
 
         await act(async () => tab(dialog, "Files").click());
         expect(dialog.querySelector(".mj_MediaBrowser_file")?.textContent).toContain("notes.zip");
-        expect(dialog.querySelector(".mj_MediaBrowser_file")?.textContent).toContain("4 KiB");
+        expect(dialog.querySelector(".mj_MediaBrowser_file")?.textContent).toContain("4 KB");
 
         await act(async () => tab(dialog, "Links").click());
         const link = dialog.querySelector<HTMLAnchorElement>("a.mj_MediaBrowser_link");

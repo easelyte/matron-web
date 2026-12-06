@@ -87,7 +87,7 @@ describe("media viewer in the new Chats look", () => {
         const header = container.querySelector(".mj_MediaViewer_header")!;
         expect(header.querySelector(".mn_MediaViewer_tile svg")).not.toBeNull();
         expect(header.querySelector(".mj_MediaViewer_name")!.textContent).toBe("build.png");
-        expect(header.querySelector(".mj_MediaViewer_meta")!.textContent).toBe("PNG · 1280 × 800 · 84 KiB");
+        expect(header.querySelector(".mj_MediaViewer_meta")!.textContent).toBe("PNG · 1280 × 800 · 86 KB");
         expect(header.querySelector(".mj_MediaViewer_count")!.textContent).toBe("File 1 of 2");
         // The stepper lives in the toolbar; there are no arrows over the file.
         expect(container.querySelector(".mj_MediaViewer_nav")).toBeNull();

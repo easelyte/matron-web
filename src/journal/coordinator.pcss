@@ -38,8 +38,14 @@ Please see LICENSE files in the repository root for full details.
     font: 500 12px/16px var(--mj-font-family-ui);
 }
 
-.mj_SettingsSheet_rowButton:hover {
+.mj_SettingsSheet_rowButton:hover:not(:disabled) {
     background: var(--mj-color-bg-subtle-primary);
+}
+
+/* Locked by an approval key: looks as unavailable as the switches beside it. */
+.mj_SettingsSheet_rowButton:disabled {
+    cursor: default;
+    opacity: 0.5;
 }
 
 .mj_SettingsSheet_rowButton:focus-visible {

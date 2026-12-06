@@ -141,12 +141,13 @@ export function buildMediaCorpus(events: readonly JournalEvent[]): MediaItem[] {
     return items;
 }
 
-// Machine size string ("1.4 MiB") — mirrors components.tsx `formatBytes`; shown in Fira Code.
+// Machine size string ("1.5 MB") — mirrors components.tsx `formatBytes`; shown in Fira Code.
 export function formatMediaSize(value?: number): string | undefined {
     if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
-    if (value < 1024) return `${value} B`;
-    if (value < 1024 * 1024) return `${Math.round(value / 1024)} KiB`;
-    return `${(value / 1024 / 1024).toFixed(1)} MiB`;
+    if (value < 1000) return `${value} B`;
+    // Roll over once the KB figure rounds to 1000, so 999,600 reads "1.0 MB", not "1000 KB".
+    if (Math.round(value / 1000) < 1000) return `${Math.round(value / 1000)} KB`;
+    return `${(value / 1000 / 1000).toFixed(1)} MB`;
 }
 
 export function mediaTypeLabel(item: MediaItem): string {
