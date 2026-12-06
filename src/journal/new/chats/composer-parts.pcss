@@ -173,19 +173,6 @@ Please see LICENSE files in the repository root for full details.
     font: inherit;
 }
 
-/* File-drop feedback stays inside the chat, above its header and composer. */
-[data-look="new"].mj_DragOverlay {
-    z-index: 50;
-    inset: var(--matron-space-6);
-    border: calc(2 * var(--matron-border-hair)) dashed var(--matron-accent-fill);
-    border-radius: var(--matron-radius-sheet);
-    background: color-mix(in srgb, var(--matron-surface-card) 82%, transparent);
-    box-shadow: var(--matron-shadow-popover);
-    color: var(--matron-accent-fill);
-    font-size: var(--matron-type-body);
-    font-weight: 600;
-}
-
 /* Attachment chips: a wrapping row, names and sizes even for thumbnails, inline controls. */
 [data-look="new"].mj_ChatView_body .mj_AttachmentTray {
     align-items: center;

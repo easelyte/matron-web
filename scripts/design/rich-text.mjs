@@ -92,20 +92,6 @@ try {
                         }));
                         const tables = [...root.querySelectorAll("table")].map((table) => {
                             const region = table.parentElement;
-                            const split = [];
-                            for (const cell of table.querySelectorAll("th,td")) {
-                                const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-                                while (walker.nextNode()) {
-                                    const node = walker.currentNode;
-                                    for (const word of node.data.matchAll(/\S+/g)) {
-                                        const r = document.createRange();
-                                        r.setStart(node, word.index);
-                                        r.setEnd(node, word.index + word[0].length);
-                                        if (new Set([...r.getClientRects()].map((rect) => rect.top)).size !== 1)
-                                            split.push(word[0]);
-                                    }
-                                }
-                            }
                             const aligned = [...table.tBodies[0].rows].every((row) =>
                                 [...row.cells].every(
                                     (c, i) =>
@@ -121,7 +107,21 @@ try {
                             const bounds = region.getBoundingClientRect(),
                                 bubble = root.getBoundingClientRect();
                             return {
-                                split,
+                                full:
+                                    Math.abs(
+                                        table.getBoundingClientRect().width -
+                                            (root.clientWidth -
+                                                parseFloat(getComputedStyle(root).paddingLeft) -
+                                                parseFloat(getComputedStyle(root).paddingRight)),
+                                    ) <= 3,
+                                contained: [...table.querySelectorAll("th,td")].every((cell) => {
+                                    const range = document.createRange();
+                                    range.selectNodeContents(cell);
+                                    const bounds = cell.getBoundingClientRect();
+                                    return [...range.getClientRects()].every(
+                                        (r) => r.left >= bounds.left - 1 && r.right <= bounds.right + 1,
+                                    );
+                                }),
                                 aligned,
                                 scroll,
                                 region: region.getAttribute("role"),
@@ -448,10 +448,11 @@ try {
                     );
                     check(
                         `${name} compact table fits`,
-                        m.tables[1]?.scroll === 0 && m.tables[1]?.width < m.tables[2]?.width,
+                        m.tables[1]?.scroll === 0 && m.tables[1]?.full && m.tables[1]?.contained,
                     );
                     for (const [i, t] of m.tables.entries()) {
-                        check(`${name} table ${i} unsplit words: ${t.split.join(",")}`, !t.split.length);
+                        check(`${name} table ${i} content contained`, t.contained);
+                        check(`${name} table ${i} fills message unless wide`, t.scroll > 0 || t.full);
                         check(`${name} table ${i} alignment`, t.aligned);
                         check(
                             `${name} table ${i} header surface`,
@@ -469,7 +470,7 @@ try {
                         );
                         check(
                             `${name} table ${i} wrap`,
-                            t.style.overflowWrap === "normal" &&
+                            t.style.overflowWrap === "anywhere" &&
                                 t.style.wordBreak === "normal" &&
                                 t.style.paddingLeft === t.header.paddingLeft &&
                                 t.header.textAlign === "left",
@@ -526,6 +527,10 @@ try {
                             el.scrollTop = 0;
                         });
                     await page.screenshot({ path: path.join(out, `${width}-${theme}-${look}.png`) });
+                    if (look === "detail") {
+                        await prose.locator("table").nth(1).scrollIntoViewIfNeeded();
+                        await page.screenshot({ path: path.join(out, `${width}-${theme}-detail-hash.png`) });
+                    }
                     if (look === "new") {
                         await prose.locator("table").first().scrollIntoViewIfNeeded();
                         await page.screenshot({ path: path.join(out, `${width}-${theme}-tables.png`) });

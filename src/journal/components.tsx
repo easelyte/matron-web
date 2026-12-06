@@ -68,6 +68,7 @@ import {
     workerKind,
 } from "./client";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
+import { ComposerAttach, useFileDrop } from "./composer-attachments";
 import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
 import { effectiveUnread } from "./conversation-flags";
@@ -172,7 +173,6 @@ import {
     CheckCircleIcon,
     Icon,
     XOctagonIcon,
-    PlusCircleIcon,
     RefreshIcon,
     ArrowUpCircleIcon,
     ProjectsIcon,
@@ -9064,7 +9064,6 @@ function Composer({
     const store = useMemo(() => makeRecentFoldersStore(state.session), [state.session]);
     const [dismissedSeq, setDismissedSeq] = useState(0);
     const textarea = useRef<HTMLTextAreaElement | null>(null);
-    const fileInput = useRef<HTMLInputElement>(null);
     const convoId = state.selectedConversationId;
     const feedback = useFeedback();
     const chatsSkin = useContext(ChatsLookContext);
@@ -9411,23 +9410,9 @@ function Composer({
                 ) : (
                     <div className="mj_ComposerRow">
                         {/* Mac composer: attach outside the field on the left; mic and the send glyph on the right. */}
-                        <button
-                            className="mj_ComposerControl mj_ComposerAttach"
-                            title="Attach a file"
-                            aria-label="Attach a file"
-                            onClick={() => fileInput.current?.click()}
-                        >
-                            {chatsSkin ? <chatsSkin.AttachGlyph /> : <PlusCircleIcon />}
-                        </button>
-                        <input
-                            ref={fileInput}
-                            type="file"
-                            multiple
-                            hidden
-                            onChange={(event) => {
-                                if (event.target.files) client.stageFiles([...event.target.files]);
-                                event.target.value = "";
-                            }}
+                        <ComposerAttach
+                            onFiles={(files) => client.stageFiles(files)}
+                            glyph={chatsSkin ? <chatsSkin.AttachGlyph /> : undefined}
                         />
                         <div className="mj_ComposerField" onClick={() => textarea.current?.focus()}>
                             <div className="mj_ComposerInput">
@@ -10014,7 +9999,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         shellLook === "new",
         useLook("chats") === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
     );
-    const [dragActive, setDragActive] = useState(state.dragActive);
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
     // The new Chats look's skin, once loaded; undefined renders the current look.
@@ -10121,7 +10105,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         closeFileViewer,
     ]);
 
-    const isFileDrag = (event: React.DragEvent): boolean => Array.from(event.dataTransfer.types).includes("Files");
     const selected = client.selectedConversation();
     const childMode = selected != null && isSubChat(selected);
 
@@ -10330,33 +10313,19 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
     const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode && !channelChat);
-    useEffect(() => {
-        if (chatsSkin) setDragActive(false);
-    }, [chatsSkin, state.selectedConversationId, dropAllowed]);
+    const drop = useFileDrop(
+        dropAllowed,
+        (files) => {
+            if (!childMode) client.stageFiles(files);
+        },
+        state.selectedConversationId,
+    );
     const chatView = state.selectedConversationId ? (
         <div
-            className={`mj_ChatView${dragActive ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
-            onDragOver={(event) => {
-                if (!isFileDrag(event)) return;
-                event.preventDefault();
-                if (dropAllowed) setDragActive(true);
-            }}
-            onDrop={(event) => {
-                if (!isFileDrag(event)) return;
-                event.preventDefault();
-                setDragActive(false);
-                if (childMode || !dropAllowed) return;
-                const files = [...event.dataTransfer.files];
-                if (files.length > 0) client.stageFiles(files);
-            }}
-            onDragLeave={(event) => {
-                const nextTarget = event.relatedTarget;
-                if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
-                setDragActive(false);
-            }}
-            onDragEnd={() => setDragActive(false)}
+            className={`mj_ChatView${drop.active ? " mj_ChatView_dragActive" : ""}${channelChat ? " mn_ChannelChat" : ""}`}
+            {...drop.handlers}
         >
-            {dragActive && dropAllowed && (
+            {drop.active && (
                 <div className="mj_DragOverlay" {...(chatsSkin ? lookAttribute("new") : {})} aria-hidden="true">
                     Drop files to attach
                 </div>

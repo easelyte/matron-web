@@ -242,11 +242,6 @@ export function SendGlyph(): React.ReactElement {
     return <PrototypeIcon name="send" className="mn_SendGlyph" />;
 }
 
-/** Attach: a plain plus, no circle. */
-export function AttachGlyph(): React.ReactElement {
-    return <PrototypeIcon name="plus" className="mn_BarGlyph" />;
-}
-
 /** Voice note: the mic capsule on its stand. */
 export function MicGlyph(): React.ReactElement {
     return <PrototypeIcon name="mic" className="mn_BarGlyph" />;
