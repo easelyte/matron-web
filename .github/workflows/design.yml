@@ -120,8 +120,10 @@ jobs:
             - run: node scripts/design/newsession.mjs --strict
             # The message bar in each chat view (a chat, the Coordinator, an agent room, a For you item,
             # an item in a chat's Tasks sidebar) at 1440, 1280, 1000, 772, 700 and 390: its column less
-            # the prototype's gutters (design/composer-width-reference.json), within 1px.
+            # the prototype's gutters (design/composer-width-reference.json), within 1px,
+            # except wide chat panes where Option B uses the 811px agent-to-system composer lane.
             - run: pnpm design:composer-width --strict
+            - run: pnpm design:chat-widths --strict
             # The Projects page, project page and mission page against the prototype's numbers
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off
             # by more than its tolerance fails, except the known differences listed in the script.

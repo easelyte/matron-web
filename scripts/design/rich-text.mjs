@@ -448,7 +448,11 @@ try {
                     );
                     check(
                         `${name} compact table fits`,
-                        m.tables[1]?.scroll === 0 && m.tables[1]?.width < m.tables[2]?.width,
+                        m.tables[1]?.scroll === 0 &&
+                            // Option B fills the wide agent lane even for compact tables.
+                            (width === 1440 && look === "new"
+                                ? Math.abs(m.tables[1]?.width - m.tables[2]?.width) <= 1
+                                : m.tables[1]?.width < m.tables[2]?.width),
                     );
                     for (const [i, t] of m.tables.entries()) {
                         check(`${name} table ${i} unsplit words: ${t.split.join(",")}`, !t.split.length);

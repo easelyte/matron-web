@@ -1094,6 +1094,25 @@ function mountChats(): void {
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
     const now = CHATS_DEMO_NOW;
+    if (parts === "widths") {
+        const timeline = chatsPartsState("timeline", convoId);
+        const cards = chatsPartsState("cards", convoId);
+        return {
+            ...timeline,
+            events: [
+                ...(timeline.events ?? []),
+                ...(cards.events ?? []).filter((event) => event.seq > 100),
+                {
+                    seq: 1000,
+                    ts: now + 1000,
+                    convo_id: convoId,
+                    sender: "agent:alice",
+                    type: "text",
+                    payload: { body: RICH_TEXT, from: "assistant" },
+                },
+            ],
+        };
+    }
     if (parts === "timeline")
         return {
             events: [...timelinePartsEvents(now, convoId), itemRefsEvent(convoId)],

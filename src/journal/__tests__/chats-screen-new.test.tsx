@@ -1638,7 +1638,10 @@ describe("new chat screen: message bar styles", () => {
     it("keeps the desktop bar in a narrow pane: the phone capsule needs a phone-size window", () => {
         const phone = css.slice(css.indexOf("@media (max-width: 599px)"));
         expect(phone).toMatch(/\.mj_Composer_wrapper \{\s*width: auto;/);
-        for (const block of css.split("@container mj-chat").slice(1))
+        for (const block of css
+            .split("@container mj-chat")
+            .slice(1)
+            .filter((block) => !block.startsWith(" (width > 880px)")))
             expect(block.slice(0, block.indexOf("\n}\n"))).not.toMatch(/\.mj_Composer_wrapper/);
     });
 
@@ -1649,7 +1652,7 @@ describe("new chat screen: message bar styles", () => {
         expect(css).toMatch(/line-height: var\(--mn-pending-field-line\);/);
     });
 
-    it("keeps the gutters without a card-width cap in every chat", () => {
+    it("keeps the default gutters outside the wide reading column", () => {
         expect(css).toMatch(
             /\.mj_ChatView_body \{[^}]*--mn-bar-width: calc\(100% - 2 \* var\(--mn-pending-cap-gap\)\);/,
         );
