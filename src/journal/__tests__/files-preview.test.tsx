@@ -114,6 +114,15 @@ describe("FilePreview dispatch (DOM)", () => {
         expect(container.querySelector("canvas.mj_FilesPdf_page")).not.toBeNull();
         expect(container.querySelector("object")).toBeNull(); // no active-document embed (F1)
     });
+    it("retains the old PDF error and retry", async () => {
+        const api = mockApi(meta({ mime: "application/pdf" }), {
+            fileBytes: jest.fn().mockRejectedValue(new Error("Invalid PDF")),
+        });
+        const { container } = await mount(<FilePreview api={api} path="/r/report.pdf" filename="report.pdf" />);
+        expect(container.textContent).toContain("This PDF couldn't be displayed here — download it to view.");
+        expect(container.textContent).toContain("Retry");
+        expect(container.querySelector(".mn_EmptyState")).toBeNull();
+    });
     it("renders an <audio> element for audio", async () => {
         const { container } = await mount(
             <FilePreview api={mockApi(meta({ mime: "audio/mpeg" }))} path="/r/song.mp3" filename="song.mp3" />,

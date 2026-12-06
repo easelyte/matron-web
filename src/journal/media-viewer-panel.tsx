@@ -447,6 +447,7 @@ function DownloadBody({ client, item }: BodyProps): React.ReactElement {
 }
 
 function PdfBody({ client, item, registerZoom, registerPage, announce }: BodyProps): React.ReactElement {
+    const chatsSkin = useContext(ChatsLookContext);
     const { url, loading: urlLoading, error: urlError, expired, retry } = useObjectUrl(client, item.mediaId);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const docRef = useRef<LoadedPdf | null>(null);
@@ -549,6 +550,7 @@ function PdfBody({ client, item, registerZoom, registerPage, announce }: BodyPro
 
     if (expired) return <ExpiredBody item={item} />;
     if (urlError || renderError) {
+        if (chatsSkin) return <chatsSkin.EmptyState icon="file">Couldn't show this PDF</chatsSkin.EmptyState>;
         return <MediaFailure onRetry={retry}>{urlError ?? renderError}</MediaFailure>;
     }
 

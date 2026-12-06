@@ -20,7 +20,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-mark-tint: 10%;
     --mn-pending-mark-radius: 2px;
     --mn-pending-results-bottom: 20px;
-    --mn-pending-empty-top: 40px;
     --mn-pending-stale-opacity: 0.55;
 }
 
@@ -240,26 +239,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_Search_notice {
     color: var(--matron-status-failed);
-}
-
-[data-look="new"] .mn_Search_empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--matron-space-2);
-    padding: var(--mn-pending-empty-top) var(--matron-space-7);
-    color: var(--matron-text-tertiary);
-    text-align: center;
-}
-
-[data-look="new"] .mn_Search_emptyTitle,
-[data-look="new"] .mn_Search_emptyHint {
-    margin: 0;
-}
-
-[data-look="new"] .mn_Search_emptyTitle {
-    color: var(--matron-text-primary);
-    font-weight: var(--mn-pending-weight-semibold);
 }
 
 /* ---------- Phone width: large title and roomier rows (the field is the shared capsule) ---------- */

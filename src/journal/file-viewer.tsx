@@ -10,10 +10,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { MatronJournalClient } from "./client";
 import { FILE_VIEWER_OPEN, filesDeepLinkHash, viewerFilePath, type FileViewerTarget } from "./files-link";
 import type { FileMeta } from "./files/filesApi";
-import { FilePreview } from "./files/preview/FilePreview";
+import { deferred } from "./lazy";
 import { PreviewStatus } from "./files/preview/PreviewChrome";
 import { CloseIcon } from "./icons";
 import type { FileLinkIntercept } from "./new/file-preview/open";
+
+// Keep the panel shell and its focus management synchronous; only the file renderer loads later.
+const FilePreview = deferred<React.ComponentProps<typeof import("./files/preview/FilePreview").FilePreview>>(
+    () => import("./files/preview/FilePreview").then((module) => module.FilePreview),
+    (_props, failed) => (
+        <PreviewStatus variant={failed ? "error" : "loading"}>
+            {failed ? "Couldn't load this. Check your connection and try again." : "Loading…"}
+        </PreviewStatus>
+    ),
+);
 
 /** A small event boundary keeps markdown and tracker links independent of app/client state. */
 export function useFileViewerPanel(

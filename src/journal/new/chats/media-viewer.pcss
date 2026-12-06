@@ -188,3 +188,12 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"].mn_MediaViewer .mj_MediaViewer_stage:has(> .mj_FilesPreview_status) .mj_MediaViewer_zoom {
     display: none;
 }
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer_main > .mn_EmptyState {
+    flex: 1;
+}
+
+[data-look="new"].mn_MediaViewer .mj_MediaViewer:has(.mj_MediaViewer_main > .mn_EmptyState) .mj_MediaViewer_caption,
+[data-look="new"].mn_MediaViewer .mj_MediaViewer:has(.mj_MediaViewer_main > .mn_EmptyState) .mj_MediaViewer_thumbs {
+    display: none;
+}
