@@ -1,0 +1,96 @@
+[data-look="new"] .mj_PromptCard.mj_ReplyCard {
+    --reply-height: var(--matron-height-control);
+    --reply-hit: var(--matron-height-glass);
+    --reply-pad: var(--matron-space-4);
+    --reply-lines: 3;
+    gap: var(--matron-space-2);
+    padding: var(--reply-pad);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+}
+[data-look="new"] .mj_ReplyCard_head {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    min-width: 0;
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mj_ReplyCard_head span {
+    flex-shrink: 0;
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+[data-look="new"] .mj_ReplyCard_head svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+}
+[data-look="new"] .mj_ReplyCard_head a {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--matron-accent-fill);
+}
+[data-look="new"] .mj_ReplyCard_body:not(.mj_ReplyCard_expanded) {
+    max-height: calc(var(--reply-lines) * var(--matron-type-body) * var(--matron-line-body-ratio));
+    overflow: hidden;
+}
+[data-look="new"] .mj_ReplyCard_body .mj_TrackerProse {
+    font-size: inherit;
+    line-height: inherit;
+}
+[data-look="new"] .mj_ReplyCard_body .mj_TrackerProse p {
+    margin: 0;
+}
+[data-look="new"] .mj_ReplyCard_actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+[data-look="new"] .mj_ReplyCard_actions > button,
+[data-look="new"] .mj_ReplyCard > button {
+    position: relative;
+    box-sizing: border-box;
+    height: var(--reply-height);
+    min-width: var(--reply-hit);
+    padding: 0 var(--reply-pad);
+    border: 1px solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font: 500 var(--matron-type-meta)/var(--matron-line-meta) var(--mj-font-family-ui);
+    cursor: pointer;
+}
+[data-look="new"] .mj_ReplyCard button.mj_ReplyCard_text {
+    border-color: transparent;
+    color: var(--matron-accent-fill);
+    background: transparent;
+    align-self: flex-start;
+}
+[data-look="new"] .mj_ReplyCard input {
+    flex: 1;
+    min-width: 80px;
+    height: var(--reply-height);
+    border: 1px solid var(--matron-line-default);
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+}
+@media (max-width: 700px) {
+    [data-look="new"] .mj_ReplyCard_actions {
+        row-gap: var(--matron-space-6);
+        padding-block: var(--matron-space-3);
+    }
+    [data-look="new"] .mj_ReplyCard_actions > button::after,
+    [data-look="new"] .mj_ReplyCard > button::after {
+        content: "";
+        position: absolute;
+        inset: calc((var(--reply-height) - var(--reply-hit)) / 2) 0;
+    }
+}
+[data-look="new"] .mj_PromptCard.mj_ReplyCard_answered {
+    font-size: var(--matron-type-meta);
+}

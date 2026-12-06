@@ -5325,6 +5325,7 @@ export class MatronJournalClient {
         // Reflect the written item at once (a Seen tap closes a notice in the same write), so the
         // row leaves "Needs you" and the badge drops before the refetches below land.
         if (written) this.applyWrittenItem(written);
+        this.patch({ trackerItemRevision: (this.state.trackerItemRevision ?? 0) + 1 });
         if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
         if (this.inboxTracked()) await this.loadInbox();
         if (this.state.inboxDone) void this.loadInboxDone();
@@ -5799,6 +5800,7 @@ export class MatronJournalClient {
     // scheduleInboxRefetch). The missions list refetch is coalesced the same way. `mission` is treated as pure invalidation. Item/mission numbers on the
     // wire are the human #num; milestone markers carry `mission_num` for their parent mission.
     private handleTrackerMarker(event: JournalEvent): void {
+        if (event.type === "item") this.patch({ trackerItemRevision: (this.state.trackerItemRevision ?? 0) + 1 });
         // The inbox feeds the For you badge on the rail, so it follows item markers even while the
         // pane is closed; everything else is refetched only for an open pane.
         if (event.type === "item" && (this.inboxTracked() || this.state.inboxDone)) this.scheduleInboxRefetch();
