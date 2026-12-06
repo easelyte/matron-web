@@ -664,9 +664,9 @@ export function PromptPeopleGlyph(): React.ReactElement {
 
 export function SwapIcon(props: IconProps): React.ReactElement {
     return (
-        <Icon {...props}>
+        <AdaptiveIcon drawing="swap" {...props}>
             <path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5" />
-        </Icon>
+        </AdaptiveIcon>
     );
 }
 export function FolderIcon(props: IconProps): React.ReactElement {

@@ -846,7 +846,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
                 (button) => button.textContent === name,
             )!;
         await act(async () => item("Compact context").click());
-        expect(send).toHaveBeenCalledWith("/snap-compact");
+        expect(send).toHaveBeenCalledWith("/snap-compact", "c1");
 
         // Usage opens the usage popover with every meter.
         await openMenu();
@@ -1062,6 +1062,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "Usage",
             "Compact context",
             "Notifications · off",
+            "Model and effort…",
             "Pin",
             "Mark as unread",
             "Archive",

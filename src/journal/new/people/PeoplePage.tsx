@@ -17,7 +17,8 @@ import {
     type ContactInvite,
 } from "../../contacts";
 import { DeviceSheet } from "../../DevicesSettings";
-import { CheckIcon, CloseIcon, LinkIcon, PersonCheckIcon } from "../../icons";
+import { CheckIcon, CloseIcon, LinkIcon } from "../../icons";
+import { PrototypeIcon } from "../prototype-icon";
 import { PopoverMenu } from "../primitives/primitives";
 import "./page.pcss";
 
@@ -111,7 +112,9 @@ function ContactRow({
                         if (reason !== "outside") anchor.current?.focus();
                     }}
                     items={[
-                        ...(review ? [{ label: "Review invite…", icon: <PersonCheckIcon />, onSelect: onReview }] : []),
+                        ...(review
+                            ? [{ label: "Review invite…", icon: <PrototypeIcon name="users" />, onSelect: onReview }]
+                            : []),
                         {
                             label: blocked ? "Unblock" : "Block",
                             icon: blocked ? (

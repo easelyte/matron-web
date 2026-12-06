@@ -957,6 +957,10 @@ export class MatronJournalClient {
         return () => this.listeners.delete(listener);
     };
 
+    public cachedSessionStatus(id: string) {
+        return this.statuses.get(id);
+    }
+
     public readonly getSnapshot = (): ClientState => this.state;
 
     /** Stable snapshot for readers interested in only one tracker item. */
