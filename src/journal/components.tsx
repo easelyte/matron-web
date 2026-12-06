@@ -141,6 +141,8 @@ import {
     ChecklistIcon,
     CloseIcon,
     SwapIcon,
+    BellIcon,
+    BellSlashIcon,
     FolderIcon,
     CompactIcon,
     ArchiveFileIcon,
@@ -185,9 +187,10 @@ import {
     messageTimeHasDate,
     roomSenderLabel,
 } from "./room-sender";
-import { notificationsFor, unreadTotal as countUnread } from "./notifications";
+import { convoNotifyState, notificationsFor, unreadTotal as countUnread } from "./notifications";
 import {
     ConvoNotifyBell,
+    NotifyMenuItems,
     OverflowRoomsAndNotify,
     RoomsControl,
     RoomsMenuItems,
@@ -3773,6 +3776,16 @@ function HeaderOverflowMenu({
     const restoreFrameRef = useRef<number | undefined>(undefined);
     const close = useCallback(() => setOpen(false), []);
     useDismissablePopover(open, close, { openerRef, panelRef });
+    const notifier = notificationsFor(client);
+    const settings = useSyncExternalStore(notifier.subscribeSettings, notifier.getSettingsSnapshot);
+    const silenced = settings.view && convoNotifyState(settings.view, conversation.id, settings.now).silenced;
+    const [notifyOpen, setNotifyOpen] = useState(false);
+    const notifyPanelRef = useRef<HTMLDivElement>(null);
+    const closeNotify = useCallback(() => setNotifyOpen(false), []);
+    useDismissablePopover(notifyOpen, closeNotify, { openerRef, panelRef: notifyPanelRef });
+    useLayoutEffect(() => {
+        if (notifyOpen) notifyPanelRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
+    }, [notifyOpen]);
     const rooms = useConversationRooms(state, conversation.id);
     const [roomsOpen, setRoomsOpen] = useState(false);
     const roomsPanelRef = useRef<HTMLDivElement>(null);
@@ -3793,6 +3806,7 @@ function HeaderOverflowMenu({
         if (next) {
             setUsageOpen(false);
             closeRooms();
+            closeNotify();
         } else openerRef.current?.focus();
     });
     useLayoutEffect(() => {
@@ -3856,6 +3870,7 @@ function HeaderOverflowMenu({
                     close();
                     if (usage) closeUsage();
                     closeRooms();
+                    closeNotify();
                 }
             }}
         >
@@ -3918,6 +3933,21 @@ function HeaderOverflowMenu({
                             setUsageOpen(true);
                         },
                     })}
+                    {chatsOn && settings.view && (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            aria-haspopup="menu"
+                            onClick={() => {
+                                close();
+                                setNotifyOpen(true);
+                            }}
+                        >
+                            {silenced ? <BellSlashIcon /> : <BellIcon />}
+                            {silenced ? "Notifications · off" : "Notifications"}
+                        </button>
+                    )}
                     <BrowserToolsMenuRow
                         client={client}
                         state={state}
@@ -4036,6 +4066,28 @@ function HeaderOverflowMenu({
                         )}
                         {isArchived ? "Unarchive" : "Archive"}
                     </button>
+                </div>
+            )}
+            {notifyOpen && (
+                <div
+                    ref={notifyPanelRef}
+                    className="mj_HeaderMenu mj_NotifyMenu"
+                    data-look="new"
+                    role="menu"
+                    aria-label="Notifications"
+                    onKeyDown={(event) => onMenuKeyDown(event, closeNotify, openerRef)}
+                >
+                    <NotifyMenuItems
+                        client={client}
+                        convoId={id}
+                        newLook
+                        levelLabel="Notifications"
+                        onPick={(run) => {
+                            closeNotify();
+                            openerRef.current?.focus();
+                            run();
+                        }}
+                    />
                 </div>
             )}
             {roomsOpen && rooms.length > 0 && (
