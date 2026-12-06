@@ -51,7 +51,8 @@ try {
                 `${key}: prototype gallery ${gallery.width.toFixed(1)}×${gallery.height.toFixed(1)}, timeline ${bounds.width.toFixed(1)}×${bounds.height.toFixed(1)}`,
             );
             count++;
-            if (Math.abs(bounds.width - gallery.width) > 0.5)
+            // 1px, like the other strict checks: the centred column rounds the card's lane to whole pixels.
+            if (Math.abs(bounds.width - gallery.width) > 1)
                 failures.push(`${key}: expected card width ${gallery.width}, got ${bounds.width}`);
             count++;
             if (bounds.left < 0 || bounds.right > Number(width) + 1 || bounds.overflow > 1 || bounds.width > 761)
