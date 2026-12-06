@@ -1,0 +1,211 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { answeredLabel, ReplyCard } from "../new/chats/ReplyCard";
+import { MatronJournalClient } from "../client";
+import type { JournalEvent } from "../types";
+import { trackerComment, trackerItem } from "./tracker-fixtures";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const question = trackerComment({
+    id: "example-question",
+    author: "agent",
+    actions: ["Approve", "Wait"],
+    body: "Ready?",
+});
+const item = trackerItem({ num: 41, state: "open" });
+
+test("answered labels come from the recorded tap or subsequent own reply", () => {
+    expect(answeredLabel(question, [question])).toBeUndefined();
+    expect(answeredLabel({ ...question, chosen_action: "Wait" }, [question])).toBe("Wait");
+    expect(answeredLabel(question, [question, trackerComment({ author: "user", body: "Ready" })])).toBe("Replied");
+    expect(
+        answeredLabel(question, [
+            question,
+            trackerComment({ author: "user", action: "Approve", reply_to: question.id }),
+        ]),
+    ).toBe("Approve");
+    expect(
+        answeredLabel(question, [
+            question,
+            trackerComment({ author: "user", contributor: { name: "bob", via: "user" } }),
+        ]),
+    ).toBeUndefined();
+});
+
+test.each(["Approve", "Reply", "Step-up"])("card handles %s through the tracker client", async (label) => {
+    const client = {
+        subscribe: () => () => undefined,
+        getSnapshot: () => ({}),
+        trackerItemRevision: () => "0:0",
+        readItem: jest
+            .fn()
+            .mockResolvedValue({ item: label === "Step-up" ? { ...item, step_up: true } : item, comments: [question] }),
+        commentItem: jest.fn().mockResolvedValue(true),
+        postTrackerComment: jest.fn().mockResolvedValue({ ok: true }),
+        openTrackerLink: jest.fn(),
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        await act(async () =>
+            root.render(
+                <ReplyCard
+                    client={client as unknown as MatronJournalClient}
+                    event={{
+                        seq: 1,
+                        ts: 1,
+                        convo_id: "example",
+                        sender: "agent:alice",
+                        type: "item",
+                        payload: { num: 41, title: "Example", comment: question },
+                    }}
+                />,
+            ),
+        );
+        const button = (name: string): HTMLButtonElement =>
+            [...host.querySelectorAll("button")].find((b) => b.textContent === name)!;
+        await act(async () => button(label === "Step-up" ? "Approve" : label).click());
+        if (label === "Step-up") {
+            expect(document.querySelector('[role="dialog"][aria-label="Approval key"]')).not.toBeNull();
+            expect(client.commentItem).not.toHaveBeenCalled();
+            return;
+        }
+        if (label === "Reply") {
+            const input = host.querySelector("input")!;
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Looks good");
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => button("Send").click());
+            expect(client.postTrackerComment).toHaveBeenCalledWith(41, { body: "Looks good" }, expect.any(String));
+        } else {
+            expect(client.commentItem).toHaveBeenCalledWith(
+                41,
+                { action: "Approve", reply_to: question.id },
+                expect.any(String),
+            );
+        }
+        expect(host.textContent).toContain("Replied");
+    } finally {
+        act(() => root.unmount());
+        host.remove();
+    }
+});
+
+function cardEvent(num: number, seq: number): JournalEvent {
+    return {
+        seq,
+        ts: 1,
+        convo_id: "example",
+        sender: "agent:alice",
+        type: "item",
+        payload: { num, title: "Example", comment: question },
+    };
+}
+
+function itemEvent(client: MatronJournalClient, num: number): void {
+    (client as unknown as { handleTrackerMarker(event: JournalEvent): void }).handleTrackerMarker(cardEvent(num, 99));
+}
+
+test("five cards share three reads and only the changed item refetches", async () => {
+    const client = new MatronJournalClient();
+    const read = jest.spyOn(client, "readItem").mockImplementation(async (num) => ({
+        item: { ...item, num },
+        comments: [question],
+    }));
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+        await act(async () =>
+            root.render(
+                <>
+                    {[41, 42, 41, 43, 42].map((num, i) => (
+                        <ReplyCard key={i} client={client} event={cardEvent(num, i)} />
+                    ))}
+                </>,
+            ),
+        );
+        expect(read.mock.calls).toEqual([[41], [42], [43]]);
+        await act(async () => itemEvent(client, 42));
+        expect(read.mock.calls).toEqual([[41], [42], [43], [42]]);
+        expect(client.getSnapshot().trackerItemRevision).toBe(1);
+    } finally {
+        act(() => root.unmount());
+    }
+});
+
+test("an answered card remounts from cache and only refreshes on its own revision", async () => {
+    const client = new MatronJournalClient();
+    const read = jest.spyOn(client, "readItem").mockResolvedValue({
+        item,
+        comments: [{ ...question, chosen_action: "Wait" }],
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const card = <ReplyCard client={client} event={cardEvent(41, 1)} />;
+    try {
+        await act(async () => root.render(card));
+        expect(host.textContent).toContain("Replied");
+        await act(async () => root.render(null));
+        await act(async () => root.render(card));
+        expect(host.textContent).toContain("Replied");
+        expect(read).toHaveBeenCalledTimes(1);
+        await act(async () => itemEvent(client, 42));
+        expect(read).toHaveBeenCalledTimes(1);
+        await act(async () => itemEvent(client, 41));
+        expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+        act(() => root.unmount());
+    }
+});
+
+test("unmounting during a shared read does not warn or refetch offscreen", async () => {
+    const client = new MatronJournalClient();
+    let resolve!: (value: Awaited<ReturnType<MatronJournalClient["readItem"]>>) => void;
+    const read = jest.spyOn(client, "readItem").mockReturnValue(new Promise((done) => (resolve = done)));
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+        await act(async () => root.render(<ReplyCard client={client} event={cardEvent(41, 1)} />));
+        act(() => root.unmount());
+        await act(async () => {
+            itemEvent(client, 41);
+            resolve({ item, comments: [question] });
+        });
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(error).not.toHaveBeenCalled();
+    } finally {
+        error.mockRestore();
+    }
+});
+
+test("a marker already recording an answer needs no initial read", async () => {
+    const client = new MatronJournalClient();
+    const read = jest.spyOn(client, "readItem").mockResolvedValue({
+        item,
+        comments: [{ ...question, chosen_action: "Wait" }],
+    });
+    const event = cardEvent(41, 1);
+    event.payload.comment = { ...question, chosen_action: "Wait" };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+        await act(async () => root.render(<ReplyCard client={client} event={event} />));
+        expect(host.textContent).toContain("Replied");
+        expect(read).not.toHaveBeenCalled();
+        await act(async () => itemEvent(client, 41));
+        expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+        act(() => root.unmount());
+    }
+});

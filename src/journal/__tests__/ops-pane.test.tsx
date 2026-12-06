@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import type { MatronJournalClient } from "../client";
+import type { LiveListener, MatronJournalClient } from "../client";
 import { decodeServerFrame } from "../frame-decode";
 import { effectiveStatus, nextRunText, OpsPane, snapshotTargets } from "../ops/OpsPane";
 import { setLook } from "../look";
@@ -48,6 +48,8 @@ function fakeClient(reply: (section: OpsSection) => Reply, devices: DeviceDTO[] 
     return {
         listAgents: jest.fn().mockResolvedValue(devices),
         journalMetrics: jest.fn().mockResolvedValue(null),
+        usageTokens: jest.fn().mockResolvedValue({ by_model_7d: [], by_machine_7d: [], by_day_machine_model: [] }),
+        addLiveListener: jest.fn((_listener: LiveListener) => () => {}),
         opsSnapshot: jest.fn(async (_id: number, section: OpsSection) =>
             sectionStateFromReply(section, reply(section)),
         ),
@@ -527,4 +529,48 @@ describe("page title", () => {
         expect(container.querySelector('[aria-label="Close boxes"]')).not.toBeNull();
         await unmount();
     });
+});
+
+it("shows independent token panels when the snapshot is unsupported", async () => {
+    const client = fakeClient(() => ({ ok: false, code: "unknown_method" }));
+    client.usageTokens.mockResolvedValue({
+        by_model_7d: [{ model: "gpt", tokens: 42, cost_usd: 0 }],
+        by_machine_7d: [{ machine: "laptop", tokens: 42, cost_usd: 0 }],
+        by_day_machine_model: [{ day: "2026-12-06", machine: "laptop", model: "gpt", tokens: 42, cost_usd: 0 }],
+    });
+    const { container, unmount } = await mount(client);
+    expect(client.usageTokens).toHaveBeenCalledTimes(1);
+    const panels = container.querySelector('[data-spec="ops.usage"]')!;
+    expect(panels.textContent).toContain("By model, 7 days");
+    expect(panels.textContent).toContain("gpt");
+    expect(panels.textContent).toContain("By machine, 7 days");
+    expect(panels.textContent).toContain("laptop");
+    await unmount();
+});
+
+it("debounces box status refreshes and stops listening on close", async () => {
+    const client = fakeClient(() => ({ ok: false, code: "unknown_method" }));
+    const unsubscribe = jest.fn();
+    client.addLiveListener.mockReturnValue(unsubscribe);
+    const { unmount } = await mount(client);
+    const listener = client.addLiveListener.mock.calls[0][0];
+    const frame = { kind: "box_status" as const, device_id: 1, reported_at: NOW };
+    jest.useFakeTimers();
+    try {
+        await act(async () => {
+            listener.frame?.(frame);
+            jest.advanceTimersByTime(200);
+            listener.frame?.(frame);
+            jest.advanceTimersByTime(299);
+        });
+        expect(client.usageTokens).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            jest.advanceTimersByTime(1);
+        });
+        expect(client.usageTokens).toHaveBeenCalledTimes(2);
+        await unmount();
+        expect(unsubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+        jest.useRealTimers();
+    }
 });

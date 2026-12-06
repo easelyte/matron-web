@@ -1209,6 +1209,10 @@ export class JournalApi {
         return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}`);
     }
 
+    public usageTokens(): Promise<unknown> {
+        return this.json<unknown>("/usage/tokens");
+    }
+
     // ── Coordinator routines (journal /routines; 404 on the collection = a journal without them) ──
 
     /** GET /routines — `{routines}` by name. Unvalidated (routines.ts parses it). */
