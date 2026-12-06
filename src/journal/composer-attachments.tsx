@@ -15,6 +15,10 @@ export function ComposerAttach({
     inputClassName,
     label = "Attach a file",
     disabled,
+    buttonRef,
+    inputRef,
+    onActivate,
+    menuExpanded,
 }: {
     onFiles: (files: File[]) => void;
     glyph?: React.ReactNode;
@@ -22,8 +26,16 @@ export function ComposerAttach({
     inputClassName?: string;
     label?: string;
     disabled?: boolean;
+    /** The chat composer anchors its phone Photo/File menu on the button and opens the input itself. */
+    buttonRef?: React.Ref<HTMLButtonElement>;
+    inputRef?: React.RefObject<HTMLInputElement | null>;
+    /** Replaces the default "open the file picker" click. */
+    onActivate?: () => void;
+    /** Set when the button opens a menu: its open state. */
+    menuExpanded?: boolean;
 }): React.ReactElement {
-    const input = useRef<HTMLInputElement>(null);
+    const ownInput = useRef<HTMLInputElement>(null);
+    const input = inputRef ?? ownInput;
     return (
         <>
             <button
@@ -32,7 +44,10 @@ export function ComposerAttach({
                 title={label}
                 aria-label={label}
                 disabled={disabled}
-                onClick={() => input.current?.click()}
+                ref={buttonRef}
+                aria-haspopup={menuExpanded === undefined ? undefined : "menu"}
+                aria-expanded={menuExpanded}
+                onClick={() => (onActivate ? onActivate() : input.current?.click())}
             >
                 {glyph ?? <PlusCircleIcon />}
             </button>
