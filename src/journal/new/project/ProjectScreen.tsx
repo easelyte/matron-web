@@ -16,12 +16,13 @@ Please see LICENSE files in the repository root for full details.
  * query), else one column with Needs you first.
  */
 
+import { useWindowAtMost, SHELL_PHONE_MAX } from "../shell/shell-layout";
 import { ErrorView } from "../../error-view";
 import { ScreenEmpty } from "../primitives/ScreenEmpty";
 import React, { useMemo, useRef, useState } from "react";
 
 import {
-    BranchIcon,
+    SwapIcon,
     ChevronLeftIcon,
     CloseIcon,
     ConversationsIcon,
@@ -480,9 +481,10 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
         setFeedback({ message: ok ? "Asked the Coordinator." : "Couldn't reach the Coordinator.", failed: !ok });
     };
 
+    const phone = useWindowAtMost(SHELL_PHONE_MAX);
     const menuItems: MenuItem[] = open
         ? [
-              ...(onAddMission
+              ...(phone && onAddMission
                   ? [{ label: "Add a mission", icon: <PlusCircleIcon />, onSelect: () => setSheet("add") }]
                   : []),
               ...(onAskCoordinator
@@ -501,7 +503,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                   : []),
               ...(onRename ? [{ label: "Rename…", icon: <FileEditIcon />, onSelect: () => setSheet("rename") }] : []),
               ...(onMerge && merges.length > 0
-                  ? [{ label: "Merge into…", icon: <BranchIcon />, onSelect: () => setSheet("merge") }]
+                  ? [{ label: "Merge into…", icon: <SwapIcon />, onSelect: () => setSheet("merge") }]
                   : []),
               ...(onCloseProject
                   ? [
@@ -699,7 +701,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                         <ChevronLeftIcon aria-hidden="true" />
                         <span className="mn_Back_label">Projects</span>
                     </button>
-                    {open && onAddMission ? (
+                    {open && !phone && onAddMission ? (
                         <PillButton
                             variant="outline"
                             className="mn_PillButton_quiet mn_PjAdd"

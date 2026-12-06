@@ -661,3 +661,33 @@ export function PromptPeopleGlyph(): React.ReactElement {
         </PromptGlyph>
     );
 }
+
+export function SwapIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon {...props}>
+            <path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5" />
+        </Icon>
+    );
+}
+export function FolderIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon {...props}>
+            <path d="M3.5 7.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
+        </Icon>
+    );
+}
+export function CompressIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon {...props}>
+            <path d="M5 9h5V4M19 9h-5V4M5 15h5v5M19 15h-5v5" />
+        </Icon>
+    );
+}
+export function RingIcon(props: IconProps): React.ReactElement {
+    return (
+        <Icon {...props}>
+            <circle cx="12" cy="12" r="8.5" opacity=".35" />
+            <path d="M12 3.5a8.5 8.5 0 0 1 5 15.4" strokeWidth="2.5" />
+        </Icon>
+    );
+}

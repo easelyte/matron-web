@@ -140,6 +140,8 @@ import {
     ChevronUpIcon,
     ChecklistIcon,
     CloseIcon,
+    SwapIcon,
+    FolderIcon,
     CompactIcon,
     ArchiveFileIcon,
     AudioFileIcon,
@@ -3941,7 +3943,7 @@ function HeaderOverflowMenu({
                                     onClick={() => openPinDialog({ kind: "edit", convoId: id })}
                                 >
                                     <FileEditIcon aria-hidden />
-                                    Edit pin…
+                                    {chatsOn ? "Edit Pin…" : "Edit pin…"}
                                 </button>
                                 <button
                                     className="mj_ConversationMenu_item"
@@ -3949,8 +3951,8 @@ function HeaderOverflowMenu({
                                     role="menuitem"
                                     onClick={() => openPinDialog({ kind: "move", convoId: id })}
                                 >
-                                    <PinIcon aria-hidden />
-                                    Move pin…
+                                    {chatsOn ? <SwapIcon /> : <PinIcon aria-hidden />}
+                                    {chatsOn ? "Move Pin…" : "Move pin…"}
                                 </button>
                                 <button
                                     className={`mj_ConversationMenu_item${chatsOn ? " mn_Menu_item_destructive" : ""}`}
@@ -3958,7 +3960,7 @@ function HeaderOverflowMenu({
                                     role="menuitem"
                                     onClick={() => act(() => void client.removePin(id))}
                                 >
-                                    <PinIcon aria-hidden />
+                                    {chatsOn ? <CloseIcon /> : <PinIcon aria-hidden />}
                                     Unpin
                                 </button>
                             </>
@@ -3970,7 +3972,7 @@ function HeaderOverflowMenu({
                                 onClick={() => openPinDialog({ kind: "edit", convoId: id })}
                             >
                                 <PinIcon aria-hidden />
-                                Pin to sidebar…
+                                {chatsOn ? "Pin to Sidebar…" : "Pin to sidebar…"}
                             </button>
                         )
                     ) : (
@@ -3982,7 +3984,7 @@ function HeaderOverflowMenu({
                                 act(() => (isPinned ? client.unpinConversation(id) : client.pinConversation(id)))
                             }
                         >
-                            <PinIcon aria-hidden />
+                            {chatsOn && isPinned ? <CloseIcon /> : <PinIcon aria-hidden />}
                             {isPinned ? "Unpin" : "Pin"}
                         </button>
                     )}
@@ -4025,7 +4027,13 @@ function HeaderOverflowMenu({
                             act(() => (isArchived ? client.unarchiveConversation(id) : client.archiveConversation(id)))
                         }
                     >
-                        {isArchived ? <UnarchiveIcon aria-hidden /> : <ArchiveIcon aria-hidden />}
+                        {isArchived ? (
+                            <UnarchiveIcon aria-hidden />
+                        ) : chatsOn ? (
+                            <FolderIcon />
+                        ) : (
+                            <ArchiveIcon aria-hidden />
+                        )}
                         {isArchived ? "Unarchive" : "Archive"}
                     </button>
                 </div>
@@ -4569,6 +4577,8 @@ function ChatHeader({
         Boolean(compactButton),
         narrow && hasMeters,
         setFilesFor,
+        phoneWide,
+        rooms.length,
     );
     const avatar = skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />;
     const rowMeters =

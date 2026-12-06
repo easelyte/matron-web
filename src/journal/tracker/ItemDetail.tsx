@@ -35,6 +35,9 @@ import {
     ChevronLeftIcon,
     ClipboardIcon,
     CloseIcon,
+    CheckIcon,
+    RefreshIcon,
+    SwapIcon,
     KebabIcon,
     PlusCircleIcon,
     SendIcon,
@@ -1652,6 +1655,7 @@ export function ItemDetail({
                                         className="mj_TrackerMenu_item"
                                         onClick={() => void reopen()}
                                     >
+                                        {variant === "new" && <RefreshIcon />}
                                         Reopen
                                     </button>
                                 ) : (
@@ -1665,6 +1669,8 @@ export function ItemDetail({
                                             }`}
                                             onClick={() => void resolve(resolution)}
                                         >
+                                            {variant === "new" &&
+                                                (resolution === "cancelled" ? <CloseIcon /> : <CheckIcon />)}
                                             {resolveActionLabel(resolution)}
                                         </button>
                                     ))
@@ -1676,6 +1682,7 @@ export function ItemDetail({
                                         className="mj_TrackerMenu_item"
                                         onClick={() => void toggleRouteElsewhere()}
                                     >
+                                        {variant === "new" && <SwapIcon />}
                                         {isRouteElsewhere(item) ? "Handle here" : "Route elsewhere"}
                                     </button>
                                 ) : null}
