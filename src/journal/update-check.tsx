@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
  * The update prompt. A window left open (the installed app most of all) keeps running the build
  * it loaded. It reads index.html now and then and compares the main bundle it names with the one
  * this page runs; when they differ it offers a reload. It asks on focus, on being shown, and
- * every UPDATE_CHECK_INTERVAL_MS while shown; never while hidden.
+ * never while hidden.
  */
 
 import React, { useEffect, useState } from "react";
@@ -18,11 +18,11 @@ import { useChunkError, dismissErrorSplash } from "./chunk-error";
 import { UpdateToast } from "./new/chats/UpdateToast";
 import { getLook } from "./look";
 import type { ChatsSkin } from "./chats-look";
+import { reloadAppVersion } from "./app-worker";
 import { appBase } from "./new/shell/routes";
 
-export const UPDATE_CHECK_INTERVAL_MS = 10 * 60_000;
 /** Focus and show events closer than this to the last check (or the page load) do not ask again. */
-export const UPDATE_CHECK_MIN_GAP_MS = 60_000;
+export const UPDATE_CHECK_MIN_GAP_MS = 5 * 60_000;
 
 /** The content hash in a main bundle's name ("/assets/main.1a2b3c4d.js"), in a URL or a page. */
 const MAIN_BUNDLE = /\/main\.([0-9a-f]{8,})\.js\b/;
@@ -49,9 +49,8 @@ export function useNewVersion(): string | undefined {
         let lastAt = Date.now();
         let inFlight = false;
         let stopped = false;
-        let timer: number | undefined;
-        const check = (force = false): void => {
-            if (document.hidden || inFlight || (!force && Date.now() - lastAt < UPDATE_CHECK_MIN_GAP_MS)) return;
+        const check = (): void => {
+            if (document.hidden || inFlight || Date.now() - lastAt < UPDATE_CHECK_MIN_GAP_MS) return;
             lastAt = Date.now();
             inFlight = true;
             fetch(`${appBase(window.location.pathname)}index.html`, { cache: "no-store", credentials: "same-origin" })
@@ -66,20 +65,11 @@ export function useNewVersion(): string | undefined {
                 });
         };
         const onFocus = (): void => check();
-        // The interval runs only while the window is shown.
-        const onVisibility = (): void => {
-            window.clearInterval(timer);
-            timer = undefined;
-            if (document.hidden) return;
-            timer = window.setInterval(() => check(true), UPDATE_CHECK_INTERVAL_MS);
-            check();
-        };
+        const onVisibility = (): void => check();
         document.addEventListener("visibilitychange", onVisibility);
         window.addEventListener("focus", onFocus);
-        if (!document.hidden) timer = window.setInterval(() => check(true), UPDATE_CHECK_INTERVAL_MS);
         return () => {
             stopped = true;
-            window.clearInterval(timer);
             document.removeEventListener("visibilitychange", onVisibility);
             window.removeEventListener("focus", onFocus);
         };
@@ -93,7 +83,7 @@ export function UpdatePrompt({ skin }: { skin?: ChatsSkin }): React.ReactElement
     const chunkFailed = useChunkError();
     const [dismissed, setDismissed] = useState<string>();
     if ((chunkFailed && getLook("shell") === "new") || !latest || latest === dismissed) return null;
-    const reload = (): void => window.location.reload();
+    const reload = (): void => void reloadAppVersion();
     const dismiss = (): void => setDismissed(latest);
     if (skin) return <skin.UpdateToast onReload={reload} onDismiss={dismiss} />;
     return (
@@ -115,5 +105,5 @@ export function ChunkUpdatePrompt(): React.ReactElement | null {
     useEffect(() => {
         if (failed) dismissErrorSplash();
     }, [failed]);
-    return failed ? <UpdateToast onReload={() => window.location.reload()} /> : null;
+    return failed ? <UpdateToast onReload={() => void reloadAppVersion()} /> : null;
 }

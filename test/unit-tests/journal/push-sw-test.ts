@@ -234,11 +234,13 @@ it("click opens a window when there are none", async () => {
     expect(close).toHaveBeenCalledTimes(1);
     expect(scope.clients.openWindow).toHaveBeenCalledWith(scopeUrl + "#convo=c1");
 });
-it("installs and activates immediately without fetch or caching handlers", async () => {
+it("waits for SKIP_WAITING and claims on activation without fetch or caching handlers", async () => {
     const { scope, listeners, fire } = worker();
     await fire("install");
+    expect(scope.skipWaiting).not.toHaveBeenCalled();
+    await fire("message", { data: { type: "SKIP_WAITING" } });
     await fire("activate");
     expect(scope.skipWaiting).toHaveBeenCalledTimes(1);
     expect(scope.clients.claim).toHaveBeenCalledTimes(1);
-    expect([...listeners.keys()].sort()).toEqual(["activate", "install", "notificationclick", "push"]);
+    expect([...listeners.keys()].sort()).toEqual(["activate", "message", "notificationclick", "push"]);
 });
