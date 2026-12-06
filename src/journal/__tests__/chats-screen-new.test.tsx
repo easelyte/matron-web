@@ -1215,6 +1215,55 @@ describe("new chat screen: the message bar", () => {
         expect(glyphPaths(sendButton())).toEqual(["M12 19V6M6.5 11.5L12 6l5.5 5.5"]);
     });
 
+    it("keeps following through programmatic scroll events while the new chat settles", async () => {
+        const client = await render();
+        await lookOn();
+        const panel = container.querySelector<HTMLElement>(".mj_ChatView_messagePanel")!;
+        let top = 0;
+        let height = 1000;
+        const write = jest.fn((value: number) => {
+            top = Math.min(value, height - 300);
+        });
+        Object.defineProperties(panel, {
+            scrollHeight: { configurable: true, get: () => height },
+            clientHeight: { configurable: true, value: 300 },
+            scrollTop: { configurable: true, get: () => top, set: write },
+        });
+        await act(async () => {
+            patchState(client, { textStreams: { example: "History and live text arrive" } });
+        });
+        expect(top).toBe(700);
+        expect(write).toHaveBeenCalledTimes(1);
+        write.mockClear();
+
+        // The browser can deliver a scroll event from the previous pin after new rows
+        // have grown the list. It is not evidence that the reader scrolled up.
+        height += 100;
+        await act(async () => {
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        expect(container.querySelector(".mj_JumpToBottom")).toBeNull();
+        await act(async () => {
+            patchState(client, { textStreams: { example: "More live text" } });
+        });
+        expect(top).toBe(800);
+        expect(write).toHaveBeenCalledTimes(1);
+
+        // At a settled tail, scrolling to a reading position must still release it.
+        top = 400;
+        await act(async () => {
+            panel.dispatchEvent(new Event("scroll", { bubbles: true }));
+        });
+        expect(container.querySelector(".mj_JumpToBottom")).not.toBeNull();
+        write.mockClear();
+        await act(async () => {
+            height += 20;
+            patchState(client, { textStreams: { example: "More live text arrives" } });
+        });
+        expect(write).not.toHaveBeenCalled();
+        expect(top).toBe(400);
+    });
+
     it.each(["wheel", "touchmove"])("releases the live tail on upward %s before the scroll event", async (input) => {
         const client = await render();
         await lookOn();

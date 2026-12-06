@@ -246,6 +246,12 @@ export function useWindowedList({
     // content; restoring the anchor keeps the reader's place. Scroll anchoring is off on the
     // scroller, because the browser would otherwise correct the same shift a second time.
     const captureAnchor = useCallback((): void => {
+        // A following new-look list doesn't need a reading anchor. Capture it when
+        // the reader actually leaves the tail, not on each opening/settling pass.
+        if (canFollowTail && followTailRef.current && canFollowTail()) {
+            anchor.current = null;
+            return;
+        }
         const scroller = scrollRef.current;
         const rows = mountedRows();
         if (!scroller || !rows || !hasLayout()) {
@@ -266,7 +272,7 @@ export function useWindowedList({
             anchor.current = { key, offset: row.offsetTop - scrollTop, scrollTop };
             if (!partial) return;
         }
-    }, [scrollRef, mountedRows, hasLayout, anchorable]);
+    }, [scrollRef, mountedRows, hasLayout, anchorable, canFollowTail]);
 
     /**
      * `scrollTop` is where the scroller was before this commit moved anything. If the reader has
