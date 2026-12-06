@@ -21,9 +21,8 @@ import type { ClientState, TrackerComment, TrackerItem, TrackerResolution } from
 import { fromTrackerItem, rowOffersItemAnswers, type ForYouItem, type ForYouTab } from "./model";
 import { ForYouScreen, type RowMenuAction } from "./ForYouScreen";
 
-export function itemLink(serverUrl: string, user: string, num: number): string {
-    return `${serverUrl.replace(/\/+$/, "")}/u/${encodeURIComponent(user)}/${num}`;
-}
+export { itemLink } from "../../link-path";
+import { itemLink } from "../../link-path";
 
 /** What decides whether a loaded thread is still the item's: a new comment moves either. */
 function threadKey(item: Pick<TrackerItem, "comment_count" | "last_comment_at">): string {

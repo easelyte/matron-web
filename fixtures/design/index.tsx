@@ -36,6 +36,7 @@ Please see LICENSE files in the repository root for full details.
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
  */
 
+import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -1069,6 +1070,17 @@ function mountChats(): void {
         };
     }
     (client as unknown as { state: ClientState }).state = state;
+    if (params.has("menu-notifications")) {
+        const notifier = notificationsFor(client) as unknown as {
+            view: unknown;
+            emitSettings(): void;
+            loadSettings(): Promise<void>;
+        };
+        notifier.loadSettings = async () => {
+            notifier.view = { mode: "all", events: {}, convos: [], device_level: "all" };
+            notifier.emitSettings();
+        };
+    }
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
     createRoot(container).render(

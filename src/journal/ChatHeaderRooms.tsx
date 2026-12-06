@@ -290,9 +290,9 @@ export function NotifyMenuItems({
     const pick = (run: () => Promise<void>): void => onPick(() => void run());
     return (
         <>
-            <div className="mj_NotifyMenu_group" role="group" aria-label={levelLabel}>
+            <div className="mj_NotifyMenu_group" role="group" aria-label={chatsOn ? "Notifications" : levelLabel}>
                 <div className="mj_NotifyMenu_label" aria-hidden="true">
-                    {levelLabel}
+                    {chatsOn ? "Notifications" : levelLabel}
                 </div>
                 {NOTIFY_LEVELS.map(([level, title]) => (
                     <button
@@ -321,7 +321,9 @@ export function NotifyMenuItems({
                         data-mute="unmute"
                         onClick={() => pick(() => notifier.unmuteConvo(convoId))}
                     >
-                        <span className="mj_NotifyMenu_check" aria-hidden="true" />
+                        <span className="mj_NotifyMenu_check" aria-hidden="true">
+                            {chatsOn && <BellIcon />}
+                        </span>
                         Unmute (muted until {muteTime(convo.mutedUntil, settings.now)})
                     </button>
                 )}

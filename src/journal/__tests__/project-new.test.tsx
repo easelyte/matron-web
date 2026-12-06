@@ -247,14 +247,13 @@ describe("ProjectScreen", () => {
         });
         click(document.querySelector('[aria-label="Project actions"]'));
         expect(text('[role="menuitem"]')).toEqual([
-            "Add a mission",
             "Ask the Coordinator about this",
             "Rename…",
             "Merge into…",
             "Close project…",
         ]);
         expect(document.querySelector('[role="menu"]')?.classList.contains("mn_Menu_wide")).toBe(true);
-        expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(5);
+        expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(4);
         act(() => root.unmount());
         root = createRoot(container);
         const fixture = projectFixture(NOW);
@@ -267,6 +266,18 @@ describe("ProjectScreen", () => {
         expect(text(".mn_StateTag")).toEqual(["Closed"]);
     });
 
+    it("puts Add a mission only in the phone menu", () => {
+        const width = window.innerWidth;
+        Object.defineProperty(window, "innerWidth", { value: 390, configurable: true, writable: true });
+        try {
+            render({ onAddMission: jest.fn(), onRename: jest.fn() });
+            expect(document.querySelector(".mn_PjAdd")).toBeNull();
+            click(document.querySelector('[aria-label="Project actions"]'));
+            expect(text('[role="menuitem"]')).toEqual(["Add a mission", "Rename…"]);
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: width, configurable: true, writable: true });
+        }
+    });
     it("adds a mission from + Mission", async () => {
         const onAddMission = jest.fn().mockResolvedValue(null);
         render({ onAddMission });

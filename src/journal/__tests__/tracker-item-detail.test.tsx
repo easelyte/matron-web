@@ -9,8 +9,8 @@ import { FILE_VIEWER_OPEN } from "../files-link";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { JournalApiError } from "../api";
-import type { MatronJournalClient } from "../client";
+import { JournalApi, JournalApiError } from "../api";
+import { MatronJournalClient } from "../client";
 import { resetSessionStops } from "../coordinator-consent";
 import type {
     JournalEvent,
@@ -20,6 +20,7 @@ import type {
     TrackerHandover,
     TrackerItem,
 } from "../types";
+import { DetailVariantContext } from "../tracker/detail-variant";
 import { ItemDetail } from "../tracker/ItemDetail";
 import { fakeSeen, type FakeSeen, trackerComment, trackerItem, trackerMission } from "./tracker-fixtures";
 
@@ -240,6 +241,59 @@ describe("ItemDetail", () => {
         expect(container.querySelector(".mj_TrackerStatusPill")?.textContent).toBe("Closed · Done");
     });
 
+    it("new item menu moves to an open mission via PATCH", async () => {
+        const client = new MatronJournalClient();
+        const originalFetch = globalThis.fetch;
+        const bytes = new TextEncoder().encode("{}");
+        const fetchMock = jest
+            .fn()
+            .mockResolvedValue({ status: 200, headers: new Headers(), arrayBuffer: async () => bytes.buffer });
+        globalThis.fetch = fetchMock;
+        (client as unknown as { api: unknown }).api = new JournalApi("https://journal.example", "token");
+        const mission = trackerMission({ num: 42, title: "Target mission" });
+        jest.spyOn(client, "getSnapshot").mockReturnValue({
+            ...client.getSnapshot(),
+            conversations: [],
+            missions: [mission, trackerMission({ num: 43, state: "closed", title: "Closed mission" })],
+        });
+        jest.spyOn(client, "loadMissions").mockResolvedValue(undefined);
+        const { container, root } = await mount(
+            <DetailVariantContext.Provider value="new">
+                <ItemDetail item={trackerItem({ kind: "task" })} comments={[]} client={client} onBack={jest.fn()} />
+            </DetailVariantContext.Provider>,
+        );
+        try {
+            await openMenu(container);
+            expect(menuLabels(container)).toEqual([
+                "Mark done",
+                "Dismiss",
+                "Route elsewhere",
+                "Move to mission…",
+                "Copy link",
+            ]);
+            await act(async () =>
+                [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+                    .find((x) => x.textContent === "Move to mission…")!
+                    .click(),
+            );
+            const dialog = document.querySelector('[role="dialog"]')!;
+            expect(dialog.textContent).not.toContain("Closed mission");
+            await act(async () =>
+                [...dialog.querySelectorAll<HTMLButtonElement>("button")]
+                    .find((x) => x.textContent?.includes("Target mission"))!
+                    .click(),
+            );
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            const [url, request] = fetchMock.mock.calls[0];
+            expect(String(url)).toBe("https://journal.example/items/1");
+            expect(request.method).toBe("PATCH");
+            expect(JSON.parse(request.body)).toEqual({ mission: 42 });
+        } finally {
+            globalThis.fetch = originalFetch;
+            await act(async () => root.unmount());
+            container.remove();
+        }
+    });
     it("offers Mark done and Dismiss for a task", async () => {
         const client = fakeClient();
         const { container } = await mount(

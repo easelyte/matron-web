@@ -5591,6 +5591,22 @@ export class MatronJournalClient {
         return true;
     }
 
+    public async moveItemToMission(id: number | string, mission: number): Promise<boolean> {
+        const api = this.api;
+        if (!api) return false;
+        try {
+            await api.patchItem(id, { mission });
+        } catch (error) {
+            if (this.api === api) this.patch({ trackerError: errorMessage(error) });
+            return false;
+        }
+        if (this.api !== api) return true;
+        if (this.isSelectedTrackerItem(id)) await this.loadItem(id);
+        if (this.inboxTracked()) await this.loadInbox();
+        if (this.state.missions) await this.loadMissions();
+        return true;
+    }
+
     // Mission counterpart of isSelectedTrackerItem: a mission mutation refetches its detail only while
     // that mission is still selected, so a late refetch can't supersede a newer selection's load. The
     // selection is a #num while mission mutators take the mission id, so an id matches through the

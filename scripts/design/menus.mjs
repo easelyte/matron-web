@@ -307,7 +307,7 @@ try {
                     // history rows contain richer content instead of a single icon and label.
                     if (["header", "model", "mission-chip", "move-row"].includes(name)) expected.destructive = null;
                     if (["model", "mission-chip", "tracker-item", "move-row"].includes(name)) expected.separator = null;
-                    if (name === "tracker-item" || name === "move-row") {
+                    if (name === "move-row") {
                         delete expected.icon;
                         delete expected.row.gap;
                     }
@@ -316,8 +316,9 @@ try {
                         delete expected.row.height;
                         delete expected.row.gap;
                     }
-                    // The Coordinator's menu has an Archive group in the app.
-                    if (name === "coordinator") expected.separator = reference[key].rowctx.separator;
+                    // Coordinator has no Archive group; only folded desktop controls have a separator.
+                    if (name === "coordinator" && platform === "web" && actual.separator)
+                        expected.separator = reference[key].rowctx.separator;
                     const { rows, missing } = compareMeasures(actual, expected, measurements);
                     const off = rows.filter((r) => r.off);
                     // In addition to the representative row and icons, check the whole run.
@@ -349,6 +350,7 @@ try {
                                 "for-you-closable",
                                 "project",
                                 "mission",
+                                "tracker-item",
                             ].includes(name)
                         ) {
                             const iconReference = { ...expected.icon, colour: baseline.colour };
