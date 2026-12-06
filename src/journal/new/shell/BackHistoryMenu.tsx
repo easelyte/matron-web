@@ -7,38 +7,28 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { ConversationsIcon, PinIcon } from "../../icons";
-import { pinGlyph } from "../../pins";
 import { TrackerGlyph } from "../../tracker/glyphs";
-import { splitTitle } from "../../boxes";
-import { conversationTitle } from "../../types";
-import { boxInitial, boxSlot, isRoomConversation } from "../chats/model";
 import { PopoverMenu } from "../primitives/primitives";
 import { recentVisits, type Visit } from "./BackHistory";
 import "../chats/boxes.pcss";
 import "./back-history-menu.pcss";
 
-function VisitIcon({ icon }: Pick<Visit, "icon">): React.ReactElement {
-    if (!icon) return <ConversationsIcon />;
-    if ("kind" in icon) return <TrackerGlyph kind={icon.kind} />;
-    const { pin, conversation, boxName } = icon;
-    const room = conversation && isRoomConversation(conversation);
+function VisitIcon({ visit }: { visit: Visit }): React.ReactElement {
+    if (visit.kind === "item") return <TrackerGlyph kind={visit.itemKind} />;
+    const { pin, room, boxLetter, boxColor } = visit;
     return (
         <span
             className={`mn_ChatAvatar${pin ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}`}
-            data-box={boxName && !room && !pin ? boxSlot(boxName) : undefined}
+            data-box={!room && !pin ? boxColor : undefined}
             aria-hidden="true"
         >
-            {pin === true ? <PinIcon /> : pin ? pinGlyph(pin) : room ? <ConversationsIcon /> : boxInitial(boxName)}
+            {pin === true ? <PinIcon /> : pin ? pin : room ? <ConversationsIcon /> : boxLetter}
         </span>
     );
 }
 
-function visitLabel({ title, icon }: Visit): string {
-    const routeTitle = title.replace(/ — Matron$/, "");
-    if (!icon) return routeTitle;
-    if ("kind" in icon) return `#${icon.num} ${routeTitle}`;
-    if (icon.pin && icon.pin !== true) return icon.pin.label;
-    return icon.conversation ? splitTitle(conversationTitle(icon.conversation)).title || routeTitle : routeTitle;
+function visitLabel(visit: Visit): string {
+    return visit.kind === "item" ? `#${visit.num} ${visit.title}` : visit.title;
 }
 
 export function BackHistoryMenu({
@@ -49,7 +39,7 @@ export function BackHistoryMenu({
 }: Pick<React.ComponentProps<typeof PopoverMenu>, "at" | "anchor" | "onClose"> & {
     visits: Visit[];
     current?: string;
-    onChoose?: () => void;
+    onChoose: (visit: Visit) => void;
 }): React.ReactElement {
     return (
         <PopoverMenu
@@ -60,11 +50,8 @@ export function BackHistoryMenu({
             className="mn_BackHistoryMenu"
             items={recentVisits(visits, current).map((visit) => ({
                 label: visitLabel(visit),
-                icon: <VisitIcon icon={visit.icon} />,
-                onSelect: () => {
-                    onChoose?.();
-                    visit.go();
-                },
+                icon: <VisitIcon visit={visit} />,
+                onSelect: () => onChoose(visit),
             }))}
         />
     );

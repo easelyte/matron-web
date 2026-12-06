@@ -5,20 +5,17 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { createContext, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
+import React, { createContext, useContext, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { createLongPressController } from "../../longPress";
 import { deferred } from "../../lazy";
-import type { Conversation, ConvoPin, TrackerItemKind } from "../../types";
+import type { TrackerItemKind } from "../../types";
+import { applyRoute, parseRoute, type ShellClient } from "./routes";
 
-export interface Visit {
-    key: string;
-    title: string;
-    icon:
-        | null
-        | { kind: TrackerItemKind; num: number }
-        | { conversation?: Conversation; boxName?: string; pin?: ConvoPin | true };
-    go(): void;
-}
+/** A snapshot of display primitives, never a client state object or navigation closure. */
+export type Visit = { key: string; title: string } & (
+    | { kind: "item"; num: number; itemKind: TrackerItemKind }
+    | { kind: "chat"; id: string; room: boolean; boxLetter: string; boxColor?: number; pin?: string | true }
+);
 
 /** Keep the current visit plus five alternatives. Lists do not consume a slot. */
 export function recordVisit(stack: Visit[], visit: Visit): Visit[] {
@@ -29,7 +26,24 @@ export function recentVisits(stack: Visit[], current?: string): Visit[] {
     return stack.filter((entry) => entry.key !== current).slice(0, 5);
 }
 
-export const BackHistoryContext = createContext<{ current?: string; visits: Visit[] } | undefined>(undefined);
+/** Resolve the stored address against the live client, not the state at visit time. */
+export function useVisitChooser(client: ShellClient): (visit: Visit) => void {
+    return useCallback(
+        (entry: Visit) => {
+            const route = parseRoute(entry.key, client.getSnapshot().session?.username ?? "");
+            if (route)
+                void applyRoute(
+                    route.kind === "number" && entry.kind === "item" ? { ...route, numberKind: "item" } : route,
+                    client,
+                );
+        },
+        [client],
+    );
+}
+
+export const BackHistoryContext = createContext<
+    { current?: string; visits: Visit[]; choose: (visit: Visit) => void } | undefined
+>(undefined);
 
 const Menu = deferred(
     () => import("./BackHistoryMenu").then((module) => module.BackHistoryMenu),
@@ -122,7 +136,10 @@ export function DetailBack({
                     anchor={anchor}
                     visits={history.visits}
                     current={includeCurrent ? undefined : history.current}
-                    onChoose={onChoose}
+                    onChoose={(visit) => {
+                        onChoose?.();
+                        history.choose(visit);
+                    }}
                     onClose={(reason) => {
                         setAt(undefined);
                         if (reason === "escape") anchor.current?.focus();

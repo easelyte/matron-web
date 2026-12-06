@@ -258,15 +258,9 @@ import {
     windowAtMost,
 } from "./new/shell/shell-layout";
 import { splitListWidth } from "./new/shell/split";
-import { BackHistoryContext, DetailBack, recordVisit, type Visit } from "./new/shell/BackHistory";
+import { BackHistoryContext, DetailBack, recordVisit, useVisitChooser, type Visit } from "./new/shell/BackHistory";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
-import {
-    applyRoute,
-    routeFromState,
-    MoreNavigationContext,
-    useInstalledWindow,
-    useShellHistory,
-} from "./new/shell/routes";
+import { routeFromState, MoreNavigationContext, useInstalledWindow, useShellHistory } from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -406,7 +400,7 @@ import {
     useChatsLook,
     type ChatsSkin,
 } from "./chats-look";
-import { type ChatTab, relativeAge } from "./new/chats/model";
+import { boxInitial, boxSlot, isRoomConversation, type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
 
@@ -10580,53 +10574,51 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // Follow the same resolved locations that the shell writes into browser history.
     // A list or loading item does not become a recent detail; signing out drops the stack.
     const [visits, setVisits] = useState<Visit[]>([]);
-    const location = routeFromState(state, state.session?.username ?? "");
-    const route = location.route;
-    const current =
-        route.kind === "chat" || route.kind === "channel" || (route.kind === "number" && route.numberKind === "item")
-            ? location.path
-            : undefined;
+    const historyActive = newShell && shellSteps.phone;
+    const location = historyActive ? routeFromState(state, state.session?.username ?? "") : undefined;
+    const route = location?.route;
+    const visitId = route?.kind === "chat" || route?.kind === "channel" ? route.conversationId : undefined;
+    const visitNum = route?.kind === "number" && route.numberKind === "item" ? route.num : undefined;
+    const current = visitId !== undefined || visitNum !== undefined ? location?.path : undefined;
     const item = state.trackerItem?.item;
-    const conversation = state.conversations.find((row) => row.id === state.selectedConversationId);
-    const visitKind = route.kind === "number" && item?.num === route.num ? item?.kind : undefined;
-    const visitBox = chatsSkin?.headerBoxName(state, conversation);
-    const visitPin = state.journalPins
-        ? state.journalPins.find((pin) => pin.convo_id === conversation?.id)
-        : conversation && state.pinnedIds.has(conversation.id)
-          ? (true as const)
-          : undefined;
+    const conversation = visitId === undefined ? undefined : state.conversations.find((row) => row.id === visitId);
+    const visitKind = visitNum !== undefined && item?.num === visitNum ? item.kind : undefined;
+    const visitBox = conversation ? chatsSkin?.headerBoxName(state, conversation) : undefined;
+    const visitPin = conversation
+        ? state.journalPins
+            ? state.journalPins.find((pin) => pin.convo_id === conversation.id)
+            : state.pinnedIds.has(conversation.id)
+              ? true
+              : undefined
+        : undefined;
+    const pin = visitPin === true ? true : visitPin ? pinGlyph(visitPin) : undefined;
+    const room = Boolean(conversation && isRoomConversation(conversation));
+    const boxLetter = boxInitial(visitBox);
+    const boxColor = visitBox ? boxSlot(visitBox) : undefined;
+    const routeTitle = location?.title.replace(/ — Matron$/, "") ?? "";
+    const title =
+        visitPin && visitPin !== true
+            ? visitPin.label
+            : conversation
+              ? splitTitle(conversationTitle(conversation)).title || routeTitle
+              : routeTitle;
+    // Memoize by display primitives so transcript/roster updates cannot churn the stack.
+    const visit = useMemo<Visit | undefined>(() => {
+        if (!current) return undefined;
+        if (visitNum !== undefined && visitKind)
+            return { key: current, kind: "item", num: visitNum, itemKind: visitKind, title };
+        if (visitId !== undefined)
+            return { key: current, kind: "chat", id: visitId, title, room, boxLetter, boxColor, pin };
+        return undefined;
+    }, [current, visitNum, visitKind, visitId, title, room, boxLetter, boxColor, pin]);
     useLayoutEffect(() => {
-        if (shellLook !== "new" || !current || shellHistory.more || addressNotFound) return;
-        if (route.kind === "number" && !visitKind) return;
-        const icon =
-            route.kind === "number" && visitKind
-                ? { kind: visitKind, num: route.num }
-                : { conversation, boxName: visitBox, pin: visitPin };
-        setVisits((stack) =>
-            recordVisit(stack, {
-                key: current,
-                title: location.title,
-                icon,
-                go: () => {
-                    void applyRoute(route, client);
-                },
-            }),
-        );
-    }, [
-        shellLook,
-        current,
-        location.title,
-        conversation,
-        visitKind,
-        visitBox,
-        visitPin,
-        client,
-        shellHistory.more,
-        addressNotFound,
-    ]);
+        if (!historyActive || !visit || shellHistory.more || addressNotFound) return;
+        setVisits((stack) => recordVisit(stack, visit));
+    }, [historyActive, visit, shellHistory.more, addressNotFound]);
+    const chooseVisit = useVisitChooser(client);
     const backHistory = useMemo(
-        () => (shellLook === "new" && shellSteps.phone ? { current, visits } : undefined),
-        [shellLook, shellSteps.phone, current, visits],
+        () => (historyActive ? { current, visits, choose: chooseVisit } : undefined),
+        [historyActive, current, visits, chooseVisit],
     );
     const { canBack, canForward, back, forward } = shellHistory;
     const shellHistoryArrows = useMemo(

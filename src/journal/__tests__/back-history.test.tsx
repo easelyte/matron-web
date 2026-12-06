@@ -9,7 +9,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { BackHistoryContext, DetailBack, recordVisit, recentVisits, type Visit } from "../new/shell/BackHistory";
 
-const visit = (key: string): Visit => ({ key, title: key, icon: null, go: jest.fn() });
+const visit = (key: string): Visit => ({ key, title: key, kind: "chat", id: key, room: false, boxLetter: "?" });
 
 it("records the newest visits, dedupes, excludes the current page and caps the menu at five", () => {
     let stack: Visit[] = [];
@@ -24,10 +24,11 @@ it("a short press goes back, holding for 450ms opens without going back, and a n
     document.body.append(host);
     const root = createRoot(host);
     const back = jest.fn();
+    const choose = jest.fn();
     try {
         await act(async () =>
             root.render(
-                <BackHistoryContext.Provider value={{ current: "b", visits: [visit("b"), visit("a")] }}>
+                <BackHistoryContext.Provider value={{ current: "b", visits: [visit("b"), visit("a")], choose }}>
                     <DetailBack onClick={back}>Back</DetailBack>
                 </BackHistoryContext.Provider>,
             ),
@@ -55,6 +56,14 @@ it("a short press goes back, holding for 450ms opens without going back, and a n
             event("pointerup");
             event("click");
         });
+        expect(back).toHaveBeenCalledTimes(2);
+        await act(async () => {
+            event("contextmenu");
+        });
+        const recent = document.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+        expect(recent.textContent).toContain("a");
+        await act(async () => recent.click());
+        expect(choose).toHaveBeenCalledWith(visit("a"));
         expect(back).toHaveBeenCalledTimes(2);
     } finally {
         await act(async () => root.unmount());
