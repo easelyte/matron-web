@@ -57,6 +57,8 @@ import {
     splitLimitLines,
 } from "./model";
 
+import { mergeTokenUsage, parseTokenUsage, type TokenUsage } from "./usage-tokens";
+
 // The tests and the new-session sheet read these without loading the pane.
 export { effectiveStatus, snapshotTargets };
 
@@ -203,6 +205,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     // The new frame names this page Boxes, as its rail and tab bar do.
     const opsTitle = useLook("shell") === "new" ? "Boxes" : "Ops";
     const noBridge = devices !== null && targets.length === 0;
+    const allUnsupported = Object.values(sections).every((x) => x.phase === "unsupported");
 
     return (
         <div className="mj_OpsPane" data-spec="ops.pane" data-boxes-look={boxesLook}>
@@ -308,8 +311,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                         </OpsSectionFrame>
                     )}
 
-                    {!noBridge &&
-                    (Object.values(sections) as { phase: string }[]).every((x) => x.phase === "unsupported") ? (
+                    {!noBridge && allUnsupported ? (
                         // An old bridge answers every section the same way: say it once.
                         <OpsSectionFrame title="Host, alerts, timers, usage" meta={target?.name} spec="ops.detail">
                             <SectionBody state={sections.host} render={() => null} />
@@ -345,19 +347,29 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                                     render={(d) => <TimersView data={d} now={now} />}
                                 />
                             </OpsSectionFrame>
-
-                            <OpsSectionFrame title="Usage" meta="Claude + Codex, all machines" spec="ops.usage">
-                                <SectionBody state={sections.usage} render={(d) => <UsageView usage={d} now={now} />} />
-                            </OpsSectionFrame>
-
-                            <OpsSectionFrame title="Security and APIs" spec="ops.posture">
-                                <SectionBody
-                                    state={sections.posture}
-                                    render={(d) => <PostureView posture={d} now={now} />}
-                                />
-                            </OpsSectionFrame>
                         </>
                     )}
+
+                    <OpsSectionFrame title="Usage" meta="Claude + Codex, all machines" spec="ops.usage">
+                        <UsageTokenPanels
+                            client={client}
+                            snapshot={
+                                targetId !== null && sections.usage.phase === "ok" ? sections.usage.data : undefined
+                            }
+                        />
+                        {!noBridge && !allUnsupported ? (
+                            <SectionBody state={sections.usage} render={(d) => <UsageView usage={d} now={now} />} />
+                        ) : null}
+                    </OpsSectionFrame>
+
+                    {!noBridge && !allUnsupported ? (
+                        <OpsSectionFrame title="Security and APIs" spec="ops.posture">
+                            <SectionBody
+                                state={sections.posture}
+                                render={(d) => <PostureView posture={d} now={now} />}
+                            />
+                        </OpsSectionFrame>
+                    ) : null}
 
                     <OpsSectionFrame title="Journal" spec="ops.journal">
                         <JournalView metrics={metrics} />
@@ -1185,6 +1197,51 @@ function BarList({
     );
 }
 
+function UsageTokenPanels({
+    client,
+    snapshot,
+}: {
+    client: MatronJournalClient;
+    snapshot?: OpsUsage;
+}): React.ReactElement | null {
+    const [native, setNative] = useState<TokenUsage>();
+    useEffect(() => {
+        let active = true;
+        let ticket = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const load = async () => {
+            const current = ++ticket;
+            try {
+                const data = parseTokenUsage(await client.usageTokens());
+                if (active && current === ticket) setNative(data);
+            } catch {
+                // An older journal can still display the snapshot.
+            }
+        };
+        void load();
+        const unsubscribe = client.addLiveListener({
+            frame: (frame) => {
+                if (frame.kind !== "box_status") return;
+                clearTimeout(timer);
+                timer = setTimeout(() => void load(), 300);
+            },
+        });
+        return () => {
+            active = false;
+            clearTimeout(timer);
+            unsubscribe();
+        };
+    }, [client]);
+    const usage = mergeTokenUsage(native, snapshot);
+    if (!usage.by_model_7d.length && !usage.by_machine_7d.length) return null;
+    return (
+        <div className="mj_OpsCard mj_OpsBars_pair">
+            <BarList title="By model, 7 days" rows={usage.by_model_7d.map((r) => ({ ...r, name: r.model }))} />
+            <BarList title="By machine, 7 days" rows={usage.by_machine_7d.map((r) => ({ ...r, name: r.machine }))} />
+        </div>
+    );
+}
+
 function UsageView({ usage, now }: { usage: OpsUsage; now: number }): React.ReactElement {
     const windows: [string, keyof OpsUsage["windows"]][] = [
         ["Today", "1d"],
@@ -1211,13 +1268,6 @@ function UsageView({ usage, now }: { usage: OpsUsage; now: number }): React.Reac
                 })}
             </div>
             <DailyChart daily={usage.daily} />
-            <div className="mj_OpsBars_pair">
-                <BarList title="By model, 7 days" rows={usage.by_model_7d.map((r) => ({ ...r, name: r.model }))} />
-                <BarList
-                    title="By machine, 7 days"
-                    rows={usage.by_machine_7d.map((r) => ({ ...r, name: r.machine }))}
-                />
-            </div>
             {usage.recent_sessions.length ? (
                 <div className="mj_OpsRecent">
                     <h3 className="mj_OpsBox_groupTitle">Recent sessions</h3>

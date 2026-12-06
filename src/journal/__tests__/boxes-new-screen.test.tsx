@@ -521,6 +521,8 @@ describe("on the Ops page", () => {
         return {
             listAgents: jest.fn().mockResolvedValue(devices),
             journalMetrics: jest.fn().mockResolvedValue(null),
+            usageTokens: jest.fn().mockResolvedValue({ by_model_7d: [], by_machine_7d: [], by_day_machine_model: [] }),
+            addLiveListener: jest.fn(() => () => {}),
             opsSnapshot: jest.fn(async (_id: number, section: "host") =>
                 sectionStateFromReply(section, { ok: false, code: "unknown_method" }),
             ),

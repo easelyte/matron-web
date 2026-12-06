@@ -111,6 +111,7 @@ export interface UsageWindow {
     codex_runs: number;
 }
 export interface OpsUsage {
+    by_day_machine_model?: { day: string; machine: string; model: string; tokens: number; cost_usd: number }[];
     windows: { "1d": UsageWindow | null; "7d": UsageWindow | null; "30d": UsageWindow | null };
     daily: { day: string; tokens: number; cost_usd: number }[];
     by_model_7d: { model: string; tokens: number; cost_usd: number }[];
@@ -288,6 +289,16 @@ function parseUsage(d: Obj): OpsUsage {
             const v = tc(o);
             return v && str(o.machine) ? { machine: o.machine, ...v } : null;
         }),
+        ...(Array.isArray(d.by_day_machine_model)
+            ? {
+                  by_day_machine_model: list(d.by_day_machine_model, (o) => {
+                      const v = tc(o);
+                      return v && str(o.day) && str(o.machine) && str(o.model)
+                          ? { day: o.day, machine: o.machine, model: o.model, ...v }
+                          : null;
+                  }),
+              }
+            : {}),
         recent_sessions: list(d.recent_sessions, (o) => {
             const v = tc(o);
             return v
