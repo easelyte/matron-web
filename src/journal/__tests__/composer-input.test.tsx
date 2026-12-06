@@ -8,7 +8,16 @@ Please see LICENSE files in the repository root for full details.
 import React, { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { autoGrow, COMPOSER_MAX_HEIGHT_PX, isImeComposing, isSendKey, useAutoGrow } from "../composer-input";
+import {
+    autoGrow,
+    COMPOSER_MAX_HEIGHT_PX,
+    isImeComposing,
+    isSendKey,
+    isTouchTyping,
+    resetTouchTypingForTests,
+    useAutoGrow,
+    useComposerEnterKeyHint,
+} from "../composer-input";
 
 function textareaWith(value: string, scrollHeight: number): HTMLTextAreaElement {
     const node = document.createElement("textarea");
@@ -206,6 +215,59 @@ describe("send key", () => {
         expect(isSendKey(key({ key: "Enter" }))).toBe(true);
         expect(isSendKey(key({ key: "Enter", shiftKey: true }))).toBe(false);
         expect(isSendKey(key({ key: "a" }))).toBe(false);
+    });
+
+    describe("on a touch device", () => {
+        const original = window.matchMedia;
+        /** `queries` lists the media queries that match. */
+        const pointers = (queries: string[]): void => {
+            window.matchMedia = ((query: string) => ({
+                matches: queries.includes(query),
+                media: query,
+                addEventListener: () => {},
+                removeEventListener: () => {},
+            })) as unknown as typeof window.matchMedia;
+        };
+        afterEach(() => {
+            window.matchMedia = original;
+            resetTouchTypingForTests();
+        });
+
+        it("Return inserts a new line on an on-screen keyboard; the Send button sends", () => {
+            pointers(["(pointer: coarse)"]);
+            expect(isTouchTyping()).toBe(true);
+            expect(isSendKey(key({ key: "Enter" }))).toBe(false);
+        });
+
+        it("Return sends again once a hardware keyboard shows itself", () => {
+            pointers(["(pointer: coarse)"]);
+            expect(isSendKey(key({ key: "Enter" }))).toBe(false);
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+            expect(isSendKey(key({ key: "Enter" }))).toBe(true);
+        });
+
+        it("a tablet with a trackpad or mouse keeps Enter to send", () => {
+            pointers(["(pointer: coarse)", "(any-pointer: fine)"]);
+            expect(isSendKey(key({ key: "Enter" }))).toBe(true);
+        });
+
+        it("hints the Return key as enter on touch, send elsewhere", async () => {
+            function Field(): React.ReactElement {
+                return <textarea enterKeyHint={useComposerEnterKeyHint()} />;
+            }
+            const container = document.createElement("div");
+            document.body.append(container);
+            const root = createRoot(container);
+            pointers(["(pointer: coarse)"]);
+            await act(async () => root.render(<Field />));
+            expect(container.querySelector("textarea")!.getAttribute("enterkeyhint")).toBe("enter");
+            await act(async () => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+            });
+            expect(container.querySelector("textarea")!.getAttribute("enterkeyhint")).toBe("send");
+            await act(async () => root.unmount());
+            container.remove();
+        });
     });
 
     it("does not send while an IME composition is in flight", () => {

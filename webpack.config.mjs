@@ -147,6 +147,22 @@ export default (_environment, arguments_) => {
         optimization: {
             // Prefer shorter export names in production to trim the initial bundle.
             mangleExports: development ? false : "size",
+            splitChunks: {
+                cacheGroups: {
+                    // These modules are shared by the deferred current-look sheets and other
+                    // async UIs. They are too small for webpack's default split threshold.
+                    // Keep the group narrow and off the entry's critical path. The consuming
+                    // sheet imports use numeric chunk IDs to avoid extra startup name metadata.
+                    sharedAsyncUi: {
+                        name: "shared-ui",
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|new-session\.ts|ops[\\/]format\.ts)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 10,
+                    },
+                },
+            },
             // pdf.js ships pdf.worker.min.mjs already minified; re-running Terser over it breaks
             // its private fields ("Private field '#T' must be declared in an enclosing class"),
             // so exclude it. Same plugin + options as webpack's default minimizer.

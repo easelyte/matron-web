@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * between the field and the rows; Escape in the field clears it (the shared search capsule).
  */
 
+import { EmptyState } from "../primitives/EmptyState";
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { isImeComposing } from "../../composer-input";
@@ -224,13 +225,7 @@ export function SearchScreen({
                     aria-busy={trimmed !== "" && loading}
                 >
                     {!trimmed ? (
-                        <div className="mn_Search_empty">
-                            <p className="mn_Search_emptyTitle">Search everything</p>
-                            <p className="mn_Search_emptyHint">
-                                Conversations, items, missions, projects, memories and messages. Type a number to go
-                                straight to it.
-                            </p>
-                        </div>
+                        <EmptyState icon="search">Search everything</EmptyState>
                     ) : (
                         <>
                             {goToNote ? (
@@ -265,10 +260,7 @@ export function SearchScreen({
                                     Searching…
                                 </p>
                             ) : nothing ? (
-                                <div className="mn_Search_empty">
-                                    <p className="mn_Search_emptyTitle">No matches</p>
-                                    <p className="mn_Search_emptyHint">Nothing for “{trimmed}”.</p>
-                                </div>
+                                <EmptyState icon="search">No matches</EmptyState>
                             ) : null}
                         </>
                     )}

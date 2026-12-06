@@ -68,7 +68,7 @@ import {
     workerKind,
 } from "./client";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
-import { isImeComposing, isSendKey, useAutoGrow } from "./composer-input";
+import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
 import { effectiveUnread } from "./conversation-flags";
 import { chipHeadline, chipLabel, isEarlierLink, linkLine, missionSections } from "./conversation-missions";
@@ -117,6 +117,7 @@ import {
     CommandPalette,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
+import { JumpToBottom } from "./jump-to-bottom";
 import { FOCUS_HIGHLIGHT_MS, focusScrollTop, jumpToLastOwnShortcutLabel, landingSeq } from "./jump-to-message";
 import { FindInChatBar, useFindInChatShortcut } from "./find-in-chat";
 import { NumberSearchResult, useGoToNumberShortcut } from "./goto-number";
@@ -383,7 +384,14 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, loadChatsSkin, useChatsLook } from "./chats-look";
+import {
+    CHAT_PANE_NARROW_PX,
+    CHATS_FIELD_MAX_PX,
+    ChatsLookContext,
+    loadChatsSkin,
+    useChatsLook,
+    type ChatsSkin,
+} from "./chats-look";
 import { type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -4257,7 +4265,11 @@ function useChipFit(
                     : Math.max(naturalTextWidth(heading), contentWidth(meta));
             // The title's stub: `min-width: min(6rem, 100%)` on the title cluster in the CSS.
             const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-            const titleStub = Math.min(titleWant, CHIP_TITLE_STUB_REM * rem);
+            // With the phone status avatar present, the mission chip is on the meta line,
+            // not beside the title. Reserving a title stub there would hide the chip when the
+            // avatar takes its 44px track, even though the title spans both columns.
+            const titleStub =
+                newLook && window.innerWidth <= SHELL_PHONE_MAX ? 0 : Math.min(titleWant, CHIP_TITLE_STUB_REM * rem);
             const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
             // The chip without its name ("#12 +2"), and with all of it, capped like the CSS.
             // What the chip takes without its name: its other parts, one by one. The chip's own
@@ -4557,6 +4569,7 @@ function ChatHeader({
         narrow && hasMeters,
         setFilesFor,
     );
+    const avatar = skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />;
     const rowMeters =
         skin?.visibleHeaderMeters(meters, narrow, step, fit?.vitalsHidden ?? collapse.vitalsHidden) ?? meters;
     return (
@@ -4575,7 +4588,24 @@ function ChatHeader({
                     (namedTitle ?? (splitTitle(conversationTitle(conversation)).title || title))
                 ) : undefined
             }
-            avatar={skin && <skin.ChatAvatar boxName={boxName} room={room} running={runState === "running"} />}
+            avatar={
+                skin && phoneWide && window.innerWidth <= SHELL_PHONE_MAX && conversation ? (
+                    <skin.PhoneStatusAvatar
+                        key={conversation.id}
+                        avatar={avatar}
+                        client={client}
+                        conversation={conversation}
+                        status={status}
+                        boxStatus={state.boxStatuses[conversation.agent_device_id ?? -1]}
+                        boxName={boxName}
+                        meters={meters}
+                        now={usageNow}
+                        onCompact={usageCompact}
+                    />
+                ) : (
+                    avatar
+                )
+            }
             subtitle={
                 skin ? (
                     <skin.ChatHeaderMeta
@@ -8603,9 +8633,7 @@ function Timeline({
                 </button>
             )}
             {!isFollowingTail && (
-                <button
-                    className="mj_JumpToBottom"
-                    aria-label="Jump to bottom"
+                <JumpToBottom
                     onClick={() => {
                         pendingPlace.current = undefined;
                         setFollow(true);
@@ -8613,7 +8641,7 @@ function Timeline({
                     }}
                 >
                     {chatsSkin ? <chatsSkin.JumpGlyph /> : "↓"}
-                </button>
+                </JumpToBottom>
             )}
             {menu.state && (
                 <EventRowMenu
@@ -9002,6 +9030,7 @@ function Composer({
     const resizeAfterRecall = useRef(false);
     // Size the box to its content for every body change: typing, a restored draft, a recalled line.
     const textareaRef = useAutoGrow(textarea, body, chatsSkin ? CHATS_FIELD_MAX_PX : undefined);
+    const enterKeyHint = useComposerEnterKeyHint();
     useLayoutEffect(() => {
         if (!resizeAfterRecall.current || !textarea.current) return;
         resizeAfterRecall.current = false;
@@ -9145,6 +9174,7 @@ function Composer({
                                     className="mj_ComposerInput_input"
                                     ref={textareaRef}
                                     rows={1}
+                                    enterKeyHint={enterKeyHint}
                                     value={body}
                                     onBlur={flushDraft}
                                     onChange={(event) => {
@@ -9530,9 +9560,13 @@ const PINNED_SUMMARY_CLAMP_CHARS = 160;
 export function PinnedSummary({
     summary,
     defaultCollapsed = false,
+    skin,
+    source,
 }: {
     summary: ConversationSummary | null;
     defaultCollapsed?: boolean;
+    skin?: ChatsSkin;
+    source?: string;
 }): React.ReactElement | null {
     const bodyId = useId();
     const [collapsed, setCollapsed] = useState(defaultCollapsed);
@@ -9551,7 +9585,8 @@ export function PinnedSummary({
         return null;
     }
     const bullets = summary.bullets;
-    const lead = bullets[0] ?? "";
+    const blocks = skin?.summaryBlocks(source ?? "");
+    const lead = blocks?.[0]?.text ?? bullets[0] ?? "";
     const toggleExpanded = (index: number): void => {
         setExpanded((prev) => {
             const next = new Set(prev);
@@ -9580,30 +9615,36 @@ export function PinnedSummary({
             {!collapsed && (
                 <div className="mj_PinnedSummary_body" id={bodyId} aria-live="polite">
                     <div className="mj_PinnedSummary_scroll">
-                        <ul className="mj_PinnedSummary_list">
-                            {bullets.map((text, index) => {
-                                const clampable = text.length > PINNED_SUMMARY_CLAMP_CHARS;
-                                const open = expanded.has(index);
-                                return (
-                                    <li key={index} className="mj_PinnedSummary_item">
-                                        <span
-                                            className={clampable && !open ? "mj_PinnedSummary_item_clamp" : undefined}
-                                        >
-                                            {text}
-                                        </span>
-                                        {clampable && (
-                                            <button
-                                                type="button"
-                                                className="mj_PinnedSummary_more"
-                                                onClick={() => toggleExpanded(index)}
+                        {skin && blocks ? (
+                            <skin.SummaryBody blocks={blocks} />
+                        ) : (
+                            <ul className="mj_PinnedSummary_list">
+                                {bullets.map((text, index) => {
+                                    const clampable = text.length > PINNED_SUMMARY_CLAMP_CHARS;
+                                    const open = expanded.has(index);
+                                    return (
+                                        <li key={index} className="mj_PinnedSummary_item">
+                                            <span
+                                                className={
+                                                    clampable && !open ? "mj_PinnedSummary_item_clamp" : undefined
+                                                }
                                             >
-                                                {open ? "Show less" : "Expand"}
-                                            </button>
-                                        )}
-                                    </li>
-                                );
-                            })}
-                        </ul>
+                                                {text}
+                                            </span>
+                                            {clampable && (
+                                                <button
+                                                    type="button"
+                                                    className="mj_PinnedSummary_more"
+                                                    onClick={() => toggleExpanded(index)}
+                                                >
+                                                    {open ? "Show less" : "Expand"}
+                                                </button>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
                     </div>
                 </div>
             )}
@@ -10013,13 +10054,16 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             <FindInChatBar client={client} search={state.chatSearch} skin={chatsSkin} />
         ) : null;
     // Remount disclosure when either the conversation or its look changes.
+    const summaryConversation = state.conversations.find(
+        (conversation) => conversation.id === state.selectedConversationId,
+    );
     const pinnedSummary = (
         <PinnedSummary
             key={`summary:${state.selectedConversationId ?? "no-convo"}:${chatsSkin ? "new" : "current"}`}
             defaultCollapsed={Boolean(chatsSkin)}
-            summary={conversationSummary(
-                state.conversations.find((conversation) => conversation.id === state.selectedConversationId),
-            )}
+            summary={conversationSummary(summaryConversation)}
+            skin={chatsSkin}
+            source={summaryConversation?.summary}
         />
     );
 

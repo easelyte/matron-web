@@ -62,18 +62,11 @@
                     setTimeout(dismiss, 3000);
                 });
                 let preference = null;
-                let shell = "new";
+                const shell = "new";
                 try {
                     const stored = localStorage.getItem("matron-theme");
-                    if (
-                        localStorage.getItem("matron-look.default-v2") !== null &&
-                        localStorage.getItem("matron-look.shell") === "current"
-                    )
-                        shell = "current";
                     preference = stored === "light" || stored === "dark" ? stored : null;
                 } catch {}
-                const override = new URLSearchParams(location.search).get("look.shell");
-                if (override === "new" || override === "current") shell = override;
                 const resolved = preference ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
                 document.documentElement.dataset.theme = resolved;
                 document

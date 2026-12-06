@@ -1062,6 +1062,8 @@ const FIXTURE_FILES = [
         name: "build-output.log",
         text: "[09:14:01] build started\n[09:14:03] 412 modules\n[09:14:07] ERROR one chunk over budget\n[09:14:08] build finished\n",
     },
+    // Not a PDF, so the preview's "Couldn't show this PDF" state shows.
+    { blob_ref: "fixture-file-pdf", mime: "application/pdf", name: "release-notes.pdf", text: "not a pdf" },
 ];
 
 // ?screen=login mounts the signed-out sign-in screen instead (unify step 2); ?fixed adds a
@@ -1442,7 +1444,14 @@ if (trackerMode === "search") {
         const query = raw.trim();
         if (!query) return;
         (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
-            globalSearch: { query, results, chats, loading: false, failed: false },
+            // "zebra" matches nothing, for the No matches state.
+            globalSearch: {
+                query,
+                results: query === "zebra" ? [] : results,
+                chats: query === "zebra" ? [] : chats,
+                loading: false,
+                failed: false,
+            },
         } as Partial<ClientState>);
     };
     const tracker = state as unknown as Record<string, unknown>;
@@ -2922,7 +2931,7 @@ if (fixtureParams.get("media") === "1") {
 {
     const stub = client as unknown as Record<string, unknown>;
     stub.conversationEvents = async (convoId: string): Promise<JournalEvent[]> =>
-        convoId === "s3" ? subagentEvents : convoId === "c1" ? events : [];
+        convoId === "s3" ? subagentEvents : convoId === "c1" && fixtureParams.get("mediaEmpty") !== "1" ? events : [];
     if (fixtureParams.get("pane") === "1") state.subChatPane = { parentId: "c1", childId: "s3" };
 }
 

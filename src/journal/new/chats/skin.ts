@@ -31,6 +31,7 @@ export {
     activityElapsed,
     AttachGlyph,
     ChatAvatar,
+    PhoneStatusAvatar,
     ChatHeaderMeta,
     CompactGlyph,
     FilesGlyph,
@@ -66,8 +67,11 @@ export { quietLine, quietNoticePresentation, breakQuietSection } from "./QuietLi
 export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
 export { ItemRef } from "./item-ref";
-export { withBlockedLinks, keepItemRefPunctuation } from "./markdown-parts";
+export { SummaryBody, summaryBlocks } from "./SummaryBody";
+export { withBlockedLinks } from "./markdown-parts";
 export { VoicePlayer } from "./VoicePlayer";
 export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";
 export { groupSystemRows, groupableSystemEvent, systemThreadRows, quietNoticeFailure } from "./quiet-system";
 export { SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
+
+export { EmptyState } from "../primitives/EmptyState";

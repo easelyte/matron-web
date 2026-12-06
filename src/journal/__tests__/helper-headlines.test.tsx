@@ -191,14 +191,14 @@ describe("helper thread headlines", () => {
         });
         const entries = buildHeadlines([
             step("Grep", { pattern: "WORKSPACE_ROOT" }),
-            step("Read", { path: "/r/anton/core/paths.py" }),
-            step("Read", { path: "/r/anton/core/watchdog.py" }),
+            step("Read", { path: "/r/app/core/paths.py" }),
+            step("Read", { path: "/r/app/core/watchdog.py" }),
             step("Bash", { command: "git status --short" }),
             step("Bash", { command: "python3 - <<'EOF'\nimport sqlite3\nEOF" }),
             step("Bash", { command: "ls /tmp" }),
             step("Bash", { command: "sleep 5" }),
-            step("Edit", { path: "/r/anton/core/paths.py" }),
-            step("Edit", { path: "/r/anton/core/watchdog.py" }),
+            step("Edit", { path: "/r/app/core/paths.py" }),
+            step("Edit", { path: "/r/app/core/watchdog.py" }),
             step("Bash", { command: "npx jest --runInBand" }, out("Tests:       134 passed, 134 total")),
         ]);
         expect(entries.map((entry) => (entry.type === "headline" ? headlineRowText(entry) : entry.text))).toEqual([

@@ -489,6 +489,41 @@ describe("new chat screen", () => {
         expect(bar().getAttribute("aria-expanded")).toBe("false");
     });
 
+    it("renders a single summary bullet followed by prose as paragraphs, with just the header control", async () => {
+        await lookOn();
+        const summary = "- Status\n\nThe release is ready.";
+        await render({
+            conversations: [{ ...CONVERSATION, summary }],
+            events: [{ ...EVENTS[1], payload: { ...EVENTS[1].payload, body: summary } }],
+        });
+        const bar = container.querySelector<HTMLButtonElement>(".mj_PinnedSummary_bar")!;
+        await act(async () => bar.click());
+        const body = container.querySelector(".mj_PinnedSummary_body")!;
+        expect([...body.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Status", "The release is ready."]);
+        expect(body.querySelector("li")).toBeNull();
+        expect(body.querySelector("button")).toBeNull();
+        expect(container.querySelector(".mj_Markdown li")?.textContent).toBe("Status");
+        expect(container.querySelector(".mj_Markdown p")?.textContent).toBe("The release is ready.");
+        expect(bar.getAttribute("aria-expanded")).toBe("true");
+        await act(async () => bar.click());
+        expect(bar.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it.each(["•", "-"])(
+        "keeps multiple %s summary bullets and shows the full text without per-bullet controls",
+        async (marker) => {
+            await lookOn();
+            const long = "The release is ready. ".repeat(10) + "Await the final decision.";
+            await render({
+                conversations: [{ ...CONVERSATION, summary: `${marker} ${long}\n${marker} Record the result.` }],
+            });
+            await act(async () => container.querySelector<HTMLButtonElement>(".mj_PinnedSummary_bar")!.click());
+            const body = container.querySelector(".mj_PinnedSummary_body")!;
+            expect([...body.querySelectorAll("li")].map((li) => li.textContent)).toEqual([long, "Record the result."]);
+            expect(body.querySelector(".mj_PinnedSummary_item_clamp, button")).toBeNull();
+        },
+    );
+
     it("adds nothing while the look is off", async () => {
         await render();
         expect(body().hasAttribute("data-look")).toBe(false);
@@ -825,6 +860,81 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => item("Media, files and links").click());
         expect(container.querySelector('[role="dialog"][aria-label="Usage"]')).toBeNull();
         expect(document.body.querySelector('.mj_MediaBrowser[role="dialog"]')).not.toBeNull();
+    });
+
+    it.each([false, true])("opens session status from the phone avatar (Coordinator: %s)", async (coordinator) => {
+        setPane(390, 390);
+        const client = await render({
+            coordinatorConvoId: coordinator ? CONVERSATION.id : undefined,
+            sessionStatus: {
+                ...STATUS,
+                model_options: [
+                    { value: "claude-opus-4", label: "Opus" },
+                    { value: "sonnet", label: "Sonnet" },
+                ],
+                effort_levels: [{ value: "high" }, { value: "low" }],
+                vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: Date.now() },
+            },
+        });
+        await lookOn();
+        await settle();
+        const avatar = header().querySelector<HTMLButtonElement>('button[aria-label="Session status"]')!;
+        expect(avatar).not.toBeNull();
+        await act(async () => avatar.click());
+        const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Session status"]')!;
+        expect(dialog).not.toBeNull();
+        expect(dialog.contains(document.activeElement)).toBe(true);
+        for (const text of ["Context", "Session", "Box vitals", "Model", "Effort"]) {
+            expect(dialog.textContent).toContain(text);
+        }
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+        expect(dialog.isConnected).toBe(false);
+        expect(document.activeElement).toBe(avatar);
+        await act(async () => avatar.click());
+        const model = document.body.querySelector<HTMLButtonElement>('[aria-label^="Model:"]')!;
+        await act(async () => model.click());
+        const picker = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Model and effort"]')!;
+        expect(picker).not.toBeNull();
+        const send = jest.spyOn(client, "sendMessage").mockResolvedValue(true);
+        const sonnet = [...picker.querySelectorAll("button")].find((button) => button.textContent === "Sonnet")!;
+        await act(async () => sonnet.click());
+        expect(send).not.toHaveBeenCalled();
+        const apply = [...picker.querySelectorAll("button")].find((button) => button.textContent === "Apply")!;
+        await act(async () => apply.click());
+        expect(send).toHaveBeenCalledWith("/model sonnet", CONVERSATION.id);
+        expect(document.activeElement).toBe(avatar);
+
+        await act(async () => avatar.click());
+        const effort = document.body.querySelector<HTMLButtonElement>('[aria-label^="Effort:"]')!;
+        await act(async () => effort.click());
+        const effortPicker = document.body.querySelector<HTMLElement>(
+            '[role="dialog"][aria-label="Model and effort"]',
+        )!;
+        const low = [...effortPicker.querySelectorAll("button")].find((button) => button.textContent === "low")!;
+        await act(async () => low.click());
+        await act(async () =>
+            [...effortPicker.querySelectorAll("button")].find((button) => button.textContent === "Apply")!.click(),
+        );
+        expect(send).toHaveBeenCalledWith("/effort low", CONVERSATION.id);
+        expect(document.activeElement).toBe(avatar);
+
+        await act(async () => avatar.click());
+        const compact = document.body.querySelector<HTMLButtonElement>(
+            ".mn_SessionStatusSheet .mn_UsageDetail_compact",
+        )!;
+        await act(async () => compact.click());
+        expect(send).toHaveBeenCalledWith("/snap-compact");
+        expect(document.activeElement).toBe(avatar);
+    });
+
+    it("does not add a status avatar to the current look or a desktop header", async () => {
+        setPane(390, 390);
+        await render({ sessionStatus: STATUS });
+        expect(header().querySelector('[aria-label="Session status"]')).toBeNull();
+        setPane(1440, 1440);
+        await lookOn();
+        await settle();
+        expect(header().querySelector('[aria-label="Session status"]')).toBeNull();
     });
 
     // A conversation in one agent room, and notification settings loaded, so the bell and the rooms exist.

@@ -15,8 +15,8 @@ describe("snippetText (sidebar previews)", () => {
         expect(snippetText("**TECH & AI BRIEF — 2026-09-23 (cont.)** [Opus 5.5](https://x.test/o) ships")).toBe(
             "TECH & AI BRIEF — 2026-09-23 (cont.) Opus 5.5 ships",
         );
-        expect(snippetText("🔧 `sed -n 1,60p anton/core/paths.py | grep -n`")).toBe(
-            "🔧 sed -n 1,60p anton/core/paths.py | grep -n",
+        expect(snippetText("🔧 `sed -n 1,60p app/core/paths.py | grep -n`")).toBe(
+            "🔧 sed -n 1,60p app/core/paths.py | grep -n",
         );
         expect(snippetText("# Heading first")).toBe("Heading first");
     });

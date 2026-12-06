@@ -151,7 +151,7 @@ try {
                 check(() => assert.equal(facts.bottom, 34, "tab bottom"));
                 check(() => assert.equal(facts.searchBottom, 34, "search bottom"));
                 check(() => assert.equal(facts.tabHeight, 62, "tab height"));
-                check(() => assert.equal(facts.tabColor, rgb, "tab page colour"));
+                check(() => assert.match(facts.tabColor, /\/ 0\.\d+\)|rgba\(/, "tab bar is translucent glass, not a flat strip"));
             } else {
                 check(() => assert.equal(facts.tabHeight, undefined, "tabs hidden on chat"));
                 check(() => assert.equal(facts.searchBottom, undefined, "search hidden on chat"));
@@ -160,7 +160,7 @@ try {
             check(() => assert.ok(facts.titleTop >= 0 && facts.titleVisible, "title visible below status bar"));
             check(() => assert.equal(facts.status, "default"));
             if (name !== "chats") {
-                check(() => assert.equal(facts.composerBottom, 34 + 8, "composer clearance above safe area"));
+                check(() => assert.equal(facts.composerBottom, 16, "message bar as far above the bottom edge as in from the sides"));
                 check(() => assert.equal(facts.composerHeight, 60, "composer height"));
                 check(() => assert.equal(facts.fieldHeight, 44, "field height"));
                 check(() => assert.equal(facts.composerPaddingTop, "8px"));

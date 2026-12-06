@@ -26,6 +26,8 @@ import {
     usageLevel,
 } from "../../status";
 import type { SessionStatus } from "../../types";
+import { reportChunkError } from "../../chunk-error";
+import type { SessionStatusSheetProps } from "./SessionStatusSheet";
 import { boxInitial, boxSlot } from "./model";
 import { modelEffortLine } from "./screen-model";
 
@@ -51,6 +53,43 @@ export function ChatAvatar({
         >
             {room ? <ConversationsIcon /> : boxInitial(boxName)}
         </span>
+    );
+}
+
+/** The phone's existing avatar is the entry point; the modal is fetched only on the first tap. */
+export function PhoneStatusAvatar({
+    avatar,
+    ...props
+}: Omit<SessionStatusSheetProps, "onClose"> & { avatar: React.ReactNode }): React.ReactElement {
+    const [Sheet, setSheet] = useState<React.ComponentType<SessionStatusSheetProps>>();
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button
+                type="button"
+                className="mn_ChatStatusAvatar"
+                aria-label="Session status"
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                onClick={(event) => {
+                    // Safari does not focus buttons on tap. The sheet's focus trap must know its opener.
+                    event.currentTarget.focus();
+                    setOpen(true);
+                    if (!Sheet) {
+                        void import(/* webpackChunkName: "session-status-sheet" */ "./SessionStatusSheet").then(
+                            (module) => setSheet(() => module.SessionStatusSheet),
+                            (error) => {
+                                setOpen(false);
+                                reportChunkError(error);
+                            },
+                        );
+                    }
+                }}
+            >
+                {avatar}
+            </button>
+            {open && Sheet && <Sheet {...props} onClose={() => setOpen(false)} />}
+        </>
     );
 }
 
@@ -379,12 +418,16 @@ export function UsagePanel({
     now,
     onCompact,
     onClose,
+    account,
+    before,
 }: {
     meters: UsageMeter[];
     boxName?: string;
     now: number;
     onCompact?: () => void;
     onClose?: () => void;
+    account?: string;
+    before?: React.ReactNode;
 }): React.ReactElement {
     const named = meters.filter((meter) => meter.label.trim());
     const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
@@ -405,11 +448,12 @@ export function UsagePanel({
             <div className="mn_UsagePanel_grab" aria-hidden="true" />
             <div className="mn_UsagePanel_sheetHead">
                 <b>Session status</b>
-                {boxName && <span>{boxName}</span>}
+                {(account || boxName) && <span>{[account, boxName].filter(Boolean).join(" · ")}</span>}
                 <button type="button" className="mn_UsagePanel_close" aria-label="Close" onClick={onClose}>
                     <CloseIcon aria-hidden />
                 </button>
             </div>
+            {before}
             <div className="mn_UsagePanel_body">
                 {limits.map((meter, index) => (
                     <UsageDetailRow key={meter.id ?? index} meter={meter} now={now} onCompact={onCompact} />
