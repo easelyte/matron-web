@@ -53,6 +53,7 @@ export interface SearchScreenProps {
     number: GoToState | null;
     /** Conversations whose title or latest message holds the query's words. */
     titles: Conversation[];
+    coordinatorId?: string | null;
     results: GlobalSearchResult[];
     chats: GlobalSearchChat[];
     status: SearchStatus;
@@ -121,6 +122,7 @@ export function SearchScreen({
     onOpen,
     number,
     titles,
+    coordinatorId,
     results,
     chats,
     status,
@@ -142,8 +144,8 @@ export function SearchScreen({
     }, [focusToken]);
 
     const sections = useMemo(
-        () => (trimmed ? buildSections({ filter, number, titles, results, chats }) : []),
-        [trimmed, filter, number, titles, results, chats],
+        () => (trimmed ? buildSections({ filter, number, titles, results, chats, coordinatorId }) : []),
+        [trimmed, filter, number, titles, results, chats, coordinatorId],
     );
     // One pattern per query, shared by every row's highlight.
     const pattern = useMemo(() => queryPattern(trimmed), [trimmed]);

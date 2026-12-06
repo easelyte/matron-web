@@ -185,23 +185,41 @@ export function buildSections({
     titles,
     results,
     chats,
+    coordinatorId,
 }: {
     filter: SearchFilter;
     number: GoToState | null;
     titles: Conversation[];
     results: GlobalSearchResult[];
     chats: GlobalSearchChat[];
+    coordinatorId?: string | null;
 }): SearchSection[] {
     const sections: SearchSection[] = [];
     const add = (key: SearchSectionKey, title: string, rows: SearchRow[]): void => {
         if (rows.length > 0 && sectionShown(filter, key)) sections.push({ key, title, rows });
     };
     add("goto", "Go to", number?.status === "found" ? [numberRow(number.hit, number.num)] : []);
-    add("chats", "Chats", titles.map(conversationRow));
+    add(
+        "chats",
+        "Chats",
+        titles.map((conversation) => {
+            const row = conversationRow(conversation);
+            if (conversation.id === coordinatorId) row.title = { plain: "Coordinator" };
+            return row;
+        }),
+    );
     for (const kind of ["item", "mission", "project", "memory"] as const) {
         add(kind, KIND_TITLE[kind], results.filter((result) => result.kind === kind).map(resultRow));
     }
-    add("messages", "Messages", chats.map(chatRow));
+    add(
+        "messages",
+        "Messages",
+        chats.map((chat) => {
+            const row = chatRow(chat);
+            if (chat.convo_id === coordinatorId) row.title = { plain: "Coordinator" };
+            return row;
+        }),
+    );
     return sections;
 }
 

@@ -96,6 +96,7 @@ export function SearchMount({
             onOpen={onOpen}
             number={number}
             titles={titles}
+            coordinatorId={state.coordinatorConvoId}
             results={shown?.results ?? EMPTY}
             chats={shown?.chats ?? EMPTY}
             status={status}

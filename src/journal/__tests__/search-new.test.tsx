@@ -87,6 +87,19 @@ const rowNamed = (text: string): HTMLButtonElement =>
     )!;
 
 describe("search model", () => {
+    it.each(["Generated", "Retitled"])("names Coordinator search rows by ID, not %s", (title) => {
+        const sections = buildSections({
+            filter: "all",
+            number: null,
+            coordinatorId: "c9",
+            titles: [convo("c9", title), convo("other", title)],
+            results: [],
+            chats: [{ ...CHAT, title }],
+        });
+        expect(sections[0].rows.map((row) => row.title)).toEqual([{ plain: "Coordinator" }, { plain: title }]);
+        expect(sections[1].rows[0].title).toEqual({ plain: "Coordinator" });
+    });
+
     it("orders the sections as the design does and leaves empty ones out", () => {
         const sections = buildSections({
             filter: "all",

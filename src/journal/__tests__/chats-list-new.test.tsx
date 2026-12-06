@@ -192,7 +192,9 @@ describe("chats list, new look", () => {
         await turnOn();
         const row = (id: string): HTMLElement =>
             [...panel().querySelectorAll<HTMLElement>(".mn_ChatRow")].find(
-                (element) => element.querySelector(".mn_ChatRow_title")?.textContent === `Chat ${id}`,
+                (element) =>
+                    element.querySelector(".mn_ChatRow_title")?.textContent ===
+                    (id === "coord" ? "Coordinator" : `Chat ${id}`),
             )!;
         const chip = (id: string): Element | null => row(id).querySelector(".mn_ChatRow_box");
         expect(chip("live")?.textContent).toBe("box-a");

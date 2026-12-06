@@ -568,6 +568,65 @@ describe("new chat screen", () => {
         expect(sendButton()!.disabled).toBe(true);
     });
 
+    it.each([true, false])(
+        "keeps the named header and list row after a retitle (Coordinator: %s)",
+        async (coordinator) => {
+            const pin = {
+                convo_id: "c1",
+                label: "My desk",
+                emoji: "",
+                position: 0,
+                device_id: 7,
+                created_at: 1,
+                updated_at: 1,
+            };
+            const client = await render({
+                coordinatorConvoId: coordinator ? "c1" : undefined,
+                journalPins: [pin],
+            });
+            await lookOn();
+            const name = coordinator ? "Coordinator" : pin.label;
+            const check = () => {
+                expect(container.querySelector(".mj_ChatHeader_truncated")?.textContent).toBe(name);
+                expect(container.querySelector('[data-testid="conversation-name"]')?.textContent).toBe(name);
+            };
+            check();
+            await act(async () =>
+                patchState(client, {
+                    conversations: [{ ...CONVERSATION, title: "[3b] Retitled", auto_title: "New generated title" }],
+                }),
+            );
+            check();
+            if (!coordinator) {
+                await act(async () => patchState(client, { journalPins: [{ ...pin, label: "Edited desk" }] }));
+                expect(container.querySelector(".mj_ChatHeader_truncated")?.textContent).toBe("Edited desk");
+                await act(async () => patchState(client, { journalPins: [] }));
+                expect(container.querySelector(".mj_ChatHeader_truncated")?.textContent).toBe("Retitled");
+            }
+        },
+    );
+
+    it("names a pinned subagent header in the new look only", async () => {
+        await render({
+            conversations: [{ ...CONVERSATION, parent_convo_id: "parent" }],
+            journalPins: [
+                {
+                    convo_id: "c1",
+                    label: "Child desk",
+                    emoji: "",
+                    position: 0,
+                    device_id: 7,
+                    created_at: 1,
+                    updated_at: 1,
+                },
+            ],
+        });
+        const heading = () => container.querySelector(".mj_ChatHeader_truncated")?.textContent;
+        expect(heading()).toContain("Release checklist");
+        await lookOn();
+        expect(heading()).toBe("Child desk");
+    });
+
     it("lays the header out as the design: folder tail kept, meters in words, controls in order", async () => {
         await render({
             conversations: [{ ...CONVERSATION, title: "🐣 [3b] Release checklist" }],
