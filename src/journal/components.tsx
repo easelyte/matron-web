@@ -134,6 +134,7 @@ import {
     AnthropicMark,
     ArchiveIcon,
     ComposeIcon,
+    ConversationsIcon,
     ArrowUpToLineIcon,
     CheckIcon,
     ChevronDownIcon,
@@ -258,8 +259,16 @@ import {
     windowAtMost,
 } from "./new/shell/shell-layout";
 import { splitListWidth } from "./new/shell/split";
+import { BackHistoryContext, DetailBack, recordVisit, type Visit } from "./new/shell/BackHistory";
+import { TrackerGlyph } from "./tracker/glyphs";
 import { AddressNotFound, historySlot, ShellHistoryArrows, ShellHistoryContext } from "./new/shell/HistoryArrows";
-import { MoreNavigationContext, useInstalledWindow, useShellHistory } from "./new/shell/routes";
+import {
+    applyRoute,
+    routeFromState,
+    MoreNavigationContext,
+    useInstalledWindow,
+    useShellHistory,
+} from "./new/shell/routes";
 import {
     EMPTY_ITEM_CARD_FOLD,
     foldItemCards,
@@ -3670,9 +3679,9 @@ export function HeaderShell({
         <header ref={headerRef} className={`mj_ChatHeader${mode === "child" ? " mj_SubChatHeader" : ""}`} tabIndex={-1}>
             {mode === "parent" && <ShellHistoryArrows at="coordinator" />}
             {onBack && (
-                <button type="button" className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
+                <DetailBack className="mj_BackButton" onClick={onBack} aria-label={backLabel}>
                     <ChevronLeftIcon />
-                </button>
+                </DetailBack>
             )}
             {avatar}
             {withAccessory(
@@ -10570,6 +10579,55 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         },
         shellSteps.stacked,
     );
+    // Follow the same resolved locations that the shell writes into browser history.
+    // A list or loading item does not become a recent detail; signing out drops the stack.
+    const [visits, setVisits] = useState<Visit[]>([]);
+    const location = routeFromState(state, state.session?.username ?? "");
+    const route = location.route;
+    const current =
+        route.kind === "chat" || route.kind === "channel" || (route.kind === "number" && route.numberKind === "item")
+            ? location.path
+            : undefined;
+    const item = state.trackerItem?.item;
+    const conversation = state.conversations.find((row) => row.id === state.selectedConversationId);
+    const routeTitle = location.title.replace(/ — Matron$/, "");
+    const visitTitle =
+        route.kind === "number"
+            ? `#${route.num} ${routeTitle}`
+            : conversation
+              ? (namedChatTitle(state, conversation.id) ??
+                (splitTitle(conversationTitle(conversation)).title || routeTitle))
+              : routeTitle;
+    const visitKind = route.kind === "number" && item?.num === route.num ? item?.kind : undefined;
+    const visitBox = chatsSkin?.headerBoxName(state, conversation);
+    useLayoutEffect(() => {
+        if (shellLook !== "new" || !current || shellHistory.more || addressNotFound) return;
+        if (route.kind === "number" && !visitKind) return;
+        const icon = visitKind ? (
+            <TrackerGlyph kind={visitKind} />
+        ) : chatsSkin ? (
+            <chatsSkin.ChatAvatar
+                boxName={visitBox}
+                room={Boolean(conversation && chatsSkin.isRoomConversation(conversation))}
+            />
+        ) : (
+            <ConversationsIcon />
+        );
+        setVisits((stack) =>
+            recordVisit(stack, {
+                key: current,
+                title: visitTitle,
+                icon,
+                go: () => {
+                    void applyRoute(route, client);
+                },
+            }),
+        );
+    }, [shellLook, current, visitTitle, visitKind, visitBox, chatsSkin, client, shellHistory.more, addressNotFound]);
+    const backHistory = useMemo(
+        () => (shellLook === "new" && shellSteps.phone ? { current, visits } : undefined),
+        [shellLook, shellSteps.phone, current, visits],
+    );
     const { canBack, canForward, back, forward } = shellHistory;
     const shellHistoryArrows = useMemo(
         () =>
@@ -10791,23 +10849,25 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     );
     return (
         <MoreNavigationContext.Provider value={shellLook === "new" ? shellHistory : undefined}>
-            <ShellHistoryContext.Provider value={shellHistoryArrows}>
-                <ChatsLookContext.Provider value={chatsSkin}>
-                    <FeedbackContext.Provider value={showFeedback}>
-                        {app}
-                        {chatsSkin ? (
-                            <chatsSkin.FeedbackHost
-                                client={client}
-                                state={state}
-                                feedback={feedback}
-                                show={showFeedback}
-                            />
-                        ) : feedback ? (
-                            <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
-                        ) : null}
-                    </FeedbackContext.Provider>
-                </ChatsLookContext.Provider>
-            </ShellHistoryContext.Provider>
+            <BackHistoryContext.Provider value={backHistory}>
+                <ShellHistoryContext.Provider value={shellHistoryArrows}>
+                    <ChatsLookContext.Provider value={chatsSkin}>
+                        <FeedbackContext.Provider value={showFeedback}>
+                            {app}
+                            {chatsSkin ? (
+                                <chatsSkin.FeedbackHost
+                                    client={client}
+                                    state={state}
+                                    feedback={feedback}
+                                    show={showFeedback}
+                                />
+                            ) : feedback ? (
+                                <DeferredFeedbackToast feedback={feedback} onExpire={() => showFeedback(undefined)} />
+                            ) : null}
+                        </FeedbackContext.Provider>
+                    </ChatsLookContext.Provider>
+                </ShellHistoryContext.Provider>
+            </BackHistoryContext.Provider>
         </MoreNavigationContext.Provider>
     );
 }

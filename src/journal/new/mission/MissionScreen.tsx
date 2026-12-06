@@ -33,6 +33,7 @@ import type {
     TrackerLinkHandler,
 } from "../../types";
 import { closedStatusLabel, missionLabel, statusByline } from "../../tracker/format";
+import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import { Card, MiniRow, NeedRow, NeedsYouPill, Switch } from "../page/parts";
 import { PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
@@ -569,10 +570,10 @@ export function MissionScreen({
         <div className="mn_PageHost mn_MissionHost" data-closed={closed || undefined}>
             <div className="mn_Page">
                 <div className="mn_PageHead">
-                    <button type="button" className="mn_Back" onClick={onBack}>
+                    <DetailBack className="mn_Back" onClick={onBack}>
                         <ChevronLeftIcon aria-hidden="true" />
                         <span className="mn_Back_label">Back</span>
-                    </button>
+                    </DetailBack>
                     {project ? (
                         <button
                             type="button"

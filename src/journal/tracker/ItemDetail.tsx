@@ -111,6 +111,7 @@ import {
 import { buildTrackerMediaCorpus, InlineBody } from "./ItemAttachments";
 import { hidingReplacedComments } from "./replaced-comments";
 import { useWorkingLabel, WorkingIndicator } from "./working";
+import { DetailBack } from "../new/shell/BackHistory";
 import { TrackerHeadArrows } from "../new/shell/HistoryArrows";
 import { StatusGlyph } from "../new/primitives/primitives";
 
@@ -1663,15 +1664,16 @@ export function ItemDetail({
             )}
             {itemActionStatus && <p role="status">{itemActionStatus}</p>}
             <div className="mj_TrackerDetail_head">
-                <button
-                    type="button"
+                <DetailBack
+                    includeCurrent={tasksDetail}
+                    onChoose={tasksDetail ? onBack : undefined}
                     className={`mj_TrackerBack${back ? " mj_TrackerBack_labelled" : ""}`}
                     aria-label={`Back to ${back ?? "For you"}`}
                     onClick={onBack}
                 >
                     <ChevronLeftIcon />
                     {back ? <span className="mj_TrackerBack_text">{back}</span> : null}
-                </button>
+                </DetailBack>
                 <span className="mj_TrackerItemHead_kind" data-kind={variant === "new" ? headKind : undefined}>
                     <span className="mj_TrackerItemHead_glyph" aria-hidden="true">
                         <TrackerGlyph kind={item.kind} />

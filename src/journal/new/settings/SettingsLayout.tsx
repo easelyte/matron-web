@@ -31,6 +31,7 @@ import React, { useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "../../icons";
 import { SearchCapsule } from "../primitives/primitives";
+import { DetailBack } from "../shell/BackHistory";
 import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
 import { FIRST_GROUP, matchGroups, SETTINGS_GROUPS, type SettingsGroupKey } from "./groups";
 import "./settings.pcss";
@@ -157,9 +158,15 @@ export function SettingsLayout({
             </header>
             {peoplePage && (
                 <header className="mn_SetPeopleHead">
-                    <button type="button" className="mn_SetBack" onClick={back}>
-                        <ChevronLeftIcon aria-hidden="true" /> Settings
-                    </button>
+                    <DetailBack
+                        className="mn_SetBack"
+                        onClick={back}
+                        onChoose={onClose}
+                        includeCurrent
+                        aria-label="Settings"
+                    >
+                        <ChevronLeftIcon aria-hidden="true" /> <span className="mn_SetBack_label">Settings</span>
+                    </DetailBack>
                     <h2>People</h2>
                 </header>
             )}
@@ -238,10 +245,16 @@ export function SettingsLayout({
                 </nav>
                 <ListSplitDivider split={split} label="Resize settings navigation" />
                 <div ref={pane} className="mn_SetPane">
-                    <button type="button" className="mn_SetBack" onClick={back}>
+                    <DetailBack
+                        className="mn_SetBack"
+                        onClick={back}
+                        onChoose={onClose}
+                        includeCurrent
+                        aria-label="Settings"
+                    >
                         <ChevronLeftIcon aria-hidden="true" />
-                        Settings
-                    </button>
+                        <span className="mn_SetBack_label">Settings</span>
+                    </DetailBack>
                     {current ? (
                         <div key={current.key} className="mn_SetGroupWrap">
                             <div className="mn_SetGroup" data-group={current.key}>

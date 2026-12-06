@@ -650,8 +650,16 @@ for (const theme of ["light", "dark"])
         await page.evaluate(() => document.fonts.ready);
         const measured = await page.evaluate(METRICS, APP);
         const actual = summarize(measured);
-        // The new phone entry point adds a 44px avatar tap target and one existing 8px
-        // column gap. All other header geometry (and every desktop position) stays pinned.
+        if (width === 390) {
+            const back = await page.locator(".mj_ChatHeader .mj_BackButton").boundingBox();
+            if (!back || back.width < 44 || back.height < 44)
+                failures.push(`${name}: phone Back must have a 44px target`);
+            if (await page.locator(".mj_ChatHeader .mn_ShellHistory").count())
+                failures.push(`${name}: phone header must not contain previous/forward arrows`);
+        }
+        // Option B keeps the single 44px back circle and moves recent history into its hold
+        // menu, so no history-arrow track is reserved. The independent 44px avatar entry point
+        // and its 8px gap still account for the offset from the prototype; wide geometry is unchanged.
         const titleX = fullGeometry[width].titleX + (width === 390 ? 44 + 8 : 0);
         for (const [key, want] of Object.entries({ ...EXPECTED[width], titleX })) {
             if ((SKIP[width] ?? []).includes(key)) continue;

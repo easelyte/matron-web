@@ -20,6 +20,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { DetailBack } from "../shell/BackHistory";
 import { ChevronLeftIcon } from "../../icons";
 import { lookAttribute } from "../../look";
 import { boxSlot } from "../chats/model";
@@ -586,10 +587,10 @@ function BoxDetail({
     return (
         <div className="mn_BxDetail" data-box-detail={row.id}>
             <div className="mn_BxNav">
-                <button ref={back} type="button" className="mn_BxBack" onClick={onBack}>
+                <DetailBack ref={back} className="mn_BxBack" onClick={onBack} onChoose={onBack} aria-label="Boxes">
                     <ChevronLeftIcon strokeWidth="1.5" />
-                    Boxes
-                </button>
+                    <span className="mn_BxBack_label">Boxes</span>
+                </DetailBack>
                 <h3 className="mn_BxDetail_name mn_BxHue" style={hue(row.name)}>
                     <BoxChip name={row.name} tone={row.state === "online" ? "done" : "working"} />
                 </h3>

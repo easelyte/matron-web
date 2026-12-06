@@ -55,6 +55,7 @@ import {
     type ActivityEvent,
 } from "../../tracker/projectActivity";
 import { mergeTargets } from "../../tracker/ProjectFiling";
+import { DetailBack } from "../shell/BackHistory";
 import { TrackerHeadArrows } from "../shell/HistoryArrows";
 import { useLazyMediaUrl } from "../page/lazy-media";
 import { Card, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
@@ -697,10 +698,10 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
         <div className="mn_PageHost mn_ProjectHost">
             <div className="mn_Page">
                 <header className="mn_PageHead">
-                    <button type="button" className="mn_Back" onClick={onBack}>
+                    <DetailBack className="mn_Back" onClick={onBack}>
                         <ChevronLeftIcon aria-hidden="true" />
                         <span className="mn_Back_label">Projects</span>
-                    </button>
+                    </DetailBack>
                     {open && !phone && onAddMission ? (
                         <PillButton
                             variant="outline"

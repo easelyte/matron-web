@@ -905,3 +905,47 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
 }
+
+[data-look="new"].mn_BackHistoryMenu {
+    --mn-menu-phone-width: calc(100vw - 2 * var(--matron-space-7));
+    --mn-menu-tint: 100%;
+}
+[data-look="new"].mn_BackHistoryMenu .mn_Menu_caption {
+    padding: var(--matron-space-3) var(--matron-space-5);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+[data-look="new"].mn_BackHistoryMenu .mn_Menu_item {
+    min-height: var(--matron-height-glass);
+    overflow: hidden;
+}
+[data-look="new"].mn_BackHistoryMenu .mn_ChatAvatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--matron-height-pill);
+    height: var(--matron-height-pill);
+    border-radius: 50%;
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--mn-box, var(--matron-text-secondary));
+    font-size: var(--matron-type-meta);
+    font-weight: var(--mn-pending-weight-semibold);
+}
+
+[data-look="new"].mn_BackHistoryMenu .mn_Menu_icon {
+    width: var(--matron-height-pill);
+    height: var(--matron-height-pill);
+    align-items: center;
+    justify-content: center;
+}
+[data-look="new"].mn_BackHistoryMenu .mn_Menu_label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"].mn_BackHistoryMenu .mn_Menu_icon > .mj_TrackerGlyph {
+    width: var(--mn-pending-glyph);
+    height: var(--mn-pending-glyph);
+}

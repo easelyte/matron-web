@@ -24,6 +24,7 @@ import type { MatronJournalClient } from "./client";
 import { ChevronLeftIcon, CloseIcon } from "./icons";
 import { buildMediaCorpus, MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "./media-viewer";
 import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPreview } from "./markdown-preview";
+import { DetailBack } from "./new/shell/BackHistory";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 import { displayTitle } from "./SessionTag";
 import { clampSidePaneWidth, SIDE_BY_SIDE_MIN_WIDTH, SIDE_PANE_MIN_WIDTH } from "./subtask";
@@ -289,16 +290,17 @@ export function SubChatPane({
             >
                 <header className="mj_SubChatPane_header">
                     {covering && (
-                        <button
+                        <DetailBack
                             ref={closeRef}
-                            type="button"
+                            includeCurrent
+                            onChoose={() => client.closeSubChat()}
                             className="mj_IconButton mj_SubChatPane_close"
                             aria-label="Back to chat"
                             title="Back to chat"
                             onClick={() => client.closeSubChat()}
                         >
                             <ChevronLeftIcon aria-hidden />
-                        </button>
+                        </DetailBack>
                     )}
                     <div className="mj_SubChatPane_heading">
                         <h2 className="mj_SubChatPane_title">

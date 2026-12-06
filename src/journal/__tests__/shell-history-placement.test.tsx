@@ -165,7 +165,7 @@ describe("where Back and Forward sit in the installed window", () => {
         expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
     });
 
-    it("puts one set at the left end of the Coordinator's header at every width step", async () => {
+    it("puts one set at the left end of the Coordinator's header except on a phone", async () => {
         const coordinator = { coordinatorConvoId: "coord", selectedConversationId: "coord" };
         for (const width of [1280, 850, 390]) {
             await act(async () => root.unmount());
@@ -174,6 +174,13 @@ describe("where Back and Forward sit in the installed window", () => {
             mockWindow(width, true);
             await render(signedInClient([convo("c1"), convo("coord")], coordinator));
             const hosts = arrowHosts();
+            if (width === 390) {
+                expect(hosts).toHaveLength(0);
+                expect(container.querySelector(".mj_ChatHeader .mj_BackButton")?.getAttribute("aria-haspopup")).toBe(
+                    "menu",
+                );
+                continue;
+            }
             expect(hosts).toHaveLength(1);
             expect(hosts[0].matches(".mj_ChatHeader")).toBe(true);
             // Before the avatar and the title, the header's first item.

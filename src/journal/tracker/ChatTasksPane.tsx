@@ -30,6 +30,7 @@ import type { SidebarMode } from "../new/tasks/TaskSidebarPlacement";
 import type { TaskSidebarDetailProps } from "../new/tasks/TaskSidebarDetail";
 import { chatOverlayQuery } from "../new/shell/shell-layout";
 import { useTasksLook } from "../tasks-look";
+import { DetailBack } from "../new/shell/BackHistory";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import type { ChatTasksState, Conversation, TrackerItem, TrackerItemCreate } from "../types";
 import { chatTaskSections } from "./chat-tasks";
@@ -250,9 +251,11 @@ export function ChatTasksPane({
                     <>
                         <header className="mj_ChatTasks_header">
                             <h1 className="mj_ChatTasks_title">Tasks &amp; decisions</h1>
-                            <button
+                            <DetailBack
                                 ref={closeRef}
-                                type="button"
+                                enabled={cover}
+                                includeCurrent
+                                onChoose={() => client.toggleChatTasks(false)}
                                 className={
                                     cover ? "mj_BackButton mn_TaskPane_back" : "mj_IconButton mj_ChatTasks_close"
                                 }
@@ -261,7 +264,7 @@ export function ChatTasksPane({
                                 onClick={() => client.toggleChatTasks(false)}
                             >
                                 {cover ? <ChevronLeftIcon aria-hidden /> : <CloseIcon aria-hidden />}
-                            </button>
+                            </DetailBack>
                             {!cover && <ShellHistoryArrows at="tasks" />}
                         </header>
                         <div className="mj_ChatTasks_toolbar">
