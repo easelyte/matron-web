@@ -8046,6 +8046,15 @@ function placesFor(client: MatronJournalClient): Map<string, ListPlace> {
     return places;
 }
 
+function timelineDayDivider(conversation: string, timestamp: number): TimelineRow {
+    const day = new Date(timestamp);
+    return {
+        key: `${conversation}:d-${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`,
+        kind: "divider",
+        timestamp,
+    };
+}
+
 function Timeline({
     client,
     state,
@@ -8184,6 +8193,11 @@ function Timeline({
             ].sort((left, right) => left.timestamp - right.timestamp),
         [visibleEvents, state.pendingMessages],
     );
+    const sameRun = useCallback(
+        (left: JournalEvent, right: JournalEvent): boolean =>
+            sameSection(left, right) && !chatsSkin?.breakQuietSection(left, right),
+        [chatsSkin],
+    );
     // One entry per element in the list: a day divider before the first row of each calendar day,
     // then the row. Windowing mounts a slice of these.
     const eventRows = useMemo(() => {
@@ -8195,9 +8209,7 @@ function Timeline({
             if (newDay) {
                 // Keyed by the day, not by its first row, so the key survives older rows of the same
                 // day arriving with "Load earlier messages".
-                const day = new Date(item.timestamp);
-                const dayKey = `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`;
-                out.push({ key: `${conversation}:d-${dayKey}`, kind: "divider", timestamp: item.timestamp });
+                out.push(timelineDayDivider(conversation, item.timestamp));
             }
             if (item.kind === "event") {
                 const next = timeline[index + 1];
@@ -8205,22 +8217,15 @@ function Timeline({
                     key: `${conversation}:e-${item.event.seq}`,
                     kind: "event",
                     event: item.event,
-                    continuation:
-                        previous?.kind === "event" &&
-                        sameSection(previous.event, item.event) &&
-                        !chatsSkin?.breakQuietSection(previous.event, item.event) &&
-                        !newDay,
-                    lastInSection:
-                        next?.kind !== "event" ||
-                        !sameSection(item.event, next.event) ||
-                        Boolean(chatsSkin?.breakQuietSection(item.event, next.event)),
+                    continuation: previous?.kind === "event" && sameRun(previous.event, item.event) && !newDay,
+                    lastInSection: next?.kind !== "event" || !sameRun(item.event, next.event),
                 });
             } else {
                 out.push({ key: `${conversation}:m-${item.message.localId}`, kind: "pending", message: item.message });
             }
         });
         return out;
-    }, [timeline, state.selectedConversationId, chatsSkin]);
+    }, [timeline, state.selectedConversationId, sameRun]);
     const resolvedAction = useCallback(
         (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId),
         [releasedActions],
@@ -8378,29 +8383,21 @@ function Timeline({
             }
             return out;
         }
-        const rowTs = (candidate: ThreadRow | undefined): number | undefined =>
-            candidate === undefined
-                ? undefined
-                : candidate.kind === "turn"
-                  ? (candidate.turn.events[0]?.ts ?? candidate.turn.startTs)
-                  : candidate.event.ts;
-        const dayKeyOf = (timestamp: number): string => {
-            const day = new Date(timestamp);
-            return `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`;
-        };
         let lastTs: number | undefined;
         const divide = (timestamp: number): void => {
             if (lastTs === undefined || !sameCalendarDay(timestamp, lastTs)) {
-                out.push({ key: `${conversation}:d-${dayKeyOf(timestamp)}`, kind: "divider", timestamp });
+                out.push(timelineDayDivider(conversation, timestamp));
             }
         };
         const sameSenderAs = (candidate: ThreadRow | undefined, row: ThreadRow): boolean =>
             candidate !== undefined &&
-            candidate.kind === "operator" &&
-            row.kind === "operator" &&
-            candidate.event.sender === row.event.sender;
+            (chatsSkin
+                ? "event" in candidate && "event" in row && sameRun(candidate.event, row.event)
+                : candidate.kind === "operator" &&
+                  row.kind === "operator" &&
+                  candidate.event.sender === row.event.sender);
         turnRows.forEach((row, index) => {
-            const ts = rowTs(row)!;
+            const ts = row.kind === "turn" ? (row.turn.events[0]?.ts ?? row.turn.startTs) : row.event.ts;
             divide(ts);
             const previous = turnRows[index - 1];
             const next = turnRows[index + 1];
@@ -8430,7 +8427,7 @@ function Timeline({
             out.push(row);
         }
         return out;
-    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
+    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin, sameRun]);
     const displayRows = useMemo(
         () => chatsSkin?.groupSystemRows(unfoldedRows, visibleEvents) ?? unfoldedRows,
         [chatsSkin, unfoldedRows, visibleEvents],

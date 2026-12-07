@@ -2222,12 +2222,16 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) {
-    padding-inline-start: 0;
+    padding-inline-start: calc(var(--matron-space-5) + var(--matron-space-2));
 }
 
 /* Keep the native bullet within the text inset instead of outside the lane. */
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) > li::marker {
+    font-size: var(--matron-type-body);
+}
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ul > li::marker {
-    content: "• ";
+    content: "•  ";
+    white-space: pre;
 }
 
 /* The shared streaming renderer places the cursor after an inline paragraph.
@@ -2432,4 +2436,35 @@ Please see LICENSE files in the repository root for full details.
         height: 25px;
         max-width: 116px;
     }
+}
+
+/* Preserve the document reading rhythm across separate timeline rows. */
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line {
+    min-height: 0;
+}
+[data-look="new"]
+    .mj_ChatView_timeline
+    .mj_EventTile[data-self="false"]:has(.mj_Markdown)
+    + .mj_EventTile_continuation {
+    margin-top: calc(var(--matron-space-3) + var(--mn-pending-bubble-pad-y));
+}
+[data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock:has(> .mj_Markdown) + .mj_TurnBlock:has(> .mj_Markdown) {
+    margin-top: var(--mn-pending-bubble-pad-y);
+}
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_QueuedReleaseCard) + .mj_EventTile_continuation,
+[data-look="new"] .mj_ChatView_timeline .mj_SystemGroup .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile {
+    margin-top: var(--matron-space-4);
+}
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(p, ul, ol) + :is(p, ul, ol) {
+    margin-top: var(--matron-space-2);
+}
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(p, ul, ol):has(+ :is(p, ul, ol)) {
+    margin-bottom: var(--matron-space-2);
+}
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) > li {
+    margin-block: 0;
+}
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol:has(> li:nth-child(10)),
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol[start] {
+    padding-inline-start: 4ch;
 }
