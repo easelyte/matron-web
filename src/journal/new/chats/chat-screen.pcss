@@ -2244,7 +2244,8 @@ Please see LICENSE files in the repository root for full details.
 /* Two- and three-digit numbers ("10.", "100.") need a wider marker column, so
    they never run into the item text. A list that starts at a later number
    (a numbering continued after a paragraph) may reach two digits too. */
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ol[start], ol:has(> li:nth-child(10))) > li {
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol[start] > li,
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol:has(> li:nth-child(10)) > li {
     --mn-list-marker: calc(var(--matron-space-5) * 2);
 }
 
