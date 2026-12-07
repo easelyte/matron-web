@@ -998,6 +998,41 @@ function mountChats(): void {
               }
             : {}),
     };
+    if (params.has("helperCard")) {
+        const parent = state.conversations.find((conversation) => conversation.id === selected)!;
+        const childId = "fixture-helper";
+        const ts = CHATS_DEMO_NOW - 10000;
+        const message = (id: string, seq: number, body: string, sender = "agent:claude"): JournalEvent => ({
+            convo_id: id,
+            seq,
+            ts: ts + seq * 100,
+            sender,
+            type: "text",
+            payload: { body },
+        });
+        state.conversations.push({
+            ...parent,
+            id: childId,
+            parent_convo_id: selected,
+            title: "Review the notes",
+            created_at: ts + 200,
+            session_state: "done",
+            session_outcome: "completed",
+        });
+        state.events = [
+            message(selected, 1, "Review the release", "user:operator"),
+            message(selected, 2, "🔀 Subtask: Review the notes"),
+            message(selected, 3, "Review finished."),
+        ];
+        stub.conversationEvents = async (id: string) =>
+            id === childId
+                ? [
+                      message(childId, 4, "📖 Release notes"),
+                      message(childId, 5, "The release notes are complete and ready for review."),
+                  ]
+                : state.events;
+        stub.refreshConversationTail = async () => false;
+    }
     // A covering sub-chat, with a real child conversation and a local transcript.
     if (params.get("subchat") === "1") {
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;

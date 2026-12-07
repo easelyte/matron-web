@@ -24,6 +24,7 @@ import {
     weekRange,
 } from "../new/projects/model";
 import { ProjectsMount } from "../new/projects/ProjectsMount";
+import { ShellHistoryContext, TrackerHeadHost, ShellHistoryArrows } from "../new/shell/HistoryArrows";
 import { ProjectsScreen, type ProjectsScreenProps } from "../new/projects/ProjectsScreen";
 import { TrackerPane } from "../tracker/TrackerPane";
 import type { ClientState } from "../types";
@@ -150,7 +151,7 @@ describe("projects model", () => {
 });
 
 describe("ProjectsScreen", () => {
-    function render(props: Partial<ProjectsScreenProps> = {}): ProjectsScreenProps {
+    function render(props: Partial<ProjectsScreenProps> = {}, installed = false): ProjectsScreenProps {
         const timeline = timelineFixture(NOW);
         const project = projectFixture(NOW);
         const full: ProjectsScreenProps = {
@@ -170,9 +171,34 @@ describe("ProjectsScreen", () => {
             onOpenMission: jest.fn(),
             ...props,
         };
-        act(() => root.render(<ProjectsScreen {...full} />));
+        act(() =>
+            root.render(
+                installed ? (
+                    <ShellHistoryContext.Provider
+                        value={{
+                            controls: { canBack: true, canForward: false, back: jest.fn(), forward: jest.fn() },
+                            slot: "tracker",
+                            phone: false,
+                        }}
+                    >
+                        <TrackerHeadHost>
+                            <ShellHistoryArrows at="tracker" />
+                            <ProjectsScreen {...full} />
+                        </TrackerHeadHost>
+                    </ShellHistoryContext.Provider>
+                ) : (
+                    <ProjectsScreen {...full} />
+                ),
+            ),
+        );
         return full;
     }
+
+    it("places installed history in the Projects sidebar header instead of a separate bar", () => {
+        render({ layout: "wide" }, true);
+        expect(container.querySelectorAll(".mn_ShellHistory")).toHaveLength(1);
+        expect(container.querySelector(".mn_PxSide_title .mn_ShellHistory")).not.toBeNull();
+    });
 
     it("shows the week's lede and story cards, and opens a story's project", () => {
         const props = render();

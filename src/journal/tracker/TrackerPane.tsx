@@ -69,8 +69,9 @@ export function TrackerPane({
     // In the new frame the rail (or the phone's tab bar) is the way between Projects, For you,
     // Memories and Search, so the new For you, Memories and Search have no tracker bar above them:
     // each screen's own header carries its title and, in the installed window, Back and Forward (SH-8).
+    const newShell = useLook("shell") === "new";
     const screenOwnsTop =
-        useLook("shell") === "new" &&
+        newShell &&
         ((forYouLook === "new" && view === "inbox" && selectedProjectId == null) ||
             (memoriesLook === "new" && view === "memories") ||
             newSearch);
@@ -605,7 +606,7 @@ export function TrackerPane({
         newMissionShown || newProjectShown || newProjectsShown || (memoriesLook === "new" && view === "memories");
     const pane = (
         <div className="mj_TrackerPane" {...(pageHead ? { "data-head": "page" } : {})}>
-            {screenOwnsTop ? null : (
+            {screenOwnsTop || (newShell && newProjectsShown) ? null : (
                 <div className="mj_TrackerPane_top">
                     <button
                         type="button"
