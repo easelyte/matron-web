@@ -55,6 +55,57 @@ try {
                     "equal row height",
                 );
                 check(Math.abs(next.y - plain.y) <= 1, "next row position");
+                for (const name of ["Long metadata", "Long metadata helpers"]) {
+                    const longRow = row(name);
+                    check(
+                        Math.abs((await longRow.boundingBox()).height - next.height) <= 1,
+                        name + ": equal row height",
+                    );
+                    const metrics = await longRow.evaluate((el) => {
+                        const meta = el.querySelector(".mn_ChatRow_meta");
+                        const bounds = meta.getBoundingClientRect();
+                        const visible = (node, container) => {
+                            const rect = node.getBoundingClientRect();
+                            return (
+                                rect.left >= container.left - 1 &&
+                                rect.right <= container.right + 1 &&
+                                rect.top >= container.top - 1 &&
+                                rect.bottom <= container.bottom + 1
+                            );
+                        };
+                        const box = meta.querySelector(".mn_ChatRow_box");
+                        const label = box.querySelector("span") ?? box;
+                        const badges = el.querySelector(".mn_ChatRow_badges");
+                        const icon = el.parentElement.querySelector(".mn_ChatRow_subs_button");
+                        return {
+                            oneLine:
+                                bounds.height <= parseFloat(getComputedStyle(meta).lineHeight) + 1 &&
+                                [...meta.children]
+                                    .filter((child) => child.getClientRects().length)
+                                    .every((child) => visible(child, bounds)),
+                            ellipsis:
+                                getComputedStyle(label).textOverflow === "ellipsis" &&
+                                label.scrollWidth > label.clientWidth,
+                            statusVisible: visible(meta.querySelector(".mn_ChatRow_state"), bounds),
+                            badgesVisible:
+                                !!badges &&
+                                [...badges.children].every((child) => visible(child, el.getBoundingClientRect())) &&
+                                (!icon || visible(icon, el.getBoundingClientRect())),
+                        };
+                    });
+                    check(metrics.oneLine, name + ": single meta line");
+                    check(metrics.ellipsis, name + ": box ellipsis");
+                    check(metrics.statusVisible && metrics.badgesVisible, name + ": status and badges visible");
+                    check(
+                        (await longRow.locator(".mn_ChatRow_unreadCount").count()) === 1 &&
+                            (await longRow
+                                .locator("..")
+                                .getByRole("button", { name: "1 subagent, 0 running" })
+                                .count()) === (name === "Long metadata helpers" ? 1 : 0),
+                        name + ": expected badges",
+                    );
+                }
+
                 check(
                     (await parent.locator(".mn_ChatRow_unreadCount").count()) === 1 &&
                         (await parent.locator(".mn_ChatRow_unreadCount").textContent()) === "3",

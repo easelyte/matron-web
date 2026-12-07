@@ -151,7 +151,7 @@ export function ChatRow({
                         <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>{ROW_STATE_LABELS[state]}</span>
                         {boxName && (
                             <span className="mn_ChatRow_box" data-box={boxSlot(boxName)}>
-                                {boxName}
+                                <span>{boxName}</span>
                             </span>
                         )}
                         {worker && <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>}
