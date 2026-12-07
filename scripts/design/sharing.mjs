@@ -56,7 +56,7 @@ try {
             // The timeline, unlike the gallery specimen, uses the prototype's
             // 14px gutters at every width.
             const expectedWidth = bounds.paneWidth - 28;
-            if (Math.abs(bounds.width - expectedWidth) > 1)
+            if (Math.abs(bounds.width - expectedWidth) > (bounds.paneWidth > 880 ? 1 : 0.5))
                 failures.push(`${key}: expected card width ${expectedWidth}, got ${bounds.width}`);
             count++;
             if (

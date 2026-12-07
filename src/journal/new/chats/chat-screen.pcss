@@ -2225,6 +2225,11 @@ Please see LICENSE files in the repository root for full details.
     padding-inline-start: 0;
 }
 
+/* Keep the native bullet within the text inset instead of outside the lane. */
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ul > li::marker {
+    content: "• ";
+}
+
 /* The shared streaming renderer places the cursor after an inline paragraph.
    Keep the paragraph's measure while it is streaming and draw the cursor at
    the end of the text, rather than giving the whole block an inline layout. */
