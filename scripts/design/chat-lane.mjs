@@ -18,6 +18,9 @@ let failures = 0,
 const shots = process.env.LANE_SHOTS;
 // Live prototype measurements (indentdemo=1, indent=1), identical in both themes.
 const reference = { 390: [14, 362], 1440: [14, 895], 1920: [14, 1375] };
+// Live prototype marker and room chevron measurements at all three widths.
+const markerWidth = 10,
+    markerGap = 4;
 try {
     for (const theme of ["light", "dark"]) {
         for (const width of [1440, 1920, 1280, 881, 880, 390]) {
@@ -260,6 +263,152 @@ try {
                         s,
                     );
                 for (const b of result.paragraphs) check("paragraph text inset", near(b[0], left + 10), b);
+                if (reference[width]) {
+                    const specimen = page.locator('.mj_Markdown:has(> p:text-is("List alignment example:"))');
+                    const items = specimen.locator("li");
+                    const bare = page.locator('p:text-is("Bare prose starts at the same text edge.")');
+                    const room = page.locator('[data-notice-kind="room_message"]').first();
+                    check("list fixture present", (await items.count()) === 5, await items.count());
+                    check("bare prose fixture present", (await bare.count()) === 1, await bare.count());
+                    // Range rects give the actual first and wrapped text line positions. A
+                    // zero-width probe at ::before's inset measures the marker's left edge.
+                    // Cross-check against the actual pseudo box via Chrome DevTools, which also
+                    // exposes main's native ::marker (unlike DOM getBoundingClientRect).
+                    const cdp = await context.newCDPSession(page);
+                    const measure = await items.evaluateAll((nodes) => {
+                        const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
+                        return nodes.map((li) => {
+                            const text = [...li.childNodes].find(
+                                (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim(),
+                            );
+                            const range = document.createRange();
+                            range.selectNodeContents(text);
+                            const style = getComputedStyle(li, "::before");
+                            let markerProbe = null;
+                            if (style.position === "absolute" && style.content !== "none") {
+                                const probe = document.createElement("span");
+                                probe.style.cssText = `position:absolute;inset-inline-start:${style.insetInlineStart};inset-block-start:${style.insetBlockStart};width:0;height:0;padding:0;border:0;margin:0`;
+                                li.append(probe);
+                                markerProbe = probe.getBoundingClientRect().left - pane.left;
+                                probe.remove();
+                            }
+                            return {
+                                markerProbe,
+                                lines: [...range.getClientRects()]
+                                    .filter((r) => r.width > 0)
+                                    .map((r) => r.left - pane.left),
+                                depth: [...li.parentElement.closest(".mj_Markdown").querySelectorAll("li")].filter(
+                                    (n) => n !== li && n.contains(li),
+                                ).length,
+                                pane: pane.left,
+                                kind: li.parentElement.tagName,
+                            };
+                        });
+                    });
+                    const { root } = await cdp.send("DOM.getDocument");
+                    const { nodeIds } = await cdp.send("DOM.querySelectorAll", {
+                        nodeId: root.nodeId,
+                        selector: ".mj_Markdown:has(> p) li",
+                    });
+                    // Resolve only our fixture items, by their actual DOM node order.
+                    const indexes = await items.evaluateAll((nodes) => {
+                        const all = [...document.querySelectorAll(".mj_Markdown:has(> p) li")];
+                        return nodes.map((n) => all.indexOf(n));
+                    });
+                    for (let i = 0; i < measure.length; i++) {
+                        const item = measure[i];
+                        const { node } = await cdp.send("DOM.describeNode", {
+                            nodeId: nodeIds[indexes[i]],
+                            depth: 1,
+                            pierce: true,
+                        });
+                        const pseudo =
+                            node.pseudoElements?.find((n) => n.pseudoType === "before") ??
+                            node.pseudoElements?.find((n) => n.pseudoType === "marker");
+                        const box =
+                            pseudo &&
+                            (await cdp.send("DOM.getBoxModel", { backendNodeId: pseudo.backendNodeId })).model.border;
+                        const marker = box && Math.min(box[0], box[2], box[4], box[6]) - item.pane;
+                        const markerBoxWidth =
+                            box && Math.max(box[0], box[2], box[4], box[6]) - Math.min(box[0], box[2], box[4], box[6]);
+                        const edge = left + 10 + item.depth * (markerWidth + markerGap);
+                        check(
+                            item.kind + " marker box at text edge",
+                            marker != null &&
+                                marker >= edge &&
+                                near(marker, edge) &&
+                                near(markerBoxWidth, markerWidth) &&
+                                (item.markerProbe === null || near(item.markerProbe, marker)),
+                            { marker, markerProbe: item.markerProbe, markerBoxWidth, edge, depth: item.depth },
+                        );
+                        check(
+                            item.kind + " hanging item text",
+                            item.lines.length > 0 && item.lines.every((x) => near(x, edge + markerWidth + markerGap)),
+                            item,
+                        );
+                    }
+                    await cdp.detach();
+                    for (const kind of ["UL", "OL"])
+                        check(
+                            kind + " wrapping item present",
+                            measure.some((n) => n.kind === kind && n.lines.length > 1),
+                            measure,
+                        );
+                    check(
+                        "nested item present",
+                        measure.some((n) => n.depth > 0),
+                        measure,
+                    );
+                    const bareX = await bare.evaluate((p) => {
+                        const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
+                        const textX = () => {
+                            const range = document.createRange();
+                            range.selectNodeContents(p);
+                            return range.getClientRects()[0].left - pane.left;
+                        };
+                        const wrapped = textX();
+                        // Exercise a genuinely bare paragraph too, without the Markdown wrapper.
+                        // Restore the fixture DOM immediately so React retains its own nodes.
+                        const wrapper = p.parentElement;
+                        wrapper.replaceWith(p);
+                        try {
+                            return [wrapped, textX()];
+                        } finally {
+                            p.replaceWith(wrapper);
+                            wrapper.append(p);
+                        }
+                    });
+                    check(
+                        "bare prose at text edge",
+                        bareX.every((x) => near(x, left + 10)),
+                        bareX,
+                    );
+                    const chevrons = [];
+                    for (const open of [false, true]) {
+                        chevrons.push(
+                            await room.evaluate((details, open) => {
+                                details.open = open;
+                                const r = details.querySelector(".mj_SystemNotice_chevron").getBoundingClientRect();
+                                const row = details.getBoundingClientRect();
+                                return [r.left - row.left, r.top - row.top, r.width, r.height];
+                            }, open),
+                        );
+                    }
+                    check(
+                        "room chevron at text edge",
+                        chevrons.every((r) => near(r[0], 10) && near(r[2], markerWidth) && near(r[3], markerWidth)),
+                        chevrons,
+                    );
+                    check(
+                        "room chevron bounds unchanged",
+                        chevrons[0].every((v, i) => near(v, chevrons[1][i])),
+                        chevrons,
+                    );
+                    if (shots && theme === "light" && [390, 1440].includes(width)) {
+                        fs.mkdirSync(shots, { recursive: true });
+                        await specimen.screenshot({ path: path.join(shots, `${width}-light-list.png`) });
+                    }
+                }
                 check("prose present", result.prose.length > 0, result.prose);
                 for (const p of result.prose) check("prose cap", p[0] <= p[1] + 1, p);
                 check("code present", result.code.length > 0, result.code);

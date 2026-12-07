@@ -2221,13 +2221,60 @@ Please see LICENSE files in the repository root for full details.
     margin-inline: var(--mn-pending-bubble-pad-x);
 }
 
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) {
+[data-look="new"]
+    .mj_EventTile[data-self="false"]
+    :is(.mj_TurnBlock, .mj_EventTile_content, .markdown-body)
+    > :is(p, .mj_MessageText) {
+    margin-inline: var(--mn-pending-bubble-pad-x);
+    max-width: 76ch;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) {
     padding-inline-start: 0;
 }
 
-/* Keep the native bullet within the text inset instead of outside the lane. */
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ul > li::marker {
-    content: "• ";
+/* A 10px marker column and 4px gap, also for nested lists. Retain the native
+   list marker for accessibility; the visible marker has empty speech text. */
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li:not(.task-list-item) {
+    position: relative;
+    padding-inline-start: calc(var(--matron-space-5) + var(--matron-space-2));
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li:not(.task-list-item)::marker {
+    color: transparent;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li:not(.task-list-item)::before {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0;
+    inline-size: var(--matron-space-5);
+    white-space: nowrap;
+    content: "•" / "";
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol > li:not(.task-list-item)::before {
+    content: counter(list-item) "." / "";
+    font-size: var(--matron-type-label);
+    line-height: 1lh;
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice[data-notice-kind="room_message"] {
+    padding-inline: var(--mn-pending-bubble-pad-x);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice[data-notice-kind="room_message"] summary {
+    grid-template-columns: var(--matron-space-5) auto minmax(0, 1fr) auto;
+}
+
+[data-look="new"]
+    .mj_EventTile_systemNotice
+    .mj_SystemNotice[data-notice-kind="room_message"]
+    .mj_SystemNotice_chevron {
+    display: block;
+    width: var(--matron-space-5);
+    height: var(--matron-space-5);
+    transition: none;
 }
 
 /* The shared streaming renderer places the cursor after an inline paragraph.
