@@ -2945,6 +2945,24 @@ textarea {
     font: var(--mj-font-body-sm-regular);
 }
 
+/* Portalled fallback frames are visible before their feature's lazy palette arrives.
+   Keep their legacy geometry, but paint the new sheet without waiting on the chunk. */
+[data-look="new"][data-deferred-sheet]:not(.mj_CommandPalette_scrim) {
+    background: var(--matron-surface-scrim);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"][data-deferred-sheet] > [role="dialog"] {
+    background: var(--matron-surface-card);
+    border-color: var(--matron-line-default);
+    box-shadow: var(--matron-shadow-popover);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"][data-deferred-sheet] .mj_DeferredFailed {
+    color: var(--matron-text-secondary);
+}
+
 /* A sheet or pane whose code could not be fetched (deferred-ui.tsx). */
 .mj_DeferredFailed {
     margin: 0;

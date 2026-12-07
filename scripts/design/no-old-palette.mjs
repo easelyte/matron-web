@@ -17,6 +17,7 @@ const inventory = process.argv.includes("--inventory");
 const failures = [];
 const refs = new RegExp(`var\\(\\s*(${Object.keys(legacyRoles).join("|")})(?![\\w-])`, "g");
 const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+const currentAliasRef = /var\(\s*--mn-current-[\w-]+/;
 const newScope = /\[data-(?:look|shell|tasks|boxes-look|shell-look)\s*=\s*["']?new["']?\s*\]/;
 
 function report(file, line, selector, reason, bad) {
@@ -49,14 +50,30 @@ function walk(dir) {
                     const used = [...value.matchAll(refs)].map((m) => m[1]);
                     const literal = raw(value);
                     const definition = property in legacyRoles;
-                    if (!used.length && !literal.length && !definition) continue;
+                    const usesCurrentAlias = currentAliasRef.test(value);
+                    if (!used.length && !literal.length && !definition && !usesCurrentAlias) continue;
                     // A shared rule can keep a legacy reference for the old look. All such
                     // roles are rebound at the boundary below. New-look rules must use the
                     // new tokens directly (legacy property assignments to new tokens are OK).
                     const oldDefinition =
                         rel === legacySheet && definition && [":root", '[data-theme="dark"]'].includes(selector);
                     const generated = rel === "src/design/matron-tokens.css";
-                    const bad = !generated && !oldDefinition && (literal.length > 0 || (scoped && used.length > 0));
+                    // Snapshot the current palette at :root only, for explicitly current
+                    // screens nested in the new shell. These aliases are never new-look paint.
+                    const currentSnapshot =
+                        rel === bridge &&
+                        selector === ":root" &&
+                        used.length === 1 &&
+                        property === used[0].replace("--mj-", "--mn-current-") &&
+                        value.trim() === `var(${used[0]})`;
+                    const currentRestore =
+                        rel === bridge && selector === '[data-look="current"], [data-palette="current"]';
+                    const bad =
+                        !generated &&
+                        !oldDefinition &&
+                        (literal.length > 0 ||
+                            (scoped && used.length > 0 && !currentSnapshot) ||
+                            (usesCurrentAlias && !currentRestore));
                     report(rel, at, selector, `${property}: ${value.trim()}`, bad);
                 }
             }
@@ -71,6 +88,8 @@ function walk(dir) {
                 const boot = rel === "src/index.html"; // pre-token chrome: audited by design:boot
                 report(rel, at, "inline/markup", match[0], !chrome && !boot);
             }
+            for (const match of source.matchAll(/var\(\s*(--mn-current-[\w-]+)/g))
+                report(rel, line(match.index), "inline/markup", match[1], true);
             for (const match of source.matchAll(refs)) {
                 const at = line(match.index);
                 // Only this old-only branch of the shared consent card uses a legacy
@@ -94,6 +113,9 @@ if (!inventory) {
     for (const [oldRole, newRole] of Object.entries(legacyRoles)) {
         if (!block.includes(`${oldRole}: var(${newRole});`))
             failures.push(`${bridge}: shared ${oldRole} must resolve to ${newRole} in the new look`);
+        const alias = oldRole.replace("--mj-", "--mn-current-");
+        if (!css.includes(`${alias}: var(${oldRole});`) || !css.includes(`${oldRole}: var(${alias});`))
+            failures.push(`${bridge}: preserve ${oldRole} on explicitly current screens`);
     }
     for (const failure of failures) console.error(failure);
     if (failures.length) process.exitCode = 1;

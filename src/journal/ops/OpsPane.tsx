@@ -231,6 +231,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
             data-spec="ops.pane"
             data-boxes-look={boxesLook}
             data-look={boxesLook === "new" ? "new" : undefined}
+            data-palette={boxesLook === "current" ? "current" : undefined}
         >
             <div className="mj_TrackerPane_top mj_OpsPane_top">
                 <button

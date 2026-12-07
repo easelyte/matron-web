@@ -46,9 +46,9 @@ async function inspect(page, label) {
             .filter((key) => key.startsWith("--matron-"))
             .map((key) => root.getPropertyValue(key));
         const entries = [];
-        for (const el of document.querySelectorAll(
-            "html, body, [data-shell='new'], [data-shell='new'] *, [data-look='new'], [data-look='new'] *",
-        )) {
+        // All look switches are new in these cases. Include body portals, even while a
+        // deferred component has not mounted its final look root yet.
+        for (const el of document.querySelectorAll("*")) {
             if (!el.getClientRects().length) continue;
             for (const pseudo of [null, "::before", "::after", "::placeholder"]) {
                 if (pseudo === "::placeholder" && !el.matches("input, textarea")) continue;
@@ -143,6 +143,14 @@ const cases = [
         },
     ],
     [
+        "settings-loading",
+        "screen=for-you&state=list&view=list",
+        async (page) => {
+            await page.locator(".mj_NavRail_settings").click();
+            await page.locator('[role="dialog"][aria-label="Settings"][aria-busy="true"]').waitFor();
+        },
+    ],
+    [
         "settings",
         "screen=for-you&state=list&view=list",
         async (page) => {
@@ -182,12 +190,21 @@ try {
         for (const [name, params, prepare] of cases) {
             const label = `${name}-${theme}`;
             let context;
+            let release;
+            const held = new Promise((resolve) => {
+                release = resolve;
+            });
             try {
                 const opened = await openPage(browser, {
                     viewport: { width: 1280, height: 860 },
                     theme,
                     url: `${base}/?${params}&${looks}&theme=${theme}`,
                     now: Date.parse("2026-06-10T10:42:00Z"),
+                    ...(name === "settings-loading"
+                        ? {
+                              slow: { marker: "mn_SetAppearanceRow", until: () => held },
+                          }
+                        : {}),
                 });
                 context = opened.context;
                 opened.page.setDefaultTimeout(10000);
@@ -219,6 +236,7 @@ try {
             } catch (error) {
                 failures.push(`${label}: ${error.message}`);
             } finally {
+                release();
                 await context?.close();
             }
         }

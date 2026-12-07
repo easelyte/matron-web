@@ -40,6 +40,8 @@ test("rejects new-look CSS, keyframes, shared raw colours and inline TSX, not th
             ["shared.pcss", ".chip { background: color-mix(in srgb, hsl(36 7.04% 13.92%), transparent); }"],
             ["shared.tsx", 'const element = <svg fill="#262421" />;'],
             ["new/example.tsx", 'const style = { background: "var(--mj-color-bg-sidebar)" };'],
+            ["new/example.tsx", 'const style = { background: "var(--mn-current-color-bg-sidebar)" };'],
+            ["new/example.pcss", ".chip { background: var(--mn-current-color-bg-sidebar); }"],
             ["new/example.tsx", "const style = { background: `rgb(38\n36\n33)` };"],
         ]) {
             const target = path.join(root, "src/journal", file);
