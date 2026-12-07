@@ -1,12 +1,12 @@
 {
     "_comment": "Limits for the ci-scale run in CI (scripts/perf/run.mjs --scale=ci --runs=3). Timings are medians in ms on a GitHub-hosted runner. Lower a limit when a change makes a number better; raise one only with a reason in the pull request. A limit may carry \"reportOnly\": true while a known overage is being fixed: it prints but does not fail.",
-    "_fork": "easelyte fork: the bundle limits sit above upstream's (304/858 KB) because the fork ships extra features (turn cards, subagent view, Ops pane, Files viewer). They are the measured size plus about 5%. On an upstream sync keep these two numbers (take upstream's for every other metric); a conflict here is expected, not an error.",
+    "_fork": "easelyte fork: the bundle limits sit above upstream's (304/858 KB) because the fork ships extra features (turn cards, subagent view, Ops pane, Files viewer). The initial limit is the measured size plus a small margin; the total limit sits just above the measured 834.7 KB, so any growth needs a reason in its pull request. On an upstream sync keep these two numbers (take upstream's for every other metric); a conflict here is expected, not an error.",
     "bundle": {
         "initialGzipKB": {
             "max": 360
         },
         "totalGzipKB": {
-            "max": 977
+            "max": 840
         },
         "pdfWorkerGzipKB": {
             "max": 367
