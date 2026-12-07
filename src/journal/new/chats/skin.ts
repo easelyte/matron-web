@@ -78,3 +78,4 @@ export { SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 export { EmptyState } from "../primitives/EmptyState";
 
 export { ReplyCard } from "./ReplyCard";
+export { HelperChip, HelperGlyph, HelperLabel, HelperMeta, HelperPaneHeader } from "./Subagents";

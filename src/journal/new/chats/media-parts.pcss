@@ -101,7 +101,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_SubChatPane_title {
     color: var(--matron-text-primary);
-    font-size: var(--matron-type-bar);
+    font-size: var(--matron-type-body);
     font-weight: var(--mn-pending-weight-semibold);
     line-height: var(--matron-line-item-title);
 }
@@ -265,4 +265,79 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-raised);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-primary);
+}
+
+[data-look="new"].mj_SubChatPane {
+    width: 380px;
+    background: var(--matron-surface-card);
+    border-left: 1px solid var(--matron-line-default);
+}
+[data-look="new"] .mj_SubChatPane_header {
+    min-height: 78px;
+    box-sizing: border-box;
+    padding: var(--matron-space-6);
+}
+[data-look="new"] .mn_HelperSwitch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-4) var(--matron-space-6);
+    border-bottom: 1px solid var(--matron-line-default);
+}
+[data-look="new"] .mn_HelperContext {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    font-size: var(--matron-type-label);
+    color: var(--matron-text-tertiary);
+}
+[data-look="new"] .mn_HelperContext meter {
+    width: 44px;
+    height: 8px;
+}
+[data-look="new"].mj_SubChatPane_covering {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: min(60dvh, 540px);
+    border-radius: 16px 16px 0 0;
+    box-shadow: var(--matron-shadow-popover);
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_SubChatPane_title {
+        font-size: 20px;
+    }
+    [data-look="new"] .mj_SubChatPane_header {
+        min-height: 82px;
+    }
+    [data-look="new"].mj_SubChatPane_covering {
+        height: min(59dvh, 540px);
+    }
+    [data-look="new"] .mj_SubChatPane_body {
+        padding-bottom: max(var(--matron-space-6), env(safe-area-inset-bottom, 0px));
+    }
+}
+[data-look="new"] .mj_SubChatPane_body {
+    background: var(--matron-surface-page);
+}
+[data-look="new"] .mn_HelperReadOnly {
+    border: 1px solid var(--matron-line-default);
+    border-radius: 10px;
+    padding: 0 var(--matron-space-3);
+    font-size: var(--matron-type-label);
+    background: var(--matron-surface-sunken);
+}
+[data-look="new"] .mn_HelperContext meter {
+    width: 60px;
+}
+[data-look="new"] .mn_HelperSwitch .mj_SubagentPill {
+    gap: var(--matron-space-3);
+    padding-inline: var(--matron-space-4);
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mn_HelperSwitch .mj_SubagentPill {
+        max-width: 115px;
+    }
 }

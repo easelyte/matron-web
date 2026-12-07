@@ -11,7 +11,8 @@ Please see LICENSE files in the repository root for full details.
  * leaving the chat less than 420px); the width is remembered. When the chat area is narrower
  * than 820px the pane covers the chat instead, with a back button in place of the close button.
  * A Subtask line inside the pane switches the pane to that sibling, and a menu in the header
- * switches between siblings when there are several.
+ * switches between siblings when there are several. The new look uses a fixed-width desktop
+ * pane, or a bottom sheet when stacked, with a chip switcher and read-only title block.
  */
 
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -27,86 +28,15 @@ import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPr
 import { DetailBack } from "./new/shell/BackHistory";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 import { displayTitle } from "./SessionTag";
-import { clampSidePaneWidth, SIDE_BY_SIDE_MIN_WIDTH, SIDE_PANE_MIN_WIDTH } from "./subtask";
+import { clampSidePaneWidth, SIDE_PANE_MIN_WIDTH } from "./subtask";
+import { paneCoversChat, type ChatArea } from "./subchat-area";
+export { paneCoversChat, useChatArea, type ChatArea } from "./subchat-area";
 import { childrenOf, type Conversation, type JournalEvent } from "./types";
 
 /** One transcript row and its rendered content. */
 export interface SubChatRow {
     event: JournalEvent;
     content: React.ReactNode;
-}
-
-/** Where the chat area is on screen: from the chat's left edge to the app's right edge. */
-export interface ChatArea {
-    left: number;
-    top: number;
-    bottom: number;
-    width: number;
-    /** `width` less a Markdown preview open at the right edge: the room the chat and the pane
-     *  share beside it. Only the pane's width is limited by it; whether the pane covers the chat
-     *  is decided from `width`, so opening a preview never flips the pane over the preview. */
-    room: number;
-}
-
-/**
- * Measures the chat area while `active`, following window and layout resizes. The pane decides
- * from it whether it fits beside the chat or covers it.
- */
-export function useChatArea(
-    app: React.RefObject<HTMLElement | null>,
-    chat: React.RefObject<HTMLElement | null>,
-    active: boolean,
-): ChatArea | undefined {
-    const [area, setArea] = useState<ChatArea>();
-    useLayoutEffect(() => {
-        if (!active) {
-            setArea(undefined);
-            return undefined;
-        }
-        const measure = (): void => {
-            const appNode = app.current;
-            const chatNode = chat.current;
-            if (!appNode || !chatNode) return;
-            const appRect = appNode.getBoundingClientRect();
-            const chatRect = chatNode.getBoundingClientRect();
-            // A Markdown preview open beside them takes its own room from the chat and the pane.
-            const preview = appNode.querySelector(".mj_MdPreview");
-            const previewWidth = preview ? preview.getBoundingClientRect().width : 0;
-            const width = Math.round(appRect.right - chatRect.left);
-            const next = {
-                left: Math.round(chatRect.left),
-                top: Math.round(chatRect.top),
-                bottom: Math.round(chatRect.bottom),
-                width,
-                room: Math.round(width - previewWidth),
-            };
-            setArea((previous) =>
-                previous &&
-                previous.left === next.left &&
-                previous.top === next.top &&
-                previous.bottom === next.bottom &&
-                previous.width === next.width &&
-                previous.room === next.room
-                    ? previous
-                    : next,
-            );
-        };
-        measure();
-        window.addEventListener("resize", measure);
-        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
-        if (app.current) observer?.observe(app.current);
-        if (chat.current) observer?.observe(chat.current);
-        return () => {
-            window.removeEventListener("resize", measure);
-            observer?.disconnect();
-        };
-    }, [app, chat, active]);
-    return area;
-}
-
-/** Whether the pane covers the chat rather than sitting beside it. Unmeasured counts as wide. */
-export function paneCoversChat(area: ChatArea | undefined): boolean {
-    return area !== undefined && area.width < SIDE_BY_SIDE_MIN_WIDTH;
 }
 
 // Overlays that own Escape while they are open; the covering pane defers to them.
@@ -134,7 +64,7 @@ export function SubChatPane({
     transcript: (events: JournalEvent[], client: MatronJournalClient) => SubChatRow[];
 }): React.ReactElement {
     const chatsSkin = useContext(ChatsLookContext);
-    const covering = paneCoversChat(area);
+    const covering = paneCoversChat(area, Boolean(chatsSkin));
     const child = conversations.find((conversation) => conversation.id === childId);
     const siblings = useMemo(() => childrenOf(conversations, parentId), [conversations, parentId]);
     // An id that is not (yet) among the children still opens: its header says "Subagent".
@@ -260,12 +190,15 @@ export function SubChatPane({
         split.resize(next);
     };
 
-    const style: React.CSSProperties =
-        covering && area ? { left: area.left, top: area.top, height: area.bottom - area.top } : { width: shownWidth };
+    const style: React.CSSProperties | undefined = chatsSkin
+        ? undefined
+        : covering && area
+          ? { left: area.left, top: area.top, height: area.bottom - area.top }
+          : { width: shownWidth };
 
     return (
         <>
-            {!covering && (
+            {!covering && !chatsSkin && (
                 <div
                     className="mj_ResizeHandle mj_ResizeHandle--horizontal mj_SubChatPane_resizer"
                     role="separator"
@@ -288,57 +221,61 @@ export function SubChatPane({
                 style={style}
                 aria-label={`Subagent ${title}`}
             >
-                <header className="mj_SubChatPane_header">
-                    {covering && (
-                        <DetailBack
-                            ref={closeRef}
-                            includeCurrent
-                            onChoose={() => client.closeSubChat()}
-                            className="mj_IconButton mj_SubChatPane_close"
-                            aria-label="Back to chat"
-                            title="Back to chat"
-                            onClick={() => client.closeSubChat()}
-                        >
-                            <ChevronLeftIcon aria-hidden />
-                        </DetailBack>
-                    )}
-                    <div className="mj_SubChatPane_heading">
-                        <h2 className="mj_SubChatPane_title">
-                            {running && <span className="mj_Spinner mj_SubChatPane_spinner" aria-hidden="true" />}
-                            <span className="mj_SubChatPane_titleText">{title}</span>
-                        </h2>
-                        <span className="mj_SubChatPane_state">{running ? "Running" : "Finished"}</span>
-                    </div>
-                    {siblings.length > 1 && (
-                        <select
-                            className="mj_SubChatPane_switch"
-                            aria-label="Switch subagent"
-                            title="Switch subagent"
-                            value={childId}
-                            onChange={(event) => openSibling(event.currentTarget.value)}
-                        >
-                            {!child && <option value={childId}>Subagent</option>}
-                            {siblings.map((sibling) => (
-                                <option key={sibling.id} value={sibling.id}>
-                                    {`${sibling.session_state === "running" ? "● " : "○ "}${displayTitle(sibling)}`}
-                                </option>
-                            ))}
-                        </select>
-                    )}
-                    {!covering && (
-                        <button
-                            ref={closeRef}
-                            type="button"
-                            className="mj_IconButton mj_SubChatPane_close"
-                            aria-label="Close subagent"
-                            title="Close subagent"
-                            onClick={() => client.closeSubChat()}
-                        >
-                            <CloseIcon aria-hidden />
-                        </button>
-                    )}
-                    <ShellHistoryArrows at="subchat" />
-                </header>
+                {chatsSkin ? (
+                    <chatsSkin.HelperPaneHeader {...{ child, title, siblings, childId, client, closeRef, events }} />
+                ) : (
+                    <header className="mj_SubChatPane_header">
+                        {covering && (
+                            <DetailBack
+                                ref={closeRef}
+                                includeCurrent
+                                onChoose={() => client.closeSubChat()}
+                                className="mj_IconButton mj_SubChatPane_close"
+                                aria-label="Back to chat"
+                                title="Back to chat"
+                                onClick={() => client.closeSubChat()}
+                            >
+                                <ChevronLeftIcon aria-hidden />
+                            </DetailBack>
+                        )}
+                        <div className="mj_SubChatPane_heading">
+                            <h2 className="mj_SubChatPane_title">
+                                {running && <span className="mj_Spinner mj_SubChatPane_spinner" aria-hidden="true" />}
+                                <span className="mj_SubChatPane_titleText">{title}</span>
+                            </h2>
+                            <span className="mj_SubChatPane_state">{running ? "Running" : "Finished"}</span>
+                        </div>
+                        {siblings.length > 1 && (
+                            <select
+                                className="mj_SubChatPane_switch"
+                                aria-label="Switch subagent"
+                                title="Switch subagent"
+                                value={childId}
+                                onChange={(event) => openSibling(event.currentTarget.value)}
+                            >
+                                {!child && <option value={childId}>Subagent</option>}
+                                {siblings.map((sibling) => (
+                                    <option key={sibling.id} value={sibling.id}>
+                                        {`${sibling.session_state === "running" ? "● " : "○ "}${displayTitle(sibling)}`}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                        {!covering && (
+                            <button
+                                ref={closeRef}
+                                type="button"
+                                className="mj_IconButton mj_SubChatPane_close"
+                                aria-label="Close subagent"
+                                title="Close subagent"
+                                onClick={() => client.closeSubChat()}
+                            >
+                                <CloseIcon aria-hidden />
+                            </button>
+                        )}
+                        <ShellHistoryArrows at="subchat" />
+                    </header>
+                )}
                 <div
                     ref={scrollRef}
                     className="mj_SubChatPane_body"
@@ -376,7 +313,7 @@ export function SubChatPane({
                         </MediaViewerContext.Provider>
                     )}
                 </div>
-                <div className="mj_ReadOnlyHint">Read-only — subagent transcript</div>
+                {!chatsSkin && <div className="mj_ReadOnlyHint">Read-only — subagent transcript</div>}
             </aside>
             {viewerMediaId && mediaCorpus.length > 0 && (
                 <MediaViewer
