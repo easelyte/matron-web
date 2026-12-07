@@ -1062,6 +1062,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             "Usage",
             "Compact context",
             "Notifications · off",
+            "Share",
+            "Shared with",
             "Model and effort…",
             "Pin",
             "Mark as unread",

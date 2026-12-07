@@ -81,7 +81,8 @@
         "design:errors": "node scripts/design/errors.mjs",
         "design:item-drop": "node scripts/design/item-drop.mjs",
         "design:back-history": "node scripts/design/back-history.mjs",
-        "design:subagents": "node scripts/design/subagents.mjs"
+        "design:subagents": "node scripts/design/subagents.mjs",
+        "design:share-sheet": "node scripts/design/share-sheet.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

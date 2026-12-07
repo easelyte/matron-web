@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
     type FormEvent,
     useCallback,
@@ -177,6 +178,7 @@ import {
     ArrowUpCircleIcon,
     ProjectsIcon,
     PromptGlyph,
+    PersonCheckIcon,
 } from "./icons";
 import { SearchField } from "./search-field";
 import { NAV_RAIL_WIDTH, NavRail, type NavKey } from "./NavRail";
@@ -3978,6 +3980,7 @@ function HeaderOverflowMenu({
     // A row has no laid-out header to measure; use the same pane-width fallback bands.
     const rowStep = phone ? 6 : NEW_HEADER_STEP_PX.filter((px) => (row?.headerWidth ?? Infinity) < px).length;
     const [routinesOpen, setRoutinesOpen] = useState(false);
+    const [shareMode, setShareMode] = useState<"pick" | "info" | null>(null);
     const [allEvents, setAllEvents] = useCoordinatorEvents();
     useEffect(() => {
         if (
@@ -3990,7 +3993,8 @@ function HeaderOverflowMenu({
             !browserConfirm &&
             !statusRequested &&
             !filesOpen &&
-            !routinesOpen
+            !routinesOpen &&
+            !shareMode
         )
             row.onDone();
     }, [
@@ -4004,6 +4008,7 @@ function HeaderOverflowMenu({
         statusRequested,
         filesOpen,
         routinesOpen,
+        shareMode,
     ]);
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
@@ -4080,6 +4085,19 @@ function HeaderOverflowMenu({
                 >
                     {glyph ?? <KebabIcon aria-hidden />}
                 </button>
+            )}
+            {chatsOn && shareMode && (
+                <ShareSurface
+                    client={client}
+                    kind="session"
+                    id={id}
+                    initial={shareMode}
+                    onClose={() => {
+                        setShareMode(null);
+                        if (row) row.restoreFocus();
+                        else openerRef.current?.focus();
+                    }}
+                />
             )}
             {chatsSkin && browserConfirm && (
                 <chatsSkin.BrowserRestartSheet
@@ -4178,6 +4196,27 @@ function HeaderOverflowMenu({
                         </>
                     ) : (
                         <>
+                            {chatsOn &&
+                                !conversation.parent_convo_id &&
+                                !conversation.kind &&
+                                (["pick", "info"] as const).map((mode) => (
+                                    <button
+                                        key={mode}
+                                        className="mj_ConversationMenu_item"
+                                        type="button"
+                                        role="menuitem"
+                                        onMouseEnter={preloadSharing}
+                                        onPointerDown={preloadSharing}
+                                        onClick={() => {
+                                            close();
+                                            openerRef.current?.focus();
+                                            setShareMode(mode);
+                                        }}
+                                    >
+                                        {mode === "pick" ? <PersonCheckIcon /> : <chatsSkin.RoomsGlyph />}
+                                        {mode === "pick" ? "Share" : "Shared with"}
+                                    </button>
+                                ))}
                             {chatsOn &&
                                 (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
                                 workerKind(conversation) !== "codex" && (

@@ -95,7 +95,15 @@ import { GALLERY, GalleryStateView } from "../../src/journal/new/primitives/gall
 import { ItemRow } from "../../src/journal/tracker/ItemRow";
 import { ItemsInbox } from "../../src/journal/tracker/ItemsInbox";
 import { NeedsYouBadge, TrackerGlyph } from "../../src/journal/tracker/glyphs";
-import type { ClientState, Conversation, JournalEvent, Session, TrackerItem } from "../../src/journal/types";
+import type {
+    ClientState,
+    Conversation,
+    Grant,
+    JournalEvent,
+    Session,
+    SessionShare,
+    TrackerItem,
+} from "../../src/journal/types";
 import "../../src/design/matron-tokens.css";
 // The app's own style sheets, in the order src/journal/index.tsx loads them.
 import "../../src/journal/shell.pcss";
@@ -330,6 +338,71 @@ function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void
 }
 
 function stubClient(client: MatronJournalClient): void {
+    // Sharing uses only fixture contacts/grants. The default is an empty list in other checks.
+    const contacts: Contact[] = ["alice", "bob", "carol"].map((name, i) => ({
+        id: "ct_" + name,
+        address: i === 1 ? name + "@example.test" : name,
+        peer_user: name,
+        display_name: name,
+        state: "active",
+        accepted_at: 3 - i,
+    }));
+    const fixtureGrant = (name: string, level: Grant["level"], state: Grant["state"]): Grant => ({
+        id: "gr_" + name,
+        contact_id: "ct_" + name,
+        direction: "out",
+        subject_kind: "mission",
+        level,
+        state,
+        grantee: { name, address: contacts.find((c) => c.peer_user === name)?.address },
+    });
+    let grants: Grant[] =
+        params.get("share-fixture") === "shared"
+            ? [
+                  fixtureGrant("alice", "read", "active"),
+                  fixtureGrant("bob", "contribute", "pending"),
+                  { ...fixtureGrant("carol", "read", "active"), pending_level: "contribute", pending_state: "pending" },
+              ]
+            : [];
+    let sessions: SessionShare[] = [];
+    client.listSubjectShares = async (kind) => (kind === "project" ? [] : grants);
+    client.listSessionShares = async () => sessions;
+    if (params.has("share-fixture")) {
+        client.listContacts = async () => contacts;
+        client.shareSubject = async (kind, _id, body) => {
+            const row = { ...fixtureGrant(body.contact.replace("ct_", ""), body.level, "pending"), subject_kind: kind };
+            grants = [...grants, row];
+            return row;
+        };
+        client.changeMissionShare = async (_id, id, level) => {
+            grants = grants.map((row) =>
+                row.id !== id
+                    ? row
+                    : level === "contribute"
+                      ? { ...row, pending_level: level, pending_state: "pending" }
+                      : { ...row, level, pending_level: null, pending_state: null },
+            );
+            return grants.find((row) => row.id === id)!;
+        };
+        client.removeMissionShare = async (_id, id) => {
+            grants = grants.filter((row) => row.id !== id);
+        };
+        client.shareSession = async (convoId, contact) => {
+            const row = {
+                id: "ss_fixture",
+                convo_id: convoId,
+                title: "Example session",
+                contact_id: contact,
+                contact: contacts.find((c) => c.id === contact)?.address || null,
+                state: "active",
+            };
+            sessions = [...sessions, row];
+            return row;
+        };
+        client.unshareSession = async (id) => {
+            sessions = sessions.filter((row) => row.id !== id);
+        };
+    }
     // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);

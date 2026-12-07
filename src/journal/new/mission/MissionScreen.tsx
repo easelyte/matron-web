@@ -56,6 +56,7 @@ export interface ClosedItemsPage {
 }
 
 export interface MissionScreenProps {
+    sharedWith?: React.ReactNode;
     detail: MissionDetail;
     /** The project the mission is filed in, when known: the first part of the meta line. */
     project?: Pick<Project, "num" | "title"> | null;
@@ -353,6 +354,7 @@ export function MissionScreen({
     onClose,
     onCopyLink,
     loadClosedItems,
+    sharedWith,
 }: MissionScreenProps): React.ReactElement {
     const { mission } = detail;
     const [tab, setTab] = useState<MissionTab>(initialTab);
@@ -641,6 +643,7 @@ export function MissionScreen({
                             <div className="mn_Col">
                                 {needsCard}
                                 {tasksCard}
+                                {sharedWith}
                                 {aboutCard}
                             </div>
                         </div>

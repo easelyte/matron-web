@@ -3242,6 +3242,18 @@ export class MatronJournalClient {
         return this.deviceAdminApi().share(kind, id, body);
     }
 
+    public listSubjectShares(kind: "mission" | "project", id: string): Promise<Grant[]> {
+        return this.deviceAdminApi().subjectShares(kind, id);
+    }
+
+    public changeMissionShare(id: string, grant: string, level: "read" | "contribute"): Promise<Grant> {
+        return this.deviceAdminApi().changeMissionShare(id, grant, level);
+    }
+
+    public removeMissionShare(id: string, grant: string): Promise<void> {
+        return this.deviceAdminApi().removeMissionShare(id, grant);
+    }
+
     public revokeGrant(id: string): Promise<void> {
         return this.deviceAdminApi().revokeGrant(id);
     }
@@ -3272,8 +3284,8 @@ export class MatronJournalClient {
 
     // ── People: contacts, and contacts on other journals by invite link ─────────────────────
 
-    public async listContacts(): Promise<Contact[]> {
-        return this.deviceAdminApi().contacts();
+    public async listContacts(state?: Contact["state"]): Promise<Contact[]> {
+        return this.deviceAdminApi().contacts(undefined, state);
     }
 
     public contactAction(id: string, action: "remove" | "block" | "unblock" | InviteAskDecision): Promise<Contact> {

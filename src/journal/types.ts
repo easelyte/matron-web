@@ -1169,6 +1169,7 @@ export interface Grant {
     project?: { id: string; title: string; num: number };
     owner?: { user_id?: number; name?: string; address?: string };
     grantee?: { name?: string; address?: string };
+    contact_id?: string;
     /** A raise of an active share waiting on its two yeses; null otherwise. */
     pending_level?: "read" | "contribute" | "owner" | null;
     pending_state?: "awaiting_owner" | "pending" | null;
@@ -1198,6 +1199,7 @@ export interface SessionShare {
     convo_id: string;
     title: string;
     contact: string | null;
+    contact_id?: string;
     state: string;
 }
 
