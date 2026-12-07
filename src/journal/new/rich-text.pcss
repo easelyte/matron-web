@@ -166,7 +166,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-item-ref-weight);
-    line-height: var(--matron-line-meta);
+    line-height: calc(var(--matron-line-meta) - var(--matron-border-hair));
     white-space: nowrap;
 }
 [data-look="new"] .mn_ItemRef:not([data-kind="item"]) {
@@ -185,9 +185,14 @@ Please see LICENSE files in the repository root for full details.
     --mn-item-ref-max: 240px;
     display: inline-flex;
     max-width: min(100%, var(--mn-item-ref-max));
+    white-space: nowrap;
     vertical-align: baseline;
     text-decoration: none;
     opacity: 1;
+}
+/* A percentage cap inside an intrinsic flex run reserves the untruncated title width. */
+[data-look="new"] .mn_ItemRef_run > .mj_TrackerLink:has(> .mn_ItemRef) {
+    max-width: var(--mn-item-ref-max);
 }
 [data-look="new"] .mj_TrackerLink:hover > .mn_ItemRef {
     border-color: var(--matron-accent-fill);
