@@ -195,16 +195,13 @@ Please see LICENSE files in the repository root for full details.
     max-width: var(--mn-item-ref-max);
 }
 /* Prototype r8/r10: links underline in accent; clickable chips use the line fill. */
-[data-look="new"]
-    :is(
-        a[href]:not(:is(.mj_TrackerLinkChip, :has(> .mn_ItemRef))),
-        .mj_MissionChip_trigger,
-        .mn_ChatRow_mission_link,
-        .mj_TrackerFields_link,
-        .mj_TrackerComment_convo,
-        button.mj_TrackerCard_title,
-        .mn_MemLink
-    ):hover,
+[data-look="new"] a[href]:not(.mj_TrackerLinkChip):not(:has(> .mn_ItemRef)):hover,
+[data-look="new"] .mj_MissionChip_trigger:hover,
+[data-look="new"] .mn_ChatRow_mission_link:hover,
+[data-look="new"] .mj_TrackerFields_link:hover,
+[data-look="new"] .mj_TrackerComment_convo:hover,
+[data-look="new"] button.mj_TrackerCard_title:hover,
+[data-look="new"] .mn_MemLink:hover,
 [data-look="new"] .mj_TrackerContext_row:hover .mj_TrackerContext_text {
     color: var(--matron-accent-fill);
     text-decoration: underline;
