@@ -305,7 +305,30 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 16px 16px 0 0;
     box-shadow: var(--matron-shadow-popover);
 }
+[data-look="new"].mn_HelperPaneScrim {
+    display: none;
+}
 @media (max-width: 599px) {
+    [data-look="new"].mn_HelperPaneScrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 39;
+        background: var(--matron-surface-scrim);
+    }
+    [data-look="new"].mj_SubChatPane_covering::before {
+        content: "";
+        width: var(--matron-height-send);
+        height: calc(var(--matron-space-2) + var(--matron-border-hair));
+        flex: none;
+        margin: var(--matron-space-4) auto 0;
+        border-radius: var(--matron-radius-chip);
+        background: var(--matron-line-default);
+    }
+    [data-look="new"] .mj_SubChatPane_close {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
     [data-look="new"] .mj_SubChatPane_title {
         font-size: 20px;
     }
@@ -337,7 +360,16 @@ Please see LICENSE files in the repository root for full details.
     padding-inline: var(--matron-space-4);
 }
 @media (max-width: 599px) {
+    [data-look="new"] .mn_HelperSwitch {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    [data-look="new"] .mn_HelperSwitch::-webkit-scrollbar {
+        display: none;
+    }
     [data-look="new"] .mn_HelperSwitch .mj_SubagentPill {
-        max-width: 115px;
+        max-width: none;
     }
 }

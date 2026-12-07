@@ -364,7 +364,8 @@ async function main() {
                                     !near(f.helperSheet.height, expectedHeight)
                                 )
                                     bad("subagent sheet is not anchored at the bottom");
-                                if (!near(f.navTop, size.height - expectedHeight) || !near(f.navHeight, 82))
+                                // The grab handle adds an 8px top inset and a 5px handle above the title block.
+                                if (!near(f.navTop, size.height - expectedHeight + 13) || !near(f.navHeight, 82))
                                     bad("subagent title block does not match the bottom-sheet geometry");
                                 if (
                                     !Number.isFinite(f.helperSheet?.closeRight) ||
