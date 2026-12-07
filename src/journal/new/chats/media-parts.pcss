@@ -275,19 +275,19 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SubChatPane_header {
     min-height: 78px;
     box-sizing: border-box;
-    padding: 12px 14px;
+    padding: var(--matron-space-6);
 }
 [data-look="new"] .mn_HelperSwitch {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 12px;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-4) var(--matron-space-6);
     border-bottom: 1px solid var(--matron-line-default);
 }
 [data-look="new"] .mn_HelperContext {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--matron-space-3);
     font-size: var(--matron-type-label);
     color: var(--matron-text-tertiary);
 }
@@ -303,7 +303,7 @@ Please see LICENSE files in the repository root for full details.
     width: 100%;
     height: min(60dvh, 540px);
     border-radius: 16px 16px 0 0;
-    box-shadow: 0 -12px 48px #0003;
+    box-shadow: var(--matron-shadow-popover);
 }
 @media (max-width: 599px) {
     [data-look="new"] .mj_SubChatPane_title {
@@ -325,7 +325,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_HelperReadOnly {
     border: 1px solid var(--matron-line-default);
     border-radius: 10px;
-    padding: 0 6px;
+    padding: 0 var(--matron-space-3);
     font-size: var(--matron-type-label);
     background: var(--matron-surface-sunken);
 }
@@ -333,8 +333,8 @@ Please see LICENSE files in the repository root for full details.
     width: 60px;
 }
 [data-look="new"] .mn_HelperSwitch .mj_SubagentPill {
-    gap: 5px;
-    padding-inline: 7px;
+    gap: var(--matron-space-3);
+    padding-inline: var(--matron-space-4);
 }
 @media (max-width: 599px) {
     [data-look="new"] .mn_HelperSwitch .mj_SubagentPill {

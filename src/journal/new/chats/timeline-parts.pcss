@@ -717,9 +717,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_HelperTile .mj_SubagentCard_toggle {
     display: flex;
-    gap: 6px;
+    gap: var(--matron-space-3);
     min-height: 24px;
-    padding: 3px 8px;
+    padding: var(--matron-space-1) var(--matron-space-4);
 }
 [data-look="new"] .mj_HelperTile .mj_TurnCard_chevron {
     order: -1;
@@ -727,7 +727,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_HelperTile .mj_SubagentCard_text {
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    gap: var(--matron-space-3);
 }
 [data-look="new"] .mj_HelperTile .mj_SubagentCard_name {
     font-size: 12px;
@@ -748,8 +748,8 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"] .mj_HelperTile .mj_SubagentCard_body {
     border-top: 1px solid var(--matron-line-default);
-    padding: 6px 8px 8px;
-    gap: 6px;
+    padding: var(--matron-space-3) var(--matron-space-4) var(--matron-space-4);
+    gap: var(--matron-space-3);
 }
 [data-look="new"] .mj_HelperTile .mj_SubagentCard_raw code {
     font-size: var(--matron-type-label);
@@ -766,7 +766,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_HelperTile .mj_TurnCard_helperOpen {
     min-height: 20px;
     border: 0;
-    padding: 0 6px;
+    padding: 0 var(--matron-space-3);
     color: var(--matron-accent-fill);
     font-size: var(--matron-type-meta);
     font-weight: 500;
