@@ -34,8 +34,13 @@ jobs:
             - name: Install browsers
               if: steps.browsers.outputs.cache-hit != 'true'
               run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
+            # apt runs as root under sudo, so an outer timeout can't stop it. Give apt its own
+            # network timeout and retries instead.
             - name: Install browser system packages
-              run: for i in 1 2 3; do timeout 300 pnpm exec playwright install-deps chromium webkit && break; [ "$i" = 3 ] && exit 1; done
+              timeout-minutes: 12
+              run: |
+                  printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nDPkg::Lock::Timeout "120";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
+                  pnpm exec playwright install-deps chromium webkit
             - run: pnpm build:design
             - run: pnpm design:ios-tap
             # Screenshots of each design state at the frame sizes, light and dark, named like the
@@ -129,8 +134,13 @@ jobs:
             - name: Install browsers
               if: steps.browsers.outputs.cache-hit != 'true'
               run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
+            # apt runs as root under sudo, so an outer timeout can't stop it. Give apt its own
+            # network timeout and retries instead.
             - name: Install browser system packages
-              run: for i in 1 2 3; do timeout 300 pnpm exec playwright install-deps chromium webkit && break; [ "$i" = 3 ] && exit 1; done
+              timeout-minutes: 12
+              run: |
+                  printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nDPkg::Lock::Timeout "120";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
+                  pnpm exec playwright install-deps chromium webkit
             - run: pnpm build:design
             # For you row typography and spacing against the prototype at 1440, 1000 and 390.
             - run: pnpm design:for-you --strict
