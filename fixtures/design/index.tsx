@@ -490,6 +490,28 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         project.projects = [];
         project.missions = [];
     }
+    if (screen === "projects" && params.get("directory") === "1") {
+        // A fuller directory for the tiles check; no effect on the week-page fixture.
+        const [first, second, third] = project.projects;
+        second.last_activity_at = now - 60 * 60_000;
+        second.needs_you = 0;
+        third.last_activity_at = now - 25 * 60_000;
+        for (const [id, num, title, hours] of [
+            ["pj_docs", 43, "Help pages", 3],
+            ["pj_search", 44, "Faster search", 13],
+            ["pj_offline", 45, "Offline drafts", 96],
+        ] as const) {
+            project.projects.push({
+                ...first,
+                id,
+                num,
+                title,
+                last_activity_at: now - hours * 3_600_000,
+                needs_you: 0,
+                missions: { running: 0, waiting: 0, idle: 0, quiet: 0, closed: 0 },
+            });
+        }
+    }
     const client = new MatronJournalClient();
     stubClient(client);
     const state: ClientState = {

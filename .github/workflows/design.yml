@@ -185,6 +185,7 @@ jobs:
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off
             # by more than its tolerance fails, except the known differences listed in the script.
             - run: pnpm design:projects-pages --strict
+            - run: pnpm design:all-projects-tiles --strict
             - run: pnpm design:usage-overview
             - run: node scripts/design/confirm-sheets.mjs --strict
             # The new frame's rail measured against the prototype's numbers (design/rail-reference.json):
