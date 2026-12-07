@@ -315,6 +315,9 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"].mj_SubChatPane_covering {
         height: min(59dvh, 540px);
     }
+    [data-look="new"] .mj_SubChatPane_body {
+        padding-bottom: max(var(--matron-space-6), env(safe-area-inset-bottom, 0px));
+    }
 }
 [data-look="new"] .mj_SubChatPane_body {
     background: var(--matron-surface-page);
