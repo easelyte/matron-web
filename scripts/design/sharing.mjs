@@ -53,15 +53,16 @@ try {
                 `${key}: prototype gallery ${gallery.width.toFixed(1)}×${gallery.height.toFixed(1)}, timeline ${bounds.width.toFixed(1)}×${bounds.height.toFixed(1)}`,
             );
             count++;
-            // The timeline, unlike the gallery specimen, uses the prototype's
-            // 14px gutters at every width.
-            const expectedWidth = bounds.paneWidth - 28;
-            if (Math.abs(bounds.width - expectedWidth) > (bounds.paneWidth > 880 ? 1 : 0.5))
+            // The timeline shares the elastic chat frame above 700px of pane width.
+            const frame = Math.max(860, Math.min(bounds.paneWidth * 0.78, 1120));
+            const gutter = bounds.paneWidth > 700 ? Math.max(14, (bounds.paneWidth - frame) / 2) : 14;
+            const expectedWidth = bounds.paneWidth - 2 * gutter;
+            if (Math.abs(bounds.width - expectedWidth) > 1)
                 failures.push(`${key}: expected card width ${expectedWidth}, got ${bounds.width}`);
             count++;
             if (
-                Math.abs(bounds.left - bounds.paneLeft - 14) > 1 ||
-                Math.abs(bounds.paneLeft + bounds.paneWidth - bounds.right - 14) > 1 ||
+                Math.abs(bounds.left - bounds.paneLeft - gutter) > 1 ||
+                Math.abs(bounds.paneLeft + bounds.paneWidth - bounds.right - gutter) > 1 ||
                 bounds.overflow > 1 ||
                 bounds.width > expectedWidth + 1
             )

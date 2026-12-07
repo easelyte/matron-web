@@ -37,6 +37,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-cap-gap: 8px;
     --mn-pending-lane-gutter: 14px;
     --mn-pending-own-width: 520px;
+    --mn-frame-gutter: var(--mn-pending-lane-gutter);
     --mn-pending-prose-width: min(76ch, 608px);
     --mn-pending-fade-h: 72px;
     --mn-pending-ring-gap: 12%;
@@ -775,7 +776,8 @@ Please see LICENSE files in the repository root for full details.
 
 /* The bottom padding clears the fade above the bar, so the last line is read at full contrast. */
 [data-look="new"] .mj_ChatView_messageList {
-    padding: 0 var(--mn-pending-lane-gutter) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
+    padding: 0 var(--mn-frame-gutter) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
+    padding-inline-end: var(--mn-frame-end-gutter, var(--mn-frame-gutter));
 }
 
 [data-look="new"] .mj_EventTile[data-layout="bubble"],
@@ -783,7 +785,7 @@ Please see LICENSE files in the repository root for full details.
     margin: var(--matron-space-3) 0 0;
 }
 
-/* Agent identity is a single line above the full-width message. */
+/* Agent identity is a single line above the message bubble. */
 [data-look="new"] .mj_SenderName {
     gap: var(--mn-pending-avatar-gap);
     margin: 0 0 var(--matron-space-1);
@@ -859,6 +861,26 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     line-height: var(--mn-pending-bubble-line);
+}
+
+/* Only message Markdown gets the For you card material. Cards and tool rows
+   are siblings of this renderer, not children of the bubble. Channels share
+   the timeline renderer but keep their own layout. */
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) {
+    --mn-agent-bubble-max: min(100%, 76ch);
+}
+
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    .mj_EventTile[data-self="false"]
+    :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown {
+    width: fit-content;
+    max-width: var(--mn-agent-bubble-max);
+    padding: var(--matron-space-4) var(--matron-space-5);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
 }
 
 /* Own: right-aligned, own-bubble fill, no avatar and no time inside the bubble. */
@@ -1774,6 +1796,14 @@ Please see LICENSE files in the repository root for full details.
     box-shadow: var(--mn-find-ring);
 }
 
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    .mj_EventTile[data-self="false"]
+    .mj_AgentTurn_blocks
+    > .mj_TurnBlock[data-find-match]
+    > .mj_Markdown {
+    box-shadow: var(--mn-find-ring), var(--matron-shadow-glass);
+}
+
 [data-look="new"] .mj_TurnBlock[data-find-match] > .mj_Markdown,
 [data-look="new"] .mj_EventTile[data-self="false"][data-find-match]:not(.mj_AgentTurn) .mj_EventTile_content {
     box-shadow:
@@ -2194,8 +2224,8 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
 }
 
-/* One lane at every pane width. The prototype's text edge is 10px inside
-   the block, independently of the prose reading measure. */
+/* Cards and unwrapped prose retain their lane. Message bubbles provide their
+   own text inset through the card padding and hairline. */
 [data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line,
 [data-look="new"].mj_ChatView_body
     .mj_AgentTurn[data-self="false"]:has(.mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard)
@@ -2227,6 +2257,22 @@ Please see LICENSE files in the repository root for full details.
     > :is(p, .mj_MessageText) {
     margin-inline: var(--mn-pending-bubble-pad-x);
     max-width: 76ch;
+}
+
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    .mj_EventTile[data-self="false"]
+    :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown
+    :is(p, ul, ol, .mj_MarkdownRaw) {
+    max-width: 100%;
+}
+
+[data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+    .mj_EventTile[data-self="false"]
+    :is(.mj_AgentTurn_blocks > .mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown
+    > :is(p, ul, ol, .mj_MarkdownRaw) {
+    margin-inline: 0;
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) {
@@ -2350,20 +2396,43 @@ Please see LICENSE files in the repository root for full details.
     padding-inline: var(--mn-pending-bubble-pad-x);
 }
 
-/* The composer and reader's own bubble retain their existing width rules. */
-@container mj-chat (width > 880px) {
-    [data-look="new"].mj_ChatView_body > * {
-        --mn-bar-width: calc(100% - 2 * var(--mn-pending-lane-gutter));
-        --mn-send-right: calc(var(--mn-pending-lane-gutter) + var(--mn-pending-bar-pad-x));
-        --mn-pill-left: calc(var(--mn-pending-lane-gutter) + var(--mn-pending-pill-inset));
+/* Centre the elastic frame inside the existing pane container. Only the
+   list padding changes: the scroll panel itself remains at the pane edge. */
+@container mj-chat (width > 700px) {
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) > * {
+        --mn-pending-own-width: min(640px, 86%);
+        --mn-frame-width: clamp(860px, 78cqw, 1120px);
+        --mn-frame-gutter: max(var(--mn-pending-lane-gutter), (100cqw - var(--mn-frame-width)) / 2);
+        /* A native non-overlay scrollbar takes part of the empty right band. */
+        --mn-frame-end-gutter: max(0px, calc(var(--mn-frame-gutter) + 100% - 100cqw));
+        --mn-agent-bubble-max: 100%;
+        --mn-pending-prose-width: 100%;
+        --mn-bar-width: calc(100% - 2 * var(--mn-frame-gutter));
+        --mn-send-right: calc(var(--mn-frame-gutter) + var(--mn-pending-bar-pad-x));
+        --mn-pill-left: calc(var(--mn-frame-gutter) + var(--mn-pending-pill-inset));
     }
 
-    [data-look="new"].mj_ChatView_body :is(.mj_PinnedSummary, .mj_CompactNudge) {
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) :is(.mj_PinnedSummary, .mj_CompactNudge) {
+        margin-inline: var(--mn-frame-gutter);
+    }
+
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) .mj_EventTile[data-self="true"] .mj_EventTile_line,
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *)
+        .mj_EventTile[data-self="true"]
+        .mj_EventTile_line.mj_EventTile_line_dated {
+        max-width: var(--mn-pending-own-width);
+    }
+}
+
+@container mj-chat (width > 880px) {
+    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *) :is(.mj_PinnedSummary, .mj_CompactNudge) {
         margin-inline: var(--mn-pending-lane-gutter);
     }
 
-    [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
-    [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
+    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *) .mj_EventTile[data-self="true"] .mj_EventTile_line,
+    [data-look="new"].mj_ChatView_body:where(.mn_ChannelChat *)
+        .mj_EventTile[data-self="true"]
+        .mj_EventTile_line.mj_EventTile_line_dated {
         max-width: var(--mn-pending-own-width);
     }
 
