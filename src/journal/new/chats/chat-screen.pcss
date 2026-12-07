@@ -2576,6 +2576,11 @@ Please see LICENSE files in the repository root for full details.
     margin-left: var(--matron-space-2);
 }
 
+/* The body draws the separator; do not also draw the legacy expanded header's border. */
+[data-look="new"] .mj_TurnCard.mn_StepsCard.is-open > .mj_TurnCard_row {
+    border-bottom: 0;
+}
+
 [data-look="new"] .mn_StepsBody {
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
     padding-inline: var(--mn-step-inset);

@@ -63,7 +63,7 @@ try {
                             const rect = (e) => {
                                 if (!e) return null;
                                 const r = e.getBoundingClientRect();
-                                return { x: r.x, right: r.right, w: r.width, h: r.height };
+                                return { x: r.x, y: r.y, right: r.right, w: r.width, h: r.height };
                             };
                             const rows = [...n.querySelectorAll(".mn_StepRow,.mj_TurnCard_groupRow,.mj_TurnCard_step")];
                             const pane = document.querySelector(".mj_ChatView_body");
@@ -109,6 +109,8 @@ try {
                         near(m.card.x - m.pane.x, 14) && near(m.card.w, expectedWidth),
                         m.card,
                     );
+                    const firstRowOffset = m.rows[0]?.box.y - m.card.y;
+                    check("first row top offset", firstRowOffset === rowHeight + 2, firstRowOffset);
                     check("expected row count", m.rows.length === (working ? 4 : 3), m.rows.length);
                     check(
                         "uniform row heights",
