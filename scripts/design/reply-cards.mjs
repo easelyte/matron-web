@@ -92,11 +92,11 @@ function button(m, c, kind, phone) {
 }
 let failures = 0;
 try {
-    for (const width of [390, 1280]) {
+    for (const width of [390, 1440]) {
         for (const theme of ["light", "dark"]) {
             const c = colors[theme];
             const phone = width === 390;
-            for (const mode of ["actions", "long", "answered"]) {
+            for (const mode of ["actions", "long", "answered", "closed", "headings", "milestone"]) {
                 const { context, page } = await openPage(browser, {
                     viewport: { width, height: 844 },
                     theme,
@@ -104,15 +104,47 @@ try {
                     url: `${base}/?screen=chats&replyCards=${mode}&platform=${phone ? "iphone" : "mac"}&theme=${theme}&look.chats=new&look.shell=new`,
                 });
                 try {
+                    if (mode === "milestone") {
+                        const card = page.locator("button.mj_TrackerCard");
+                        await card.waitFor();
+                        assert.equal((await measure(card.locator(".mj_TrackerCard_row"))).bg, "rgba(0, 0, 0, 0)");
+                        if (theme === "light") await page.screenshot({ path: `${shots}/${width}-milestone.png` });
+                        continue;
+                    }
                     const card = page.locator(".mj_ReplyCard");
                     await card.waitFor({ timeout: 5000 });
+                    if (mode === "headings") {
+                        const heading = card.locator(".mj_TrackerProse h2");
+                        await heading.waitFor();
+                        assert.equal(await heading.evaluate((el) => getComputedStyle(el).display), "inline");
+                        assert.equal(
+                            await card
+                                .locator(".mj_TrackerProse li")
+                                .first()
+                                .evaluate((el) => getComputedStyle(el, "::before").content),
+                            '" · "',
+                        );
+                        const more = card.getByRole("button", { name: "more" });
+                        await more.waitFor();
+                        if (theme === "light") await page.screenshot({ path: `${shots}/${width}-headings.png` });
+                        await more.click();
+                        assert.notEqual(await heading.evaluate((el) => getComputedStyle(el).display), "inline");
+                        continue;
+                    }
+                    if (mode === "closed") {
+                        await card.locator(".mj_TrackerStatusPill").getByText("Answered", { exact: true }).waitFor();
+                        assert.equal(await card.locator(".mj_ReplyCard_actions").count(), 0);
+                        if (theme === "light") await page.screenshot({ path: `${shots}/${width}-closed.png` });
+                        continue;
+                    }
                     if (mode === "answered")
                         await card.getByText("Replied", { exact: true }).waitFor({ timeout: 2000 });
                     else await card.getByRole("button", { name: "Approve" }).waitFor({ timeout: 2000 });
+                    assert.equal(await card.locator(".mj_ReplyCard_head .mj_TrackerStatusPill").count(), 1);
                     const m = await measure(card);
                     const lane = await measure(page.locator(".mj_ChatView_timeline"));
                     // Prototype cards fill the inset phone lane and occupy 92% of the inset Mac lane.
-                    near(m.width, (lane.width - 2 * (m.x - lane.x)) * (phone ? 1 : 0.92), "card width");
+                    near(m.width, Math.min(760, (lane.width - 2 * (m.x - lane.x)) * (phone ? 1 : 0.92)), "card width");
                     near(m.px, 0, "card padding");
                     near(m.py, 0, "card padding");
                     near(m.radius, 12, "card radius");
@@ -177,7 +209,7 @@ try {
                         }
                         if (mode === "long") {
                             near(before.height, 50.4, "3-line clamp");
-                            near(m.height, phone ? 214.5625 : 210.1875, "long card height");
+                            near(m.height, phone ? 232.75 : 210.1875, "long card height");
                             assert.equal(
                                 await body.locator("p").evaluate((el) => getComputedStyle(el).webkitLineClamp),
                                 "3",

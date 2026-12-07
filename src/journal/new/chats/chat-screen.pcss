@@ -1104,6 +1104,11 @@ Please see LICENSE files in the repository root for full details.
     color: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-card-head-ink), transparent);
 }
 
+/* Milestones are a single surface, unlike the split item embed. */
+[data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard > .mj_TrackerCard_row {
+    background: transparent;
+}
+
 /* ---------- Floating controls above the bar ---------- */
 
 /* Stop: a glass circle the size of Send, 8px above the bar, centred over Send. */
