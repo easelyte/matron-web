@@ -37,7 +37,8 @@ import {
     vitalStale,
 } from "./model";
 import { historyRows, type UsageHistory as UsageHistoryData } from "./history";
-import { type HistoryState, UsageHistory } from "./UsageHistory";
+import { type HistoryState, UsageHistory, UsageOverview } from "./UsageHistory";
+import type { Range, TokenData } from "./tokens";
 import "../chats/boxes.pcss";
 import "./boxes.pcss";
 
@@ -69,6 +70,8 @@ export interface BoxesScreenProps {
      * a journal without it. Absent: no tabs.
      */
     loadHistory?: (options?: { fresh?: boolean }) => Promise<UsageHistoryData | "unsupported">;
+    /** Read token usage for the selected UTC range (cached by the mount). */
+    loadTokens?: (range: Range) => Promise<TokenData>;
     /** Open on this tab (fixtures, tests). */
     initialTab?: "now" | "history";
 }
@@ -705,6 +708,7 @@ export function BoxesScreen({
     now,
     onRefresh,
     loadHistory,
+    loadTokens,
     initialTab = "now",
 }: BoxesScreenProps): React.ReactElement {
     const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
@@ -898,7 +902,7 @@ export function BoxesScreen({
                                     onClick={() => setTab(value)}
                                     onKeyDown={onTabKey}
                                 >
-                                    {label}
+                                    {value === "history" && loadTokens ? "Usage" : label}
                                 </button>
                             ))}
                         </div>
@@ -906,7 +910,17 @@ export function BoxesScreen({
                 ) : null}
                 {tab === "history" && !selected ? (
                     <div role="tabpanel" id="mn-boxes-panel-history" aria-labelledby="mn-boxes-tab-history">
-                        <UsageHistory state={history} onRetry={retryHistory} />
+                        {loadTokens ? (
+                            <UsageOverview
+                                state={history}
+                                historyData={historyData}
+                                loadTokens={loadTokens}
+                                now={clock}
+                                onRetry={retryHistory}
+                            />
+                        ) : (
+                            <UsageHistory state={history} onRetry={retryHistory} />
+                        )}
                     </div>
                 ) : selected ? (
                     <BoxDetail key={selected.id} row={selected} onBack={back} {...wakeProps(selected)} />

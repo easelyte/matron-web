@@ -439,3 +439,46 @@ export async function readUsageHistory(
 export function resetUsageHistoryCache(): void {
     historyCache = undefined;
 }
+
+/**
+ * Weekly snapshots, not daily consumption. Keep the completed reset readings in the selected
+ * range and the week in progress separately. Percentages are averaged over reporting accounts
+ * (not summed), and secondary model meters that share the allowance are excluded.
+ */
+export function allowancePeriods(history: UsageHistory | undefined, range: { from: string; to: string }, now: number) {
+    if (!history?.accounts.length) return [];
+    const day = 86400000;
+    const start = Date.parse(range.from);
+    const end = Date.parse(range.to);
+    const meters = history.accounts.map(
+        (a) => a.meters.find((m) => m.primary) ?? a.meters.find((m) => m.countsAsWaste === true),
+    );
+    const bins: { label: string; used: number | null; partial: boolean }[] = [];
+    function bin(label: string, values: ({ unused: number; partial: boolean } | null)[]) {
+        const known = values.filter((v) => v !== null);
+        return {
+            label,
+            used: known.length ? Math.round(known.reduce((s, v) => s + 100 - v.unused, 0) / known.length) : null,
+            partial: known.length !== meters.length || known.some((v) => v.partial),
+        };
+    }
+    for (let last = end; last >= start; last -= 7 * day) {
+        const first = Math.max(start, last - 6 * day);
+        const label = new Date(last).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+        const values = meters.map((m) => {
+            const w = m?.windows.find((w) => w.resetsAt >= first && w.resetsAt < last + day && w.resetsAt <= now);
+            return w ? { unused: w.unused, partial: (w.lastReadingGapS ?? 0) > UNCERTAIN_GAP_S } : null;
+        });
+        bins.unshift(bin(label, values));
+    }
+    if (now >= start && now < end + day) {
+        const current = bin(
+            "So far",
+            meters.map((m) => (m?.current ? { unused: m.current.unused, partial: false } : null)),
+        );
+        // The Day view may not have a reset today; keep the current reading without a fake gap.
+        if (start === end && bins[0]?.used === null) bins.pop();
+        bins.push(current);
+    }
+    return bins;
+}

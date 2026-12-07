@@ -24,6 +24,8 @@ import { parseUsageHistory, readUsageHistory, type UsageHistory } from "./histor
 import { boxRows } from "./model";
 import { BoxesScreen, type WakeOutcome } from "./BoxesScreen";
 
+import { readUsageTokens, type Range } from "./tokens";
+
 const noSession = (): number => 0;
 
 export function BoxesMount({
@@ -34,6 +36,7 @@ export function BoxesMount({
     probe,
     reload,
     usageHistory,
+    usageTokens,
     session,
 }: {
     /** null while the first load is in flight. */
@@ -45,6 +48,8 @@ export function BoxesMount({
     probe?: (deviceId: number) => Promise<WakeOutcome>;
     /** Re-read the roster (GET /devices). */
     reload?: () => Promise<void> | void;
+    /** GET /usage/tokens, unparsed; reads only on opening Usage or changing the range. */
+    usageTokens?: (range: Range) => Promise<unknown>;
     /** GET /usage/history, unparsed (MatronJournalClient.usageHistory). Absent = no history tab. */
     usageHistory?: () => Promise<unknown>;
     /** The sign-in session (MatronJournalClient.sessionGeneration), so a cached answer stays in its session. */
@@ -100,6 +105,10 @@ export function BoxesMount({
         [usageHistory, session],
     );
 
+    const loadTokens = useCallback(
+        (range: Range) => readUsageTokens(usageTokens!, session ?? noSession, range),
+        [usageTokens, session],
+    );
     return (
         <BoxesScreen
             rows={rows}
@@ -108,6 +117,7 @@ export function BoxesMount({
             onWake={probe ? wake : undefined}
             onRefresh={reload ? refresh : undefined}
             loadHistory={usageHistory ? loadHistory : undefined}
+            loadTokens={usageTokens ? loadTokens : undefined}
         />
     );
 }

@@ -65,7 +65,7 @@ import {
 } from "./chats-demo";
 import { RICH_TEXT } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
-import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "../ops";
+import { opsDevices, opsMetrics, opsReply, opsUsageHistory, opsUsageTokens, type OpsFixtureMode } from "../ops";
 import { parseBoxStatus } from "../../src/journal/api";
 import { parseSessionOptions } from "../../src/journal/new-session-options";
 import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
@@ -384,6 +384,7 @@ function stubClient(client: MatronJournalClient): void {
         stub.opsSnapshot = async (id: number, section: OpsSection) =>
             sectionStateFromReply(section, await opsReply(opsMode, id, section));
         stub.usageHistory = async () => opsUsageHistory(opsMode);
+        stub.usageTokens = async (query?: string) => opsUsageTokens(query, params.get("usageTokens") === "old");
         stub.probeAgent = async () => "booting";
     } else {
         // The boxes the page's own agents run on, all online (the New Chat sheet's box picker).

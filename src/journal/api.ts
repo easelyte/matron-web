@@ -1206,11 +1206,11 @@ export class JournalApi {
      * 404 on a journal without it.
      */
     public usageHistory(weeks: number): Promise<unknown> {
-        return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}`);
+        return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(weeks)}`);
     }
 
-    public usageTokens(): Promise<unknown> {
-        return this.json<unknown>("/usage/tokens");
+    public usageTokens(query = ""): Promise<unknown> {
+        return this.json<unknown>("/usage/tokens" + query);
     }
 
     // ── Coordinator routines (journal /routines; 404 on the collection = a journal without them) ──

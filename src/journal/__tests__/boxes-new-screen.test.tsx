@@ -560,7 +560,9 @@ describe("on the Ops page", () => {
 
     it("puts the new Boxes screen in place of the box cards, other sections kept", async () => {
         setLook("boxes", "new");
-        await mountOps();
+        const client = fakeClient([boxA, boxB]);
+        await mountOps(client);
+        expect(client.usageTokens).not.toHaveBeenCalled();
         expect(container.querySelector('[data-spec="ops.boxes"]')).toBeNull();
         expect(container.querySelectorAll('[data-spec="ops.box"]')).toHaveLength(0);
         const screen = container.querySelector('[data-spec="boxes"]')!;

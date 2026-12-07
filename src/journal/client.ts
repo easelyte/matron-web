@@ -3148,14 +3148,12 @@ export class MatronJournalClient {
     }
 
     /** GET /usage/history, unparsed (the Boxes screen parses and caches it). Throws when signed out. */
-    public usageHistory(weeks = 12): Promise<unknown> {
-        if (!this.api) return Promise.reject(new Error("Not signed in."));
-        return this.api.usageHistory(weeks);
+    public async usageHistory(weeks = 12): Promise<unknown> {
+        return this.requireApi().usageHistory(weeks);
     }
 
-    public usageTokens(): Promise<unknown> {
-        if (!this.api) return Promise.reject(new Error("Not signed in."));
-        return this.api.usageTokens();
+    public async usageTokens(query?: string): Promise<unknown> {
+        return this.requireApi().usageTokens(query);
     }
 
     /** One Ops snapshot section from a box (`x_ops_snapshot`, else the built-in `ops_snapshot`), mapped onto the page's section state. Read-only. */
@@ -3235,75 +3233,75 @@ export class MatronJournalClient {
     }
 
     public listGrants(): Promise<Grant[]> {
-        return this.deviceAdminApi().grants();
+        return this.requireApi().grants();
     }
 
     public shareSubject(kind: "mission" | "project", id: string, body: ShareRequest): Promise<Grant> {
-        return this.deviceAdminApi().share(kind, id, body);
+        return this.requireApi().share(kind, id, body);
     }
 
     public revokeGrant(id: string): Promise<void> {
-        return this.deviceAdminApi().revokeGrant(id);
+        return this.requireApi().revokeGrant(id);
     }
 
     public listSessionShares(convoId?: string): Promise<SessionShare[]> {
-        return this.deviceAdminApi().sessionShares(convoId);
+        return this.requireApi().sessionShares(convoId);
     }
 
     public shareSession(convoId: string, contact: string): Promise<SessionShare> {
-        return this.deviceAdminApi().shareSession(convoId, contact);
+        return this.requireApi().shareSession(convoId, contact);
     }
 
     public unshareSession(id: string): Promise<void> {
-        return this.deviceAdminApi().unshareSession(id);
+        return this.requireApi().unshareSession(id);
     }
 
     public answerSessionShare(id: string, decision: GrantAnswer["decision"]): Promise<SessionShare> {
-        return this.deviceAdminApi().answerSessionShare(id, decision);
+        return this.requireApi().answerSessionShare(id, decision);
     }
 
     public loadPersonRoom(id: string): Promise<PersonRoom> {
-        return this.deviceAdminApi().personRoom(id);
+        return this.requireApi().personRoom(id);
     }
 
     public answerPersonRoom(id: string, decision: GrantAnswer["decision"]): Promise<PersonRoom> {
-        return this.deviceAdminApi().answerPersonRoom(id, decision);
+        return this.requireApi().answerPersonRoom(id, decision);
     }
 
     // ── People: contacts, and contacts on other journals by invite link ─────────────────────
 
     public async listContacts(): Promise<Contact[]> {
-        return this.deviceAdminApi().contacts();
+        return this.requireApi().contacts();
     }
 
     public contactAction(id: string, action: "remove" | "block" | "unblock" | InviteAskDecision): Promise<Contact> {
-        return this.deviceAdminApi().contactAction(id, action);
+        return this.requireApi().contactAction(id, action);
     }
 
     /** Mints an invite; `link` is the form to share (https when the journal makes one). */
     public async createContactInvite(): Promise<{ invite: ContactInvite; link: string }> {
-        const minted = await this.deviceAdminApi().createContactInvite();
+        const minted = await this.requireApi().createContactInvite();
         return { invite: minted.invite, link: shareableInviteLink(minted) ?? minted.link };
     }
 
     public async listContactInvites(): Promise<ContactInvite[]> {
-        return this.deviceAdminApi().contactInvites();
+        return this.requireApi().contactInvites();
     }
 
     public async withdrawContactInvite(id: string): Promise<ContactInvite> {
-        return this.deviceAdminApi().withdrawContactInvite(id);
+        return this.requireApi().withdrawContactInvite(id);
     }
 
     public async openContactInviteLink(link: string): Promise<InviteOpened> {
-        return this.deviceAdminApi().openContactInvite(link);
+        return this.requireApi().openContactInvite(link);
     }
 
     public async acceptContactInvite(link: string): Promise<Contact> {
-        return this.deviceAdminApi().acceptContactInvite(link);
+        return this.requireApi().acceptContactInvite(link);
     }
 
     public async answerInviteAsk(askId: string, decision: InviteAskDecision): Promise<InviteAskAnswer> {
-        return this.deviceAdminApi().answerInviteAsk(askId, decision);
+        return this.requireApi().answerInviteAsk(askId, decision);
     }
 
     /** Shows the accept sheet for a contact invite link (nothing is sent until Accept). */
@@ -4372,7 +4370,7 @@ export class MatronJournalClient {
     // ── Device admin (Settings → Devices). Pull-based, as on the Mac: the screen re-fetches the
     // roster after every change; only the agent roster (session tags) is pushed, by `device_meta`.
 
-    private deviceAdminApi(): JournalApi {
+    private requireApi(): JournalApi {
         if (!this.api) throw new JournalApiError("Not signed in.", 401, "unauthenticated");
         return this.api;
     }
@@ -4380,30 +4378,30 @@ export class MatronJournalClient {
     // ── Settings → Security (journal /2fa) ──────────────────────────────────────────────────
 
     public twoFactorStatus(): Promise<TwoFactorStatus> {
-        return this.deviceAdminApi().twoFactorStatus();
+        return this.requireApi().twoFactorStatus();
     }
 
     public twoFactorSetup(password: string, code?: string): Promise<TwoFactorSetup> {
-        return this.deviceAdminApi().twoFactorSetup(password, code);
+        return this.requireApi().twoFactorSetup(password, code);
     }
 
     public twoFactorEnable(
         code: string,
         signOutOthers: boolean,
     ): Promise<{ recovery_codes: string[]; signed_out: number }> {
-        return this.deviceAdminApi().twoFactorEnable(code.trim(), signOutOthers);
+        return this.requireApi().twoFactorEnable(code.trim(), signOutOthers);
     }
 
     public twoFactorDisable(password: string, code: string): Promise<void> {
-        return this.deviceAdminApi().twoFactorDisable(password, code.trim());
+        return this.requireApi().twoFactorDisable(password, code.trim());
     }
 
     public twoFactorRecoveryCodes(password: string, code: string): Promise<{ recovery_codes: string[] }> {
-        return this.deviceAdminApi().twoFactorRecoveryCodes(password, code.trim());
+        return this.requireApi().twoFactorRecoveryCodes(password, code.trim());
     }
 
     public twoFactorPolicy(required: boolean): Promise<{ required: boolean }> {
-        return this.deviceAdminApi().twoFactorPolicy(required);
+        return this.requireApi().twoFactorPolicy(required);
     }
 
     /**
@@ -4416,12 +4414,12 @@ export class MatronJournalClient {
         newPassword: string,
         signOutOthers: boolean,
     ): Promise<{ signed_out: number }> {
-        return this.deviceAdminApi().changePassword(oldPassword, newPassword, signOutOthers);
+        return this.requireApi().changePassword(oldPassword, newPassword, signOutOthers);
     }
 
     /** Settings → Security → Email address (GET /account/email). */
     public async accountEmail(): Promise<AccountEmail> {
-        return this.deviceAdminApi().accountEmail();
+        return this.requireApi().accountEmail();
     }
 
     /**
@@ -4429,37 +4427,37 @@ export class MatronJournalClient {
      * current password and is only ever thrown back to the form, never taken as a sign-out.
      */
     public async setAccountEmail(password: string, email: string | null): Promise<{ email: string | null }> {
-        return this.deviceAdminApi().setAccountEmail(password, email === null ? null : email.trim());
+        return this.requireApi().setAccountEmail(password, email === null ? null : email.trim());
     }
 
     /** Settings → Users (admins): every account with its address. */
     public async listUsers(): Promise<JournalUser[]> {
-        return this.deviceAdminApi().listUsers();
+        return this.requireApi().listUsers();
     }
 
     public async setUserEmail(userId: number, email: string | null): Promise<JournalUser | undefined> {
-        return this.deviceAdminApi().setUserEmail(userId, email === null ? null : email.trim());
+        return this.requireApi().setUserEmail(userId, email === null ? null : email.trim());
     }
 
     /** Whether this account is a journal admin (GET /me). */
     public async isAdmin(): Promise<boolean> {
-        return (await this.deviceAdminApi().me()).user.is_admin === true;
+        return (await this.requireApi().me()).user.is_admin === true;
     }
 
     /** GET /devices: every device on the account, this one included. */
     public async listDevices(): Promise<DeviceDTO[]> {
-        return (await this.deviceAdminApi().devices()).devices;
+        return (await this.requireApi().devices()).devices;
     }
 
     /** Rename a device; the Boxes group re-reads its names. */
     public async renameDevice(deviceId: number, name: string): Promise<void> {
-        await this.deviceAdminApi().renameDevice(deviceId, name);
+        await this.requireApi().renameDevice(deviceId, name);
         void this.loadBoxDefaults();
     }
 
     /** Set an agent box's tag character, or clear it back to automatic (null). */
     public async setDeviceTag(deviceId: number, tagChar: string | null): Promise<void> {
-        await this.deviceAdminApi().setDeviceTag(deviceId, tagChar);
+        await this.requireApi().setDeviceTag(deviceId, tagChar);
     }
 
     /**
@@ -4468,7 +4466,7 @@ export class MatronJournalClient {
      */
     public async revokeDevice(device: Pick<DeviceDTO, "device_id" | "is_self">): Promise<void> {
         try {
-            await this.deviceAdminApi().revokeDevice(device.device_id);
+            await this.requireApi().revokeDevice(device.device_id);
         } catch (error) {
             if (!(error instanceof JournalApiError && error.status === 404)) throw error;
         }
@@ -4480,27 +4478,27 @@ export class MatronJournalClient {
     }
 
     public pairPreview(pairCode: string): Promise<PairPreview> {
-        return this.deviceAdminApi().pairPreview(pairCode);
+        return this.requireApi().pairPreview(pairCode);
     }
 
     public pairApprove(pairCode: string, agentName: string, tagChar: string | null): Promise<void> {
-        return this.deviceAdminApi().pairApprove(pairCode, agentName, tagChar);
+        return this.requireApi().pairApprove(pairCode, agentName, tagChar);
     }
 
     public linkStart(): Promise<LinkStart> {
-        return this.deviceAdminApi().linkStart();
+        return this.requireApi().linkStart();
     }
 
     public linkStatus(): Promise<LinkStatus> {
-        return this.deviceAdminApi().linkStatus();
+        return this.requireApi().linkStatus();
     }
 
     public linkApprove(linkCode: string): Promise<void> {
-        return this.deviceAdminApi().linkApprove(linkCode);
+        return this.requireApi().linkApprove(linkCode);
     }
 
     public linkDeny(linkCode: string): Promise<void> {
-        return this.deviceAdminApi().linkDeny(linkCode);
+        return this.requireApi().linkDeny(linkCode);
     }
 
     // ── Per-box defaults (Settings → Boxes; GET /devices `defaults`, PUT /devices/:id/defaults) ──

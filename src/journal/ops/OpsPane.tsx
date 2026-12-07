@@ -196,6 +196,10 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     }, [devices, targetId, targetOnline, loadSections]);
 
     const probeAgent = useCallback((id: number) => client.probeAgent(id), [client]);
+    const usageTokens = useCallback(
+        (range: { from: string; to: string }) => client.usageTokens("?" + new URLSearchParams(range)),
+        [client],
+    );
     const usageHistory = useCallback(() => client.usageHistory(), [client]);
     const session = useCallback(() => client.sessionGeneration, [client]);
 
@@ -276,6 +280,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                                 probe={probeAgent}
                                 reload={loadDevices}
                                 usageHistory={usageHistory}
+                                usageTokens={usageTokens}
                                 session={session}
                             />
                         </Suspense>
@@ -351,12 +356,14 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                     )}
 
                     <OpsSectionFrame title="Usage" meta="Claude + Codex, all machines" spec="ops.usage">
-                        <UsageTokenPanels
-                            client={client}
-                            snapshot={
-                                targetId !== null && sections.usage.phase === "ok" ? sections.usage.data : undefined
-                            }
-                        />
+                        {boxesLook !== "new" && (
+                            <UsageTokenPanels
+                                client={client}
+                                snapshot={
+                                    targetId !== null && sections.usage.phase === "ok" ? sections.usage.data : undefined
+                                }
+                            />
+                        )}
                         {!noBridge && !allUnsupported ? (
                             <SectionBody state={sections.usage} render={(d) => <UsageView usage={d} now={now} />} />
                         ) : null}

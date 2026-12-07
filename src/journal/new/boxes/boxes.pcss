@@ -991,3 +991,349 @@ Please see LICENSE files in the repository root for full details.
     --mj-state-selected: var(--matron-surface-selected);
     color: var(--matron-text-primary);
 }
+
+/* Usage overview: two segmented controls, then the estimate and one account card. */
+[data-look="new"] .mn_Uoverview {
+    display: grid;
+    gap: var(--matron-space-7);
+    padding-top: var(--matron-space-7);
+    font-size: var(--matron-type-body);
+}
+[data-look="new"] .mn_Ucontrols {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--matron-space-4);
+    flex-wrap: wrap;
+}
+[data-look="new"] .mn_Ufilter {
+    position: relative;
+}
+[data-look="new"] .mn_Useg {
+    display: flex;
+    background: var(--matron-surface-sunken);
+    border-radius: var(--matron-radius-row);
+    padding: var(--matron-space-1);
+    gap: var(--matron-space-1);
+}
+[data-look="new"] .mn_Useg button,
+[data-look="new"] .mn_Upicker button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    min-height: 32px;
+    padding: 0 var(--matron-space-6);
+    border-radius: 6px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+[data-look="new"] .mn_Useg button[aria-pressed="true"] {
+    background: var(--matron-surface-card);
+    box-shadow: 0 0 0 1px var(--matron-line-default);
+    font-weight: 600;
+}
+[data-look="new"] .mn_Useg button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+[data-look="new"] .mn_Utotal {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3);
+    font-weight: 600;
+}
+[data-look="new"] .mn_UestimateWrap {
+    position: relative;
+    display: inline-flex;
+}
+[data-look="new"] .mn_Uestimate {
+    border: 1px solid var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    border-radius: 6px;
+    font: inherit;
+    font-size: var(--matron-type-label);
+    font-weight: 500;
+    padding: var(--matron-space-1) var(--matron-space-3);
+    cursor: pointer;
+}
+[data-look="new"] .mn_Ubasis {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 32;
+    box-sizing: border-box;
+    width: min(280px, 70vw);
+    padding: var(--matron-space-6);
+    background: var(--matron-surface-card);
+    border: 1px solid var(--matron-line-default);
+    border-radius: 8px;
+    white-space: normal;
+    font-weight: 400;
+    font-size: 12px;
+}
+[data-look="new"] .mn_Ubasis span {
+    display: block;
+}
+[data-look="new"] .mn_Ucard {
+    display: grid;
+    gap: var(--matron-space-7);
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-card);
+    border: 1px solid var(--matron-line-default);
+    border-radius: 12px;
+    min-width: 0;
+}
+[data-look="new"] .mn_Ucard header,
+[data-look="new"] .mn_Upicker header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+[data-look="new"] .mn_Ucard header b {
+    font-size: var(--matron-type-title);
+}
+[data-look="new"] .mn_Ucard small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+}
+[data-look="new"] .mn_Uallow,
+[data-look="new"] .mn_Ubreak {
+    display: grid;
+    gap: var(--matron-space-4);
+    min-width: 0;
+}
+[data-look="new"] .mn_Uchart {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--matron-space-3);
+}
+[data-look="new"] .mn_Uperiod {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--matron-space-2);
+    min-width: 0;
+}
+[data-look="new"] .mn_Ubar {
+    height: 160px;
+    width: 75%;
+    max-width: 80px;
+    background: color-mix(in srgb, var(--matron-text-secondary) 38%, var(--matron-surface-card));
+    border-radius: 4px;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+}
+[data-look="new"] .mn_Ubar i,
+[data-look="new"] .mn_Ustack i {
+    display: block;
+    width: 100%;
+    background: var(--matron-accent-fill);
+}
+[data-look="new"] .mn_Ubar.unknown {
+    background: none;
+    border: 1px dashed var(--matron-text-secondary);
+}
+[data-look="new"] .mn_Ubar.partial {
+    border: 1px dashed var(--matron-text-secondary);
+}
+[data-look="new"] .mn_Ulegend {
+    display: flex;
+    gap: var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+}
+[data-look="new"] .mn_Ulegend span {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+[data-look="new"] .mn_Ulegend i {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--matron-accent-fill);
+}
+[data-look="new"] .mn_Ulegend span:nth-child(2) i {
+    background: color-mix(in srgb, var(--matron-text-secondary) 38%, var(--matron-surface-card));
+}
+[data-look="new"] .mn_Ulegend span:nth-child(3) i {
+    background: none;
+    border: 1px dashed var(--matron-text-secondary);
+}
+[data-look="new"] .mn_Urow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 34px 80px;
+    gap: var(--matron-space-4);
+    align-items: center;
+    border-top: 1px solid var(--matron-line-default);
+    padding: var(--matron-space-4) 0;
+}
+[data-look="new"] .mn_Urow:not(:has(.mn_Umoney)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 36px;
+}
+[data-look="new"] .mn_Urow strong {
+    text-align: right;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+[data-look="new"] .mn_Uname {
+    overflow-wrap: anywhere;
+}
+[data-look="new"] .mn_Uname small {
+    display: block;
+}
+[data-look="new"] .mn_Ustack {
+    display: flex;
+    height: 6px;
+    background: var(--matron-surface-sunken);
+    border-radius: 4px;
+    overflow: hidden;
+}
+[data-look="new"] .mn_Ustack i[data-color="1"] {
+    background: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_Ustack i[data-color="2"] {
+    background: var(--matron-text-tertiary);
+}
+[data-look="new"] .mn_Uempty {
+    text-align: center;
+    padding: var(--matron-space-7);
+    color: var(--matron-text-secondary);
+}
+[data-look="new"].mn_UpickerPortal {
+    position: fixed;
+    inset: 0;
+    z-index: var(--mn-pending-layer-sheet);
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+}
+[data-look="new"] .mn_Ushade {
+    position: absolute;
+    inset: 0;
+}
+[data-look="new"] .mn_Upicker {
+    position: absolute;
+    top: var(--mn-usage-picker-top);
+    left: var(--mn-usage-picker-left);
+    width: 260px;
+    display: grid;
+    gap: var(--matron-space-6);
+    background: var(--matron-surface-card);
+    border: 1px solid var(--matron-line-default);
+    border-radius: 12px;
+    padding: var(--matron-space-7);
+    box-shadow: var(--matron-shadow-popover);
+}
+[data-look="new"] .mn_Upicker label {
+    display: grid;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_Upicker input {
+    min-width: 0;
+    min-height: 32px;
+    font: inherit;
+    font-size: var(--matron-type-bar);
+    color: var(--matron-text-primary);
+    background: var(--matron-surface-sunken);
+    border: 1px solid var(--matron-line-default);
+    border-radius: 8px;
+    padding: var(--matron-space-4);
+}
+[data-look="new"] .mn_Upicker .mn_Uapply {
+    background: var(--matron-accent-fill);
+    color: white;
+    font-weight: 600;
+}
+[data-look="new"] .mn_Upicker .mn_Uapply:disabled {
+    opacity: 0.45;
+}
+@media (max-width: 559px) {
+    [data-look="new"] .mn_Ucontrols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--matron-space-3);
+    }
+    [data-look="new"] .mn_Useg button {
+        flex: 1;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 var(--matron-space-2);
+    }
+    [data-look="new"] .mn_Ucard {
+        padding: var(--matron-space-6);
+    }
+    [data-look="new"] .mn_Ubar {
+        height: 80px;
+    }
+    [data-look="new"] .mn_Urow {
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 34px 64px;
+        gap: var(--matron-space-3);
+    }
+    [data-look="new"] .mn_Uestimate {
+        min-height: 44px;
+    }
+    [data-look="new"] .mn_Ushade {
+        background: var(--matron-surface-scrim);
+    }
+    [data-look="new"] .mn_Upicker {
+        position: fixed;
+        inset: auto 0 0;
+        width: auto;
+        border-radius: 16px 16px 0 0;
+        padding-bottom: max(calc(var(--matron-space-7) * 2), env(safe-area-inset-bottom));
+    }
+    [data-look="new"] .mn_Upicker button,
+    [data-look="new"] .mn_Upicker input {
+        min-height: 44px;
+    }
+}
+
+/* Usage is a single overview; the legacy Ops sections remain on Now. */
+.mj_OpsPane[data-boxes-look="new"] .mj_OpsPane_column:has(> .mn_BoxesHost .mn_Uoverview) {
+    max-width: none;
+}
+.mj_OpsPane[data-boxes-look="new"] .mj_OpsPane_column:has(> .mn_BoxesHost .mn_Uoverview) > :not(.mn_BoxesHost) {
+    display: none;
+}
+[data-look="new"].mn_BoxesHost:has(.mn_Uoverview) .mn_Boxes_title {
+    margin-bottom: var(--matron-space-6);
+}
+@media (min-width: 600px) {
+    [data-shell="new"] .mj_OpsPane[data-boxes-look="new"]:has(.mn_Uoverview) > .mj_OpsPane_top {
+        display: none;
+    }
+}
+@media (max-width: 559px) {
+    [data-look="new"] .mn_Uchart {
+        gap: var(--matron-space-1);
+        grid-auto-flow: row;
+        grid-template-columns: repeat(auto-fit, minmax(32px, 1fr));
+    }
+    [data-look="new"] .mn_Uperiod small {
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+    [data-look="new"] .mn_Utotal {
+        font-size: var(--matron-type-meta);
+    }
+    [data-look="new"] .mn_Uestimate {
+        position: relative;
+        min-height: 0;
+    }
+    [data-look="new"] .mn_Uestimate::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, var(--matron-height-glass));
+        height: max(100%, var(--matron-height-glass));
+        content: "";
+        translate: -50% -50%;
+    }
+}

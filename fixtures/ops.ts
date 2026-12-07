@@ -728,3 +728,74 @@ export function opsReply(
         result: { section, generated_at_ms: Date.now(), truncated: false, data },
     });
 }
+
+/** Synthetic token records, including a model without a client list price. */
+export function opsUsageTokens(query?: string, legacy = false): unknown {
+    const params = new URLSearchParams(query);
+    const from = params.get("from");
+    const to = params.get("to");
+    const range = from && to ? { from, to } : undefined;
+    const today = new Date().toISOString().slice(0, 10);
+    const end = Date.parse(legacy ? today : (range?.to ?? today));
+    const start = legacy ? Date.parse(today) - 6 * D : Date.parse(range?.from ?? today);
+    const rows = [];
+    for (let t = start; t <= end; t += D) {
+        const day = new Date(t).toISOString().slice(0, 10);
+        rows.push(
+            ...[
+                {
+                    day,
+                    machine: "box-a",
+                    account: "alice@example.com",
+                    agent: "claude",
+                    model: "claude-opus-5-5",
+                    input_tokens: 20_000_000,
+                    output_tokens: 3_000_000,
+                    cache_read: 12_000_000,
+                    cache_create: 1_000_000,
+                    tokens: 36_000_000,
+                    cost_usd: 1,
+                    unknown_cost: false,
+                },
+                {
+                    day,
+                    machine: "box-b",
+                    account: "bob@example.com",
+                    agent: "claude",
+                    model: "claude-haiku-5-5",
+                    input_tokens: 2_000_000,
+                    output_tokens: 1_000_000,
+                    cache_read: 4_000_000,
+                    cache_create: 1_000_000,
+                    tokens: 8_000_000,
+                    cost_usd: 1,
+                    unknown_cost: false,
+                },
+                {
+                    day,
+                    machine: "box-b",
+                    account: null,
+                    agent: "codex",
+                    model: "gpt-5",
+                    input_tokens: 1_000_000,
+                    output_tokens: 1_000_000,
+                    cache_read: 0,
+                    cache_create: 0,
+                    tokens: 2_000_000,
+                    cost_usd: 1,
+                    unknown_cost: true,
+                },
+            ],
+        );
+    }
+    const by_day_machine_model = rows.map(({ day, machine, model, tokens, cost_usd }) => ({
+        day,
+        machine,
+        model,
+        tokens,
+        cost_usd,
+    }));
+    return legacy
+        ? { by_day_machine_model }
+        : { rows, range, by_day_machine_model, by_model_7d: [], by_machine_7d: [] };
+}
