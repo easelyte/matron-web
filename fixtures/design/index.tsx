@@ -874,6 +874,13 @@ function mountChats(): void {
                 ? convo
                 : {
                       ...convo,
+                      ...(params.get("parts") === "steps"
+                          ? {
+                                title: "Example package",
+                                session_state:
+                                    params.get("steps") === "working" ? ("running" as const) : ("idle" as const),
+                            }
+                          : {}),
                       ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
                       ...(params.has("richTextChips")
@@ -894,9 +901,16 @@ function mountChats(): void {
                   },
         ),
         agents: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 12 && agent.device_id !== 17).map((agent) =>
-            params.get("header") === "reference" && agent.device_id === 11 ? { ...agent, name: "box-blue" } : agent,
+            agent.device_id === 11 && params.get("parts") === "steps"
+                ? { ...agent, name: "box-a" }
+                : params.get("header") === "reference" && agent.device_id === 11
+                  ? { ...agent, name: "box-blue" }
+                  : agent,
         ),
-        agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17),
+        agentDevices: CHATS_DEMO_AGENTS.filter((agent) => agent.device_id !== 17).map((agent) =>
+            agent.device_id === 11 && params.get("parts") === "steps" ? { ...agent, name: "box-a" } : agent,
+        ),
+
         selectedConversationId: params.has("list") ? undefined : selected,
         events:
             params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
@@ -1414,6 +1428,32 @@ function mountChats(): void {
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
     const now = CHATS_DEMO_NOW;
+    if (parts === "steps") {
+        const working = params.get("steps") === "working";
+        const failed = params.get("steps") === "fail";
+        const event = (seq: number, type: string, payload: JournalEvent["payload"], self = false): JournalEvent => ({
+            seq,
+            ts: now - 30000 + seq * 2000,
+            convo_id: convoId,
+            sender: self ? "user:alice" : "agent:bob",
+            type,
+            payload,
+        });
+        return {
+            events: [
+                event(1, "text", { body: "Please inspect the example package.", from: "user" }, true),
+                event(2, "text", { body: "I will inspect the sample files.", from: "assistant" }),
+                event(3, "tool_output", { command: "rg sample", exit_code: 0 }),
+                event(4, "tool_output", { command: "cat example.txt", exit_code: 0 }),
+                event(5, "tool_output", { command: "cat notes.txt", exit_code: 0 }),
+                event(6, "tool_output", { command: "node example.js", exit_code: failed ? 1 : 0 }),
+                ...(!working
+                    ? [event(7, "text", { body: "The sample inspection is complete.", from: "assistant" })]
+                    : []),
+            ],
+            activity: working ? { state: "tool", detail: "node verify.js" } : undefined,
+        };
+    }
     if (parts === "lane") {
         const timeline = chatsPartsState("timeline", convoId);
         const cards = chatsPartsState("cards", convoId);

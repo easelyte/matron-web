@@ -736,7 +736,7 @@ describe("chat screen rules", () => {
                 step("6", "Read", { path: "c.ts" }),
                 { kind: "narration", text: "Looking." },
             ]),
-        ).toBe("Ran 2 commands · Changed 2 files · Read 1 file");
+        ).toBe("Read 1 file, changed 2 files, ran 2 commands");
     });
 });
 
