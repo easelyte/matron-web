@@ -58,6 +58,7 @@ import {
     type ProjectsPage,
     type ProjectsView,
 } from "./model";
+import "../legacy-palette.pcss";
 import "./projects.pcss";
 
 /** A load: undefined while in flight, "error" when it failed, else the data. */

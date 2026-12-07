@@ -544,6 +544,22 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxFilter_field {
     flex: 1;
     min-width: 0;
+    border-color: var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_PxFilter_field:focus-within {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_PxFilter_field .mj_SearchField_icon,
+[data-look="new"] .mn_PxFilter_field .mj_SearchField_input::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_PxFilter_field .mj_SearchField_input {
+    color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mn_PxFilter_count {
