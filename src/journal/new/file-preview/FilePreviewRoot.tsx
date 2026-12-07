@@ -17,7 +17,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableR
 import type { MatronJournalClient } from "../../client";
 import { makeFilePreviewPanel } from "./FilePreviewPanel";
 import type { FileLinkIntercept, FilePreviewRequest } from "./open";
-import type { PreviewParts } from "./parts";
+import { previewParts, type PreviewParts } from "./parts";
 import { chipFor, opensDirectly } from "./place";
 import { parseMatronHref } from "../../markdown";
 import { parseOwnTrackerUrl } from "../../link-path";
@@ -35,7 +35,7 @@ const ItemPreviewPanel = deferred(
 
 export interface FilePreviewRootProps {
     client: MatronJournalClient;
-    parts: PreviewParts;
+    parts?: PreviewParts;
     /** The row the panel sits in, and the pane beside it. */
     row: RefObject<HTMLElement | null>;
     host: RefObject<HTMLElement | null>;
@@ -78,7 +78,7 @@ async function save(client: MatronJournalClient, ref: string, name: string): Pro
 
 export function FilePreviewRoot({
     client,
-    parts,
+    parts = previewParts,
     row,
     host,
     split,

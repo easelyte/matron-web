@@ -161,6 +161,25 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 10,
                     },
+                    // Item previews introduce another path to the tracker and preview helpers.
+                    // Extract even small shared modules rather than duplicating them in each
+                    // lazy screen. Keep numeric IDs and separate chunks for different consumers.
+                    previewShared: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|ItemSkin\.tsx|detail-variant\.ts|approval-key\.pcss)|new[\\/](?:file-preview[\\/]place\.ts|shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx))$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
+                    // Both the full file viewer and the side panel use these renderers. Their
+                    // adapter now lives in the lazy preview root rather than in the entry.
+                    filePreviewShared: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/]files[\\/](?:preview[\\/](?:CodePreview|GenericPreview|ImagePreview|MarkdownPreview|MediaPreview|TooLargePreview|useAsyncResource)\.tsx?|(?:highlight|icons|previewKind)\.ts)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
                     // The new look's drawings and primitives are used by most of its lazy screens.
                     // Without this group every screen's chunk carried its own copy of the full
                     // drawing set; one shared download is fetched once and cached.
