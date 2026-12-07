@@ -212,7 +212,8 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     }, [devices, targetId, targetOnline, loadSections]);
 
     const probeAgent = useCallback((id: number) => client.probeAgent(id), [client]);
-    const usageTokens = useCallback(() => client.usageTokens(), [client]);
+    // The Usage overview's Month and Custom ranges reach back up to the journal's 90-day retention.
+    const usageTokens = useCallback(() => client.usageTokens(90), [client]);
     const usageHistory = useCallback(() => client.usageHistory(), [client]);
     const session = useCallback(() => client.sessionGeneration, [client]);
 
