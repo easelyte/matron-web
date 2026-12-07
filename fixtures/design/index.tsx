@@ -998,7 +998,7 @@ function mountChats(): void {
               }
             : {}),
     };
-    if (params.has("helperCard")) {
+    if (params.has("helperCard") || params.get("parts") === "edge") {
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
         const childId = "fixture-helper";
         const ts = CHATS_DEMO_NOW - 10000;
@@ -1019,11 +1019,22 @@ function mountChats(): void {
             session_state: "done",
             session_outcome: "completed",
         });
-        state.events = [
+        const helperEvents = [
             message(selected, 1, "Review the release", "user:operator"),
             message(selected, 2, "🔀 Subtask: Review the notes"),
             message(selected, 3, "Review finished."),
         ];
+        if (params.get("parts") === "edge") {
+            state.events.push(
+                ...helperEvents.map((event, i) => ({
+                    ...event,
+                    seq: 3000 + i,
+                    ts: CHATS_DEMO_NOW + 3000 + i,
+                    sender: i === 0 ? "user:alice" : "agent:alice",
+                })),
+            );
+            state.conversations[state.conversations.length - 1].created_at = CHATS_DEMO_NOW + 3001;
+        } else state.events = helperEvents;
         stub.conversationEvents = async (id: string) =>
             id === childId
                 ? [
@@ -1120,14 +1131,15 @@ function mountChats(): void {
             );
         };
     }
-    if (params.has("replyCards") || params.get("parts") === "lane") {
+    if (params.has("replyCards") || ["lane", "edge"].includes(params.get("parts") ?? "")) {
         state.conversations = state.conversations.map((conversation) =>
             conversation.id === selected
                 ? { ...conversation, title: "Example release", session_state: "idle", snippet: "Ready for review" }
                 : conversation,
         );
         state.agents = state.agents.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-a" } : agent));
-        const lane = params.get("parts") === "lane";
+        const edge = params.get("parts") === "edge";
+        const lane = edge || params.get("parts") === "lane";
         const mode = lane ? "long" : params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
@@ -1213,6 +1225,93 @@ function mountChats(): void {
                       },
                   ];
     }
+    if (params.get("parts") === "edge") {
+        state.session = { ...SESSION, username: "alice@example.com" };
+        const reply = state.events.find((event) => event.type === "item" && event.seq === 2000)!;
+        const queued = state.events.find(
+            (event) => event.type === "prompt" && event.payload.kind === "queued_release",
+        )!;
+        const event = (
+            seq: number,
+            type: string,
+            payload: JournalEvent["payload"],
+            sender = "agent:alice",
+        ): JournalEvent => ({
+            seq,
+            ts: CHATS_DEMO_NOW + seq,
+            convo_id: selected,
+            sender,
+            type,
+            payload,
+        });
+        const text = (seq: number, body: string, sender = "agent:alice") =>
+            event(seq, "text", { body, from: sender.startsWith("user") ? "user" : "assistant" }, sender);
+        state.events = [
+            {
+                ...reply,
+                seq: 1,
+                ts: CHATS_DEMO_NOW + 1,
+                sender: "user:alice",
+                payload: {
+                    ...reply.payload,
+                    by: "user",
+                    comment: {
+                        ...(reply.payload.comment as object),
+                        id: "example-user-comment",
+                        author: "user",
+                        body: "Ready",
+                        actions: [],
+                    },
+                },
+            },
+            { ...reply, seq: 2, ts: CHATS_DEMO_NOW + 2 },
+            { ...queued, seq: 3, ts: CHATS_DEMO_NOW + 3 },
+            text(4, "The example release is ready for review. ".repeat(24)),
+            text(
+                5,
+                "- " +
+                    "Check the example notes and record the results. ".repeat(8) +
+                    "\n- Confirm the summary.\n\n1. " +
+                    "Review the examples. ".repeat(12),
+            ),
+            text(6, "All ready."),
+            text(7, "The review is complete.", "person:bob@example.com"),
+            event(8, "milestone", {
+                num: 42,
+                mission_num: 10,
+                kind: "progress",
+                title: "Example milestone",
+                body: "The checks passed.",
+                mission_title: "Example release",
+            }),
+            ...state.events.filter((event) => event.seq >= 3000),
+            text(4000, "Session was idle, auto-resuming."),
+            event(4001, "tool_output", { command: "cat README.md", exit_code: 0, snippet: "Example notes" }),
+            text(4002, "Done."),
+            text(4003, "Thank you.", "user:alice"),
+            text(4004, "Please review the example release. ".repeat(24), "user:alice"),
+            event(4100, "permission_request", {
+                kind: "agent_spawn",
+                request_id: "example-spawn",
+                task: "Review the example notes.",
+                topic: "Example review",
+                from_name: "alice",
+                target_name: "box-a",
+                agent: "codex",
+            }),
+            ...state.events
+                .filter((event) => (event.seq >= 101 && event.seq < 1000) || (event.seq >= 1500 && event.seq < 2000))
+                .map((event) => ({
+                    ...event,
+                    seq: 5000 + event.seq,
+                    ts: CHATS_DEMO_NOW + 5000 + event.seq,
+                    payload:
+                        event.type === "prompt_reply"
+                            ? { ...event.payload, target_seq: 5000 + Number(event.payload.target_seq) }
+                            : event.payload,
+                })),
+        ];
+    }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-notifications")) {
         const notifier = notificationsFor(client) as unknown as {
@@ -1238,7 +1337,7 @@ function mountChats(): void {
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
     const now = CHATS_DEMO_NOW;
-    if (parts === "lane") {
+    if (parts === "lane" || parts === "edge") {
         const timeline = chatsPartsState("timeline", convoId);
         const cards = chatsPartsState("cards", convoId);
         const message = (seq: number, body: string, self = false): JournalEvent => ({

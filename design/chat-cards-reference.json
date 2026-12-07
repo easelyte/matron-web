@@ -615,7 +615,7 @@
     "handover": {
       "card": {
         "borderRadius": 12,
-        "paddingLeft": 12,
+        "paddingLeft": 9,
         "backgroundColor": [
           255,
           255,
@@ -662,7 +662,7 @@
     },
     "settled": {
       "row": {
-        "paddingLeft": 4,
+        "paddingLeft": 9,
         "paddingTop": 1,
         "columnGap": 6,
         "fontSize": 12,
@@ -2124,7 +2124,7 @@
     "handover": {
       "card": {
         "borderRadius": 12,
-        "paddingLeft": 12,
+        "paddingLeft": 9,
         "backgroundColor": [
           28,
           36,
@@ -2171,7 +2171,7 @@
     },
     "settled": {
       "row": {
-        "paddingLeft": 4,
+        "paddingLeft": 9,
         "paddingTop": 1,
         "columnGap": 6,
         "fontSize": 12,
@@ -3633,7 +3633,7 @@
     "handover": {
       "card": {
         "borderRadius": 12,
-        "paddingLeft": 12,
+        "paddingLeft": 9,
         "backgroundColor": [
           255,
           255,
@@ -3680,7 +3680,7 @@
     },
     "settled": {
       "row": {
-        "paddingLeft": 4,
+        "paddingLeft": 9,
         "paddingTop": 1,
         "columnGap": 6,
         "fontSize": 12,
@@ -5142,7 +5142,7 @@
     "handover": {
       "card": {
         "borderRadius": 12,
-        "paddingLeft": 12,
+        "paddingLeft": 9,
         "backgroundColor": [
           28,
           36,
@@ -5189,7 +5189,7 @@
     },
     "settled": {
       "row": {
-        "paddingLeft": 4,
+        "paddingLeft": 9,
         "paddingTop": 1,
         "columnGap": 6,
         "fontSize": 12,

@@ -15,7 +15,6 @@ let failures = 0,
 // Use an exact pane width at the breakpoint; 881px of viewport would instead
 // include the rail and chat list. A tall viewport mounts the whole virtualized fixture.
 const shots = process.env.LANE_SHOTS;
-const narrow = {};
 try {
     for (const theme of ["light", "dark"]) {
         for (const width of [1440, 1920, 1280, 881, 880, 390]) {
@@ -23,7 +22,7 @@ try {
                 viewport: { width: width === 881 || width === 880 ? 1440 : width, height: 6000 },
                 theme,
                 now: Date.parse("2026-06-10T10:42:00Z"),
-                url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&parts=lane`,
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&parts=lane&theme=${theme}`,
             });
             try {
                 await page.locator(".mj_ChatView_messageList").waitFor();
@@ -61,7 +60,7 @@ try {
                         n.append(probe);
                         const cap = probe.getBoundingClientRect().width;
                         probe.remove();
-                        return [rect(n)[2], Math.min(cap, 608), n.textContent.length];
+                        return [rect(n)[2], cap, n.textContent.length];
                     });
                     const tables = [...document.querySelectorAll(".mn_MarkdownTable")].map((n) => {
                         const table = n.querySelector("table");
@@ -165,38 +164,52 @@ try {
                 };
                 const near = (a, b) => Math.abs(a - b) <= 1;
                 const wide = result.width > 880;
-                if (wide) {
+                {
                     for (const [name, boxes] of Object.entries(result.geometry)) {
+                        if (name === "composer" && !wide) {
+                            const reference = JSON.parse(
+                                fs.readFileSync(new URL("./chat-lane-narrow.json", import.meta.url)),
+                            );
+                            const expected = reference[theme + "-" + width].composer;
+                            check(
+                                "unchanged narrow composer",
+                                boxes.length === expected.length &&
+                                    boxes.every((b, i) => b.every((v, j) => near(v, expected[i][j]))),
+                                boxes,
+                            );
+                            continue;
+                        }
                         check(name + " present", boxes.length > 0, boxes);
                         for (const box of boxes)
                             check(
                                 name,
                                 near(box[1], result.width - 14) &&
-                                    (name === "own" ? box[2] <= 521 : near(box[0], name === "agent" ? 43 : 14)),
+                                    (name === "own"
+                                        ? box[2] <= (wide ? 521 : (result.width - 28) * 0.86 + 1)
+                                        : near(box[0], 14)),
                                 box,
                             );
                     }
-                    // Both grouped and standalone bubbles use the approved 29px author indent
-                    // and 10px text padding; the shared bubble style does not alter the lane.
+                    // Both grouped and standalone prose use the full lane and a 10px text inset.
                     check("agent text present", result.agentText.length >= 3, result.agentText);
                     for (const b of result.agentText)
-                        check("agent inner lane", near(b[0], 43) && near(b[1], result.width - 14), b);
-                    for (const b of result.paragraphs)
-                        check("paragraph inset and cap", near(b[0], 53) && b[2] <= 609, b);
+                        check("agent inner lane", near(b[0], 14) && near(b[1], result.width - 14), b);
+                    for (const b of result.paragraphs) check("paragraph inset and cap", near(b[0], 24), b);
                     check(
                         "own reaches cap",
-                        result.geometry.own.some((b) => near(b[2], 520)),
+                        result.geometry.own.some((b) => near(b[2], wide ? 520 : (result.width - 28) * 0.86)),
                         result.geometry.own,
                     );
                     check("text blocks present", result.textBlocks.length > 0, result.textBlocks);
                     for (const b of result.textBlocks)
                         check(
-                            "non-paragraph blocks fill text lane",
-                            near(b[0], 53) && near(b[1], result.width - 24),
+                            "non-paragraph prose starts at text edge and remains inside lane",
+                            near(b[0], 24) && b[2] <= result.width - 48 + 1,
                             b,
                         );
                     check("reply present", result.replies.length > 0, result.replies);
-                    for (const b of result.replies) check("reply comment cap", near(b[0], 25) && near(b[2], 608), b);
+                    for (const b of result.replies)
+                        check("reply comment cap", near(b[0], 24) && b[2] <= result.width - 48 + 1, b);
                     for (const b of result.replyCards)
                         check("reply card lane", near(b[0], 14) && near(b[1], result.width - 14), b);
                     check("prose present", result.prose.length > 0, result.prose);
@@ -211,8 +224,8 @@ try {
                         check(
                             "closed table",
                             t.closed &&
-                                near(t.box[0], 53) &&
-                                t.box[2] <= result.width - 77 &&
+                                near(t.box[0], 24) &&
+                                t.box[2] <= result.width - 48 &&
                                 near(t.box[2], Math.min(t.content, t.available)) &&
                                 near(t.scrolled, t.scroll - t.client) &&
                                 near(t.inner, Math.max(t.minimum, Math.min(t.content - 2, t.client))) &&
@@ -227,7 +240,7 @@ try {
                         result.tables.some((t) => t.box[2] < t.available - 1 && t.scrolled === 0),
                         result.tables,
                     );
-                    if (width === 881)
+                    if (width === 881 || width === 390)
                         check(
                             "wide table scrolls",
                             result.tables.some((t) => t.scrolled > 1),
@@ -237,11 +250,9 @@ try {
                     for (const [b, available] of result.code)
                         check(
                             "code fills inset message body",
-                            near(b[0], 53) && near(b[1], result.width - 24) && near(b[2], available),
+                            near(b[0], 24) && near(b[1], result.width - 24) && near(b[2], available),
                             { b, available },
                         );
-                } else {
-                    narrow[theme + "-" + width] = result.geometry;
                 }
                 for (const { b, right, left, sharing, spawn, system, card } of result.buttons)
                     if (b.length === 2) {
@@ -299,22 +310,6 @@ try {
 } finally {
     await browser.close();
     server.close();
-}
-// Narrow geometry was recorded on fork/main (96f6f2d) with this same fixture.
-if (process.env.LANE_RECORD) fs.writeFileSync(process.env.LANE_RECORD, JSON.stringify(narrow, null, 2));
-else {
-    const reference = JSON.parse(fs.readFileSync(new URL("./chat-lane-narrow.json", import.meta.url)));
-    for (const [key, geometry] of Object.entries(narrow))
-        for (const [name, boxes] of Object.entries(geometry)) {
-            checks++;
-            if (
-                boxes.length !== reference[key][name].length ||
-                boxes.some((b, i) => b.some((v, j) => Math.abs(v - reference[key][name][i][j]) > 1))
-            ) {
-                console.log("FAIL narrow baseline", key, name);
-                failures++;
-            }
-        }
 }
 console.log(`Chat lane: ${checks - failures}/${checks} passed; ${failures} differences`);
 if (failures && process.argv.includes("--strict")) process.exitCode = 1;

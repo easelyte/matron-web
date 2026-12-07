@@ -52,15 +52,15 @@ try {
                 `${key}: prototype gallery ${gallery.width.toFixed(1)}×${gallery.height.toFixed(1)}, timeline ${bounds.width.toFixed(1)}×${bounds.height.toFixed(1)}`,
             );
             count++;
-            const expectedWidth = bounds.paneWidth > 880 ? bounds.paneWidth - 28 : gallery.width;
-            if (Math.abs(bounds.width - expectedWidth) > (bounds.paneWidth > 880 ? 1 : 0.5))
+            const expectedWidth = bounds.paneWidth - 28;
+            if (Math.abs(bounds.width - expectedWidth) > 1)
                 failures.push(`${key}: expected card width ${expectedWidth}, got ${bounds.width}`);
             count++;
             if (
                 bounds.left < 0 ||
                 bounds.right > Number(width) + 1 ||
                 bounds.overflow > 1 ||
-                bounds.width > (bounds.paneWidth > 880 ? bounds.paneWidth - 28 + 1 : 761)
+                bounds.width > expectedWidth + 1
             )
                 failures.push(`${key}: card exceeds the timeline bounds`);
             for (const [part, fields] of Object.entries(expected)) {

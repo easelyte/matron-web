@@ -313,7 +313,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* Actionable conversation embeds. Keep the same controls and state machines in both looks. */
 [data-look="new"] .mj_ChatView_timeline {
-    --mn-card-pad-inline: 9px;
+    --mn-card-pad-inline: calc(var(--mn-pending-bubble-pad-x) - var(--matron-border-hair));
     --mn-card-pad-block: 5px;
 }
 
@@ -510,7 +510,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatView_timeline .mj_ItemEmbed_handover {
-    padding: var(--matron-space-6);
+    padding: var(--matron-space-6) var(--mn-card-pad-inline);
     border-color: var(--matron-line-default);
     max-width: 100%;
 }
@@ -561,7 +561,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatView_timeline .mj_AskCard.mj_AskCard_settled:not(.mj_PromptCard_chat) {
     flex-flow: row wrap;
     align-items: center;
-    padding: var(--matron-border-hair) var(--matron-space-2);
+    padding: var(--matron-border-hair) var(--mn-card-pad-inline);
     column-gap: var(--matron-space-3);
 }
 
@@ -681,7 +681,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_EventTile:not(.mj_AgentTurn) :is(.mj_ToolCard summary, .mj_DiffCard_header),
 [data-look="new"] .mj_HelperTile .mj_TurnCard_toggle {
     gap: var(--matron-space-3);
-    padding: var(--matron-space-2) var(--matron-space-4);
+    padding: var(--matron-space-2) var(--mn-card-pad-inline);
     background: var(--matron-surface-card);
 }
 

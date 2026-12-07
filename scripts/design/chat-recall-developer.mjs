@@ -101,7 +101,7 @@ try {
                 const style = getComputedStyle(el);
                 return [style.paddingTop, style.paddingLeft, getComputedStyle(el.parentElement).borderRadius];
             });
-            assert.deepEqual(dimensions, ["4px", "8px", "10px"]);
+            assert.deepEqual(dimensions, ["4px", "9px", "10px"]);
             await first.locator("summary").click();
             assert.ok(await first.locator("pre").isVisible());
             assert.match(await first.locator(".mj_ToolCard_meta").textContent(), /exit 0/);

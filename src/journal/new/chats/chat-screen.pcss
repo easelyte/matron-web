@@ -37,7 +37,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-cap-gap: 8px;
     --mn-pending-lane-gutter: 14px;
     --mn-pending-own-width: 520px;
-    --mn-pending-prose-width: min(76ch, 608px);
+    --mn-pending-prose-width: 76ch;
     --mn-pending-fade-h: 72px;
     --mn-pending-ring-gap: 12%;
     --mn-pending-ring-width: 1.5px;
@@ -45,10 +45,10 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-avatar-header: 36px;
     --mn-pending-avatar-msg: 22px;
     --mn-pending-avatar-gap: 7px;
-    --mn-pending-bubble-indent: 29px;
     --mn-pending-bubble-radius: 14px;
     --mn-pending-bubble-pad-y: 5px;
-    --mn-pending-bubble-pad-x: 10px;
+    --mn-pending-bubble-pad-x: var(--matron-space-5);
+    --mn-pending-list-indent: calc(1em + var(--matron-space-1) + var(--matron-border-hair));
     --mn-pending-bubble-line: 1.42;
     --mn-pending-bubble-max: 86%;
     --mn-pending-steps-radius: 7px;
@@ -776,7 +776,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* The bottom padding clears the fade above the bar, so the last line is read at full contrast. */
 [data-look="new"] .mj_ChatView_messageList {
-    padding: 0 var(--matron-space-6) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
+    padding: 0 var(--mn-pending-lane-gutter) calc(var(--mn-pending-fade-h) + var(--mn-pending-cap-gap));
 }
 
 [data-look="new"] .mj_EventTile[data-layout="bubble"],
@@ -784,10 +784,11 @@ Please see LICENSE files in the repository root for full details.
     margin: var(--matron-space-3) 0 0;
 }
 
-/* Agent: "Opus · 10:42" with a 22px initial circle, the bubble indented under the name. */
+/* Agent: inline avatar, name and time, followed by document prose. */
 [data-look="new"] .mj_SenderName {
     gap: var(--mn-pending-avatar-gap);
     margin: 0 0 var(--matron-space-1);
+    padding-inline: var(--mn-pending-bubble-pad-x);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: 400;
@@ -826,7 +827,8 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_EventTile_line {
     max-width: none;
-    padding: 0 0 0 var(--mn-pending-bubble-indent);
+    padding: 0;
+    border: 0;
 }
 
 [data-look="new"] .mj_AgentTurn_blocks {
@@ -850,13 +852,13 @@ Please see LICENSE files in the repository root for full details.
     .mj_EventTile[data-self="false"]
     :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
     > .mj_Markdown {
-    width: fit-content;
-    max-width: var(--mn-pending-bubble-max);
+    width: 100%;
+    max-width: 100%;
     box-sizing: border-box;
     padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
-    border-radius: var(--mn-pending-bubble-radius);
-    background: var(--matron-surface-raised);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    border: 0;
+    background: transparent;
+    box-shadow: none;
     color: var(--matron-text-primary);
     font-size: var(--matron-type-body);
     line-height: var(--mn-pending-bubble-line);
@@ -1374,7 +1376,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_line {
-    padding-left: var(--mn-pending-bubble-indent);
+    padding-left: 0;
 }
 
 /* ---------- Phone ---------- */
@@ -1518,13 +1520,6 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton svg {
         width: var(--mn-pending-glyph);
         height: var(--mn-pending-glyph);
-    }
-}
-
-/* A narrow chat pane: the timeline's side padding tightens. */
-@container mj-chat (max-width: 700px) {
-    [data-look="new"] .mj_ChatView_messageList {
-        padding-inline: var(--matron-space-5);
     }
 }
 
@@ -2202,95 +2197,20 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
 }
 
-/* Wide panes share a single lane; the reading measure belongs to prose, not cards. */
+/* Wide panes also align the composer with the shared timeline lane. */
 @container mj-chat (width > 880px) {
     [data-look="new"].mj_ChatView_body > * {
         --mn-bar-width: calc(100% - 2 * var(--mn-pending-lane-gutter));
         --mn-send-right: calc(var(--mn-pending-lane-gutter) + var(--mn-pending-bar-pad-x));
         --mn-pill-left: calc(var(--mn-pending-lane-gutter) + var(--mn-pending-pill-inset));
     }
-
-    [data-look="new"] .mj_ChatView_messageList {
-        padding-inline: var(--mn-pending-lane-gutter);
-    }
-
     [data-look="new"].mj_ChatView_body :is(.mj_PinnedSummary, .mj_CompactNudge) {
         margin-inline: var(--mn-pending-lane-gutter);
-    }
-
-    [data-look="new"] .mj_ChatView_timeline .mj_EventTile {
-        margin-inline: 0;
-    }
-
-    [data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line,
-    [data-look="new"].mj_ChatView_body
-        .mj_AgentTurn[data-self="false"]:has(.mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard)
-        .mj_EventTile_line {
-        padding-inline: 0;
-        border: 0;
-    }
-
-    [data-look="new"] .mj_EventTile[data-self="false"] .mj_EventTile_content {
-        padding: 0;
     }
 
     [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
     [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
         max-width: var(--mn-pending-own-width);
-    }
-
-    [data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_Markdown {
-        width: 100%;
-        max-width: 100%;
-    }
-
-    /* Keep the author's text inset; standalone cards and tool rows stay gutter-to-gutter. */
-    [data-look="new"].mj_ChatView_body
-        .mj_ChatView_timeline
-        .mj_EventTile[data-self="false"]
-        :is(.mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
-        > .mj_Markdown {
-        width: calc(100% - var(--mn-pending-bubble-indent));
-        margin-inline-start: var(--mn-pending-bubble-indent);
-        padding-inline: var(--mn-pending-bubble-pad-x);
-        box-sizing: border-box;
-    }
-
-    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown p,
-    [data-look="new"] .mj_ReplyCard_body .mj_TrackerProse {
-        box-sizing: border-box;
-        max-width: var(--mn-pending-prose-width);
-    }
-
-    [data-look="new"].mj_ChatView_body
-        .mj_ChatView_timeline
-        :is(.mj_PromptCard, .mj_ItemEmbed, .mn_SharingCard, .mj_SubagentCard),
-    [data-look="new"].mj_ChatView_body .mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard {
-        width: 100%;
-        max-width: 100%;
-        box-sizing: border-box;
-    }
-
-    [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle {
-        width: 100%;
-    }
-
-    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable {
-        width: fit-content;
-    }
-
-    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable table {
-        width: auto;
-    }
-
-    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable :is(th, td) {
-        min-width: 5ch;
-        max-width: 27ch;
-    }
-
-    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable :is(th, td):first-child {
-        min-width: max-content;
-        white-space: nowrap;
     }
 }
 
@@ -2320,4 +2240,125 @@ Please see LICENSE files in the repository root for full details.
         justify-content: flex-start;
         gap: var(--matron-space-3);
     }
+}
+
+/* Every transcript block uses the same lane, independently of pane width. */
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile {
+    margin-inline: 0;
+}
+
+[data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line,
+[data-look="new"].mj_ChatView_body
+    .mj_AgentTurn[data-self="false"]:has(.mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard)
+    .mj_EventTile_line {
+    padding-inline: 0;
+    border: 0;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_EventTile_content {
+    padding: 0;
+}
+
+[data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_Markdown {
+    width: 100%;
+    max-width: 100%;
+}
+
+/* Prose has the same inset as card contents. */
+[data-look="new"].mj_ChatView_body
+    .mj_ChatView_timeline
+    .mj_EventTile[data-self="false"]
+    :is(.mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown {
+    width: 100%;
+    margin-inline-start: 0;
+    padding-inline: var(--mn-pending-bubble-pad-x);
+    box-sizing: border-box;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(p, ul, ol, li, h1, h2, h3, h4, h5, h6, blockquote),
+[data-look="new"] .mj_ReplyCard_body .mj_TrackerProse {
+    box-sizing: border-box;
+    max-width: var(--mn-pending-prose-width);
+}
+
+[data-look="new"].mj_ChatView_body
+    .mj_ChatView_timeline
+    :is(.mj_PromptCard, .mj_ItemEmbed, .mn_SharingCard, .mj_SubagentCard, .mj_SystemCard),
+[data-look="new"].mj_ChatView_body .mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle {
+    width: 100%;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable {
+    width: fit-content;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable table {
+    width: auto;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable :is(th, td) {
+    min-width: 5ch;
+    max-width: 27ch;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable :is(th, td):first-child {
+    min-width: max-content;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_TurnCard_toggle {
+    padding-inline: calc(var(--mn-pending-bubble-pad-x) - var(--matron-border-hair));
+}
+[data-look="new"] .mj_TurnCard:not(.mj_SubagentCard):not(.is-open) > .mj_TurnCard_row > .mj_TurnCard_toggle {
+    padding-inline: var(--mn-pending-bubble-pad-x);
+}
+[data-look="new"] .mj_EventTile_systemNotice :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
+[data-look="new"] .mj_SystemGroup > summary {
+    padding-inline-start: var(--mn-pending-bubble-pad-x);
+}
+[data-look="new"] .mj_ChatView_timeline .mj_QueuedReleaseCard,
+[data-look="new"] .mj_ChatView_timeline .mj_TrackerCard:not(.mj_ItemEmbed) {
+    padding-inline: calc(var(--mn-pending-bubble-pad-x) - var(--matron-border-hair));
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_QueuedReleaseCard .mj_PromptHeader {
+    margin-inline: calc(var(--matron-border-hair) - var(--mn-pending-bubble-pad-x));
+    padding-inline: calc(var(--mn-pending-bubble-pad-x) - var(--matron-border-hair));
+}
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) {
+    padding-inline-start: var(--mn-pending-list-indent);
+}
+
+[data-look="new"] .mj_ChatView_timeline .mj_SystemCard {
+    padding-inline-start: calc(var(--mn-pending-bubble-pad-x) - var(--matron-border-hair));
+}
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > pre {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+/* Wider ordinal labels need more room while keeping the native hanging indent. */
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol:has(> li:nth-child(10)),
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol[start] {
+    padding-inline-start: 4ch;
+}
+[data-look="new"] .mj_ChatView_messageList > .mj_SystemNotice {
+    width: 100%;
+    box-sizing: border-box;
+    margin-inline: 0;
+    padding-inline: var(--mn-pending-bubble-pad-x);
+}
+[data-look="new"] .mj_ChatView_timeline .mj_SubtaskCard {
+    max-width: 100%;
+}
+[data-look="new"] .mj_ChatView_timeline .mj_TurnError {
+    padding-inline-start: calc(var(--mn-pending-bubble-pad-x) - var(--matron-border-hair));
 }

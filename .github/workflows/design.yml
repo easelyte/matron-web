@@ -128,6 +128,7 @@ jobs:
             # Wide chat panes instead share the approved 14px lane.
             - run: pnpm design:composer-width --strict
             - run: pnpm design:chat-lane --strict
+            - run: pnpm design:chat-edge --strict
             # The Projects page, project page and mission page against the prototype's numbers
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off
             # by more than its tolerance fails, except the known differences listed in the script.

@@ -1,7 +1,7 @@
 [data-look="new"] .mj_PromptCard.mj_ReplyCard {
     --reply-height: var(--matron-height-control);
     --reply-hit: var(--matron-height-glass);
-    --reply-pad: var(--matron-space-5);
+    --reply-pad: calc(var(--mn-pending-bubble-pad-x) - var(--matron-border-hair));
     --reply-lines: 3;
     width: 92%;
     max-width: var(--matron-width-read);
@@ -27,7 +27,7 @@
     justify-content: space-between;
     align-items: center;
     gap: var(--matron-space-3);
-    padding: var(--matron-space-2) var(--matron-radius-chip);
+    padding: var(--matron-space-2) var(--reply-pad);
     border-radius: var(--matron-radius-card) var(--matron-radius-card) 0 0;
     background: color-mix(in srgb, var(--matron-surface-sunken) 45%, var(--matron-surface-card));
     color: color-mix(in srgb, var(--matron-text-primary) 85%, var(--matron-surface-card));
