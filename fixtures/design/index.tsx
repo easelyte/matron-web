@@ -1244,6 +1244,7 @@ function mountChats(): void {
                     id,
                     num,
                     title: ITEM_REF_TITLES[num] ?? "Example item",
+                    mission_num: 12,
                     origin_convo_id: selected,
                     origin_convo_title: "Example release",
                 },

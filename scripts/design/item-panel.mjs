@@ -28,7 +28,7 @@ try {
             for (const theme of ["light", "dark"]) {
                 const label = `${width} ${theme}`;
                 const { context, page } = await openPage(browser, {
-                    viewport: { width, height: 844 },
+                    viewport: { width, height: width === 1440 ? 900 : width === 1280 ? 800 : 844 },
                     device: phone ? { hasTouch: true } : undefined,
                     theme,
                     now: Date.parse("2026-06-10T10:42:00Z"),
@@ -58,26 +58,175 @@ try {
                     );
                     check(label + " same URL", page.url() === url);
                     check(label + " right edge", Math.abs(frame.x + frame.width - width) < 2);
-                    check(
-                        label + " preview width",
-                        phone ? frame.width === width : frame.width >= 320 && frame.width <= 380,
-                    );
+                    check(label + " preview width", phone ? frame.width === width : Math.abs(frame.width - 470) < 1);
                     check(
                         label + " chat width",
                         width >= 1100 ? after.width < before.width : Math.abs(after.width - before.width) < 2,
                     );
                     check(label + " scroll open", Math.abs((await scroll.evaluate((e) => e.scrollTop)) - top) < 2);
+                    const computed = (selector, property) =>
+                        panel
+                            .locator(selector)
+                            .first()
+                            .evaluate((e, p) => getComputedStyle(e)[p], property);
+                    const style = async (selector, property, expected) =>
+                        check(
+                            label + " " + selector + " " + property,
+                            (await computed(selector, property)) === expected,
+                        );
+                    await style(".mn_FilePreview_header", "padding", phone ? "8px 16px" : "8px 12px");
+                    await style(".mn_FilePreview_header", "gap", "10px");
+                    await style(".mn_FilePreview_header", "alignItems", "center");
+                    await style(".mn_FilePreview_title", "marginTop", "0px");
+                    await style(".mj_TrackerDetail_head", "paddingTop", phone ? "6px" : "14px");
+                    await style(".mj_TrackerDetail_head", "paddingBottom", "0px");
+                    await style(".mj_TrackerMenu_button", "height", phone ? "44px" : "26px");
+                    await style(".mn_FilePreview_name", "fontSize", phone ? "20px" : "13px");
+                    await style(".mn_FilePreview_name", "fontWeight", "600");
+                    await style(".mn_FilePreview_name", "webkitLineClamp", "2");
+                    check(
+                        label + " title line height",
+                        Math.abs(
+                            parseFloat(await computed(".mn_FilePreview_name", "lineHeight")) - (phone ? 26 : 18.2),
+                        ) < 0.1,
+                    );
+                    const open = panel.getByRole("button", { name: "Open in For you" });
+                    const openBox = await open.boundingBox();
+                    check(
+                        label + " open button size",
+                        Math.abs(openBox.width - (phone ? 44 : 122)) < 1 && openBox.height === (phone ? 44 : 26),
+                    );
+                    check(label + " open arrow", (await open.locator("span").textContent()).endsWith("↗"));
+                    await style(".mn_FilePreview_open svg", "display", phone ? "block" : "none");
+                    if (!phone) await style(".mn_FilePreview_close", "backgroundColor", "rgba(0, 0, 0, 0)");
+                    await style(
+                        ".mn_FilePreview_open",
+                        "backgroundColor",
+                        theme === "light" ? "rgb(10, 96, 109)" : "rgb(110, 205, 220)",
+                    );
+                    await style(".mn_FilePreview_open", "borderRadius", "8px");
+                    await style(".mn_FilePreview_close", "width", phone ? "44px" : "26px");
+                    await style(".mn_FilePreview_close", "height", phone ? "44px" : "26px");
+                    await style(".mn_FilePreview_close", "borderRadius", phone ? "50%" : "6px");
+                    await style(".mn_FilePreview_close svg", "width", phone ? "16px" : "14px");
+                    await style(".mj_TrackerDetail_scroll", "paddingLeft", phone ? "16px" : "20px");
+                    await style(".mj_TrackerDetail_scroll", "paddingRight", phone ? "16px" : "20px");
+                    await style(".mj_TrackerFields", "gap", "4px 10px");
+                    await style(".mj_TrackerFields", "alignItems", "center");
+                    check(label + " mission", (await panel.getByText("Mission", { exact: true }).count()) === 1);
+                    check(label + " origin", (await panel.getByText("Origin", { exact: true }).count()) === 1);
+                    check(label + " no duplicate title", (await panel.locator(".mj_TrackerItemTitle").count()) === 0);
+                    const composer = await panel.locator(".mj_TrackerComposer_row").boundingBox();
+                    check(label + " composer height", Math.abs(composer.height - 60) < 1);
+                    check(label + " composer left", Math.abs(composer.x - frame.x - (phone ? 16 : 9)) < 1);
+                    check(
+                        label + " composer bottom",
+                        Math.abs(frame.y + frame.height - composer.y - composer.height - (phone ? 34 : 8)) < 1,
+                    );
+                    await style(".mj_TrackerComposer_row", "padding", "8px 10px");
+                    await style(".mj_TrackerComposer_row", "gap", "6px");
+                    await style(".mj_TrackerComposer_row", "borderRadius", "28px");
+                    await style(".mj_TrackerComposer_input", "fontSize", phone ? "16px" : "13px");
+                    await style(".mj_TrackerComposer_input", "padding", phone ? "10px 12px" : "14px 12px");
+                    for (const kind of ["attach", "mic", "send"]) {
+                        const size = phone ? "44px" : kind === "send" ? "36px" : "26px";
+                        await style(".mj_TrackerComposer_" + kind, "width", size);
+                        await style(".mj_TrackerComposer_" + kind, "height", size);
+                    }
+                    await style(".mj_TrackerComposer_row", "borderTopWidth", "0px");
+                    const card = ".mj_TrackerComment_agent:has(> .mj_TrackerActions)";
+                    const cardWidth = (await panel.locator(card).boundingBox()).width;
+                    const detailWidth =
+                        (await panel.locator(".mj_TrackerDetail_scroll").boundingBox()).width - (phone ? 32 : 40);
+                    check(
+                        label + " quick reply card width",
+                        Math.abs(cardWidth - detailWidth * (phone ? 1 : 0.92)) < 1,
+                    );
+                    await style(card, "borderRadius", "12px");
+                    await style(card, "borderLeftWidth", "1px");
+                    await style(card + " > .mj_TrackerComment_head", "padding", "4px 9px");
+                    check(
+                        label + " card header height",
+                        Math.abs((await panel.locator(card + " > .mj_TrackerComment_head").boundingBox()).height - 25) <
+                            1,
+                    );
+                    await style(card + " > .mj_TrackerProse", "padding", "8px 10px");
+                    await style(card + " > .mj_TrackerProse", "fontSize", "12px");
+                    await style(card + " > .mj_TrackerActions", "padding", "6px 10px");
+                    await style(card + " > .mj_TrackerActions", "gap", "6px");
+                    await style(card + " > .mj_TrackerActions", "borderTopWidth", "1px");
+                    await style(card + " .mj_TrackerAction", "height", phone ? "44px" : "32px");
+                    await style(
+                        card + " .mj_TrackerAction",
+                        "backgroundColor",
+                        theme === "light" ? "rgb(10, 96, 109)" : "rgb(110, 205, 220)",
+                    );
+                    await style(card + " .mj_TrackerAction", "borderRadius", "8px");
+                    const panelStyle = await panel.evaluate((e) => ({
+                        border: getComputedStyle(e).borderLeftWidth,
+                        radius: getComputedStyle(e).borderRadius,
+                        grab: getComputedStyle(e, "::after").width,
+                        grabHeight: getComputedStyle(e, "::after").height,
+                    }));
+                    check(label + " panel border", panelStyle.border === (phone ? "0px" : "1px"));
                     if (phone) {
+                        check(
+                            label + " partial sheet",
+                            Math.abs(frame.y - 315) < 1 && Math.abs(frame.height - 529) < 1,
+                        );
+                        check(label + " sheet corner", panelStyle.radius === "16px 16px 0px 0px");
+                        check(label + " grabber", panelStyle.grab === "36px" && panelStyle.grabHeight === "5px");
+                        const scrim = page.locator(".mn_ItemPreview_scrim");
+                        check(
+                            label + " dim",
+                            (await scrim.evaluate((e) => getComputedStyle(e).backgroundColor)) === "rgba(0, 0, 0, 0.4)",
+                        );
+                        check(
+                            label + " chat remains behind scrim",
+                            await page.evaluate(() =>
+                                document.elementFromPoint(195, 150)?.classList.contains("mn_ItemPreview_scrim"),
+                            ),
+                        );
                         for (const name of ["Open in For you", "Close item preview"]) {
                             const b = await panel.getByRole("button", { name }).boundingBox();
                             check(label + " touch target " + name, b.width >= 44 && b.height >= 44);
                         }
                     }
-                    if (width === 1440 || phone) await page.screenshot({ path: `${shots}/${width}-${theme}.png` });
-                    if (!phone && width !== 1050) {
+                    if (width !== 1050) await page.screenshot({ path: `${shots}/${width}-${theme}.png` });
+                    if (phone) {
+                        // Dismiss via the backdrop, then reopen with a long fixture title.
+                        await page.locator(".mn_ItemPreview_scrim").click({ position: { x: 195, y: 150 } });
+                        await panel.waitFor({ state: "detached" });
+                        await page.locator('a[href="matron://item/22"]').first().click();
+                        await panel.getByText("Choose a new colour", { exact: false }).first().waitFor();
+                        check(
+                            label + " two-line title",
+                            Math.abs((await panel.locator(".mn_FilePreview_name").boundingBox()).height - 52) < 1,
+                        );
+                        check(
+                            label + " two-line header height",
+                            Math.abs(
+                                (await panel.locator(".mn_FilePreview_header").boundingBox()).height -
+                                    (phone ? 68 : 53.4),
+                            ) < 1,
+                        );
+                        await page.screenshot({ path: `${shots}/${width}-long-title-${theme}.png` });
+                    } else if (width !== 1050) {
                         await page.locator('a[href="matron://item/22"]').first().click();
                         await panel.getByText("Choose a new colour", { exact: false }).first().waitFor();
                         check(label + " swapped", (await panel.count()) === 1);
+                        check(
+                            label + " two-line title",
+                            Math.abs((await panel.locator(".mn_FilePreview_name").boundingBox()).height - 36.4) < 1,
+                        );
+                        check(
+                            label + " two-line header height",
+                            Math.abs(
+                                (await panel.locator(".mn_FilePreview_header").boundingBox()).height -
+                                    (phone ? 68 : 53.4),
+                            ) < 1,
+                        );
+                        await page.screenshot({ path: `${shots}/${width}-long-title-${theme}.png` });
                     }
                     await panel.getByRole("button", { name: "Close item preview" }).click();
                     await panel.waitFor({ state: "detached" });
@@ -89,7 +238,8 @@ try {
                         const file = page.locator(".mn_FilePreview:not(.mn_ItemPreview)");
                         await file.waitFor({ timeout: 5000 });
                         const fileFrame = await file.boundingBox();
-                        for (const key of ["x", "y", "width", "height"]) {
+                        check(label + " file width unchanged", Math.abs(fileFrame.width - 380) < 1);
+                        for (const key of ["y", "height"]) {
                             check(label + " same file frame " + key, Math.abs(fileFrame[key] - frame[key]) < 2);
                         }
                         if (width === 1050) await file.getByRole("button", { name: "Close preview" }).click();

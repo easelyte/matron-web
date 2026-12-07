@@ -20,13 +20,14 @@ import {
     hostMinimum,
     opensDirectly,
     placePreview,
-    PREVIEW_DEFAULT,
     PREVIEW_MIN,
     PREVIEW_MAX,
 } from "./place";
 import type { ClientState } from "../../types";
 import "../for-you/item-detail.pcss";
 import "./item-preview.pcss";
+
+const ITEM_PREVIEW_DEFAULT = 470;
 
 export function ItemPreviewPanel({
     client,
@@ -49,9 +50,9 @@ export function ItemPreviewPanel({
     const [attempt, setAttempt] = useState(0);
     const [placement, setPlacement] = useState<{ mode: "sheet" | "over" | "squeeze"; width: number }>({
         mode: "over",
-        width: PREVIEW_DEFAULT,
+        width: ITEM_PREVIEW_DEFAULT,
     });
-    const persisted = usePersistedSplit("matron-list-width.file-preview", PREVIEW_DEFAULT, clampWidth, -1);
+    const persisted = usePersistedSplit("matron-list-width.item-preview", ITEM_PREVIEW_DEFAULT, clampWidth, -1);
     const panel = useRef<HTMLElement>(null);
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -101,119 +102,126 @@ export function ItemPreviewPanel({
     }, [opener]);
     const title = record?.item.title ?? `Item #${num}`;
     return (
-        <aside
-            ref={panel}
-            data-look="new"
-            className="mn_FilePreview mn_ItemPreview"
-            data-mode={placement.mode}
-            role={placement.mode === "sheet" ? "dialog" : undefined}
-            aria-modal={placement.mode === "sheet" ? true : undefined}
-            aria-label="Item preview"
-            style={{ width: placement.width }}
-            onKeyDown={(event) => {
-                if (event.key === "Escape" && !event.defaultPrevented) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onClose();
-                } else if (event.key === "Tab" && placement.mode === "sheet") {
-                    const controls = [
-                        ...event.currentTarget.querySelectorAll<HTMLElement>(
-                            'button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]',
-                        ),
-                    ].filter((el) => el.offsetParent !== null && el.tabIndex >= 0);
-                    const first = controls[0];
-                    const last = controls[controls.length - 1];
-                    if (event.shiftKey && document.activeElement === first) {
-                        event.preventDefault();
-                        last?.focus({ preventScroll: true });
-                    } else if (!event.shiftKey && document.activeElement === last) {
-                        event.preventDefault();
-                        first?.focus({ preventScroll: true });
-                    }
-                }
-            }}
-        >
-            {placement.mode !== "sheet" && (
-                <div
-                    className="mn_FilePreview_grip"
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Resize the item preview"
-                    aria-valuemin={PREVIEW_MIN}
-                    aria-valuemax={PREVIEW_MAX}
-                    aria-valuenow={persisted.width}
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                        const step = event.shiftKey ? 40 : 10;
-                        if (event.key === "ArrowLeft") persisted.resize(persisted.width + step);
-                        else if (event.key === "ArrowRight") persisted.resize(persisted.width - step);
-                        else if (event.key === "Home") persisted.resize(PREVIEW_MAX);
-                        else if (event.key === "End") persisted.resize(PREVIEW_MIN);
-                        else return;
-                        event.preventDefault();
-                    }}
-                    {...persisted.handle}
-                />
+        <>
+            {placement.mode === "sheet" && (
+                <div className="mn_ItemPreview_scrim" aria-hidden="true" onClick={onClose} />
             )}
-            <header className="mn_FilePreview_header">
-                <span className="mn_FilePreview_title">
-                    <span className="mn_FilePreview_name">{title}</span>
-                    <span className="mn_FilePreview_kind">#{num}</span>
-                </span>
-                <button
-                    type="button"
-                    className="mn_FilePreview_open"
-                    aria-label="Open in For you"
-                    onClick={() => {
+            <aside
+                ref={panel}
+                data-look="new"
+                className="mn_FilePreview mn_ItemPreview"
+                data-mode={placement.mode}
+                role={placement.mode === "sheet" ? "dialog" : undefined}
+                aria-modal={placement.mode === "sheet" ? true : undefined}
+                aria-label="Item preview"
+                style={{ width: placement.width }}
+                onKeyDown={(event) => {
+                    if (event.key === "Escape" && !event.defaultPrevented) {
+                        event.preventDefault();
+                        event.stopPropagation();
                         onClose();
-                        client.openTrackerItem(num);
-                    }}
-                >
-                    <span>Open in For you</span>
-                    <InboxTrayIcon aria-hidden="true" />
-                </button>
-                <button
-                    ref={close}
-                    type="button"
-                    className="mn_FilePreview_close"
-                    aria-label="Close item preview"
-                    onClick={onClose}
-                >
-                    <CloseIcon aria-hidden="true" />
-                </button>
-            </header>
-            <div className="mn_ItemPreview_body">
-                {record ? (
-                    <section className="mn_FyDetail" aria-label="Item">
-                        <DetailVariantContext.Provider value="new">
-                            <RichTextContext.Provider value>
-                                {failed && (
-                                    <div className="mj_TrackerStaleNotice" role="status">
-                                        Couldn't refresh this item.{" "}
-                                        <button
-                                            className="mj_TrackerTextButton"
-                                            type="button"
-                                            onClick={() => setAttempt((n) => n + 1)}
-                                        >
-                                            Try again
-                                        </button>
-                                    </div>
-                                )}
-                                <ItemDetail
-                                    item={record.item}
-                                    comments={record.comments}
-                                    client={client}
-                                    onBack={onClose}
-                                />
-                            </RichTextContext.Provider>
-                        </DetailVariantContext.Provider>
-                    </section>
-                ) : failed ? (
-                    <ErrorView retry={() => setAttempt((n) => n + 1)} />
-                ) : (
-                    <div role="status">Loading…</div>
+                    } else if (event.key === "Tab" && placement.mode === "sheet") {
+                        const controls = [
+                            ...event.currentTarget.querySelectorAll<HTMLElement>(
+                                'button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]',
+                            ),
+                        ].filter((el) => el.offsetParent !== null && el.tabIndex >= 0);
+                        const first = controls[0];
+                        const last = controls[controls.length - 1];
+                        if (event.shiftKey && document.activeElement === first) {
+                            event.preventDefault();
+                            last?.focus({ preventScroll: true });
+                        } else if (!event.shiftKey && document.activeElement === last) {
+                            event.preventDefault();
+                            first?.focus({ preventScroll: true });
+                        }
+                    }
+                }}
+            >
+                {placement.mode !== "sheet" && (
+                    <div
+                        className="mn_FilePreview_grip"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize the item preview"
+                        aria-valuemin={PREVIEW_MIN}
+                        aria-valuemax={PREVIEW_MAX}
+                        aria-valuenow={persisted.width}
+                        tabIndex={0}
+                        onKeyDown={(event) => {
+                            const step = event.shiftKey ? 40 : 10;
+                            if (event.key === "ArrowLeft") persisted.resize(persisted.width + step);
+                            else if (event.key === "ArrowRight") persisted.resize(persisted.width - step);
+                            else if (event.key === "Home") persisted.resize(PREVIEW_MAX);
+                            else if (event.key === "End") persisted.resize(PREVIEW_MIN);
+                            else return;
+                            event.preventDefault();
+                        }}
+                        {...persisted.handle}
+                    />
                 )}
-            </div>
-        </aside>
+                <header className="mn_FilePreview_header">
+                    <span className="mn_FilePreview_title">
+                        <span className="mn_FilePreview_name" role="heading" aria-level={1}>
+                            {title}
+                        </span>
+                    </span>
+                    <button
+                        type="button"
+                        className="mn_FilePreview_open"
+                        aria-label="Open in For you"
+                        onClick={() => {
+                            onClose();
+                            client.openTrackerItem(num);
+                        }}
+                    >
+                        <span>Open in For you ↗</span>
+                        <InboxTrayIcon aria-hidden="true" />
+                    </button>
+                    <button
+                        ref={close}
+                        type="button"
+                        className="mn_FilePreview_close"
+                        aria-label="Close item preview"
+                        onClick={onClose}
+                    >
+                        <CloseIcon aria-hidden="true" />
+                    </button>
+                </header>
+                <div className="mn_ItemPreview_body">
+                    {record ? (
+                        <section className="mn_FyDetail" aria-label="Item">
+                            <DetailVariantContext.Provider value="new">
+                                <RichTextContext.Provider value>
+                                    {failed && (
+                                        <div className="mj_TrackerStaleNotice" role="status">
+                                            Couldn't refresh this item.{" "}
+                                            <button
+                                                className="mj_TrackerTextButton"
+                                                type="button"
+                                                onClick={() => setAttempt((n) => n + 1)}
+                                            >
+                                                Try again
+                                            </button>
+                                        </div>
+                                    )}
+                                    <ItemDetail
+                                        item={record.item}
+                                        comments={record.comments}
+                                        client={client}
+                                        onBack={onClose}
+                                        inPreview
+                                    />
+                                </RichTextContext.Provider>
+                            </DetailVariantContext.Provider>
+                        </section>
+                    ) : failed ? (
+                        <ErrorView retry={() => setAttempt((n) => n + 1)} />
+                    ) : (
+                        <div role="status">Loading…</div>
+                    )}
+                </div>
+            </aside>
+        </>
     );
 }
