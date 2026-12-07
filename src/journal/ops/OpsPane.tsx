@@ -76,17 +76,22 @@ const LOADING: SectionStates = {
     posture: { phase: "loading" },
 };
 
-function useClock(intervalMs: number): number {
+function useClock(intervalMs: number, active: boolean): number {
     const [now, setNow] = useState(Date.now);
     useEffect(() => {
+        if (!active) return;
+        setNow(Date.now());
         const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
         return () => window.clearInterval(timer);
-    }, [intervalMs]);
+    }, [intervalMs, active]);
     return now;
 }
 
 export function OpsPane({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
-    const now = useClock(15_000);
+    const boxesLook = useLook("boxes");
+    const [usageOpen, setUsageOpen] = useState(false);
+    const overviewOpen = boxesLook === "new" && usageOpen;
+    const now = useClock(15_000, !overviewOpen);
     const [devices, setDevices] = useState<DeviceDTO[] | null>(null);
     const [devicesError, setDevicesError] = useState<string | null>(null);
     const [metrics, setMetrics] = useState<JournalMetrics | null | undefined>(undefined);
@@ -120,7 +125,9 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     const loadSections = useCallback(
         async (deviceId: number, only?: OpsSection[]): Promise<void> => {
             const gen = generation.current;
-            const wanted = only ?? (["host", "alerts", "timers", "usage", "posture"] as OpsSection[]);
+            const wanted = (only ?? (["host", "alerts", "timers", "usage", "posture"] as OpsSection[])).filter(
+                (section) => boxesLook !== "new" || section !== "usage",
+            );
             await Promise.all(
                 wanted.map(async (section) => {
                     const ticket = ++seq.current;
@@ -142,7 +149,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
             );
             if (generation.current === gen) setRefreshedAt(Date.now());
         },
-        [client],
+        [client, boxesLook],
     );
 
     const refresh = useCallback(async (): Promise<void> => {
@@ -154,9 +161,13 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
 
     useEffect(() => {
         void loadDevices();
+    }, [loadDevices]);
+
+    useEffect(() => {
+        if (overviewOpen) return;
         const timer = window.setInterval(() => void loadDevices(), DEVICES_REFRESH_MS);
         return () => window.clearInterval(timer);
-    }, [loadDevices]);
+    }, [loadDevices, overviewOpen]);
 
     // A new target box starts from a clean slate; stale sections from another box never show.
     useEffect(() => {
@@ -164,11 +175,16 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
         generation.current += 1;
         setSections(LOADING);
         void loadSections(targetId);
+        return undefined;
+    }, [targetId, loadSections]);
+
+    useEffect(() => {
+        if (targetId === null || overviewOpen) return;
         const timer = window.setInterval(() => {
             if (document.visibilityState === "visible") void loadSections(targetId, ["host"]);
         }, HOST_REFRESH_MS);
         return () => window.clearInterval(timer);
-    }, [targetId, loadSections]);
+    }, [targetId, loadSections, overviewOpen]);
 
     // The roster says the selected box is offline: its alerts and timers readings are no longer
     // current. Keep them on screen (a known failure must not vanish when contact drops) but mark
@@ -196,16 +212,17 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     }, [devices, targetId, targetOnline, loadSections]);
 
     const probeAgent = useCallback((id: number) => client.probeAgent(id), [client]);
+    const usageTokens = useCallback(() => client.usageTokens(), [client]);
     const usageHistory = useCallback(() => client.usageHistory(), [client]);
     const session = useCallback(() => client.sessionGeneration, [client]);
 
     const agents = devices ?? [];
-    // Boxes in the new look replaces the box cards; the rest of the page stays as it is.
-    const boxesLook = useLook("boxes");
     // The new frame names this page Boxes, as its rail and tab bar do.
     const opsTitle = useLook("shell") === "new" ? "Boxes" : "Ops";
     const noBridge = devices !== null && targets.length === 0;
-    const allUnsupported = Object.values(sections).every((x) => x.phase === "unsupported");
+    const allUnsupported = Object.entries(sections)
+        .filter(([name]) => boxesLook !== "new" || name !== "usage")
+        .every(([, x]) => x.phase === "unsupported");
 
     return (
         <div className="mj_OpsPane" data-spec="ops.pane" data-boxes-look={boxesLook}>
@@ -276,6 +293,8 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                                 probe={probeAgent}
                                 reload={loadDevices}
                                 usageHistory={usageHistory}
+                                usageTokens={usageTokens}
+                                onUsageVisible={setUsageOpen}
                                 session={session}
                             />
                         </Suspense>
@@ -350,17 +369,19 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                         </>
                     )}
 
-                    <OpsSectionFrame title="Usage" meta="Claude + Codex, all machines" spec="ops.usage">
-                        <UsageTokenPanels
-                            client={client}
-                            snapshot={
-                                targetId !== null && sections.usage.phase === "ok" ? sections.usage.data : undefined
-                            }
-                        />
-                        {!noBridge && !allUnsupported ? (
-                            <SectionBody state={sections.usage} render={(d) => <UsageView usage={d} now={now} />} />
-                        ) : null}
-                    </OpsSectionFrame>
+                    {boxesLook !== "new" && (
+                        <OpsSectionFrame title="Usage" meta="Claude + Codex, all machines" spec="ops.usage">
+                            <UsageTokenPanels
+                                client={client}
+                                snapshot={
+                                    targetId !== null && sections.usage.phase === "ok" ? sections.usage.data : undefined
+                                }
+                            />
+                            {!noBridge && !allUnsupported ? (
+                                <SectionBody state={sections.usage} render={(d) => <UsageView usage={d} now={now} />} />
+                            ) : null}
+                        </OpsSectionFrame>
+                    )}
 
                     {!noBridge && !allUnsupported ? (
                         <OpsSectionFrame title="Security and APIs" spec="ops.posture">

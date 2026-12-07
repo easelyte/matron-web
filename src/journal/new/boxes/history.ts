@@ -40,7 +40,7 @@ export interface UsageMeterHistory {
     /** The account's headline meter (Claude's all-models week, Codex's weekly). */
     primary: boolean;
     /** The week in progress, so far. */
-    current: { resetsAt: number; unused: number; weekStart?: number } | null;
+    current: { resetsAt: number; unused: number; weekStart?: number; asOf?: number } | null;
     /** Finished weeks, newest first. */
     windows: UsageWindow[];
     /** Finished weeks with no reading, newest first; never in `averageUnused`. */
@@ -115,11 +115,13 @@ function parseMeter(raw: unknown): UsageMeterHistory | null {
     const m = obj(raw);
     if (!m || typeof m.id !== "string" || !m.id) return null;
     const window = m.current === undefined ? null : parseWindow(m.current);
+    const asOf = ms(obj(m.current)?.as_of);
     const current = window
         ? {
               resetsAt: window.resetsAt,
               unused: window.unused,
               ...(window.weekStart !== undefined ? { weekStart: window.weekStart } : {}),
+              ...(asOf === null ? {} : { asOf }),
           }
         : null;
     const windows = (Array.isArray(m.windows) ? m.windows : [])

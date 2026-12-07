@@ -98,7 +98,7 @@ describe("parseUsageHistory", () => {
         expect(history.accounts.map((a) => a.key)).toEqual(["claude:login:alice@example.com", "codex:device:3:1"]);
         const week = history.accounts[0].meters[1];
         expect(week).toMatchObject({ id: "week_all", primary: true, averageUnused: 24 });
-        expect(week.current).toEqual({ resetsAt: RESET, unused: 39 });
+        expect(week.current).toEqual({ resetsAt: RESET, unused: 39, asOf: NOW });
         expect(week.windows.map((w) => w.unused)).toEqual([22, 10, 40]);
         expect(history.accounts[1].email).toBeNull();
     });
@@ -261,31 +261,16 @@ describe("the Usage history tab", () => {
         act(() => root.render(<BoxesScreen rows={[]} loadHistory={load} now={NOW} />));
         expect(tab("Now").getAttribute("aria-selected")).toBe("true");
         expect(load).not.toHaveBeenCalled();
-        act(() => tab("Usage history").click());
+        act(() => tab("Usage").click());
         expect(container.textContent).toContain("Loading usage history…");
         await flush();
         expect(load).toHaveBeenCalledTimes(1);
-        const items = container.querySelectorAll(".mn_BxHist_row");
-        expect(items).toHaveLength(3);
-        expect(items[0].textContent).toContain("Claude · alice@example.com");
-        expect(items[0].textContent).toContain("24%average unused");
-        expect(items[0].textContent).not.toContain("High waste");
-        expect(items[1].className).toContain("mn_BxHist_high");
-        // High waste is said in words, not by colour alone.
-        expect(items[1].querySelector(".mn_BxHist_avg")!.textContent).toBe("90%average unusedHigh waste");
-        expect(items[0].querySelectorAll(".mn_BxHist_bar")).toHaveLength(13);
-        // The week in progress: used so far, with a line at the share of the week gone by.
-        const current = items[0].querySelector(".mn_BxHist_bar_now")!;
-        expect(current.querySelector("i")!.getAttribute("style")).toContain("height: 61%");
-        expect(current.querySelector(".mn_BxHist_elapsed")!.getAttribute("style")).toContain("bottom: 71%");
-        expect(current.getAttribute("title")).toBe("Week in progress: 61% used of 71% elapsed");
-        expect(items[0].querySelector(".mn_BxHist_axis")!.lastElementChild!.textContent).toBe("so far");
-        expect(container.querySelector(".mn_BxHist > .mn_BxNote")!.textContent).toContain(
-            "The average covers finished weeks only.",
-        );
-        expect(items[0].querySelector("[role='img']")!.getAttribute("aria-label")).toMatch(/^Unused per week/);
+        expect(container.querySelector(".mn_UoCard")!.textContent).toContain("All accounts");
+        expect(container.querySelectorAll(".mn_UoColumn")).toHaveLength(7);
+        expect(container.querySelector(".mn_UoUnknown")).not.toBeNull();
+        expect(container.querySelector(".mn_UoPartial")).not.toBeNull();
         act(() => tab("Now").click());
-        act(() => tab("Usage history").click());
+        act(() => tab("Usage").click());
         await flush();
         expect(load).toHaveBeenCalledTimes(2);
     });
@@ -314,7 +299,7 @@ describe("the Usage history tab", () => {
         // Opening the tab may use a cached answer; Try again asks afresh.
         expect(failing.mock.calls[0]).toEqual([undefined]);
         expect(failing.mock.calls[1]).toEqual([{ fresh: true }]);
-        expect(container.textContent).toContain("No weekly usage recorded yet");
+        expect(container.querySelectorAll(".mn_UoUnknown")).toHaveLength(8);
     });
 
     it("is a set of ARIA tabs: one tab stop, arrow keys, Home and End, each tab controls its panel", async () => {
@@ -327,7 +312,7 @@ describe("the Usage history tab", () => {
         );
         act(() => root.render(<BoxesScreen rows={[row]} loadHistory={load} now={NOW} />));
         const now = tab("Now");
-        const hist = tab("Usage history");
+        const hist = tab("Usage");
         expect(container.querySelector("[role='tablist']")!.getAttribute("aria-label")).toBe("Boxes view");
         expect([now.tabIndex, hist.tabIndex]).toEqual([0, -1]);
         const panel = (): Element => container.querySelector("[role='tabpanel']")!;
@@ -337,23 +322,19 @@ describe("the Usage history tab", () => {
         now.focus();
         await act(async () => now.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
         await flush();
-        expect(tab("Usage history").getAttribute("aria-selected")).toBe("true");
-        expect(document.activeElement).toBe(tab("Usage history"));
-        expect([tab("Now").tabIndex, tab("Usage history").tabIndex]).toEqual([-1, 0]);
-        expect(panel().id).toBe(tab("Usage history").getAttribute("aria-controls"));
-        await act(async () =>
-            tab("Usage history").dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
-        );
+        expect(tab("Usage").getAttribute("aria-selected")).toBe("true");
+        expect(document.activeElement).toBe(tab("Usage"));
+        expect([tab("Now").tabIndex, tab("Usage").tabIndex]).toEqual([-1, 0]);
+        expect(panel().id).toBe(tab("Usage").getAttribute("aria-controls"));
+        await act(async () => tab("Usage").dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
         expect(tab("Now").getAttribute("aria-selected")).toBe("true");
         await act(async () =>
             tab("Now").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })),
         );
         await flush();
-        expect(tab("Usage history").getAttribute("aria-selected")).toBe("true");
-        await act(async () =>
-            tab("Usage history").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })),
-        );
-        expect(tab("Usage history").getAttribute("aria-selected")).toBe("true");
+        expect(tab("Usage").getAttribute("aria-selected")).toBe("true");
+        await act(async () => tab("Usage").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
+        expect(tab("Usage").getAttribute("aria-selected")).toBe("true");
     });
 
     it("maps the journal's 404 to unsupported in the mount", async () => {
@@ -362,7 +343,7 @@ describe("the Usage history tab", () => {
         act(() =>
             root.render(<BoxesMount devices={[]} error={null} state={state} now={NOW} usageHistory={usageHistory} />),
         );
-        act(() => tab("Usage history").click());
+        act(() => tab("Usage").click());
         await flush();
         expect(usageHistory).toHaveBeenCalledTimes(1);
         expect(container.textContent).toContain("This journal does not keep usage history.");

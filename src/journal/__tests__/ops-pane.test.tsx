@@ -48,6 +48,7 @@ function fakeClient(reply: (section: OpsSection) => Reply, devices: DeviceDTO[] 
     return {
         listAgents: jest.fn().mockResolvedValue(devices),
         journalMetrics: jest.fn().mockResolvedValue(null),
+        usageHistory: jest.fn().mockResolvedValue({ weeks: 12, accounts: [] }),
         usageTokens: jest.fn().mockResolvedValue({ by_model_7d: [], by_machine_7d: [], by_day_machine_model: [] }),
         addLiveListener: jest.fn((_listener: LiveListener) => () => {}),
         opsSnapshot: jest.fn(async (_id: number, section: OpsSection) =>
@@ -572,5 +573,28 @@ it("debounces box status refreshes and stops listening on close", async () => {
         expect(unsubscribe).toHaveBeenCalledTimes(1);
     } finally {
         jest.useRealTimers();
+    }
+});
+
+it("reads tokens only on the new Boxes Usage tab, without the legacy Ops usage panels", async () => {
+    setLook("boxes", "new");
+    const client = fakeClient(() => ({ ok: false, code: "unknown_method" }));
+    const { container, unmount } = await mount(client);
+    const clearInterval = jest.spyOn(window, "clearInterval");
+    try {
+        expect(client.usageTokens).not.toHaveBeenCalled();
+        expect(container.querySelector('[data-spec="ops.usage"]')).toBeNull();
+        const tab = [...container.querySelectorAll<HTMLButtonElement>(".mn_BxTab")].find(
+            (b) => b.textContent === "Usage",
+        )!;
+        await act(async () => tab.click());
+        expect(client.usageTokens).toHaveBeenCalledTimes(1);
+        expect(clearInterval).toHaveBeenCalledTimes(3);
+        expect(client.opsSnapshot.mock.calls.some(([, section]) => section === "usage")).toBe(false);
+        expect(container.querySelector(".mn_UoCard")?.textContent).toContain("All accounts");
+    } finally {
+        clearInterval.mockRestore();
+        await unmount();
+        setLook("boxes", "current");
     }
 });

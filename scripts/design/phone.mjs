@@ -211,7 +211,7 @@ export const PAGES = {
         params: "screen=for-you&state=list&view=list&ops=fleet",
         go: async (page) => {
             await fromMore("Boxes", ".mn_BoxesHost")(page);
-            await page.locator(".mn_BxTab", { hasText: "Usage history" }).click();
+            await page.locator(".mn_BxTab", { hasText: "Usage" }).click();
             await page.waitForLoadState("networkidle");
         },
         wait: ".mn_BoxesHost",

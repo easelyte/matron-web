@@ -18,7 +18,7 @@ Please see LICENSE files in the repository root for full details.
  * whose account has the most weekly allowance left per remaining day.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DetailBack } from "../shell/BackHistory";
 import { ChevronLeftIcon } from "../../icons";
@@ -36,8 +36,8 @@ import {
     VITAL_LABEL,
     vitalStale,
 } from "./model";
-import { historyRows, type UsageHistory as UsageHistoryData } from "./history";
-import { type HistoryState, UsageHistory } from "./UsageHistory";
+import type { UsageHistory as UsageHistoryData } from "./history";
+import { type HistoryRead, UsageOverview } from "./UsageOverview";
 import "../chats/boxes.pcss";
 import "./boxes.pcss";
 
@@ -69,6 +69,10 @@ export interface BoxesScreenProps {
      * a journal without it. Absent: no tabs.
      */
     loadHistory?: (options?: { fresh?: boolean }) => Promise<UsageHistoryData | "unsupported">;
+    /** Read GET /usage/tokens once when Usage opens (or when the user retries). */
+    loadTokens?: () => Promise<unknown>;
+    /** Pause the parent Ops page clock and polls while Usage alone is visible. */
+    onUsageVisible?: (visible: boolean) => void;
     /** Open on this tab (fixtures, tests). */
     initialTab?: "now" | "history";
 }
@@ -77,14 +81,9 @@ export type WakeOutcome = "up" | "booting" | "failed";
 
 type Tab = "now" | "history";
 
-/** The usage history as read: the data, not yet laid out (see HistoryState). */
-type HistoryRead =
-    | { phase: "loading"; data?: UsageHistoryData }
-    | { phase: "ok"; data: UsageHistoryData }
-    | { phase: "error"; message: string; retry: boolean; data?: UsageHistoryData };
 const TABS: ReadonlyArray<readonly [Tab, string]> = [
     ["now", "Now"],
-    ["history", "Usage history"],
+    ["history", "Usage"],
 ];
 
 /** A Wake press, until the box shows up online. */
@@ -705,6 +704,8 @@ export function BoxesScreen({
     now,
     onRefresh,
     loadHistory,
+    loadTokens,
+    onUsageVisible,
     initialTab = "now",
 }: BoxesScreenProps): React.ReactElement {
     const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
@@ -761,8 +762,11 @@ export function BoxesScreen({
         [onWake],
     );
     const [tab, setTab] = useState<Tab>(loadHistory ? initialTab : "now");
-    // The last answer is kept as data, and laid out against the page clock at render, so the week in
-    // progress's elapsed line keeps moving.
+    useEffect(() => {
+        onUsageVisible?.(tab === "history" && selectedId === null);
+        return () => onUsageVisible?.(false);
+    }, [tab, selectedId, onUsageVisible]);
+    // Keep the last answer as data, so the range and grouping can be changed without re-reading it.
     const [historyRead, setHistory] = useState<HistoryRead>({ phase: "loading" });
     const historyRequest = useRef(0);
     const readHistory = useCallback(
@@ -794,17 +798,6 @@ export function BoxesScreen({
         [loadHistory],
     );
     const retryHistory = useCallback(() => readHistory(true), [readHistory]);
-    const historyData = historyRead.data;
-    const historyLaidOut = useMemo(
-        () => (historyData ? historyRows(historyData, clock) : undefined),
-        [historyData, clock],
-    );
-    const history: HistoryState =
-        historyRead.phase === "ok"
-            ? { phase: "ok", rows: historyLaidOut ?? [] }
-            : historyRead.phase === "error"
-              ? { phase: "error", message: historyRead.message, retry: historyRead.retry, rows: historyLaidOut }
-              : { phase: "loading", rows: historyLaidOut };
     // One read each time the tab is opened (a user action): no polling.
     useEffect(() => {
         if (tab === "history") readHistory();
@@ -906,7 +899,12 @@ export function BoxesScreen({
                 ) : null}
                 {tab === "history" && !selected ? (
                     <div role="tabpanel" id="mn-boxes-panel-history" aria-labelledby="mn-boxes-tab-history">
-                        <UsageHistory state={history} onRetry={retryHistory} />
+                        <UsageOverview
+                            history={historyRead}
+                            onRetry={retryHistory}
+                            loadTokens={loadTokens}
+                            now={clock}
+                        />
                     </div>
                 ) : selected ? (
                     <BoxDetail key={selected.id} row={selected} onBack={back} {...wakeProps(selected)} />

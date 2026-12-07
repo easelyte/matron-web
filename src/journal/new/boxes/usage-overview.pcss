@@ -1,0 +1,374 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_Uo {
+    display: grid;
+    gap: var(--matron-space-7);
+    padding-block: var(--matron-space-7);
+    min-width: 0;
+    font-size: var(--matron-type-body);
+}
+[data-look="new"] .mn_UoControls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+[data-look="new"] .mn_UoFilter {
+    position: relative;
+    min-width: 0;
+}
+[data-look="new"] .mn_UoSeg {
+    display: flex;
+    gap: var(--matron-space-1);
+    padding: var(--matron-space-1);
+    background: var(--matron-surface-sunken);
+    border-radius: var(--matron-radius-row);
+}
+[data-look="new"] .mn_Uo button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    min-height: var(--matron-height-control);
+    padding: 0 var(--matron-space-6);
+    border-radius: var(--matron-radius-chip);
+    cursor: pointer;
+}
+[data-look="new"] .mn_UoSeg button {
+    white-space: nowrap;
+}
+[data-look="new"] .mn_UoSeg button[aria-pressed="true"] {
+    background: var(--matron-surface-card);
+    box-shadow: 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    font-weight: 600;
+}
+[data-look="new"] .mn_UoTotal {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--matron-space-3);
+    font-weight: 600;
+}
+[data-look="new"] .mn_UoMoney {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+[data-look="new"] .mn_UoEstimate {
+    display: inline-block;
+    border-radius: var(--matron-radius-chip);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
+    padding: var(--matron-space-1) var(--matron-space-3);
+    font-size: var(--matron-type-label);
+    font-weight: 500;
+    white-space: nowrap;
+}
+[data-look="new"] .mn_UoCard {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: var(--matron-space-7);
+    padding: var(--matron-space-7);
+    background: var(--matron-surface-card);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    font-size: var(--matron-type-body);
+    --mn-uo-unused: color-mix(in srgb, var(--matron-text-secondary) 38%, var(--matron-surface-card));
+}
+[data-look="new"] .mn_Uo header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--matron-space-4);
+}
+[data-look="new"] .mn_UoCard > header b {
+    font-size: var(--matron-type-bar);
+    font-weight: 600;
+}
+[data-look="new"] .mn_UoCard small {
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+[data-look="new"] .mn_UoAllow {
+    display: grid;
+    gap: var(--matron-space-6);
+}
+[data-look="new"] .mn_UoAllow header b,
+[data-look="new"] .mn_UoBreak header b {
+    font-size: var(--matron-type-title);
+    font-weight: 600;
+}
+[data-look="new"] .mn_UoChart {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--matron-space-3);
+    align-items: end;
+}
+[data-look="new"] .mn_UoPeriod {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--matron-space-2);
+    min-width: 0;
+}
+[data-look="new"] .mn_UoPeriod small {
+    font-size: var(--matron-type-label);
+    text-align: center;
+}
+[data-look="new"] .mn_UoPeriod strong {
+    font-size: var(--matron-type-meta);
+    font-weight: 500;
+}
+[data-look="new"] .mn_UoColumn {
+    display: flex;
+    align-items: flex-end;
+    background: var(--mn-uo-unused);
+    box-sizing: border-box;
+    width: 75%;
+    max-width: calc(var(--matron-space-7) * 5);
+    height: calc(var(--matron-space-7) * 10);
+    overflow: hidden;
+    border-radius: var(--matron-space-2);
+}
+[data-look="new"] .mn_UoColumn i {
+    width: 100%;
+    background: var(--matron-accent-fill);
+}
+[data-look="new"] .mn_UoUnknown {
+    background: transparent;
+    border: var(--matron-border-hair) dashed var(--matron-text-secondary);
+}
+[data-look="new"] .mn_UoPartial {
+    border: var(--matron-border-hair) dashed var(--matron-text-secondary);
+}
+[data-look="new"] .mn_UoLegend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--matron-space-4);
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-meta);
+}
+[data-look="new"] .mn_UoLegend span {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-2);
+}
+[data-look="new"] .mn_UoLegend i {
+    width: var(--matron-space-4);
+    height: var(--matron-space-4);
+    border-radius: var(--matron-space-1);
+}
+[data-look="new"] .mn_UoUsed {
+    background: var(--matron-accent-fill);
+}
+[data-look="new"] .mn_UoUnused {
+    background: var(--mn-uo-unused);
+}
+[data-look="new"] .mn_UoBreak {
+    display: grid;
+    gap: var(--matron-space-4);
+    min-width: 0;
+}
+[data-look="new"] .mn_UoRow {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr) minmax(0, 2fr) calc(var(--matron-height-control) + var(--matron-space-1))
+        calc(var(--matron-space-7) * 5);
+    align-items: center;
+    gap: var(--matron-space-4);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    padding-block: var(--matron-space-4);
+}
+[data-look="new"] .mn_UoRow > span {
+    overflow-wrap: anywhere;
+}
+[data-look="new"] .mn_UoRow strong {
+    font-weight: 500;
+    text-align: right;
+}
+[data-look="new"] .mn_UoTrack {
+    height: var(--matron-space-5);
+    display: flex;
+    background: var(--matron-usage-track);
+    border-radius: var(--matron-radius-chip);
+    overflow: hidden;
+}
+[data-look="new"] .mn_UoTrack i {
+    background: var(--matron-accent-fill);
+}
+[data-look="new"] .mn_UoRow:nth-child(3n + 2) .mn_UoTrack i {
+    background: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_UoRow:nth-child(3n) .mn_UoTrack i {
+    background: var(--mn-uo-unused);
+}
+[data-look="new"] .mn_UoPicker {
+    position: absolute;
+    box-sizing: border-box;
+    z-index: 30;
+    top: 100%;
+    left: 0;
+    width: calc(var(--matron-width-list) / 1.5);
+    display: grid;
+    gap: var(--matron-space-6);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-popover);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-card);
+    padding: var(--matron-space-7);
+}
+[data-look="new"] .mn_UoPicker label {
+    display: grid;
+    gap: var(--matron-space-2);
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_UoPicker input {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--matron-height-field);
+    padding: var(--matron-space-4);
+    font: inherit;
+    font-size: var(--matron-type-bar);
+    color: var(--matron-text-primary);
+    background: var(--matron-surface-sunken);
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: var(--matron-radius-row);
+}
+[data-look="new"] .mn_UoPicker .mn_UoApply {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+    font-weight: 600;
+}
+[data-look="new"] .mn_UoShade {
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+}
+@container boxes (max-width: 559.9px) {
+    [data-look="new"] .mn_UoControls {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--matron-space-3);
+        font-size: var(--matron-type-row-title);
+    }
+    [data-look="new"] .mn_UoSeg button {
+        flex: 1;
+        min-height: var(--matron-height-glass);
+        min-width: var(--matron-height-glass);
+        padding: 0 var(--matron-space-2);
+    }
+    [data-look="new"] .mn_UoCard {
+        padding: var(--matron-space-6);
+    }
+    [data-look="new"] .mn_UoChart {
+        gap: var(--matron-space-1);
+    }
+    [data-look="new"] .mn_UoColumn {
+        height: calc(var(--matron-space-7) * 5);
+    }
+    [data-look="new"] .mn_UoRow {
+        grid-template-columns:
+            minmax(0, 1.5fr) minmax(0, 1fr) calc(var(--matron-height-control) + var(--matron-space-1))
+            calc(var(--matron-space-7) * 4);
+        gap: var(--matron-space-3);
+    }
+    [data-look="new"] .mn_UoTotal {
+        font-size: var(--matron-type-meta);
+    }
+    [data-look="new"] .mn_UoTotal .mn_UoMoney {
+        white-space: normal;
+    }
+    [data-look="new"] .mn_UoFilter {
+        position: static;
+    }
+    [data-look="new"] .mn_UoShade {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 29;
+        background: var(--matron-surface-scrim);
+    }
+    [data-look="new"] .mn_UoPicker {
+        position: fixed;
+        font-size: var(--matron-type-row-title);
+        inset: auto 0 0;
+        width: auto;
+        border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+        padding-bottom: calc(var(--matron-space-7) * 2 + env(safe-area-inset-bottom));
+    }
+    [data-look="new"] .mn_UoPicker button,
+    [data-look="new"] .mn_UoPicker input {
+        min-height: var(--matron-height-glass);
+    }
+}
+
+/* Usage is a page of its own inside Boxes, not another Ops dashboard card. */
+[data-shell="new"] .mj_OpsPane_column:has(.mn_Uo) {
+    max-width: none;
+    padding-inline: var(--matron-space-7);
+}
+[data-shell="new"] .mj_OpsPane_column:has(.mn_Uo) > :not(.mn_BoxesHost) {
+    display: none;
+}
+[data-look="new"] .mn_Boxes:has(.mn_Uo) > .mn_BxNote {
+    display: none;
+}
+[data-look="new"] .mn_Boxes:has(.mn_Uo) .mn_Boxes_title {
+    margin-bottom: var(--matron-space-6);
+}
+@container boxes (max-width: 559.9px) {
+    [data-look="new"] .mn_Boxes:has(.mn_Uo) .mn_BxTabs {
+        height: calc(var(--matron-height-glass) + var(--matron-space-2));
+        border-radius: calc(var(--matron-height-glass) / 2);
+    }
+    [data-look="new"] .mn_Boxes:has(.mn_Uo) .mn_BxTab {
+        height: var(--matron-height-glass);
+        border-radius: calc(var(--matron-height-glass) / 2);
+    }
+    [data-look="new"] .mn_Boxes:has(.mn_Uo) .mn_BxTabsRow {
+        padding-top: 0;
+    }
+}
+@container ops (max-width: 559.9px) {
+    [data-shell="new"] .mj_OpsPane_column:has(.mn_Uo) {
+        padding-inline: var(--matron-space-6);
+    }
+}
+
+[data-look="new"] .mn_UoColumn,
+[data-look="new"] .mn_UoLegend i {
+    box-sizing: border-box;
+}
+@media (min-width: 701px) {
+    [data-shell="new"] .mj_OpsPane:has(.mn_Uo) {
+        position: relative;
+    }
+    [data-shell="new"] .mj_OpsPane:has(.mn_Uo) > .mj_OpsPane_top {
+        position: absolute;
+        right: var(--matron-space-7);
+        top: var(--matron-space-4);
+        z-index: 1;
+        border: 0;
+        padding: 0;
+        background: transparent;
+    }
+    [data-shell="new"] .mj_OpsPane:has(.mn_Uo) > .mj_OpsPane_top > :not(.mn_ShellHistory) {
+        display: none;
+    }
+    [data-shell="new"] .mj_OpsPane_column:has(.mn_Uo) {
+        padding-top: var(--matron-space-7);
+    }
+}
+
+@media (max-width: 700px) {
+    :root:has(.mn_UoPicker) [data-shell="new"] .mn_ShellTabBarHost {
+        visibility: hidden;
+    }
+}
