@@ -46,7 +46,12 @@ export function sessionRow(share: SessionShare): Row {
 }
 
 export function levelChoices(row: Row): Level[] {
-    return row.editable && row.level ? (row.address.includes("@") ? ["contribute"] : ["read", "contribute"]) : [];
+    return row.editable && row.level ? ["read", "contribute"] : [];
+}
+
+/** A contact on another journal can't be lowered in place: they are removed and shared again. */
+export function lowerNeedsReshare(row: Row, level: Level): boolean {
+    return level === "read" && row.level === "contribute" && row.address.includes("@");
 }
 
 export function sharingChanged(frame: unknown): boolean {

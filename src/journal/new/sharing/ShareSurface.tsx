@@ -13,6 +13,7 @@ import { PopoverMenu } from "../primitives/primitives";
 import {
     grantRow,
     levelChoices,
+    lowerNeedsReshare,
     levelLabel,
     rowLabel,
     sessionRow,
@@ -33,12 +34,12 @@ export interface ShareSurfaceProps {
 
 const recent = new WeakMap<MatronJournalClient, string[]>();
 const contactName = (c: Contact): string => c.display_name || c.peer_user;
-const message = (e: unknown): string =>
+const levelUnavailable = (e: unknown): boolean =>
     e instanceof JournalApiError &&
     e.status === 409 &&
-    (e.code === "level_unavailable" || e.body?.error === "level_unavailable")
-        ? "This access level is unavailable for that contact."
-        : "Unable to update sharing. Try again.";
+    (e.code === "level_unavailable" || e.body?.error === "level_unavailable");
+const message = (e: unknown): string =>
+    levelUnavailable(e) ? "This access level is unavailable for that contact." : "Unable to update sharing. Try again.";
 const Avatar = ({ name }: { name: string }): React.ReactElement => (
     <span className="mn_ShareAvatar" aria-hidden="true">
         {name.slice(0, 1).toUpperCase()}
@@ -176,6 +177,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     const [level, setLevel] = useState<Level>("read");
     const [brief, setBrief] = useState("");
     const [removing, setRemoving] = useState<Row>();
+    const [reshare, setReshare] = useState<Row>();
     const [error, setError] = useState("");
     const [loadError, setLoadError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -314,6 +316,12 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
             void refresh();
         });
     };
+    const remove = (row: Row): void => {
+        setError("");
+        setReshare(undefined);
+        setRemoving(row);
+        setMode("remove");
+    };
     const list = (
         <section className="mn_SharedList" aria-label="Shared with">
             <header>
@@ -339,19 +347,30 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                         key={row.id}
                         row={row}
                         busy={busy}
-                        onChange={(next) =>
+                        onChange={(next) => {
+                            setReshare(undefined);
+                            if (lowerNeedsReshare(row, next)) return setReshare(row);
                             void perform(async () => {
-                                const updated = grantRow(await client.changeMissionShare(id, row.id, next));
-                                if (updated) update(updated);
-                            })
-                        }
-                        onRemove={() => {
-                            setError("");
-                            setRemoving(row);
-                            setMode("remove");
+                                try {
+                                    const updated = grantRow(await client.changeMissionShare(id, row.id, next));
+                                    if (updated) update(updated);
+                                } catch (e) {
+                                    if (next === "read" && levelUnavailable(e)) setReshare(row);
+                                    else throw e;
+                                }
+                            });
                         }}
+                        onRemove={() => remove(row)}
                     />
                 ))
+            )}
+            {reshare && rows.some((r) => r.id === reshare.id) && (
+                <p role="status" className="mn_ShareReshare">
+                    To make them a Viewer, remove them and share again as Viewer.{" "}
+                    <button type="button" className="mn_ShareButton mn_ShareDanger" onClick={() => remove(reshare)}>
+                        Remove
+                    </button>
+                </p>
             )}
             {sent && (
                 <span role="status" className="mn_ShareNotice">

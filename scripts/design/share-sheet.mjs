@@ -18,7 +18,7 @@ const browser = await chromium.launch();
 const failures = [];
 const shots = path.join(OUT, "share-sheet");
 fs.mkdirSync(shots, { recursive: true });
-const states = ["mission", "project", "session", "shared", "remove", "sent"];
+const states = ["mission", "project", "session", "shared", "remove", "sent", "reshare"];
 async function geometry(page, selector, expected) {
     const actual = await page
         .locator(selector)
@@ -54,7 +54,11 @@ try {
             for (const state of states) {
                 const phone = width === 390;
                 const screen = state === "session" ? "chats" : state === "project" ? "project" : "mission";
-                const fixture = ["shared", "remove"].includes(state) ? "shared" : "empty";
+                const fixture = ["shared", "remove"].includes(state)
+                    ? "shared"
+                    : state === "reshare"
+                      ? "remote"
+                      : "empty";
                 const { page, context, errors, blocked } = await openPage(browser, {
                     viewport: { width, height: 900 },
                     theme,
@@ -74,7 +78,7 @@ try {
                         await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
                         assert.equal(await sheet.locator("h2").innerText(), "Stop sharing with alice?");
                         assert.ok((await sheet.innerText()).includes("They lose access now."));
-                    } else if (state !== "shared") {
+                    } else if (state !== "shared" && state !== "reshare") {
                         await section
                             .getByRole("button", {
                                 name: state === "project" ? "Transfer ownership" : "Share",
@@ -195,6 +199,23 @@ try {
                                 : ["Viewer · Active", "Editor · Pending", "Editor · Pending"],
                         );
                         if (state !== "remove") await section.scrollIntoViewIfNeeded();
+                    }
+                    if (state === "reshare") {
+                        // A contact on another journal is lowered by removing and sharing again, not a bare error.
+                        await section.getByRole("button", { name: "More for bob" }).click();
+                        await page.getByRole("menuitemradio", { name: "Viewer", exact: true }).click();
+                        const note = section.locator(".mn_ShareReshare");
+                        assert.equal(
+                            (await note.innerText()).replace(/\s+/g, " ").trim(),
+                            "To make them a Viewer, remove them and share again as Viewer. Remove",
+                        );
+                        assert.equal(await section.locator("[role=alert]").count(), 0);
+                        assert.deepEqual(await section.locator(".mn_ShareRow small").allTextContents(), [
+                            "Editor · Active",
+                        ]);
+                        await page.screenshot({ path: path.join(shots, key + "-line.png"), animations: "disabled" });
+                        await note.getByRole("button", { name: "Remove", exact: true }).click();
+                        assert.equal(await sheet.locator("h2").innerText(), "Stop sharing with bob?");
                     }
                     if (state === "remove") {
                         await geometry(page, ".mn_ShareSheet", {

@@ -363,7 +363,9 @@ function stubClient(client: MatronJournalClient): void {
                   fixtureGrant("bob", "contribute", "pending"),
                   { ...fixtureGrant("carol", "read", "active"), pending_level: "contribute", pending_state: "pending" },
               ]
-            : [];
+            : params.get("share-fixture") === "remote"
+              ? [fixtureGrant("bob", "contribute", "active")]
+              : [];
     let sessions: SessionShare[] = [];
     client.listSubjectShares = async (kind) => (kind === "project" ? [] : grants);
     client.listSessionShares = async () => sessions;

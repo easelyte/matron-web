@@ -8,7 +8,7 @@ import { MatronJournalClient } from "../client";
 import { JournalApiError } from "../api";
 import type { Grant, ServerFrame } from "../types";
 import { ShareSurface } from "../new/sharing/ShareSurface";
-import { grantRow, levelChoices, levelLabel, rowLabel } from "../new/sharing/share-model";
+import { grantRow, levelChoices, levelLabel, lowerNeedsReshare, rowLabel } from "../new/sharing/share-model";
 
 const grant: Grant = {
     id: "gr_alice",
@@ -66,9 +66,10 @@ it("maps Viewer and Editor and all pending states, and hides owner/history", () 
     );
     expect(grantRow({ ...grant, level: "owner" })).toBeNull();
     expect(grantRow({ ...grant, state: "revoked" })).toBeNull();
-    expect(
-        levelChoices(grantRow({ ...grant, level: "contribute", grantee: { address: "alice@example.test" } })!),
-    ).not.toContain("read");
+    const remote = grantRow({ ...grant, level: "contribute", grantee: { address: "alice@example.test" } })!;
+    expect(levelChoices(remote)).toEqual(["read", "contribute"]);
+    expect(lowerNeedsReshare(remote, "read")).toBe(true);
+    expect(lowerNeedsReshare(grantRow({ ...grant, level: "contribute" })!, "read")).toBe(false);
 });
 it("raises from the returned grant, without inventing access", async () => {
     const change = jest
@@ -144,18 +145,32 @@ it("project is transfer only and requires a nonblank brief", async () => {
         brief: "Example hand-over",
     });
 });
-it("hides lowering for remote contacts and surfaces refusals", async () => {
-    list.mockResolvedValue([{ ...grant, grantee: { name: "alice", address: "alice@example.test" } }]);
+it("offers remove and share again to lower a remote contact", async () => {
+    list.mockResolvedValue([
+        { ...grant, level: "contribute", grantee: { name: "alice", address: "alice@example.test" } },
+    ]);
+    const change = jest.spyOn(client, "changeMissionShare");
+    await render();
+    await more();
+    await click("Viewer");
+    expect(change).not.toHaveBeenCalled();
+    const note = document.querySelector(".mn_ShareReshare");
+    expect(note?.textContent).toContain("To make them a Viewer, remove them and share again as Viewer.");
+    expect(document.querySelector("[role=alert]")).toBeNull();
+    await act(async () => (note!.querySelector("button") as HTMLButtonElement).click());
+    expect(document.body.textContent).toContain("Stop sharing with alice?");
+});
+it("shows the same way out when the server refuses a lower level", async () => {
+    list.mockResolvedValue([{ ...grant, level: "contribute" }]);
     const change = jest
         .spyOn(client, "changeMissionShare")
         .mockRejectedValue(new JournalApiError("Unavailable", 409, "level_unavailable"));
     await render();
     await more();
-    expect(button("Viewer")).toBeUndefined();
-    await click("Editor");
+    await click("Viewer");
     expect(change).toHaveBeenCalled();
-    expect(document.querySelector("[role=alert]")?.textContent).toContain("unavailable");
-    expect(container.textContent).toContain("Viewer · Active");
+    expect(document.querySelector(".mn_ShareReshare")?.textContent).toContain("remove them and share again");
+    expect(document.querySelector("[role=alert]")).toBeNull();
 });
 it("refreshes opened lists on both sharing websocket notifications", async () => {
     await render();
