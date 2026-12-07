@@ -56,7 +56,13 @@ describe("assembleTurns: room sides", () => {
             cmd("pytest"),
         ]);
         expect(turns).toHaveLength(1);
-        expect(turns[0].items.some((item) => item.kind === "narration" && item.text === "Running tests.")).toBe(true);
+        expect(turns[0].segments.map((segment) => segment.kind)).toEqual([
+            "message",
+            "steps",
+            "message",
+            "message",
+            "steps",
+        ]);
     });
 
     it("splits two sessions on one box that a bridge stamped apart", () => {
@@ -80,7 +86,7 @@ describe("assembleTurns: room sides", () => {
 });
 
 describe("assembleTurns", () => {
-    it("keeps the final text as the answer when a late tool event trails it", () => {
+    it("keeps leading and intermediate text visible even when a late tool event trails it", () => {
         const turns = assembleTurns([
             user("fix it"),
             say("Looking."),
@@ -88,15 +94,15 @@ describe("assembleTurns", () => {
             say("All done: the fix is in."),
             cmd("git status"),
         ]);
-        expect(turns[0].answer.map((event) => event.payload.body)).toEqual(["All done: the fix is in."]);
-        expect(turns[0].items.map((item) => (item.kind === "narration" ? item.text : item.id))).toEqual([
-            "Looking.",
-            "e3",
-            "e5",
-        ]);
+        expect(turns[0].answer.map((event) => event.payload.body)).toEqual(["Looking.", "All done: the fix is in."]);
+        expect(
+            turns[0].segments.map((segment) =>
+                segment.kind === "message" ? segment.event.payload.body : segment.items.map((step) => step.id),
+            ),
+        ).toEqual(["Looking.", ["e3"], "All done: the fix is in.", ["e5"]]);
     });
 
-    it("splits on operator messages and separates narration from the answer", () => {
+    it("splits on operator messages and preserves ordered message and step groups", () => {
         const events = [
             user("why is the sheet cryptic?"),
             say("Let me read the sheet component first."),
@@ -115,16 +121,15 @@ describe("assembleTurns", () => {
         expect(turns).toHaveLength(2);
         const [first, second] = turns;
         expect(first.operator?.payload.body).toBe("why is the sheet cryptic?");
-        expect(first.items.map((item) => (item.kind === "narration" ? `“${item.text}”` : item.id))).toEqual([
-            "“Let me read the sheet component first.”",
-            "e3",
-            "e4",
-            "“Found it; fixing the labels.”",
-            "e6",
-            "e7",
-            "e8",
-        ]);
-        expect(first.answer.map((event) => event.payload.body)).toEqual([
+        expect(
+            first.segments.map((segment) =>
+                segment.kind === "message" ? segment.event.payload.body : segment.items.map((step) => step.id),
+            ),
+        ).toEqual([
+            "Let me read the sheet component first.",
+            ["e3", "e4"],
+            "Found it; fixing the labels.",
+            ["e6", "e7", "e8"],
             "The sheet reads as cryptic for two reasons.",
             "Tests pass and the type check is clean.",
         ]);
@@ -182,7 +187,7 @@ describe("assembleTurns", () => {
     it("treats agent events before the first operator message as their own turn", () => {
         const [turn] = assembleTurns([say("Session started."), cmd("ls")]);
         expect(turn.operator).toBeUndefined();
-        expect(turn.items.map((item) => item.kind)).toEqual(["narration", "step"]);
+        expect(turn.segments.map((segment) => segment.kind)).toEqual(["message", "steps"]);
     });
 
     it("omits the agent tile when a turn holds only notices", () => {

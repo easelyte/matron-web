@@ -7316,9 +7316,8 @@ function StepSentenceDetail({ step }: { step: Step }): React.ReactElement {
 }
 
 /**
- * One agent tile per operator turn (Show the work OFF): the turn card when the turn
- * has at least one step, then its break-throughs in the order they happened, then a
- * turn-ending error, then the answer prose.
+ * One agent tile per operator turn (Show the work OFF): messages interleaved with
+ * step groups, with break-throughs and errors before the trailing prose.
  */
 function AgentTurnRow({
     client,
@@ -7444,22 +7443,53 @@ function AgentTurnRow({
             />
         </TurnBlock>
     );
-    // A helper's own thread: a Claude helper publishes each call when it starts, so while it runs
-    // a trailing step (no answer after it) is the one running now. Codex publishes on completion.
-    const headlineRunning = useMemo((): Step | null => {
-        if (!helperThread || live.mode !== "running") return null;
-        if (live.running) return live.running;
-        const last = turn.items.at(-1);
-        if (helperThread.worker === "codex" || turn.answer.length || last?.kind !== "step") return null;
-        return { ...last, status: "running" };
-    }, [helperThread, live.mode, live.running, turn.items, turn.answer.length]);
-    const headlineItems = useMemo(
-        () =>
-            headlineRunning && !live.running && turn.items.at(-1)?.kind === "step"
-                ? turn.items.slice(0, -1)
-                : turn.items,
-        [headlineRunning, live.running, turn.items],
-    );
+    const lastStepIndex = turn.segments.map((segment) => segment.kind).lastIndexOf("steps");
+    const trailingWork = turn.segments.at(-1)?.kind === "steps";
+    const appendLive =
+        !trailingWork && (Boolean(live.running) || ((hasCard || helperThread) && live.mode === "running"));
+    const renderSteps = (items: Step[], active: boolean, key: string): React.ReactNode => {
+        const mode = active ? live.mode : "done";
+        const running = active ? live.running : null;
+        const last = items.at(-1);
+        const inferred =
+            helperThread && helperThread.worker !== "codex" && mode === "running" && !running && last
+                ? { ...last, status: "running" as const }
+                : null;
+        return helperThread ? (
+            <HeadlineList
+                key={key}
+                items={inferred ? items.slice(0, -1) : items}
+                running={running ?? inferred}
+                active={mode === "running"}
+                liveText={active ? live.liveText : undefined}
+                runningSince={active ? live.runningSince : undefined}
+                renderDetail={renderDetail}
+                expanded={expandHeadlines}
+                persistKey={first?.convo_id}
+                turnKey={key}
+            />
+        ) : (
+            <TurnCard
+                key={key}
+                turnKey={key}
+                items={items}
+                mode={mode}
+                running={running}
+                liveText={active ? live.liveText : undefined}
+                runningSince={active ? live.runningSince : undefined}
+                durationMs={
+                    items.length === turn.items.length
+                        ? turn.endTs - turn.startTs
+                        : items.reduce((ms, step) => ms + (step.ms ?? 0), 0)
+                }
+                renderDetail={renderDetail}
+            />
+        );
+    };
+    const renderSegment = (segment: Turn["segments"][number], index: number): React.ReactNode =>
+        segment.kind === "message"
+            ? block(segment.event)
+            : renderSteps(segment.items, index === lastStepIndex && !appendLive, segment.items[0].id);
     const visibleMatchSeqs = findMatches
         ? new Set([...breaks, ...turn.answer, ...turn.errors].map((event) => event.seq))
         : undefined;
@@ -7500,40 +7530,7 @@ function AgentTurnRow({
             <div className="mj_EventTile_line">
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body mj_AgentTurn_blocks">
-                        {helperThread && (hasCard || live.mode === "running") ? (
-                            <HeadlineList
-                                items={headlineItems}
-                                running={headlineRunning}
-                                active={live.mode === "running"}
-                                liveText={live.liveText}
-                                runningSince={live.runningSince}
-                                renderDetail={renderDetail}
-                                expanded={expandHeadlines}
-                                persistKey={first?.convo_id}
-                                turnKey={turn.key}
-                            />
-                        ) : (
-                            hasCard && (
-                                <TurnCard
-                                    turnKey={turn.key}
-                                    items={turn.items}
-                                    mode={live.mode}
-                                    running={live.running}
-                                    liveText={live.liveText}
-                                    runningSince={live.runningSince}
-                                    durationMs={turn.endTs - turn.startTs}
-                                    renderDetail={renderDetail}
-                                    renderNarration={(text) => (
-                                        <MarkdownBody
-                                            text={text}
-                                            label={`narration-${turn.key}`}
-                                            chatMessage
-                                            onTrackerLink={(kind, num) => client.openTrackerLink(kind, num)}
-                                        />
-                                    )}
-                                />
-                            )
-                        )}
+                        {turn.segments.slice(0, lastStepIndex + 1).map(renderSegment)}
                         {/* A bridge "🔀 Subtask: …" line: upstream's card that opens the subagent beside
                             the chat once it is known, the plain line until then. The card above holds
                             the same line as a collapsed step; this is the row that opens the pane. */}
@@ -7591,7 +7588,8 @@ function AgentTurnRow({
                                 />
                             </TurnBlock>
                         ))}
-                        {turn.answer.map(block)}
+                        {turn.segments.slice(lastStepIndex + 1).map(renderSegment)}
+                        {appendLive && renderSteps([], true, `live-${turn.key}`)}
                     </div>
                 </div>
             </div>
