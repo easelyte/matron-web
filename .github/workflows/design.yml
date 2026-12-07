@@ -22,7 +22,20 @@ jobs:
                   node-version: 22
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
-            - run: pnpm exec playwright install --with-deps chromium webkit
+            # Cache the browsers by Playwright version, and retry a stalled download
+            # instead of letting it use up the job's whole time limit.
+            - id: playwright
+              run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+            - uses: actions/cache@v4
+              id: browsers
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
+            - name: Install browsers
+              if: steps.browsers.outputs.cache-hit != 'true'
+              run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
+            - name: Install browser system packages
+              run: for i in 1 2 3; do timeout 300 pnpm exec playwright install-deps chromium webkit && break; [ "$i" = 3 ] && exit 1; done
             - run: pnpm build:design
             - run: pnpm design:ios-tap
             # Screenshots of each design state at the frame sizes, light and dark, named like the
@@ -104,7 +117,20 @@ jobs:
                   node-version: 22
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
-            - run: pnpm exec playwright install --with-deps chromium webkit
+            # Cache the browsers by Playwright version, and retry a stalled download
+            # instead of letting it use up the job's whole time limit.
+            - id: playwright
+              run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+            - uses: actions/cache@v4
+              id: browsers
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
+            - name: Install browsers
+              if: steps.browsers.outputs.cache-hit != 'true'
+              run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
+            - name: Install browser system packages
+              run: for i in 1 2 3; do timeout 300 pnpm exec playwright install-deps chromium webkit && break; [ "$i" = 3 ] && exit 1; done
             - run: pnpm build:design
             # For you row typography and spacing against the prototype at 1440, 1000 and 390.
             - run: pnpm design:for-you --strict
