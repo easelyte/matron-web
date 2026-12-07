@@ -226,7 +226,13 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
         .every(([, x]) => x.phase === "unsupported");
 
     return (
-        <div className="mj_OpsPane" data-spec="ops.pane" data-boxes-look={boxesLook}>
+        <div
+            className="mj_OpsPane"
+            data-spec="ops.pane"
+            data-boxes-look={boxesLook}
+            data-look={boxesLook === "new" ? "new" : undefined}
+            data-palette={boxesLook === "current" ? "current" : undefined}
+        >
             <div className="mj_TrackerPane_top mj_OpsPane_top">
                 <button
                     type="button"

@@ -49,6 +49,7 @@ jobs:
                   pnpm exec playwright install-deps chromium webkit
                   if [ "${{ steps.debs.outputs.cache-hit }}" != "true" ]; then mkdir -p ~/apt-debs && cp /var/cache/apt/archives/*.deb ~/apt-debs/; fi
             - run: pnpm build:design
+            - run: pnpm design:palette-runtime
             - run: pnpm design:ios-tap
             # Screenshots of each design state at the frame sizes, light and dark, named like the
             # frames of the design commit pinned in design.lock: the current look and the new look.

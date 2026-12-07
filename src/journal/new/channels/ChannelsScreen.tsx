@@ -12,6 +12,7 @@ import React, { useEffect, useRef } from "react";
 import { BellIcon, ChevronLeftIcon } from "../../icons";
 import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
 import { channelTime, type ChannelRow } from "./model";
+import "../legacy-palette.pcss";
 import "./channels.pcss";
 
 function ChannelIcon(): React.ReactElement {
