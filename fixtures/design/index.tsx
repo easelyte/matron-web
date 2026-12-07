@@ -1301,6 +1301,11 @@ function mountChats(): void {
         });
         state.events.push(
             {
+                ...message(2999, "Please review the example."),
+                sender: "user:alice",
+                payload: { body: "Please review the example.", from: "user" },
+            },
+            {
                 ...reply,
                 seq: 3000,
                 ts: CHATS_DEMO_NOW + 3000,
@@ -1329,6 +1334,49 @@ function mountChats(): void {
                     "\n2. Record the results.\n\nThe notes are ready.",
             ),
             message(3005, "All ready."),
+            {
+                ...message(3099, "Please review the notes."),
+                sender: "user:alice",
+                payload: { body: "Please review the notes.", from: "user" },
+            },
+            message(3100, "alice: Starting the review."),
+            {
+                ...reply,
+                seq: 3101,
+                ts: CHATS_DEMO_NOW + 3101,
+                sender: "agent:bob",
+                payload: {
+                    ...reply.payload,
+                    comment: {
+                        ...(reply.payload.comment as object),
+                        id: "example-run-comment",
+                        body: "The notes are ready.",
+                    },
+                },
+            },
+            {
+                ...reply,
+                seq: 3102,
+                ts: CHATS_DEMO_NOW + 3102,
+                sender: "user:alice",
+                payload: { ...reply.payload, by: "user", comment: { body: "Approved", chosen_action: "Approve" } },
+            },
+            { ...queue, seq: 3103, ts: CHATS_DEMO_NOW + 3103, sender: "agent:bob" },
+            {
+                ...message(3104, ""),
+                type: "tool_output",
+                sender: "agent:bob",
+                payload: { command: "Check example", exit_code: 0, snippet: "Passed" },
+            },
+            message(3105, "alice: Review complete."),
+            { ...message(3106, "bob: Notes confirmed."), sender: "agent:bob" },
+            message(3107, "alice: Thanks for checking."),
+            {
+                ...message(3108, "Please record the results."),
+                sender: "user:alice",
+                payload: { body: "Please record the results.", from: "user" },
+            },
+            message(3109, "alice: Results recorded."),
         );
     }
     (client as unknown as { state: ClientState }).state = state;

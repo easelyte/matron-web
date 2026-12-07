@@ -8,9 +8,10 @@ Please see LICENSE files in the repository root for full details.
 import { routineNotice } from "../../coordinator-notices";
 import { parseConsentDecision } from "../../coordinator-consent";
 import { agentChatAskId, parseAgentChatRequest } from "../../agent-chat";
-import { systemNotice } from "../../system-notice";
+import { sameTimelineSection, systemNotice } from "../../system-notice";
 import {
     bridgeTextKind,
+    eventToStep,
     isOperatorEvent,
     type Turn,
     type ThreadRow,
@@ -284,7 +285,55 @@ export function groupableSystemEvent(event: JournalEvent): boolean {
     );
 }
 
-export function groupSystemRows<T extends { key: string; kind: string; event?: JournalEvent }>(
+/** A work card can introduce its author, but a card from another source cannot speak for the prose. */
+function turnHeaderEvent(turn: Turn): JournalEvent | undefined {
+    const first = turn.events[0];
+    const message = turn.answer[0];
+    return message && first?.sender !== message.sender ? message : first;
+}
+
+/** Only actual messages advance the author run. Cards may introduce a run before
+ * its first message (e.g. a steps card), but cannot interrupt an established run. */
+export function authorRun() {
+    let message: JournalEvent | undefined;
+    let intro: JournalEvent | undefined;
+    return (event?: JournalEvent, fallback = false): boolean => {
+        if (!event) {
+            message = intro = undefined;
+            return false;
+        }
+        const own = isOperatorEvent(event);
+        const isMessage =
+            (event.type === "text" || (own && ["image", "file"].includes(event.type))) &&
+            !quietSystemEvent(event) &&
+            !eventToStep(event);
+        if (isMessage) {
+            const previous = intro ?? message;
+            const continuation =
+                !own && !!previous && !isOperatorEvent(previous) && sameTimelineSection(previous, event);
+            message = event;
+            intro = undefined;
+            return own ? fallback : continuation;
+        }
+        if (message && !isOperatorEvent(message)) return true;
+        if (own || quietSystemEvent(event)) return fallback;
+        if (intro) return sameTimelineSection(intro, event);
+        intro = event;
+        return false;
+    };
+}
+
+export function groupSystemRows<
+    T extends {
+        key: string;
+        kind: string;
+        event?: JournalEvent;
+        continuation?: boolean;
+        lastInSection?: boolean;
+        turn?: Turn;
+        header?: JournalEvent | null;
+    },
+>(
     rows: readonly T[],
     events: readonly JournalEvent[],
 ): (T | { key: string; kind: "systemGroup"; events: JournalEvent[] })[] {
@@ -297,7 +346,26 @@ export function groupSystemRows<T extends { key: string; kind: string; event?: J
             result.push({ key: run[0].key + ":group", kind: "systemGroup", events: run.map((row) => row.event!) });
         run = [];
     };
-    for (const row of rows) {
+    const continues = authorRun();
+    const sameSection = (a?: JournalEvent, b?: JournalEvent): boolean =>
+        !!a && !!b && sameTimelineSection(a, b) && !quietSystemEvent(a) && !quietSystemEvent(b);
+    for (let index = 0; index < rows.length; index++) {
+        let row = rows[index];
+        if (row.kind === "divider" || row.kind === "pending") continues();
+        if (row.kind === "event" && row.event) {
+            const continuation = continues(row.event, sameSection(rows[index - 1]?.event, row.event));
+            const lastInSection = !sameSection(row.event, rows[index + 1]?.event);
+            if (continuation !== row.continuation || lastInSection !== row.lastInSection)
+                row = { ...row, continuation, lastInSection };
+        } else if (row.kind === "turn" && row.turn) {
+            const first = row.turn.answer[0] ?? row.turn.events[0];
+            if (first) {
+                const continuation = continues(first);
+                const last = row.turn.answer.at(-1);
+                if (last && last !== first) continues(last);
+                row = { ...row, header: continuation ? null : turnHeaderEvent(row.turn) };
+            }
+        }
         if (row.kind !== "event" || !row.event || !groupableSystemEvent(row.event)) {
             flush();
             result.push(row);

@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import {
     quietTranscript,
+    authorRun,
     quietSystemEvent,
     quietNoticeFailure,
     groupSystemRows,
@@ -165,4 +166,26 @@ test("malformed requests are quiet but valid consent requests never fold", () =>
             event(3, "permission_request", { kind: "agent_spawn", request_id: "example", task: "Example" }),
         ),
     ).toBe(false);
+});
+
+test("author runs skip cards and steps but break on another message author, own text and day dividers", () => {
+    const run = authorRun();
+    const text = (seq: number, sender = "agent:alice") => ({ ...event(seq, "text", { body: "Example" }), sender });
+    expect(run(text(1))).toBe(false);
+    for (const card of [
+        event(2, "item", { action: "commented" }),
+        { ...event(3, "item", { action: "commented" }), sender: "user:alice" },
+        event(4, "prompt", { kind: "queued_release" }),
+        event(5, "tool_output", { command: "Review" }),
+        event(6, "text", { notice: { kind: "room_message", summary: "Example" } }),
+    ])
+        expect(run({ ...card, sender: card.sender === "user:alice" ? card.sender : "agent:bob" })).toBe(true);
+    expect(run(text(7))).toBe(true);
+    expect(run(text(8, "agent:bob"))).toBe(false);
+    expect(run(text(9))).toBe(false);
+    expect(run(text(10, "user:alice"))).toBe(false);
+    expect(run(text(11))).toBe(false);
+    expect(run(text(12))).toBe(true);
+    run();
+    expect(run(text(13))).toBe(false);
 });
