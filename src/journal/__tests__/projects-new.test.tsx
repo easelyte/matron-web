@@ -373,6 +373,32 @@ describe("ProjectsScreen", () => {
         expect(onNewProject).toHaveBeenCalled();
     });
 
+    it("keeps loose and closed folds and their filter matches in either layout", () => {
+        const { projects, missions } = projectFixture(NOW);
+        const closed = { ...projects[0], id: "closed", num: 90, title: "Completed work", state: "closed" as const };
+        const loose = missions.find((m) => !m.project_id)!;
+        const quiet = { ...loose, id: "quiet", num: 91, title: "Quiet work", activity: "quiet" as const };
+        const props = render({
+            page: { kind: "all" },
+            projects: [...projects, closed],
+            missions: [...missions, quiet],
+        });
+        act(() => buttonByText("Quiet for over a week").click());
+        act(() => buttonByText("Closed (1)").click());
+        act(() => buttonByText("Tiles", ".mn_Seg_item").click());
+        expect(container.textContent).toContain("Quiet work");
+        expect(container.textContent).toContain("Completed work");
+        expect(container.querySelectorAll(".mn_PxAllGrid .mn_PxCard")).toHaveLength(3);
+        act(() => buttonByText("Quiet for over a week").click());
+        act(() => buttonByText("Hide closed").click());
+        expect(container.textContent).not.toContain("Quiet work");
+        expect(container.textContent).not.toContain("Completed work");
+        render({ ...props, query: "work" });
+        expect(container.textContent).toContain("Quiet work");
+        expect(container.textContent).toContain("Completed work");
+        expect(container.querySelector(".mn_PxFilter_count")?.textContent).toBe("0 of 3");
+    });
+
     it("distinguishes an empty project list from a filter with no matches", () => {
         render({ page: { kind: "all" }, projects: [], missions: [] });
         expect(container.querySelector(".mn_ScreenEmpty > span")?.textContent).toBe("No projects yet");
