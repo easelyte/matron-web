@@ -1,0 +1,181 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React from "react";
+
+import type { MatronJournalClient } from "../../client";
+import { BranchIcon, CloseIcon } from "../../icons";
+import { ShellHistoryArrows } from "../shell/HistoryArrows";
+import { displayTitle } from "../../SessionTag";
+import { subagentStatus } from "../../subagent-card";
+import { formatDuration } from "../../turn-grouping";
+import type { Conversation, JournalEvent } from "../../types";
+import { V6Icon } from "../../v6-icons";
+import { agentName } from "./screen-model";
+
+const statusLabel = { running: "Running", done: "Done", failed: "Failed", stopped: "Stopped", idle: "Idle" };
+
+export function helperDuration(child: Conversation): string | undefined {
+    return child.last_ts != null && child.last_ts >= child.created_at
+        ? formatDuration(child.last_ts - child.created_at)
+        : undefined;
+}
+
+export function helperModel(client: MatronJournalClient, child: Conversation): string | undefined {
+    const model = client.cachedSessionStatus?.(child.id)?.model;
+    return model ? agentName(model, model) : undefined;
+}
+
+export function HelperGlyph({ child }: { child: Conversation }): React.ReactElement {
+    const status = subagentStatus(child);
+    return (
+        <span className={`mn_HelperGlyph mn_HelperGlyph_${status}`} aria-hidden="true">
+            {status === "done" ? <V6Icon name="check" /> : status === "failed" ? <V6Icon name="x" /> : null}
+        </span>
+    );
+}
+
+export function HelperLabel(): React.ReactElement {
+    return (
+        <>
+            <BranchIcon />
+            Sub-agents
+        </>
+    );
+}
+
+export function HelperChip({
+    child,
+    client,
+    metadata = false,
+}: {
+    child: Conversation;
+    client: MatronJournalClient;
+    metadata?: boolean;
+}): React.ReactElement {
+    return (
+        <>
+            <HelperGlyph child={child} />
+            <span className="mj_SubagentPill_name">{displayTitle(child)}</span>
+            {metadata && <HelperMeta child={child} client={client} />}
+        </>
+    );
+}
+
+export function HelperMeta({
+    child,
+    client,
+    state = false,
+}: {
+    child: Conversation;
+    client?: MatronJournalClient;
+    state?: boolean;
+}): React.ReactElement {
+    const model = client && helperModel(client, child);
+    const duration = helperDuration(child);
+    return (
+        <>
+            {model && <small className="mn_HelperMeta">{model}</small>}
+            {state && (
+                <small className={`mn_HelperMeta mn_HelperState_${subagentStatus(child)}`}>
+                    {statusLabel[subagentStatus(child)]}
+                </small>
+            )}
+            {duration && <small className="mn_HelperMeta mn_HelperDuration">{duration}</small>}
+        </>
+    );
+}
+
+export function HelperPaneHeader({
+    child,
+    title,
+    siblings,
+    childId,
+    client,
+    closeRef,
+    events,
+}: {
+    child?: Conversation;
+    title: string;
+    siblings: Conversation[];
+    childId: string;
+    client: MatronJournalClient;
+    closeRef: React.Ref<HTMLButtonElement>;
+    events?: JournalEvent[];
+}): React.ReactElement {
+    const status = client.cachedSessionStatus?.(childId);
+    const context = status?.context;
+    const eventModel = React.useMemo(() => {
+        for (let i = (events?.length ?? 0) - 1; i >= 0; i--) {
+            const event = events![i];
+            if (event.sender.startsWith("agent:") && typeof event.payload.model === "string")
+                return event.payload.model;
+        }
+        return undefined;
+    }, [events]);
+    const model = status?.model || eventModel;
+    const meta = [
+        model ? agentName(model, model) : undefined,
+        child && statusLabel[subagentStatus(child)],
+        child && helperDuration({ ...child, last_ts: child.last_ts ?? events?.at(-1)?.ts }),
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    return (
+        <>
+            <header className="mj_SubChatPane_header">
+                <div className="mj_SubChatPane_heading">
+                    <h2 className="mj_SubChatPane_title">
+                        <span className="mj_SubChatPane_titleText">{title}</span>
+                    </h2>
+                    <span className="mj_SubChatPane_state">
+                        {meta} <span className="mn_HelperReadOnly">Read-only</span>
+                    </span>
+                    {context && (
+                        <span className="mn_HelperContext">
+                            <meter
+                                min={0}
+                                max={100}
+                                low={50}
+                                high={80}
+                                optimum={0}
+                                value={context.pct}
+                                aria-label="Context used"
+                            />{" "}
+                            {Math.round(context.tokens / 1000)}k/{Math.round(context.window / 1000)}k ·{" "}
+                            {Math.round(context.pct)}%
+                        </span>
+                    )}
+                </div>
+                <button
+                    ref={closeRef}
+                    type="button"
+                    className="mj_IconButton mj_SubChatPane_close"
+                    aria-label="Close subagent"
+                    onClick={() => client.closeSubChat()}
+                >
+                    <CloseIcon />
+                </button>
+                <ShellHistoryArrows at="subchat" />
+            </header>
+            <div className="mn_HelperSwitch" role="group" aria-label="Switch subagent">
+                {siblings.map((sibling) => (
+                    <button
+                        key={sibling.id}
+                        type="button"
+                        className="mj_SubagentPill"
+                        aria-current={sibling.id === childId ? "true" : undefined}
+                        aria-label={`${displayTitle(sibling)}, ${statusLabel[subagentStatus(sibling)]}`}
+                        onClick={() => client.openSubChat(sibling.id)}
+                    >
+                        <HelperChip child={sibling} client={client} />
+                    </button>
+                ))}
+            </div>
+        </>
+    );
+}

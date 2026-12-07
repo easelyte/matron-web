@@ -330,6 +330,25 @@ describe("helper thread in the app (Developer view off)", () => {
         }
     });
 
+    it("new Chats developer helper opens its raw steps and result", async () => {
+        setLook("chats", "new");
+        localStorage.setItem(SHOW_THE_WORK_KEY, "true");
+        const client = setup("parent");
+        try {
+            await act(async () => root.render(<MatronApp client={client} />));
+            const card = container.querySelector(".mj_HelperTile .mj_SubagentCard")!;
+            const toggle = card.querySelector<HTMLButtonElement>(".mj_SubagentCard_toggle")!;
+            expect(toggle.getAttribute("aria-expanded")).toBe("false");
+            await act(async () => toggle.click());
+            expect(toggle.getAttribute("aria-expanded")).toBe("true");
+            expect(card.querySelector(".mj_SubagentCard_raw")).not.toBeNull();
+            expect(card.textContent).toContain("Open helper");
+        } finally {
+            setLook("chats", "current");
+            reloadLooks();
+        }
+    });
+
     it("Developer view on keeps today's flat timeline in the helper thread", async () => {
         localStorage.setItem(SHOW_THE_WORK_KEY, "true");
         const client = setup("child");
