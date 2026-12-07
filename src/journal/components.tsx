@@ -286,7 +286,7 @@ import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 import { foldReleasedActions, type ReleasedAction } from "./queued-release";
 import { paneCoversChat, SubChatPane, type SubChatRow, useChatArea } from "./subchat-pane";
-import { chatSidePane, subtaskDescription } from "./subtask";
+import { chatSidePane, resolveSubtaskTarget, subtaskDescription } from "./subtask";
 import { SubtaskLine } from "./subtask-link";
 import { describeCommand, plainToolCards, subscribePlainToolCards } from "./step-phrases";
 import {
@@ -7365,6 +7365,7 @@ function AgentTurnRow({
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
     const first = turn.events[0];
+    const newLook = useContext(ChatsLookContext);
     const openHelper = useCallback(
         (id: string) => void client.selectConversation(id, { suppressNotFound: true }),
         [client],
@@ -7542,7 +7543,8 @@ function AgentTurnRow({
                                 if (asString(event.payload.fallback_for)) return null;
                                 const body = asString(event.payload.body);
                                 const description = subtaskDescription(body);
-                                if (!description) return null;
+                                if (!description || (newLook && resolveSubtaskTarget(description, helpers)))
+                                    return null;
                                 return (
                                     <TurnBlock
                                         key={`subtask-${event.seq}`}
