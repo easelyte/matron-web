@@ -107,6 +107,19 @@ try {
                             const bounds = region.getBoundingClientRect(),
                                 bubble = root.getBoundingClientRect();
                             return {
+                                hugging: (() => {
+                                    const clone = table.cloneNode(true);
+                                    clone.style.cssText =
+                                        "position:absolute;width:max-content;max-width:none;visibility:hidden";
+                                    region.append(clone);
+                                    const natural = clone.getBoundingClientRect().width;
+                                    clone.remove();
+                                    const available =
+                                        root.clientWidth -
+                                        parseFloat(getComputedStyle(root).paddingLeft) -
+                                        parseFloat(getComputedStyle(root).paddingRight);
+                                    return Math.abs(bounds.width - Math.min(natural + 2, available)) <= 1;
+                                })(),
                                 full:
                                     Math.abs(
                                         table.getBoundingClientRect().width -
@@ -448,11 +461,16 @@ try {
                     );
                     check(
                         `${name} compact table fits`,
-                        m.tables[1]?.scroll === 0 && m.tables[1]?.full && m.tables[1]?.contained,
+                        m.tables[1]?.scroll === 0 &&
+                            (width === 1440 && look === "new" ? m.tables[1]?.hugging : m.tables[1]?.full) &&
+                            m.tables[1]?.contained,
                     );
                     for (const [i, t] of m.tables.entries()) {
                         check(`${name} table ${i} content contained`, t.contained);
-                        check(`${name} table ${i} fills message unless wide`, t.scroll > 0 || t.full);
+                        check(
+                            `${name} table ${i} sizes to message`,
+                            width === 1440 && look === "new" ? t.hugging : t.scroll > 0 || t.full,
+                        );
                         check(`${name} table ${i} alignment`, t.aligned);
                         check(
                             `${name} table ${i} header surface`,

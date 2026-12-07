@@ -143,8 +143,8 @@ try {
                     assert.equal(await card.locator(".mj_ReplyCard_head .mj_TrackerStatusPill").count(), 1);
                     const m = await measure(card);
                     const lane = await measure(page.locator(".mj_ChatView_timeline"));
-                    // Prototype cards fill the inset phone lane and occupy 92% of the inset Mac lane.
-                    near(m.width, Math.min(760, (lane.width - 2 * (m.x - lane.x)) * (phone ? 1 : 0.92)), "card width");
+                    // Cards fill the inset phone lane and the full wide chat lane.
+                    near(m.width, lane.width - 2 * (m.x - lane.x), "card width");
                     near(m.px, 0, "card padding");
                     near(m.py, 0, "card padding");
                     near(m.radius, 12, "card radius");

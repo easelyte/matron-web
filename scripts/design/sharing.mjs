@@ -41,6 +41,7 @@ try {
                 const r = el.getBoundingClientRect();
                 return {
                     width: r.width,
+                    paneWidth: el.closest(".mj_ChatView_body").getBoundingClientRect().width,
                     height: r.height,
                     right: r.right,
                     left: r.left,
@@ -51,10 +52,16 @@ try {
                 `${key}: prototype gallery ${gallery.width.toFixed(1)}×${gallery.height.toFixed(1)}, timeline ${bounds.width.toFixed(1)}×${bounds.height.toFixed(1)}`,
             );
             count++;
-            if (Math.abs(bounds.width - gallery.width) > 0.5)
-                failures.push(`${key}: expected card width ${gallery.width}, got ${bounds.width}`);
+            const expectedWidth = bounds.paneWidth > 880 ? bounds.paneWidth - 28 : gallery.width;
+            if (Math.abs(bounds.width - expectedWidth) > (bounds.paneWidth > 880 ? 1 : 0.5))
+                failures.push(`${key}: expected card width ${expectedWidth}, got ${bounds.width}`);
             count++;
-            if (bounds.left < 0 || bounds.right > Number(width) + 1 || bounds.overflow > 1 || bounds.width > 761)
+            if (
+                bounds.left < 0 ||
+                bounds.right > Number(width) + 1 ||
+                bounds.overflow > 1 ||
+                bounds.width > (bounds.paneWidth > 880 ? bounds.paneWidth - 28 + 1 : 761)
+            )
                 failures.push(`${key}: card exceeds the timeline bounds`);
             for (const [part, fields] of Object.entries(expected)) {
                 if (part === "gallery" || part === "kind") continue;

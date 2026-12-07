@@ -33,7 +33,7 @@
     },
     "src/journal/journal.pcss": {
         "colour": 11,
-        "spacing": 288
+        "spacing": 286
     },
     "src/journal/mobile.pcss": {
         "colour": 0,

@@ -3236,27 +3236,6 @@ textarea {
     outline: none;
 }
 
-/* Box usage under an agent (and above the folder list once one is chosen): the box's last
-   capacity report — limits with reset times, live sessions, disk — and an "as of" caption
-   saying how old the numbers are. Spans, not divs: it sits inside the agent's <button>. */
-.mj_NewSessionSheet_usage {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-top: 4px;
-    color: var(--mj-color-text-secondary);
-    font: 400 12px/16px var(--mj-font-family-ui);
-}
-
-.mj_NewSessionSheet_usageLine {
-    display: block;
-}
-
-.mj_NewSessionSheet_usageAsOf {
-    display: block;
-    color: var(--mj-color-text-tertiary);
-}
-
 .mj_AttachmentChip {
     display: grid;
     width: fit-content;
@@ -5036,17 +5015,6 @@ button.mj_File {
 .mj_MediaViewer_download:disabled {
     cursor: default;
     opacity: 0.6;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .mj_AttachmentChip_spinner,
-    .mj_Spinner,
-    .mj_VoiceRecording_dot,
-    .mj_VoiceRecording_waveformFallback,
-    .mj_HeaderStatusDot_running,
-    .mj_ConversationListStatus_running {
-        animation: none;
-    }
 }
 
 .mj_MediaViewer_download:focus-visible,
