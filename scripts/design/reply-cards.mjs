@@ -96,7 +96,7 @@ try {
         for (const theme of ["light", "dark"]) {
             const c = colors[theme];
             const phone = width === 390;
-            for (const mode of ["actions", "long", "answered", "closed", "headings"]) {
+            for (const mode of ["actions", "long", "answered", "closed", "headings", "milestone"]) {
                 const { context, page } = await openPage(browser, {
                     viewport: { width, height: 844 },
                     theme,
@@ -104,6 +104,13 @@ try {
                     url: `${base}/?screen=chats&replyCards=${mode}&platform=${phone ? "iphone" : "mac"}&theme=${theme}&look.chats=new&look.shell=new`,
                 });
                 try {
+                    if (mode === "milestone") {
+                        const card = page.locator("button.mj_TrackerCard");
+                        await card.waitFor();
+                        assert.equal((await measure(card.locator(".mj_TrackerCard_row"))).bg, "rgba(0, 0, 0, 0)");
+                        if (theme === "light") await page.screenshot({ path: `${shots}/${width}-milestone.png` });
+                        continue;
+                    }
                     const card = page.locator(".mj_ReplyCard");
                     await card.waitFor({ timeout: 5000 });
                     if (mode === "headings") {

@@ -1121,24 +1121,43 @@ function mountChats(): void {
             chosen_action: mode === "answered" ? "Approve" : null,
         };
         client.readItem = async () => ({ item, comments: [comment] });
-        state.events = [
-            {
-                seq: 1,
-                ts: CHATS_DEMO_NOW,
-                convo_id: selected,
-                sender: "agent:alice",
-                type: "item",
-                payload: {
-                    action: "commented",
-                    by: "agent",
-                    num: item.num,
-                    item_id: item.id,
-                    kind: item.kind,
-                    title: item.title,
-                    comment,
-                },
-            },
-        ];
+        state.events =
+            mode === "milestone"
+                ? [
+                      {
+                          seq: 1,
+                          ts: CHATS_DEMO_NOW,
+                          convo_id: selected,
+                          sender: "agent:alice",
+                          type: "milestone",
+                          payload: {
+                              num: 42,
+                              mission_num: 10,
+                              kind: "progress",
+                              title: "Report checked against benchmarks",
+                              body: "The data confirms the results.",
+                              mission_title: "Example release",
+                          },
+                      },
+                  ]
+                : [
+                      {
+                          seq: 1,
+                          ts: CHATS_DEMO_NOW,
+                          convo_id: selected,
+                          sender: "agent:alice",
+                          type: "item",
+                          payload: {
+                              action: "commented",
+                              by: "agent",
+                              num: item.num,
+                              item_id: item.id,
+                              kind: item.kind,
+                              title: item.title,
+                              comment,
+                          },
+                      },
+                  ];
     }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-notifications")) {
