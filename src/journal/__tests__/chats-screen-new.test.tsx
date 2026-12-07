@@ -1636,16 +1636,18 @@ describe("new chat screen: header styles", () => {
 describe("new chat screen: timeline styles", () => {
     const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
 
-    it("uses the same lane gutter at every pane width", () => {
-        expect(css).toMatch(
-            /\[data-look="new"\] \.mj_ChatView_messageList \{\s*padding: 0 var\(--mn-pending-lane-gutter\)/,
-        );
+    it("keeps the scroll lane full width and centres its inner frame above 700px", () => {
+        expect(css).toMatch(/\[data-look="new"\] \.mj_ChatView_messageList \{\s*padding: 0 var\(--mn-frame-gutter\)/);
         expect(css.match(/\.mj_ChatView_messageList \{/g)).toHaveLength(1);
+        expect(css).toContain("--mn-frame-gutter: var(--mn-pending-lane-gutter)");
+        expect(css).toMatch(
+            /@container mj-chat \(width > 700px\) \{[^}]*--mn-frame-width: clamp\(860px, 78cqw, 1120px\)/,
+        );
     });
 
-    it("limits agent prose, not its containing row or the reader's bubble", () => {
+    it("sizes agent bubbles to their content using card material, retaining the reader bubble fill", () => {
         expect(css).toMatch(
-            /\[data-look="new"\] \.mj_EventTile\[data-self="false"\] \.mj_Markdown :is\(p, ul, ol, \.mj_MarkdownRaw\) \{[^}]*max-width: 76ch;/,
+            /width: fit-content;\s*max-width: var\(--mn-agent-bubble-max\);[^}]*background: var\(--matron-surface-card\);[^}]*box-shadow: var\(--matron-shadow-glass\);/,
         );
         expect(css).toMatch(
             /\.mj_EventTile\[data-self="true"\] \.mj_EventTile_line\.mj_EventTile_line_dated \{[^}]*background: var\(--matron-surface-own-bubble\);/,
@@ -1670,11 +1672,11 @@ describe("new chat screen: message bar styles", () => {
         expect(css).toMatch(/line-height: var\(--mn-pending-field-line\);/);
     });
 
-    it("keeps the gutters without a card-width cap in every chat", () => {
+    it("keeps the default composer gutters and shares the wide frame", () => {
         expect(css).toMatch(
             /\.mj_ChatView_body \{[^}]*--mn-bar-width: calc\(100% - 2 \* var\(--mn-pending-cap-gap\)\);/,
         );
-        expect(css).not.toContain("--mn-pending-card-width");
+        expect(css).toContain("--mn-bar-width: calc(100% - 2 * var(--mn-frame-gutter))");
     });
 
     it("turns the running ring round Stop, keeps an empty Send at full colour, and draws no line on the bar", () => {

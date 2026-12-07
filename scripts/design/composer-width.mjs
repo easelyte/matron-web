@@ -14,8 +14,8 @@ Please see LICENSE files in the repository root for full details.
  *   add --strict to exit non-zero on any bar off by more than a pixel
  *
  * Run after `pnpm build:design`. In the prototype the bar is its chat column less a gutter on each
- * side (8 on the window, 16 on a phone), with no card-width cap in any view.
- * The approved full-width chat lane replaces the gutter with 14 for panes above 880px.
+ * side (8 on the window, 16 on a phone). Chats above 700px of pane width share
+ * the centred elastic frame, retaining at least a 14px gutter.
  * The reference holds those gutters per view and width; the app's bar must be the app's own column less the same gutters, to within 1px,
  * and centred. Views: an ordinary chat, the Coordinator, an agent room, a For you item thread and an
  * item opened in a chat's Tasks sidebar. Channels have no bar. Writes
@@ -210,7 +210,10 @@ try {
                 continue;
             }
             const got = await measureApp(browser, view, width);
-            if (got && ["chat", "coordinator", "room"].includes(view) && got.column > 880) gutter = 14;
+            if (got && ["chat", "coordinator", "room"].includes(view) && got.column > 700) {
+                const frame = Math.max(860, Math.min(got.column * 0.78, 1120));
+                gutter = Math.max(14, (got.column - frame) / 2);
+            }
             const cap = (reference.uncapped ?? []).includes(view) ? Infinity : reference.cardWidth;
             const want = got ? Math.min(got.column - 2 * gutter, cap) : null;
             const capped = got && want < got.column - 2 * gutter;

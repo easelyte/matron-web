@@ -43,7 +43,8 @@ try {
                         "collapsed spinner",
                         (await card.locator(".mj_TurnCard_spinner").count()) === Number(working),
                     );
-                    const expectedWidth = width === 390 ? 362 : 895;
+                    const expectedWidth = width === 390 ? 362 : 860;
+                    const expectedGutter = width === 390 ? 14 : 31.5;
                     const rowHeight = width === 390 ? 44 : 32;
                     const closed = await card.evaluate((n) => {
                         const r = n.getBoundingClientRect();
@@ -53,7 +54,7 @@ try {
                     });
                     check(
                         "collapsed lane and height",
-                        near(closed[0], 14) && near(closed[1], expectedWidth) && near(closed[2], rowHeight),
+                        near(closed[0], expectedGutter) && near(closed[1], expectedWidth) && near(closed[2], rowHeight),
                         closed,
                     );
                     await toggle.click();
@@ -106,7 +107,7 @@ try {
                     const m = await read();
                     check(
                         "lane edge and width",
-                        near(m.card.x - m.pane.x, 14) && near(m.card.w, expectedWidth),
+                        near(m.card.x - m.pane.x, expectedGutter) && near(m.card.w, expectedWidth),
                         m.card,
                     );
                     const firstRowOffset = m.rows[0]?.box.y - m.card.y;

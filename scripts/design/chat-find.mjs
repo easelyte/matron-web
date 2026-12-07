@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * The prototype draws 40px arrows and a 38x44 Done link on phone; the app extends
  * those visual bounds to 44x44 hit targets. The question-colour rings are measured
  * on the design's own message bubbles; the app also preserves incoming bubbles'
- * hairline inside the ring so both kinds of matching messages remain visible.
+ * card material inside the ring so both kinds of matching messages remain visible.
  *
  * Run after pnpm build:design. Screenshots in OUT are fixture data only.
  */
@@ -107,12 +107,22 @@ function measure() {
     });
     const input = root.querySelector("input");
     const count = root.querySelector("[role=status]");
+    const card = document.createElement("span");
+    card.style.cssText = "position:absolute;visibility:hidden;box-shadow:var(--matron-shadow-glass)";
+    root.append(card);
+    const cardShadow = getComputedStyle(card).boxShadow;
+    card.remove();
     const matches = [...document.querySelectorAll("[data-find-match]")].map((row) => {
         const bubble = row.querySelector(":scope > .mj_EventTile_line, :scope > .mj_Markdown") ?? row;
-        return { state: row.dataset.findMatch, shadow: getComputedStyle(bubble).boxShadow };
+        return {
+            state: row.dataset.findMatch,
+            shadow: getComputedStyle(bubble).boxShadow,
+            agentBubble: bubble.matches(".mj_Markdown"),
+        };
     });
     const header = document.querySelector(".mj_ChatHeader").getBoundingClientRect();
     return {
+        cardShadow,
         bar: rel(root),
         belowHeader: b.top - header.bottom,
         paneWidth: root.parentElement.getBoundingClientRect().width,
@@ -232,9 +242,10 @@ function verify(label, m, phone, theme) {
     check(`${label} current match count`, m.matches.filter((hit) => hit.state === "current").length, 1);
     check(`${label} other match count`, m.matches.filter((hit) => hit.state === "other").length, 4);
     for (const [i, hit] of m.matches.entries()) {
-        // The incoming bubble retains its own inset border; the outer ring is the same.
+        // The incoming prose bubble retains its card shadow; the outer ring is the same.
+        const expected = hit.agentBubble ? `${c[hit.state]}, ${m.cardShadow}` : c[hit.state];
         const ringShadow = hit.shadow.replace(`, ${ring}`, "");
-        check(`${label} ${hit.state} match ${i} ring`, ringShadow, c[hit.state]);
+        check(`${label} ${hit.state} match ${i} ring`, ringShadow, expected);
     }
 }
 
