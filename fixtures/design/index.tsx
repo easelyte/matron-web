@@ -583,7 +583,7 @@ function mountChats(): void {
     }
     // The touch check opens chats through the same client action as the production rows and pins.
     // There is no journal database in the harness, so supply the selected chat locally.
-    if (params.get("tap") === "1") {
+    if (params.get("tap") === "1" || params.has("sidebarSubagents")) {
         stub.selectConversation = async (id: string) => {
             (client as unknown as { patch: (state: Partial<ClientState>) => void }).patch({
                 selectedConversationId: id,
@@ -1022,6 +1022,47 @@ function mountChats(): void {
               }
             : {}),
     };
+    if (params.has("sidebarSubagents")) {
+        const template = state.conversations.find((conversation) => conversation.id === selected)!;
+        const rows = ["Parent chat", "Next chat", "Third chat", "Fourth chat", "Done helpers"].map((title, i) => ({
+            ...template,
+            id: i === 0 ? selected : `sidebar-chat-${i}`,
+            title,
+            snippet: "Review the notes.",
+            created_at: CHATS_DEMO_NOW - (i + 1) * 60000,
+            last_ts: CHATS_DEMO_NOW - (i + 1) * 60000,
+            unread_count: i === 0 || i === 1 ? 1 : 0,
+            session_state: "idle" as const,
+            agent_device_name: "box-a",
+        }));
+        state.conversations = rows;
+        state.journalPins = [];
+        state.agents = [{ device_id: template.agent_device_id!, name: "box-a" }];
+        state.agentDevices = state.agentDevices
+            ?.filter((agent) => agent.device_id === template.agent_device_id)
+            .map((agent) => ({ ...agent, name: "box-a" }));
+        state.inboxItems = [];
+        state.events = [];
+        state.collapsedSubagentParentIds = new Set();
+        if (params.get("sidebarSubagents") !== "plain") {
+            for (const [parent, count] of [
+                [rows[0], 10],
+                [rows[4], 2],
+            ] as const) {
+                for (let i = 0; i < count; i++) {
+                    state.conversations.push({
+                        ...parent,
+                        id: `${parent.id}-helper-${i}`,
+                        title: `Helper ${i + 1}`,
+                        parent_convo_id: parent.id,
+                        created_at: parent.created_at + i,
+                        unread_count: count === 10 && i === 0 ? 2 : 0,
+                        session_state: count === 10 && i === 9 ? "running" : "done",
+                    });
+                }
+            }
+        }
+    }
     if (params.has("helperCard")) {
         if (params.has("subagents")) localStorage.setItem("matron.showTheWork", "true");
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;

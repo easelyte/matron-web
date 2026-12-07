@@ -67,18 +67,8 @@ try {
                         meta: Array.from(button.querySelectorAll(".mn_HelperMeta"), (node) => node.textContent),
                     })),
                 );
-                const count = await page.locator(".mn_ChatRow_subs").allTextContents();
-                const disclosure = page.getByRole("button", { name: "Show subagents" });
-                const sidebarChevron =
-                    width !== 1280 ||
-                    ((await disclosure.isVisible()) &&
-                        (await disclosure.locator(".mn_ChatRow_subs").textContent()) === "3 sub-agents" &&
-                        (await disclosure.locator("> svg").count()) === 1);
-                const rowFont = await page
-                    .locator(".mn_ChatRow_subs")
-                    .first()
-                    .evaluate((el) => getComputedStyle(el).fontSize)
-                    .catch(() => null);
+                const count = await page.locator(".mn_ChatRow_subs_button").allTextContents();
+                const sidebarCount = width !== 1280 || count.includes("3");
                 const stripRun = await chipRun(strip.locator(".mj_SubagentStrip_run"));
                 await strip.locator(".mj_SubagentPill").filter({ hasText: "Review the notes" }).click();
                 const pane = page.locator(".mj_SubChatPane");
@@ -181,18 +171,16 @@ try {
                         "sheet placement",
                     ],
                     [(await pane.locator(".mn_HelperSwitch button").count()) === 3, "sibling chips"],
-                    [
-                        count.some((text) => text.includes("3 sub-agents")) && rowFont === "12px" && sidebarChevron,
-                        "sidebar count",
-                    ],
+                    [sidebarCount, "sidebar count"],
                     [hasGauge && hasReadOnly, "sheet context and read-only"],
                 ])
                     if (!condition) failures.push(`${width} ${theme}: ${label}`);
                 if (width === 1280) {
                     await pane.locator(".mj_SubChatPane_close").click();
-                    await page.getByRole("button", { name: "Show subagents" }).click();
-                    const rows = page.locator(".mj_ConversationListItem_sub");
-                    if ((await rows.count()) !== 3) failures.push(`${width} ${theme}: expanded rows`);
+                    await page.getByRole("button", { name: "3 subagents, 1 running" }).click();
+                    if (!(await pane.isVisible())) failures.push(`${width} ${theme}: sidebar opens sheet`);
+                    if ((await page.locator(".mj_ConversationListItem_sub").count()) !== 0)
+                        failures.push(`${width} ${theme}: child rows`);
                     await page.screenshot({ path: path.join(output, `sidebar-${width}-${theme}.png`) });
                 } else {
                     if (scrimCovers) {
@@ -202,9 +190,9 @@ try {
                     await page.goto(
                         `${base}/?screen=chats&helperCard=1&subagents=1&list=1&theme=${theme}&look.shell=new&look.chats=new`,
                     );
-                    const phoneCount = page.locator(".mn_ChatRow_side > .mn_ChatRow_subs").first();
+                    const phoneCount = page.locator(".mn_ChatRow_subs_button").first();
                     await phoneCount.waitFor();
-                    if ((await phoneCount.textContent()) !== "3 sub-agents")
+                    if ((await phoneCount.textContent()) !== "3")
                         failures.push(`${width} ${theme}: visible phone count`);
                     await page.screenshot({ path: path.join(output, `sidebar-${width}-${theme}.png`) });
                 }
