@@ -38,6 +38,7 @@ import type {
 } from "../../types";
 import { useLazyMediaUrl } from "../page/lazy-media";
 import { NeedsYouPill } from "../page/parts";
+import { TrackerHeadArrows, TrackerHeadStacked } from "../shell/HistoryArrows";
 import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
 import { PillButton } from "../primitives/primitives";
 import { SHELL_PHONE_MAX, SHELL_STACKED_MAX } from "../shell/shell-layout";
@@ -581,7 +582,12 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
     );
     const sidebar = (
         <nav className="mn_PxSide" aria-label="Projects">
-            <h2 className="mn_PxSide_title">Projects</h2>
+            <h2 className="mn_PxSide_title">
+                Projects
+                <TrackerHeadStacked.Provider value={true}>
+                    <TrackerHeadArrows />
+                </TrackerHeadStacked.Provider>
+            </h2>
             {pages(true)}
         </nav>
     );
@@ -782,6 +788,11 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                             {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
                             <span className="mn_Spacer" />
                             {page.kind === "week" ? viewSwitch : null}
+                            {stacked && (
+                                <TrackerHeadStacked.Provider value={true}>
+                                    <TrackerHeadArrows />
+                                </TrackerHeadStacked.Provider>
+                            )}
                         </header>
                         {body}
                         {phone && page.kind === "week" ? (
