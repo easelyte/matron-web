@@ -25,7 +25,7 @@ import type {
     TimelineWeek,
     TimelineWeekSummary,
 } from "../../types";
-import type { ProjectsPage, ProjectsView } from "./model";
+import type { ProjectsPage } from "./model";
 import { ProjectsScreen, type Loaded } from "./ProjectsScreen";
 
 type ListPage = { total: number; rows: TimelineListRow[] };
@@ -49,7 +49,6 @@ class ProjectsCache {
     long: Loaded<ListPage> = undefined;
     finished: Loaded<TimelineFinishedPage> = undefined;
     page: ProjectsPage = LOADING_PAGE;
-    view: ProjectsView = "tiles";
     query = "";
     openWeeks: ReadonlySet<string> = new Set();
     moreWeeksError = false;
@@ -357,11 +356,6 @@ export function ProjectsMount({
                 }}
                 detail={detail}
                 selectedProject={selectedProject}
-                view={cache.view}
-                onView={(view) => {
-                    cache.view = view;
-                    cache.changed();
-                }}
                 query={cache.query}
                 onQuery={(query) => {
                     cache.query = query;

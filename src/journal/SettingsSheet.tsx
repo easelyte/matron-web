@@ -1359,6 +1359,7 @@ export function SettingsSheet({
     return (
         <div
             className="mj_SettingsScrim"
+            data-palette={settingsLook === "current" ? "current" : undefined}
             // Close only on a press that began on the scrim, so a text-selection drag out of the
             // sheet does not dismiss it.
             onPointerDown={(event) => {

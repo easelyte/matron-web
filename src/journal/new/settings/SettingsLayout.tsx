@@ -34,6 +34,7 @@ import { SearchCapsule } from "../primitives/primitives";
 import { DetailBack } from "../shell/BackHistory";
 import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
 import { FIRST_GROUP, matchGroups, SETTINGS_GROUPS, type SettingsGroupKey } from "./groups";
+import "../legacy-palette.pcss";
 import "./settings.pcss";
 
 let lastGroup: SettingsGroupKey | undefined;

@@ -544,6 +544,22 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxFilter_field {
     flex: 1;
     min-width: 0;
+    border-color: var(--matron-line-default);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_PxFilter_field:focus-within {
+    border-color: var(--matron-accent-fill);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_PxFilter_field .mj_SearchField_icon,
+[data-look="new"] .mn_PxFilter_field .mj_SearchField_input::placeholder {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_PxFilter_field .mj_SearchField_input {
+    color: var(--matron-text-primary);
 }
 
 [data-look="new"] .mn_PxFilter_count {
@@ -876,4 +892,82 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mj_TrackerPane:has(.mn_PxHost) {
     background: var(--matron-surface-page);
     color: var(--matron-text-primary);
+}
+
+/* All projects: keep the week cards, but give the directory a denser grid and shorter body. */
+[data-look="new"] .mn_PxAllGrid {
+    --mn-projects-directory-min: 240px;
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, max(var(--mn-projects-directory-min), calc((100% - 2 * var(--matron-space-6)) / 3))), 1fr)
+    );
+    gap: var(--matron-space-6);
+}
+
+[data-look="new"] .mn_PxAllGrid .mn_PxCard {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+}
+
+[data-look="new"] .mn_PxAllGrid .mn_PxCard_body {
+    flex: 1;
+    min-width: 0;
+}
+
+[data-look="new"] .mn_PxAllGrid .mn_PxCard_title {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: var(--matron-line-body-ratio);
+}
+
+[data-look="new"] .mn_PxAllMoved {
+    overflow: hidden;
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-meta);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+[data-look="new"] .mn_PxAllGrid .mn_PxCard_project {
+    overflow-wrap: anywhere;
+}
+
+[data-look="new"] .mn_PxAllGrid .mn_PxMarks {
+    margin-top: auto;
+    gap: var(--matron-space-2) var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PxAllGrid .mn_PxFlat_count {
+    margin-left: auto;
+}
+
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAllGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAllGrid .mn_PxCard_body {
+    padding: var(--matron-space-4);
+}
+
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAllGrid .mn_PxCard_title {
+    min-height: calc(2 * var(--matron-line-body-ratio) * var(--matron-type-title));
+}
+
+[data-look="new"] .mn_PxHost[data-layout="phone"] .mn_PxAllGrid .mn_PxFlat_count {
+    margin-left: 0;
+}
+
+[data-look="new"] .mn_PxAllGrid .mn_NeedPill {
+    padding: 0 var(--matron-pill-pad-right) 0 var(--matron-pill-pad-left);
+}
+
+[data-look="new"] .mn_PxAllMoved {
+    line-height: var(--matron-line-meta);
 }
