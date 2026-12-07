@@ -317,7 +317,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     const list = (
         <section className="mn_SharedList" aria-label="Shared with">
             <header>
-                <h4>Shared with</h4>
+                <h4 aria-label="Shared with">Shared with</h4>
                 <button type="button" className="mn_ShareButton" onClick={open}>
                     {kind === "project" ? "Transfer ownership" : "Share"}
                 </button>

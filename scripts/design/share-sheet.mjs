@@ -30,6 +30,10 @@ async function geometry(page, selector, expected) {
                 width: r.width,
                 height: r.height,
                 position: c.position,
+                color: c.color,
+                transform: c.textTransform,
+                tracking: c.letterSpacing,
+                direction: c.flexDirection,
                 padding: c.padding,
                 radius: c.borderRadius,
                 font: c.fontSize,
@@ -103,6 +107,11 @@ try {
                             height: 22,
                             align: phone ? "center" : "start",
                         });
+                        await geometry(page, ".mn_ShareClose", {
+                            width: phone ? 44 : 32,
+                            height: phone ? 44 : 32,
+                            radius: "50%",
+                        });
                         await geometry(page, ".mn_ShareContent", {
                             padding: phone ? "16px 16px 8px" : "12px 12px 8px",
                             gap: "6px",
@@ -132,6 +141,15 @@ try {
                                 width: phone ? 358 : 496,
                                 radius: phone ? "999px" : "7px",
                             });
+                            await geometry(page, '.mn_ShareSegment button[aria-pressed="true"]', {
+                                color: phone
+                                    ? theme === "light"
+                                        ? "rgb(27, 24, 21)"
+                                        : "rgb(230, 234, 241)"
+                                    : theme === "light"
+                                      ? "rgb(255, 255, 255)"
+                                      : "rgb(22, 24, 26)",
+                            });
                             await geometry(page, ".mn_ShareSegment button", {
                                 height: phone ? 44 : 26,
                                 width: phone ? 176 : 246,
@@ -158,7 +176,12 @@ try {
                     if (["shared", "sent", "remove"].includes(state)) {
                         await section.getByRole("heading", { name: "Shared with", exact: true }).waitFor();
                         await geometry(page, ".mn_SharedList", { padding: "12px", radius: "9px" });
-                        await geometry(page, ".mn_SharedList h4", { font: "11px", weight: "600" });
+                        await geometry(page, ".mn_SharedList h4", {
+                            font: "11px",
+                            weight: "600",
+                            transform: "uppercase",
+                            tracking: "0.66px",
+                        });
                         await geometry(page, ".mn_ShareRow", {
                             height: phone ? 57 : 48.578,
                             padding: phone ? "6px 16px" : "6px 12px",
@@ -173,11 +196,17 @@ try {
                         );
                         if (state !== "remove") await section.scrollIntoViewIfNeeded();
                     }
-                    if (state === "remove")
+                    if (state === "remove") {
                         await geometry(page, ".mn_ShareSheet", {
                             width: phone ? 390 : 520,
                             radius: phone ? "16px 16px 0px 0px" : "12px",
                         });
+                        await geometry(page, ".mn_ShareContent", { padding: "14px 16px 18px" });
+                        await geometry(page, ".mn_ShareFoot", {
+                            direction: "row",
+                            padding: phone ? "6px 22px" : "6px 12px",
+                        });
+                    }
                     if (phone && (await sheet.count())) {
                         const sizes = await sheet.locator("button, input").evaluateAll((elements) =>
                             elements.map((el) => {
