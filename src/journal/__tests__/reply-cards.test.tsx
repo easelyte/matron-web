@@ -189,7 +189,7 @@ test("unmounting during a shared read does not warn or refetch offscreen", async
     }
 });
 
-test("a marker already recording an answer needs no initial read", async () => {
+test("a marker already recording an answer still reads current status", async () => {
     const client = new MatronJournalClient();
     const read = jest.spyOn(client, "readItem").mockResolvedValue({
         item,
@@ -202,9 +202,26 @@ test("a marker already recording an answer needs no initial read", async () => {
     try {
         await act(async () => root.render(<ReplyCard client={client} event={event} />));
         expect(host.textContent).toContain("Replied");
-        expect(read).not.toHaveBeenCalled();
-        await act(async () => itemEvent(client, 41));
         expect(read).toHaveBeenCalledTimes(1);
+        await act(async () => itemEvent(client, 41));
+        expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+        act(() => root.unmount());
+    }
+});
+
+test("closed reply cards show resolution and never offer reply or actions", async () => {
+    const client = new MatronJournalClient();
+    jest.spyOn(client, "readItem").mockResolvedValue({
+        item: { ...item, state: "closed", resolution: "answered" },
+        comments: [question],
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+        await act(async () => root.render(<ReplyCard client={client} event={cardEvent(41, 1)} />));
+        expect(host.querySelector(".mj_TrackerStatusPill")?.textContent).toBe("Answered");
+        expect(host.querySelector(".mj_ReplyCard_actions")).toBeNull();
     } finally {
         act(() => root.unmount());
     }

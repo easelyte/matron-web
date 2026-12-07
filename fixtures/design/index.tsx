@@ -1095,6 +1095,7 @@ function mountChats(): void {
         const mode = params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
+            ...(mode === "closed" ? { state: "closed" as const, resolution: "answered" as const, awaiting: null } : {}),
             title:
                 mode === "long"
                     ? "Review the example release and verify the remaining checklist"
@@ -1107,33 +1108,56 @@ function mountChats(): void {
             device_id: 1,
             kind: "comment" as const,
             body:
-                mode === "long"
-                    ? "The example release is ready for review. ".repeat(25)
-                    : "The example release is ready. Shall we proceed?",
+                mode === "headings"
+                    ? "The example release is ready for review. ".repeat(5) +
+                      "\n\n## What it confirms:\n\n- The checks passed.\n- " +
+                      "The remaining checklist is ready. ".repeat(25)
+                    : mode === "long"
+                      ? "The example release is ready for review. ".repeat(25)
+                      : "The example release is ready. Shall we proceed?",
             attachments: [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],
             chosen_action: mode === "answered" ? "Approve" : null,
         };
         client.readItem = async () => ({ item, comments: [comment] });
-        state.events = [
-            {
-                seq: 1,
-                ts: CHATS_DEMO_NOW,
-                convo_id: selected,
-                sender: "agent:alice",
-                type: "item",
-                payload: {
-                    action: "commented",
-                    by: "agent",
-                    num: item.num,
-                    item_id: item.id,
-                    kind: item.kind,
-                    title: item.title,
-                    comment,
-                },
-            },
-        ];
+        state.events =
+            mode === "milestone"
+                ? [
+                      {
+                          seq: 1,
+                          ts: CHATS_DEMO_NOW,
+                          convo_id: selected,
+                          sender: "agent:alice",
+                          type: "milestone",
+                          payload: {
+                              num: 42,
+                              mission_num: 10,
+                              kind: "progress",
+                              title: "Report checked against benchmarks",
+                              body: "The data confirms the results.",
+                              mission_title: "Example release",
+                          },
+                      },
+                  ]
+                : [
+                      {
+                          seq: 1,
+                          ts: CHATS_DEMO_NOW,
+                          convo_id: selected,
+                          sender: "agent:alice",
+                          type: "item",
+                          payload: {
+                              action: "commented",
+                              by: "agent",
+                              num: item.num,
+                              item_id: item.id,
+                              kind: item.kind,
+                              title: item.title,
+                              comment,
+                          },
+                      },
+                  ];
     }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-notifications")) {
