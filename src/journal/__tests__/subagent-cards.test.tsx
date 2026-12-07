@@ -121,8 +121,8 @@ describe("tool-indicator lines → steps", () => {
             text("c", "Done: it holds.", 4),
         ];
         const [turn] = assembleTurns(events);
-        expect(turn.items.map((item) => item.kind)).toEqual(["narration", "step", "step"]);
-        expect(turn.answer.map((event) => event.payload.body)).toEqual(["Done: it holds."]);
+        expect(turn.items.map((item) => item.kind)).toEqual(["step", "step"]);
+        expect(turn.answer.map((event) => event.payload.body)).toEqual(["Looking first.", "Done: it holds."]);
     });
 
     it("reads a piped read by its first stage, and web searches as searches", () => {

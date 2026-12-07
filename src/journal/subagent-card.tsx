@@ -81,7 +81,8 @@ export function subagentView(
     const items: TurnItem[] = turns.flatMap((turn) => turn.items);
     const lastTurn = turns.at(-1);
     const lastAgentEvent = [...own].reverse().find((event) => !isOperatorEvent(event));
-    const lastAnswer = lastTurn?.answer.at(-1);
+    const lastSegment = lastTurn?.segments.at(-1);
+    const lastAnswer = lastSegment?.kind === "message" ? lastSegment.event : undefined;
     const answerText = lastAnswer ? asString(lastAnswer.payload.body) : "";
 
     let running: Step | null = null;
