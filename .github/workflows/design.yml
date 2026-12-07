@@ -127,6 +127,7 @@ jobs:
             # the prototype's gutters (design/composer-width-reference.json), within 1px.
             # Wide chat panes instead share the approved 14px lane.
             - run: pnpm design:composer-width --strict
+            # Every non-reader chat row fills the prototype lane at phone and desktop widths.
             - run: pnpm design:chat-lane --strict
             # The Projects page, project page and mission page against the prototype's numbers
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off

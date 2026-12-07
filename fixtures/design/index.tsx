@@ -1128,6 +1128,22 @@ function mountChats(): void {
         );
         state.agents = state.agents.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-a" } : agent));
         const lane = params.get("parts") === "lane";
+        if (lane) {
+            state.textStreams = {
+                "example-stream": "The next example has passed the review. ".repeat(14),
+            };
+            const parent = state.conversations.find((conversation) => conversation.id === selected)!;
+            state.conversations.push({
+                ...parent,
+                id: "example-helper",
+                parent_convo_id: selected,
+                title: "Review the notes",
+                snippet: "The notes are ready.",
+                created_at: CHATS_DEMO_NOW + 904,
+                session_state: "done",
+                session_outcome: "completed",
+            });
+        }
         const mode = lane ? "long" : params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
@@ -1211,6 +1227,26 @@ function mountChats(): void {
                               comment,
                           },
                       },
+                      ...(lane
+                          ? [
+                                {
+                                    seq: 2001,
+                                    ts: CHATS_DEMO_NOW + 2001,
+                                    convo_id: selected,
+                                    sender: "user:alice",
+                                    type: "item",
+                                    payload: {
+                                        action: "commented",
+                                        by: "user",
+                                        num: item.num,
+                                        item_id: item.id,
+                                        kind: item.kind,
+                                        title: item.title,
+                                        comment: { body: "Approved", chosen_action: "Approve" },
+                                    },
+                                },
+                            ]
+                          : []),
                   ];
     }
     (client as unknown as { state: ClientState }).state = state;
@@ -1254,8 +1290,20 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
             events: [
                 ...(timeline.events ?? []),
                 ...(cards.events ?? []).filter((event) => event.seq > 100),
+                ...mediaPartsEvents(now, convoId).map((event, index) => ({
+                    ...event,
+                    seq: 900 + index,
+                    ts: now + 900 + index,
+                })),
+                {
+                    ...message(950, "The example review is ready."),
+                    payload: {
+                        body: "The example review is ready.",
+                        notice: { kind: "room_message", icon: "💬", summary: "bob: The example review is ready." },
+                    },
+                },
                 message(1000, "Short example", true),
-                message(1001, "Please review the example release and report the results. ".repeat(30), true),
+                message(1001, "Please review the example release and report the results. ".repeat(14), true),
                 message(
                     1002,
                     "The example release is ready. ".repeat(40) +

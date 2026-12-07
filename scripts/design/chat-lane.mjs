@@ -6,8 +6,9 @@ Please see LICENSE files in the repository root for full details.
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
-import { openPage, serve } from "./lib.mjs";
+import { ensureDesign, openPage, serve } from "./lib.mjs";
 
+ensureDesign();
 const { server, base } = await serve();
 const browser = await chromium.launch();
 let failures = 0,
@@ -15,7 +16,8 @@ let failures = 0,
 // Use an exact pane width at the breakpoint; 881px of viewport would instead
 // include the rail and chat list. A tall viewport mounts the whole virtualized fixture.
 const shots = process.env.LANE_SHOTS;
-const narrow = {};
+// Live prototype measurements (indentdemo=1, indent=1), identical in both themes.
+const reference = { 390: [14, 362], 1440: [14, 895], 1920: [14, 1375] };
 try {
     for (const theme of ["light", "dark"]) {
         for (const width of [1440, 1920, 1280, 881, 880, 390]) {
@@ -23,11 +25,15 @@ try {
                 viewport: { width: width === 881 || width === 880 ? 1440 : width, height: 6000 },
                 theme,
                 now: Date.parse("2026-06-10T10:42:00Z"),
-                url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&parts=lane`,
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&parts=lane&theme=${theme}`,
             });
             try {
                 await page.locator(".mj_ChatView_messageList").waitFor();
                 await page.evaluate(() => document.fonts.ready);
+                // Cards in a disclosure run must share the lane when the run is opened, too.
+                await page
+                    .locator(".mj_SystemGroup")
+                    .evaluateAll((groups) => groups.forEach((group) => (group.open = true)));
                 if (width === 881 || width === 880) {
                     await page.evaluate((w) => {
                         const pane = document.querySelector(".mj_ChatView_body");
@@ -41,9 +47,24 @@ try {
                         const r = n.getBoundingClientRect();
                         return [r.left - pane.left, r.right - pane.left, r.width];
                     };
-                    const get = (s) => [...document.querySelectorAll(s)].map(rect);
+                    const get = (s) =>
+                        [...document.querySelectorAll(s)].filter((n) => n.getBoundingClientRect().height > 0).map(rect);
                     const selectors = {
                         system: ".mj_EventTile_systemNotice .mj_EventTile_line",
+                        systemGroup: ".mj_SystemGroup",
+                        stream: ".mj_Markdown_streaming",
+                        rows: '.mj_EventTile[data-self="false"] > .mj_EventTile_line',
+                        tracker: ".mj_ItemEmbed",
+                        replied: ".mj_ReplyCard_answered",
+                        agentReply: ".mj_ReplyCard:not(.mj_ReplyCard_answered)",
+                        queued: ".mj_QueuedReleaseCard",
+                        room: '[data-notice-kind="room_message"]',
+                        ask: ".mj_AskCard",
+                        sharing: ".mn_SharingCard",
+                        attachment:
+                            ".mj_EventTile[data-self=false] :is(.mj_File, .mj_MediaExpired, .mj_Audio, .mn_VoicePlayer)",
+                        helper: ".mj_SubagentCard",
+                        steps: ".mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle",
                         tool: ".mj_TurnCard",
                         cards: ".mj_PromptCard, .mj_ItemEmbed, .mn_SharingCard, .mj_SystemCard",
                         agent: ".mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown",
@@ -53,7 +74,7 @@ try {
                     const geometry = Object.fromEntries(Object.entries(selectors).map(([k, s]) => [k, get(s)]));
                     const prose = [
                         ...document.querySelectorAll(
-                            ".mj_EventTile[data-self=false] .mj_Markdown p, .mj_ReplyCard_body .mj_TrackerProse p",
+                            ".mj_EventTile[data-self=false] .mj_Markdown :is(p,ul,ol,.mj_MarkdownRaw), .mj_ReplyCard_body .mj_TrackerProse p",
                         ),
                     ].map((n) => {
                         const probe = document.createElement("span");
@@ -61,7 +82,7 @@ try {
                         n.append(probe);
                         const cap = probe.getBoundingClientRect().width;
                         probe.remove();
-                        return [rect(n)[2], Math.min(cap, 608), n.textContent.length];
+                        return [rect(n)[2], cap, n.textContent.length];
                     });
                     const tables = [...document.querySelectorAll(".mn_MarkdownTable")].map((n) => {
                         const table = n.querySelector("table");
@@ -129,6 +150,42 @@ try {
                     });
                     return {
                         width: pane.width,
+                        lane: (() => {
+                            const list = document.querySelector(".mj_ChatView_messageList");
+                            const style = getComputedStyle(list);
+                            return [
+                                rect(list)[0] + parseFloat(style.paddingLeft),
+                                rect(list)[2] - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                            ];
+                        })(),
+                        authors: [...document.querySelectorAll(".mj_SenderName:has(.mn_SenderInitial)")]
+                            .filter((n) => n.getBoundingClientRect().height > 0)
+                            .map((n) => {
+                                const avatar = n.querySelector(".mn_SenderInitial").getBoundingClientRect();
+                                const name = n.querySelector(".mj_SenderName_displayName").getBoundingClientRect();
+                                const time = n.querySelector("time")?.getBoundingClientRect();
+                                const streaming = n.parentElement.querySelector(".mj_Markdown_streaming");
+                                const line = n.getBoundingClientRect();
+                                return (
+                                    avatar.left < name.left &&
+                                    (!time || name.right <= time.left + 1) &&
+                                    line.bottom <=
+                                        n.parentElement.querySelector(".mj_EventTile_line").getBoundingClientRect()
+                                            .top +
+                                            1 &&
+                                    [avatar, name, ...(streaming ? [] : [time])].every(
+                                        (r) => r && r.top >= line.top - 1 && r.bottom <= line.bottom + 1,
+                                    )
+                                );
+                            }),
+                        surfaces: [
+                            ...document.querySelectorAll(
+                                ".mj_EventTile[data-self=false] :is(.mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body) > .mj_Markdown",
+                            ),
+                        ].map((n) => {
+                            const style = getComputedStyle(n);
+                            return [style.backgroundColor, style.boxShadow, style.paddingLeft, style.paddingRight];
+                        }),
                         geometry,
                         prose,
                         agentText: get(
@@ -141,7 +198,6 @@ try {
                             '.mj_EventTile[data-self="false"] .mj_Markdown > :is(h1,h2,h3,h4,h5,h6,blockquote)',
                         ),
                         replies: get(".mj_ReplyCard_body .mj_TrackerProse"),
-                        replyCards: get(".mj_ReplyCard"),
                         tables,
                         buttons,
                         code: [...document.querySelectorAll(".mj_EventTile[data-self=false] .mj_Markdown pre")].map(
@@ -165,54 +221,76 @@ try {
                 };
                 const near = (a, b) => Math.abs(a - b) <= 1;
                 const wide = result.width > 880;
-                if (wide) {
-                    for (const [name, boxes] of Object.entries(result.geometry)) {
-                        check(name + " present", boxes.length > 0, boxes);
-                        for (const box of boxes)
-                            check(
-                                name,
-                                near(box[1], result.width - 14) &&
-                                    (name === "own" ? box[2] <= 521 : near(box[0], name === "agent" ? 43 : 14)),
-                                box,
-                            );
+                const [left, laneWidth] = result.lane;
+                const rightEdge = left + laneWidth;
+                check("prototype gutter", near(left, 14) && near(rightEdge, result.width - 14), result.lane);
+                if (reference[width]) {
+                    check(
+                        "prototype lane",
+                        result.lane.every((v, i) => near(v, reference[width][i])),
+                        result.lane,
+                    );
+                }
+                for (const [name, boxes] of Object.entries(result.geometry)) {
+                    check(name + " present", boxes.length > 0, boxes);
+                    for (const box of boxes) {
+                        if (name === "composer" && !wide) continue;
+                        check(
+                            name,
+                            near(box[1], rightEdge) &&
+                                (name === "own"
+                                    ? box[0] >= left && box[2] <= (wide ? 520 : laneWidth * 0.86) + 1
+                                    : near(box[0], left) && near(box[2], laneWidth)),
+                            box,
+                        );
                     }
-                    // Both grouped and standalone bubbles use the approved 29px author indent
-                    // and 10px text padding; the shared bubble style does not alter the lane.
-                    check("agent text present", result.agentText.length >= 3, result.agentText);
-                    for (const b of result.agentText)
-                        check("agent inner lane", near(b[0], 43) && near(b[1], result.width - 14), b);
-                    for (const b of result.paragraphs)
-                        check("paragraph inset and cap", near(b[0], 53) && b[2] <= 609, b);
+                }
+                check(
+                    "avatar in name line",
+                    result.authors.length > 0 && result.authors.every(Boolean),
+                    result.authors,
+                );
+                check("agent text present", result.agentText.length >= 2, result.agentText);
+                for (const b of result.agentText)
+                    check("agent inner lane", near(b[0], left) && near(b[2], laneWidth), b);
+                for (const s of result.surfaces)
+                    check(
+                        "transparent prose block without side padding",
+                        s.join("|") === "rgba(0, 0, 0, 0)|none|0px|0px",
+                        s,
+                    );
+                for (const b of result.paragraphs) check("paragraph text inset", near(b[0], left + 10), b);
+                check("prose present", result.prose.length > 0, result.prose);
+                for (const p of result.prose) check("prose cap", p[0] <= p[1] + 1, p);
+                check("code present", result.code.length > 0, result.code);
+                for (const [b, available] of result.code)
+                    check("code fills lane", near(b[0], left) && near(b[1], rightEdge) && near(b[2], available), {
+                        b,
+                        available,
+                    });
+                if (wide) {
                     check(
                         "own reaches cap",
                         result.geometry.own.some((b) => near(b[2], 520)),
                         result.geometry.own,
                     );
                     check("text blocks present", result.textBlocks.length > 0, result.textBlocks);
-                    for (const b of result.textBlocks)
-                        check(
-                            "non-paragraph blocks fill text lane",
-                            near(b[0], 53) && near(b[1], result.width - 24),
-                            b,
-                        );
-                    check("reply present", result.replies.length > 0, result.replies);
-                    for (const b of result.replies) check("reply comment cap", near(b[0], 25) && near(b[2], 608), b);
-                    for (const b of result.replyCards)
-                        check("reply card lane", near(b[0], 14) && near(b[1], result.width - 14), b);
-                    check("prose present", result.prose.length > 0, result.prose);
-                    for (const p of result.prose) check("prose cap", p[0] <= p[1] + 1, p);
+                    check("reply prose present", result.replies.length > 0, result.replies);
+                    for (const b of result.replies)
+                        check("reply comment cap", near(b[0], left + 11) && near(b[2], 608), b);
                     if (width === 1920)
                         check(
                             "long prose reaches cap",
                             result.prose.some((p) => p[2] > 500 && near(p[0], p[1])),
                             result.prose,
                         );
+                    for (const b of result.textBlocks)
+                        check("structural text fills lane", near(b[0], left) && near(b[1], rightEdge), b);
                     for (const t of result.tables)
                         check(
-                            "closed table",
+                            "closed content-sized table",
                             t.closed &&
-                                near(t.box[0], 53) &&
-                                t.box[2] <= result.width - 77 &&
+                                near(t.box[0], left) &&
                                 near(t.box[2], Math.min(t.content, t.available)) &&
                                 near(t.scrolled, t.scroll - t.client) &&
                                 near(t.inner, Math.max(t.minimum, Math.min(t.content - 2, t.client))) &&
@@ -233,15 +311,6 @@ try {
                             result.tables.some((t) => t.scrolled > 1),
                             result.tables,
                         );
-                    check("code present", result.code.length > 0, result.code);
-                    for (const [b, available] of result.code)
-                        check(
-                            "code fills inset message body",
-                            near(b[0], 53) && near(b[1], result.width - 24) && near(b[2], available),
-                            { b, available },
-                        );
-                } else {
-                    narrow[theme + "-" + width] = result.geometry;
                 }
                 for (const { b, right, left, sharing, spawn, system, card } of result.buttons)
                     if (b.length === 2) {
@@ -276,8 +345,12 @@ try {
                     await page.screenshot({ path: path.join(shots, `${width}-light-overview.png`) });
                     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
                     for (const [name, selector] of [
-                        ["prose", ".mn_MarkdownTable"],
-                        ["cards", ".mn_SharingCard"],
+                        [
+                            "prose",
+                            '.mj_EventTile[data-self=false] .mj_Markdown > p:has-text("The example release is ready.")',
+                        ],
+                        ["structure", ".mn_MarkdownTable"],
+                        ["cards", ".mj_QueuedReleaseCard"],
                         ["reply", ".mj_ReplyCard"],
                     ]) {
                         const el = page.locator(selector).first();
@@ -285,10 +358,42 @@ try {
                             n.scrollTop = name === "cards" ? 0 : n.scrollHeight;
                         }, name);
                         await page.waitForTimeout(200);
+                        if (name === "reply") {
+                            await page
+                                .locator(".mj_SystemGroup")
+                                .evaluateAll((groups) => groups.forEach((group) => (group.open = true)));
+                        }
                         if (await el.count()) {
                             await el.scrollIntoViewIfNeeded();
                             await page.screenshot({ path: path.join(shots, `${width}-light-${name}.png`) });
                         }
+                    }
+                }
+                if (reference[width]) {
+                    // The same fixture in Developer view exposes the individual tools and diffs,
+                    // not just their folded steps line.
+                    await page.setViewportSize({ width, height: 6000 });
+                    await page.evaluate(() => {
+                        localStorage.setItem("matron.showTheWork", "true");
+                        window.dispatchEvent(new StorageEvent("storage", { key: "matron.showTheWork" }));
+                    });
+                    await page.locator(".mj_ToolCard").first().waitFor();
+                    const devRows = await page.evaluate(() => {
+                        const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
+                        return Object.fromEntries(
+                            [".mj_ToolCard", ".mj_DiffCard", ".mj_HelperTile .mj_SubagentCard"].map((selector) => [
+                                selector,
+                                [...document.querySelectorAll(selector)].map((n) => {
+                                    const r = n.getBoundingClientRect();
+                                    return [r.left - pane.left, r.width];
+                                }),
+                            ]),
+                        );
+                    });
+                    for (const [kind, rows] of Object.entries(devRows)) {
+                        check("developer " + kind + " present", rows.length > 0, rows);
+                        for (const row of rows)
+                            check("developer " + kind, near(row[0], left) && near(row[1], laneWidth), row);
                     }
                 }
             } finally {
@@ -299,22 +404,6 @@ try {
 } finally {
     await browser.close();
     server.close();
-}
-// Narrow geometry was recorded on fork/main (96f6f2d) with this same fixture.
-if (process.env.LANE_RECORD) fs.writeFileSync(process.env.LANE_RECORD, JSON.stringify(narrow, null, 2));
-else {
-    const reference = JSON.parse(fs.readFileSync(new URL("./chat-lane-narrow.json", import.meta.url)));
-    for (const [key, geometry] of Object.entries(narrow))
-        for (const [name, boxes] of Object.entries(geometry)) {
-            checks++;
-            if (
-                boxes.length !== reference[key][name].length ||
-                boxes.some((b, i) => b.some((v, j) => Math.abs(v - reference[key][name][i][j]) > 1))
-            ) {
-                console.log("FAIL narrow baseline", key, name);
-                failures++;
-            }
-        }
 }
 console.log(`Chat lane: ${checks - failures}/${checks} passed; ${failures} differences`);
 if (failures && process.argv.includes("--strict")) process.exitCode = 1;
