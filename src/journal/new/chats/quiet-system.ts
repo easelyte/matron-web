@@ -303,9 +303,14 @@ export function authorRun() {
             return false;
         }
         const own = isOperatorEvent(event);
+        const notice =
+            quietSystemEvent(event) ||
+            (own && systemNotice(event) !== null) ||
+            (event.type === "permission_request" &&
+                ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind)));
         const isMessage =
             (event.type === "text" || (own && ["image", "file"].includes(event.type))) &&
-            !quietSystemEvent(event) &&
+            !notice &&
             !eventToStep(event);
         if (isMessage) {
             const previous = intro ?? message;
@@ -316,7 +321,7 @@ export function authorRun() {
             return own ? fallback : continuation;
         }
         if (message && !isOperatorEvent(message)) return true;
-        if (own || quietSystemEvent(event)) return fallback;
+        if (own || notice) return fallback;
         if (intro) return sameTimelineSection(intro, event);
         intro = event;
         return false;

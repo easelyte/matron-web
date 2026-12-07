@@ -188,4 +188,16 @@ test("author runs skip cards and steps but break on another message author, own 
     expect(run(text(12))).toBe(true);
     run();
     expect(run(text(13))).toBe(false);
+
+    // Cards that have their own compact heading cannot introduce an author header.
+    expect(run(text(14, "user:alice"))).toBe(false);
+    expect(run(event(15, "permission_request", { kind: "agent_spawn", request_id: "example", task: "Review" }))).toBe(
+        false,
+    );
+    expect(run(text(16))).toBe(false);
+
+    // A work row with a real author header introduces the next message run.
+    expect(run(text(17, "user:alice"))).toBe(false);
+    expect(run(event(18, "tool_output", { command: "Review" }))).toBe(false);
+    expect(run(text(19))).toBe(true);
 });
