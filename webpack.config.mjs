@@ -161,6 +161,17 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 10,
                     },
+                    // The new look's drawings and primitives are used by most of its lazy screens.
+                    // Without this group every screen's chunk carried its own copy of the full
+                    // drawing set; one shared download is fetched once and cached.
+                    newLookShared: {
+                        name: "new-look-shared",
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/]new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/]primitives\.tsx)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 10,
+                    },
                 },
             },
             // pdf.js ships pdf.worker.min.mjs already minified; re-running Terser over it breaks
