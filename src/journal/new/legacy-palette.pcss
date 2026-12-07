@@ -1,0 +1,51 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Compatibility palette for the shared controls, loading frames and dialogs.
+   Their current-look rules still read --mj-* (including gradients and shadows).
+   Rebind those roles at the new look boundary, not at :root, so the old look
+   retains its own palette. New components should use --matron-* directly. */
+[data-look="new"],
+[data-shell="new"] {
+    --mj-color-bg-canvas-default: var(--matron-surface-card);
+    --mj-color-bg-sidebar: var(--matron-surface-sunken);
+    --mj-color-bg-canvas-raised: var(--matron-surface-page);
+    --mj-color-bg-chat-canvas: var(--matron-surface-page);
+    --mj-color-bg-scrim-drag: var(--matron-surface-scrim);
+    --mj-color-bg-subtle-primary: var(--matron-surface-sunken);
+    --mj-color-bg-subtle-secondary: var(--matron-surface-sunken);
+    --mj-color-bg-usage-track: var(--matron-usage-track);
+    --mj-color-border-disabled: var(--matron-line-default);
+    --mj-color-border-interactive-primary: var(--matron-line-default);
+    --mj-color-border-interactive-secondary: var(--matron-line-default);
+    --mj-color-border-subtle: var(--matron-line-default);
+    --mj-color-border-strong: var(--matron-line-default);
+    --mj-color-icon-secondary: var(--matron-text-secondary);
+    --mj-color-icon-tertiary: var(--matron-text-tertiary);
+    --mj-color-text-placeholder: var(--matron-text-tertiary);
+    --mj-color-text-primary: var(--matron-text-primary);
+    --mj-color-text-secondary: var(--matron-text-secondary);
+    --mj-color-text-tertiary: var(--matron-text-tertiary);
+    --mj-scrollbar: var(--matron-line-default);
+    --mj-scrollbar-hover: var(--matron-text-tertiary);
+    --mj-scrim-modal: var(--matron-surface-scrim);
+    --mj-shadow-bubble: var(--matron-shadow-glass);
+    --mj-shadow-sm: var(--matron-shadow-glass);
+    --mj-shadow-lg: var(--matron-shadow-popover);
+    --mj-seg-on: var(--matron-surface-card);
+    --mj-upload-confirm-border: var(--matron-line-default);
+    color: var(--matron-text-primary);
+    scrollbar-color: var(--matron-line-default) transparent;
+}
+
+/* The page behind the app, including the viewport sampled by native chrome. */
+:root:has([data-shell="new"]),
+body:has([data-shell="new"]) {
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    scrollbar-color: var(--matron-line-default) transparent;
+}

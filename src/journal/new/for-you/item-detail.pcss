@@ -993,3 +993,20 @@ Please see LICENSE files in the repository root for full details.
         line-height: normal;
     }
 }
+
+/* Pending files in the item reply composer use the same palette as chat attachments. */
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_chip {
+    background: var(--matron-surface-card);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_chip .mj_TrackerAttachmentChip_size,
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_chipRemove {
+    color: var(--matron-text-tertiary);
+}
+
+[data-look="new"] .mn_FyDetail .mj_TrackerComposer_chipRemove:hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}

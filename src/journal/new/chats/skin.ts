@@ -10,6 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * chats-look.ts when the look is on.
  */
 
+import "../legacy-palette.pcss";
 import "../primitives/primitives.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";

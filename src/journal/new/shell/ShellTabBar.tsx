@@ -33,6 +33,7 @@ import { MoreNavigationContext } from "./routes";
 
 export { NewNavRail } from "./NewNavRail";
 
+import "../legacy-palette.pcss";
 import "./shell.pcss";
 import "./shell-phone.pcss";
 

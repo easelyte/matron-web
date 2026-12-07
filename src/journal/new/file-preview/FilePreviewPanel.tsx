@@ -39,6 +39,7 @@ import {
     PDF_BYTES_MAX,
     type PreviewPlacement,
 } from "./place";
+import "../legacy-palette.pcss";
 import "./file-card.pcss";
 import "./file-preview.pcss";
 import "./preview-chrome.pcss";

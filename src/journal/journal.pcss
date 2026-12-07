@@ -2398,7 +2398,7 @@ textarea {
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    background: rgb(18 16 14 / 55%);
+    background: var(--mj-scrim-modal);
     padding: 16px;
 }
 
@@ -2606,7 +2606,7 @@ textarea {
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    background: rgb(18 16 14 / 55%);
+    background: var(--mj-scrim-modal);
     padding: var(--mj-space-4x);
 }
 
@@ -2618,7 +2618,7 @@ textarea {
     gap: var(--mj-space-3x);
     box-sizing: border-box;
     overflow: auto;
-    border: 1px solid rgb(28 24 20 / 10%);
+    border: 1px solid var(--mj-upload-confirm-border);
     border-radius: var(--mj-radius-popover);
     background: var(--mj-color-bg-canvas-default);
     box-shadow: var(--mj-shadow-lg);
@@ -4799,6 +4799,11 @@ button.mj_File {
     align-items: center;
     justify-content: center;
     background: var(--mj-color-bg-canvas-raised);
+}
+
+.mj_Loading:has([data-look="new"]) {
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
 }
 
 .mj_Loading img {

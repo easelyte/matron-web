@@ -64,6 +64,8 @@
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
         "conformance": "node scripts/conformance/replay.mjs",
+        "design:no-old-palette": "node scripts/design/no-old-palette.mjs",
+        "design:palette-runtime": "node scripts/design/palette-runtime.mjs",
         "ratchet": "node scripts/design/ratchet.mjs",
         "ratchet:update": "node scripts/design/ratchet.mjs --update",
         "design:check": "node scripts/design/sync.mjs",

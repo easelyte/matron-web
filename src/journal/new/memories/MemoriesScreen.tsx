@@ -69,6 +69,7 @@ import {
     type TypeFilter,
 } from "./model";
 import { usePersistedSplit } from "../../use-persisted-split";
+import "../legacy-palette.pcss";
 import "../rich-text.pcss";
 import "./memories.pcss";
 
