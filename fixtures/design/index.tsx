@@ -1288,6 +1288,49 @@ function mountChats(): void {
                           : []),
                   ];
     }
+    if (params.get("parts") === "lane") {
+        const reply = state.events.find((event) => event.seq === 2000)!;
+        const queue = state.events.find((event) => event.type === "prompt" && event.payload.kind === "queued_release")!;
+        const message = (seq: number, body: string): JournalEvent => ({
+            seq,
+            ts: CHATS_DEMO_NOW + seq,
+            convo_id: selected,
+            sender: "agent:alice",
+            type: "text",
+            payload: { body, from: "assistant" },
+        });
+        state.events.push(
+            {
+                ...reply,
+                seq: 3000,
+                ts: CHATS_DEMO_NOW + 3000,
+                sender: "user:alice",
+                payload: {
+                    ...reply.payload,
+                    by: "user",
+                    comment: {
+                        ...(reply.payload.comment as object),
+                        id: "example-user-comment",
+                        author: "user",
+                        body: "Ready",
+                        actions: [],
+                    },
+                },
+            },
+            { ...reply, seq: 3001, ts: CHATS_DEMO_NOW + 3001 },
+            { ...queue, seq: 3002, ts: CHATS_DEMO_NOW + 3002 },
+            message(3003, "The example release is ready for review. ".repeat(24)),
+            message(
+                3004,
+                "Review the notes:\n\n- " +
+                    "Check the example notes and record the results. ".repeat(8) +
+                    "\n- Confirm the summary.\n\n1. " +
+                    "Review the examples. ".repeat(12) +
+                    "\n2. Record the results.\n\nThe notes are ready.",
+            ),
+            message(3005, "All ready."),
+        );
+    }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-notifications")) {
         const notifier = notificationsFor(client) as unknown as {

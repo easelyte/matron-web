@@ -156,14 +156,14 @@ try {
                     const number = await measure(card.locator(".mj_ReplyCard_head a"));
                     near(head.px, 10, "header inset");
                     near(head.gap, 6, "header gap");
-                    near(head.py, 8, "header top inset");
+                    near(head.py, mode === "answered" ? 6 : 5, "header top inset");
                     near(icon.width, mode === "answered" ? 13 : 16, "glyph width");
                     near(icon.height, mode === "answered" ? 13 : 16, "glyph height");
                     if (mode !== "answered")
                         assert.equal(icon.color, theme === "light" ? "rgb(119, 79, 0)" : "rgb(255, 196, 82)");
                     button(number, c, "text", phone);
                     if (mode === "answered") {
-                        near(m.height, 50, "answered height");
+                        near(m.height, 46, "answered height");
                         textStyle(head, 12, "400", c.muted);
                         assert.equal(icon.color, c.muted);
                         assert.equal(await card.locator(".mj_ReplyCard_event").count(), 0);
@@ -209,7 +209,7 @@ try {
                         }
                         if (mode === "long") {
                             near(before.height, 50.4, "3-line clamp");
-                            near(m.height, phone ? 232.75 : 210.1875, "long card height");
+                            near(m.height, phone ? 230.75 : 208.1875, "long card height");
                             assert.equal(
                                 await body.locator("p").evaluate((el) => getComputedStyle(el).webkitLineClamp),
                                 "3",

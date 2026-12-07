@@ -90,6 +90,18 @@ export function HelperMeta({
     );
 }
 
+export function HelperPaneScrim({ client }: { client: MatronJournalClient }): React.ReactElement {
+    return (
+        <div
+            data-look="new"
+            className="mn_HelperPaneScrim"
+            aria-hidden="true"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => client.closeSubChat()}
+        />
+    );
+}
+
 export function HelperPaneHeader({
     child,
     title,

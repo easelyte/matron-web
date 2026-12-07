@@ -2491,11 +2491,49 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
     [data-look="new"] .mj_SubagentStrip {
+        background: var(--matron-surface-page);
         padding-inline: var(--matron-space-5);
+        padding-top: calc(var(--matron-space-3) - var(--matron-border-hair));
         padding-bottom: var(--matron-space-2);
+    }
+    [data-look="new"] .mj_SubagentStrip_run {
+        -webkit-overflow-scrolling: touch;
+    }
+    [data-look="new"] .mj_SubagentStrip_run::-webkit-scrollbar {
+        display: none;
     }
     [data-look="new"] .mj_SubagentStrip .mj_SubagentPill {
         height: 25px;
-        max-width: 116px;
+        max-width: none;
     }
+    [data-look="new"] .mj_SubagentPill_name {
+        max-width: none;
+    }
+}
+
+/* Preserve the document reading rhythm across separate timeline rows. */
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line {
+    min-height: 0;
+}
+[data-look="new"]
+    .mj_ChatView_timeline
+    .mj_EventTile[data-self="false"]:has(.mj_Markdown)
+    + .mj_EventTile_continuation {
+    margin-top: calc(var(--matron-space-3) + var(--mn-pending-bubble-pad-y));
+}
+[data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock:has(> .mj_Markdown) + .mj_TurnBlock:has(> .mj_Markdown) {
+    margin-top: var(--mn-pending-bubble-pad-y);
+}
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_QueuedReleaseCard) + .mj_EventTile_continuation,
+[data-look="new"] .mj_ChatView_timeline .mj_SystemGroup .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile {
+    margin-top: var(--matron-space-4);
+}
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(p, ul, ol) + :is(p, ul, ol) {
+    margin-top: var(--matron-space-2);
+}
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(p, ul, ol):has(+ :is(p, ul, ol)) {
+    margin-bottom: var(--matron-space-2);
+}
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) > li {
+    margin-block: 0;
 }

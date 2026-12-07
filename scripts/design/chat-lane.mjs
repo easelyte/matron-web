@@ -151,7 +151,49 @@ try {
                             card: card && rect(card),
                         };
                     });
+                    const box = (n) => n.getBoundingClientRect();
+                    const gap = (a, b) => box(b).top - box(a).bottom;
+                    const row = (id) => document.querySelector(`[data-event-id="${id}"]`);
+                    const cards = [3000, 3001, 3002].map((id) => row(id).querySelector(".mj_PromptCard"));
+                    const blocks = [3003, 3004, 3005].map((id) => row(id).querySelector(".mj_Markdown"));
+                    const glyphs = (n) => {
+                        const range = document.createRange();
+                        range.selectNodeContents(n);
+                        return [...range.getClientRects()].filter((r) => r.width && r.height);
+                    };
+                    const list = [...blocks[1].querySelectorAll("li")].map((n) => ({
+                        lines: glyphs(n).map((r) => r.left - pane.left),
+                    }));
+                    const avatar = row(3002).querySelector(".mn_SenderInitial");
+                    const pad = (n) => ["paddingTop", "paddingBottom"].map((k) => parseFloat(getComputedStyle(n)[k]));
+                    const spacing = {
+                        avatar: avatar && [box(avatar).left - pane.left, box(avatar).width, box(avatar).height],
+                        paneLeft: pane.left,
+                        authors: [3001, 3002, 3003, 3004, 3005].map((id) => !!row(id).querySelector(".mj_SenderName")),
+                        gaps: [
+                            gap(cards[0], cards[1]),
+                            gap(cards[2], blocks[0]),
+                            gap(blocks[0], blocks[1]),
+                            gap(blocks[1], blocks[2]),
+                        ],
+                        pads: [
+                            pad(cards[0].querySelector(".mj_ReplyCard_head")),
+                            pad(cards[1].querySelector(".mj_ReplyCard_head")),
+                            pad(cards[2].querySelector(".mj_PromptHeader")),
+                            pad(cards[2]),
+                        ],
+                        paragraphs: [...blocks[1].children].slice(1).map((n) => gap(n.previousElementSibling, n)),
+                        items: [...blocks[1].querySelectorAll("li + li")].map((n) => gap(n.previousElementSibling, n)),
+                        list,
+                        prose: [
+                            box(blocks[0]).left,
+                            box(blocks[0]).width,
+                            box(blocks[0].querySelector("p")).left,
+                            box(blocks[0].querySelector("p")).width,
+                        ],
+                    };
                     return {
+                        spacing,
                         width: pane.width,
                         lane: (() => {
                             const list = document.querySelector(".mj_ChatView_messageList");
@@ -167,7 +209,6 @@ try {
                                 const avatar = n.querySelector(".mn_SenderInitial").getBoundingClientRect();
                                 const name = n.querySelector(".mj_SenderName_displayName").getBoundingClientRect();
                                 const time = n.querySelector("time")?.getBoundingClientRect();
-                                const streaming = n.parentElement.querySelector(".mj_Markdown_streaming");
                                 const line = n.getBoundingClientRect();
                                 return (
                                     avatar.left < name.left &&
@@ -176,7 +217,7 @@ try {
                                         n.parentElement.querySelector(".mj_EventTile_line").getBoundingClientRect()
                                             .top +
                                             1 &&
-                                    [avatar, name, ...(streaming ? [] : [time])].every(
+                                    [avatar, name, ...(time ? [time] : [])].every(
                                         (r) => r && r.top >= line.top - 1 && r.bottom <= line.bottom + 1,
                                     )
                                 );
@@ -215,6 +256,28 @@ try {
                         ),
                     };
                 });
+                // Chromium exposes the native ::marker layout box through CDP. Use the actual
+                // rendered marker, not an estimate from the list item's padding or font metrics.
+                const cdp = await context.newCDPSession(page);
+                const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+                const { nodeIds } = await cdp.send("DOM.querySelectorAll", {
+                    nodeId: root.nodeId,
+                    selector: '[data-event-id="3004"] li',
+                });
+                for (const [i, nodeId] of nodeIds.entries()) {
+                    const { node } = await cdp.send("DOM.describeNode", { nodeId, depth: 1, pierce: true });
+                    // The visible marker is a ::before box when the native one is hidden.
+                    const marker =
+                        node.pseudoElements?.find((p) => p.pseudoType === "before") ??
+                        node.pseudoElements?.find((p) => p.pseudoType === "marker");
+                    if (!marker) continue;
+                    const { model } = await cdp.send("DOM.getBoxModel", { nodeId: marker.nodeId });
+                    result.spacing.list[i].marker = [
+                        model.content[0] - result.spacing.paneLeft,
+                        model.content[2] - result.spacing.paneLeft,
+                    ];
+                }
+                await cdp.detach();
                 const check = (name, pass, actual) => {
                     checks++;
                     if (!pass) {
@@ -223,6 +286,54 @@ try {
                     }
                 };
                 const near = (a, b) => Math.abs(a - b) <= 1;
+                const sp = result.spacing;
+                if (process.env.LANE_METRICS) console.log("METRICS", theme, width, JSON.stringify(sp));
+                check("author run", sp.authors.join(",") === "false,true,false,false,false", sp.authors);
+                check(
+                    "22px avatar at prose edge",
+                    sp.avatar?.every((v, i) => near(v, [24, 22, 22][i])),
+                    sp.avatar,
+                );
+                for (const [i, target] of [8, 8, 11, 11].entries())
+                    check("sequence gap " + i, near(sp.gaps[i], target), sp.gaps[i]);
+                for (const [i, target] of [
+                    [6, 6],
+                    [5, 5],
+                    [4, 4],
+                    [5, 5],
+                ].entries())
+                    check(
+                        "card padding " + i,
+                        sp.pads[i].every((v, j) => near(v, target[j])),
+                        sp.pads[i],
+                    );
+                check(
+                    "paragraph/list gaps",
+                    sp.paragraphs.every((v) => near(v, 4)),
+                    sp.paragraphs,
+                );
+                check(
+                    "list item gaps",
+                    sp.items.every((v) => near(v, 0)),
+                    sp.items,
+                );
+                check(
+                    "wrapped list specimen",
+                    sp.list.some((v) => v.lines.length > 1),
+                    sp.list,
+                );
+                for (const item of sp.list) {
+                    check(
+                        "list glyph hanging indent",
+                        item.lines.every((x) => near(x, 38)),
+                        item,
+                    );
+                    check(
+                        "marker inside text edge",
+                        item.marker && near(item.marker[0], 24) && item.marker[1] <= 38 + 1,
+                        item,
+                    );
+                }
                 const wide = result.width > 880;
                 const [left, laneWidth] = result.lane;
                 const rightEdge = left + laneWidth;
@@ -526,7 +637,14 @@ try {
                         result.buttons,
                     );
                 }
-                if (shots && theme === "light" && [1440, 1920, 390].includes(width)) {
+                if (shots && theme === "dark" && [1440, 390].includes(width)) {
+                    fs.mkdirSync(shots, { recursive: true });
+                    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+                    await page.locator('[data-event-id="3004"]').scrollIntoViewIfNeeded();
+                    await page.screenshot({ path: path.join(shots, `${width}-dark.png`) });
+                    await page.setViewportSize({ width, height: 6000 });
+                }
+                if (shots && !process.env.LANE_DARK_ONLY && theme === "light" && [1440, 1920, 390].includes(width)) {
                     fs.mkdirSync(shots, { recursive: true });
                     // The tall measurement viewport mounts the entire transcript. Save one overview
                     // per size, then ordinary-height screenshots of the key specimens.
@@ -566,6 +684,8 @@ try {
                         window.dispatchEvent(new StorageEvent("storage", { key: "matron.showTheWork" }));
                     });
                     await page.locator(".mj_ToolCard").first().waitFor();
+                    await page.locator(".mj_DiffCard").first().waitFor({ state: "attached" });
+                    await page.locator(".mj_HelperTile .mj_SubagentCard").first().waitFor({ state: "attached" });
                     const devRows = await page.evaluate(() => {
                         const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
                         return Object.fromEntries(

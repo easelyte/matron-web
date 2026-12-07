@@ -780,3 +780,12 @@ Please see LICENSE files in the repository root for full details.
         min-height: 28px;
     }
 }
+
+[data-look="new"] .mj_ChatView_timeline .mj_QueuedReleaseCard {
+    padding-block: var(--mn-pending-bubble-pad-y);
+    gap: var(--mn-pending-bubble-pad-y);
+}
+[data-look="new"] .mj_ChatView_timeline .mj_QueuedReleaseCard .mj_PromptHeader {
+    margin-top: calc(-1 * var(--mn-pending-bubble-pad-y));
+    padding-block: var(--matron-space-2);
+}
