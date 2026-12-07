@@ -171,17 +171,19 @@ interface MeterProps {
     /** Spoken label, unambiguous on its own: "Claude Week". */
     name: string;
     percent: number | null;
+    reset?: string;
     /** An old reading, and how old ("sampled 2h ago"): muted, and said with the value. */
     stale?: string | null;
 }
 
 /** One label / bar / percent row inside a meter grid (Vitals and Usage share the columns). */
-function MeterRow({ label, name, percent, stale }: MeterProps): React.ReactElement {
+function MeterRow({ label, name, percent, stale, reset }: MeterProps): React.ReactElement {
     return (
         <div className={`mn_BxMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
             <span className="mn_BxMeter_label">{label}</span>
             <Bar name={name} percent={percent} stale={stale} />
             <span className="mn_BxMeter_pct">{percentText(percent)}</span>
+            {reset && <span className="mn_BxMeters_note">resets {reset}</span>}
         </div>
     );
 }
@@ -244,6 +246,7 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                                 label={meter.label}
                                 name={meter.name}
                                 percent={meter.percent}
+                                reset={meter.reset}
                                 stale={group.stale}
                             />
                         ))}
@@ -432,7 +435,7 @@ function BoxesTable({ rows, onOpen, wakeProps }: ListProps): React.ReactElement 
 
 /* ---------- List: narrow rows ---------- */
 
-function Cell({ label, name, percent, stale }: MeterProps): React.ReactElement {
+function Cell({ label, name, percent, stale, reset }: MeterProps): React.ReactElement {
     return (
         <div className={`mn_BxCellMeter mn_BxLevel_${levelClass(percent, !!stale)}`}>
             <div className="mn_BxCellMeter_head">
@@ -440,6 +443,7 @@ function Cell({ label, name, percent, stale }: MeterProps): React.ReactElement {
                 <b>{percentText(percent)}</b>
             </div>
             <Bar name={name} percent={percent} stale={stale} />
+            {reset && <span className="mn_BxMeters_note">resets {reset}</span>}
         </div>
     );
 }
@@ -475,6 +479,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
                                         label={meter.label}
                                         name={meter.name}
                                         percent={meter.percent}
+                                        reset={meter.reset}
                                         stale={group.stale}
                                     />
                                 ) : (

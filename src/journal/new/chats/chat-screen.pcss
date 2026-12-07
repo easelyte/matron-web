@@ -144,6 +144,10 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-card);
 }
 
+[data-look="new"] .mj_ChatHeader:has(.mj_HeaderMenu) {
+    z-index: 5;
+}
+
 [data-look="new"] .mj_ChatHeader:hover {
     background: var(--matron-surface-card);
 }
@@ -504,7 +508,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     align-items: center;
     gap: var(--matron-space-4);
-    height: var(--mn-pending-usage-line);
+    min-height: var(--mn-pending-usage-line);
     margin-bottom: var(--matron-space-2);
     font-size: var(--matron-type-body);
     line-height: 1.4;
@@ -529,7 +533,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: visible;
     margin-left: auto;
     color: var(--matron-text-secondary);
-    white-space: nowrap;
+    text-align: right;
 }
 
 [data-look="new"] .mn_UsagePopover .mn_UsageDetail_compact {

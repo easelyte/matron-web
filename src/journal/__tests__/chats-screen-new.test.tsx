@@ -910,6 +910,15 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         setPane(390, 390);
         const client = await render({
             coordinatorConvoId: coordinator ? CONVERSATION.id : undefined,
+            boxStatuses: {
+                7: {
+                    reported_at: T,
+                    limits: {
+                        as_of: T,
+                        lines: [{ id: "codex:codex:secondary", label: "Codex · Weekly", percent: 41 }],
+                    },
+                },
+            },
             sessionStatus: {
                 ...STATUS,
                 model_options: [
@@ -928,7 +937,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Session status"]')!;
         expect(dialog).not.toBeNull();
         expect(dialog.contains(document.activeElement)).toBe(true);
-        for (const text of ["Context", "Session", "Box vitals", "Model", "Effort"]) {
+        for (const text of ["Context", "Claude Session", "Codex Weekly", "Box vitals", "Model", "Effort"]) {
             expect(dialog.textContent).toContain(text);
         }
         await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
@@ -1232,9 +1241,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
         expect(Array.from(header().querySelectorAll(".mn_UsageDetail_head > b"), (el) => el.textContent)).toEqual([
             "Context",
-            "Session",
-            "Week",
-            "Fable",
+            "Claude Session",
+            "Claude Week",
+            "Claude Fable",
             "CPU",
             "RAM",
         ]);
@@ -1264,10 +1273,49 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
         const panel = header().querySelector(".mn_UsagePanel")!;
         const labels = Array.from(panel.querySelectorAll(".mn_UsageDetail_head > b"), (label) => label.textContent);
-        expect(labels).toEqual(["Context", "Session", "Week", "Fable"]);
+        expect(labels).toEqual(["Context", "Claude Session", "Claude Week", "Claude Fable"]);
+        expect(panel.textContent).toContain("Codex usage not reported");
         expect(panel.textContent).toContain("25% · 50k/200k");
         expect(panel.textContent).toContain("18% · 18/100 · resets 4d");
     });
+
+    it.each(["claude", "codex"])(
+        "shows both box providers on a %s session without duplicate limits",
+        async (agent_kind) => {
+            setPane(500);
+            const id = agent_kind === "claude" ? "week_all" : "codex:codex:secondary";
+            await render({
+                conversations: [{ ...CONVERSATION, agent_kind }],
+                sessionStatus: { ...STATUS, limits: [{ id, label: "Weekly", percent: 9 }] },
+                boxStatuses: {
+                    7: {
+                        reported_at: T,
+                        limits: {
+                            as_of: T,
+                            lines: [
+                                { id: "week_all", label: "Week (all models)", percent: 63, resets: "in 2 d" },
+                                { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 41, resets: "in 3 d" },
+                            ],
+                        },
+                    },
+                },
+            });
+            await lookOn();
+            await settle();
+            await act(async () =>
+                header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click(),
+            );
+            const panel = header().querySelector(".mn_UsagePanel")!;
+            expect([...panel.querySelectorAll(".mn_UsageDetail_head > b")].map((e) => e.textContent)).toEqual([
+                "Context",
+                "Claude Week",
+                "Codex Weekly",
+            ]);
+            expect(panel.textContent).toContain("63% · resets in 2 d");
+            expect(panel.textContent).toContain("41% · resets in 3 d");
+            expect(panel.textContent).not.toContain("not reported");
+        },
+    );
 
     it("keeps Files, Compact and the usage in the header on a wide pane", async () => {
         await render({ sessionStatus: STATUS });

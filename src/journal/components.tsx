@@ -4897,7 +4897,8 @@ function ChatHeader({
     const metaKey = JSON.stringify([boxName, status?.model, status?.effort, status?.workdir, room]);
     const codex = conversation?.agent_kind === "codex";
     const contextPercent = status?.context ? (normalizePercent(status.context.pct) ?? 0) : undefined;
-    const hasMeters = meters.length > 0;
+    const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
+    const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length);
     const hasRooms = rooms.length > 0;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
@@ -5024,11 +5025,13 @@ function ChatHeader({
                         usage={
                             skin &&
                             (step >= 1 || rowMeters.length === 0) &&
-                            meters.length > 0 && (
+                            hasMeters && (
                                 <skin.UsageGaugeButton
                                     Disclosure={HeaderDisclosure}
                                     panel={
                                         <skin.UsagePanel
+                                            boxStatus={boxStatus}
+                                            agentKind={conversation.agent_kind}
                                             meters={meters}
                                             boxName={boxName}
                                             now={usageNow}
@@ -5113,6 +5116,8 @@ function ChatHeader({
                                     narrow && skin
                                         ? (closeUsage) => (
                                               <skin.UsagePanel
+                                                  boxStatus={boxStatus}
+                                                  agentKind={conversation.agent_kind}
                                                   meters={meters}
                                                   boxName={boxName}
                                                   now={usageNow}
@@ -5131,7 +5136,14 @@ function ChatHeader({
             hideControlsWhenCompact
             usagePanel={
                 skin && step === 0 ? (
-                    <skin.UsagePanel meters={meters} boxName={boxName} now={usageNow} onCompact={usageCompact} />
+                    <skin.UsagePanel
+                        boxStatus={boxStatus}
+                        agentKind={conversation?.agent_kind}
+                        meters={meters}
+                        boxName={boxName}
+                        now={usageNow}
+                        onCompact={usageCompact}
+                    />
                 ) : undefined
             }
             limits={skin ? rowMeters : meters}

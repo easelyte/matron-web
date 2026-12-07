@@ -173,6 +173,8 @@ export function SessionStatusSheet({
                 ) : (
                     <UsagePanel
                         meters={meters}
+                        boxStatus={boxStatus}
+                        agentKind={conversation.agent_kind}
                         boxName={boxName}
                         account={account}
                         now={now}

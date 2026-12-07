@@ -14,7 +14,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
 import { splitLimitLines, type BoxLimitLine } from "../../ops/model";
-import { formatSampleAge, isSampleStale, sampleAgeMs } from "../../status";
+import { formatSampleAge, isSampleStale, resetDisplay, sampleAgeMs } from "../../status";
 import { isObject, type BoxDefaults, type BoxStatus, type DeviceDTO } from "../../types";
 
 /** Bar and gauge colour: under 50 ok, 50 to 79 warn, 80 and over critical. */
@@ -46,6 +46,7 @@ export interface Meter {
     /** Unambiguous on its own, for screen readers and the Near limit pill's title: "Claude Week". */
     name: string;
     percent: number | null;
+    reset?: string;
 }
 
 /** The meter that makes a box "Near limit": the fullest shown weekly line at or over NEAR_LIMIT. */
@@ -212,7 +213,14 @@ function usageGroups(status: BoxStatus | undefined, now: number): UsageGroup[] {
             .filter((line) => isWeekLine(line) && !(Date.parse(line.resets_at ?? "") <= now))
             .map((line) => {
                 const label = weekLabel(line);
-                return { key: line.id, label, name: `${account} ${label}`, percent: percentOf(line.percent) };
+                const reset = resetDisplay(line.resets_at, line.resets, now);
+                return {
+                    key: line.id,
+                    label,
+                    name: `${account} ${label}`,
+                    percent: percentOf(line.percent),
+                    ...(reset && { reset }),
+                };
             });
     const claudeMeters = meters(claude, "Claude");
     const codexMeters = meters(codex, "Codex");

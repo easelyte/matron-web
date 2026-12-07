@@ -968,6 +968,19 @@ function mountChats(): void {
                       11: {
                           reported_at: CHATS_DEMO_NOW,
                           vitals: { cpu_pct: 34, ram_pct: 62, sampled_at_ms: CHATS_DEMO_NOW },
+                          ...(params.has("boxUsage") && {
+                              limits: {
+                                  as_of: CHATS_DEMO_NOW,
+                                  lines: [
+                                      {
+                                          id: "codex:codex:secondary",
+                                          label: "Codex · Weekly",
+                                          percent: 41,
+                                          resets_at: new Date(CHATS_DEMO_NOW + 2 * 86400000).toISOString(),
+                                      },
+                                  ],
+                              },
+                          }),
                       },
                   },
               }
