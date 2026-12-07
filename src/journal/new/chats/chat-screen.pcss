@@ -2196,7 +2196,10 @@ Please see LICENSE files in the repository root for full details.
 
 /* One lane at every pane width. The prototype's text edge is 10px inside
    the block, independently of the prose reading measure. */
-[data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line {
+[data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line,
+[data-look="new"].mj_ChatView_body
+    .mj_AgentTurn[data-self="false"]:has(.mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard)
+    .mj_EventTile_line {
     padding-inline: 0;
     border: 0;
 }
