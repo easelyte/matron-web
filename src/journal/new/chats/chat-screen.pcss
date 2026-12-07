@@ -2221,17 +2221,79 @@ Please see LICENSE files in the repository root for full details.
     margin-inline: var(--mn-pending-bubble-pad-x);
 }
 
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) {
-    padding-inline-start: calc(var(--matron-space-5) + var(--matron-space-2));
+[data-look="new"]
+    .mj_EventTile[data-self="false"]
+    :is(.mj_TurnBlock, .mj_EventTile_content, .markdown-body)
+    > :is(p, .mj_MessageText) {
+    margin-inline: var(--mn-pending-bubble-pad-x);
+    max-width: 76ch;
 }
 
-/* Keep the native bullet within the text inset instead of outside the lane. */
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) > li::marker {
-    font-size: var(--matron-type-body);
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) {
+    padding-inline-start: 0;
 }
+
+/* A 10px marker column and 4px gap, also for nested lists. Retain the native
+   list marker for accessibility; the visible marker has empty speech text. */
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li:not(.task-list-item) {
+    --mn-list-marker: var(--matron-space-5);
+    position: relative;
+    padding-inline-start: calc(var(--mn-list-marker) + var(--matron-space-2));
+}
+
+/* Two- and three-digit numbers ("10.", "100.") need a wider marker column, so
+   they never run into the item text. A list that starts at a later number
+   (a numbering continued after a paragraph) may reach two digits too. */
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol[start] > li,
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol:has(> li:nth-child(10)) > li {
+    --mn-list-marker: calc(var(--matron-space-5) * 2);
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol:has(> li:nth-child(100)) > li {
+    --mn-list-marker: calc(var(--matron-space-5) * 3);
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li::marker {
+    color: transparent;
+}
+
+/* Keep the same native announcement for unordered items, including nested
+   and task-list items. Task checkboxes serve as their own visible markers. */
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ul > li::marker {
-    content: "•  ";
-    white-space: pre;
+    content: "• ";
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li:not(.task-list-item)::before {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0;
+    inline-size: var(--mn-list-marker);
+    white-space: nowrap;
+    content: "•" / "";
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol > li:not(.task-list-item)::before {
+    content: counter(list-item) "." / "";
+    font-size: var(--matron-type-label);
+    line-height: 1lh;
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice[data-notice-kind="room_message"] {
+    padding-inline: var(--mn-pending-bubble-pad-x);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice[data-notice-kind="room_message"] summary {
+    grid-template-columns: var(--matron-space-5) auto minmax(0, 1fr) auto;
+}
+
+[data-look="new"]
+    .mj_EventTile_systemNotice
+    .mj_SystemNotice[data-notice-kind="room_message"]
+    .mj_SystemNotice_chevron {
+    display: block;
+    width: var(--matron-space-5);
+    height: var(--matron-space-5);
+    transition: none;
 }
 
 /* The shared streaming renderer places the cursor after an inline paragraph.
@@ -2474,8 +2536,4 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) > li {
     margin-block: 0;
-}
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol:has(> li:nth-child(10)),
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ol[start] {
-    padding-inline-start: 4ch;
 }
