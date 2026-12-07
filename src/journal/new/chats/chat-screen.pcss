@@ -37,7 +37,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-cap-gap: 8px;
     --mn-pending-lane-gutter: 14px;
     --mn-pending-own-width: 520px;
-    --mn-pending-prose-width: 76ch;
+    --mn-pending-prose-width: min(76ch, 608px);
     --mn-pending-fade-h: 72px;
     --mn-pending-ring-gap: 12%;
     --mn-pending-ring-width: 1.5px;
@@ -2236,7 +2236,19 @@ Please see LICENSE files in the repository root for full details.
         max-width: 100%;
     }
 
-    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(p, li, blockquote, h1, h2, h3, h4, h5, h6),
+    /* Keep the author's text inset; standalone cards and tool rows stay gutter-to-gutter. */
+    [data-look="new"].mj_ChatView_body
+        .mj_ChatView_timeline
+        .mj_EventTile[data-self="false"]
+        :is(.mj_TurnBlock, .mj_EventTile_content > .markdown-body)
+        > .mj_Markdown {
+        width: calc(100% - var(--mn-pending-bubble-indent));
+        margin-inline-start: var(--mn-pending-bubble-indent);
+        padding-inline: var(--mn-pending-bubble-pad-x);
+        box-sizing: border-box;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown p,
     [data-look="new"] .mj_ReplyCard_body .mj_TrackerProse {
         box-sizing: border-box;
         max-width: var(--mn-pending-prose-width);
@@ -2260,7 +2272,17 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable table {
-        width: max-content;
+        width: auto;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable :is(th, td) {
+        min-width: 5ch;
+        max-width: 27ch;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable :is(th, td):first-child {
+        min-width: max-content;
+        white-space: nowrap;
     }
 }
 
@@ -2275,4 +2297,19 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     justify-content: flex-end;
     gap: var(--matron-space-4);
+}
+
+@container mj-chat (width > 880px) {
+    [data-look="new"].mj_ChatView_body
+        .mj_ChatView_timeline
+        :is(.mj_SystemCard_spawn, .mj_PromptCard_spawn)
+        .mj_PromptOptions {
+        gap: var(--matron-space-3);
+    }
+
+    [data-look="new"].mj_ChatView_body .mn_SharingCard .mn_SharingActions,
+    [data-look="new"].mj_ChatView_body .mn_SharingCard .mj_HandoverOptions {
+        justify-content: flex-start;
+        gap: var(--matron-space-3);
+    }
 }

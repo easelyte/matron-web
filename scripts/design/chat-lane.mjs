@@ -53,7 +53,7 @@ try {
                     const geometry = Object.fromEntries(Object.entries(selectors).map(([k, s]) => [k, get(s)]));
                     const prose = [
                         ...document.querySelectorAll(
-                            ".mj_EventTile[data-self=false] .mj_Markdown :is(p,li,blockquote,h1,h2,h3,h4,h5,h6), .mj_ReplyCard_body .mj_TrackerProse p",
+                            ".mj_EventTile[data-self=false] .mj_Markdown p, .mj_ReplyCard_body .mj_TrackerProse p",
                         ),
                     ].map((n) => {
                         const probe = document.createElement("span");
@@ -61,7 +61,7 @@ try {
                         n.append(probe);
                         const cap = probe.getBoundingClientRect().width;
                         probe.remove();
-                        return [rect(n)[2], cap, n.textContent.length];
+                        return [rect(n)[2], Math.min(cap, 608), n.textContent.length];
                     });
                     const tables = [...document.querySelectorAll(".mn_MarkdownTable")].map((n) => {
                         const table = n.querySelector("table");
@@ -77,13 +77,28 @@ try {
                             clone.getBoundingClientRect().width +
                             parseFloat(style.borderLeftWidth) +
                             parseFloat(style.borderRightWidth);
+                        clone.style.width = "min-content";
+                        const minimum = clone.getBoundingClientRect().width;
                         clone.remove();
+                        const cell = table.querySelector("th:nth-child(2)");
+                        const cellStyle = getComputedStyle(cell);
+                        const probe = document.createElement("span");
+                        probe.style.cssText = "position:absolute;width:1ch";
+                        cell.append(probe);
+                        const ch = probe.getBoundingClientRect().width;
+                        probe.remove();
                         n.scrollLeft = 100000;
                         const scrolled = n.scrollLeft;
                         n.scrollLeft = 0;
                         return {
                             available,
                             content,
+                            minimum,
+                            inner: rect(table)[2],
+                            cellMin: parseFloat(cellStyle.minWidth),
+                            cellMax: parseFloat(cellStyle.maxWidth),
+                            cellCh: ch,
+                            firstNoWrap: getComputedStyle(table.querySelector("th")).whiteSpace === "nowrap",
                             scrolled,
                             box: rect(n),
                             client: n.clientWidth,
@@ -99,12 +114,34 @@ try {
                         ),
                     ].map((n) => {
                         const b = [...n.querySelectorAll("button")].map(rect);
-                        return { b, right: rect(n)[1] - parseFloat(getComputedStyle(n).paddingRight) };
+                        const style = getComputedStyle(n);
+                        const box = rect(n);
+                        const card = n.closest(".mj_SystemCard, .mj_PromptCard, .mn_SharingCard");
+                        return {
+                            b,
+                            right: box[1] - parseFloat(style.paddingRight),
+                            left: box[0] + parseFloat(style.paddingLeft),
+                            sharing: !!n.closest(".mn_SharingCard"),
+                            spawn: !!n.closest(".mj_SystemCard_spawn, .mj_PromptCard_spawn"),
+                            system: !!n.closest(".mj_SystemCard"),
+                            card: card && rect(card),
+                        };
                     });
                     return {
                         width: pane.width,
                         geometry,
                         prose,
+                        agentText: get(
+                            '.mj_EventTile[data-self="false"] :is(.mj_TurnBlock, .mj_EventTile_content > .markdown-body) > .mj_Markdown',
+                        ),
+                        paragraphs: get(
+                            '.mj_EventTile[data-self="false"] :is(.mj_TurnBlock, .mj_EventTile_content > .markdown-body) > .mj_Markdown > p',
+                        ),
+                        textBlocks: get(
+                            '.mj_EventTile[data-self="false"] .mj_Markdown > :is(h1,h2,h3,h4,h5,h6,blockquote)',
+                        ),
+                        replies: get(".mj_ReplyCard_body .mj_TrackerProse"),
+                        replyCards: get(".mj_ReplyCard"),
                         tables,
                         buttons,
                         code: [...document.querySelectorAll(".mj_EventTile[data-self=false] .mj_Markdown pre")].map(
@@ -112,7 +149,7 @@ try {
                                 const root = n.closest(".mj_Markdown");
                                 const style = getComputedStyle(root);
                                 return [
-                                    rect(n)[2],
+                                    rect(n),
                                     root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
                                 ];
                             },
@@ -134,10 +171,33 @@ try {
                         for (const box of boxes)
                             check(
                                 name,
-                                near(box[1], result.width - 14) && (name === "own" ? box[2] <= 521 : near(box[0], 14)),
+                                near(box[1], result.width - 14) &&
+                                    (name === "own" ? box[2] <= 521 : near(box[0], name === "agent" ? 43 : 14)),
                                 box,
                             );
                     }
+                    // The approved drawing keeps its 29px author indent and 10px text padding.
+                    check("agent text present", result.agentText.length >= 3, result.agentText);
+                    for (const b of result.agentText)
+                        check("agent inner lane", near(b[0], 43) && near(b[1], result.width - 14), b);
+                    for (const b of result.paragraphs)
+                        check("paragraph inset and cap", near(b[0], 53) && b[2] <= 609, b);
+                    check(
+                        "own reaches cap",
+                        result.geometry.own.some((b) => near(b[2], 520)),
+                        result.geometry.own,
+                    );
+                    check("text blocks present", result.textBlocks.length > 0, result.textBlocks);
+                    for (const b of result.textBlocks)
+                        check(
+                            "non-paragraph blocks fill text lane",
+                            near(b[0], 53) && near(b[1], result.width - 24),
+                            b,
+                        );
+                    check("reply present", result.replies.length > 0, result.replies);
+                    for (const b of result.replies) check("reply comment cap", near(b[0], 25) && near(b[2], 608), b);
+                    for (const b of result.replyCards)
+                        check("reply card lane", near(b[0], 14) && near(b[1], result.width - 14), b);
                     check("prose present", result.prose.length > 0, result.prose);
                     for (const p of result.prose) check("prose cap", p[0] <= p[1] + 1, p);
                     if (width === 1920)
@@ -150,9 +210,14 @@ try {
                         check(
                             "closed table",
                             t.closed &&
-                                t.box[2] <= result.width - 28 &&
+                                near(t.box[0], 53) &&
+                                t.box[2] <= result.width - 77 &&
                                 near(t.box[2], Math.min(t.content, t.available)) &&
-                                near(t.scrolled, t.scroll - t.client),
+                                near(t.scrolled, t.scroll - t.client) &&
+                                near(t.inner, Math.max(t.minimum, Math.min(t.content - 2, t.client))) &&
+                                near(t.cellMin, 5 * t.cellCh) &&
+                                near(t.cellMax, 27 * t.cellCh) &&
+                                t.firstNoWrap,
                             t,
                         );
                     check("tables present", result.tables.length >= 2, result.tables);
@@ -168,14 +233,41 @@ try {
                             result.tables,
                         );
                     check("code present", result.code.length > 0, result.code);
-                    for (const c of result.code) check("code fills message body", near(c[0], c[1]), c);
+                    for (const [b, available] of result.code)
+                        check(
+                            "code fills inset message body",
+                            near(b[0], 53) && near(b[1], result.width - 24) && near(b[2], available),
+                            { b, available },
+                        );
                 } else {
                     narrow[theme + "-" + width] = result.geometry;
                 }
-                for (const { b, right } of result.buttons)
-                    if (b.length === 2)
-                        check("button pair", near(b[1][0] - b[0][1], 8) && near(b[1][1], right), { b, right });
+                for (const { b, right, left, sharing, spawn, system, card } of result.buttons)
+                    if (b.length === 2) {
+                        check(
+                            "button pair",
+                            near(b[1][0] - b[0][1], wide && (sharing || spawn) ? 6 : 8) &&
+                                (wide && sharing ? near(b[0][0], left) : near(b[1][1], right)),
+                            { b, right, left },
+                        );
+                        if (wide && system)
+                            check("consent / spawn footer right inset", near(card[1] - b[1][1], 13), { b, card });
+                        if (wide && sharing)
+                            check("sharing footer left inset", near(b[0][0] - card[0], 11), { b, card });
+                    }
                 check("button groups present", result.buttons.length >= 3, result.buttons);
+                if (wide) {
+                    check(
+                        "spawn footer present",
+                        result.buttons.some((group) => group.spawn && group.b.length === 2),
+                        result.buttons,
+                    );
+                    check(
+                        "sharing footer present",
+                        result.buttons.some((group) => group.sharing && group.b.length === 2),
+                        result.buttons,
+                    );
+                }
                 if (shots && theme === "light" && [1440, 1920, 390].includes(width)) {
                     fs.mkdirSync(shots, { recursive: true });
                     // The tall measurement viewport mounts the entire transcript. Save one overview

@@ -19,6 +19,7 @@ export function SystemCard({
     actions,
     menuActions,
     children,
+    spawn,
 }: {
     icon: React.ReactNode;
     title: string;
@@ -28,6 +29,7 @@ export function SystemCard({
     actions?: React.ReactNode;
     menuActions?: React.ReactNode;
     children?: React.ReactNode;
+    spawn?: boolean;
 }): React.ReactElement {
     const [showTask, setShowTask] = useState(false);
     const menu = useRef<HTMLDetailsElement>(null);
@@ -44,7 +46,7 @@ export function SystemCard({
         </button>
     );
     return (
-        <article className="mj_SystemCard">
+        <article className={spawn ? "mj_SystemCard mj_SystemCard_spawn" : "mj_SystemCard"}>
             <div className="mj_SystemCard_top">
                 <span aria-hidden="true" className="mj_SystemCard_icon">
                     {icon}
@@ -98,6 +100,7 @@ export function SpawnSystemCard({
     return (
         <SystemCard
             {...props}
+            spawn
             status={status}
             menuActions={menuActions(state === "done" || state === "stopped" || state === "failed")}
         />
