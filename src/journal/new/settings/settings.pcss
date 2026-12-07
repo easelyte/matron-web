@@ -71,6 +71,35 @@ Please see LICENSE files in the repository root for full details.
     flex: 1;
 }
 
+/* Desktop Settings uses the page heading, with Done centred on its first line. */
+@container settings (min-width: 600px) {
+    [data-look="new"] .mn_Settings > .mn_SetHead {
+        --mn-sheet-title-size: var(--matron-type-page);
+        --mn-sheet-title-line: calc(var(--matron-type-page) * var(--matron-line-body-ratio));
+
+        align-items: baseline;
+        padding: calc(var(--matron-space-7) - var(--matron-space-1)) calc(var(--matron-space-7) + var(--matron-space-1))
+            var(--matron-space-5);
+    }
+
+    [data-look="new"] .mn_SetHead > .mn_SetHead_sub {
+        line-height: var(--matron-line-body-ratio);
+    }
+
+    [data-look="new"] .mn_SetHead > .mn_SetDone {
+        align-self: flex-start;
+    }
+
+    [data-look="new"] .mn_Settings .mn_SetNav {
+        padding: var(--matron-space-3);
+    }
+
+    /* The split divider is part of the reference sidebar's width. */
+    [data-look="new"] .mn_Settings .mn_SetPane {
+        padding-inline-start: calc(var(--matron-space-6) - var(--matron-border-hair));
+    }
+}
+
 /* ---------- Side list and pane ---------- */
 
 [data-look="new"] .mn_SetGrid {

@@ -271,6 +271,10 @@ Please see LICENSE files in the repository root for full details.
     margin-bottom: var(--mn-projects-head-gap);
 }
 
+[data-look="new"] .mn_PxHead > :is(.mn_Seg, .mn_ShellHistory) {
+    align-self: center;
+}
+
 [data-look="new"] .mn_PxHead .mn_PageTitle {
     flex: none;
     line-height: 1.4;
@@ -569,11 +573,15 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_PxBar {
     display: flex;
     flex: none;
-    align-items: center;
+    align-items: baseline;
     gap: var(--matron-space-6);
     box-sizing: border-box;
     min-height: var(--mn-projects-bar-height);
     padding: 0 var(--matron-space-7);
+}
+
+[data-look="new"] .mn_PxBar > :is(.mn_PxBar_back, .mn_PxBar_pick) {
+    align-self: center;
 }
 
 [data-look="new"] .mn_PxBar .mn_PxBar_back {
@@ -602,6 +610,7 @@ Please see LICENSE files in the repository root for full details.
     flex: none;
     min-width: 0;
     margin: 0;
+    margin-block-start: calc((var(--mn-projects-bar-height) - var(--mn-page-title-phone-leading)) / 2);
     font-size: var(--mn-projects-bar-title);
     font-weight: var(--mn-pending-weight-semibold);
     letter-spacing: -0.02em;

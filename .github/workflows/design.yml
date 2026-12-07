@@ -141,6 +141,7 @@ jobs:
             - run: pnpm design:rail --strict
             - run: pnpm design:people --strict
             - run: pnpm design:sheet-titles --strict
+            - run: pnpm design:header-baselines --strict
             - run: pnpm design:sharing --strict
             # The production build: the manifest makes the app installable (Chrome's own verdict plus
             # the fields other platforms need), and the service worker never answers or stores API or
