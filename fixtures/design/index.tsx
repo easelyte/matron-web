@@ -1275,7 +1275,11 @@ function mountChats(): void {
                     "Review the examples. ".repeat(12),
             ),
             text(6, "All ready."),
-            text(7, "The review is complete.", "person:bob@example.com"),
+            event(7, "text", {
+                body: "The review is complete.",
+                from: "assistant",
+                notice: { kind: "room", icon: "💬", summary: "The review is complete." },
+            }),
             event(8, "milestone", {
                 num: 42,
                 mission_num: 10,

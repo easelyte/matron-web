@@ -8377,9 +8377,10 @@ function Timeline({
         };
         const sameSenderAs = (candidate: ThreadRow | undefined, row: ThreadRow): boolean =>
             candidate !== undefined &&
-            candidate.kind === "operator" &&
-            row.kind === "operator" &&
-            candidate.event.sender === row.event.sender;
+            "event" in candidate &&
+            "event" in row &&
+            sameSection(candidate.event, row.event) &&
+            !chatsSkin?.breakQuietSection(candidate.event, row.event);
         turnRows.forEach((row, index) => {
             const ts = rowTs(row)!;
             divide(ts);

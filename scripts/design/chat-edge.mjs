@@ -106,7 +106,7 @@ try {
                         );
                         const prose = [
                             ...document.querySelectorAll(
-                                ".mj_EventTile[data-self=false] .mj_Markdown > :is(p,ul,ol,h1,h2,h3,h4,h5,h6,blockquote)",
+                                ".mj_EventTile[data-self=false]:not(.mj_EventTile_systemNotice) .mj_Markdown > :is(p,ul,ol,h1,h2,h3,h4,h5,h6,blockquote)",
                             ),
                         ].map((n) => {
                             const probe = document.createElement("span");
@@ -124,6 +124,10 @@ try {
                                 cap,
                                 widths: [...lines.values()].map(([l, r]) => r - l),
                                 left: Math.min(...glyphs(n).map((r) => r.left)),
+                                width: rect(n).width,
+                                paragraph: n.tagName === "P",
+                                font: parseFloat(getComputedStyle(n).fontSize),
+                                line: parseFloat(getComputedStyle(n).lineHeight),
                             };
                         });
                         const listLines = [
@@ -149,7 +153,45 @@ try {
                         const own = [
                             ...document.querySelectorAll(".mj_EventTile[data-self=true] .mj_EventTile_line"),
                         ].map((n) => ({ right: rect(n).right, width: rect(n).width }));
+                        const specimen = [4, 5, 6].map((id) =>
+                            document.querySelector(`.mj_EventTile[data-event-id="${id}"]`),
+                        );
+                        const textBlocks = specimen.map((n) => n?.querySelector(".mj_Markdown"));
+                        const room = document.querySelector('.mj_SystemNotice[data-notice-kind="room"]');
+                        const queue = document.querySelector(".mj_QueuedReleaseCard");
+                        const replies = [...document.querySelectorAll(".mj_ReplyCard")];
+                        const gap = (a, b) => rect(b).top - rect(a).bottom;
+                        const avatar = specimen[0]?.previousElementSibling?.querySelector(".mn_SenderInitial");
                         return {
+                            specimen: {
+                                authors: specimen.map((n) => !!n?.querySelector(".mj_SenderName")),
+                                avatar: avatar ? [rect(avatar).x, rect(avatar).width, rect(avatar).height] : null,
+                                gaps: [
+                                    gap(replies[0], replies[1]),
+                                    gap(queue, textBlocks[0]),
+                                    gap(textBlocks[0], textBlocks[1]),
+                                    gap(textBlocks[1], textBlocks[2]),
+                                    gap(textBlocks[2], room),
+                                ],
+                                room: [rect(room).x, rect(room).width, first(room.querySelector("summary"))],
+                                padding: [
+                                    replies[0].querySelector(".mj_ReplyCard_head"),
+                                    replies[1].querySelector(".mj_ReplyCard_event"),
+                                    replies[1].querySelector(".mj_ReplyCard_head"),
+                                    queue.querySelector(".mj_PromptHeader"),
+                                ].map((n) => [
+                                    parseFloat(getComputedStyle(n).paddingTop),
+                                    parseFloat(getComputedStyle(n).paddingLeft),
+                                ]),
+                                paragraphGaps: [...textBlocks[1].children]
+                                    .slice(1)
+                                    .map((n) => gap(n.previousElementSibling, n)),
+                                list: [...textBlocks[1].querySelectorAll("ul > li")].map((n) => [
+                                    rect(n).x,
+                                    rect(n).height,
+                                    parseFloat(getComputedStyle(n).lineHeight),
+                                ]),
+                            },
                             x: pane.left + 14,
                             width: pane.width - 28,
                             blocks,
@@ -190,15 +232,64 @@ try {
                     }
                 }
                 for (const a of result.authors) check("author inline edge", near(a, result.x + 10), a);
-                for (const p of result.prose)
+                for (const p of result.prose) {
                     check("prose measure", p.widths.every((w) => w <= p.cap + 1) && p.left >= result.x + 9, p);
+                    check(
+                        "prose type",
+                        near(p.font, width === 390 ? 15 : 13) && near(p.line, width === 390 ? 21.3 : 18.46),
+                        p,
+                    );
+                    check("prose cap", near(p.cap, width === 390 ? 684 : 608), p);
+                    if (p.paragraph) check("paragraph width", near(p.width, Math.min(p.cap, result.width - 20)), p);
+                }
+                const specimen = result.specimen;
+                check(
+                    "one author for consecutive messages",
+                    specimen.authors.every((a) => !a) && !!specimen.avatar,
+                    specimen,
+                );
+                check(
+                    "author avatar",
+                    specimen.avatar &&
+                        near(specimen.avatar[0], result.x + 10) &&
+                        near(specimen.avatar[1], 22) &&
+                        near(specimen.avatar[2], 22),
+                    specimen.avatar,
+                );
+                check(
+                    "prototype sequence gaps",
+                    specimen.gaps.every((g, i) => near(g, [8, 8, 11, 11, 11][i])),
+                    specimen.gaps,
+                );
+                check(
+                    "room disclosure edge",
+                    near(specimen.room[0], result.x) &&
+                        near(specimen.room[1], result.width) &&
+                        near(specimen.room[2], result.x + 10),
+                    specimen.room,
+                );
+                check(
+                    "card inner padding",
+                    specimen.padding.every(([y, x], i) => near(y, [6, 4, 5, 4][i]) && near(x, 9)),
+                    specimen.padding,
+                );
+                check(
+                    "paragraph/list spacing",
+                    specimen.paragraphGaps.every((g) => near(g, 4)),
+                    specimen.paragraphGaps,
+                );
+                for (const li of specimen.list) check("bullet text inset", near(li[0], result.x + 24), li);
                 for (const o of result.own)
                     check(
                         "own right",
-                        near(o.right, result.x + result.width) &&
-                            o.width <= (result.width > 852 ? 521 : result.width * 0.86 + 1),
+                        near(o.right, result.x + result.width) && o.width <= Math.min(520, result.width * 0.86) + 1,
                         o,
                     );
+                check(
+                    "own bubble reaches prototype cap",
+                    result.own.some((o) => near(o.width, Math.min(520, result.width * 0.86))),
+                    result.own,
+                );
                 check("reply prose present", result.replyProse.length > 0, result.replyProse);
                 for (const p of result.replyProse)
                     check(
@@ -226,6 +317,10 @@ try {
                     nodeId: root.nodeId,
                     selector: ".mj_EventTile[data-self=false] .mj_Markdown li",
                 });
+                const { nodeIds: bullets } = await cdp.send("DOM.querySelectorAll", {
+                    nodeId: root.nodeId,
+                    selector: ".mj_EventTile[data-self=false] .mj_Markdown > ul > li:not(.task-list-item)",
+                });
                 check("list markers present", nodeIds.length >= 3, nodeIds.length);
                 for (const nodeId of nodeIds) {
                     const { node } = await cdp.send("DOM.describeNode", { nodeId, depth: 1, pierce: true });
@@ -233,7 +328,13 @@ try {
                     check("native marker present", !!marker, nodeId);
                     if (marker) {
                         const { model } = await cdp.send("DOM.getBoxModel", { backendNodeId: marker.backendNodeId });
-                        check("marker inside text edge", model.content[0] >= result.x + 9, model.content);
+                        check(
+                            "marker inside text edge",
+                            bullets.includes(nodeId)
+                                ? near(model.content[0], result.x + 10)
+                                : model.content[0] >= result.x + 9,
+                            model.content,
+                        );
                     }
                 }
                 await cdp.detach();
@@ -242,14 +343,14 @@ try {
                     width === 1440
                         ? near(result.x, 531) && near(result.width, 895)
                         : width === 1920
-                          ? near(result.width, 1375)
+                          ? near(result.x, 531) && near(result.width, 1375)
                           : width === 390
                             ? near(result.x, 14) && near(result.width, 362)
                             : near(result.width, width - 28),
                     { x: result.x, width: result.width },
                 );
                 check("two reply rows", result.blocks.reply.length === 2, result.blocks.reply);
-                check("three text specimens and room text", result.blocks.agent.length >= 4, result.blocks.agent);
+                check("three text specimens", result.blocks.agent.length >= 4, result.blocks.agent);
                 check(
                     "milestone present",
                     result.blocks.cards.some((b) => b.text.includes("Example milestone")),
@@ -257,11 +358,11 @@ try {
                 );
                 check(
                     "room message present",
-                    result.blocks.agent.some((b) => b.text.includes("The review is complete")),
+                    result.blocks.system.some((b) => b.text.includes("The review is complete")),
                     result.blocks.agent,
                 );
                 const shot = async (suffix) => {
-                    if (!shots || ![1440, 390].includes(width)) return;
+                    if (!shots || ![1440, 1920, 390].includes(width)) return;
                     fs.mkdirSync(shots, { recursive: true });
                     const viewport = page.viewportSize();
                     const blank = await page

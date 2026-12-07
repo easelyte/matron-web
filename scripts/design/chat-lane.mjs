@@ -197,7 +197,7 @@ try {
                     for (const b of result.paragraphs) check("paragraph inset and cap", near(b[0], 24), b);
                     check(
                         "own reaches cap",
-                        result.geometry.own.some((b) => near(b[2], wide ? 520 : (result.width - 28) * 0.86)),
+                        result.geometry.own.some((b) => near(b[2], Math.min(520, (result.width - 28) * 0.86))),
                         result.geometry.own,
                     );
                     check("text blocks present", result.textBlocks.length > 0, result.textBlocks);
