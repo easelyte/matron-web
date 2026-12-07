@@ -42,7 +42,21 @@ try {
                 const chips = await strip.locator(".mj_SubagentPill").count();
                 const glyphs = await strip.locator(".mn_HelperGlyph").count();
                 const meta = await strip.locator(".mn_HelperMeta").count();
+                const chipContents = await strip.locator(".mj_SubagentPill").evaluateAll((buttons) =>
+                    buttons.map((button) => ({
+                        name: button.querySelector(".mj_SubagentPill_name")?.textContent,
+                        weight: getComputedStyle(button.querySelector(".mj_SubagentPill_name") ?? button).fontWeight,
+                        status: button.querySelector(".mn_HelperGlyph")?.className,
+                        meta: Array.from(button.querySelectorAll(".mn_HelperMeta"), (node) => node.textContent),
+                    })),
+                );
                 const count = await page.locator(".mn_ChatRow_subs").allTextContents();
+                const disclosure = page.getByRole("button", { name: "Show subagents" });
+                const sidebarChevron =
+                    width !== 1280 ||
+                    ((await disclosure.isVisible()) &&
+                        (await disclosure.locator(".mn_ChatRow_subs").textContent()) === "3 sub-agents" &&
+                        (await disclosure.locator("> svg").count()) === 1);
                 const rowFont = await page
                     .locator(".mn_ChatRow_subs")
                     .first()
@@ -75,7 +89,25 @@ try {
                 });
                 for (const [condition, label] of [
                     [Math.abs(height - (width === 390 ? 35 : 34)) <= 1, "strip height"],
-                    [chips === 3 && glyphs === 3 && meta >= 3, "chip contents"],
+                    [
+                        chips === 3 &&
+                            glyphs === 3 &&
+                            meta === 6 &&
+                            [
+                                ["Review the notes", "done", "3s"],
+                                ["Run the tests", "running", "8s"],
+                                ["Explore the timers", "failed", "8s"],
+                            ].every(([name, status, duration]) =>
+                                chipContents.some(
+                                    (chip) =>
+                                        chip.name === name &&
+                                        chip.weight === "600" &&
+                                        chip.status?.includes(`mn_HelperGlyph_${status}`) &&
+                                        chip.meta.join(" ") === `Sonnet ${duration}`,
+                                ),
+                            ),
+                        "chip contents",
+                    ],
                     [Math.abs(inlineHeight - (width === 390 ? 44 : 26)) <= 2, "inline collapsed height"],
                     [
                         resultFont === "12px" && rawSteps === 1 && linkBorder === "0px",
@@ -88,7 +120,10 @@ try {
                         "sheet placement",
                     ],
                     [(await pane.locator(".mn_HelperSwitch button").count()) === 3, "sibling chips"],
-                    [count.some((text) => text.includes("3 sub-agents")) && rowFont === "12px", "sidebar count"],
+                    [
+                        count.some((text) => text.includes("3 sub-agents")) && rowFont === "12px" && sidebarChevron,
+                        "sidebar count",
+                    ],
                     [hasGauge && hasReadOnly, "sheet context and read-only"],
                     [width !== 390 || chipsFit, "phone chips fit"],
                 ])
