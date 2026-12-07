@@ -121,6 +121,19 @@ function bundleSizes() {
             );
         }
     }
+    // The new look's drawings and primitives are shared by its lazy screens: one copy, never in startup.
+    for (const module of [
+        "/src/journal/new/prototype-drawings.tsx",
+        "/src/journal/new/prototype-icon.tsx",
+        "/src/journal/new/primitives/primitives.tsx",
+    ]) {
+        const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || !/^new-look-shared\./.test(chunks[0].file) || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected ${module} only in new-look-shared, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
     const sizeOf = (list) =>
         list.reduce(
             (acc, f) => {
@@ -209,8 +222,10 @@ async function newPage(browser) {
                 marks: performance.getEntriesByType("mark").map((entry) => entry.toJSON()),
             }));
             const counters = await metrics(cdp);
-            fs.writeFileSync(path.join(DIAGNOSTICS, `${currentScenario}-${++diagnosticsCount}.json`),
-                JSON.stringify({ ...resources, counters }, null, 2));
+            fs.writeFileSync(
+                path.join(DIAGNOSTICS, `${currentScenario}-${++diagnosticsCount}.json`),
+                JSON.stringify({ ...resources, counters }, null, 2),
+            );
             return close();
         };
     }
