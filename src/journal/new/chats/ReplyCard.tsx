@@ -15,10 +15,11 @@ import {
     type TrackerComment,
     type TrackerCommentWrite,
     type TrackerItemKind,
+    type TrackerResolution,
 } from "../../types";
 import { formatClockTime } from "../../date-format";
 import { InlineBody } from "../../tracker/ItemAttachments";
-import { needsApprovalKey, newestActionSet } from "../../tracker/format";
+import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../tracker/format";
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
 import { TrackerGlyph } from "../../tracker/glyphs";
 import "./reply-cards.pcss";
@@ -106,11 +107,6 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         ["task", "question", "decision", "notice"].includes(asString(payload.kind)) ? payload.kind : "task"
     ) as TrackerItemKind;
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
-    const initialRevision = useRef(revision);
-    const markerAnswered =
-        asString(marker.chosen_action) ||
-        (Array.isArray(marker.chosen_actions) && marker.chosen_actions.length > 0) ||
-        (payload.by === "user" && !payload.person && payload.action !== "reopened");
     const [detail, setDetail] = useState<ItemDetail>(null);
     const [expanded, setExpanded] = useState(false);
     const [overflow, setOverflow] = useState(false);
@@ -130,7 +126,6 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         };
     }, []);
     useEffect(() => {
-        if (markerAnswered && revision === initialRevision.current) return;
         let active = true;
         void readCardItem(client, num, revision).then(
             (value) => {
@@ -143,7 +138,18 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         return () => {
             active = false;
         };
-    }, [client, num, revision, markerAnswered]);
+    }, [client, num, revision]);
+    const closed = detail ? detail.item.state === "closed" : payload.action === "closed" || Boolean(payload.resolution);
+    const awaiting = detail ? detail.item.awaiting : payload.awaiting;
+    const status = closed
+        ? closedStatusLabel(
+              detail?.item ?? { kind, resolution: payload.resolution as TrackerResolution | null, chosen_action: null },
+          ) || "Closed"
+        : awaiting === "user"
+          ? "Needs you"
+          : awaiting === "agent"
+            ? "With the agent"
+            : "Open";
     const comment = detail?.comments.find((entry) => entry.id === id);
     const body = comment?.body ?? asString(marker.body);
     const hasBody = Boolean(body || comment?.attachments?.length);
@@ -200,12 +206,12 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                 return;
             }
             if (mounted.current) setDetail(fresh);
+            if (fresh.item.state === "closed") return;
             const target = fresh.comments.find((entry) => entry.id === id);
             if (target && answeredLabel(target, fresh.comments)) return;
             if (label) {
                 if (
                     !target ||
-                    fresh.item.state !== "open" ||
                     newestActionSet(fresh.item, [], fresh.comments)?.commentId !== id ||
                     !target.actions?.includes(label) ||
                     target.multi_select
@@ -274,6 +280,11 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                 )}
                 {link}
                 {!answered && <b>{asString(payload.title)}</b>}
+                <span
+                    className={`mj_TrackerStatusPill ${status === "Needs you" ? "mj_TrackerStatusPill_needsyou" : "mj_TrackerStatusPill_muted"}`}
+                >
+                    {status}
+                </span>
             </div>
             {!answered && (
                 <>
@@ -299,33 +310,35 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                             {expanded ? "less" : "more"}
                         </button>
                     )}
-                    <div className="mj_ReplyCard_actions">
-                        {live && comment.multi_select && (
-                            <button type="button" onClick={() => client.openTrackerItem(num)}>
-                                Choose answers
-                            </button>
-                        )}
-                        {actions.map((label, index) => (
+                    {!closed && detail && (
+                        <div className="mj_ReplyCard_actions">
+                            {live && comment.multi_select && (
+                                <button type="button" onClick={() => client.openTrackerItem(num)}>
+                                    Choose answers
+                                </button>
+                            )}
+                            {actions.map((label, index) => (
+                                <button
+                                    key={label}
+                                    className={index === 0 ? "mj_ReplyCard_primary" : undefined}
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void write(label)}
+                                >
+                                    {label}
+                                </button>
+                            ))}
                             <button
-                                key={label}
-                                className={index === 0 ? "mj_ReplyCard_primary" : undefined}
                                 type="button"
-                                disabled={busy}
-                                onClick={() => void write(label)}
+                                className="mj_ReplyCard_text"
+                                aria-expanded={reply}
+                                onClick={() => setReply(!reply)}
                             >
-                                {label}
+                                Reply
                             </button>
-                        ))}
-                        <button
-                            type="button"
-                            className="mj_ReplyCard_text"
-                            aria-expanded={reply}
-                            onClick={() => setReply(!reply)}
-                        >
-                            Reply
-                        </button>
-                    </div>
-                    {reply && (
+                        </div>
+                    )}
+                    {!closed && reply && (
                         <form
                             className="mj_ReplyCard_actions mj_ReplyCard_form"
                             onSubmit={(e) => {
@@ -352,7 +365,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                         </form>
                     )}
                     {error && <span role="alert">{error}</span>}
-                    {approval && (
+                    {!closed && approval && (
                         <ApprovalKeySheet title="Approval requested" body={body} onBack={() => setApproval(false)} />
                     )}
                 </>

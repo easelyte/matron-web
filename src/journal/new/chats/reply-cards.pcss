@@ -178,3 +178,16 @@
         inset: calc((var(--reply-height) - var(--reply-hit)) / 2) 0;
     }
 }
+
+[data-look="new"] .mj_ReplyCard_head .mj_TrackerStatusPill {
+    margin-left: auto;
+    padding: 0 var(--matron-space-4);
+    border-radius: var(--matron-radius-card);
+    font: 600 var(--matron-type-meta)/24px var(--mj-font-family-ui);
+    color: var(--matron-text-secondary);
+    background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+[data-look="new"] .mj_ReplyCard_head .mj_TrackerStatusPill_needsyou {
+    color: var(--matron-status-needs-you);
+}

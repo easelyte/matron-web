@@ -1095,6 +1095,7 @@ function mountChats(): void {
         const mode = params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
+            ...(mode === "closed" ? { state: "closed" as const, resolution: "answered" as const, awaiting: null } : {}),
             title:
                 mode === "long"
                     ? "Review the example release and verify the remaining checklist"
