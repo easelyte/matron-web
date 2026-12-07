@@ -25,7 +25,7 @@ try {
     for (const theme of ["light", "dark"]) {
         for (const width of [1440, 1920, 1280, 881, 880, 390]) {
             const { page, context } = await openPage(browser, {
-                viewport: { width: width === 881 || width === 880 ? 1440 : width, height: 6000 },
+                viewport: { width: width === 881 || width === 880 ? 1440 : width, height: 9000 },
                 theme,
                 now: Date.parse("2026-06-10T10:42:00Z"),
                 url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&parts=lane&theme=${theme}`,
@@ -637,13 +637,6 @@ try {
                         result.buttons,
                     );
                 }
-                if (shots && theme === "dark" && [1440, 390].includes(width)) {
-                    fs.mkdirSync(shots, { recursive: true });
-                    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-                    await page.locator('[data-event-id="3004"]').scrollIntoViewIfNeeded();
-                    await page.screenshot({ path: path.join(shots, `${width}-dark.png`) });
-                    await page.setViewportSize({ width, height: 6000 });
-                }
                 if (shots && !process.env.LANE_DARK_ONLY && theme === "light" && [1440, 1920, 390].includes(width)) {
                     fs.mkdirSync(shots, { recursive: true });
                     // The tall measurement viewport mounts the entire transcript. Save one overview
@@ -675,10 +668,27 @@ try {
                         }
                     }
                 }
+                if ([1440, 390].includes(width)) {
+                    const headers = await page.evaluate(() => {
+                        const seen = new Set();
+                        return [3100, 3105, 3106, 3107, 3109].map((id) => {
+                            const tile = document.querySelector(`[data-event-id="${id}"]`)?.closest(".mj_EventTile");
+                            if (!tile) return -1;
+                            if (seen.has(tile)) return 0;
+                            seen.add(tile);
+                            return tile.querySelectorAll(":scope > .mj_SenderName").length;
+                        });
+                    });
+                    check(
+                        "folded author runs across cards, agent and user",
+                        headers.join(",") === "1,0,1,1,1",
+                        headers,
+                    );
+                }
                 if (reference[width]) {
                     // The same fixture in Developer view exposes the individual tools and diffs,
                     // not just their folded steps line.
-                    await page.setViewportSize({ width, height: 6000 });
+                    await page.setViewportSize({ width, height: 9000 });
                     await page.evaluate(() => {
                         localStorage.setItem("matron.showTheWork", "true");
                         window.dispatchEvent(new StorageEvent("storage", { key: "matron.showTheWork" }));
@@ -686,6 +696,21 @@ try {
                     await page.locator(".mj_ToolCard").first().waitFor();
                     await page.locator(".mj_DiffCard").first().waitFor({ state: "attached" });
                     await page.locator(".mj_HelperTile .mj_SubagentCard").first().waitFor({ state: "attached" });
+                    if ([1440, 390].includes(width)) {
+                        const headers = await page.evaluate(() =>
+                            Array.from({ length: 10 }, (_, index) => 3100 + index).map(
+                                (id) =>
+                                    document
+                                        .querySelector(`[data-event-id="${id}"]`)
+                                        ?.querySelectorAll(".mj_SenderName").length,
+                            ),
+                        );
+                        check(
+                            "developer author runs across cards, agent and user",
+                            headers.join(",") === "1,0,0,0,0,0,1,1,0,1",
+                            headers,
+                        );
+                    }
                     const devRows = await page.evaluate(() => {
                         const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
                         return Object.fromEntries(
@@ -703,6 +728,15 @@ try {
                         for (const row of rows)
                             check("developer " + kind, near(row[0], left) && near(row[1], laneWidth), row);
                     }
+                }
+                if (shots && theme === "dark" && [1440, 390].includes(width)) {
+                    fs.mkdirSync(shots, { recursive: true });
+                    await page.setViewportSize({ width, height: 1000 });
+                    const start = page.locator('[data-event-id="3100"]');
+                    await start.scrollIntoViewIfNeeded();
+                    await start.evaluate((n) => n.scrollIntoView({ block: "start" }));
+                    await page.waitForTimeout(250);
+                    await page.screenshot({ path: path.join(shots, `${width}-dark.png`) });
                 }
             } finally {
                 await context.close();

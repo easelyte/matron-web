@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import {
     quietTranscript,
+    authorRun,
     quietSystemEvent,
     quietNoticeFailure,
     groupSystemRows,
@@ -165,4 +166,38 @@ test("malformed requests are quiet but valid consent requests never fold", () =>
             event(3, "permission_request", { kind: "agent_spawn", request_id: "example", task: "Example" }),
         ),
     ).toBe(false);
+});
+
+test("author runs skip cards and steps but break on another message author, own text and day dividers", () => {
+    const run = authorRun();
+    const text = (seq: number, sender = "agent:alice") => ({ ...event(seq, "text", { body: "Example" }), sender });
+    expect(run(text(1))).toBe(false);
+    for (const card of [
+        event(2, "item", { action: "commented" }),
+        { ...event(3, "item", { action: "commented" }), sender: "user:alice" },
+        event(4, "prompt", { kind: "queued_release" }),
+        event(5, "tool_output", { command: "Review" }),
+        event(6, "text", { notice: { kind: "room_message", summary: "Example" } }),
+    ])
+        expect(run({ ...card, sender: card.sender === "user:alice" ? card.sender : "agent:bob" })).toBe(true);
+    expect(run(text(7))).toBe(true);
+    expect(run(text(8, "agent:bob"))).toBe(false);
+    expect(run(text(9))).toBe(false);
+    expect(run(text(10, "user:alice"))).toBe(false);
+    expect(run(text(11))).toBe(false);
+    expect(run(text(12))).toBe(true);
+    run();
+    expect(run(text(13))).toBe(false);
+
+    // Cards that have their own compact heading cannot introduce an author header.
+    expect(run(text(14, "user:alice"))).toBe(false);
+    expect(run(event(15, "permission_request", { kind: "agent_spawn", request_id: "example", task: "Review" }))).toBe(
+        false,
+    );
+    expect(run(text(16))).toBe(false);
+
+    // A work row with a real author header introduces the next message run.
+    expect(run(text(17, "user:alice"))).toBe(false);
+    expect(run(event(18, "tool_output", { command: "Review" }))).toBe(false);
+    expect(run(text(19))).toBe(true);
 });
