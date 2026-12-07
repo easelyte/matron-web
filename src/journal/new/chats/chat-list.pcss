@@ -516,23 +516,26 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_ChatRow_subs {
     display: inline-flex;
     align-items: center;
-    gap: var(--matron-space-2);
-    color: var(--matron-text-secondary);
+    gap: var(--matron-space-1);
+    justify-content: flex-end;
+    padding-inline: var(--matron-space-3);
+    box-sizing: border-box;
+    color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-medium);
+    font-weight: var(--mn-pending-weight-regular);
     line-height: var(--matron-line-body-ratio);
     height: var(--mn-pending-badge-size);
 }
 [data-look="new"] .mn_ChatRow_subs svg {
-    width: var(--matron-type-label);
-    height: var(--matron-type-label);
+    width: var(--matron-type-meta);
+    height: var(--matron-type-meta);
 }
 [data-look="new"] .mn_ChatRow_subs_placeholder {
     visibility: hidden;
 }
 [data-look="new"] .mn_ChatRow_subs_placeholder::before {
     content: "";
-    width: var(--matron-type-label);
+    width: var(--matron-type-meta);
 }
 [data-look="new"] .mn_ChatRow_subs_button {
     position: absolute;
@@ -540,13 +543,16 @@ Please see LICENSE files in the repository root for full details.
     top: calc(var(--matron-space-5) + var(--matron-type-label) * var(--matron-line-body-ratio) + var(--matron-space-2));
     background: transparent;
     border: 0;
-    padding: 0;
+    padding-block: 0;
     cursor: pointer;
 }
 [data-look="new"] .mn_ChatRow_subs_running {
     color: var(--matron-status-working);
 }
 @media (max-width: 700px) {
+    [data-look="new"] .mn_ChatRow_subs {
+        min-width: var(--matron-height-glass);
+    }
     [data-look="new"] .mn_ChatRow_subs_button::after {
         content: "";
         position: absolute;
