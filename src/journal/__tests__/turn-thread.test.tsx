@@ -15,6 +15,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { archiveStore, favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "../client";
 import { MatronApp } from "../components";
+import { loadChatsSkin } from "../chats-look";
+import { setLook } from "../look";
 import { TurnCard, type TurnCardMode } from "../turn-card";
 import type { Step } from "../turn-grouping";
 import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY, writeShowTheWork } from "../show-the-work";
@@ -89,6 +91,7 @@ beforeEach(() => {
     seq = 0;
     localStorage.clear();
     resetShowTheWorkForTests();
+    setLook("chats", "current");
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -132,7 +135,7 @@ describe("Show the work OFF (default)", () => {
         expect(card()?.querySelector(".mj_TurnCard_glyph .mj_TurnCard_dot_warn")).not.toBeNull();
     });
 
-    it("expands to narration + groups, opens a group, and deep detail opens in place with Back", async () => {
+    it("expands to groups, opens a group, and deep detail opens in place with Back", async () => {
         await render(client(sheetTurn()));
         await click(toggle());
         const rows = [...container.querySelectorAll(".mj_TurnCard_groupRow")].map(
@@ -143,7 +146,8 @@ describe("Show the work OFF (default)", () => {
             "Searched the code",
             "Checked the types: failed once, then passed",
         ]);
-        expect(container.querySelector(".mj_TurnCard_narration")?.textContent).toBe(
+        expect(container.querySelector(".mj_TurnCard_narration")).toBeNull();
+        expect(container.querySelector('.mj_TurnBlock[data-event-id="2"]')?.textContent).toContain(
             "Let me read the sheet component first.",
         );
 
@@ -171,6 +175,36 @@ describe("Show the work OFF (default)", () => {
         expect(toggle().getAttribute("aria-label")).toBe("Hide steps");
         expect(document.activeElement).toBe(container.querySelectorAll(".mj_TurnCard_step")[0]);
     });
+
+    it.each(["current", "new"] as const)("shows leading prose before a collapsed Bash card (%s look)", async (look) => {
+        setLook("chats", look);
+        if (look === "new") await loadChatsSkin();
+        await render(client([user("go"), say("Looking now."), cmd("ls")]));
+        const message = container.querySelector('.mj_TurnBlock[data-event-id="2"]')!;
+        expect(message.textContent).toContain("Looking now.");
+        expect(message.closest(".mj_TurnCard")).toBeNull();
+        expect(message.nextElementSibling).toBe(card());
+        expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it.each(["current", "new"] as const)(
+        "shows intermediate prose between separate step groups (%s look)",
+        async (look) => {
+            setLook("chats", look);
+            if (look === "new") await loadChatsSkin();
+            await render(client([user("go"), cmd("ls"), say("Found it."), cmd("pwd"), say("Done.")]));
+            const cards = container.querySelectorAll(".mj_TurnCard");
+            const message = container.querySelector('.mj_TurnBlock[data-event-id="3"]')!;
+            expect(cards).toHaveLength(2);
+            expect(message.textContent).toContain("Found it.");
+            expect(message.previousElementSibling).toBe(cards[0]);
+            expect(message.nextElementSibling).toBe(cards[1]);
+            expect([...cards].map((card) => card.querySelector("button")?.getAttribute("aria-expanded"))).toEqual([
+                "false",
+                "false",
+            ]);
+        },
+    );
 
     it("gives a turn with no steps no card at all", async () => {
         await render(client([user("hi", 0), say("Hello.", 1)]));

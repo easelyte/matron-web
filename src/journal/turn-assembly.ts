@@ -12,8 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * (GENERATIVE-SYSTEM §1). Inside a turn every event lands in exactly one bucket:
  *
  *   steps      tool_output and diff events — the agent's own work (the card's rows)
- *   narration  agent text that arrives BEFORE the turn's last step (inside the card)
- *   answer     agent text AFTER the last step (prose below the card)
+ *   messages   agent prose, visible between ordered groups of steps
  *   breaks     break-throughs (§6): prompts, permission requests, images, files, tracker
  *              markers, spawn outcomes, unknown event types — rendered after the card
  *   notices    the bridge talking about the session (compaction, idle resume, queued sends,
@@ -29,7 +28,7 @@ import { indicatorStep, payloadStep } from "./activity-text";
 import { isPersonSender } from "./room-sender";
 import { stampedSession } from "./system-notice";
 import { type JournalEvent } from "./types";
-import { type Step, stepsOf, type TurnItem } from "./turn-grouping";
+import { type Step, type TurnItem } from "./turn-grouping";
 
 export type BridgeTextKind = "notice" | "error";
 
@@ -162,6 +161,8 @@ export function eventToStep(event: JournalEvent, previousTs?: number): Step | nu
     return null;
 }
 
+export type TurnSegment = { kind: "steps"; items: Step[] } | { kind: "message"; event: JournalEvent };
+
 export interface Turn {
     /** Stable key: the seq of the turn's first event. */
     key: string;
@@ -169,11 +170,13 @@ export interface Turn {
     operator?: JournalEvent;
     /** Every non-operator event of the turn, in order (the Show-the-work-ON rendering). */
     events: JournalEvent[];
-    /** Card content: steps and narration, in order. */
+    /** All steps, for turn-wide summaries. */
     items: TurnItem[];
+    segments: TurnSegment[];
     breaks: JournalEvent[];
     /** The operator's answers to the agent's questions during the turn (`prompt_reply`). */
     replies: JournalEvent[];
+    /** All visible agent messages, in order. */
     answer: JournalEvent[];
     errors: JournalEvent[];
     notices: JournalEvent[];
@@ -207,6 +210,7 @@ function emptyTurn(first: JournalEvent, operator?: JournalEvent): Turn {
         operator,
         events: [],
         items: [],
+        segments: [],
         breaks: [],
         replies: [],
         answer: [],
@@ -221,9 +225,6 @@ function emptyTurn(first: JournalEvent, operator?: JournalEvent): Turn {
 export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: JournalEvent) => boolean): Turn[] {
     const turns: Turn[] = [];
     let current: Turn | null = null;
-    // Per turn: the text events in order with their position relative to the steps, resolved
-    // into narration vs answer once the turn's last step is known.
-    let texts: Array<{ event: JournalEvent; text: string; itemIndex: number }> = [];
     let lastTs: number | undefined;
     // Who speaks for the current turn (its first non-operator sender). In a room with another
     // person, their messages and our agent's never share one turn: the turn's header names one
@@ -238,26 +239,6 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
     const finish = (): void => {
         if (!current) return;
         const turn = current;
-        const steps = stepsOf(turn.items);
-        const lastStep = steps[steps.length - 1];
-        const lastStepIndex = lastStep ? turn.items.indexOf(lastStep) : -1;
-        // A turn can end on a late step (a tool_output or diff journaled after the agent's final
-        // text). With no text after the last step, the turn's last text is still the reply:
-        // demoting it into the collapsed card hides the answer until something else arrives.
-        // Text that precedes all of the turn's work stays narration.
-        const lastText = texts[texts.length - 1];
-        const promoted =
-            lastText && lastText.itemIndex > 0 && lastText.itemIndex <= lastStepIndex ? texts.length - 1 : -1;
-        // Walk texts backwards so splicing narration into items keeps earlier indexes valid.
-        for (let index = texts.length - 1; index >= 0; index -= 1) {
-            const entry = texts[index];
-            if (entry.itemIndex <= lastStepIndex && index !== promoted) {
-                turn.items.splice(entry.itemIndex, 0, { kind: "narration", text: entry.text });
-            } else {
-                turn.answer.unshift(entry.event);
-            }
-        }
-        texts = [];
         turns.push(turn);
         current = null;
         speaker = undefined;
@@ -299,12 +280,16 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
         const classified = quiet?.(event) ? { bucket: "notice" as const } : classifyAgentEvent(event, lastTs);
         lastTs = event.ts;
         switch (classified.bucket) {
-            case "step":
+            case "step": {
                 turn.items.push(classified.step);
+                const previous = turn.segments.at(-1);
+                if (previous?.kind === "steps") previous.items.push(classified.step);
+                else turn.segments.push({ kind: "steps", items: [classified.step] });
                 break;
+            }
             case "text":
-                // Narration sits before the step that follows it: remember where it arrived.
-                texts.push({ event, text: classified.text, itemIndex: turn.items.length });
+                turn.answer.push(event);
+                turn.segments.push({ kind: "message", event });
                 break;
             case "break":
                 turn.breaks.push(event);
