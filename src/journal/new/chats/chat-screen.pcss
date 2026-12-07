@@ -2240,8 +2240,14 @@ Please see LICENSE files in the repository root for full details.
     padding-inline-start: calc(var(--matron-space-5) + var(--matron-space-2));
 }
 
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li:not(.task-list-item)::marker {
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li::marker {
     color: transparent;
+}
+
+/* Keep the same native announcement for unordered items, including nested
+   and task-list items. Task checkboxes serve as their own visible markers. */
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown ul > li::marker {
+    content: "• ";
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li:not(.task-list-item)::before {

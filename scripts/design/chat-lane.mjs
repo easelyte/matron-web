@@ -317,6 +317,18 @@ try {
                     });
                     for (let i = 0; i < measure.length; i++) {
                         const item = measure[i];
+                        const { nodes: ax } = await cdp.send("Accessibility.getPartialAXTree", {
+                            nodeId: nodeIds[indexes[i]],
+                            fetchRelatives: true,
+                        });
+                        const native = ax.filter((n) => n.role?.value === "ListMarker").map((n) => n.name?.value);
+                        check(
+                            "native list marker semantics",
+                            ax.some((n) => n.role?.value === "listitem") &&
+                                native.length === 1 &&
+                                (item.kind === "UL" ? native[0] === "• " : /^\d+\. $/.test(native[0])),
+                            native,
+                        );
                         const { node } = await cdp.send("DOM.describeNode", {
                             nodeId: nodeIds[indexes[i]],
                             depth: 1,
