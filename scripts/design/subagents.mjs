@@ -30,6 +30,13 @@ try {
                 await inline.waitFor();
                 const inlineHeight = (await inline.boundingBox()).height;
                 await inline.locator("button[aria-expanded]").click();
+                const resultFont = await inline
+                    .locator(".mj_SubagentCard_result")
+                    .evaluate((el) => getComputedStyle(el.querySelector("p") ?? el).fontSize);
+                const rawSteps = await inline.locator(".mj_SubagentCard_raw li").count();
+                const linkBorder = await inline
+                    .locator(".mj_TurnCard_helperOpen")
+                    .evaluate((el) => getComputedStyle(el).borderTopWidth);
                 await page.screenshot({ path: path.join(output, `inline-${width}-${theme}.png`) });
                 await inline.locator("button[aria-expanded]").click();
                 const chips = await strip.locator(".mj_SubagentPill").count();
@@ -51,11 +58,29 @@ try {
                 const hasGauge = (await pane.locator("meter").count()) === 1;
                 const hasReadOnly = (await pane.locator(".mj_SubChatPane_state").textContent()).includes("Read-only");
                 await page.screenshot({ path: path.join(output, `sheet-${width}-${theme}.png`) });
-                console.log({ width, theme, height, chips, glyphs, meta, count, box, chipsFit });
+                console.log({
+                    width,
+                    theme,
+                    height,
+                    chips,
+                    glyphs,
+                    meta,
+                    count,
+                    box,
+                    chipsFit,
+                    inlineHeight,
+                    resultFont,
+                    rawSteps,
+                    linkBorder,
+                });
                 for (const [condition, label] of [
                     [Math.abs(height - (width === 390 ? 35 : 34)) <= 1, "strip height"],
                     [chips === 3 && glyphs === 3 && meta >= 3, "chip contents"],
                     [Math.abs(inlineHeight - (width === 390 ? 44 : 26)) <= 2, "inline collapsed height"],
+                    [
+                        resultFont === "12px" && rawSteps === 1 && linkBorder === "0px",
+                        "inline result, raw steps and open link",
+                    ],
                     [
                         width === 390
                             ? box.y > 300 && box.height <= 550

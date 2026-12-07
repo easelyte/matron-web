@@ -754,3 +754,29 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_HelperTile .mj_SubagentCard_raw code {
     font-size: var(--matron-type-label);
 }
+
+[data-look="new"] .mj_HelperTile .mj_SubagentCard.is-open .mj_TurnCard_row {
+    border-bottom: 0;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_result,
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_result .markdown-body {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+[data-look="new"] .mj_HelperTile .mj_TurnCard_helperOpen {
+    min-height: 20px;
+    border: 0;
+    padding: 0 6px;
+    color: var(--matron-accent-fill);
+    font-size: var(--matron-type-meta);
+    font-weight: 500;
+}
+[data-look="new"] .mj_HelperTile .mj_TurnCard_helperOpen .mj_V6Icon {
+    width: 11px;
+    height: 11px;
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_HelperTile .mj_TurnCard_helperOpen {
+        min-height: 28px;
+    }
+}
