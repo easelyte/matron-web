@@ -191,3 +191,34 @@
 [data-look="new"] .mj_ReplyCard_head .mj_TrackerStatusPill_needsyou {
     color: var(--matron-status-needs-you);
 }
+
+/* Collapse prose into one inline flow; expanded content retains its markdown structure. */
+[data-look="new"]
+    .mj_ReplyCard_body:not(.mj_ReplyCard_expanded)
+    .mj_TrackerProse:has(> :is(h1, h2, h3, h4, h5, h6, ul, ol)) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--reply-lines);
+    overflow: hidden;
+}
+[data-look="new"]
+    .mj_ReplyCard_body:not(.mj_ReplyCard_expanded)
+    .mj_TrackerProse
+    :is(h1, h2, h3, h4, h5, h6, p, ul, ol, li) {
+    margin: 0;
+    padding: 0;
+}
+[data-look="new"]
+    .mj_ReplyCard_body:not(.mj_ReplyCard_expanded)
+    .mj_TrackerProse:has(> :is(h1, h2, h3, h4, h5, h6, ul, ol))
+    :is(h1, h2, h3, h4, h5, h6, p, ul, ol, li) {
+    display: inline;
+    font-size: inherit;
+    line-height: inherit;
+}
+[data-look="new"] .mj_ReplyCard_body:not(.mj_ReplyCard_expanded) .mj_TrackerProse :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 600;
+}
+[data-look="new"] .mj_ReplyCard_body:not(.mj_ReplyCard_expanded) .mj_TrackerProse li::before {
+    content: " · ";
+}

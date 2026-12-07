@@ -183,7 +183,9 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         const node = content.current;
         if (!node || expanded) return;
         const measure = (): void => {
-            const prose = node.querySelector(".mj_TrackerProse:only-child > p:only-child");
+            const prose = node.querySelector(
+                ".mj_TrackerProse:has(> :is(h1,h2,h3,h4,h5,h6,ul,ol)), .mj_TrackerProse:only-child > p:only-child",
+            );
             setOverflow(
                 node.scrollHeight > node.clientHeight + 1 ||
                     Boolean(prose && prose.scrollHeight > prose.clientHeight + 1),

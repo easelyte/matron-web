@@ -1108,9 +1108,13 @@ function mountChats(): void {
             device_id: 1,
             kind: "comment" as const,
             body:
-                mode === "long"
-                    ? "The example release is ready for review. ".repeat(25)
-                    : "The example release is ready. Shall we proceed?",
+                mode === "headings"
+                    ? "The example release is ready for review. ".repeat(5) +
+                      "\n\n## What it confirms:\n\n- The checks passed.\n- " +
+                      "The remaining checklist is ready. ".repeat(25)
+                    : mode === "long"
+                      ? "The example release is ready for review. ".repeat(25)
+                      : "The example release is ready. Shall we proceed?",
             attachments: [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],

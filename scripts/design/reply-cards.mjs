@@ -96,7 +96,7 @@ try {
         for (const theme of ["light", "dark"]) {
             const c = colors[theme];
             const phone = width === 390;
-            for (const mode of ["actions", "long", "answered", "closed"]) {
+            for (const mode of ["actions", "long", "answered", "closed", "headings"]) {
                 const { context, page } = await openPage(browser, {
                     viewport: { width, height: 844 },
                     theme,
@@ -106,6 +106,24 @@ try {
                 try {
                     const card = page.locator(".mj_ReplyCard");
                     await card.waitFor({ timeout: 5000 });
+                    if (mode === "headings") {
+                        const heading = card.locator(".mj_TrackerProse h2");
+                        await heading.waitFor();
+                        assert.equal(await heading.evaluate((el) => getComputedStyle(el).display), "inline");
+                        assert.equal(
+                            await card
+                                .locator(".mj_TrackerProse li")
+                                .first()
+                                .evaluate((el) => getComputedStyle(el, "::before").content),
+                            '" · "',
+                        );
+                        const more = card.getByRole("button", { name: "more" });
+                        await more.waitFor();
+                        if (theme === "light") await page.screenshot({ path: `${shots}/${width}-headings.png` });
+                        await more.click();
+                        assert.notEqual(await heading.evaluate((el) => getComputedStyle(el).display), "inline");
+                        continue;
+                    }
                     if (mode === "closed") {
                         await card.locator(".mj_TrackerStatusPill").getByText("Answered", { exact: true }).waitFor();
                         assert.equal(await card.locator(".mj_ReplyCard_actions").count(), 0);
