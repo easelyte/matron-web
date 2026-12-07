@@ -1737,6 +1737,7 @@ export function buildSidebarIndex(
     conversations: Conversation[],
     archivedIds: ReadonlySet<string>,
     collapsedParentIds: ReadonlySet<string> = EMPTY_ID_SET,
+    includeFinished = false,
 ): SidebarIndex {
     const allIds = new Set<string>();
     const byId = new Map<string, Conversation>();
@@ -1766,7 +1767,7 @@ export function buildSidebarIndex(
             placement.set(conversation.id, "top-level"); // orphan / missing parent → recovery
             return "top-level";
         }
-        if (conversation.session_state !== "running") {
+        if (!includeFinished && conversation.session_state !== "running") {
             placement.set(conversation.id, "hidden"); // parent present, not running → transient hide
             return "hidden";
         }
@@ -1792,8 +1793,9 @@ export function buildSidebarIndex(
             placement.set(conversation.id, result);
             return result;
         }
-        placement.set(conversation.id, "top-level");
-        return "top-level";
+        const fallback = conversation.session_state === "running" ? "top-level" : "hidden";
+        placement.set(conversation.id, fallback);
+        return fallback;
     };
 
     for (const conversation of conversations) resolve(conversation);

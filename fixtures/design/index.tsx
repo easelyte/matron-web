@@ -999,6 +999,7 @@ function mountChats(): void {
             : {}),
     };
     if (params.has("helperCard") || params.get("parts") === "edge") {
+        if (params.has("subagents")) localStorage.setItem("matron.showTheWork", "true");
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
         const childId = "fixture-helper";
         const ts = CHATS_DEMO_NOW - 10000;
@@ -1018,7 +1019,30 @@ function mountChats(): void {
             created_at: ts + 200,
             session_state: "done",
             session_outcome: "completed",
+            ...(params.has("subagents") ? { last_ts: ts + 3200 } : {}),
         });
+        if (params.has("subagents")) {
+            for (const [id, title, session_state, session_outcome] of [
+                ["fixture-helper-2", "Run the tests", "running", null],
+                ["fixture-helper-3", "Explore the timers", "done", "failed"],
+            ] as const) {
+                state.conversations.push({
+                    ...parent,
+                    id,
+                    title,
+                    parent_convo_id: selected,
+                    session_state,
+                    session_outcome,
+                    created_at: ts,
+                    last_ts: ts + 8000,
+                });
+            }
+            state.collapsedSubagentParentIds = new Set([selected]);
+            stub.cachedSessionStatus = (id: string) =>
+                id.startsWith("fixture-helper")
+                    ? { model: "Sonnet", context: { tokens: 42000, window: 200000, pct: 21 } }
+                    : undefined;
+        }
         const helperEvents = [
             message(selected, 1, "Review the release", "user:operator"),
             message(selected, 2, "🔀 Subtask: Review the notes"),
@@ -1033,15 +1057,30 @@ function mountChats(): void {
                     sender: i === 0 ? "user:alice" : "agent:alice",
                 })),
             );
-            state.conversations[state.conversations.length - 1].created_at = CHATS_DEMO_NOW + 3001;
+            state.conversations.find((conversation) => conversation.id === childId)!.created_at = CHATS_DEMO_NOW + 3001;
         } else state.events = helperEvents;
         stub.conversationEvents = async (id: string) =>
             id === childId
                 ? [
                       message(childId, 4, "📖 Release notes"),
-                      message(childId, 5, "The release notes are complete and ready for review."),
+                      ...(params.has("subagents")
+                          ? [
+                                {
+                                    ...message(childId, 5, ""),
+                                    type: "tool_output",
+                                    payload: { command: "cat release-notes.md", output: "Release notes", exit_code: 0 },
+                                } as JournalEvent,
+                            ]
+                          : []),
+                      message(
+                          childId,
+                          params.has("subagents") ? 6 : 5,
+                          "The release notes are complete and ready for review.",
+                      ),
                   ]
-                : state.events;
+                : id.startsWith("fixture-helper-")
+                  ? [message(id, 4, id.endsWith("2") ? "Running the suite." : "The file was unavailable.")]
+                  : state.events;
         stub.refreshConversationTail = async () => false;
     }
     // A covering sub-chat, with a real child conversation and a local transcript.

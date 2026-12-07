@@ -201,3 +201,69 @@ it("persists the subagent split, clamps for the current chat room, and resets", 
     expect(divider().getAttribute("aria-valuenow")).toBe("380");
     expect(localStorage.getItem(key)).toBeNull();
 });
+
+it("draws the new strip as semantic chips and switches the read-only pane", async () => {
+    const client = await render(true);
+    const chip = container.querySelector<HTMLButtonElement>(".mj_SubagentPill")!;
+    expect(chip.querySelector(".mn_HelperGlyph_running")).not.toBeNull();
+    expect(chip.querySelector(".mj_SessionTag")).toBeNull();
+    expect(container.querySelector(".mj_SubagentStripLabel")?.textContent).toBe("Sub-agents");
+    await act(async () => chip.click());
+    expect(container.querySelector(".mj_SubChatPane_state")?.textContent).toContain("Read-only");
+    expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-current")).toBe("true");
+    await act(async () => container.querySelector<HTMLButtonElement>(".mj_SubChatPane_close")!.click());
+    expect(client.getSnapshot().subChatPane).toBeUndefined();
+});
+
+it("counts completed and failed children in the new sidebar disclosure", async () => {
+    const client = await render(true);
+    const conversations = [
+        parent,
+        child,
+        { ...child, id: "done", title: "Done helper", session_state: "done", session_outcome: "completed" },
+        { ...child, id: "failed", title: "Failed helper", session_state: "done", session_outcome: "failed" },
+    ];
+    await act(async () => {
+        (client as unknown as { patch: (update: Partial<ClientState>) => void }).patch({
+            conversations,
+            collapsedSubagentParentIds: new Set([parent.id]),
+        });
+    });
+    const disclosure = container.querySelector<HTMLButtonElement>(".mn_ChatRow_disclosure")!;
+    expect(disclosure.textContent).toContain("3 sub-agents");
+    await act(async () => disclosure.click());
+    expect(container.querySelectorAll(".mj_ConversationListItem_sub")).toHaveLength(3);
+    expect(container.querySelector(".mj_ConversationListItem_sub .mn_HelperMeta")).not.toBeNull();
+});
+
+it("switches sibling transcripts and shows only reported context and model", async () => {
+    const client = await render(true);
+    const sibling = {
+        ...child,
+        id: "sibling",
+        title: "Test helper",
+        session_state: "done",
+        session_outcome: "completed",
+        last_ts: 32001,
+    };
+    jest.spyOn(client, "cachedSessionStatus").mockImplementation((id) =>
+        id === sibling.id
+            ? { model: "claude-sonnet-4", context: { tokens: 42000, window: 200000, pct: 21 } }
+            : undefined,
+    );
+    await act(async () => {
+        (client as unknown as { patch: (update: Partial<ClientState>) => void }).patch({
+            conversations: [parent, child, sibling],
+        });
+        client.openSubChat(child.id);
+    });
+    expect(container.querySelector(".mn_HelperContext")).toBeNull();
+    const switcher = container.querySelector<HTMLButtonElement>(
+        '.mn_HelperSwitch button[aria-label="Test helper, Done"]',
+    )!;
+    await act(async () => switcher.click());
+    expect(container.querySelector(".mj_SubChatPane_titleText")?.textContent).toBe("Test helper");
+    expect(container.querySelector(".mj_SubChatPane_state")?.textContent).toContain("Sonnet · Done · 32s");
+    expect(container.querySelector(".mn_HelperContext")?.textContent).toContain("42k/200k · 21%");
+    expect(switcher.getAttribute("aria-current")).toBe("true");
+});

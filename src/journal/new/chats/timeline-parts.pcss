@@ -714,3 +714,69 @@ Please see LICENSE files in the repository root for full details.
         box-sizing: border-box;
     }
 }
+
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_toggle {
+    display: flex;
+    gap: var(--matron-space-3);
+    min-height: 24px;
+    padding: var(--matron-space-1) var(--matron-space-4);
+}
+[data-look="new"] .mj_HelperTile .mj_TurnCard_chevron {
+    order: -1;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_text {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--matron-space-3);
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_name {
+    font-size: 12px;
+    font-weight: 600;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_kind {
+    display: none;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_done .mj_TurnCard_glyph {
+    color: var(--matron-status-done);
+    border: 1px solid currentColor;
+    border-radius: 50%;
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_HelperTile .mj_SubagentCard_toggle {
+        min-height: 42px;
+    }
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_body {
+    border-top: 1px solid var(--matron-line-default);
+    padding: var(--matron-space-3) var(--matron-space-4) var(--matron-space-4);
+    gap: var(--matron-space-3);
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_raw code {
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_HelperTile .mj_SubagentCard.is-open .mj_TurnCard_row {
+    border-bottom: 0;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_result,
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_result .markdown-body {
+    font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
+}
+[data-look="new"] .mj_HelperTile .mj_TurnCard_helperOpen {
+    min-height: 20px;
+    border: 0;
+    padding: 0 var(--matron-space-3);
+    color: var(--matron-accent-fill);
+    font-size: var(--matron-type-meta);
+    font-weight: 500;
+}
+[data-look="new"] .mj_HelperTile .mj_TurnCard_helperOpen .mj_V6Icon {
+    width: 11px;
+    height: 11px;
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_HelperTile .mj_TurnCard_helperOpen {
+        min-height: 28px;
+    }
+}

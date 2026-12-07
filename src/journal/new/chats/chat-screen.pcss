@@ -2243,6 +2243,92 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+[data-look="new"] .mj_SubagentStrip {
+    background: var(--matron-surface-card);
+    padding: var(--matron-space-3) var(--matron-space-6) var(--matron-space-2);
+    min-height: 34px;
+    box-sizing: border-box;
+}
+[data-look="new"] .mj_SubagentStrip_run {
+    gap: var(--matron-space-3);
+    padding: 0;
+    scrollbar-width: none;
+}
+[data-look="new"] .mj_SubagentStripLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    font-weight: 500;
+}
+[data-look="new"] .mj_SubagentStripLabel svg {
+    width: 13px;
+    height: 13px;
+}
+[data-look="new"] .mj_SubagentPill {
+    min-height: 23px;
+    height: 23px;
+    gap: var(--matron-space-3);
+    border-radius: 13px;
+    padding: 0 var(--matron-space-4);
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-primary);
+}
+[data-look="new"] .mj_SubagentPill_name {
+    font-weight: 600;
+    max-width: 120px;
+}
+[data-look="new"] .mn_HelperMeta {
+    color: var(--matron-text-tertiary);
+    font-size: var(--matron-type-label);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+[data-look="new"] .mn_HelperGlyph {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    color: var(--matron-status-done);
+}
+[data-look="new"] .mn_HelperGlyph svg {
+    width: 13px;
+    height: 13px;
+}
+[data-look="new"] .mn_HelperGlyph_failed {
+    color: var(--matron-status-failed);
+}
+[data-look="new"] .mn_HelperGlyph_running {
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid var(--matron-status-working);
+}
+[data-look="new"] .mn_HelperGlyph_idle,
+[data-look="new"] .mn_HelperGlyph_stopped {
+    border-radius: 50%;
+    background: var(--matron-text-tertiary);
+    width: 8px;
+    height: 8px;
+}
+[data-look="new"] .mj_SubagentPill[aria-current="true"] {
+    border-color: var(--matron-accent-fill);
+    background: color-mix(in srgb, var(--matron-accent-fill) 10%, var(--matron-surface-raised));
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_SubagentStripLabel,
+    [data-look="new"] .mj_SubagentStrip .mn_HelperMeta {
+        display: none;
+    }
+    [data-look="new"] .mj_SubagentStrip {
+        padding-inline: var(--matron-space-5);
+        padding-bottom: var(--matron-space-2);
+    }
+    [data-look="new"] .mj_SubagentStrip .mj_SubagentPill {
+        height: 25px;
+        max-width: 116px;
+    }
+}
+
 /* Every transcript block uses the same lane, independently of pane width. */
 [data-look="new"] .mj_ChatView_timeline .mj_EventTile {
     margin-inline: 0;

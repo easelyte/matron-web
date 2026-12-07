@@ -243,6 +243,9 @@ async function facts(tab) {
             const title = titleSelector && [...document.querySelectorAll(titleSelector)].find(shown);
             const nav = navSelector && [...document.querySelectorAll(navSelector)].find(shown);
             const navRect = rect(nav);
+            const helperSheet = name === "subchat" ? document.querySelector(".mj_SubChatPane") : null;
+            const helperBody = helperSheet?.querySelector(".mj_SubChatPane_body");
+            const helperClose = helperSheet?.querySelector(".mj_SubChatPane_close");
             // Sheets can cover the still-mounted underlying page. Test chrome on the
             // foreground surface, including a sibling band outside the navigation head.
             const foreground = (el) => {
@@ -258,6 +261,12 @@ async function facts(tab) {
                 appTop: rect(document.querySelector(".mj_App")).top,
                 navTop: navRect?.top,
                 navHeight: navRect?.height,
+                helperSheet: helperSheet && {
+                    bottom: rect(helperSheet).bottom,
+                    height: rect(helperSheet).height,
+                    closeRight: rect(helperClose)?.right,
+                    contentBottomPadding: parseFloat(getComputedStyle(helperBody).paddingBottom),
+                },
                 history: history.map((el) => ({
                     top: rect(el).top,
                     bottom: rect(el).bottom,
@@ -346,7 +355,25 @@ async function main() {
                         if (!near(f.appTop, top)) bad(`app starts at ${f.appTop}, expected one ${top}px status inset`);
                         if (NAV_HEADERS[name]) {
                             if (f.navTop === undefined) bad("missing navigation header");
-                            else {
+                            else if (name === "subchat") {
+                                // The prototype uses a bottom sheet, not a covering page with Back.
+                                const expectedHeight = Math.min(size.height * 0.59, 540);
+                                if (
+                                    !f.helperSheet ||
+                                    !near(f.helperSheet.bottom, size.height) ||
+                                    !near(f.helperSheet.height, expectedHeight)
+                                )
+                                    bad("subagent sheet is not anchored at the bottom");
+                                if (!near(f.navTop, size.height - expectedHeight) || !near(f.navHeight, 82))
+                                    bad("subagent title block does not match the bottom-sheet geometry");
+                                if (
+                                    !Number.isFinite(f.helperSheet?.closeRight) ||
+                                    f.helperSheet.closeRight < size.width - 48
+                                )
+                                    bad("subagent close is not trailing");
+                                if (f.helperSheet?.contentBottomPadding < insets.bottom)
+                                    bad("subagent transcript does not clear the home indicator");
+                            } else {
                                 if (f.navTop < top - 1 || f.navTop > top + 24)
                                     bad(
                                         `navigation header starts at ${f.navTop}, expected immediately below status inset ${top} (no extra band)`,

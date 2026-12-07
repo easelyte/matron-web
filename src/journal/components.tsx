@@ -285,7 +285,18 @@ import { FilePreviewHost } from "./new/file-preview/host";
 import { fileChipAttrs, filePreviewViewKey, type FileLinkIntercept } from "./new/file-preview/open";
 import { TrackerLinkInfoContext, type TrackerLinkInfo } from "./tracker-link-title";
 import { foldReleasedActions, type ReleasedAction } from "./queued-release";
-import { paneCoversChat, SubChatPane, type SubChatRow, useChatArea } from "./subchat-pane";
+import { paneCoversChat, useChatArea } from "./subchat-area";
+import type { SubChatRow } from "./subchat-pane";
+const SubChatPane = deferred(
+    () => import(/* webpackChunkName: "subchat-pane" */ "./subchat-pane").then((m) => m.SubChatPane),
+    ({ client }, failed) => (
+        <aside className="mj_SubChatPane" role="status">
+            <button onClick={() => client.closeSubChat()}>Close subagent</button>
+            {failed ? "Could not load subagent" : "Loading…"}
+        </aside>
+    ),
+    false,
+);
 import { chatSidePane, resolveSubtaskTarget, subtaskDescription } from "./subtask";
 import { SubtaskLine } from "./subtask-link";
 import { describeCommand, plainToolCards, subscribePlainToolCards } from "./step-phrases";
@@ -1502,6 +1513,7 @@ export interface ConversationRowActions {
 }
 
 interface ConversationRowProps {
+    helperClient?: MatronJournalClient;
     conversation: Conversation;
     isSubagent: boolean;
     /** The last subagent row under its parent: the tree connector ends there. */
@@ -1532,6 +1544,7 @@ interface ConversationRowProps {
 /** One sidebar row. Memoised: the list re-renders on every state change it does not ignore, and
  *  with a thousand rows re-rendering each one is most of the cost of switching conversation. */
 const ConversationRow = React.memo(function ConversationRow({
+    helperClient,
     conversation,
     isSubagent,
     isLastSubagent,
@@ -1613,7 +1626,11 @@ const ConversationRow = React.memo(function ConversationRow({
                     parent. Parent rows keep the shipped pin-or-status behaviour (star renders
                     separately before the meta). */}
                 {isSubagent ? (
-                    <SubRowStatus conversation={conversation} />
+                    chatsSkin ? (
+                        <chatsSkin.HelperGlyph child={conversation} />
+                    ) : (
+                        <SubRowStatus conversation={conversation} />
+                    )
                 ) : pin ? (
                     <span className="mj_ConversationListPinGlyph mj_PinGlyph" aria-hidden="true">
                         {pinGlyph(pin)}
@@ -1632,34 +1649,40 @@ const ConversationRow = React.memo(function ConversationRow({
                 )}
                 <span className={`mj_ConversationListText${unread ? " mj_ConversationListText_unread" : ""}`}>
                     <span className="mj_ConversationListName" title={name} data-testid="conversation-name">
-                        {pin || (chatsSkin && coordinator) ? (
+                        {chatsSkin && isSubagent ? (
+                            displayTitle(conversation)
+                        ) : pin || (chatsSkin && coordinator) ? (
                             name
                         ) : (
                             <TaggedTitle conversation={conversation} agents={agents} />
                         )}
                     </span>
-                    <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
-                        {pin ? (
-                            <>
-                                <span className="mj_ConversationListSnippet">
-                                    <TaggedTitle conversation={conversation} agents={agents} />
-                                </span>
-                                <span className="mj_ConversationListDot"> · </span>
-                            </>
-                        ) : (
-                            preview && (
+                    {chatsSkin && isSubagent ? (
+                        <chatsSkin.HelperMeta child={conversation} client={helperClient} state />
+                    ) : (
+                        <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
+                            {pin ? (
                                 <>
-                                    <span
-                                        className={`mj_ConversationListSnippet${isSubagent ? " mj_ConversationListPreview" : ""}`}
-                                    >
-                                        {preview}
+                                    <span className="mj_ConversationListSnippet">
+                                        <TaggedTitle conversation={conversation} agents={agents} />
                                     </span>
                                     <span className="mj_ConversationListDot"> · </span>
                                 </>
-                            )
-                        )}
-                        <span className="mj_ConversationListTime">{timestamp}</span>
-                    </span>
+                            ) : (
+                                preview && (
+                                    <>
+                                        <span
+                                            className={`mj_ConversationListSnippet${isSubagent ? " mj_ConversationListPreview" : ""}`}
+                                        >
+                                            {preview}
+                                        </span>
+                                        <span className="mj_ConversationListDot"> · </span>
+                                    </>
+                                )
+                            )}
+                            <span className="mj_ConversationListTime">{timestamp}</span>
+                        </span>
+                    )}
                 </span>
                 {favorite && (
                     <span className="mj_ConversationListStarGlyph">
@@ -1983,8 +2006,8 @@ function ConversationListView({
     // renders top-level; a child renders top-level only when childSidebarPlacement says so
     // (orphan → always; parent exists → running-only, and then only when it can't nest).
     const sidebarIndex = useMemo(
-        () => buildSidebarIndex(state.conversations, state.archivedIds, state.collapsedSubagentParentIds),
-        [state.conversations, state.archivedIds, state.collapsedSubagentParentIds],
+        () => buildSidebarIndex(state.conversations, state.archivedIds, state.collapsedSubagentParentIds, chatsOn),
+        [state.conversations, state.archivedIds, state.collapsedSubagentParentIds, chatsOn],
     );
     const childIndex = useMemo(() => childrenByParent(state.conversations), [state.conversations]);
     // Keyed on the open-items array, which the client replaces whenever an item changes, so the
@@ -2302,13 +2325,8 @@ function ConversationListView({
             !isSubChat(conversation) &&
             state.newConversationIds.has(conversation.id) &&
             !isAgentRoomTitle(conversation.title);
-        // When this parent's subagent rows are collapsed, surface a subtle count of the hidden
-        // child rows so the collapse stays discoverable on the row itself. Gate on the CANONICAL
-        // index (hasSubagentChildRows) — NOT an independent running-child count — so it agrees with
-        // the menu and the placement derivation. An archived parent hosts no child rows (its running
-        // children are promoted to top-level), so it is absent from that set → no count, no false
-        // "N hidden" even if its collapse state persisted through archival. The set is only populated
-        // for real hosts, so the running-child count below always measures exactly what collapse hides.
+        // Count exactly the eligible children the disclosure hides. The new look
+        // includes finished helpers; the old look remains running-only.
         const collapsedSubagentChildren =
             !isSubagent &&
             (state.collapsedSubagentParentIds.has(conversation.id) ||
@@ -2319,7 +2337,7 @@ function ConversationListView({
                           !state.archivedIds.has(child.id) &&
                           // A pinned sub-chat stays in the Pinned section; collapse never hides it.
                           !journalPinnedIds.has(child.id) &&
-                          child.session_state === "running",
+                          (chatsOn || child.session_state === "running"),
                   )
                 : [];
         const collapsedSubagentCount = collapsedSubagentChildren.length;
@@ -2335,6 +2353,7 @@ function ConversationListView({
                 key={conversation.id}
                 conversation={conversation}
                 isSubagent={isSubagent}
+                helperClient={chatsOn && isSubagent ? client : undefined}
                 pin={pin}
                 selected={selected}
                 unread={effectiveUnread(conversation, state.unreadOverrideIds)}
@@ -8027,6 +8046,15 @@ function placesFor(client: MatronJournalClient): Map<string, ListPlace> {
     return places;
 }
 
+function timelineDayDivider(conversation: string, timestamp: number): TimelineRow {
+    const day = new Date(timestamp);
+    return {
+        key: `${conversation}:d-${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`,
+        kind: "divider",
+        timestamp,
+    };
+}
+
 function Timeline({
     client,
     state,
@@ -8165,6 +8193,11 @@ function Timeline({
             ].sort((left, right) => left.timestamp - right.timestamp),
         [visibleEvents, state.pendingMessages],
     );
+    const sameRun = useCallback(
+        (left: JournalEvent, right: JournalEvent): boolean =>
+            sameSection(left, right) && !chatsSkin?.breakQuietSection(left, right),
+        [chatsSkin],
+    );
     // One entry per element in the list: a day divider before the first row of each calendar day,
     // then the row. Windowing mounts a slice of these.
     const eventRows = useMemo(() => {
@@ -8176,9 +8209,7 @@ function Timeline({
             if (newDay) {
                 // Keyed by the day, not by its first row, so the key survives older rows of the same
                 // day arriving with "Load earlier messages".
-                const day = new Date(item.timestamp);
-                const dayKey = `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`;
-                out.push({ key: `${conversation}:d-${dayKey}`, kind: "divider", timestamp: item.timestamp });
+                out.push(timelineDayDivider(conversation, item.timestamp));
             }
             if (item.kind === "event") {
                 const next = timeline[index + 1];
@@ -8186,22 +8217,15 @@ function Timeline({
                     key: `${conversation}:e-${item.event.seq}`,
                     kind: "event",
                     event: item.event,
-                    continuation:
-                        previous?.kind === "event" &&
-                        sameSection(previous.event, item.event) &&
-                        !chatsSkin?.breakQuietSection(previous.event, item.event) &&
-                        !newDay,
-                    lastInSection:
-                        next?.kind !== "event" ||
-                        !sameSection(item.event, next.event) ||
-                        Boolean(chatsSkin?.breakQuietSection(item.event, next.event)),
+                    continuation: previous?.kind === "event" && sameRun(previous.event, item.event) && !newDay,
+                    lastInSection: next?.kind !== "event" || !sameRun(item.event, next.event),
                 });
             } else {
                 out.push({ key: `${conversation}:m-${item.message.localId}`, kind: "pending", message: item.message });
             }
         });
         return out;
-    }, [timeline, state.selectedConversationId, chatsSkin]);
+    }, [timeline, state.selectedConversationId, sameRun]);
     const resolvedAction = useCallback(
         (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId),
         [releasedActions],
@@ -8359,30 +8383,17 @@ function Timeline({
             }
             return out;
         }
-        const rowTs = (candidate: ThreadRow | undefined): number | undefined =>
-            candidate === undefined
-                ? undefined
-                : candidate.kind === "turn"
-                  ? (candidate.turn.events[0]?.ts ?? candidate.turn.startTs)
-                  : candidate.event.ts;
-        const dayKeyOf = (timestamp: number): string => {
-            const day = new Date(timestamp);
-            return `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`;
-        };
+
         let lastTs: number | undefined;
         const divide = (timestamp: number): void => {
             if (lastTs === undefined || !sameCalendarDay(timestamp, lastTs)) {
-                out.push({ key: `${conversation}:d-${dayKeyOf(timestamp)}`, kind: "divider", timestamp });
+                out.push(timelineDayDivider(conversation, timestamp));
             }
         };
         const sameSenderAs = (candidate: ThreadRow | undefined, row: ThreadRow): boolean =>
-            candidate !== undefined &&
-            "event" in candidate &&
-            "event" in row &&
-            sameSection(candidate.event, row.event) &&
-            !chatsSkin?.breakQuietSection(candidate.event, row.event);
+            candidate !== undefined && "event" in candidate && "event" in row && sameRun(candidate.event, row.event);
         turnRows.forEach((row, index) => {
-            const ts = rowTs(row)!;
+            const ts = row.kind === "turn" ? (row.turn.events[0]?.ts ?? row.turn.startTs) : row.event.ts;
             divide(ts);
             const previous = turnRows[index - 1];
             const next = turnRows[index + 1];
@@ -8412,7 +8423,7 @@ function Timeline({
             out.push(row);
         }
         return out;
-    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
+    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin, sameRun]);
     const displayRows = useMemo(
         () => chatsSkin?.groupSystemRows(unfoldedRows, visibleEvents) ?? unfoldedRows,
         [chatsSkin, unfoldedRows, visibleEvents],
@@ -9989,6 +10000,7 @@ export function SubagentStrip({
     state: ClientState;
     mode: "parent" | "child";
 }): React.ReactElement | null {
+    const skin = useContext(ChatsLookContext);
     const selected = state.conversations.find((conversation) => conversation.id === state.selectedConversationId);
     const siblingOrChildParentId = mode === "parent" ? state.selectedConversationId : selected?.parent_convo_id;
     const siblingOrChildren = childrenOf(state.conversations, siblingOrChildParentId);
@@ -10030,7 +10042,7 @@ export function SubagentStrip({
             {ordered.length > 0 && (
                 <div className="mj_SubagentStrip_run" role="list">
                     <span className="mj_SubagentStripLabel" aria-hidden="true">
-                        Subagents
+                        {skin ? <skin.HelperLabel /> : "Subagents"}
                     </span>
                     {ordered.map((child) => {
                         const isCurrent = mode === "child" && child.id === state.selectedConversationId;
@@ -10055,11 +10067,20 @@ export function SubagentStrip({
                                     disabled={isCurrent}
                                     onClick={() => client.openSubChat(child.id)}
                                 >
-                                    <WorkerMark conversation={child} className="mj_WorkerMark mj_SubagentPill_icon" />
-                                    <OutcomeGlyph conversation={child} className="mj_SubagentPill_icon" />
-                                    <span className="mj_SubagentPill_name">
-                                        <TaggedTitle conversation={child} agents={state.agents} />
-                                    </span>
+                                    {skin ? (
+                                        <skin.HelperChip child={child} client={client} metadata />
+                                    ) : (
+                                        <>
+                                            <WorkerMark
+                                                conversation={child}
+                                                className="mj_WorkerMark mj_SubagentPill_icon"
+                                            />
+                                            <OutcomeGlyph conversation={child} className="mj_SubagentPill_icon" />
+                                            <span className="mj_SubagentPill_name">
+                                                <TaggedTitle conversation={child} agents={state.agents} />
+                                            </span>
+                                        </>
+                                    )}
                                 </button>
                             </div>
                         );
@@ -10564,7 +10585,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
             notFound: addressNotFound,
             coordinator: shellTab(state) === "coordinator",
             chatCover:
-                sidePane?.kind === "subchat" && paneCoversChat(chatArea)
+                sidePane?.kind === "subchat" && paneCoversChat(chatArea, Boolean(chatsSkin))
                     ? "subchat"
                     : sidePane?.kind === "tasks" && state.chatTasks
                       ? "tasks"
@@ -10763,7 +10784,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         <div
                             ref={chatAreaRef}
                             // Covered by the subagent pane, the chat stays mounted but out of reach.
-                            inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea)}
+                            inert={sidePane?.kind === "subchat" && paneCoversChat(chatArea, Boolean(chatsSkin))}
                             className={`mj_ChatView_wrapper ${mainSurfaceOpen(state) || addressNotFound ? "" : "mj_Chat_mobileHidden"}${voiceNoteBarVisible ? " mj_ChatView_wrapper_voiceNote" : ""}`}
                         >
                             {addressNotFound ? (
