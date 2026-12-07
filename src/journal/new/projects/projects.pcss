@@ -871,3 +871,9 @@ Please see LICENSE files in the repository root for full details.
     align-self: flex-start;
     margin-bottom: var(--matron-space-6);
 }
+
+/* The tracker wrapper still owns loading/error chrome and the space around the page. */
+[data-shell="new"] .mj_TrackerPane:has(.mn_PxHost) {
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+}
