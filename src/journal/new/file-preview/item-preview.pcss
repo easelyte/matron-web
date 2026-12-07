@@ -1,0 +1,67 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+[data-look="new"].mn_ItemPreview .mn_ItemPreview_body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    container: fy / inline-size;
+}
+[data-look="new"].mn_ItemPreview .mn_FyDetail {
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+}
+[data-look="new"].mn_ItemPreview .mn_FyDetail .mj_TrackerBack {
+    display: none;
+}
+[data-look="new"].mn_ItemPreview .mn_FilePreview_open svg {
+    display: none;
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"] {
+    position: fixed;
+    z-index: var(--mn-pending-layer-panel);
+    inset: env(safe-area-inset-top, 0) 0 0;
+    height: auto;
+    width: auto !important;
+    border-left: 0;
+    border-radius: var(--matron-radius-sheet) var(--matron-radius-sheet) 0 0;
+    box-shadow: var(--matron-shadow-float);
+    padding-bottom: env(safe-area-inset-bottom, 0);
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"]::before {
+    content: "";
+    flex: none;
+    width: 36px;
+    height: 5px;
+    margin: var(--matron-space-4) auto 0;
+    border-radius: 5px;
+    background: var(--matron-line-default);
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_header {
+    align-items: center;
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow: hidden;
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"] :is(.mn_FilePreview_open, .mn_FilePreview_close) {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_open span {
+    display: none;
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_open svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
