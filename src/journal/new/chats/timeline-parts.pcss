@@ -714,3 +714,43 @@ Please see LICENSE files in the repository root for full details.
         box-sizing: border-box;
     }
 }
+
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_toggle {
+    display: flex;
+    gap: 6px;
+    min-height: 24px;
+    padding: 3px 8px;
+}
+[data-look="new"] .mj_HelperTile .mj_TurnCard_chevron {
+    order: -1;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_text {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_name {
+    font-size: 12px;
+    font-weight: 600;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_kind {
+    display: none;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_done .mj_TurnCard_glyph {
+    color: var(--matron-status-done);
+    border: 1px solid currentColor;
+    border-radius: 50%;
+}
+@media (max-width: 599px) {
+    [data-look="new"] .mj_HelperTile .mj_SubagentCard_toggle {
+        min-height: 42px;
+    }
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_body {
+    border-top: 1px solid var(--matron-line-default);
+    padding: 6px 8px 8px;
+    gap: 6px;
+}
+[data-look="new"] .mj_HelperTile .mj_SubagentCard_raw code {
+    font-size: var(--matron-type-label);
+}

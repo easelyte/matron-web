@@ -820,3 +820,46 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 }
+
+[data-look="new"] .mn_ChatRow_subs {
+    font-size: 12px;
+    font-weight: 500;
+    gap: 4px;
+    padding: 0;
+}
+[data-look="new"] .mj_ConversationListItem_sub {
+    min-height: 31px;
+    padding-block: 4px;
+}
+[data-look="new"] .mj_ConversationListItem_sub .mj_ConversationListText {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+}
+[data-look="new"] .mj_ConversationListItem_sub .mj_ConversationListName {
+    font-size: 12px;
+    font-weight: 600;
+}
+[data-look="new"] .mn_ChatRow_disclosure {
+    min-height: 20px;
+    padding: 2px 4px;
+}
+[data-look="new"] .mj_ConversationListItem_sub .mj_ConversationListName {
+    color: var(--matron-text-primary);
+}
+[data-look="new"] .mj_ConversationListItem_sub .mj_ConversationListText > .mn_HelperMeta {
+    flex: none;
+}
+[data-look="new"] .mj_ConversationListItem_sub .mn_HelperDuration {
+    margin-left: auto;
+}
+[data-look="new"] .mj_ConversationListItem_sub .mn_HelperState_running {
+    color: var(--matron-status-working);
+}
+[data-look="new"] .mj_ConversationListItem_sub .mn_HelperState_failed {
+    color: var(--matron-status-failed);
+}
+[data-look="new"] .mj_ConversationListItem_sub::after {
+    display: none;
+}

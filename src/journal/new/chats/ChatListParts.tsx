@@ -230,7 +230,7 @@ export function ChatRow({
                             aria-hidden="true"
                         >
                             <BranchIcon aria-hidden />
-                            {collapsedCount}
+                            {collapsedCount} sub-agent{collapsedCount === 1 ? "" : "s"}
                         </span>
                     )}
                 </span>
@@ -246,7 +246,7 @@ export function ChatRow({
                     {collapsedCount > 0 && (
                         <span className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}>
                             <BranchIcon />
-                            {collapsedCount}
+                            {collapsedCount} sub-agent{collapsedCount === 1 ? "" : "s"}
                         </span>
                     )}
                     <ChevronRightIcon style={{ transform: collapsedCount ? undefined : "rotate(90deg)" }} />
