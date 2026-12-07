@@ -34,13 +34,20 @@ jobs:
             - name: Install browsers
               if: steps.browsers.outputs.cache-hit != 'true'
               run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
-            # apt runs as root under sudo, so an outer timeout can't stop it. Give apt its own
-            # network timeout and retries instead.
+            # The runner's package mirror is sometimes very slow, so keep the downloaded .deb
+            # files too: on a hit apt installs them without downloading anything.
+            - uses: actions/cache@v4
+              id: debs
+              with:
+                  path: ~/apt-debs
+                  key: playwright-debs-${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ steps.playwright.outputs.version }}
             - name: Install browser system packages
-              timeout-minutes: 12
+              timeout-minutes: 15
               run: |
-                  printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nDPkg::Lock::Timeout "120";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
+                  printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
+                  if [ -d ~/apt-debs ]; then sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/; fi
                   pnpm exec playwright install-deps chromium webkit
+                  if [ "${{ steps.debs.outputs.cache-hit }}" != "true" ]; then mkdir -p ~/apt-debs && cp /var/cache/apt/archives/*.deb ~/apt-debs/; fi
             - run: pnpm build:design
             - run: pnpm design:ios-tap
             # Screenshots of each design state at the frame sizes, light and dark, named like the
@@ -134,13 +141,20 @@ jobs:
             - name: Install browsers
               if: steps.browsers.outputs.cache-hit != 'true'
               run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
-            # apt runs as root under sudo, so an outer timeout can't stop it. Give apt its own
-            # network timeout and retries instead.
+            # The runner's package mirror is sometimes very slow, so keep the downloaded .deb
+            # files too: on a hit apt installs them without downloading anything.
+            - uses: actions/cache@v4
+              id: debs
+              with:
+                  path: ~/apt-debs
+                  key: playwright-debs-${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ steps.playwright.outputs.version }}
             - name: Install browser system packages
-              timeout-minutes: 12
+              timeout-minutes: 15
               run: |
-                  printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nDPkg::Lock::Timeout "120";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
+                  printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
+                  if [ -d ~/apt-debs ]; then sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/; fi
                   pnpm exec playwright install-deps chromium webkit
+                  if [ "${{ steps.debs.outputs.cache-hit }}" != "true" ]; then mkdir -p ~/apt-debs && cp /var/cache/apt/archives/*.deb ~/apt-debs/; fi
             - run: pnpm build:design
             # For you row typography and spacing against the prototype at 1440, 1000 and 390.
             - run: pnpm design:for-you --strict
