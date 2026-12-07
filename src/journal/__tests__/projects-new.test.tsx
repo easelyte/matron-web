@@ -625,6 +625,7 @@ describe("TrackerPane with look.projects on the dashboard", () => {
     });
 
     it("shows the weekly timeline when look.projects is new", async () => {
+        jest.spyOn(Date, "now").mockReturnValue(NOW);
         setLook("projects", "new");
         renderPane();
         await flush();

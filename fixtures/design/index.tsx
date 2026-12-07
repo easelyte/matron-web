@@ -776,7 +776,7 @@ function mountChats(): void {
                       mission: { title: "Release checklist" },
                       justification: "Review the latest build.",
                   };
-    if (sharingCard) {
+    if (sharingCard || params.get("parts") === "lane") {
         const grant = {
             id: "gr_fixture",
             direction: sharingCard === "handover" ? "out" : "in",
@@ -1085,14 +1085,15 @@ function mountChats(): void {
             );
         };
     }
-    if (params.has("replyCards")) {
+    if (params.has("replyCards") || params.get("parts") === "lane") {
         state.conversations = state.conversations.map((conversation) =>
             conversation.id === selected
                 ? { ...conversation, title: "Example release", session_state: "idle", snippet: "Ready for review" }
                 : conversation,
         );
         state.agents = state.agents.map((agent) => (agent.device_id === 11 ? { ...agent, name: "box-a" } : agent));
-        const mode = params.get("replyCards");
+        const lane = params.get("parts") === "lane";
+        const mode = lane ? "long" : params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
             title:
@@ -1117,9 +1118,27 @@ function mountChats(): void {
         };
         client.readItem = async () => ({ item, comments: [comment] });
         state.events = [
+            ...(lane ? state.events : []),
+            ...(lane
+                ? [
+                      { ...sharingEvents[0], seq: 1500, ts: CHATS_DEMO_NOW + 1500 },
+                      {
+                          ...sharingEvents[0],
+                          seq: 1501,
+                          ts: CHATS_DEMO_NOW + 1501,
+                          payload: {
+                              kind: "person_room",
+                              direction: "in",
+                              room_link_id: "pr_fixture",
+                              person: { name: "bob" },
+                              topic: "Example review",
+                          },
+                      },
+                  ]
+                : []),
             {
-                seq: 1,
-                ts: CHATS_DEMO_NOW,
+                seq: lane ? 2000 : 1,
+                ts: CHATS_DEMO_NOW + (lane ? 2000 : 0),
                 convo_id: selected,
                 sender: "agent:alice",
                 type: "item",
@@ -1160,6 +1179,41 @@ function mountChats(): void {
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
     const now = CHATS_DEMO_NOW;
+    if (parts === "lane") {
+        const timeline = chatsPartsState("timeline", convoId);
+        const cards = chatsPartsState("cards", convoId);
+        const message = (seq: number, body: string, self = false): JournalEvent => ({
+            seq,
+            ts: now + seq,
+            convo_id: convoId,
+            sender: self ? "user:alice" : "agent:alice",
+            type: "text",
+            payload: { body, from: self ? "user" : "assistant" },
+        });
+        return {
+            ...timeline,
+            events: [
+                ...(timeline.events ?? []),
+                ...(cards.events ?? []).filter((event) => event.seq > 100),
+                message(1000, "Short example", true),
+                message(1001, "Please review the example release and report the results. ".repeat(30), true),
+                message(
+                    1002,
+                    "The example release is ready. ".repeat(40) +
+                        "\n\n" +
+                        RICH_TEXT +
+                        "\n\n| Name | Status |\n| --- | --- |\n| alice | Ready |" +
+                        "\n\n| " +
+                        Array.from({ length: 16 }, (_, i) => "Verification stage " + (i + 1)).join(" | ") +
+                        " |\n| " +
+                        Array(16).fill("---").join(" | ") +
+                        " |\n| " +
+                        Array(16).fill("Ready for review").join(" | ") +
+                        " |",
+                ),
+            ],
+        };
+    }
     if (parts === "timeline")
         return {
             events: [...timelinePartsEvents(now, convoId), itemRefsEvent(convoId)],

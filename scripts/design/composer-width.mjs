@@ -15,6 +15,7 @@ Please see LICENSE files in the repository root for full details.
  *
  * Run after `pnpm build:design`. In the prototype the bar is its chat column less a gutter on each
  * side (8 on the window, 16 on a phone), with no card-width cap in any view.
+ * The approved full-width chat lane replaces the gutter with 14 for panes above 880px.
  * The reference holds those gutters per view and width; the app's bar must be the app's own column less the same gutters, to within 1px,
  * and centred. Views: an ordinary chat, the Coordinator, an agent room, a For you item thread and an
  * item opened in a chat's Tasks sidebar. Channels have no bar. Writes
@@ -203,12 +204,13 @@ try {
     }
     for (const view of Object.keys(VIEWS)) {
         for (const width of WIDTHS) {
-            const gutter = reference.views?.[view]?.[width];
+            let gutter = reference.views?.[view]?.[width];
             if (gutter === undefined) {
                 console.log(`${view} @ ${width}: no reference; run with --proto <file> --write`);
                 continue;
             }
             const got = await measureApp(browser, view, width);
+            if (got && ["chat", "coordinator", "room"].includes(view) && got.column > 880) gutter = 14;
             const cap = (reference.uncapped ?? []).includes(view) ? Infinity : reference.cardWidth;
             const want = got ? Math.min(got.column - 2 * gutter, cap) : null;
             const capped = got && want < got.column - 2 * gutter;

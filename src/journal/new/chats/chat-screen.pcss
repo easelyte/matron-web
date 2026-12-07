@@ -35,6 +35,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatView_body {
     --mn-pending-cap-gap: 8px;
+    --mn-pending-lane-gutter: 14px;
+    --mn-pending-own-width: 520px;
+    --mn-pending-prose-width: 76ch;
     --mn-pending-fade-h: 72px;
     --mn-pending-ring-gap: 12%;
     --mn-pending-ring-width: 1.5px;
@@ -2189,4 +2192,87 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"][data-coordinator] .mj_SystemRow_time {
     top: var(--matron-space-4);
+}
+
+/* Wide panes share a single lane; the reading measure belongs to prose, not cards. */
+@container mj-chat (width > 880px) {
+    [data-look="new"].mj_ChatView_body > * {
+        --mn-bar-width: calc(100% - 2 * var(--mn-pending-lane-gutter));
+        --mn-send-right: calc(var(--mn-pending-lane-gutter) + var(--mn-pending-bar-pad-x));
+        --mn-pill-left: calc(var(--mn-pending-lane-gutter) + var(--mn-pending-pill-inset));
+    }
+
+    [data-look="new"] .mj_ChatView_messageList {
+        padding-inline: var(--mn-pending-lane-gutter);
+    }
+
+    [data-look="new"].mj_ChatView_body :is(.mj_PinnedSummary, .mj_CompactNudge) {
+        margin-inline: var(--mn-pending-lane-gutter);
+    }
+
+    [data-look="new"] .mj_ChatView_timeline .mj_EventTile {
+        margin-inline: 0;
+    }
+
+    [data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_EventTile_line,
+    [data-look="new"].mj_ChatView_body
+        .mj_AgentTurn[data-self="false"]:has(.mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard)
+        .mj_EventTile_line {
+        padding-inline: 0;
+        border: 0;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mj_EventTile_content {
+        padding: 0;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line,
+    [data-look="new"] .mj_EventTile[data-self="true"] .mj_EventTile_line.mj_EventTile_line_dated {
+        max-width: var(--mn-pending-own-width);
+    }
+
+    [data-look="new"].mj_ChatView_body .mj_ChatView_timeline .mj_EventTile[data-self="false"] .mj_Markdown {
+        width: 100%;
+        max-width: 100%;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(p, li, blockquote, h1, h2, h3, h4, h5, h6),
+    [data-look="new"] .mj_ReplyCard_body .mj_TrackerProse {
+        box-sizing: border-box;
+        max-width: var(--mn-pending-prose-width);
+    }
+
+    [data-look="new"].mj_ChatView_body
+        .mj_ChatView_timeline
+        :is(.mj_PromptCard, .mj_ItemEmbed, .mn_SharingCard, .mj_SubagentCard),
+    [data-look="new"].mj_ChatView_body .mj_AgentTurn_blocks > .mj_TurnBlock:only-child > .mn_SharingCard {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle {
+        width: 100%;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable {
+        width: fit-content;
+    }
+
+    [data-look="new"] .mj_EventTile[data-self="false"] .mn_MarkdownTable table {
+        width: max-content;
+    }
+}
+
+[data-look="new"].mj_ChatView_body
+    .mj_ChatView_timeline
+    :is(.mj_PromptCard_permission, .mj_PromptCard_chat, .mj_PromptCard_spawn, .mj_SystemCard)
+    .mj_PromptOptions,
+[data-look="new"].mj_ChatView_body .mn_SharingCard .mn_SharingActions,
+[data-look="new"].mj_ChatView_body .mn_SharingCard .mj_HandoverOptions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--matron-space-4);
 }
