@@ -371,6 +371,33 @@ try {
                         measure.some((n) => n.depth > 0),
                         measure,
                     );
+                    // Two-digit numbers get a wider column: the drawn number ("10.", in the
+                    // marker's own font) fits inside the marker box, and the item text starts
+                    // after the box plus the gap, on every item of the list.
+                    const long = await page
+                        .locator('.mj_Markdown:has(> p:text-is("Long numbered list:")) li')
+                        .evaluateAll((nodes) =>
+                            nodes.map((li, i) => {
+                                const style = getComputedStyle(li, "::before");
+                                const probe = document.createElement("span");
+                                probe.textContent = `${i + 1}.`;
+                                probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${style.font};letter-spacing:${style.letterSpacing}`;
+                                document.body.append(probe);
+                                const glyph = probe.getBoundingClientRect().width;
+                                probe.remove();
+                                const range = document.createRange();
+                                range.selectNodeContents(li);
+                                const text = range.getClientRects()[0].left - li.getBoundingClientRect().left;
+                                return { glyph, box: parseFloat(style.inlineSize), text };
+                            }),
+                        );
+                    check("long numbered list present", long.length === 12, long.length);
+                    for (const [i, n] of long.entries())
+                        check(
+                            `numbered marker ${i + 1} fits its column`,
+                            n.glyph <= n.box && n.text >= n.box + markerGap - 1,
+                            n,
+                        );
                     const bareX = await bare.evaluate((p) => {
                         const pane = document.querySelector(".mj_ChatView_body").getBoundingClientRect();
                         const textX = () => {

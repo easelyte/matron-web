@@ -1355,6 +1355,11 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
                         ) +
                         "\n2. A second numbered item",
                 ),
+                message(
+                    953,
+                    "Long numbered list:\n\n" +
+                        Array.from({ length: 12 }, (_, i) => `${i + 1}. Example step ${i + 1}`).join("\n"),
+                ),
                 message(1000, "Short example", true),
                 message(1001, "Please review the example release and report the results. ".repeat(14), true),
                 message(
