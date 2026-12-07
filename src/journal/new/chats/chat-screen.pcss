@@ -331,11 +331,6 @@ Please see LICENSE files in the repository root for full details.
     min-width: 0;
 }
 
-[data-look="new"] .mj_MissionChip_trigger:hover {
-    background: transparent;
-    color: var(--matron-text-primary);
-}
-
 [data-look="new"] .mj_MissionChip_flag {
     width: var(--mn-pending-head-flag, var(--matron-type-meta));
     height: var(--mn-pending-head-flag, var(--matron-type-meta));
@@ -848,7 +843,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown_streaming {
+[data-look="new"]
+    .mj_EventTile[data-self="false"]
+    :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown {
     width: fit-content;
     max-width: var(--mn-pending-bubble-max);
     box-sizing: border-box;
@@ -1104,6 +1102,11 @@ Please see LICENSE files in the repository root for full details.
         var(--matron-surface-card)
     );
     color: color-mix(in srgb, var(--matron-text-primary) var(--mn-pending-card-head-ink), transparent);
+}
+
+/* Milestones are a single surface, unlike the split item embed. */
+[data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard > .mj_TrackerCard_row {
+    background: transparent;
 }
 
 /* ---------- Floating controls above the bar ---------- */
@@ -1369,16 +1372,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_line {
     padding-left: var(--mn-pending-bubble-indent);
-}
-
-[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_TurnBlock > .mj_Markdown,
-[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_content > .mj_Markdown {
-    width: fit-content;
-    max-width: var(--mn-pending-bubble-max);
-    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
-    border-radius: var(--mn-pending-bubble-radius);
-    background: var(--matron-surface-raised);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
 }
 
 /* ---------- Phone ---------- */
@@ -1894,7 +1887,10 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,
-    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown_streaming,
+    [data-look="new"]
+        .mj_EventTile[data-self="false"]
+        :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+        > .mj_Markdown,
     [data-look="new"] .mj_EventTile .mj_Markdown {
         font-size: var(--matron-type-row-title);
         line-height: 1.42;

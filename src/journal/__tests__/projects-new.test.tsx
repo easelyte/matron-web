@@ -651,14 +651,38 @@ describe("TrackerPane with look.projects on the dashboard", () => {
     });
 
     it("shows the weekly timeline when look.projects is new", async () => {
-        jest.spyOn(Date, "now").mockReturnValue(NOW);
-        setLook("projects", "new");
-        renderPane();
-        await flush();
-        await flush();
-        expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
-        expect(container.querySelector(".mn_PxHost")).not.toBeNull();
-        expect(container.querySelector(".mj_ProjectsDashboard")).toBeNull();
-        expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("This week");
+        // The title depends on today's weekday (on a Monday the fixture's latest week reads
+        // "Last week"), so pin the clock mid-week. Only Date is faked; timers stay real.
+        jest.useFakeTimers({
+            now: new Date(2026, 11, 3, 12),
+            doNotFake: [
+                "setTimeout",
+                "clearTimeout",
+                "setInterval",
+                "clearInterval",
+                "setImmediate",
+                "clearImmediate",
+                "queueMicrotask",
+                "nextTick",
+                "requestAnimationFrame",
+                "cancelAnimationFrame",
+                "requestIdleCallback",
+                "cancelIdleCallback",
+                "hrtime",
+                "performance",
+            ],
+        });
+        try {
+            setLook("projects", "new");
+            renderPane();
+            await flush();
+            await flush();
+            expect(container.querySelector(".mj_TrackerPane_body")!.getAttribute("data-look")).toBe("new");
+            expect(container.querySelector(".mn_PxHost")).not.toBeNull();
+            expect(container.querySelector(".mj_ProjectsDashboard")).toBeNull();
+            expect(container.querySelector(".mn_PageTitle")!.textContent).toBe("This week");
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
