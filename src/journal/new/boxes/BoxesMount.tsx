@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * client keeps. Shown in place of the box cards when `look.boxes` is `new`. No timers here: `now`
  * is the page's clock. Wake asks the box once (the journal boots a box a request is aimed at); a box
  * that turns out to be awake already reloads the roster, and while a wake is pending the roster is
- * re-read on each tick of the page's clock. The Usage history tab reads GET /usage/history each
+ * re-read on each tick of the page's clock. The Usage tab reads GET /usage/history each
  * time it is opened (the client answers from a short cache; Try again bypasses it).
  */
 
@@ -34,6 +34,8 @@ export function BoxesMount({
     probe,
     reload,
     usageHistory,
+    usageTokens,
+    onUsageVisible,
     session,
 }: {
     /** null while the first load is in flight. */
@@ -47,6 +49,8 @@ export function BoxesMount({
     reload?: () => Promise<void> | void;
     /** GET /usage/history, unparsed (MatronJournalClient.usageHistory). Absent = no history tab. */
     usageHistory?: () => Promise<unknown>;
+    usageTokens?: () => Promise<unknown>;
+    onUsageVisible?: (visible: boolean) => void;
     /** The sign-in session (MatronJournalClient.sessionGeneration), so a cached answer stays in its session. */
     session?: () => number;
 }): React.ReactElement {
@@ -108,6 +112,8 @@ export function BoxesMount({
             onWake={probe ? wake : undefined}
             onRefresh={reload ? refresh : undefined}
             loadHistory={usageHistory ? loadHistory : undefined}
+            loadTokens={usageTokens}
+            onUsageVisible={onUsageVisible}
         />
     );
 }

@@ -728,3 +728,50 @@ export function opsReply(
         result: { section, generated_at_ms: Date.now(), truncated: false, data },
     });
 }
+
+/** Deterministic typed token counts for the Usage overview design/test harness. */
+export function opsUsageTokens(): unknown {
+    const models = ["claude-opus-4-6", "claude-sonnet-4-6", "gpt-5", "gpt-5-mini"];
+    return {
+        by_day_account_machine_model: Array.from({ length: 30 }, (_, i) =>
+            models.map((model, j) => {
+                const input_tokens = (4 - j) * 1_000_000 + i * 10_000;
+                const output_tokens = 1_000_000;
+                const cache_read = (4 - j) * 3_000_000;
+                const cache_create = j === 0 ? 200_000 : 0;
+                return {
+                    day: iso(NOW - i * D).slice(0, 10),
+                    model,
+                    account: j < 2 ? "Claude · north" : "Codex · harbor",
+                    machine: j % 2 === 0 ? "box-a" : "box-b",
+                    input_tokens,
+                    output_tokens,
+                    cache_read,
+                    cache_create,
+                    tokens: input_tokens + output_tokens + cache_read + cache_create,
+                };
+            }),
+        ).flat(),
+    };
+}
+
+export function opsOverviewHistory(): unknown {
+    const used = [50, 66, 49, 64, 58, 63, 56];
+    return {
+        weeks: 12,
+        accounts: used.map((percent, i) => ({
+            key: "claude:login:fixture-" + i,
+            agent: "claude",
+            boxes: ["box-a"],
+            meters: [
+                {
+                    id: "week_all",
+                    label: "Week (all models)",
+                    primary: true,
+                    counts_as_waste: true,
+                    windows: [{ resets_at: iso(NOW - (6 - i) * D), unused: 100 - percent }],
+                },
+            ],
+        })),
+    };
+}

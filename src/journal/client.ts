@@ -3153,9 +3153,9 @@ export class MatronJournalClient {
         return this.api.usageHistory(weeks);
     }
 
-    public usageTokens(): Promise<unknown> {
+    public usageTokens(days?: number): Promise<unknown> {
         if (!this.api) return Promise.reject(new Error("Not signed in."));
-        return this.api.usageTokens();
+        return this.api.usageTokens(days);
     }
 
     /** One Ops snapshot section from a box (`x_ops_snapshot`, else the built-in `ops_snapshot`), mapped onto the page's section state. Read-only. */

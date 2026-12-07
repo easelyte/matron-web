@@ -1209,8 +1209,9 @@ export class JournalApi {
         return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}`);
     }
 
-    public usageTokens(): Promise<unknown> {
-        return this.json<unknown>("/usage/tokens");
+    /** GET /usage/tokens; `days` widens the detailed per-account rows (journals without it ignore it). */
+    public usageTokens(days?: number): Promise<unknown> {
+        return this.json<unknown>(days ? `/usage/tokens?days=${encodeURIComponent(String(days))}` : "/usage/tokens");
     }
 
     // ── Coordinator routines (journal /routines; 404 on the collection = a journal without them) ──

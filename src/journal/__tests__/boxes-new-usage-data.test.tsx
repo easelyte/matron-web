@@ -17,7 +17,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseBoxStatus } from "../api";
 import { BoxesScreen } from "../new/boxes/BoxesScreen";
 import { barsLabel, historyRows, parseUsageHistory, shortDate } from "../new/boxes/history";
-import { UsageHistory } from "../new/boxes/UsageHistory";
+import { UsageOverview } from "../new/boxes/UsageOverview";
 import {
     boxRow,
     boxRows,
@@ -693,7 +693,7 @@ describe("usage history on a week axis", () => {
             document.body.innerHTML = "";
         });
 
-        it("draws gaps and uncertain weeks, and no average for a meter that is not waste", () => {
+        it("draws missing and partial samples, excluding non-primary meters", () => {
             const h = parseUsageHistory({
                 accounts: [
                     {
@@ -724,30 +724,18 @@ describe("usage history on a week axis", () => {
                     },
                 ],
             })!;
-            const rows = historyRows(h, NOW_H);
-            act(() => root.render(<UsageHistory state={{ phase: "ok", rows }} onRetry={() => {}} />));
-            const [all, fable] = [...container.querySelectorAll(".mn_BxHist_row")];
-            expect(all.querySelectorAll(".mn_BxHist_bar_gap s")).toHaveLength(1);
-            const uncertain = all.querySelectorAll<HTMLElement>(".mn_BxHist_bar_uncertain");
-            expect(uncertain).toHaveLength(1);
-            expect(uncertain[0].title).toContain("last reading 14h before reset");
-            expect(all.querySelector(".mn_BxHist_avg b")!.textContent).toBe("40%");
-            expect(fable.textContent).toContain("not counted as waste");
-            expect(fable.textContent).not.toContain("High waste");
-            expect(fable.querySelector(".mn_BxHist_avg b")!.textContent).toBe("—");
-            expect(container.querySelector(".mn_BxNote")!.textContent).toContain(
-                "A dashed stub is a week with no reading.",
-            );
+            act(() => root.render(<UsageOverview history={{ phase: "ok", data: h }} now={NOW_H} onRetry={() => {}} />));
+            expect(container.querySelectorAll(".mn_UoColumn")).toHaveLength(7);
+            expect(container.querySelector(".mn_UoPartial")).not.toBeNull();
+            expect(container.querySelector(".mn_UoUnknown")).not.toBeNull();
+            expect(container.textContent).not.toContain("Fable");
         });
 
-        it("an older journal's history shows no new marks or legend lines", () => {
+        it("an older journal's history shows only available readings", () => {
             const h = history({ current: current(false), windows: [win(1, 90, false)], average_unused: 90 });
-            act(() =>
-                root.render(<UsageHistory state={{ phase: "ok", rows: historyRows(h, NOW_H) }} onRetry={() => {}} />),
-            );
-            expect(container.querySelector(".mn_BxHist_bar_gap, .mn_BxHist_bar_uncertain")).toBeNull();
-            expect(container.textContent).toContain("High waste");
-            expect(container.querySelector(".mn_BxNote")!.textContent).not.toContain("dashed");
+            act(() => root.render(<UsageOverview history={{ phase: "ok", data: h }} now={NOW_H} onRetry={() => {}} />));
+            expect(container.querySelectorAll(".mn_UoColumn")).toHaveLength(7);
+            expect(container.textContent).toContain("Partial data");
         });
     });
 });
