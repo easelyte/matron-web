@@ -34,12 +34,12 @@ Please see LICENSE files in the repository root for full details.
     --mn-viewer-nav-start: var(--mn-pending-rail);
     --mn-pending-rail-tile-w: 70px;
     --mn-pending-rail-label-max: 62px;
-    /* Every tile is 70 by 52, with its glyph and optional label centred vertically. */
+    /* Destination tiles are 70 by 52; labelled pins reserve 6 more pixels for their rings. */
     --mn-pending-rail-tile: 52px;
     --mn-pending-rail-tile-gap: 3px;
     --mn-pending-rail-no-pins-gap: 2px;
     --mn-pending-rail-tile-short: var(--mn-pending-rail-tile);
-    --mn-pending-rail-avatar-tile: var(--mn-pending-rail-tile);
+    --mn-pending-rail-avatar-tile: 58px;
     --mn-pending-rail-avatar-tile-short: var(--mn-pending-rail-tile);
     --mn-pending-rail-pin-gap: 7px;
     --mn-pending-rail-label-gap: 2px;
@@ -209,7 +209,7 @@ Please see LICENSE files in the repository root for full details.
 
 /* The Coordinator is an avatar: a circle on the card surface with an accent glyph. */
 [data-shell="new"] .mj_NavRail_entry[data-nav="coordinator"] {
-    height: var(--mn-pending-rail-avatar-tile);
+    height: var(--mn-pending-rail-tile);
     margin-top: 0;
     gap: var(--mn-pending-rail-avatar-gap);
 }
@@ -404,7 +404,7 @@ Please see LICENSE files in the repository root for full details.
 [data-shell="new"] .mn_RailPin {
     height: var(--mn-pending-rail-avatar-tile);
     margin-top: 0;
-    gap: var(--mn-pending-rail-avatar-gap);
+    gap: var(--matron-space-3);
 }
 
 [data-shell="new"] .mn_RailPins > * + * {
