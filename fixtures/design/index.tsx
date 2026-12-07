@@ -1432,6 +1432,25 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
                         notice: { kind: "room_message", icon: "💬", summary: "bob: The example review is ready." },
                     },
                 },
+                message(951, "Bare prose starts at the same text edge."),
+                message(
+                    952,
+                    "List alignment example:\n\n- " +
+                        "The review checklist should remain easy to scan when a long item wraps onto another line. ".repeat(
+                            4,
+                        ) +
+                        "\n  - Nested checklist item\n- A short item\n\n" +
+                        "1. " +
+                        "The numbered checklist uses the same hanging indent for every line of its description. ".repeat(
+                            4,
+                        ) +
+                        "\n2. A second numbered item",
+                ),
+                message(
+                    953,
+                    "Long numbered list:\n\n" +
+                        Array.from({ length: 12 }, (_, i) => `${i + 1}. Example step ${i + 1}`).join("\n"),
+                ),
                 message(1000, "Short example", true),
                 message(1001, "Please review the example release and report the results. ".repeat(14), true),
                 message(
