@@ -46,8 +46,8 @@ function plural(count: number, one: string, many: string): string {
 }
 
 /**
- * The words after "N steps" on a folded run of tool calls: what the run did, biggest kinds of work
- * first ("Ran 3 commands · Changed 2 files"). Empty when the run has no steps.
+ * The words after "N steps" on a folded run of tool calls: what the run did, in the
+ * drawing’s order ("Searched code, read 2 files, ran a command"). Empty for no steps.
  */
 export function stepsSummary(items: readonly TurnItem[]): string {
     const steps = stepsOf(items);
@@ -66,14 +66,14 @@ export function stepsSummary(items: readonly TurnItem[]): string {
     }
     const changed = changedFiles(items).length;
     const parts = [
-        commands && `Ran ${plural(commands, "command", "commands")}`,
-        changed && `Changed ${plural(changed, "file", "files")}`,
+        searches && (searches === 1 ? "Searched code" : `Searched code ${searches} times`),
         reads && `Read ${plural(reads, "file", "files")}`,
-        searches && `Searched ${plural(searches, "time", "times")}`,
+        changed && `Changed ${plural(changed, "file", "files")}`,
+        commands && (commands === 1 ? "Ran a command" : `Ran ${commands} commands`),
         web && `Looked up ${plural(web, "page", "pages")}`,
         helpers && `Started ${plural(helpers, "helper", "helpers")}`,
     ].filter((part): part is string => Boolean(part));
-    return parts.join(" · ");
+    return parts.map((part, index) => (index ? part[0].toLowerCase() + part.slice(1) : part)).join(", ");
 }
 
 /** The model an agent's own message says it was written by, when the event carries one. */

@@ -79,3 +79,4 @@ export { EmptyState } from "../primitives/EmptyState";
 
 export { ReplyCard } from "./ReplyCard";
 export { HelperChip, HelperGlyph, HelperLabel, HelperMeta, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
+export { StepsCard } from "./StepsBody";

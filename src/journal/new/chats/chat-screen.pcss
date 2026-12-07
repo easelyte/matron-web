@@ -2537,3 +2537,136 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(ul, ol) > li {
     margin-block: 0;
 }
+
+/* The steps disclosure uses the same four columns in every execution state. */
+[data-look="new"] .mj_TurnCard.mn_StepsCard:not(.is-open) {
+    /* The folded control itself occupies the shared lane; draw its hairline
+       inside the block rather than taking two pixels out of the tap target. */
+    border: 0;
+    outline: var(--matron-border-hair) solid var(--matron-line-default);
+    outline-offset: calc(-1 * var(--matron-border-hair));
+    padding-block: var(--matron-border-hair);
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-card);
+}
+[data-look="new"] .mj_TurnCard.mn_StepsCard {
+    --mn-step-height: var(--matron-height-control);
+    --mn-step-icon: var(--matron-space-7);
+    --mn-step-inset: calc(var(--matron-space-5) - var(--matron-border-hair));
+}
+
+[data-look="new"] .mj_TurnCard.mn_StepsCard > .mj_TurnCard_row > .mj_TurnCard_toggle {
+    min-height: var(--mn-step-height);
+    gap: var(--matron-space-4);
+    font-size: var(--matron-type-body);
+    padding-inline: var(--mn-step-inset);
+}
+
+[data-look="new"] .mj_TurnCard.mn_StepsCard:not(.is-open) > .mj_TurnCard_row > .mj_TurnCard_toggle {
+    padding-inline: var(--matron-space-5);
+}
+
+[data-look="new"] .mj_TurnCard.mn_StepsCard :is(.mj_TurnCard_countLabel, .mn_StepsSummary) {
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] .mn_StepsSummary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-left: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_StepsBody {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+    padding-inline: var(--mn-step-inset);
+    background: var(--matron-surface-card);
+}
+
+[data-look="new"] .mn_StepRow {
+    display: grid;
+    grid-template-columns: var(--mn-step-icon) minmax(0, 1fr) var(--matron-height-glass) var(--mn-step-icon);
+    align-items: center;
+    gap: var(--matron-space-4);
+    height: var(--mn-step-height);
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--matron-text-primary);
+    font: inherit;
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    text-align: left;
+}
+
+[data-look="new"] .mn_StepRow:focus-visible {
+    outline: var(--mj-focus-ring);
+    outline-offset: var(--mj-focus-offset-inset);
+}
+
+[data-look="new"] .mn_StepRow:hover:not(:disabled) {
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_StepIcon,
+[data-look="new"] .mn_StepStatus {
+    display: grid;
+    place-items: center;
+    width: var(--mn-step-icon);
+    height: var(--mn-step-icon);
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_StepIcon svg,
+[data-look="new"] .mn_StepStatus svg {
+    width: 100%;
+    height: 100%;
+}
+
+[data-look="new"] .mn_StepLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-look="new"] .mn_StepMeta {
+    text-align: right;
+    color: var(--matron-text-tertiary);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-look="new"] .mn_StepStatus {
+    color: var(--matron-status-done);
+}
+
+[data-look="new"] .mn_StepRow:is([data-status="failed"], [data-status="stopped"]) .mn_StepStatus {
+    color: var(--matron-status-failed);
+}
+
+[data-look="new"] .mn_StepRow[data-status="running"] .mn_StepStatus {
+    color: var(--matron-status-working);
+}
+
+[data-look="new"] .mj_TurnCard.mn_StepsCard .mj_TurnCard_spinner {
+    border-color: var(--matron-line-default);
+    border-top-color: var(--matron-status-working);
+}
+
+@media (max-width: 700px) {
+    [data-look="new"] .mj_TurnCard.mn_StepsCard {
+        --mn-step-height: var(--matron-height-glass);
+    }
+}
+
+[data-look="new"] .mn_StepsChevron {
+    width: var(--mn-step-icon);
+    height: var(--mn-step-icon);
+    flex: none;
+    color: var(--matron-text-tertiary);
+    transform: rotate(-90deg);
+}
+
+[data-look="new"] .mj_TurnCard.is-open .mn_StepsChevron {
+    transform: none;
+}
