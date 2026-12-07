@@ -848,7 +848,10 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown_streaming {
+[data-look="new"]
+    .mj_EventTile[data-self="false"]
+    :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+    > .mj_Markdown {
     width: fit-content;
     max-width: var(--mn-pending-bubble-max);
     box-sizing: border-box;
@@ -1371,16 +1374,6 @@ Please see LICENSE files in the repository root for full details.
     padding-left: var(--mn-pending-bubble-indent);
 }
 
-[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_TurnBlock > .mj_Markdown,
-[data-look="new"] .mj_EventTile:has(> .mj_SenderName_room) .mj_EventTile_content > .mj_Markdown {
-    width: fit-content;
-    max-width: var(--mn-pending-bubble-max);
-    padding: var(--mn-pending-bubble-pad-y) var(--mn-pending-bubble-pad-x);
-    border-radius: var(--mn-pending-bubble-radius);
-    background: var(--matron-surface-raised);
-    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
-}
-
 /* ---------- Phone ---------- */
 
 /* A phone window (600px and under): the chat fills the screen. */
@@ -1894,7 +1887,10 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_AgentTurn_blocks > .mj_TurnBlock > .mj_Markdown,
-    [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown_streaming,
+    [data-look="new"]
+        .mj_EventTile[data-self="false"]
+        :is(.mj_EventTile_content, .mj_EventTile_content > .markdown-body)
+        > .mj_Markdown,
     [data-look="new"] .mj_EventTile .mj_Markdown {
         font-size: var(--matron-type-row-title);
         line-height: 1.42;
