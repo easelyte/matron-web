@@ -998,6 +998,41 @@ function mountChats(): void {
               }
             : {}),
     };
+    if (params.has("helperCard")) {
+        const parent = state.conversations.find((conversation) => conversation.id === selected)!;
+        const childId = "fixture-helper";
+        const ts = CHATS_DEMO_NOW - 10000;
+        const message = (id: string, seq: number, body: string, sender = "agent:claude"): JournalEvent => ({
+            convo_id: id,
+            seq,
+            ts: ts + seq * 100,
+            sender,
+            type: "text",
+            payload: { body },
+        });
+        state.conversations.push({
+            ...parent,
+            id: childId,
+            parent_convo_id: selected,
+            title: "Review the notes",
+            created_at: ts + 200,
+            session_state: "done",
+            session_outcome: "completed",
+        });
+        state.events = [
+            message(selected, 1, "Review the release", "user:operator"),
+            message(selected, 2, "🔀 Subtask: Review the notes"),
+            message(selected, 3, "Review finished."),
+        ];
+        stub.conversationEvents = async (id: string) =>
+            id === childId
+                ? [
+                      message(childId, 4, "📖 Release notes"),
+                      message(childId, 5, "The release notes are complete and ready for review."),
+                  ]
+                : state.events;
+        stub.refreshConversationTail = async () => false;
+    }
     // A covering sub-chat, with a real child conversation and a local transcript.
     if (params.get("subchat") === "1") {
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
@@ -1096,6 +1131,7 @@ function mountChats(): void {
         const mode = lane ? "long" : params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
+            ...(mode === "closed" ? { state: "closed" as const, resolution: "answered" as const, awaiting: null } : {}),
             title:
                 mode === "long"
                     ? "Review the example release and verify the remaining checklist"
@@ -1108,51 +1144,74 @@ function mountChats(): void {
             device_id: 1,
             kind: "comment" as const,
             body:
-                mode === "long"
-                    ? "The example release is ready for review. ".repeat(25)
-                    : "The example release is ready. Shall we proceed?",
+                mode === "headings"
+                    ? "The example release is ready for review. ".repeat(5) +
+                      "\n\n## What it confirms:\n\n- The checks passed.\n- " +
+                      "The remaining checklist is ready. ".repeat(25)
+                    : mode === "long"
+                      ? "The example release is ready for review. ".repeat(25)
+                      : "The example release is ready. Shall we proceed?",
             attachments: [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],
             chosen_action: mode === "answered" ? "Approve" : null,
         };
         client.readItem = async () => ({ item, comments: [comment] });
-        state.events = [
-            ...(lane ? state.events : []),
-            ...(lane
+        state.events =
+            mode === "milestone"
                 ? [
-                      { ...sharingEvents[0], seq: 1500, ts: CHATS_DEMO_NOW + 1500 },
                       {
-                          ...sharingEvents[0],
-                          seq: 1501,
-                          ts: CHATS_DEMO_NOW + 1501,
+                          seq: 1,
+                          ts: CHATS_DEMO_NOW,
+                          convo_id: selected,
+                          sender: "agent:alice",
+                          type: "milestone",
                           payload: {
-                              kind: "person_room",
-                              direction: "in",
-                              room_link_id: "pr_fixture",
-                              person: { name: "bob" },
-                              topic: "Example review",
+                              num: 42,
+                              mission_num: 10,
+                              kind: "progress",
+                              title: "Report checked against benchmarks",
+                              body: "The data confirms the results.",
+                              mission_title: "Example release",
                           },
                       },
                   ]
-                : []),
-            {
-                seq: lane ? 2000 : 1,
-                ts: CHATS_DEMO_NOW + (lane ? 2000 : 0),
-                convo_id: selected,
-                sender: "agent:alice",
-                type: "item",
-                payload: {
-                    action: "commented",
-                    by: "agent",
-                    num: item.num,
-                    item_id: item.id,
-                    kind: item.kind,
-                    title: item.title,
-                    comment,
-                },
-            },
-        ];
+                : [
+                      ...(lane ? state.events : []),
+                      ...(lane
+                          ? [
+                                { ...sharingEvents[0], seq: 1500, ts: CHATS_DEMO_NOW + 1500 },
+                                {
+                                    ...sharingEvents[0],
+                                    seq: 1501,
+                                    ts: CHATS_DEMO_NOW + 1501,
+                                    payload: {
+                                        kind: "person_room",
+                                        direction: "in",
+                                        room_link_id: "pr_fixture",
+                                        person: { name: "bob" },
+                                        topic: "Example review",
+                                    },
+                                },
+                            ]
+                          : []),
+                      {
+                          seq: lane ? 2000 : 1,
+                          ts: CHATS_DEMO_NOW + (lane ? 2000 : 0),
+                          convo_id: selected,
+                          sender: "agent:alice",
+                          type: "item",
+                          payload: {
+                              action: "commented",
+                              by: "agent",
+                              num: item.num,
+                              item_id: item.id,
+                              kind: item.kind,
+                              title: item.title,
+                              comment,
+                          },
+                      },
+                  ];
     }
     (client as unknown as { state: ClientState }).state = state;
     if (params.has("menu-notifications")) {

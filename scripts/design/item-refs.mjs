@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 // Reference: the prototype's Integrations .ichip (r27.css) at web and phone,
-// light and dark. The shared chip measures 12px/16.8px, weight 500, radius 9px,
+// light and dark. The shared chip measures 12px/15.8px (leaving room for the border), weight 500, radius 9px,
 // baseline, secondary ink. The available snapshot has no inline item variant;
 // the item-specific outline, accent number and width cap are adaptations.
 // --shots records the legacy rendering and new rendering of the same fixture.
@@ -150,7 +150,7 @@ try {
                         assert.equal(c.color, theme === "light" ? "rgb(92, 87, 79)" : "rgb(175, 184, 198)");
                         assert.equal(c.weight, "500");
                         assert.equal(c.radius, "9px");
-                        assert.equal(c.line, "16.8px");
+                        assert.equal(c.line, "15.8px");
                         assert.equal(c.vertical, "baseline");
                         // The remaining measurements are the item-specific adaptation of the shared chip.
                         assert.equal(c.padding, "0px 6px");

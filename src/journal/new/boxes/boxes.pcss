@@ -963,3 +963,31 @@ Please see LICENSE files in the repository root for full details.
         translate: -50% -50%;
     }
 }
+
+/* The surrounding Ops chrome and compatibility sections use the same palette as Boxes. */
+[data-shell="new"] .mj_OpsPane[data-boxes-look="new"] {
+    --mj-color-bg-chat-canvas: var(--matron-surface-page);
+    --mj-color-bg-canvas-default: var(--matron-surface-card);
+    --mj-color-bg-canvas-raised: var(--matron-surface-page);
+    --mj-color-bg-subtle-primary: var(--matron-surface-sunken);
+    --mj-color-bg-subtle-secondary: var(--matron-surface-sunken);
+    --mj-color-border-subtle: var(--matron-line-default);
+    --mj-color-border-strong: var(--matron-line-default);
+    --mj-color-border-interactive-secondary: var(--matron-line-default);
+    --mj-color-text-primary: var(--matron-text-primary);
+    --mj-color-text-secondary: var(--matron-text-secondary);
+    --mj-color-text-tertiary: var(--matron-text-tertiary);
+    --mj-color-icon-secondary: var(--matron-text-secondary);
+    --mj-color-icon-tertiary: var(--matron-text-tertiary);
+    --mj-color-text-action-accent: var(--matron-accent-fill);
+    --mj-color-icon-accent-primary: var(--matron-accent-fill);
+    --mj-color-bg-usage-track: var(--matron-usage-track);
+    --mj-color-usage-low: var(--matron-usage-ok);
+    --mj-color-usage-medium: var(--matron-usage-warn);
+    --mj-color-usage-high: var(--matron-usage-critical);
+    --mj-color-text-critical-primary: var(--matron-status-failed);
+    --mj-warn-ink: var(--matron-status-needs-you);
+    --mj-warn-dot: var(--matron-usage-warn);
+    --mj-state-selected: var(--matron-surface-selected);
+    color: var(--matron-text-primary);
+}

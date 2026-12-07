@@ -24,6 +24,7 @@ import {
     HeadlineList,
     resetRememberedToggles,
 } from "../headline-list";
+import { reloadLooks, setLook } from "../look";
 import { resetShowTheWorkForTests, SHOW_THE_WORK_KEY } from "../show-the-work";
 import type { Step, TurnItem } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
@@ -314,6 +315,19 @@ describe("helper thread in the app (Developer view off)", () => {
         expect(card).not.toBeNull();
         expect(card?.querySelector(".mj_TurnCard_embedded")).toBeNull();
         expect(container.querySelector(".mj_Headlines")).toBeNull();
+    });
+
+    it("new Chats shows one rich helper card for a matching Subtask line", async () => {
+        setLook("chats", "new");
+        try {
+            const client = setup("parent");
+            await act(async () => root.render(<MatronApp client={client} />));
+            expect(container.querySelectorAll(".mj_SubagentCard")).toHaveLength(1);
+            expect(container.querySelector(".mj_SubtaskCard")).toBeNull();
+        } finally {
+            setLook("chats", "current");
+            reloadLooks();
+        }
     });
 
     it("Developer view on keeps today's flat timeline in the helper thread", async () => {

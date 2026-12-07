@@ -362,6 +362,20 @@ async function measureApp(browser, base, step) {
     await page.addStyleTag({ content: STILL });
     await page.waitForTimeout(200);
     if (out.pin?.running) out.pin.runningMotion = (await page.evaluate(readRail, s)).pin.running;
+    if (width >= 900) {
+        const clearances = await page
+            .locator('.mn_RailPin_running, .mn_RailPin[data-open="true"] .mn_RailPin_avatar')
+            .evaluateAll((avatars) =>
+                avatars.map((avatar) => {
+                    const label = avatar.parentElement.querySelector(".mj_NavRail_label");
+                    const running = avatar.classList.contains("mn_RailPin_running");
+                    const ring = running ? -parseFloat(getComputedStyle(avatar, "::after").bottom) : 4;
+                    return label.getBoundingClientRect().top - avatar.getBoundingClientRect().bottom - ring;
+                }),
+            );
+        if ((!clearances.length || clearances.some((gap) => gap < 1)) && flag("--strict"))
+            throw new Error(`Pin avatar rings overlap labels: ${clearances.join(", ")}px`);
+    }
     const shot = await shoot(page, s.rail);
     await context.close();
     return { out, shot };
@@ -468,7 +482,8 @@ function stepProblems(got, want, pins) {
         "lastPinToProjects",
         "footPitch",
     ]) {
-        if (key in want && off(key, want[key], got[key])) problems.push(`${key}: ${got[key]} (want ${want[key]})`);
+        const expected = want[key] + (pins && key === "coordinatorToFirst" ? 6 : 0);
+        if (key in want && off(key, expected, got[key])) problems.push(`${key}: ${got[key]} (want ${expected})`);
     }
     if (got.destinationPitch.length !== want.destinationPitch.length) problems.push("destination count differs");
     if (pins !== Boolean(got.pinPitch?.length)) problems.push("unexpected pin count");
@@ -482,7 +497,8 @@ function stepProblems(got, want, pins) {
         problems.push(`Coordinator to Projects: ${got.coordinatorToFirst} (want ${pitch} ±1)`);
     if (pins)
         for (const step of got.pinPitch ?? []) {
-            if (Math.abs(step - want.pinPitch[0]) > 1) problems.push(`pin step: ${step} (want ${want.pinPitch[0]} ±1)`);
+            if (Math.abs(step - (want.pinPitch[0] + 6)) > 1)
+                problems.push(`pin step: ${step} (want ${want.pinPitch[0] + 6} ±1)`);
         }
     return problems;
 }
@@ -845,6 +861,10 @@ async function main() {
     for (const step of [...Object.keys(STEPS), ...historySteps]) {
         const want = flatten(STEPS[step]?.glyphSizesOnly ? {} : (reference[step] ?? {}));
         const got = flatten(app[step] ?? {});
+        // Reserve one additional 6px gap below each avatar; the prototype ring otherwise overlaps its label.
+        if (STEPS[step]?.width >= 900) {
+            for (const key of ["pin.height", "pin.pitch", "pin.label.top"]) if (key in want) want[key] += 6;
+        }
         const lines = [];
         if (step === "web-1440" || step === "web-1000") {
             // Both glyph types must be present, and sizes must match exactly.

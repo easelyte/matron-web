@@ -166,7 +166,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     font-weight: var(--mn-item-ref-weight);
-    line-height: var(--matron-line-meta);
+    line-height: calc(var(--matron-line-meta) - var(--matron-border-hair));
     white-space: nowrap;
 }
 [data-look="new"] .mn_ItemRef:not([data-kind="item"]) {
@@ -185,11 +185,35 @@ Please see LICENSE files in the repository root for full details.
     --mn-item-ref-max: 240px;
     display: inline-flex;
     max-width: min(100%, var(--mn-item-ref-max));
+    white-space: nowrap;
     vertical-align: baseline;
     text-decoration: none;
     opacity: 1;
 }
-[data-look="new"] .mj_TrackerLink:hover > .mn_ItemRef {
+/* A percentage cap inside an intrinsic flex run reserves the untruncated title width. */
+[data-look="new"] .mn_ItemRef_run > .mj_TrackerLink:has(> .mn_ItemRef) {
+    max-width: var(--mn-item-ref-max);
+}
+/* Prototype r8/r10: links underline in accent; clickable chips use the line fill. */
+[data-look="new"] a[href]:not(.mj_TrackerLinkChip):not(:has(> .mn_ItemRef)):hover,
+[data-look="new"] .mj_MissionChip_trigger:hover,
+[data-look="new"] .mn_ChatRow_mission_link:hover,
+[data-look="new"] .mj_TrackerFields_link:hover,
+[data-look="new"] .mj_TrackerComment_convo:hover,
+[data-look="new"] button.mj_TrackerCard_title:hover,
+[data-look="new"] .mn_MemLink:hover,
+[data-look="new"] .mj_TrackerContext_row:hover .mj_TrackerContext_text {
+    color: var(--matron-accent-fill);
+    text-decoration: underline;
+}
+
+[data-look="new"]
+    :is(
+        .mj_TrackerLink:hover > :is(.mn_ItemRef, .mj_TrackerLinkTarget),
+        a.mj_TrackerLinkChip:hover,
+        .mj_SubagentPill:hover
+    ) {
+    background: var(--matron-line-default);
     border-color: var(--matron-accent-fill);
 }
 

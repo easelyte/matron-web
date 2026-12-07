@@ -132,10 +132,10 @@ try {
                         geometry,
                         prose,
                         agentText: get(
-                            '.mj_EventTile[data-self="false"] :is(.mj_TurnBlock, .mj_EventTile_content > .markdown-body) > .mj_Markdown',
+                            '.mj_EventTile[data-self="false"] :is(.mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body) > .mj_Markdown',
                         ),
                         paragraphs: get(
-                            '.mj_EventTile[data-self="false"] :is(.mj_TurnBlock, .mj_EventTile_content > .markdown-body) > .mj_Markdown > p',
+                            '.mj_EventTile[data-self="false"] :is(.mj_TurnBlock, .mj_EventTile_content, .mj_EventTile_content > .markdown-body) > .mj_Markdown > p',
                         ),
                         textBlocks: get(
                             '.mj_EventTile[data-self="false"] .mj_Markdown > :is(h1,h2,h3,h4,h5,h6,blockquote)',
@@ -176,7 +176,8 @@ try {
                                 box,
                             );
                     }
-                    // The approved drawing keeps its 29px author indent and 10px text padding.
+                    // Both grouped and standalone bubbles use the approved 29px author indent
+                    // and 10px text padding; the shared bubble style does not alter the lane.
                     check("agent text present", result.agentText.length >= 3, result.agentText);
                     for (const b of result.agentText)
                         check("agent inner lane", near(b[0], 43) && near(b[1], result.width - 14), b);

@@ -145,8 +145,12 @@ it.each([false, true])("renders the media fixtures and scopes the source sheet (
 
 it.each([false, true])("scopes the sibling subagent pane (new=%s)", async (newLook) => {
     await render(newLook);
+    // The new look shows a matched subagent once (its helper card), not also as a Subtask
+    // card, so open it from the header's subagent chip there.
     const card = container.querySelector<HTMLButtonElement>(
-        '.mj_SubtaskCard[aria-label="Open subagent Review the notes, running"]',
+        newLook
+            ? '.mj_SubagentPill[aria-label^="Open subagent Review the notes"]'
+            : '.mj_SubtaskCard[aria-label="Open subagent Review the notes, running"]',
     )!;
     await act(async () => card.click());
     const pane = container.querySelector("aside.mj_SubChatPane")!;
