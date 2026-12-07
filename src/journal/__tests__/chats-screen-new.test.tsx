@@ -1633,6 +1633,26 @@ describe("new chat screen: header styles", () => {
     });
 });
 
+describe("new chat screen: timeline styles", () => {
+    const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
+
+    it("uses the same lane gutter at every pane width", () => {
+        expect(css).toMatch(
+            /\[data-look="new"\] \.mj_ChatView_messageList \{\s*padding: 0 var\(--mn-pending-lane-gutter\)/,
+        );
+        expect(css.match(/\.mj_ChatView_messageList \{/g)).toHaveLength(1);
+    });
+
+    it("limits agent prose, not its containing row or the reader's bubble", () => {
+        expect(css).toMatch(
+            /\[data-look="new"\] \.mj_EventTile\[data-self="false"\] \.mj_Markdown :is\(p, ul, ol, \.mj_MarkdownRaw\) \{[^}]*max-width: 76ch;/,
+        );
+        expect(css).toMatch(
+            /\.mj_EventTile\[data-self="true"\] \.mj_EventTile_line\.mj_EventTile_line_dated \{[^}]*background: var\(--matron-surface-own-bubble\);/,
+        );
+    });
+});
+
 describe("new chat screen: message bar styles", () => {
     const css = readFileSync(join(__dirname, "../new/chats/chat-screen.pcss"), "utf8");
 
