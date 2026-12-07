@@ -7356,6 +7356,7 @@ function AgentTurnRow({
     helpers = NO_HELPERS,
     helperThread = null,
     expandHeadlines = false,
+    header = turn.events[0],
 }: {
     client: MatronJournalClient;
     turn: Turn;
@@ -7369,6 +7370,7 @@ function AgentTurnRow({
     helperThread?: { worker: "claude" | "codex" | null } | null;
     /** In a helper thread: open the headlines with the work in view (the newest turns). */
     expandHeadlines?: boolean;
+    header?: JournalEvent | null;
     /** Child conversations (subagents, Codex runs) this turn started — one card each. */
     helpers?: readonly Conversation[];
     answeredPromptReplies: ReadonlyMap<string, { choice?: string }>;
@@ -7382,7 +7384,6 @@ function AgentTurnRow({
     findMatches?: ReadonlyMap<number, FindMatch>;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
-    const first = turn.events[0];
     const newLook = useContext(ChatsLookContext);
     const openHelper = useCallback(
         (id: string) => void client.selectConversation(id, { suppressNotFound: true }),
@@ -7484,7 +7485,7 @@ function AgentTurnRow({
                 runningSince={active ? live.runningSince : undefined}
                 renderDetail={renderDetail}
                 expanded={expandHeadlines}
-                persistKey={first?.convo_id}
+                persistKey={turn.events[0]?.convo_id}
                 turnKey={key}
             />
         ) : (
@@ -7545,7 +7546,7 @@ function AgentTurnRow({
             data-self="false"
             data-turn={turn.key}
         >
-            {first && <SenderHeader client={client} event={first} inRoom={inRoom} />}
+            {header && <SenderHeader client={client} event={header} inRoom={inRoom} />}
             <div className="mj_EventTile_line">
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body mj_AgentTurn_blocks">
@@ -8015,7 +8016,7 @@ type TimelineRow =
     | { key: string; kind: "event"; event: JournalEvent; continuation: boolean; lastInSection: boolean }
     | { key: string; kind: "pending"; message: ClientState["pendingMessages"][number] }
     // Show the work OFF: one agent tile per operator turn, and a bridge notice as a one-line row.
-    | { key: string; kind: "turn"; turn: Turn }
+    | { key: string; kind: "turn"; turn: Turn; header?: JournalEvent | null }
     | { key: string; kind: "notice"; event: JournalEvent }
     | { key: string; kind: "systemGroup"; events: JournalEvent[] }
     // Developer view: a helper's card, after the event it started at.
@@ -8193,11 +8194,6 @@ function Timeline({
             ].sort((left, right) => left.timestamp - right.timestamp),
         [visibleEvents, state.pendingMessages],
     );
-    const sameRun = useCallback(
-        (left: JournalEvent, right: JournalEvent): boolean =>
-            sameSection(left, right) && !chatsSkin?.breakQuietSection(left, right),
-        [chatsSkin],
-    );
     // One entry per element in the list: a day divider before the first row of each calendar day,
     // then the row. Windowing mounts a slice of these.
     const eventRows = useMemo(() => {
@@ -8217,15 +8213,15 @@ function Timeline({
                     key: `${conversation}:e-${item.event.seq}`,
                     kind: "event",
                     event: item.event,
-                    continuation: previous?.kind === "event" && sameRun(previous.event, item.event) && !newDay,
-                    lastInSection: next?.kind !== "event" || !sameRun(item.event, next.event),
+                    continuation: previous?.kind === "event" && sameSection(previous.event, item.event) && !newDay,
+                    lastInSection: next?.kind !== "event" || !sameSection(item.event, next.event),
                 });
             } else {
                 out.push({ key: `${conversation}:m-${item.message.localId}`, kind: "pending", message: item.message });
             }
         });
         return out;
-    }, [timeline, state.selectedConversationId, sameRun]);
+    }, [timeline, state.selectedConversationId]);
     const resolvedAction = useCallback(
         (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId),
         [releasedActions],
@@ -8390,12 +8386,7 @@ function Timeline({
             }
         };
         const sameSenderAs = (candidate: ThreadRow | undefined, row: ThreadRow): boolean =>
-            candidate !== undefined &&
-            (chatsSkin
-                ? "event" in candidate && "event" in row && sameRun(candidate.event, row.event)
-                : candidate.kind === "operator" &&
-                  row.kind === "operator" &&
-                  candidate.event.sender === row.event.sender);
+            candidate?.kind === "operator" && row.kind === "operator" && candidate.event.sender === row.event.sender;
         turnRows.forEach((row, index) => {
             const ts = row.kind === "turn" ? (row.turn.events[0]?.ts ?? row.turn.startTs) : row.event.ts;
             divide(ts);
@@ -8427,7 +8418,7 @@ function Timeline({
             out.push(row);
         }
         return out;
-    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin, sameRun]);
+    }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
     const displayRows = useMemo(
         () => chatsSkin?.groupSystemRows(unfoldedRows, visibleEvents) ?? unfoldedRows,
         [chatsSkin, unfoldedRows, visibleEvents],
@@ -8919,6 +8910,7 @@ function Timeline({
                                     key={row.key}
                                     client={client}
                                     turn={row.turn}
+                                    header={row.header}
                                     live={
                                         row.turn === lastTurn
                                             ? lastTurnLive

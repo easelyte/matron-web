@@ -228,8 +228,8 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
     let lastTs: number | undefined;
     // Who speaks for the current turn (its first non-operator sender). In a room with another
     // person, their messages and our agent's never share one turn: the turn's header names one
-    // side. Only a `person:` sender splits, so an ordinary session's turns are unchanged (a bridge
-    // notice landing mid-run stays inside the running turn, with its live card).
+    // side. The old look only splits on a person; the new look tracks actual text speakers
+    // so cards and notices cannot split author runs.
     let speaker: string | undefined;
     // The session a bridge stamped on the turn's first room message (`from_session`): two of our
     // sessions on one box share a sender, so a stamped session that differs (an unstamped first
@@ -252,18 +252,21 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
             lastTs = event.ts;
             continue;
         }
+        const classified = quiet?.(event) ? { bucket: "notice" as const } : classifyAgentEvent(event, lastTs);
+        const message = !quiet || classified.bucket === "text";
         const session = stampedSession(event);
         if (
             current &&
             speaker !== undefined &&
             !isOperatorEvent(event) &&
-            ((event.sender !== speaker && (isPersonSender(event.sender) || isPersonSender(speaker))) ||
+            message &&
+            ((event.sender !== speaker && (quiet || isPersonSender(event.sender) || isPersonSender(speaker))) ||
                 (session !== undefined && session !== speakerSession))
         ) {
             finish();
         }
         if (!current) current = emptyTurn(event);
-        if (speaker === undefined && !isOperatorEvent(event)) {
+        if (speaker === undefined && message && !isOperatorEvent(event)) {
             speaker = event.sender;
             speakerSession = session;
         }
@@ -277,7 +280,6 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
             lastTs = event.ts;
             continue;
         }
-        const classified = quiet?.(event) ? { bucket: "notice" as const } : classifyAgentEvent(event, lastTs);
         lastTs = event.ts;
         switch (classified.bucket) {
             case "step": {

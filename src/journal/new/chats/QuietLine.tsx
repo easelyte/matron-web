@@ -70,11 +70,6 @@ export function quietNoticePresentation(event: JournalEvent, notice: SystemNotic
     };
 }
 
-/** A quiet system line always starts a new section. */
-export function breakQuietSection(left: JournalEvent, right: JournalEvent): boolean {
-    return quietSystemEvent(left) || quietSystemEvent(right);
-}
-
 /** The new look adds mission detail and truncates long notice labels. */
 function quietNoticeText(event: JournalEvent, text: string): React.ReactElement {
     if (event.type === "mission") {

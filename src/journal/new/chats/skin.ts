@@ -64,7 +64,7 @@ export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
 export { quietSystemEvent, quietTranscript } from "./quiet-system";
-export { quietLine, quietNoticePresentation, breakQuietSection } from "./QuietLine";
+export { quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
 export { ItemRef } from "./item-ref";
