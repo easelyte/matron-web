@@ -2425,11 +2425,22 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
     [data-look="new"] .mj_SubagentStrip {
+        background: var(--matron-surface-page);
         padding-inline: var(--matron-space-5);
+        padding-top: calc(var(--matron-space-3) - var(--matron-border-hair));
         padding-bottom: var(--matron-space-2);
+    }
+    [data-look="new"] .mj_SubagentStrip_run {
+        -webkit-overflow-scrolling: touch;
+    }
+    [data-look="new"] .mj_SubagentStrip_run::-webkit-scrollbar {
+        display: none;
     }
     [data-look="new"] .mj_SubagentStrip .mj_SubagentPill {
         height: 25px;
-        max-width: 116px;
+        max-width: none;
+    }
+    [data-look="new"] .mj_SubagentPill_name {
+        max-width: none;
     }
 }

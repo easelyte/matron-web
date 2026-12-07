@@ -10,6 +10,22 @@ const browser = await chromium.launch();
 const output = path.join(OUT, "subagents");
 fs.mkdirSync(output, { recursive: true });
 const failures = [];
+
+// Every name must retain its intrinsic width, even when the run overflows.
+async function chipRun(run) {
+    return run.evaluate((el) => ({
+        fullNames: [...el.querySelectorAll(".mj_SubagentPill")].every((chip) => {
+            const name = chip.querySelector(".mj_SubagentPill_name");
+            return (
+                getComputedStyle(chip).maxWidth === "none" &&
+                getComputedStyle(name).maxWidth === "none" &&
+                name.scrollWidth <= name.clientWidth
+            );
+        }),
+        scrollable: getComputedStyle(el).overflowX === "auto" && getComputedStyle(el).scrollbarWidth === "none",
+        overflows: el.scrollWidth > el.clientWidth,
+    }));
+}
 try {
     for (const width of [1280, 390]) {
         for (const theme of ["light", "dark"]) {
@@ -26,6 +42,7 @@ try {
                 await page.locator('[data-look="new"] .mj_SubagentStrip').waitFor();
                 await page.screenshot({ path: path.join(output, `strip-${width}-${theme}.png`) });
                 const height = (await strip.boundingBox()).height;
+                const surface = await strip.evaluate((el) => getComputedStyle(el).backgroundColor);
                 const inline = page.locator(".mj_HelperTile .mj_SubagentCard_done").first();
                 await inline.waitFor();
                 const inlineHeight = (await inline.boundingBox()).height;
@@ -62,9 +79,7 @@ try {
                     .first()
                     .evaluate((el) => getComputedStyle(el).fontSize)
                     .catch(() => null);
-                const chipsFit = await strip
-                    .locator(".mj_SubagentStrip_run")
-                    .evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+                const stripRun = await chipRun(strip.locator(".mj_SubagentStrip_run"));
                 await strip.locator(".mj_SubagentPill").filter({ hasText: "Review the notes" }).click();
                 const pane = page.locator(".mj_SubChatPane");
                 await pane.locator(".mj_SubChatPane_title").waitFor();
@@ -72,6 +87,25 @@ try {
                 const hasGauge = (await pane.locator("meter").count()) === 1;
                 const hasReadOnly = (await pane.locator(".mj_SubChatPane_state").textContent()).includes("Read-only");
                 await page.screenshot({ path: path.join(output, `sheet-${width}-${theme}.png`) });
+                const switchRun = await chipRun(pane.locator(".mn_HelperSwitch"));
+                const closeBox = await pane.locator(".mj_SubChatPane_close").boundingBox();
+                const handle = await pane.evaluate((el) => {
+                    const style = getComputedStyle(el, "::before");
+                    return style.content !== "none" && parseFloat(style.width) >= 32 && parseFloat(style.height) >= 4;
+                });
+                const scrim = page.locator(".mn_HelperPaneScrim");
+                const scrimVisible = await scrim.isVisible();
+                const scrimCovers =
+                    scrimVisible &&
+                    (await scrim.evaluate((el) => {
+                        const style = getComputedStyle(el);
+                        return (
+                            style.backgroundColor ===
+                                (document.documentElement.dataset.theme === "dark"
+                                    ? "rgba(0, 0, 0, 0.333)"
+                                    : "rgba(0, 0, 0, 0.267)") && document.elementFromPoint(10, 10) === el
+                        );
+                    }));
                 console.log({
                     width,
                     theme,
@@ -81,14 +115,41 @@ try {
                     meta,
                     count,
                     box,
-                    chipsFit,
+                    stripRun,
+                    switchRun,
+                    surface,
+                    closeBox,
+                    handle,
+                    scrimCovers,
                     inlineHeight,
                     resultFont,
                     rawSteps,
                     linkBorder,
                 });
                 for (const [condition, label] of [
-                    [Math.abs(height - (width === 390 ? 35 : 34)) <= 1, "strip height"],
+                    [height === (width === 390 ? 35 : 34), "strip height"],
+                    [
+                        surface ===
+                            (theme === "light"
+                                ? width === 390
+                                    ? "rgb(247, 245, 240)"
+                                    : "rgb(255, 255, 255)"
+                                : width === 390
+                                  ? "rgb(20, 26, 36)"
+                                  : "rgb(28, 36, 49)"),
+                        "strip surface",
+                    ],
+                    [
+                        width !== 390 || (stripRun.fullNames && stripRun.scrollable && stripRun.overflows),
+                        "phone full strip chips and scrolling",
+                    ],
+                    [
+                        width !== 390 || (switchRun.fullNames && switchRun.scrollable),
+                        "phone full sibling chips and scrolling",
+                    ],
+                    [width !== 390 || (closeBox.width === 44 && closeBox.height === 44), "phone close target"],
+                    [width !== 390 || handle, "phone sheet handle"],
+                    [width === 390 ? scrimCovers : !scrimVisible, "phone sheet scrim"],
                     [
                         chips === 3 &&
                             glyphs === 3 &&
@@ -125,7 +186,6 @@ try {
                         "sidebar count",
                     ],
                     [hasGauge && hasReadOnly, "sheet context and read-only"],
-                    [width !== 390 || chipsFit, "phone chips fit"],
                 ])
                     if (!condition) failures.push(`${width} ${theme}: ${label}`);
                 if (width === 1280) {
@@ -135,6 +195,10 @@ try {
                     if ((await rows.count()) !== 3) failures.push(`${width} ${theme}: expanded rows`);
                     await page.screenshot({ path: path.join(output, `sidebar-${width}-${theme}.png`) });
                 } else {
+                    if (scrimCovers) {
+                        await scrim.click({ position: { x: 10, y: 10 } });
+                        if (await pane.isVisible()) failures.push(`${width} ${theme}: scrim dismisses sheet`);
+                    }
                     await page.goto(
                         `${base}/?screen=chats&helperCard=1&subagents=1&list=1&theme=${theme}&look.shell=new&look.chats=new`,
                     );

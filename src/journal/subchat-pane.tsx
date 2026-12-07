@@ -214,6 +214,7 @@ export function SubChatPane({
                     <div />
                 </div>
             )}
+            {covering && chatsSkin && <chatsSkin.HelperPaneScrim client={client} />}
             <aside
                 {...(chatsSkin ? lookAttribute("new") : {})}
                 ref={asideRef}
