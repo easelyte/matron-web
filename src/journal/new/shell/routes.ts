@@ -375,16 +375,18 @@ export async function applyRoute(
                     if (client.getSnapshot().selectedConversationId) client.clearSelection();
                     return { ok: true };
                 case "for-you":
-                    client.openTrackerView({ view: "inbox", ...CLEAR_SELECTION });
-                    return { ok: true };
                 case "projects":
-                    client.openTrackerView({ view: "missions", ...CLEAR_SELECTION });
-                    return { ok: true };
                 case "settings":
-                    client.openTrackerView({ view: "settings", ...CLEAR_SELECTION });
-                    return { ok: true };
                 case "memories":
-                    client.openTrackerView({ view: "memories", ...CLEAR_SELECTION });
+                    client.openTrackerView({
+                        view:
+                            route.screen === "for-you"
+                                ? "inbox"
+                                : route.screen === "projects"
+                                  ? "missions"
+                                  : route.screen,
+                        ...CLEAR_SELECTION,
+                    });
                     return { ok: true };
                 case "search":
                     client.openSearch();

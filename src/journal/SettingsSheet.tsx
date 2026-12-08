@@ -58,6 +58,7 @@ import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
 import { lookAttribute, setAllLooks, useLook, useNewSettings, useOldLook } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
+import { SHELL_PHONE_MAX, shellTabBarVisible, useWindowAtMost } from "./new/shell/shell-layout";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
 import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
@@ -987,6 +988,46 @@ function AccountDeviceValue({
     }, [client, deviceId]);
 
     return <span title={String(deviceId)}>{name || `Device ${deviceId}`}</span>;
+}
+
+/** Bind the account's settings only when the sheet or page actually opens. */
+export function ConnectedSettingsSheet({
+    setAccountOpen,
+    setCoordinatorSheet,
+    ...props
+}: Pick<React.ComponentProps<typeof SettingsSheet>, "client" | "fullscreen" | "onClose"> & {
+    setAccountOpen: (open: boolean) => void;
+    setCoordinatorSheet: (sheet: { kind: "chooser" | "routines"; fromSettings: true }) => void;
+}): React.ReactElement {
+    const { client } = props;
+    const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+    const phone = useWindowAtMost(SHELL_PHONE_MAX);
+    const shell = useLook("shell");
+    const openCoordinator = (kind: "chooser" | "routines"): void => {
+        setAccountOpen(false);
+        setCoordinatorSheet({ kind, fromSettings: true });
+    };
+    return (
+        <SettingsSheet
+            {...props}
+            phoneSectionTabs={shell === "new" && phone && shellTabBarVisible(state)}
+            onChooseCoordinator={() => openCoordinator("chooser")}
+            onOpenRoutines={() => openCoordinator("routines")}
+            onSignOut={() => {
+                setAccountOpen(false);
+                void client.signOut();
+            }}
+            session={state.session}
+            connection={state.connection}
+            notices={state.userSettingsUnsupported ? undefined : state.userSettings?.notices}
+            noticesError={state.userSettingsError}
+            autoArchiveDays={state.userSettingsUnsupported ? undefined : state.userSettings?.auto_archive_days}
+            autoArchiveError={state.autoArchiveError}
+            onAutoArchiveChange={(days) => void client.setAutoArchiveDays(days)}
+            onLoadSettings={() => void client.loadSettings()}
+            onNoticesChange={(value) => void client.setNoticesSetting(value)}
+        />
+    );
 }
 
 export function SettingsSheet({

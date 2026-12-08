@@ -165,11 +165,19 @@ describe("Settings rows in each look", () => {
             defaults: jest.fn().mockResolvedValue({ default_model: null, default_effort: null }),
             putDefaults,
         });
+        const loadSettings = jest.spyOn(client, "loadSettings");
+        const showDefaults = jest.spyOn(client, "showDefaults");
         client.openTrackerView({ view: "inbox" });
         await act(async () => root.render(<MatronApp client={client} />));
+        expect(loadSettings).not.toHaveBeenCalled();
+        expect(showDefaults).not.toHaveBeenCalled();
+        expect(client.listDevices).not.toHaveBeenCalled();
         const rail = container.querySelector<HTMLButtonElement>(".mj_NavRail_settings")!;
         await act(async () => rail.click());
         expect(window.location.pathname).toBe("/app/settings");
+        expect(loadSettings).toHaveBeenCalled();
+        expect(client.listDevices).toHaveBeenCalled();
+        expect(showDefaults).not.toHaveBeenCalled();
         expect(rail.getAttribute("aria-current")).toBe("page");
         expect(container.querySelector(".mj_SettingsScrim")).toBeNull();
         expect(container.querySelector(".mn_SetDone")).toBeNull();
@@ -185,6 +193,7 @@ describe("Settings rows in each look", () => {
         await act(async () =>
             container.querySelector<HTMLButtonElement>('.mn_SetNav_item[data-group="newChats"]')!.click(),
         );
+        expect(showDefaults).toHaveBeenCalled();
         const model = container.querySelector<HTMLSelectElement>('select[data-setting="default_model"]')!;
         expect(model.value).toBe("");
         await act(async () => {
