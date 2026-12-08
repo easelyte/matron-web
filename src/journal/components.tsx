@@ -1509,11 +1509,10 @@ export interface ConversationRowActions {
     menuButton(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
     /** The new Chats look's mission line: opens the conversation's mission. */
     openMission(num: number): void;
-    toggleSubagents?(conversationId: string): void;
+    openSubagents(conversationId: string): void;
 }
 
 interface ConversationRowProps {
-    helperClient?: MatronJournalClient;
     conversation: Conversation;
     isSubagent: boolean;
     /** The last subagent row under its parent: the tree connector ends there. */
@@ -1534,7 +1533,9 @@ interface ConversationRowProps {
     /** The displayed age, rather than a changing clock that invalidates every memoised row. */
     age?: string;
     collapsedCount: number;
-    hasChildren?: boolean;
+    subagentCount: number;
+    runningSubagents: number;
+    unreadCount: number;
     collapsedUnread: boolean;
     agents: ClientState["agents"];
     coordinator?: boolean;
@@ -1544,7 +1545,6 @@ interface ConversationRowProps {
 /** One sidebar row. Memoised: the list re-renders on every state change it does not ignore, and
  *  with a thousand rows re-rendering each one is most of the cost of switching conversation. */
 const ConversationRow = React.memo(function ConversationRow({
-    helperClient,
     conversation,
     isSubagent,
     isLastSubagent,
@@ -1561,7 +1561,9 @@ const ConversationRow = React.memo(function ConversationRow({
     timestamp,
     age,
     collapsedCount,
-    hasChildren,
+    subagentCount,
+    runningSubagents,
+    unreadCount,
     collapsedUnread,
     agents,
     coordinator,
@@ -1587,9 +1589,9 @@ const ConversationRow = React.memo(function ConversationRow({
                 timestamp={timestamp}
                 lastTs={conversation.last_ts ?? conversation.created_at}
                 age={age}
-                collapsedCount={collapsedCount}
-                hasChildren={hasChildren}
-                collapsedUnread={collapsedUnread}
+                subagentCount={subagentCount}
+                runningSubagents={runningSubagents}
+                unreadCount={unreadCount}
                 preview={preview}
                 agents={agents}
                 coordinator={coordinator}
@@ -1626,11 +1628,7 @@ const ConversationRow = React.memo(function ConversationRow({
                     parent. Parent rows keep the shipped pin-or-status behaviour (star renders
                     separately before the meta). */}
                 {isSubagent ? (
-                    chatsSkin ? (
-                        <chatsSkin.HelperGlyph child={conversation} />
-                    ) : (
-                        <SubRowStatus conversation={conversation} />
-                    )
+                    <SubRowStatus conversation={conversation} />
                 ) : pin ? (
                     <span className="mj_ConversationListPinGlyph mj_PinGlyph" aria-hidden="true">
                         {pinGlyph(pin)}
@@ -1649,40 +1647,34 @@ const ConversationRow = React.memo(function ConversationRow({
                 )}
                 <span className={`mj_ConversationListText${unread ? " mj_ConversationListText_unread" : ""}`}>
                     <span className="mj_ConversationListName" title={name} data-testid="conversation-name">
-                        {chatsSkin && isSubagent ? (
-                            displayTitle(conversation)
-                        ) : pin || (chatsSkin && coordinator) ? (
+                        {pin || (chatsSkin && coordinator) ? (
                             name
                         ) : (
                             <TaggedTitle conversation={conversation} agents={agents} />
                         )}
                     </span>
-                    {chatsSkin && isSubagent ? (
-                        <chatsSkin.HelperMeta child={conversation} client={helperClient} state />
-                    ) : (
-                        <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
-                            {pin ? (
+                    <span className="mj_ConversationListMeta" title={pin ? displayTitle(conversation) : preview}>
+                        {pin ? (
+                            <>
+                                <span className="mj_ConversationListSnippet">
+                                    <TaggedTitle conversation={conversation} agents={agents} />
+                                </span>
+                                <span className="mj_ConversationListDot"> · </span>
+                            </>
+                        ) : (
+                            preview && (
                                 <>
-                                    <span className="mj_ConversationListSnippet">
-                                        <TaggedTitle conversation={conversation} agents={agents} />
+                                    <span
+                                        className={`mj_ConversationListSnippet${isSubagent ? " mj_ConversationListPreview" : ""}`}
+                                    >
+                                        {preview}
                                     </span>
                                     <span className="mj_ConversationListDot"> · </span>
                                 </>
-                            ) : (
-                                preview && (
-                                    <>
-                                        <span
-                                            className={`mj_ConversationListSnippet${isSubagent ? " mj_ConversationListPreview" : ""}`}
-                                        >
-                                            {preview}
-                                        </span>
-                                        <span className="mj_ConversationListDot"> · </span>
-                                    </>
-                                )
-                            )}
-                            <span className="mj_ConversationListTime">{timestamp}</span>
-                        </span>
-                    )}
+                            )
+                        )}
+                        <span className="mj_ConversationListTime">{timestamp}</span>
+                    </span>
                 </span>
                 {favorite && (
                     <span className="mj_ConversationListStarGlyph">
@@ -2014,6 +2006,7 @@ function ConversationListView({
     // memoised list re-renders (inboxItems is not in CONVERSATION_LIST_IGNORED_STATE) and the
     // counts are rebuilt only then, not on every row render.
     const needsYouCounts = useMemo(() => needsYouByConversation(state.inboxItems), [state.inboxItems]);
+    const chatNeedsYouCounts = chatsSkin?.sidebarNeedsYou(needsYouCounts, childIndex) ?? needsYouCounts;
     const childRowsOf = (parentId: string): Conversation[] => childIndex.get(parentId) ?? [];
     const isTopLevelRow = (conversation: Conversation): boolean => rendersAsTopLevelRow(conversation, sidebarIndex);
     // With Channels on, channels live there alone: every part of Chats (rows, pins, tabs, counts,
@@ -2036,7 +2029,7 @@ function ConversationListView({
                         .toLocaleLowerCase()
                         .includes(normalized),
             );
-    }, [query, state.archivedIds, state.conversations, inChats]);
+    }, [query, sidebarIndex, state.conversations, inChats]);
     // Journal pins (when this journal has them) replace the browser-local pinned set outright.
     const journalPins = state.journalPins;
     const journalPinnedIds = new Set(journalPins?.map((pin) => pin.convo_id) ?? []);
@@ -2088,7 +2081,7 @@ function ConversationListView({
                   ? archived.filter(inBox)
                   : archived
               : chatsSkin && chatTab !== "archived"
-                ? chatsSkin.filterChatTab(active, chatTab, inBox, needsYouCounts)
+                ? chatsSkin.filterChatTab(active, chatTab, inBox, chatNeedsYouCounts)
                 : active;
     const chatTabCounts = chatsSkin?.chatTabCounts(
         state.conversations,
@@ -2096,7 +2089,7 @@ function ConversationListView({
         inBox,
         inChats,
         isTopLevelRow,
-        needsYouCounts,
+        chatNeedsYouCounts,
     );
     const hasAnyActive = state.conversations.some(
         (conversation) =>
@@ -2119,12 +2112,17 @@ function ConversationListView({
         (conversation) =>
             effectiveUnread(conversation, state.unreadOverrideIds) &&
             !state.archivedIds.has(conversation.id) &&
-            isTopLevelRow(conversation),
+            (chatsOn || isTopLevelRow(conversation)),
     );
     const menuConversation = conversationMenu
         ? state.conversations.find((conversation) => conversation.id === conversationMenu.conversationId)
         : undefined;
 
+    const menuUnread =
+        menuConversation &&
+        (effectiveUnread(menuConversation, state.unreadOverrideIds) ||
+            (chatsOn &&
+                childRowsOf(menuConversation.id).some((child) => effectiveUnread(child, state.unreadOverrideIds))));
     useEffect(() => {
         if (conversationMenu && !menuConversation) closeConversationMenu();
     }, [conversationMenu, menuConversation, closeConversationMenu]);
@@ -2190,8 +2188,12 @@ function ConversationListView({
                 event.stopPropagation();
                 openAtElement(conversationId, event.currentTarget);
             },
-            toggleSubagents(id) {
-                client.toggleSubagentCollapse(id);
+            openSubagents(id) {
+                const children = childrenOf(client.getSnapshot().conversations, id);
+                const child = children.find((entry) => entry.session_state === "running") ?? children[0];
+                if (!child) return;
+                void client.selectConversation(id);
+                client.openSubChat(child.id);
             },
             openMission(num) {
                 client.openTrackerMission(num);
@@ -2277,7 +2279,7 @@ function ConversationListView({
                           .includes(normalized);
                   })
             : [];
-    const pinFold = chatsSkin?.foldChatPins(pinSection, pinsExpanded, state, needsYouCounts) ?? {
+    const pinFold = chatsSkin?.foldChatPins(pinSection, pinsExpanded, state, chatNeedsYouCounts) ?? {
         shown: pinSection,
         hidden: 0,
         foldable: false,
@@ -2289,7 +2291,7 @@ function ConversationListView({
         : -1;
     const shownPinIds = shownPins.map((pin) => pin.convo_id);
     const nestedChildRows = (conversation: Conversation): React.ReactElement[] =>
-        tab === "archived" || (chatsOn && phoneWide && window.innerWidth <= SHELL_PHONE_MAX)
+        tab === "archived" || chatsOn
             ? []
             : childRowsOf(conversation.id)
                   .filter(
@@ -2325,21 +2327,25 @@ function ConversationListView({
             !isSubChat(conversation) &&
             state.newConversationIds.has(conversation.id) &&
             !isAgentRoomTitle(conversation.title);
-        // Count exactly the eligible children the disclosure hides. The new look
-        // includes finished helpers; the old look remains running-only.
+        // The old-look disclosure counts only the running children it hides.
         const collapsedSubagentChildren =
             !isSubagent &&
-            (state.collapsedSubagentParentIds.has(conversation.id) ||
-                (chatsOn && phoneWide && window.innerWidth <= SHELL_PHONE_MAX)) &&
+            !chatsOn &&
+            state.collapsedSubagentParentIds.has(conversation.id) &&
             hasSubagentChildRows(conversation, sidebarIndex)
                 ? childRowsOf(conversation.id).filter(
                       (child) =>
                           !state.archivedIds.has(child.id) &&
                           // A pinned sub-chat stays in the Pinned section; collapse never hides it.
                           !journalPinnedIds.has(child.id) &&
-                          (chatsOn || child.session_state === "running"),
+                          child.session_state === "running",
                   )
                 : [];
+        const subagents = chatsSkin?.sidebarSubagentSummary(
+            childRowsOf(conversation.id),
+            state.unreadOverrideIds,
+            needsYouCounts,
+        );
         const collapsedSubagentCount = collapsedSubagentChildren.length;
         // Collapse removes each hidden child's own inline row + unread badge. If any hidden child
         // is still unread, the chip must carry that signal — otherwise a streaming child's unread
@@ -2353,10 +2359,9 @@ function ConversationListView({
                 key={conversation.id}
                 conversation={conversation}
                 isSubagent={isSubagent}
-                helperClient={chatsOn && isSubagent ? client : undefined}
                 pin={pin}
                 selected={selected}
-                unread={effectiveUnread(conversation, state.unreadOverrideIds)}
+                unread={effectiveUnread(conversation, state.unreadOverrideIds) || !!subagents?.unread}
                 overrideUnread={overrideUnread}
                 pinned={isPinned(conversation.id)}
                 favorite={!chatsOn && state.favoriteIds.has(conversation.id)}
@@ -2365,7 +2370,9 @@ function ConversationListView({
                 isNew={isNew}
                 timestamp={relativeDayLabel(conversation.last_ts ?? conversation.created_at, renderNow)}
                 age={chatsOn ? relativeAge(renderNow - (conversation.last_ts ?? conversation.created_at)) : undefined}
-                hasChildren={hasSubagentChildRows(conversation, sidebarIndex)}
+                subagentCount={subagents?.count ?? 0}
+                runningSubagents={subagents?.running ?? 0}
+                unreadCount={conversation.unread_count + (subagents?.unread ?? 0)}
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
@@ -2553,7 +2560,7 @@ function ConversationListView({
                                 className="mj_IconButton mj_MarkAllReadButton"
                                 type="button"
                                 aria-label="Mark all as read"
-                                onClick={() => client.markAllRead()}
+                                onClick={() => client.markAllRead(chatsOn)}
                             >
                                 <MarkAllReadIcon />
                             </button>
@@ -3044,42 +3051,43 @@ function ConversationListView({
                             Add to Favorites
                         </button>
                     )}
-                    {!state.archivedIds.has(menuConversation.id) &&
-                        !effectiveUnread(menuConversation, state.unreadOverrideIds) && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    closeConversationMenu();
-                                    client.markConversationUnread(menuConversation.id);
-                                    restoreFocusAfterMenuAction();
-                                }}
-                            >
-                                <MarkUnreadIcon aria-hidden />
-                                Mark as unread
-                            </button>
-                        )}
-                    {!state.archivedIds.has(menuConversation.id) &&
-                        effectiveUnread(menuConversation, state.unreadOverrideIds) && (
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    closeConversationMenu();
-                                    client.markConversationRead(menuConversation.id);
-                                    restoreFocusAfterMenuAction();
-                                }}
-                            >
-                                <MarkReadIcon aria-hidden />
-                                Mark as read
-                            </button>
-                        )}
+                    {!state.archivedIds.has(menuConversation.id) && !menuUnread && (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                closeConversationMenu();
+                                client.markConversationUnread(menuConversation.id);
+                                restoreFocusAfterMenuAction();
+                            }}
+                        >
+                            <MarkUnreadIcon aria-hidden />
+                            Mark as unread
+                        </button>
+                    )}
+                    {!state.archivedIds.has(menuConversation.id) && menuUnread && (
+                        <button
+                            className="mj_ConversationMenu_item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                closeConversationMenu();
+                                client.markConversationRead(menuConversation.id);
+                                if (chatsOn)
+                                    for (const child of childRowsOf(menuConversation.id))
+                                        client.markConversationRead(child.id);
+                                restoreFocusAfterMenuAction();
+                            }}
+                        >
+                            <MarkReadIcon aria-hidden />
+                            Mark as read
+                        </button>
+                    )}
                     {/* Manual collapse/expand of this conversation's subagent child rows —
                             shown ONLY when it currently hosts child rows (hasSubagentChildRows
                             stays true while collapsed, so "Show subagents" remains reachable). */}
-                    {hasSubagentChildRows(menuConversation, sidebarIndex) && (
+                    {!chatsOn && hasSubagentChildRows(menuConversation, sidebarIndex) && (
                         <button
                             className="mj_ConversationMenu_item"
                             type="button"
