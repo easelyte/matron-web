@@ -4900,7 +4900,8 @@ function ChatHeader({
     const [fit, setFit] = useState<import("./new/chats/header-fit").HeaderFit>();
     const codex = conversation?.agent_kind === "codex";
     const contextPercent = context ? (normalizePercent(context.pct) ?? 0) : undefined;
-    const hasMeters = meters.length > 0;
+    const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
+    const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length);
     const hasRooms = roomCount > 0;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
@@ -5037,6 +5038,8 @@ function ChatHeader({
                             Disclosure={HeaderDisclosure}
                             panel={
                                 <skin.UsagePanel
+                                    boxStatus={boxStatus}
+                                    agentKind={conversation.agent_kind}
                                     meters={meters}
                                     boxName={boxName}
                                     now={usageNow}
@@ -5110,6 +5113,8 @@ function ChatHeader({
                             narrow && skin
                                 ? (closeUsage) => (
                                       <skin.UsagePanel
+                                          boxStatus={boxStatus}
+                                          agentKind={conversation.agent_kind}
                                           meters={meters}
                                           boxName={boxName}
                                           now={usageNow}
@@ -5126,7 +5131,14 @@ function ChatHeader({
             hideControlsWhenCompact
             usagePanel={
                 skin && step === 0 ? (
-                    <skin.UsagePanel meters={meters} boxName={boxName} now={usageNow} onCompact={usageCompact} />
+                    <skin.UsagePanel
+                        boxStatus={boxStatus}
+                        agentKind={conversation?.agent_kind}
+                        meters={meters}
+                        boxName={boxName}
+                        now={usageNow}
+                        onCompact={usageCompact}
+                    />
                 ) : undefined
             }
             limits={rowMeters}

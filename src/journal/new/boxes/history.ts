@@ -292,7 +292,7 @@ function finishedBar(i: number, start: number, week: UsageWindow | undefined, ga
 function isDated(meter: UsageMeterHistory): boolean {
     return meter.windows.length > 0
         ? meter.windows.every((w) => w.weekStart !== undefined)
-        : meter.current?.weekStart !== undefined;
+        : meter.current?.weekStart !== undefined || meter.unknownWindows.length > 0;
 }
 
 /**
@@ -386,10 +386,10 @@ export function historyRows(history: UsageHistory, now: number): HistoryRow[] {
     for (const account of history.accounts) {
         const meters = [...account.meters].sort((a, b) => Number(b.primary) - Number(a.primary));
         for (const meter of meters) {
-            if (!meter.windows.length && !meter.current) continue;
+            if (!meter.windows.length && !meter.current && !meter.unknownWindows.length) continue;
             const title = accountTitle(account);
-            // A journal that does not say counts every meter, as before.
-            const waste = meter.countsAsWaste !== false;
+            // Older journals still show readings, but do not assert that unused allowance is waste.
+            const waste = meter.countsAsWaste === true;
             const average = waste ? meter.averageUnused : null;
             rows.push({
                 key: `${account.key}|${meter.id}`,

@@ -11,16 +11,32 @@ Please see LICENSE files in the repository root for full details.
     padding-block: var(--matron-space-7);
     min-width: 0;
     font-size: var(--matron-type-body);
+    color-scheme: light;
+    /* Categorical series, in contrasting hue order. Allowance uses its own semantic colours. */
+    --mn-uo-series-1: light-dark(#126d79, #68cbd7);
+    --mn-uo-series-2: light-dark(#a64c0a, #f4a761);
+    --mn-uo-series-3: light-dark(#5354ad, #aba9fa);
+    --mn-uo-series-4: light-dark(#367b43, #80ce91);
+    --mn-uo-series-5: light-dark(#a03b76, #ee92c6);
+    --mn-uo-series-6: light-dark(#2867a4, #84b9f2);
+    --mn-uo-unused: color-mix(in srgb, var(--matron-text-secondary) 38%, var(--matron-surface-card));
+}
+:root[data-theme="dark"] [data-look="new"] .mn_Uo {
+    color-scheme: dark;
 }
 [data-look="new"] .mn_UoControls {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
     gap: var(--matron-space-4);
 }
 [data-look="new"] .mn_UoFilter {
     position: relative;
+    min-width: 0;
+}
+[data-look="new"] :is(.mn_UoFilter, .mn_UoGroup) {
+    /* Equal outer widths despite the group track having its own padding. */
+    flex: 1 1 50%;
+    box-sizing: border-box;
     min-width: 0;
 }
 [data-look="new"] .mn_UoSeg {
@@ -29,6 +45,9 @@ Please see LICENSE files in the repository root for full details.
     padding: var(--matron-space-1);
     background: var(--matron-surface-sunken);
     border-radius: var(--matron-radius-row);
+    box-sizing: border-box;
+    height: var(--matron-height-button);
+    font-size: var(--matron-type-meta);
 }
 [data-look="new"] .mn_Uo button {
     border: 0;
@@ -41,7 +60,12 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 [data-look="new"] .mn_UoSeg button {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
     white-space: nowrap;
+    min-height: 0;
+    padding-inline: var(--matron-space-4);
 }
 [data-look="new"] .mn_UoSeg button[aria-pressed="true"] {
     background: var(--matron-surface-card);
@@ -69,7 +93,7 @@ Please see LICENSE files in the repository root for full details.
     font-weight: 500;
     white-space: nowrap;
 }
-[data-look="new"] .mn_UoCard {
+[data-look="new"] :is(.mn_UoCard, .mn_UoWeekly) {
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -79,7 +103,6 @@ Please see LICENSE files in the repository root for full details.
     border: var(--matron-border-hair) solid var(--matron-line-default);
     border-radius: var(--matron-radius-card);
     font-size: var(--matron-type-body);
-    --mn-uo-unused: color-mix(in srgb, var(--matron-text-secondary) 38%, var(--matron-surface-card));
 }
 [data-look="new"] .mn_Uo header {
     display: flex;
@@ -91,7 +114,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-bar);
     font-weight: 600;
 }
-[data-look="new"] .mn_UoCard small {
+[data-look="new"] :is(.mn_UoCard, .mn_UoWeekly) small {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
 }
@@ -104,21 +127,21 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-title);
     font-weight: 600;
 }
-[data-look="new"] .mn_UoChart {
+[data-look="new"] :is(.mn_UoChart, .mn_UoWeekChart) {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     gap: var(--matron-space-3);
     align-items: end;
 }
-[data-look="new"] .mn_UoPeriod {
+[data-look="new"] :is(.mn_UoPeriod, .mn_UoWeekPeriod) {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--matron-space-2);
     min-width: 0;
 }
-[data-look="new"] .mn_UoPeriod small {
+[data-look="new"] :is(.mn_UoPeriod, .mn_UoWeekPeriod) small {
     font-size: var(--matron-type-label);
     text-align: center;
 }
@@ -126,7 +149,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
     font-weight: 500;
 }
-[data-look="new"] .mn_UoColumn {
+[data-look="new"] :is(.mn_UoColumn, .mn_UoWeekColumn) {
     display: flex;
     align-items: flex-end;
     background: var(--mn-uo-unused);
@@ -137,7 +160,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     border-radius: var(--matron-space-2);
 }
-[data-look="new"] .mn_UoColumn i {
+[data-look="new"] :is(.mn_UoColumn, .mn_UoWeekColumn) i {
     width: 100%;
     background: var(--matron-accent-fill);
 }
@@ -196,18 +219,30 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_UoTrack {
     height: var(--matron-space-5);
     display: flex;
-    background: var(--matron-usage-track);
+    background: color-mix(in srgb, var(--mn-uo-series) 14%, var(--matron-surface-card));
     border-radius: var(--matron-radius-chip);
     overflow: hidden;
 }
 [data-look="new"] .mn_UoTrack i {
-    background: var(--matron-accent-fill);
+    background: var(--mn-uo-series);
 }
-[data-look="new"] .mn_UoRow:nth-child(3n + 2) .mn_UoTrack i {
-    background: var(--matron-text-secondary);
+[data-look="new"] .mn_UoRow:nth-child(6n + 1) {
+    --mn-uo-series: var(--mn-uo-series-1);
 }
-[data-look="new"] .mn_UoRow:nth-child(3n) .mn_UoTrack i {
-    background: var(--mn-uo-unused);
+[data-look="new"] .mn_UoRow:nth-child(6n + 2) {
+    --mn-uo-series: var(--mn-uo-series-2);
+}
+[data-look="new"] .mn_UoRow:nth-child(6n + 3) {
+    --mn-uo-series: var(--mn-uo-series-3);
+}
+[data-look="new"] .mn_UoRow:nth-child(6n + 4) {
+    --mn-uo-series: var(--mn-uo-series-4);
+}
+[data-look="new"] .mn_UoRow:nth-child(6n + 5) {
+    --mn-uo-series: var(--mn-uo-series-5);
+}
+[data-look="new"] .mn_UoRow:nth-child(6n + 6) {
+    --mn-uo-series: var(--mn-uo-series-6);
 }
 [data-look="new"] .mn_UoPicker {
     position: absolute;
@@ -255,22 +290,31 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_UoControls {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--matron-space-3);
-        font-size: var(--matron-type-row-title);
+        justify-items: stretch;
+        /* Separate the invisible 44px targets by a hairline on either side. */
+        gap: calc(var(--matron-height-glass) - var(--matron-height-control) + var(--matron-space-1));
+        padding-block: calc((var(--matron-height-glass) - var(--matron-height-control)) / 2);
+    }
+    [data-look="new"] .mn_UoSeg {
+        height: var(--matron-height-control);
     }
     [data-look="new"] .mn_UoSeg button {
-        flex: 1;
-        min-height: var(--matron-height-glass);
+        position: relative;
         min-width: var(--matron-height-glass);
-        padding: 0 var(--matron-space-2);
     }
-    [data-look="new"] .mn_UoCard {
+    [data-look="new"] .mn_UoSeg button::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        inset-block: calc((var(--matron-height-control) - var(--matron-height-glass)) / 2 - var(--matron-space-1));
+    }
+    [data-look="new"] :is(.mn_UoCard, .mn_UoWeekly) {
         padding: var(--matron-space-6);
     }
-    [data-look="new"] .mn_UoChart {
+    [data-look="new"] :is(.mn_UoChart, .mn_UoWeekChart) {
         gap: var(--matron-space-1);
     }
-    [data-look="new"] .mn_UoColumn {
+    [data-look="new"] :is(.mn_UoColumn, .mn_UoWeekColumn) {
         height: calc(var(--matron-space-7) * 5);
     }
     [data-look="new"] .mn_UoRow {
@@ -371,4 +415,17 @@ Please see LICENSE files in the repository root for full details.
     :root:has(.mn_UoPicker) [data-shell="new"] .mn_ShellTabBarHost {
         visibility: hidden;
     }
+}
+
+[data-look="new"] .mn_UoWeekRow {
+    display: grid;
+    min-width: 0;
+    gap: var(--matron-space-3);
+}
+[data-look="new"] .mn_UoWeekRow header {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+}
+[data-look="new"] .mn_UoWeekColumn {
+    height: calc(var(--matron-space-7) * 3);
 }

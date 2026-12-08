@@ -32,8 +32,13 @@ const reportA: BoxStatus = {
     limits: {
         as_of: NOW,
         lines: [
-            { id: "week_all", label: "Week (all models)", percent: 85 },
-            { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 6 },
+            { id: "week_all", label: "Week (all models)", percent: 85, resets: "in 2 d" },
+            {
+                id: "codex:codex:secondary",
+                label: "Codex · Weekly",
+                percent: 6,
+                resets_at: new Date(NOW + 2 * 3600000).toISOString(),
+            },
         ],
     },
     disk: { free_bytes: 30 * GB, total_bytes: 100 * GB },
@@ -108,6 +113,8 @@ it("renders one table row per box, with headers and the state lines", () => {
     expect(bodyRows[1].textContent).not.toContain("Near limit");
     const meters = [...bodyRows[0].querySelectorAll("[role='meter']")];
     expect(meters.map((m) => m.getAttribute("aria-valuetext"))).toEqual(["34%", "62%", "70%", "85%", "6%"]);
+    expect(bodyRows[0].textContent).toContain("resets in 2 d");
+    expect(bodyRows[0].textContent).toContain("resets 2h00");
     // Every meter's name stands on its own: no two "Week"s.
     expect(meters.map((m) => m.getAttribute("aria-label"))).toEqual([
         "CPU",
@@ -451,6 +458,8 @@ describe("layout by width", () => {
             m.getAttribute("aria-label"),
         );
         expect(names).toEqual(["Claude Week", "Codex Weekly", "CPU", "RAM", "Disk"]);
+        expect(container.querySelector("[data-box-row='1']")!.textContent).toContain("resets in 2 d");
+        expect(container.querySelector("[data-box-row='1']")!.textContent).toContain("resets 2h00");
         // A "Boxes" label over the rows; no Most spare banner when no box has the most to spare.
         expect(container.querySelector(".mn_BxListLabel")!.nextElementSibling!.className).toBe("mn_BxPhone");
         expect(container.querySelector("[data-spare-banner]")).toBeNull();
