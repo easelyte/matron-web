@@ -194,7 +194,8 @@ it("renders the existing expired placeholder after a reaped blob", async () => {
 });
 
 it("leaves PDF and Markdown Expand to their own viewers and sends other text to the preview panel", async () => {
-    const expand = (name: string) => container.querySelector(`[aria-label="Open ${name} full screen"]`)!;
+    const expand = (name: string) =>
+        container.querySelector(`[aria-label="Open ${name} full screen"]`)!.closest(".mn_FileCardActions")!;
     await mount("notes.md");
     expect(expand("notes.md").hasAttribute("data-file-card-open")).toBe(false);
     await mount("report.pdf");

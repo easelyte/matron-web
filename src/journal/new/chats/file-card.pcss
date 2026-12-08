@@ -72,28 +72,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-label);
 }
 [data-look="new"] .mn_FileCardActions {
-    display: flex;
-    flex: none;
-    gap: var(--matron-space-2);
-}
-[data-look="new"] .mn_FileCardActions button {
-    display: grid;
-    place-items: center;
-    width: var(--matron-height-control);
-    height: var(--matron-height-control);
-    padding: 0;
-    border: 0;
-    border-radius: var(--matron-radius-card);
-    background: var(--matron-text-secondary);
-    color: var(--matron-surface-card);
-    cursor: pointer;
-}
-[data-look="new"] .mn_FileCardActions button:is(:hover, :focus-visible) {
-    background: var(--matron-text-primary);
-}
-[data-look="new"] .mn_FileCardActions svg {
-    width: 16px;
-    height: 16px;
+    display: contents;
 }
 [data-look="new"] .mn_FileCardExcerpt {
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
@@ -163,14 +142,6 @@ Please see LICENSE files in the repository root for full details.
     min-height: 100px;
 }
 @media (max-width: 700px), (pointer: coarse) {
-    [data-look="new"] .mn_FileCardActions button {
-        width: var(--matron-height-glass);
-        height: var(--matron-height-glass);
-    }
-    [data-look="new"] .mn_FileCardActions svg {
-        width: 20px;
-        height: 20px;
-    }
     [data-look="new"] .mn_FileCardPaper {
         width: min(100%, 180px);
         height: 240px;

@@ -13,7 +13,13 @@ export function mediaPartsEvents(now: number, convoId: string): JournalEvent[] {
         { type: "file", payload: { expired: true, filename: "notes.pdf", content_type: "application/pdf" } },
         {
             type: "file",
-            payload: { blob_ref: "fixture-voice", filename: "voice.wav", content_type: "audio/wav", size: 2048 },
+            payload: {
+                blob_ref: "fixture-voice",
+                filename: "voice.wav",
+                voice_note: true,
+                content_type: "audio/wav",
+                size: 2048,
+            },
         },
         {
             type: "file",

@@ -236,3 +236,38 @@
         line-height: var(--reply-field-line-installed);
     }
 }
+
+[data-look="new"] .mn_ReplyImage {
+    align-self: flex-start;
+    max-width: calc(100% - 2 * var(--matron-space-5));
+    margin: 0 var(--matron-space-5) var(--matron-space-2);
+    border-radius: var(--matron-radius-card);
+    overflow: hidden;
+}
+[data-look="new"] .mn_ReplyImage .mn_MediaTile {
+    container-type: normal;
+    width: fit-content;
+    height: auto;
+}
+[data-look="new"] .mn_ReplyImage .mn_MediaTile:not(:has(img)) {
+    width: calc(4 * var(--matron-height-glass));
+    height: calc(2 * var(--matron-height-glass));
+}
+[data-look="new"] .mn_ReplyImage img {
+    max-width: 100%;
+    max-height: 240px;
+    width: auto;
+    height: auto;
+}
+[data-look="new"] .mn_ReplyImage .mn_MediaMore {
+    inset: auto var(--matron-space-3) var(--matron-space-3) auto;
+    width: auto;
+    padding: var(--matron-space-3) var(--matron-space-4);
+    border-radius: var(--matron-radius-card);
+    font-size: var(--matron-type-label);
+}
+@media (max-width: 700px) {
+    [data-look="new"] .mn_ReplyImage img {
+        max-height: 200px;
+    }
+}

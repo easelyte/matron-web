@@ -164,6 +164,22 @@ describe("buildMediaCorpus (pure)", () => {
         expect(corpus[2].kind).toBe("download");
     });
 
+    it("keeps a typed audio webm in the audio viewer in the new look", () => {
+        expect(
+            buildMediaCorpus(
+                [
+                    event(1, "file", { blob_ref: "audio-1", filename: "track.webm", content_type: "audio/webm" }),
+                    event(2, "file", {
+                        blob_ref: "video-1",
+                        filename: "clip.webm",
+                        content_type: "application/unknown",
+                    }),
+                ],
+                true,
+            ).map((item) => item.kind),
+        ).toEqual(["audio", "video"]);
+    });
+
     it("carries the reaper tombstone onto the item", () => {
         const corpus = buildMediaCorpus([
             event(1, "file", { blob_ref: "a", filename: "old.pdf", expired: true }),

@@ -389,8 +389,8 @@ describe("a file chip with the new file preview", () => {
         expect(chip.getAttribute("data-file-ref")).toBe("zz1");
         expect(chip.getAttribute("data-file-name")).toBe("logs.zip");
         const clicked = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-        expect(chip.getAttribute("aria-label")).toBe("Download logs.zip");
-        await act(async () => chip.click());
+        const download = chip.querySelector<HTMLButtonElement>('[aria-label="Download logs.zip"]')!;
+        await act(async () => download.click());
         const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
         expect(aside).toBeNull();
         expect(clicked).toHaveBeenCalledTimes(1);

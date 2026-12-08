@@ -9,10 +9,10 @@ import { useEffect, useState } from "react";
 import { isMediaExpiredError } from "../../api";
 import type { MatronJournalClient } from "../../client";
 import { ExpiredFile } from "../../expired-media";
-import { DownloadIcon } from "../../icons";
 import { isPreviewableMarkdown, useMarkdownPreview } from "../../markdown-preview";
 import { asString, fileKindFromMime, mediaFileName, type JournalEvent } from "../../types";
 import { formatMediaSize, mediaRenderKind, useMediaViewer } from "../../media-viewer";
+import { MediaActionPair } from "../media-actions";
 import { fileChipAttrs } from "../file-preview/open";
 import { extensionOf, fileBadge, isTextName, parseTable, saveAttachment } from "../file-preview/place";
 import { AUTO_VIDEO_MAX_BYTES, isMediaPhone, useNear } from "./ChatMedia";
@@ -67,50 +67,6 @@ type Props = {
     contentType?: string;
     size?: number;
 };
-
-// TODO: replace with the shared media action pair helper once it lands
-function FileCardActions({
-    name,
-    download,
-    open,
-    attrs,
-    cardOpen,
-}: {
-    name: string;
-    download: () => void;
-    open?: (opener: HTMLElement) => void;
-    attrs: ReturnType<typeof fileChipAttrs>;
-    /** Marks Expand for the preview's own narrow panel; files with a viewer of their own leave it off. */
-    cardOpen: string | undefined;
-}) {
-    return (
-        <div className="mn_FileCardActions">
-            <button
-                type="button"
-                aria-label={`Download ${name}`}
-                {...attrs}
-                data-file-card-download=""
-                onClick={download}
-            >
-                <DownloadIcon aria-hidden />
-            </button>
-            {open && (
-                <button
-                    type="button"
-                    aria-label={`Open ${name} full screen`}
-                    {...attrs}
-                    data-file-action={undefined}
-                    data-file-card-open={cardOpen}
-                    onClick={(e) => open(e.currentTarget)}
-                >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-                    </svg>
-                </button>
-            )}
-        </div>
-    );
-}
 
 type Preview = { meta: string; text?: string; rows?: string[][]; paper?: HTMLCanvasElement };
 
@@ -228,13 +184,24 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
                     </b>
                     <small>{[formatMediaSize(size), preview?.meta].filter(Boolean).join(" · ")}</small>
                 </div>
-                <FileCardActions
-                    name={filename}
-                    download={download}
-                    open={previewable && !failed ? open : undefined}
-                    attrs={fileChipAttrs(mediaId, filename, mime, size, true)}
-                    cardOpen={cardOpen}
-                />
+                {/* The pair's wrapper carries the file's data so the preview can take Expand;
+                    Download keeps its own action. */}
+                <span className="mn_FileCardActions" {...attrs} data-file-card-open={cardOpen}>
+                    <MediaActionPair
+                        client={client}
+                        item={{
+                            mediaId,
+                            kind: group === "pdf" ? "pdf" : "download",
+                            fileKind: fileKindFromMime(mime ?? ""),
+                            isImageEvent: false,
+                            contentType: mime,
+                            filename,
+                            size,
+                        }}
+                        expandable={previewable && !failed}
+                        onExpand={open}
+                    />
+                </span>
             </header>
             {previewable &&
                 !failed &&

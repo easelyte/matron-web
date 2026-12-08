@@ -106,7 +106,12 @@ export function FilePreviewRoot({
             // (the media browser's rows) keeps its own action.
             const inView =
                 chip && (host.current?.contains(chip) || (tasksRef.current && chip.closest(".mj_ChatTasks")));
-            if (!chip || !inView || chip.closest(OUTSIDE_THE_VIEW) || chip.hasAttribute("data-file-card-download"))
+            if (
+                !chip ||
+                !inView ||
+                chip.closest(OUTSIDE_THE_VIEW) ||
+                (event.target as Element).closest(".mn_MediaDownload")
+            )
                 return;
             const cardOpen = chip.hasAttribute("data-file-card-open") && chip.dataset.fileType !== "application/pdf";
             if (opensDirectly() && !cardOpen) return;

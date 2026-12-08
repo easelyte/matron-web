@@ -108,6 +108,12 @@ try {
                         const card = page.locator("button.mj_TrackerCard");
                         await card.waitFor();
                         assert.equal((await measure(card.locator(".mj_TrackerCard_row"))).bg, "rgba(0, 0, 0, 0)");
+                        // The title reads like an item card's: body size, medium weight, two lines at most.
+                        const title = await card.locator(".mj_TrackerCard_title").evaluate((el) => {
+                            const style = getComputedStyle(el);
+                            return [style.fontSize, style.fontWeight, style.webkitLineClamp];
+                        });
+                        assert.deepEqual(title, ["13px", "500", "2"]);
                         if (theme === "light") await page.screenshot({ path: `${shots}/${width}-milestone.png` });
                         continue;
                     }

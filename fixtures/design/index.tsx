@@ -1390,7 +1390,17 @@ function mountChats(): void {
                     : mode === "long"
                       ? "The example release is ready for review. ".repeat(25)
                       : "The example release is ready. Shall we proceed?",
-            attachments: [],
+            attachments:
+                mode === "images"
+                    ? [1, 2, 3].map((i) => ({
+                          blob_ref: `fixture-landscape-360-320-${i}`,
+                          name: `Study ${i}.png`,
+                          mime: "image/png",
+                          size: 84000,
+                          width: 360,
+                          height: 320,
+                      }))
+                    : [],
             created_at: CHATS_DEMO_NOW,
             actions: ["Approve", "Wait"],
             chosen_action: mode === "answered" ? "Approve" : null,

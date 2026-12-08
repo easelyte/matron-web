@@ -26,11 +26,12 @@ import React, {
     useContext,
     useEffect,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
 } from "react";
 
-import { isMediaExpiredError } from "./api";
+import { isMediaExpiredError, JournalApiError } from "./api";
 import { ChatsLookContext } from "./chats-look";
 import { deferred } from "./lazy";
 import type { MatronJournalClient } from "./client";
@@ -89,10 +90,16 @@ function extensionOf(filename?: string): string {
 // `image/svg+xml` MIME never falls through to the raster path — it must always take the inert
 // <img> body. Bridge `image` events are raster-only (the bridge omits .svg from its MIME map),
 // so an image event is unconditionally raster. Everything unrecognised is download-only.
-export function mediaRenderKind(isImageEvent: boolean, contentType?: string, filename?: string): MediaRenderKind {
+export function mediaRenderKind(
+    isImageEvent: boolean,
+    contentType?: string,
+    filename?: string,
+    newLook = false,
+): MediaRenderKind {
     if (isImageEvent) return "raster";
     const mime = (contentType ?? "").trim().toLowerCase();
     const ext = extensionOf(filename);
+    if (newLook && VIDEO_EXTENSIONS.has(ext) && !mime.startsWith("audio/")) return "video";
     // The bridge/journal serve every non-raster file as application/octet-stream (svg is
     // deliberately un-typed; other types simply aren't mapped), so a generic/absent MIME must
     // fall back to the filename extension — otherwise svg/pdf/video would all be misclassified
@@ -134,10 +141,7 @@ export function buildMediaCorpus(events: readonly JournalEvent[], newLook = fals
             dims: parseMediaDims(event.payload.dims),
             size,
             expired: event.payload.expired === true,
-            kind:
-                newLook && !isImageEvent && VIDEO_EXTENSIONS.has(extensionOf(filename))
-                    ? "video"
-                    : mediaRenderKind(isImageEvent, contentType, filename),
+            kind: mediaRenderKind(isImageEvent, contentType, filename, newLook),
             fileKind: fileKindFromMime(contentType),
         });
     }
@@ -179,37 +183,124 @@ export function useMediaViewer(): MediaViewerContextValue | undefined {
     return React.useContext(MediaViewerContext);
 }
 
+/** New-look audio files, voice notes and the viewer share the playback lane. */
+export function pauseOtherAudio(event: React.SyntheticEvent<HTMLAudioElement>) {
+    document.querySelectorAll("audio").forEach((audio) => {
+        if (audio !== event.currentTarget && !audio.paused) audio.pause();
+    });
+}
+
+/** Shared visibility gate for audio and media tiles. A tracked request may retry after re-entry. */
+export function useNearMedia<T extends HTMLElement>(
+    disabled: boolean,
+    track = false,
+    rootSelector?: string,
+    rootMargin = rootSelector ? "200px" : "0px",
+) {
+    const ref = useRef<T>(null);
+    const [near, setNear] = useState(false);
+    const observe = !disabled && (track || !near);
+    useEffect(() => {
+        if (!observe || !ref.current) return;
+        if (typeof IntersectionObserver !== "function") {
+            setNear(true);
+            return;
+        }
+        const observer = new IntersectionObserver(
+            (entries) => {
+                const visible = entries.some((entry) => entry.isIntersecting);
+                setNear(visible);
+                if (visible && !track) observer.disconnect();
+            },
+            { root: rootSelector ? ref.current.closest(rootSelector) : undefined, rootMargin },
+        );
+        observer.observe(ref.current);
+        return () => observer.disconnect();
+    }, [observe, track, rootSelector, rootMargin]);
+    return { ref, near };
+}
+
+/** One viewer per scope; its corpus is supplied by the owning conversation or item. */
+export function useMediaViewerState(client: MatronJournalClient, items: MediaItem[]) {
+    const [selection, setSelection] = useState<{ mediaId: string; opener: HTMLElement | null }>();
+    const close = useCallback(() => setSelection(undefined), []);
+    const value = useMemo<MediaViewerContextValue>(
+        () => ({
+            openViewer: (mediaId, opener) => setSelection({ mediaId, opener }),
+        }),
+        [],
+    );
+    const viewer =
+        selection && items.some((item) => item.mediaId === selection.mediaId) ? (
+            <MediaViewer
+                client={client}
+                items={items}
+                initialMediaId={selection.mediaId}
+                opener={selection.opener}
+                onClose={close}
+            />
+        ) : null;
+    return { value, viewer, close };
+}
+
 // ---------------------------------------------------------------------------------------
 // Object-URL loader — reuses the client's cached blob URL, with retry.
 // ---------------------------------------------------------------------------------------
 
 interface ObjectUrlState {
     url?: string;
+    original?: boolean;
     loading: boolean;
     error?: string;
     /** The fetch came back 404: the blob was reaped, so there is nothing to retry. */
     expired?: boolean;
 }
 
-export function useObjectUrl(client: MatronJournalClient, mediaId: string): ObjectUrlState & { retry: () => void } {
+export function useObjectUrl(
+    client?: MatronJournalClient,
+    mediaId?: string,
+    preview = false,
+    timeout = 0,
+): ObjectUrlState & { retry: () => void } {
     const [state, setState] = useState<ObjectUrlState>({ loading: true });
     const [nonce, setNonce] = useState(0);
     useEffect(() => {
+        if (!client || !mediaId) return;
         let cancelled = false;
+        let original = !preview;
         setState({ loading: true });
-        client
-            .mediaUrl(mediaId)
-            .then((url) => {
-                if (!cancelled) setState({ url, loading: false });
-            })
-            .catch((error: unknown) => {
+        const timer = timeout
+            ? setTimeout(() => setState({ loading: true, error: "Couldn't load" }), timeout)
+            : undefined;
+        const request = preview
+            ? client.mediaPreviewUrl(mediaId).catch((error: unknown) => {
+                  if (
+                      !cancelled &&
+                      ((error instanceof JournalApiError && [0, 404, 405].includes(error.status)) ||
+                          error instanceof TypeError)
+                  ) {
+                      original = true;
+                      return client.mediaUrl(mediaId);
+                  }
+                  throw error;
+              })
+            : client.mediaUrl(mediaId);
+        request.then(
+            (url) => {
+                clearTimeout(timer);
+                if (!cancelled) setState({ url, loading: false, original });
+            },
+            (error: unknown) => {
+                clearTimeout(timer);
                 if (!cancelled)
                     setState({ loading: false, error: errorText(error), expired: isMediaExpiredError(error) });
-            });
+            },
+        );
         return () => {
             cancelled = true;
+            clearTimeout(timer);
         };
-    }, [client, mediaId, nonce]);
+    }, [client, mediaId, nonce, preview, timeout]);
     const retry = useCallback(() => setNonce((value) => value + 1), []);
     return { ...state, retry };
 }
@@ -262,11 +353,15 @@ function svgDataUrl(blob: Blob): Promise<string> {
 // pass-through for types that already carry a usable content-type (raster). Exported for the
 // timeline's inline audio player.
 export function useRenderableObjectUrl(
-    client: MatronJournalClient,
-    item: Pick<MediaItem, "mediaId" | "kind" | "filename" | "contentType">,
+    client?: MatronJournalClient,
+    item?: Pick<MediaItem, "mediaId" | "kind" | "filename" | "contentType">,
 ): ObjectUrlState & { retry: () => void } {
-    const base = useObjectUrl(client, item.mediaId);
-    const targetMime = viewerRetypeMime(item);
+    const base = useObjectUrl(client, item?.mediaId);
+    return { ...useTypedMediaUrl(base, item && viewerRetypeMime(item)), retry: base.retry };
+}
+
+/** Retype an already cached URL without fetching the original again. */
+export function useTypedMediaUrl(base: ObjectUrlState, targetMime?: string): ObjectUrlState {
     const [typed, setTyped] = useState<ObjectUrlState>({ loading: true });
     useEffect(() => {
         if (!targetMime) return; // raster: `base` is used directly below.
@@ -307,7 +402,7 @@ export function useRenderableObjectUrl(
             if (created) URL.revokeObjectURL(created);
         };
     }, [base.url, base.error, base.expired, targetMime]);
-    return targetMime ? { ...typed, retry: base.retry } : base;
+    return targetMime ? typed : base;
 }
 
 // ---------------------------------------------------------------------------------------
