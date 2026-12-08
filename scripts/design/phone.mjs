@@ -734,6 +734,16 @@ export async function openPhone(
     const errors = [];
     tab.on("pageerror", (err) => errors.push(String(err)));
     await context.route("**/*", async (route) => {
+        try {
+            return await rewrite(route);
+        } catch (error) {
+            // A request still in flight when its page closes has its response disposed under it
+            // ("Response has been disposed"). That is the harness winding down, not a finding.
+            if (/disposed|closed/i.test(String(error))) return route.continue().catch(() => {});
+            throw error;
+        }
+    });
+    async function rewrite(route) {
         const u = new URL(route.request().url());
         if (u.host === host && (u.pathname === "/" || u.pathname === "/index.html")) {
             // The app's own index.html extends under the insets; the harness page does not say so.
@@ -756,7 +766,7 @@ export async function openPhone(
         }
         if (u.host === host || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
         return route.abort();
-    });
+    }
     if (!isWebKit) {
         const cdp = await context.newCDPSession(tab);
         await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
