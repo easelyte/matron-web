@@ -858,10 +858,18 @@ Please see LICENSE files in the repository root for full details.
         clip-path: inset(50%);
     }
 
+    /* Keep the navigation controls beside the first title line even when it wraps. */
+    [data-look="new"]
+        :is(.mn_MissionHost, .mn_ProjectHost)
+        .mn_PageHead
+        > :is(.mn_Back, .mn_IconButton, .mn_PageTitle) {
+        align-self: flex-start;
+    }
+
     [data-look="new"] :is(.mn_MissionHost, .mn_ProjectHost) .mn_PageTitle {
         order: 2;
         flex: 1 1 0;
-        padding: var(--matron-space-2) 0;
+        padding: calc((var(--matron-height-glass) - var(--mn-page-title-phone-leading)) / 2) 0 0;
         font-size: var(--mn-page-title-size);
         letter-spacing: var(--mn-page-title-tracking);
         line-height: var(--mn-page-title-phone-leading);
