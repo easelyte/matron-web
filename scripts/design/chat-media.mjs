@@ -57,8 +57,10 @@ async function checkTiles(page, name, width, normal = false) {
             (visible(face) &&
                 visible(face.querySelector("svg")) &&
                 ((el.closest(".mn_MediaGrid") && el.clientWidth < 120) ||
-                    ([...face.querySelectorAll("span")].length === 2 &&
-                        [...face.querySelectorAll("span")].every((span) => visible(span) && span.textContent.trim()))))
+                    // A single card names the file and gives the size or reason; a grid tile
+                    // keeps only the size or reason.
+                    [...face.querySelectorAll("span")].filter((span) => visible(span) && span.textContent.trim())
+                        .length === (el.closest(".mn_MediaGrid") ? 1 : 2)))
         );
     };
     const ids = await visibleTiles.evaluateAll((tiles) => tiles.map((tile) => tile.dataset.mediaEvent));
@@ -91,7 +93,9 @@ async function checkTiles(page, name, width, normal = false) {
         });
         const size = width === 390 ? 44 : 32;
         const icon = width === 390 ? 20 : 16;
-        const onlyExpand = metrics.grid && metrics.tile.width < 2 * size + 4 + 12 + 16;
+        // Expand only: a desktop grid tile without room for both buttons and 16px of picture, or
+        // any phone grid tile under 200px, where a centred play button would meet the pair.
+        const onlyExpand = metrics.grid && metrics.tile.width < (width === 390 ? 200 : 2 * size + 4 + 12 + 16);
         if (onlyExpand) narrow++;
         check(
             name + ` tile ${id} button geometry and order`,

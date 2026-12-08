@@ -202,7 +202,8 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-page);
     }
 
-    @container (width < 120px) {
+    /* A phone grid tile is too small for both 44px buttons and a centred play button. */
+    @container (width < 200px) {
         [data-look="new"] .mn_MediaGrid .mn_MediaDownload {
             display: none;
         }
@@ -246,6 +247,11 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+}
+
+/* A grid tile keeps the size or reason, not the file name. */
+[data-look="new"] .mn_MediaGrid .mn_MediaNoPreview_name {
+    display: none;
 }
 
 @container (width < 120px) {
