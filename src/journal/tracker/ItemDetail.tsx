@@ -959,6 +959,7 @@ export function ItemDetail({
     onBack,
     back,
     onClose,
+    inPreview = false,
 }: {
     item: TrackerItem;
     comments: TrackerComment[];
@@ -968,6 +969,8 @@ export function ItemDetail({
     back?: string;
     /** Given, a close button ends the header (the chat's task sidebar closes with it). */
     onClose?: () => void;
+    /** The preview header owns the title and retains the origin even in its own conversation. */
+    inPreview?: boolean;
 }): React.ReactElement {
     const [reply, setReply] = useState("");
     const [staged, setStaged] = useState<StagedFile[]>([]);
@@ -1166,7 +1169,7 @@ export function ItemDetail({
     }, [thread, conversations, agents, originParts.box]);
     // Always drawn for an item filed from a conversation, unless the detail is shown inside that
     // conversation; a granted or shared item has no origin ("") and so no row.
-    const showOrigin = item.origin_convo_id !== "" && item.origin_convo_id !== selectedConvoId;
+    const showOrigin = item.origin_convo_id !== "" && (inPreview || item.origin_convo_id !== selectedConvoId);
     // The new tasks look's detail has no kind word and no origin row.
     const tasksDetail = useContext(TasksDetailContext);
     const fieldOrigin = showOrigin && !tasksDetail;
@@ -1898,7 +1901,7 @@ export function ItemDetail({
                     </div>
                 ) : null}
 
-                <h1 className="mj_TrackerItemTitle">{item.title}</h1>
+                {!inPreview && <h1 className="mj_TrackerItemTitle">{item.title}</h1>}
 
                 {/* The route-elsewhere flag renders as its own actionable chip, not a raw label. */}
                 {isRouteElsewhere(item) ? (
@@ -2114,7 +2117,13 @@ export function ItemDetail({
                             inputClassName="mj_TrackerComposer_file"
                             label="Attach photos or files"
                             disabled={busy}
-                            glyph={variant === "new" ? <AttachGlyph /> : undefined}
+                            glyph={
+                                inPreview ? (
+                                    <PrototypeIcon name="clip" />
+                                ) : variant === "new" ? (
+                                    <AttachGlyph />
+                                ) : undefined
+                            }
                             onFiles={addFiles}
                         />
                         <textarea

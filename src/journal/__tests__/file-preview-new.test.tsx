@@ -9,8 +9,9 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { ChatsLookContext } from "../chats-look";
-import type { MatronJournalClient } from "../client";
+import { MatronJournalClient } from "../client";
 import { EventContent } from "../components";
+import { parseMatronHref } from "../markdown";
 import { reloadLooks, setLook } from "../look";
 import { makeFilePreviewHost } from "../new/file-preview/host";
 import * as chatsSkin from "../new/chats/skin";
@@ -650,5 +651,141 @@ describe("the file preview panel follows the page", () => {
         await act(async () => root!.unmount());
         root = undefined;
         expect(document.activeElement).toBe(again);
+    });
+});
+
+describe("chat item previews", () => {
+    it.each([1440, 1050, 390])("routes chat item links at %ipx, swaps and closes", async (width) => {
+        windowWide(width);
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "readItem").mockResolvedValue(null);
+        const navigate = jest.spyOn(client, "openTrackerLink").mockImplementation(() => undefined);
+        const openItem = jest.spyOn(client, "openTrackerItem").mockImplementation(() => undefined);
+        const row = React.createRef<HTMLDivElement>();
+        const host = React.createRef<HTMLDivElement>();
+        const intercept = { current: undefined };
+        const view = await mount(
+            <div ref={row}>
+                <div ref={host}>
+                    {["item/21", "item/22", "mission/23", "project/24", "convo/example"].map((path) => (
+                        <a
+                            key={path}
+                            href={`matron://${path}`}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                const link = parseMatronHref(`matron://${path}`)!;
+                                client.openTrackerLink(link.kind, link.target);
+                            }}
+                        >
+                            {path}
+                        </a>
+                    ))}
+                    <button {...fileChipAttrs("example-file", "example.zip", "application/zip", 1, true)}>File</button>
+                </div>
+                <FilePreviewRoot
+                    client={client}
+                    parts={previewParts}
+                    row={row}
+                    host={host}
+                    split={false}
+                    intercept={intercept}
+                    items
+                    othersOpen={false}
+                    closeOthers={() => undefined}
+                    viewKey="chat"
+                />
+            </div>,
+        );
+        const click = async (path: string) =>
+            act(async () => view.querySelector<HTMLAnchorElement>(`a[href="matron://${path}"]`)!.click());
+        await click("item/21");
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #21");
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Couldn't load this part");
+        await click("item/22");
+        expect(view.querySelectorAll(".mn_ItemPreview")).toHaveLength(1);
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #22");
+        for (const path of ["mission/23", "project/24", "convo/example"]) await click(path);
+        expect(navigate.mock.calls).toEqual([
+            ["mission", 23],
+            ["project", 24],
+            ["convo", "example"],
+        ]);
+        expect(openItem).not.toHaveBeenCalled();
+        if (width >= 1000) {
+            await act(async () => view.querySelector<HTMLButtonElement>("[data-file-ref]")!.click());
+            expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+            expect(view.querySelector(".mn_FilePreview")).not.toBeNull();
+            await click("item/21");
+            expect(view.querySelectorAll(".mn_FilePreview")).toHaveLength(1);
+        }
+        await act(async () => view.querySelector<HTMLButtonElement>('[aria-label="Close item preview"]')!.click());
+        expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+        await click("item/21");
+        await act(async () => view.querySelector<HTMLButtonElement>('[aria-label="Open in For you"]')!.click());
+        expect(openItem).toHaveBeenCalledWith(21);
+    });
+    it("only takes own-number links that resolve to items, and leaves the current look alone", async () => {
+        windowWide(1440);
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "getSnapshot").mockReturnValue({
+            ...client.getSnapshot(),
+            session: { serverUrl: "https://example.com", token: "fixture", deviceId: 1, userId: 1, username: "alice" },
+        });
+        jest.spyOn(client, "readItem").mockResolvedValue(null);
+        jest.spyOn(client, "trackerLinkInfo").mockImplementation(async (_user, num) => ({
+            status: "found",
+            hit:
+                num === 21
+                    ? { kind: "item", id: "example-item", num, title: "Example item" }
+                    : { kind: "mission", id: "example-mission", num, title: "Example mission" },
+        }));
+        const navigate = jest.spyOn(client, "openTrackerLink").mockImplementation(() => undefined);
+        const row = React.createRef<HTMLDivElement>();
+        const host = React.createRef<HTMLDivElement>();
+        const intercept = { current: undefined };
+        const url = (num: number) => `${window.location.origin}/journal/u/alice/${num}`;
+        const scene = (items: boolean) => (
+            <div ref={row}>
+                <div ref={host}>
+                    {[21, 22].map((num) => (
+                        <a
+                            key={num}
+                            className="mj_TrackerLink"
+                            href={url(num)}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                client.openTrackerLink("link", url(num));
+                            }}
+                        >
+                            #{num}
+                        </a>
+                    ))}
+                </div>
+                <FilePreviewRoot
+                    client={client}
+                    parts={previewParts}
+                    row={row}
+                    host={host}
+                    split={false}
+                    intercept={intercept}
+                    items={items}
+                    othersOpen={false}
+                    closeOthers={() => undefined}
+                    viewKey="chat"
+                />
+            </div>
+        );
+        const view = await mount(scene(false));
+        const click = (num: number) =>
+            act(async () => view.querySelector<HTMLAnchorElement>(`a[href="${url(num)}"]`)!.click());
+        await click(21);
+        expect(navigate).toHaveBeenCalledWith("link", url(21));
+        expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+        await act(async () => root!.render(scene(true)));
+        await click(21);
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #21");
+        await click(22);
+        expect(navigate).toHaveBeenCalledWith("link", url(22));
+        expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #21");
     });
 });
