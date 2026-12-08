@@ -38,7 +38,11 @@ export interface SettingsGroup {
 }
 
 export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
-    { key: "newChats", label: "New chats", keywords: "default effort default model" },
+    {
+        key: "newChats",
+        label: "New chats",
+        keywords: "default effort default model offer to move pins to a new session",
+    },
     { key: "boxes", label: "Boxes", keywords: "box defaults agent model effort claude codex" },
     {
         key: "coordinator",
