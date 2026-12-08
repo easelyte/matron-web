@@ -87,13 +87,14 @@ try {
                         "::placeholder",
                     );
                     const title = panel.locator(".mn_FilePreview_name");
-                    const kind = panel.locator(".mj_TrackerItemHead_kind");
+                    // The meta line's top is its tallest part, the status pill.
+                    const kind = panel.locator(".mj_TrackerStatusPill");
                     const gap = async () => {
                         const a = await title.boundingBox();
                         const b = await kind.boundingBox();
                         return b.y - a.y - a.height;
                     };
-                    const expectedGap = phone ? 6 : sheet ? 36.59375 : 32.75;
+                    const expectedGap = phone ? 6 : sheet ? 33 : 29.15625;
                     assert.ok(Math.abs((await gap()) - expectedGap) < 0.5, `${label} title-to-meta gap`);
                     if (phone) {
                         await title.evaluate((e) => {
