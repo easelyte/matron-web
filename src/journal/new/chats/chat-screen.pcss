@@ -2342,6 +2342,27 @@ Please see LICENSE files in the repository root for full details.
     line-height: 1lh;
 }
 
+/* A task checkbox is its own marker: it sits on the bullet edge, and wrapped
+   lines hang under the item text, not under the box. */
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li.task-list-item {
+    --mn-task-box: 13px;
+    --mn-task-indent: calc(var(--mn-task-box) + var(--matron-space-3));
+    margin-inline-start: 0;
+    padding-inline-start: var(--mn-task-indent);
+    text-indent: calc(-1 * var(--mn-task-indent));
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown li.task-list-item > input[type="checkbox"] {
+    inline-size: var(--mn-task-box);
+    block-size: var(--mn-task-box);
+    margin: 0 var(--matron-space-3) 0 0;
+}
+
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown li.task-list-item > :not(p:first-child, input),
+[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown li.task-list-item :is(ul, ol, blockquote, pre, table) {
+    text-indent: 0;
+}
+
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice[data-notice-kind="room_message"] {
     padding-inline: var(--mn-pending-bubble-pad-x);
 }
