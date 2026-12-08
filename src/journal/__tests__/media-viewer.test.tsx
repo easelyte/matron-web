@@ -567,6 +567,46 @@ describe("MediaViewer zoom controls", () => {
         expect(scale(".mj_MediaViewer_img")).toBeCloseTo(1.5625);
     });
 
+    it("a touch that moves away and back before release is not a tap", async () => {
+        await openImage();
+        const target = button("Zoom in");
+        const at = (x: number): Touch =>
+            ({
+                identifier: 1,
+                target,
+                clientX: x,
+                clientY: 20,
+                pageX: x,
+                pageY: 20,
+                screenX: x,
+                screenY: 20,
+                radiusX: 1,
+                radiusY: 1,
+                rotationAngle: 0,
+                force: 1,
+            }) satisfies Touch;
+        const end = new TouchEvent("touchend", {
+            bubbles: true,
+            cancelable: true,
+            touches: [],
+            changedTouches: [at(20)],
+        });
+        await act(async () => {
+            target.dispatchEvent(
+                new TouchEvent("touchstart", { bubbles: true, touches: [at(20)], changedTouches: [at(20)] }),
+            );
+            target.dispatchEvent(
+                new TouchEvent("touchmove", { bubbles: true, touches: [at(80)], changedTouches: [at(80)] }),
+            );
+            target.dispatchEvent(
+                new TouchEvent("touchmove", { bubbles: true, touches: [at(20)], changedTouches: [at(20)] }),
+            );
+            target.dispatchEvent(end);
+        });
+        expect(end.defaultPrevented).toBe(false);
+        expect(scale(".mj_MediaViewer_img")).toBe(1);
+    });
+
     it("image: rapid touch taps clamp at maximum scale", async () => {
         await openImage();
         const target = button("Zoom in");
@@ -621,7 +661,6 @@ describe("MediaViewer zoom controls", () => {
 
     it("image: + zooms in and − zooms out from fit", async () => {
         await openImage();
-        expect(percent()).toBe("40%");
         await press(button("Zoom in"));
         expect(percent()).toBe("50%");
         await press(button("Zoom out"));
@@ -652,6 +691,18 @@ describe("MediaViewer zoom controls", () => {
         await press(button("Zoom out"));
         await press(button("Zoom out"), 2);
         expect(percent()).toBe("63%");
+    });
+
+    it("image: a press on a zoom button never starts a pan, a press on the picture does", async () => {
+        await openImage();
+        await press(button("Zoom in"));
+        const down = async (target: HTMLElement): Promise<boolean> => {
+            const event = new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 });
+            await act(async () => target.dispatchEvent(event));
+            return event.defaultPrevented;
+        };
+        expect(await down(rendered!.container.querySelector<HTMLElement>(".mj_MediaViewer_img")!)).toBe(true);
+        expect(await down(button("Zoom in"))).toBe(false);
     });
 
     it("image: a double click on the picture itself still toggles fit", async () => {

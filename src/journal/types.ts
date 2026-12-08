@@ -450,6 +450,9 @@ export interface JournalControlFrame {
     coordinator_convo_id?: unknown;
     /** hello_ok: archive changes since the hello's `archive_since`; absent on an older journal. */
     archive?: unknown;
+    /** hello_ok: marked-unread changes since the hello's `unread_marks_since`; absent on an older
+     *  journal. */
+    unread_marks?: unknown;
 }
 
 export interface JournalRpcFrame {
@@ -557,9 +560,10 @@ export interface JournalPinsFrame {
     pins: unknown;
 }
 
-// Journal archive fan-out (client sockets only): archive/unarchive changes, the sweep's included.
+// Journal-synced set fan-out (client sockets only): archive/unarchive changes, the sweep's
+// included, and marked-unread changes, a read marker's clears included.
 export interface JournalArchiveFrame {
-    kind: "archive";
+    kind: "archive" | "unread_marks";
     changes: unknown;
     at?: unknown;
 }

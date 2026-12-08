@@ -65,7 +65,10 @@ function describe(error: unknown): string {
 const is = (error: unknown, status: number): boolean => error instanceof JournalApiError && error.status === status;
 
 /** Keeps a late answer from touching a sheet that has closed. */
-function useMounted(): React.RefObject<boolean> {
+/** The shared copy of a bare error message for the settings sheets. */
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : "Something went wrong.");
+
+export function useMounted(): React.RefObject<boolean> {
     const mounted = useRef(true);
     useEffect(() => {
         mounted.current = true;
@@ -152,15 +155,13 @@ export function DeviceSheet({
                 ),
             ].filter((element) => !fresh || element.tabIndex >= 0);
             if (focusable.length === 0) return;
-            const head = focusable[0];
-            const tail = focusable[focusable.length - 1];
-            const inside = focusable.includes(document.activeElement as HTMLElement);
-            if (event.shiftKey && (document.activeElement === head || !inside)) {
+            // The control Tab would leave from, and the one it wraps to (reversed for Shift+Tab).
+            const [from, to] = event.shiftKey
+                ? [focusable[0], focusable[focusable.length - 1]]
+                : [focusable[focusable.length - 1], focusable[0]];
+            if (document.activeElement === from || !focusable.includes(document.activeElement as HTMLElement)) {
                 event.preventDefault();
-                tail.focus();
-            } else if (!event.shiftKey && (document.activeElement === tail || !inside)) {
-                event.preventDefault();
-                head.focus();
+                to.focus();
             }
         };
         window.addEventListener("keydown", onKey, true);

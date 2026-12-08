@@ -218,14 +218,13 @@ export function MediaBrowserSheet({
             ),
         ];
         if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
+        // The control Tab would leave from, and the one it wraps to (reversed for Shift+Tab).
+        const [from, to] = event.shiftKey
+            ? [focusable[0], focusable[focusable.length - 1]]
+            : [focusable[focusable.length - 1], focusable[0]];
+        if (document.activeElement === from) {
             event.preventDefault();
-            last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
+            to.focus();
         }
     };
 

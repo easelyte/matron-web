@@ -63,7 +63,14 @@ import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
 import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
 import type { BoxDefaults, BoxDefaultsState, DefaultsState, Session, UserDefaultKey } from "./types";
-import { AUTO_ARCHIVE_CHOICES, autoArchiveLabel } from "./server-archive";
+
+/** The auto-archive choices offered in Settings, in days (0 = off). */
+export const AUTO_ARCHIVE_CHOICES: readonly number[] = [0, 14, 30, 90];
+
+/** "Off", "After 30 days" … for a stored value, including one this build does not offer. */
+export function autoArchiveLabel(days: number): string {
+    return days === 0 ? "Off" : `After ${days} day${days === 1 ? "" : "s"}`;
+}
 
 // The new look's layout and styles load only when that look is on, so the default look's chunks
 // do not carry them.
@@ -543,7 +550,7 @@ function CoordinatorSettings({
                 )}
                 {enabled !== undefined && autoSpawns !== undefined && (
                     <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-                        <span id="mj-settings-auto-spawns">Auto-approve spawns I ask for</span>
+                        <span id="mj-settings-auto-spawns">Auto-approve spawns and chat invites I ask for</span>
                         <button
                             type="button"
                             role="switch"
@@ -1132,17 +1139,15 @@ export function SettingsSheet({
                 return;
             }
             if (focusable.length === 0) return;
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
+            // The control Tab would leave from, and the one it wraps to (reversed for Shift+Tab).
+            const [from, to] = event.shiftKey
+                ? [focusable[0], focusable[focusable.length - 1]]
+                : [focusable[focusable.length - 1], focusable[0]];
             // On the dialog itself (where focus lands on open, or after a click on the sheet chrome)
             // counts as outside the controls: either direction would otherwise step out of the sheet.
-            const onButton = focusable.includes(document.activeElement as HTMLElement);
-            if (event.shiftKey && (document.activeElement === first || !onButton)) {
+            if (document.activeElement === from || !focusable.includes(document.activeElement as HTMLElement)) {
                 event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && (document.activeElement === last || !onButton)) {
-                event.preventDefault();
-                first.focus();
+                to.focus();
             }
         };
         document.addEventListener("keydown", onKey);

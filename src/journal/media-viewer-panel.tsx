@@ -40,6 +40,9 @@ import {
     useRenderableObjectUrl,
 } from "./media-viewer";
 
+const mediaMeta = (item: MediaItem): string =>
+    [mediaTypeLabel(item), formatMediaSize(item.size)].filter(Boolean).join(" · ");
+
 export interface ZoomApi {
     zoomIn: () => void;
     zoomOut: () => void;
@@ -189,79 +192,63 @@ function useZoomPan(registerZoom: (api: ZoomApi | null) => void): {
     };
 }
 
-/** Touch taps must not wait for WebKit's compatibility click/double-tap recognition.
- * Activate a single stationary touch on release, cancel its synthetic mouse events, and
- * leave ordinary clicks (mouse, keyboard and assistive technology) alone.
- */
-function ZoomButton({
-    label,
-    activate,
-    children,
-}: {
-    label: string;
-    activate: () => void;
-    children: React.ReactNode;
-}): React.ReactElement {
-    const start = useRef<{ id: number; x: number; y: number } | null>(null);
-    const isTap = (touch: React.Touch): boolean => {
-        const origin = start.current;
-        return (
-            origin !== null &&
-            touch.identifier === origin.id &&
-            Math.hypot(touch.clientX - origin.x, touch.clientY - origin.y) <= 10
-        );
-    };
-    return (
-        <button
-            type="button"
-            className="mj_MediaViewer_zoomBtn"
-            aria-label={label}
-            onClick={activate}
-            onTouchStart={(event) => {
-                const touch = event.touches[0];
-                start.current =
-                    event.touches.length === 1 ? { id: touch.identifier, x: touch.clientX, y: touch.clientY } : null;
-            }}
-            onTouchMove={(event) => {
-                if (event.touches.length !== 1 || !isTap(event.touches[0])) start.current = null;
-            }}
-            onTouchCancel={() => {
-                start.current = null;
-            }}
-            onTouchEnd={(event) => {
-                const tap =
-                    event.touches.length === 0 && event.changedTouches.length === 1 && isTap(event.changedTouches[0]);
-                start.current = null;
-                // If the browser cannot cancel the click, let onClick handle it instead.
-                if (!tap || !event.cancelable) return;
-                event.preventDefault();
-                activate();
-            }}
-        >
-            {children}
-        </button>
-    );
-}
+// The zoom controls sit inside the stage. Their presses and double clicks stay theirs: a press
+// must not start a pan (it would capture the pointer and swallow the click), and two quick clicks
+// on + or − must not also toggle fit.
+const keep = (event: React.SyntheticEvent): void => event.stopPropagation();
 
 function ZoomControls({ api, percent }: { api: ZoomApi; percent: number }): React.ReactElement {
+    // Touch taps must not wait for WebKit's double-tap recognition: a single stationary touch
+    // activates its button on release, and the compatibility click is cancelled. Mouse and
+    // keyboard use the buttons' onClick.
+    const start = useRef<[number, number] | null>(null);
     return (
-        <div className="mj_MediaViewer_zoom" role="group" aria-label="Zoom controls">
-            <ZoomButton label="Zoom out" activate={api.zoomOut}>
+        <div
+            className="mj_MediaViewer_zoom"
+            role="group"
+            aria-label="Zoom controls"
+            onPointerDown={keep}
+            onDoubleClick={keep}
+            onTouchStart={(e) => {
+                const t = e.touches[0];
+                start.current = e.touches.length === 1 ? [t.clientX, t.clientY] : null;
+            }}
+            onTouchMove={(e) => {
+                // A touch that strays more than 10px is no longer a tap, even if it comes back.
+                const t = e.touches[0];
+                const s = start.current;
+                if (s && Math.hypot(t.clientX - s[0], t.clientY - s[1]) > 10) start.current = null;
+            }}
+            onTouchEnd={(e) => {
+                const s = start.current;
+                const button = (e.target as Element).closest("button");
+                start.current = null;
+                if (!s || !button || e.touches.length || e.changedTouches.length !== 1 || !e.cancelable) return;
+                e.preventDefault();
+                button.click();
+            }}
+        >
+            <button type="button" className="mj_MediaViewer_zoomBtn" aria-label="Zoom out" onClick={api.zoomOut}>
                 <ZoomOutIcon aria-hidden />
-            </ZoomButton>
+            </button>
             <span className="mj_MediaViewer_zoomPct" aria-live="off">
                 {percent}%
             </span>
-            <ZoomButton label="Zoom in" activate={api.zoomIn}>
+            <button type="button" className="mj_MediaViewer_zoomBtn" aria-label="Zoom in" onClick={api.zoomIn}>
                 <ZoomInIcon aria-hidden />
-            </ZoomButton>
+            </button>
             <span className="mj_MediaViewer_zoomSep" aria-hidden />
-            <ZoomButton label="Toggle fit and 100%" activate={api.toggleFit}>
+            <button
+                type="button"
+                className="mj_MediaViewer_zoomBtn"
+                aria-label="Toggle fit and 100%"
+                onClick={api.toggleFit}
+            >
                 <FitIcon aria-hidden />
-            </ZoomButton>
-            <ZoomButton label="Reset zoom" activate={api.reset}>
+            </button>
+            <button type="button" className="mj_MediaViewer_zoomBtn" aria-label="Reset zoom" onClick={api.reset}>
                 <ResetIcon aria-hidden />
-            </ZoomButton>
+            </button>
         </div>
     );
 }
@@ -328,7 +315,6 @@ function ImageBody({ client, item, registerZoom, announce }: BodyProps): React.R
     const { url, loading, error, expired, retry } = useRenderableObjectUrl(client, item);
     const [imgError, setImgError] = useState(false);
     const zoom = useZoomPan(registerZoom);
-    const imgRef = useRef<HTMLImageElement>(null);
 
     if (expired) return <ExpiredBody item={item} />;
     if (error || imgError) {
@@ -357,7 +343,6 @@ function ImageBody({ client, item, registerZoom, announce }: BodyProps): React.R
                 <MediaLoading centered>Loading image…</MediaLoading>
             ) : (
                 <img
-                    ref={imgRef}
                     className="mj_MediaViewer_img"
                     src={url}
                     alt={item.caption || item.filename || "Shared image"}
@@ -409,7 +394,6 @@ function AudioBody({ client, item }: BodyProps): React.ReactElement {
     if (error) {
         return <MediaFailure onRetry={retry}>{error}</MediaFailure>;
     }
-    const size = formatMediaSize(item.size);
     return (
         <div className="mj_MediaViewer_body mj_MediaViewer_center">
             <div className="mj_MediaViewer_downloadCard mj_MediaViewer_audioCard">
@@ -417,9 +401,7 @@ function AudioBody({ client, item }: BodyProps): React.ReactElement {
                 <span className="mj_MediaViewer_downloadName" title={item.filename}>
                     {item.filename || "Audio"}
                 </span>
-                <span className="mj_MediaViewer_downloadMeta">
-                    {[mediaTypeLabel(item), size].filter(Boolean).join(" · ")}
-                </span>
+                <span className="mj_MediaViewer_downloadMeta">{mediaMeta(item)}</span>
                 {!url || loading ? (
                     <span className="mj_MediaViewer_note">Loading audio…</span>
                 ) : (
@@ -459,7 +441,6 @@ function ExpiredBody({ item }: { item: MediaItem }): React.ReactElement {
 function DownloadBody({ client, item }: BodyProps): React.ReactElement {
     const { url, loading, error, expired, retry } = useObjectUrl(client, item.mediaId);
     const KindIcon = item.fileKind === "pdf" ? PdfFileIcon : item.fileKind === "video" ? VideoFileIcon : FileIcon;
-    const size = formatMediaSize(item.size);
     const newLook = useChatsLookOn();
     if (expired) return <ExpiredBody item={item} />;
     if (newLook && loading)
@@ -476,9 +457,7 @@ function DownloadBody({ client, item }: BodyProps): React.ReactElement {
                 <span className="mj_MediaViewer_downloadName" title={item.filename}>
                     {item.filename || "Attachment"}
                 </span>
-                <span className="mj_MediaViewer_downloadMeta">
-                    {[mediaTypeLabel(item), size].filter(Boolean).join(" · ")}
-                </span>
+                <span className="mj_MediaViewer_downloadMeta">{mediaMeta(item)}</span>
                 <span className="mj_MediaViewer_downloadNote">No preview available for this type.</span>
                 {error ? (
                     <span className="mj_MediaViewer_error">{error}</span>
@@ -507,30 +486,16 @@ function PdfBody({ client, item, registerZoom, registerPage, announce }: BodyPro
 
     // Register page navigation so ←/→ walk PDF pages before moving between gallery items.
     useEffect(() => {
-        const api: PageApi = {
-            nextPage: () => {
-                let advanced = false;
-                setPage((current) => {
-                    if (current < numPages) {
-                        advanced = true;
-                        return current + 1;
-                    }
-                    return current;
-                });
-                return advanced;
-            },
-            prevPage: () => {
-                let advanced = false;
-                setPage((current) => {
-                    if (current > 1) {
-                        advanced = true;
-                        return current - 1;
-                    }
-                    return current;
-                });
-                return advanced;
-            },
+        // Step by `by` pages; false when already at the end, so the arrow moves between items.
+        const step = (by: number): boolean => {
+            let advanced = false;
+            setPage((current) => {
+                advanced = current + by >= 1 && current + by <= numPages;
+                return advanced ? current + by : current;
+            });
+            return advanced;
         };
+        const api: PageApi = { nextPage: () => step(1), prevPage: () => step(-1) };
         registerPage(api);
         return () => registerPage(null);
     }, [registerPage, numPages]);
@@ -607,16 +572,16 @@ function PdfBody({ client, item, registerZoom, registerPage, announce }: BodyPro
         <div className="mj_MediaViewer_body mj_MediaViewer_pdf">
             {numPages > 1 && (
                 <div className="mj_MediaViewer_pageRail" role="group" aria-label="PDF pages">
-                    {Array.from({ length: numPages }, (_unused, index) => index + 1).map((pageNumber) => (
+                    {Array.from({ length: numPages }, (_unused, index) => (
                         <button
-                            key={pageNumber}
+                            key={index}
                             type="button"
                             className="mj_MediaViewer_pageThumb"
-                            aria-label={`Page ${pageNumber}`}
-                            aria-current={pageNumber === page ? "true" : undefined}
-                            onClick={() => setPage(pageNumber)}
+                            aria-label={`Page ${index + 1}`}
+                            aria-current={index + 1 === page ? "true" : undefined}
+                            onClick={() => setPage(index + 1)}
                         >
-                            {pageNumber}
+                            {index + 1}
                         </button>
                     ))}
                 </div>
@@ -839,40 +804,35 @@ export function MediaViewer({
                     ) ?? []),
                 ];
                 if (focusable.length === 0) return;
-                const first = focusable[0];
-                const last = focusable[focusable.length - 1];
-                if (
-                    event.shiftKey &&
-                    (document.activeElement === first || !cardRef.current?.contains(document.activeElement))
-                ) {
+                // The control Tab would leave from, and the one it wraps to (reversed for Shift+Tab).
+                const [from, to] = event.shiftKey
+                    ? [focusable[0], focusable[focusable.length - 1]]
+                    : [focusable[focusable.length - 1], focusable[0]];
+                if (document.activeElement === from || !cardRef.current?.contains(document.activeElement)) {
                     event.preventDefault();
-                    last.focus();
-                } else if (
-                    !event.shiftKey &&
-                    (document.activeElement === last || !cardRef.current?.contains(document.activeElement))
-                ) {
-                    event.preventDefault();
-                    first.focus();
+                    to.focus();
                 }
                 return;
             }
-            if (event.key === "ArrowRight") {
+            const { key } = event;
+            if (key === "ArrowRight" || key === "ArrowLeft") {
+                const forward = key === "ArrowRight";
                 event.preventDefault();
-                if (pageApiRef.current?.nextPage()) return;
-                goTo(safeIndex + 1);
-            } else if (event.key === "ArrowLeft") {
+                if (forward ? pageApiRef.current?.nextPage() : pageApiRef.current?.prevPage()) return;
+                goTo(safeIndex + (forward ? 1 : -1));
+                return;
+            }
+            const zoomAction =
+                key === "+" || key === "="
+                    ? "zoomIn"
+                    : key === "-" || key === "_"
+                      ? "zoomOut"
+                      : key === "f" || key === "F"
+                        ? "toggleFit"
+                        : undefined;
+            if (zoomAction) {
                 event.preventDefault();
-                if (pageApiRef.current?.prevPage()) return;
-                goTo(safeIndex - 1);
-            } else if (event.key === "+" || event.key === "=") {
-                event.preventDefault();
-                zoomApiRef.current?.zoomIn();
-            } else if (event.key === "-" || event.key === "_") {
-                event.preventDefault();
-                zoomApiRef.current?.zoomOut();
-            } else if (event.key === "f" || event.key === "F") {
-                event.preventDefault();
-                zoomApiRef.current?.toggleFit();
+                zoomApiRef.current?.[zoomAction]();
             }
         };
         document.addEventListener("keydown", onKey);
@@ -882,8 +842,7 @@ export function MediaViewer({
     if (!item) return null;
 
     const label = item.caption || item.filename || "Media viewer";
-    const size = formatMediaSize(item.size);
-    const meta = [mediaTypeLabel(item), size].filter(Boolean).join(" · ");
+    const meta = mediaMeta(item);
 
     const body = (
         <MediaBody
@@ -911,6 +870,7 @@ export function MediaViewer({
         // "PNG · 1280 × 800 · 84 KiB", as the file viewer's toolbar reads.
         const kindWord = item.filename ? fileBadge(item.filename) : mediaTypeLabel(item);
         const dims = item.dims ? `${item.dims.width} × ${item.dims.height}` : undefined;
+        const size = formatMediaSize(item.size);
         const meta = [kindWord, dims, size].filter(Boolean).join(" · ");
         return (
             <div

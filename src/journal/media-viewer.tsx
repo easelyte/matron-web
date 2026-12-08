@@ -141,8 +141,9 @@ export function buildMediaCorpus(events: readonly JournalEvent[]): MediaItem[] {
     return items;
 }
 
-// Machine size string ("1.5 MB") — mirrors components.tsx `formatBytes`; shown in Fira Code.
-export function formatMediaSize(value?: number): string | undefined {
+// Machine size string ("1.5 MB"), shown in Fira Code. The one size formatter: `formatBytes` and
+// `formatSize` are this under their callers' names.
+export function formatMediaSize(value?: unknown): string | undefined {
     if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
     if (value < 1000) return `${value} B`;
     // Roll over once the KB figure rounds to 1000, so 999,600 reads "1.0 MB", not "1000 KB".
@@ -157,9 +158,8 @@ export function mediaTypeLabel(item: MediaItem): string {
 }
 
 export function errorText(error: unknown): string {
-    if (error instanceof Error && error.message) return error.message;
-    if (typeof error === "string" && error) return error;
-    return "Media failed to load";
+    const message = error instanceof Error ? error.message : error;
+    return (typeof message === "string" && message) || "Media failed to load";
 }
 
 // ---------------------------------------------------------------------------------------
@@ -230,7 +230,7 @@ export function viewerRetypeMime(
         return AUDIO_EXTENSION_MIME[ext] ?? "audio/mpeg";
     }
     if (item.kind === "video") {
-        const ext = item.filename?.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+        const ext = extensionOf(item.filename);
         if (ext === "webm") return "video/webm";
         if (ext === "ogv" || ext === "ogg") return "video/ogg";
         if (ext === "mov") return "video/quicktime";

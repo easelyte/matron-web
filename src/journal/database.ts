@@ -58,11 +58,10 @@ function hasValidSessionOutcome(value: unknown): value is Conversation["session_
 
 function validateSnapshotRows(snapshot: SnapshotResponse): void {
     if (!snapshot || !Array.isArray(snapshot.conversations)) throw new Error("malformed snapshot");
-    // the durable cursor is set to snapshot.seq (replaceWithSnapshot writes it to CURSOR_KEY),
-    // and the whole malformed-live-frame recovery depends on that cursor being clean. A snapshot
-    // whose own seq is not a usable cursor value (NaN / non-integer / negative) would re-poison the
-    // cursor at the exact boundary the resync exists to sanitize, so reject it before any
-    // destructive replace rather than write the poison and ack it to the server on reconnect.
+    // replaceWithSnapshot writes snapshot.seq as the durable cursor, and the resync that follows a
+    // malformed or oversized replay relies on that cursor being clean. Reject a snapshot whose seq is
+    // not a usable cursor (NaN, non-integer, negative) before the destructive replace, rather than
+    // store it and send it back to the server on reconnect.
     if (!Number.isSafeInteger(snapshot.seq) || snapshot.seq < 0) throw new Error("malformed snapshot seq");
     for (const summary of snapshot.conversations) {
         if (!summary || typeof summary.id !== "string") throw new Error("malformed snapshot element");
@@ -128,6 +127,28 @@ function emptyConversation(id: string, timestamp: number): Conversation {
     };
 }
 
+/** A message that counts as unread: someone else's, and not silent. */
+function counted(event: JournalEvent): boolean {
+    return !event.sender.startsWith("user:") && !isSilentEvent(event);
+}
+
+/**
+ * How many stored messages of the event's conversation, after `seq` and up to the event, count as
+ * unread. History fetched ahead of the replay is left out: those rows count when they are applied.
+ */
+async function unreadAfter(eventStore: IDBObjectStore, event: JournalEvent, seq: number): Promise<number> {
+    const storedEvents = (await requestResult(
+        eventStore.index("byConversation").getAll(event.convo_id),
+    )) as JournalEvent[];
+    return storedEvents.filter(
+        (candidate) =>
+            candidate.seq > seq &&
+            candidate.seq <= event.seq &&
+            MESSAGE_EVENT_TYPES.has(candidate.type) &&
+            counted(candidate),
+    ).length;
+}
+
 /**
  * Folds one newly applied journal row into its conversation row (mutated in place). Shared by the
  * single-row and batched apply paths so both derive the sidebar state identically. `eventStore` is
@@ -138,6 +159,7 @@ async function applyEventToConversation(
     conversation: Conversation,
     event: JournalEvent,
     eventStore: IDBObjectStore,
+    marked?: (conversationId: string) => boolean,
 ): Promise<void> {
     // Diagnostic: a live append that is not newer than the conversation's newest seq means
     // out-of-order delivery, which can hide a reply until the next repaint from history.
@@ -233,20 +255,28 @@ async function applyEventToConversation(
             conversation.last_step = { tool: step.tool, input };
         } else delete conversation.last_step;
         // A silent event is shown and never counted; the recount below leaves it out too.
-        if (!event.sender.startsWith("user:") && !isSilentEvent(event)) conversation.unread_count += 1;
+        // As on the journal, the first message in a chat whose synced mark is its one unread
+        // takes the mark's place: the stored messages after the read point are only this one.
+        if (
+            counted(event) &&
+            !(
+                conversation.unread_count === 1 &&
+                !conversation.parent_convo_id &&
+                marked?.(event.convo_id) &&
+                (await unreadAfter(eventStore, event, conversation.read_up_to_seq)) === 1
+            )
+        ) {
+            conversation.unread_count += 1;
+        }
     } else if (event.type === "read_marker") {
         const upToSeq = typeof event.payload.up_to_seq === "number" ? event.payload.up_to_seq : 0;
         conversation.read_up_to_seq = Math.max(conversation.read_up_to_seq, upToSeq);
-        const storedEvents = (await requestResult(
-            eventStore.index("byConversation").getAll(event.convo_id),
-        )) as JournalEvent[];
-        conversation.unread_count = storedEvents.filter(
-            (candidate) =>
-                candidate.seq > upToSeq &&
-                MESSAGE_EVENT_TYPES.has(candidate.type) &&
-                !candidate.sender.startsWith("user:") &&
-                !isSilentEvent(candidate),
-        ).length;
+        const unread = await unreadAfter(eventStore, event, upToSeq);
+        // As on the journal: a bridge's read marker leaves a synced mark, which counts as 1 in a
+        // top-level chat with nothing unread. The user's own read marker clears the mark.
+        const keepsMark =
+            !event.sender.startsWith("user:") && !conversation.parent_convo_id && marked?.(event.convo_id);
+        conversation.unread_count = unread || (keepsMark ? 1 : 0);
     }
 }
 
@@ -269,6 +299,9 @@ export class JournalDatabase {
         private readonly database: IDBDatabase,
         private readonly ownSender: string,
     ) {}
+
+    /** Whether a chat carries a Mark unread the journal counts; set by the client while sync is on. */
+    public marked?: (conversationId: string) => boolean;
 
     public static open(serverUrl: string, userId: number, username: string): Promise<JournalDatabase> {
         const name = `matron-journal:${serverUrl}:${userId}`;
@@ -460,7 +493,9 @@ export class JournalDatabase {
                 ...(keepStep ? { last_step: previous.last_step } : {}),
                 parent_convo_id: existingParents.get(row.id) ?? incomingParent ?? null,
                 last_ts: row.last_ts ?? row.created_at,
-                read_up_to_seq: row.read_up_to_seq ?? (row.unread_count === 0 ? row.last_seq : 0),
+                // The journal sends no read point. A synced mark's lone count is taken as the mark's own.
+                read_up_to_seq:
+                    row.read_up_to_seq ?? (row.unread_count === (this.marked?.(row.id) ? 1 : 0) ? row.last_seq : 0),
             } satisfies Conversation);
         }
         const meta = transaction.objectStore("meta");
@@ -593,7 +628,7 @@ export class JournalDatabase {
                 touched.set(event.convo_id, conversation);
             }
             events.put(event);
-            await applyEventToConversation(conversation, event, events);
+            await applyEventToConversation(conversation, event, events, this.marked);
             cursor = event.seq;
             results.push(true);
         }
@@ -613,13 +648,17 @@ export class JournalDatabase {
         return results;
     }
 
-    public async markLocallyRead(conversationId: string, upToSeq: number): Promise<void> {
+    /** Read up to `upToSeq`; `unreadCount` is the journal's own count when it sends one. */
+    public async markLocallyRead(conversationId: string, upToSeq: number, unreadCount = 0): Promise<void> {
         const transaction = this.database.transaction("conversations", "readwrite");
         const store = transaction.objectStore("conversations");
         const conversation = (await requestResult(store.get(conversationId))) as Conversation | undefined;
         if (conversation) {
-            conversation.unread_count = 0;
-            conversation.read_up_to_seq = Math.max(conversation.read_up_to_seq, upToSeq);
+            // A synced mark's lone count, with no read point known yet (a snapshot sends none), is
+            // taken as the mark's own, as when a snapshot is installed with the mark known.
+            const lone = !conversation.read_up_to_seq && unreadCount === 1 && this.marked?.(conversationId);
+            conversation.unread_count = unreadCount;
+            conversation.read_up_to_seq = Math.max(lone ? conversation.last_seq : conversation.read_up_to_seq, upToSeq);
             store.put(conversation);
         }
         await transactionDone(transaction);

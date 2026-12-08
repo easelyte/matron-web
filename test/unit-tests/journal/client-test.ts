@@ -741,6 +741,131 @@ describe("MatronJournalClient state handling", () => {
         });
     });
 
+    it("does not hold the reconnect gate while the post-snapshot history load is stalled", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const database = fakeDatabase();
+        state.state = signedInState(client);
+        state.database = database;
+        state.api = {
+            messages: jest.fn(() => new Promise(() => undefined)),
+            snapshot: jest.fn().mockResolvedValue({ seq: 30, conversations: CONVERSATIONS }),
+        };
+
+        let settled = false;
+        void state.replaceSnapshot().then(() => {
+            settled = true;
+        });
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+
+        expect(state.api.messages).toHaveBeenCalled();
+        expect(settled).toBe(true);
+    });
+
+    it("lets only the newest overlapping history load touch loading and pagination state", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const pages: Array<(value: { events: unknown[] }) => void> = [];
+        state.state = signedInState(client);
+        state.database = fakeDatabase();
+        state.api = {
+            messages: jest.fn(() => new Promise((resolve) => pages.push(resolve as never))),
+        } as never;
+
+        const first = client.loadOlderHistory();
+        // A resync resets the loading flag while the first load is still pending, then starts another.
+        (client as unknown as { patch(u: object): void }).patch({ loadingHistory: false });
+        const second = client.loadOlderHistory();
+        expect(pages).toHaveLength(2);
+
+        // The second load lands first and finds no more history.
+        pages[1]({ events: [] });
+        await second;
+        expect(client.getSnapshot().loadingHistory).toBe(false);
+        const afterSecond = { ...state.history.get(state.state.selectedConversationId!) };
+
+        // The first load settles last with a full page: it must not rewrite pagination.
+        pages[0]({ events: Array.from({ length: 80 }, (_, i) => ({ seq: i + 1 })) });
+        await first;
+        expect(state.history.get(state.state.selectedConversationId!)).toEqual(afterSecond);
+        expect(client.getSnapshot().loadingHistory).toBe(false);
+    });
+
+    it("does not let an older history load clear the loading flag of a newer one", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const pages: Array<(value: { events: unknown[] }) => void> = [];
+        state.state = signedInState(client);
+        state.database = fakeDatabase();
+        state.api = {
+            messages: jest.fn(() => new Promise((resolve) => pages.push(resolve as never))),
+        } as never;
+
+        const first = client.loadOlderHistory();
+        (client as unknown as { patch(u: object): void }).patch({ loadingHistory: false });
+        const second = client.loadOlderHistory();
+        expect(client.getSnapshot().loadingHistory).toBe(true);
+
+        pages[0]({ events: [] });
+        await first;
+        expect(client.getSnapshot().loadingHistory).toBe(true);
+
+        pages[1]({ events: [] });
+        await second;
+        expect(client.getSnapshot().loadingHistory).toBe(false);
+    });
+
+    it("forgets history a load recorded while a resync snapshot was in flight", async () => {
+        const client = new MatronJournalClient();
+        const state = internals(client);
+        const pages: Array<(value: { events: unknown[] }) => void> = [];
+        let finishSnapshot: (value: unknown) => void = () => undefined;
+        state.state = signedInState(client);
+        state.database = fakeDatabase();
+        state.api = {
+            messages: jest.fn(() => new Promise((resolve) => pages.push(resolve as never))),
+            snapshot: jest.fn(() => new Promise((resolve) => (finishSnapshot = resolve))),
+        } as never;
+
+        const load = client.loadOlderHistory();
+        const resync = state.replaceSnapshot();
+        // The page lands while the snapshot is still being fetched, then the replace wipes the stored events.
+        pages[0]({ events: [] });
+        await load;
+        finishSnapshot({ seq: 1, conversations: [] });
+        await resync;
+
+        expect(state.history.get(state.state.selectedConversationId!)).toBeUndefined();
+    });
+
+    it("rejects a resync snapshot request that never settles, so the retry ladder takes over", async () => {
+        jest.useFakeTimers();
+        try {
+            const client = new MatronJournalClient();
+            const state = internals(client);
+            const database = fakeDatabase();
+            let signal: AbortSignal | undefined;
+            state.state = signedInState(client);
+            state.database = database;
+            state.api = {
+                snapshot: jest.fn((s?: AbortSignal) => {
+                    signal = s;
+                    return new Promise(() => undefined);
+                }),
+            };
+
+            const done = state.replaceSnapshot();
+            const outcome = expect(done).rejects.toThrow("snapshot timeout");
+            await jest.advanceTimersByTimeAsync(30_000);
+            await outcome;
+
+            expect(signal?.aborted).toBe(true);
+            expect(database.replaceWithSnapshot).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it("aborts an in-flight upload when a required snapshot first reveals its convo is a child", async () => {
         const client = new MatronJournalClient();
         const state = internals(client);
@@ -877,8 +1002,8 @@ describe("MatronJournalClient state handling", () => {
             };
 
             const replacing = state.replaceSnapshot();
-            await Promise.resolve();
-            await Promise.resolve();
+            // The snapshot read races a timeout, which takes a few more ticks to settle.
+            for (let tick = 0; tick < 8; tick++) await Promise.resolve();
             expect(databaseA.replaceWithSnapshot).toHaveBeenCalledWith(SNAPSHOT_A);
             // Same account, new generation: the new session owns its own database now.
             const { databaseB } = switchSession(state, client);
