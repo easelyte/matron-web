@@ -12,8 +12,31 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { isSystemNoticeEvent } from "../../system-notice";
-import { displaySender, type JournalEvent } from "../../types";
+import { displaySender, type ConnectionState, type JournalEvent } from "../../types";
 import { changedFiles, classify, isShellStep, stepsOf, type TurnItem } from "../../turn-grouping";
+
+/** "Sent" marks the reader's own messages that this page sent and the server has echoed back,
+ * as the prototype draws it: earlier history carries no status, and neither an outbox entry
+ * nor an agent reply is evidence of a send. */
+export function hasSentReceipt(
+    event: JournalEvent,
+    username: string | undefined,
+    sentThisSession: (localId: string) => boolean,
+): boolean {
+    return (
+        !!username &&
+        event.sender === `user:${username}` &&
+        (event.type === "text" || event.type === "image" || event.type === "file") &&
+        typeof event.payload.local_id === "string" &&
+        event.payload.local_id.length > 0 &&
+        sentThisSession(event.payload.local_id)
+    );
+}
+
+/** An outbox row remains local until its journal echo comes back. */
+export function pendingMessageLabel(connection: ConnectionState): string {
+    return connection === "online" ? "Sending…" : "Queued";
+}
 
 const MODEL_FAMILIES = ["opus", "sonnet", "haiku"] as const;
 

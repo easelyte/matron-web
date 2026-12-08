@@ -31,6 +31,8 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-page-line: 26px;
     --mn-pending-box-line: 15px;
     --mn-pending-composer-line: 16px;
+    --mn-pending-composer-line-phone: 20px;
+    --mn-pending-composer-line-installed: 24px;
     --mn-pending-phone-title-tracking: -0.01em;
     --mn-pending-page-tracking: -0.2px;
     --mn-pending-fact-tracking: 0.05em;
@@ -797,9 +799,8 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     box-shadow: none;
     color: var(--matron-text-primary);
-    font-family: inherit;
-    font-size: var(--matron-type-body);
-    line-height: var(--mn-pending-composer-line);
+    font: 400 var(--matron-type-body)/var(--mn-pending-composer-line) var(--mj-font-family-ui);
+    letter-spacing: normal;
 }
 
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:focus-visible {
@@ -829,13 +830,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_attach,
 [data-look="new"] .mn_FyDetail .mj_TrackerComposer_mic {
     color: var(--matron-text-tertiary);
-}
-
-/* On a phone the reply field's text is 16: iOS zooms into a field under 16 when it takes focus. */
-@container fy (max-width: 700px) {
-    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
-        font-size: var(--matron-type-bar);
-    }
 }
 
 /* Touch targets on a phone: the answer buttons, Copy and the composer's attach and voice buttons
@@ -935,7 +929,7 @@ Please see LICENSE files in the repository root for full details.
         font-size: var(--matron-type-body);
     }
 
-    /* The reply field sits 16 from the screen's sides (its 16 text is set above) and 16 above its
+    /* The reply field sits 16 from the screen's sides (its 16 text is set below) and 16 above its
        bottom edge: the home indicator may overlap that gap, so the frame does not pad the
        bottom inset here either. */
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer {
@@ -993,9 +987,13 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_FyDetail .mj_TrackerItemHead_age {
         line-height: 1;
     }
-    /* Keep the editable field at 16px to avoid iOS focus zoom. */
+    /* Match the chat composer on phones (not narrow desktop panes): iOS must not zoom on focus. */
     [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input {
-        line-height: normal;
+        font-size: var(--matron-type-bar);
+        line-height: var(--mn-pending-composer-line-phone);
+    }
+    [data-look="new"] .mn_FyDetail .mj_TrackerComposer_input:where([data-phone-home-screen] *) {
+        line-height: var(--mn-pending-composer-line-installed);
     }
 }
 

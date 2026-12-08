@@ -142,6 +142,34 @@ export function isTextName(name: string, mime = ""): boolean {
     return TEXT_EXTENSIONS.has(extensionOf(name));
 }
 
+// Media types by extension, for attachments uploaded without a usable type. The bridge stores
+// video and most audio as application/octet-stream, and an <audio>/<video> cannot play a blob of
+// that type (Safari refuses it outright).
+const MEDIA_EXTENSION_MIME: Record<string, string> = {
+    mp4: "video/mp4",
+    m4v: "video/mp4",
+    mov: "video/quicktime",
+    webm: "video/webm",
+    ogv: "video/ogg",
+    mp3: "audio/mpeg",
+    m4a: "audio/mp4",
+    aac: "audio/aac",
+    wav: "audio/wav",
+    ogg: "audio/ogg",
+    opus: "audio/ogg",
+    flac: "audio/flac",
+};
+
+/**
+ * The type to preview an attachment as: its own type when that says something, else the audio or
+ * video type its extension names. A typed file is never re-typed.
+ */
+export function attachmentPreviewMime(name: string, mime: string): string {
+    const type = mime.trim().toLowerCase();
+    if (type && type !== "application/octet-stream") return mime;
+    return MEDIA_EXTENSION_MIME[extensionOf(name)] ?? mime;
+}
+
 /** The lower-case extension without its dot, or "" (as the Files viewer reads it). */
 export function extensionOf(name: string): string {
     const dot = name.lastIndexOf(".");

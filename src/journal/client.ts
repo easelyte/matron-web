@@ -1950,11 +1950,10 @@ export class MatronJournalClient {
         return cleared;
     }
 
-    public markAllRead(): void {
+    public markAllRead(includeSubagents = false): void {
         const previousControlError = this.state.controlError;
-        // mark-all targets exactly the rows Active renders as top-level (canonical
-        // predicate) — never a hidden done child (no row, no Mark-all button) nor a nested
-        // child, both of which would otherwise leave a stuck, untargetable unread badge.
+        // In the current look, mark-all targets top-level Active rows only. The new look folds
+        // hidden helpers' unread into their parent badge, so mark-all includes those helpers.
         const index = buildSidebarIndex(
             this.state.conversations,
             this.state.archivedIds,
@@ -1963,7 +1962,7 @@ export class MatronJournalClient {
         let anyFailed = false;
         for (const conversation of this.state.conversations) {
             if (this.state.archivedIds.has(conversation.id)) continue;
-            if (!rendersAsTopLevelRow(conversation, index)) continue;
+            if (!includeSubagents && !rendersAsTopLevelRow(conversation, index)) continue;
             if (!effectiveUnread(conversation, this.state.unreadOverrideIds)) continue;
             // Single canonical mark-read path; it clears the override and flushes the server read.
             if (!this.markConversationRead(conversation.id)) anyFailed = true;
@@ -2266,7 +2265,7 @@ export class MatronJournalClient {
         const connection = this.connection;
         const owns = (): boolean => this.sessionGen === gen && this.database === db && this.connection === connection;
         const message: PendingMessage = {
-            localId: crypto.randomUUID(),
+            localId: this.mintLocalId(),
             convoId: conversationId,
             body,
             createdAt: Date.now(),
@@ -2303,9 +2302,23 @@ export class MatronJournalClient {
         return true;
     }
 
+    /** Local ids this page sent. The new look marks only these "Sent"; history carries no status. */
+    private readonly sentLocalIds = new Set<string>();
+
+    private mintLocalId(): string {
+        const id = crypto.randomUUID();
+        this.sentLocalIds.add(id);
+        return id;
+    }
+
+    /** Whether this page sent the message with this local id. */
+    public sentThisSession(localId: string): boolean {
+        return this.sentLocalIds.has(localId);
+    }
+
     private buildPendingAttachment(file: File, convoId: string, caption?: string): PendingMessage {
         return {
-            localId: crypto.randomUUID(),
+            localId: this.mintLocalId(),
             convoId,
             body: "",
             createdAt: Date.now(),
@@ -3405,6 +3418,9 @@ export class MatronJournalClient {
                     subChatPane: { parentId, childId },
                     ...(tasks?.open ? { chatTasks: { ...tasks, open: false } } : {}),
                 });
+            }
+            if (getLook("chats") === "new" && child && effectiveUnread(child, this.state.unreadOverrideIds)) {
+                this.markConversationRead(childId);
             }
             return;
         }

@@ -226,3 +226,67 @@ test("closed reply cards show resolution and never offer reply or actions", asyn
         act(() => root.unmount());
     }
 });
+
+test.each(["action", "reply"])(
+    "a %s in the item preview updates the chat card through its item revision",
+    async (mode) => {
+        const client = new MatronJournalClient();
+        let comments = [question];
+        jest.spyOn(client, "readItem").mockImplementation(async () => ({ item, comments }));
+        const post = jest.spyOn(client, "commentItem").mockImplementation(async () => {
+            comments = [{ ...question, chosen_action: "Approve" }];
+            itemEvent(client, 41);
+            return true;
+        });
+        const reply = jest.spyOn(client, "postTrackerComment").mockImplementation(async () => {
+            comments = [
+                question,
+                trackerComment({ author: "user", body: "Looks good", created_at: question.created_at + 1 }),
+            ];
+            itemEvent(client, 41);
+            return { ok: true };
+        });
+        const host = document.createElement("div");
+        document.body.append(host);
+        const root = createRoot(host);
+        const { ItemPreviewPanel } = await import("../new/file-preview/ItemPreviewPanel");
+        try {
+            await act(async () =>
+                root.render(
+                    <>
+                        <ReplyCard client={client} event={cardEvent(41, 1)} />
+                        <ItemPreviewPanel
+                            client={client}
+                            num={41}
+                            opener={host}
+                            row={null}
+                            host={null}
+                            onClose={() => undefined}
+                        />
+                    </>,
+                ),
+            );
+            const panel = host.querySelector(".mn_ItemPreview")!;
+            if (mode === "action") {
+                const approve = [...panel.querySelectorAll("button")].find((b) => b.textContent === "Approve")!;
+                await act(async () => approve.click());
+                expect(post).toHaveBeenCalledWith(41, { action: "Approve", reply_to: question.id }, expect.any(String));
+            } else {
+                const input = panel.querySelector("textarea")!;
+                await act(async () => {
+                    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+                        input,
+                        "Looks good",
+                    );
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+                await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Send reply"]')!.click());
+                expect(reply).toHaveBeenCalledWith(41, { body: "Looks good" }, expect.any(String));
+            }
+            expect(host.querySelector(".mj_ReplyCard")?.textContent).toContain("Replied");
+        } finally {
+            await act(async () => root.unmount());
+            host.remove();
+        }
+    },
+);

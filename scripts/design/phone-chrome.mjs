@@ -78,8 +78,13 @@ const PAGES_WITH_COVERS = {
     files: {
         params: "screen=chats",
         go: async (page) => {
-            await page.getByRole("button", { name: "Conversation actions" }).click();
-            await page.getByRole("menuitem", { name: "Media" }).click();
+            const files = page.getByRole("button", { name: "Media, files and links" });
+            if (await files.isVisible()) {
+                await files.click();
+            } else {
+                await page.getByRole("button", { name: "Conversation actions" }).click();
+                await page.getByRole("menuitem", { name: "Media" }).click();
+            }
             await page.getByRole("tab", { name: "Files" }).click();
         },
         wait: ".mj_MediaBrowser_head",
