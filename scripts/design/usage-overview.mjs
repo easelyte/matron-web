@@ -83,9 +83,16 @@ async function polish(page, width, key, errors) {
     const check = (ok, message) => {
         if (!ok) errors.push(key + " " + message);
     };
+    const content = await page.locator(".mn_Uo").evaluate((el) => {
+        const { left, right } = el.getBoundingClientRect();
+        return { left, right };
+    });
     const controls = await page.locator(".mn_UoSeg").evaluateAll((segments) =>
         segments.map((segment) => ({
+            left: segment.getBoundingClientRect().left,
+            right: segment.getBoundingClientRect().right,
             height: segment.getBoundingClientRect().height,
+            widths: [...segment.querySelectorAll("button")].map((button) => button.getBoundingClientRect().width),
             top: segment.getBoundingClientRect().top,
             buttons: [...segment.querySelectorAll("button")].map((button) => {
                 const r = button.getBoundingClientRect();
@@ -102,11 +109,25 @@ async function polish(page, width, key, errors) {
             }),
         })),
     );
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    check(controls.length === 2, "expected two segmented controls");
     for (const control of controls) {
+        check(Math.max(...control.widths) - Math.min(...control.widths) <= 1, "segment widths must be equal");
+        if (width === 390) {
+            check(near(control.left, content.left), "phone control must align with content left");
+            check(near(control.right, content.right), "phone control must align with content right");
+        }
         check(control.height === (width === 390 ? 32 : 28), "segment visual height: " + control.height);
         if (width === 390) check(control.buttons.every(Boolean), "segment hit area must be at least 44px");
     }
-    if (width === 1440) check(controls[0].top === controls[1].top, "wide segments must share a row");
+    if (width === 390) check(controls[0].top < controls[1].top, "phone controls must occupy separate rows");
+    if (width === 1440) {
+        const [range, group] = controls;
+        check(range.top === group.top, "wide segments must share a row");
+        check(near(range.left, content.left) && near(group.right, content.right), "wide controls must span content");
+        check(near(range.right - range.left, group.right - group.left), "wide controls must have equal widths");
+        check(group.left > range.right, "wide controls must have a gap");
+    }
     for (const group of ["model", "machine", "account"]) {
         await page.getByRole("button", { name: "By " + group, exact: true }).click();
         const colors = await page.locator(".mn_UoCard").evaluate((card) => {

@@ -26,13 +26,17 @@ Please see LICENSE files in the repository root for full details.
 }
 [data-look="new"] .mn_UoControls {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
     gap: var(--matron-space-4);
 }
 [data-look="new"] .mn_UoFilter {
     position: relative;
+    min-width: 0;
+}
+[data-look="new"] :is(.mn_UoFilter, .mn_UoGroup) {
+    /* Equal outer widths despite the group track having its own padding. */
+    flex: 1 1 50%;
+    box-sizing: border-box;
     min-width: 0;
 }
 [data-look="new"] .mn_UoSeg {
@@ -56,6 +60,9 @@ Please see LICENSE files in the repository root for full details.
     cursor: pointer;
 }
 [data-look="new"] .mn_UoSeg button {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
     white-space: nowrap;
     min-height: 0;
     padding-inline: var(--matron-space-4);
@@ -283,7 +290,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mn_UoControls {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        justify-items: start;
+        justify-items: stretch;
         /* Separate the invisible 44px targets by a hairline on either side. */
         gap: calc(var(--matron-height-glass) - var(--matron-height-control) + var(--matron-space-1));
         padding-block: calc((var(--matron-height-glass) - var(--matron-height-control)) / 2);

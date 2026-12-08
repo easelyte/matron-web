@@ -23,7 +23,7 @@
             "fontWeight": "400",
             "x": 0,
             "y": 6,
-            "width": 214,
+            "width": 366,
             "height": 32
         },
         "rangeButton": {
@@ -36,7 +36,7 @@
             "fontWeight": "400",
             "x": 2,
             "y": 8,
-            "width": 44,
+            "width": 89,
             "height": 28
         },
         "group": {
@@ -49,7 +49,7 @@
             "fontWeight": "400",
             "x": 0,
             "y": 52,
-            "width": 240,
+            "width": 366,
             "height": 32
         },
         "total": {
@@ -289,7 +289,7 @@
             "fontWeight": "400",
             "x": 0,
             "y": 6,
-            "width": 214,
+            "width": 366,
             "height": 32
         },
         "rangeButton": {
@@ -302,7 +302,7 @@
             "fontWeight": "400",
             "x": 2,
             "y": 8,
-            "width": 44,
+            "width": 89,
             "height": 28
         },
         "group": {
@@ -315,7 +315,7 @@
             "fontWeight": "400",
             "x": 0,
             "y": 52,
-            "width": 240,
+            "width": 366,
             "height": 32
         },
         "total": {
@@ -555,7 +555,7 @@
             "fontWeight": "400",
             "x": 0,
             "y": 0,
-            "width": 209,
+            "width": 658.98,
             "height": 28
         },
         "rangeButton": {
@@ -568,7 +568,7 @@
             "fontWeight": "400",
             "x": 2,
             "y": 2,
-            "width": 39,
+            "width": 162.23,
             "height": 24
         },
         "group": {
@@ -579,9 +579,9 @@
             "padding": "2px",
             "gap": "2px",
             "fontWeight": "400",
-            "x": 1086,
+            "x": 666.98,
             "y": 0,
-            "width": 240,
+            "width": 659.02,
             "height": 28
         },
         "total": {
@@ -821,7 +821,7 @@
             "fontWeight": "400",
             "x": 0,
             "y": 0,
-            "width": 209,
+            "width": 658.98,
             "height": 28
         },
         "rangeButton": {
@@ -834,7 +834,7 @@
             "fontWeight": "400",
             "x": 2,
             "y": 2,
-            "width": 39,
+            "width": 162.23,
             "height": 24
         },
         "group": {
@@ -845,9 +845,9 @@
             "padding": "2px",
             "gap": "2px",
             "fontWeight": "400",
-            "x": 1086,
+            "x": 666.98,
             "y": 0,
-            "width": 240,
+            "width": 659.02,
             "height": 28
         },
         "total": {
