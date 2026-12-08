@@ -14,7 +14,6 @@ Please see LICENSE files in the repository root for full details.
 
 import { EmptyState } from "../primitives/EmptyState";
 import { usePersistedSplit } from "../../use-persisted-split";
-import { parseTable } from "./parse-table";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
@@ -39,6 +38,7 @@ import {
     PREVIEW_MAX,
     PREVIEW_MIN,
     PDF_BYTES_MAX,
+    parseTable,
     type PreviewPlacement,
 } from "./place";
 import "../legacy-palette.pcss";
@@ -61,7 +61,7 @@ export interface FilePreviewPanelProps {
     onTasks?: () => void;
 }
 
-export { parseTable } from "./parse-table";
+export { parseTable } from "./place";
 
 /**
  * Builds the panel around the Files viewer's parts, which the app hands over from the first

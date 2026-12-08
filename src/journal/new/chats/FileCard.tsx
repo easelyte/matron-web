@@ -14,9 +14,7 @@ import { isPreviewableMarkdown, useMarkdownPreview } from "../../markdown-previe
 import { asString, fileKindFromMime, mediaFileName, type JournalEvent } from "../../types";
 import { formatMediaSize, mediaRenderKind, useMediaViewer } from "../../media-viewer";
 import { fileChipAttrs } from "../file-preview/open";
-import { extensionOf, fileBadge, isTextName } from "../file-preview/place";
-import { saveAttachment } from "../file-preview/save-attachment";
-import { parseTable } from "../file-preview/parse-table";
+import { extensionOf, fileBadge, isTextName, parseTable, saveAttachment } from "../file-preview/place";
 import { AUTO_VIDEO_MAX_BYTES, isMediaPhone, useNear } from "./ChatMedia";
 import type { LoadedPdf } from "../../pdf-render";
 
