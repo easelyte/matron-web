@@ -1089,7 +1089,7 @@ export interface BriefingState {
 /** Which tracker surface the pane shows; `selected*Id` are #num values (integers). */
 export interface TrackerViewState {
     open: boolean;
-    view?: "missions" | "inbox" | "memories" | "search";
+    view?: "missions" | "inbox" | "memories" | "search" | "settings";
     selectedItemId?: number;
     selectedMissionId?: number;
     /** Projects view: the open project's number; undefined = the dashboard. */

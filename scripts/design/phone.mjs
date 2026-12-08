@@ -107,7 +107,7 @@ export const PAGES = {
         params: "screen=for-you&state=list&view=list",
         go: fromMore("Settings", ".mn_Settings"),
         wait: ".mn_Settings",
-        tabBar: true,
+        tabBar: false,
     },
     "settings-group": {
         params: "screen=for-you&state=list&view=list",
@@ -849,7 +849,7 @@ async function main() {
                                 caret: "hide",
                             });
                         if (name === "settings") {
-                            await tabBar(tab).getByRole("button", { name: /^More/ }).click();
+                            await tab.locator(".mn_SetScreenBack").click();
                             await tab.locator(".mn_ShellMore").waitFor();
                             if (await tab.locator(".mn_Settings").isVisible())
                                 found.inset.push("Settings stayed open after tab navigation");

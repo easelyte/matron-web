@@ -144,7 +144,7 @@ export function isPhoneHomeScreen(): boolean {
 export function shellTabBarVisible(state: ClientState): boolean {
     const tracker = state.trackerView;
     if (tracker?.open) {
-        return !tracker.selectedItemId && tracker.selectedMemoryName === undefined;
+        return tracker.view !== "settings" && !tracker.selectedItemId && tracker.selectedMemoryName === undefined;
     }
     if (state.opsView?.open) return true;
     // Channels shows the bar on its list; an open channel is a pushed page, like a chat.

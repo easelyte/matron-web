@@ -97,6 +97,7 @@ export function NewNavRail(props: ComponentProps<typeof NavRail>): React.ReactEl
                 <button
                     className="mj_NavRail_entry mj_NavRail_settings"
                     data-nav="settings"
+                    aria-current={props.active === "settings" ? "page" : undefined}
                     type="button"
                     aria-label={`Settings, ${connectionName}`}
                     title={`Settings${settingsKey} · ${props.connection === "connecting" ? "connecting…" : connectionName}`}

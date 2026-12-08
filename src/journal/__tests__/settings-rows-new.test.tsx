@@ -155,6 +155,51 @@ describe("Settings rows in each look", () => {
         return client;
     }
 
+    it("routes the new frame to Settings, shows the account and saves the default model", async () => {
+        window.history.replaceState(null, "", "/");
+        localStorage.setItem("matron-look.shell", "new");
+        localStorage.setItem("matron-look.settings", "new");
+        reloadLooks({ fresh: true });
+        const putDefaults = jest.fn().mockResolvedValue({ default_model: "sonnet", default_effort: null });
+        const client = settingsClient({
+            defaults: jest.fn().mockResolvedValue({ default_model: null, default_effort: null }),
+            putDefaults,
+        });
+        client.openTrackerView({ view: "inbox" });
+        await act(async () => root.render(<MatronApp client={client} />));
+        const rail = container.querySelector<HTMLButtonElement>(".mj_NavRail_settings")!;
+        await act(async () => rail.click());
+        expect(window.location.pathname).toBe("/app/settings");
+        expect(rail.getAttribute("aria-current")).toBe("page");
+        expect(container.querySelector(".mj_SettingsScrim")).toBeNull();
+        expect(container.querySelector(".mn_SetDone")).toBeNull();
+        const rows = [
+            ...container.querySelectorAll("#mj-settings-account + .mj_SettingsSheet_rows > .mj_SettingsSheet_row"),
+        ];
+        expect(rows.slice(0, 4).map((row) => row.textContent)).toEqual([
+            "Useralice",
+            "Serverchat.example",
+            "Device1",
+            "ConnectionConnected",
+        ]);
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('.mn_SetNav_item[data-group="newChats"]')!.click(),
+        );
+        const model = container.querySelector<HTMLSelectElement>('select[data-setting="default_model"]')!;
+        expect(model.value).toBe("");
+        await act(async () => {
+            model.value = "sonnet";
+            model.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(putDefaults).toHaveBeenCalledWith({ default_model: "sonnet" });
+        await act(async () => {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(container.querySelector(".mn_SettingsScreen")).toBeNull();
+        expect(window.location.pathname).toBe("/app/for-you");
+    });
+
     describe.each<[Look, boolean]>([
         ["new", true],
         ["current", false],

@@ -897,3 +897,118 @@ Please see LICENSE files in the repository root for full details.
         min-height: calc(var(--matron-height-glass) + var(--matron-space-2));
     }
 }
+
+/* ---------- Routed Settings: fill the main region, not the modal ---------- */
+
+[data-look="new"].mn_SettingsScreen {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetHead {
+    align-items: center;
+    padding: var(--matron-space-7);
+    min-height: calc(var(--matron-height-field) + 2 * var(--matron-space-3));
+    box-shadow: none;
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetHead_title {
+    font-size: var(--matron-type-page);
+    line-height: var(--matron-line-item-title);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetNav {
+    padding: var(--matron-space-3);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetSearch {
+    --mn-search-field-height: var(--matron-height-field);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetSignOutArea {
+    padding-top: var(--matron-space-4);
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetPane {
+    padding: var(--matron-space-4) var(--matron-space-6);
+    --mn-set-row-pad-x: var(--matron-space-6);
+}
+
+[data-look="new"].mn_SettingsScreen .mn_SetPane .mj_SettingsSheet_rows {
+    margin-inline: calc(-1 * var(--matron-space-6));
+}
+
+@container settings (max-width: 599.9px) {
+    [data-look="new"].mn_SettingsScreen .mn_SetHead {
+        padding: 0 var(--matron-space-4);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetScreenBack {
+        display: inline-flex;
+        min-width: var(--matron-height-glass);
+        min-height: var(--matron-height-glass);
+        color: var(--matron-text-primary);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetScreenBack svg {
+        width: var(--matron-height-badge);
+        height: var(--matron-height-badge);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetNav {
+        padding: var(--matron-space-7);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetNav_list {
+        flex-shrink: 0;
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetPane {
+        padding-inline: var(--matron-space-7);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_Settings[data-opened] .mn_SetNav,
+    [data-look="new"].mn_SettingsScreen .mn_Settings[data-opened] .mn_SetPane > .mn_SetBack {
+        display: none;
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_Settings[data-opened] .mn_SetGrid {
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetSignOutArea {
+        border-top: 0;
+    }
+
+    [data-look="new"].mn_SettingsScreen .mn_SetSignOut {
+        min-height: var(--matron-height-glass);
+        border: 0;
+        background: var(--matron-surface-card);
+    }
+
+    [data-look="new"].mn_SettingsScreen :is(.mn_SetInlineAccount, .mn_SetInlineChats) {
+        display: flex;
+        flex-direction: column;
+        gap: var(--matron-space-4);
+        margin-block: var(--matron-space-4);
+    }
+
+    [data-look="new"].mn_SettingsScreen :is(.mn_SetInlineAccount, .mn_SetInlineChats) .mj_SettingsSheet_rows,
+    [data-look="new"].mn_SettingsScreen .mn_SetPane .mj_SettingsSheet_rows {
+        margin-inline: 0;
+    }
+
+    [data-look="new"].mn_SettingsScreen :is(.mn_SetInlineAccount, .mn_SetInlineChats) .mj_SettingsSheet_row {
+        min-height: calc(var(--matron-height-glass) + var(--matron-space-3));
+        font-size: var(--matron-type-bar);
+        line-height: var(--matron-line-body-ratio);
+    }
+}

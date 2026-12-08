@@ -622,6 +622,22 @@ function mountChats(): void {
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
+    if (params.has("settings-screen")) {
+        stub.loadSettings = async () => undefined;
+        stub.accountEmail = async () => ({ email: "alice@example.com", reset_by_email: true });
+        stub.isAdmin = async () => false;
+        stub.twoFactorStatus = async () => ({
+            enabled: false,
+            available: true,
+            recovery_codes_left: 0,
+            required: false,
+        });
+        stub.showDefaults = () => {
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                defaults: { value: { default_model: null, default_effort: null } },
+            });
+        };
+    }
     if (params.has("sheet-titles")) {
         const patch = (value: Partial<ClientState>): void =>
             (client as unknown as { patch(value: Partial<ClientState>): void }).patch(value);
@@ -888,7 +904,9 @@ function mountChats(): void {
     const state: ClientState = {
         ...client.getSnapshot(),
         phase: "signed-in",
-        session: SESSION,
+        session: params.has("settings-screen")
+            ? { ...SESSION, username: "alice", serverUrl: "https://example.com" }
+            : SESSION,
         // `&usage=1` also gives the open chat a summary, so Find in chat has something to sit above;
         // `&title=short`: the open chat's title fits one line at every width.
         conversations: CHATS_DEMO_CONVERSATIONS.map((convo) =>

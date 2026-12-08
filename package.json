@@ -87,7 +87,8 @@
         "design:sidebar-subagents": "node scripts/design/sidebar-subagents.mjs",
         "design:subagents": "node scripts/design/subagents.mjs",
         "design:steps-card": "node scripts/design/steps-card.mjs",
-        "design:all-projects-tiles": "node scripts/design/all-projects-tiles.mjs"
+        "design:all-projects-tiles": "node scripts/design/all-projects-tiles.mjs",
+        "design:settings-screen": "node scripts/design/settings-screen.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

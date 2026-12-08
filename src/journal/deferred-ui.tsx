@@ -173,16 +173,19 @@ export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
 
 export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.SettingsSheet),
-    (props, failed) => (
-        <SheetFrame
-            scrimClassName="mj_SettingsScrim"
-            sheetClassName="mj_SettingsSheet"
-            label="Settings"
-            newLook={getLook("settings") === "new"}
-            failed={failed}
-            onClose={props.onClose}
-        />
-    ),
+    (props, failed) =>
+        props.fullscreen ? (
+            <div role="status">{failed ? "Could not load Settings." : "Loading Settings…"}</div>
+        ) : (
+            <SheetFrame
+                scrimClassName="mj_SettingsScrim"
+                sheetClassName="mj_SettingsSheet"
+                label="Settings"
+                newLook={getLook("settings") === "new"}
+                failed={failed}
+                onClose={props.onClose}
+            />
+        ),
 );
 
 const CurrentCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(

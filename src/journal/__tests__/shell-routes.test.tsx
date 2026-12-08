@@ -184,6 +184,7 @@ describe("addresses", () => {
         ],
         ["/app/for-you", tracker({ open: true, view: "inbox" }), "for-you", "For you — Matron"],
         ["/app/projects", tracker({ open: true, view: "missions" }), "projects", "Projects — Matron"],
+        ["/app/settings", tracker({ open: true, view: "settings" }), "settings", "Settings — Matron"],
         ["/app/memories", tracker({ open: true, view: "memories" }), "memories", "Memories — Matron"],
         [
             "/app/memories/house%20rules",
@@ -293,6 +294,7 @@ describe("applyRoute", () => {
         };
         for (const path of [
             "/app/for-you",
+            "/app/settings",
             "/app/projects",
             "/app/memories",
             "/app/memories/house%20rules",

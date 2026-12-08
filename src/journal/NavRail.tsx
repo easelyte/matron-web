@@ -117,7 +117,7 @@ export function NavRail({
     shortcuts?: Partial<Record<NavKey | "coordinator", NavRailShortcut>>;
     /** The new frame's pinned chats, under the Coordinator. */
     pins?: React.ReactNode;
-    active: NavKey;
+    active: NavKey | "settings";
     /** Per-entry label overrides (the new frame calls Conversations "Chats"). */
     labels?: Partial<Record<NavKey, string>>;
     counts: Partial<Record<NavKey, number>>;
