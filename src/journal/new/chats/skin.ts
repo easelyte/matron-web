@@ -106,4 +106,4 @@ export {
     RoomsOverflowMenu,
 } from "./HeaderActions";
 
-export { FileCard } from "./FileCard";
+export { FileCardEvent, fileCardEvent } from "./FileCard";

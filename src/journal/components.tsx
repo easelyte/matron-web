@@ -6878,23 +6878,8 @@ export function EventContent({
                             filename={mediaFileName(event.payload) || undefined}
                             contentType={asString(event.payload.content_type) || undefined}
                         />
-                    ) : mediaId &&
-                      skin &&
-                      ["pdf", "download"].includes(
-                          mediaRenderKind(false, asString(event.payload.content_type), mediaFileName(event.payload)),
-                      ) ? (
-                        <skin.FileCard
-                            key={mediaId}
-                            client={client}
-                            mediaId={mediaId}
-                            filename={mediaFileName(event.payload) || "attachment"}
-                            contentType={asString(event.payload.content_type) || undefined}
-                            size={
-                                typeof event.payload.size === "number" && Number.isFinite(event.payload.size)
-                                    ? event.payload.size
-                                    : undefined
-                            }
-                        />
+                    ) : mediaId && skin?.fileCardEvent(event) ? (
+                        <skin.FileCardEvent client={client} event={event} />
                     ) : mediaId ? (
                         <AuthenticatedMedia
                             client={client}

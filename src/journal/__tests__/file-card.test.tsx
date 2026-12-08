@@ -6,7 +6,13 @@ Please see LICENSE files in the repository root for full details.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { FileCard, fileCardGroup, AUTO_FILE_MAX_BYTES, PHONE_AUTO_FILE_MAX_BYTES } from "../new/chats/FileCard";
+import {
+    FileCard,
+    fileCardGroup,
+    AUTO_FILE_MAX_BYTES,
+    PHONE_AUTO_FILE_MAX_BYTES,
+    AUTO_PDF_MAX_BYTES,
+} from "../new/chats/FileCard";
 import { MatronJournalClient } from "../client";
 import { JournalApiError } from "../api";
 import { loadPdf } from "../pdf-render";
@@ -150,6 +156,19 @@ it.each([false, true])("loads PDF only near view or on phone tap (phone=%s)", as
     expect(loadPdf).toHaveBeenCalledTimes(1);
     expect(container.querySelector("canvas")).not.toBeNull();
     expect(container.textContent).toContain("12 pages");
+});
+
+it("loads a PDF above the text limit near view on a laptop, and asks for a tap above the PDF limit", async () => {
+    await mount("report.pdf", 412_000);
+    expect(tap()).toBeNull();
+    await near();
+    expect(loadPdf).toHaveBeenCalledTimes(1);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    jest.mocked(loadPdf).mockClear();
+    await mount("report.pdf", AUTO_PDF_MAX_BYTES + 1);
+    expect(tap().textContent).toBe("Preview");
+    expect(loadPdf).not.toHaveBeenCalled();
 });
 
 it("requires a tap for unknown size", async () => {

@@ -11,17 +11,21 @@ import type { MatronJournalClient } from "../../client";
 import { ExpiredFile } from "../../expired-media";
 import { DownloadIcon } from "../../icons";
 import { isPreviewableMarkdown, useMarkdownPreview } from "../../markdown-preview";
-import { fileKindFromMime } from "../../types";
-import { formatMediaSize, useMediaViewer } from "../../media-viewer";
+import { asString, fileKindFromMime, mediaFileName, type JournalEvent } from "../../types";
+import { formatMediaSize, mediaRenderKind, useMediaViewer } from "../../media-viewer";
 import { fileChipAttrs } from "../file-preview/open";
 import { extensionOf, fileBadge, isTextName } from "../file-preview/place";
 import { saveAttachment } from "../file-preview/save-attachment";
 import { parseTable } from "../file-preview/parse-table";
-import { isMediaPhone, useNear } from "./ChatMedia";
+import { AUTO_VIDEO_MAX_BYTES, isMediaPhone, useNear } from "./ChatMedia";
 import type { LoadedPdf } from "../../pdf-render";
 
+// The journal serves whole files, so a preview costs the whole download. Text and table excerpts
+// load on their own only for small files: 256 KB on a laptop, 64 KB on a phone. A PDF's first page
+// loads on its own on a laptop up to the video limit (8 MB); on a phone it waits for a tap.
 export const AUTO_FILE_MAX_BYTES = 256_000;
 export const PHONE_AUTO_FILE_MAX_BYTES = 64_000;
+export const AUTO_PDF_MAX_BYTES = AUTO_VIDEO_MAX_BYTES;
 
 export function fileCardGroup(name: string, mime = "") {
     const ext = extensionOf(name);
@@ -35,6 +39,27 @@ export function fileCardGroup(name: string, mime = "") {
         return "office";
     if (/^(zip|tar|gz|7z|rar|bz2|xz|tgz)$/.test(ext) || fileKindFromMime(type) === "archive") return "archive";
     return isTextName(name, type) ? "text" : "binary";
+}
+
+/** A chat file event the new look draws as a file card: PDFs and files the viewer can't play. */
+export function fileCardEvent(event: JournalEvent): boolean {
+    const kind = mediaRenderKind(false, asString(event.payload.content_type), mediaFileName(event.payload));
+    return kind === "pdf" || kind === "download";
+}
+
+/** The card for a chat file event, read from its payload. */
+export function FileCardEvent({ client, event }: { client: MatronJournalClient; event: JournalEvent }) {
+    const size = event.payload.size;
+    return (
+        <FileCard
+            key={asString(event.payload.blob_ref)}
+            client={client}
+            mediaId={asString(event.payload.blob_ref)}
+            filename={mediaFileName(event.payload) || "attachment"}
+            contentType={asString(event.payload.content_type) || undefined}
+            size={typeof size === "number" && Number.isFinite(size) ? size : undefined}
+        />
+    );
 }
 
 type Props = {
@@ -95,8 +120,9 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
     const automatic =
         size !== undefined &&
         size >= 0 &&
-        size <= (phone ? PHONE_AUTO_FILE_MAX_BYTES : AUTO_FILE_MAX_BYTES) &&
-        !(phone && group === "pdf");
+        (group === "pdf"
+            ? !phone && size <= AUTO_PDF_MAX_BYTES
+            : size <= (phone ? PHONE_AUTO_FILE_MAX_BYTES : AUTO_FILE_MAX_BYTES));
     const { ref, near } = useNear(!previewable || !automatic);
     const [requested, setRequested] = useState(false);
     const [preview, setPreview] = useState<Preview>();
