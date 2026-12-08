@@ -493,7 +493,8 @@ export function UsagePanel({
     };
     limits.sort((a, b) => rank(a.meter) - rank(b.meter));
     const vitals = meters.filter(isHost);
-    const missing = ["Claude", "Codex"].filter((agent) => !limits.some((line) => line.agent === agent));
+    // Name the agent on each meter only when the box reports both; one agent needs no prefix.
+    const both = ["Claude", "Codex"].every((agent) => limits.some((line) => line.agent === agent));
     return (
         <div className="mn_UsagePanel" role="group" aria-label="Usage limits">
             <div className="mn_UsagePanel_grab" aria-hidden="true" />
@@ -511,7 +512,7 @@ export function UsagePanel({
                         key={`${agent}:${meter.id ?? index}`}
                         meter={meter}
                         now={now}
-                        agent={agent}
+                        agent={both ? agent : undefined}
                         onCompact={onCompact}
                     />
                 ))}
@@ -523,9 +524,6 @@ export function UsagePanel({
                         ))}
                     </div>
                 )}
-                {missing.map((agent) => (
-                    <span key={agent}>{agent} usage not reported</span>
-                ))}
             </div>
         </div>
     );

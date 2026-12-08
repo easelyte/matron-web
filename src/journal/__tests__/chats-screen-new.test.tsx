@@ -1241,9 +1241,9 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
         expect(Array.from(header().querySelectorAll(".mn_UsageDetail_head > b"), (el) => el.textContent)).toEqual([
             "Context",
-            "Claude Session",
-            "Claude Week",
-            "Claude Fable",
+            "Session",
+            "Week",
+            "Fable",
             "CPU",
             "RAM",
         ]);
@@ -1273,8 +1273,8 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
         const panel = header().querySelector(".mn_UsagePanel")!;
         const labels = Array.from(panel.querySelectorAll(".mn_UsageDetail_head > b"), (label) => label.textContent);
-        expect(labels).toEqual(["Context", "Claude Session", "Claude Week", "Claude Fable"]);
-        expect(panel.textContent).toContain("Codex usage not reported");
+        expect(labels).toEqual(["Context", "Session", "Week", "Fable"]);
+        expect(panel.textContent).not.toContain("not reported");
         expect(panel.textContent).toContain("25% · 50k/200k");
         expect(panel.textContent).toContain("18% · 18/100 · resets 4d");
     });
