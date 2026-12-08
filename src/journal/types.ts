@@ -238,6 +238,7 @@ export interface Conversation {
     /** The box name retained even after the device leaves the account. */
     agent_device_name?: string | null;
     last_ts?: number;
+    /** -1 when unknown: a snapshot row with unread messages, as the journal sends no read point. */
     read_up_to_seq: number;
     agent_kind?: string | null; // which backend runs this conversation ('claude' | 'codex'); null/undefined = unknown, no marker
     /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
