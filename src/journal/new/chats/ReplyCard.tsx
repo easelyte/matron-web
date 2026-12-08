@@ -72,6 +72,7 @@ function readCardItem(client: MatronJournalClient, num: number, revision: string
 export function answeredLabel(comment: TrackerComment, thread: readonly TrackerComment[]): string | undefined {
     if (comment.chosen_actions?.length) return comment.chosen_actions.join(", ");
     if (comment.chosen_action) return comment.chosen_action;
+    if (comment.retired) return "Replied";
     if (comment.author === "user" && !comment.contributor && !comment.attribution) return comment.action || "Replied";
     const index = thread.findIndex((entry) => entry.id === comment.id);
     if (index < 0) return undefined;
@@ -178,7 +179,7 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
         comment &&
         detail.item.state === "open" &&
         newestActionSet(detail.item, [], detail.comments)?.commentId === id;
-    const actions = live && !comment.multi_select ? (comment.actions ?? []) : [];
+    const actions = live && !comment.retired && !comment.multi_select ? (comment.actions ?? []) : [];
     useEffect(() => {
         const node = content.current;
         if (!node || expanded) return;

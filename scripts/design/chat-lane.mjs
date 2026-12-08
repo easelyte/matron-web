@@ -21,14 +21,28 @@ const reference = { 390: [14, 362], 1440: [31.5, 860], 1920: [154.33, 1094.34], 
 // Live prototype marker and room chevron measurements at all three widths.
 const markerWidth = 10,
     markerGap = 4;
+// Read each border edge explicitly so an asymmetric border cannot hide behind shorthand serialization.
+const materialProperties = [
+    "backgroundColor",
+    ...["Top", "Right", "Bottom", "Left"].flatMap((side) =>
+        ["Width", "Style", "Color"].map((property) => "border" + side + property),
+    ),
+    "borderRadius",
+    "boxShadow",
+    "padding",
+];
+// The chat bubble uses space-4/space-5 (8px 10px), not the larger file card's padding.
+const bubblePadding = "8px 10px";
 try {
     for (const theme of ["light", "dark"]) {
         for (const width of [1440, 1920, 2560, 1280, 881, 880, 390]) {
+            const viewport = { width: width === 881 || width === 880 ? 1440 : width, height: 9000 };
+            const platform = width === 390 ? "iphone" : "web";
             const { page, context } = await openPage(browser, {
-                viewport: { width: width === 881 || width === 880 ? 1440 : width, height: 9000 },
+                viewport,
                 theme,
                 now: Date.parse("2026-06-10T10:42:00Z"),
-                url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${width === 390 ? "iphone" : "web"}&parts=lane&theme=${theme}`,
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&platform=${platform}&parts=lane&theme=${theme}`,
             });
             try {
                 await page.locator(".mj_ChatView_messageList").waitFor();
@@ -44,7 +58,26 @@ try {
                         pane.style.flex = "none";
                     }, width);
                 }
-                const result = await page.evaluate(() => {
+                // Render the actual For you item detail with its fixture download card (timings.csv).
+                // Keep it in a separate page so it cannot perturb the chat lane or its geometry.
+                const forYou = await openPage(browser, {
+                    viewport,
+                    theme,
+                    now: Date.parse("2026-12-03T09:41:00Z"),
+                    url: `${base}/?screen=for-you&state=detail-question&look.for-you=new&look.shell=new&platform=${platform}&theme=${theme}`,
+                });
+                let cardMaterial;
+                try {
+                    const card = forYou.page.locator(".mn_FyDetail .mj_TrackerAttachmentChip_download");
+                    await card.waitFor({ state: "visible" });
+                    cardMaterial = await card.evaluate((n, properties) => {
+                        const style = getComputedStyle(n);
+                        return Object.fromEntries(properties.map((p) => [p, style[p]]));
+                    }, materialProperties);
+                } finally {
+                    await forYou.context.close();
+                }
+                const result = await page.evaluate((materialProperties) => {
                     const paneElement = document.querySelector(".mj_ChatView_body");
                     const pane = paneElement.getBoundingClientRect();
                     const rect = (n) => {
@@ -81,22 +114,8 @@ try {
                     const bubbles = [...document.querySelectorAll(bubbleSelector)];
                     const material = (n) => {
                         const style = getComputedStyle(n);
-                        return [
-                            style.backgroundColor,
-                            style.border,
-                            style.borderRadius,
-                            style.boxShadow,
-                            style.padding,
-                        ];
+                        return Object.fromEntries(materialProperties.map((p) => [p, style[p]]));
                     };
-                    // For you uses these card material tokens (item-detail.pcss). Resolve them
-                    // in this theme, rather than hard-coding the light and dark RGB values.
-                    const tokenCard = document.createElement("div");
-                    tokenCard.style.cssText =
-                        "position:absolute;visibility:hidden;background:var(--matron-surface-card);border:var(--matron-border-hair) solid var(--matron-line-default);border-radius:var(--matron-radius-card);box-shadow:var(--matron-shadow-glass);padding:var(--matron-space-4) var(--matron-space-5)";
-                    paneElement.append(tokenCard);
-                    const cardMaterial = material(tokenCard);
-                    tokenCard.remove();
                     const cardWrappers = [
                         ...document.querySelectorAll(
                             '.mj_EventTile[data-self="false"] :is(.mj_TurnCard,.mj_PromptCard,.mj_ItemEmbed,.mn_SharingCard,.mj_SystemCard,.mj_VoicePlayer,.mn_VoicePlayer,.mj_Audio,.mj_File,.mj_MediaExpired,.mj_ReplyCard)',
@@ -252,7 +271,6 @@ try {
                             paneElement.querySelector(".mj_ChatView_messageList"),
                             document.documentElement,
                         ].map((n) => n.scrollWidth - n.clientWidth),
-                        cardMaterial,
                         cardWrappers,
                         bubbles: bubbles.map((n) => ({ box: rect(n), material: material(n) })),
                         lane: (() => {
@@ -308,7 +326,7 @@ try {
                             },
                         ),
                     };
-                });
+                }, materialProperties);
                 // Chromium exposes the native ::marker layout box through CDP. Use the actual
                 // rendered marker, not an estimate from the list item's padding or font metrics.
                 const cdp = await context.newCDPSession(page);
@@ -458,13 +476,25 @@ try {
                     result.authors,
                 );
                 check("agent text present", result.bubbles.length >= 2, result.bubbles);
+                if (process.env.LANE_METRICS)
+                    console.log(
+                        "MATERIAL",
+                        theme,
+                        width,
+                        JSON.stringify({ card: cardMaterial, bubble: result.bubbles[0]?.material }),
+                    );
                 for (const { box, material } of result.bubbles) {
                     check("agent bubble inside lane", near(box[0], left) && box[1] <= rightEdge + 1, box);
                     check(
                         "For you card material",
-                        material.every((v, i) => v === result.cardMaterial[i]),
-                        { material, expected: result.cardMaterial },
+                        materialProperties.every((p) => p === "padding" || material[p] === cardMaterial[p]),
+                        { material, card: cardMaterial },
                     );
+                    check("agent bubble padding", material.padding === bubblePadding, {
+                        actual: material.padding,
+                        expected: bubblePadding,
+                        card: cardMaterial.padding,
+                    });
                 }
                 check(
                     "short bubble hugs content",
@@ -757,6 +787,16 @@ try {
                             return tile.querySelectorAll(":scope > .mj_SenderName").length;
                         });
                     });
+                    const names = await page.evaluate(() =>
+                        [3100, 3106, 3109].map(
+                            (id) =>
+                                document
+                                    .querySelector(`[data-event-id="${id}"]`)
+                                    ?.closest(".mj_EventTile")
+                                    ?.querySelector(".mj_SenderName_displayName")?.textContent,
+                        ),
+                    );
+                    check("agent sender models and legacy box fallback", names.join(",") === "Fable,Opus,box-a", names);
                     check(
                         "folded author runs across cards, agent and user",
                         headers.join(",") === "1,0,1,1,1",
