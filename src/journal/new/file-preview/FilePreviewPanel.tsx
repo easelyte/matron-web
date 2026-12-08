@@ -23,6 +23,7 @@ import type { LoadedPdf } from "../../pdf-render";
 import type { FilePreviewRequest, FilePreviewSource } from "./open";
 import type { PreviewParts } from "./parts";
 import {
+    attachmentPreviewMime,
     chipFor,
     clampWidth,
     opensDirectly,
@@ -136,8 +137,15 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
     const ESCAPE_OWNERS =
         ".mj_MediaViewer_scrim, .mj_MediaBrowser_scrim, .mj_EventSource_scrim, .mj_UploadConfirm_scrim, .mj_NewSessionSheet, .mj_SettingsScrim, .mj_EventRowMenu, .mj_ConversationMenu, .mj_HeaderMenu, [role='menu'], [role='dialog']";
 
-    /** Attachments are read through the client's media cache; they have no server-side metadata. */
+    /**
+     * Attachments are read through the client's media cache; they have no server-side metadata. An
+     * audio or video attachment stored without a media type is previewed (and played) as the type its
+     * extension names, from a copy of the cached bytes under that type.
+     */
     function blobApi(client: MatronJournalClient, source: Extract<FilePreviewSource, { kind: "blob" }>): FilesApiLike {
+        const mime = attachmentPreviewMime(source.name, source.mime);
+        const retype = mime !== source.mime;
+        const created: string[] = [];
         const response = async (): Promise<Response> => {
             const response = await fetch(await client.mediaUrl(source.blobRef));
             if (!response.ok) throw new Error("Couldn't load this file");
@@ -148,14 +156,22 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 kind: "file",
                 size: source.size,
                 mtime: 0,
-                mime: source.mime,
-                isText: isTextName(source.name, source.mime),
+                mime,
+                isText: isTextName(source.name, mime),
             }),
             textContent: async () => (await response()).text(),
             fileBytes: async () => (await response()).arrayBuffer(),
-            contentUrl: () => client.mediaUrl(source.blobRef),
+            contentUrl: async () => {
+                if (!retype) return client.mediaUrl(source.blobRef);
+                const bytes = await (await response()).blob();
+                const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+                created.push(url);
+                return url;
+            },
             download: async (_path, filename) => saveBlobUrl(await client.mediaUrl(source.blobRef), filename),
-            dispose: () => undefined,
+            dispose: () => {
+                for (const url of created.splice(0)) URL.revokeObjectURL(url);
+            },
         };
     }
 
@@ -187,13 +203,17 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
             // eslint-disable-next-line react-hooks/exhaustive-deps
             [client, key],
         );
+        // A blob api is this panel's own (one per file): release its typed copies when it goes.
+        const ownsApi = source.kind === "blob";
+        useEffect(() => (ownsApi ? () => api?.dispose() : undefined), [api, ownsApi]);
         const apiPath = source.kind === "path" ? source.path : name;
         const meta = useAsyncResource<FileMeta>(
             (signal) => (api ? api.fileMeta(apiPath, signal) : Promise.reject(new Error("Not signed in"))),
             `meta:${key}`,
         );
         const loadedMeta = meta.key === `meta:${key}` ? meta.data : undefined;
-        const mime = source.kind === "blob" ? source.mime : (loadedMeta?.mime ?? "");
+        const mime =
+            source.kind === "blob" ? attachmentPreviewMime(source.name, source.mime) : (loadedMeta?.mime ?? "");
         const size = source.kind === "blob" ? source.size : loadedMeta?.size;
         const kindLine = [fileKindLabel(name, mime), size && size > 0 ? humanizeSize(size) : ""]
             .filter(Boolean)
