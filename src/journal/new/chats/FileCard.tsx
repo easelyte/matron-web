@@ -76,11 +76,14 @@ function FileCardActions({
     download,
     open,
     attrs,
+    cardOpen,
 }: {
     name: string;
     download: () => void;
     open?: (opener: HTMLElement) => void;
     attrs: ReturnType<typeof fileChipAttrs>;
+    /** Marks Expand for the preview's own narrow panel; files with a viewer of their own leave it off. */
+    cardOpen: string | undefined;
 }) {
     return (
         <div className="mn_FileCardActions">
@@ -99,7 +102,7 @@ function FileCardActions({
                     aria-label={`Open ${name} full screen`}
                     {...attrs}
                     data-file-action={undefined}
-                    data-file-card-open=""
+                    data-file-card-open={cardOpen}
                     onClick={(e) => open(e.currentTarget)}
                 >
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -210,6 +213,10 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
         else download();
     };
     const mime = group === "pdf" ? "application/pdf" : contentType;
+    // PDFs open the viewer and Markdown its reader, as their chips did; on a phone the tap goes
+    // straight to them. Other text and tables have no viewer, so Expand opens the preview panel.
+    const ownViewer = group === "pdf" || isPreviewableMarkdown({ name: filename, mime: contentType, size });
+    const cardOpen = ownViewer ? undefined : "";
     const attrs = fileChipAttrs(mediaId, filename, mime, size);
     const half = Math.ceil(filename.length / 2);
     return (
@@ -228,6 +235,7 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
                     download={download}
                     open={previewable && !failed ? open : undefined}
                     attrs={fileChipAttrs(mediaId, filename, mime, size, true)}
+                    cardOpen={cardOpen}
                 />
             </header>
             {previewable &&
@@ -243,7 +251,7 @@ export function FileCard({ client, mediaId, filename, contentType, size }: Props
                         tabIndex={0}
                         aria-label={`Preview ${filename}`}
                         {...attrs}
-                        data-file-card-open=""
+                        data-file-card-open={cardOpen}
                         data-preview-pending={preview ? undefined : ""}
                         onClick={(e) => open(e.currentTarget)}
                         onKeyDown={(e) => {

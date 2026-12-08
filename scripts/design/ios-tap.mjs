@@ -63,10 +63,12 @@ async function check(name, params, run, wide = false) {
     }
 }
 
-// Text cards open the delegated file preview even on a phone.
+const expandNotes = (page) =>
+    page.locator(".mn_FileCard").getByRole("button", { name: "Open wakeup-runs.md full screen" });
+
+// On a wide touch screen a Markdown card's Expand opens the delegated file preview.
 async function openFileCard(page) {
-    const expand = page.locator(".mn_FileCard").getByRole("button", { name: "Open wakeup-runs.md full screen" });
-    await tap(expand);
+    await tap(expandNotes(page));
     const preview = page.locator(".mn_FilePreview");
     await preview.waitFor();
     await expect(preview.locator(".mn_FilePreview_name")).toHaveText("wakeup-runs.md");
@@ -99,9 +101,10 @@ try {
         await tap(preview.getByRole("button", { name: "Open in For you" }));
         await page.waitForURL(/\/u\/[^/]+\/21(?:\?|$)/);
     });
+    // On a phone it opens the Markdown reader, as the chip did.
     await check("File card", "screen=chats", async (page) => {
-        const preview = await openFileCard(page);
-        await expect(preview).toHaveAttribute("data-mode", "over");
+        await tap(expandNotes(page));
+        await page.locator(".mj_MdPreview").waitFor();
     });
     await check(
         "File card (delegated wide preview)",

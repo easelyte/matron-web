@@ -192,3 +192,13 @@ it("renders the existing expired placeholder after a reaped blob", async () => {
     await near();
     expect(container.querySelector(".mj_File_expired")).not.toBeNull();
 });
+
+it("leaves PDF and Markdown Expand to their own viewers and sends other text to the preview panel", async () => {
+    const expand = (name: string) => container.querySelector(`[aria-label="Open ${name} full screen"]`)!;
+    await mount("notes.md");
+    expect(expand("notes.md").hasAttribute("data-file-card-open")).toBe(false);
+    await mount("report.pdf");
+    expect(expand("report.pdf").hasAttribute("data-file-card-open")).toBe(false);
+    await mount("server.ts");
+    expect(expand("server.ts").hasAttribute("data-file-card-open")).toBe(true);
+});

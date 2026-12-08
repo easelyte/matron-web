@@ -70,7 +70,13 @@ const fromMore = (label, wait) => async (page) => {
 /** The full viewer a file chip opens on a phone. */
 const VIEWER = '[role="dialog"], .mj_MdPreview';
 const openFile = (name) => async (page) => {
-    await page.locator(`[data-file-name="${name}"], [aria-label*="${name}"], [title*="${name}"]`).first().click();
+    // A file card opens through its Expand button; older rows open from the chip itself. Never the
+    // card's Download button, which shares the file name in its label.
+    const expand = page.locator(`[aria-label="Open ${name} full screen"]`);
+    const chip = page.locator(
+        `[data-file-name="${name}"]:not([aria-label^="Download"]), [aria-label*="${name}"]:not([aria-label^="Download"]), [title*="${name}"]`,
+    );
+    await ((await expand.count()) ? expand : chip).first().click();
     await page.locator(VIEWER).first().waitFor();
     // The file's bytes come from a blob URL: give the viewer a moment to draw them.
     await page.waitForLoadState("networkidle");
