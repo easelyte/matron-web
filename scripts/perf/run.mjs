@@ -93,6 +93,8 @@ function bundleSizes() {
         "/src/journal/PinDialogs.tsx",
         "/src/journal/files/preview/FilePreview.tsx",
         "/src/journal/new-session-sheet.tsx",
+        "/src/journal/new/file-preview/ItemPreviewPanel.tsx",
+        "/src/journal/new/file-preview/FilePreviewRoot.tsx",
     ];
     const jsSources = files
         .filter((f) => f.endsWith(".js"))
@@ -133,6 +135,65 @@ function bundleSizes() {
                 `Expected ${module} only in new-look-shared, found: ${chunks.map(({ file }) => file).join(", ")}`,
             );
         }
+    }
+    // Opening a chat item must reuse the tracker/preview helpers already shipped by lazy screens.
+    // Numeric chunk IDs are intentional; check source membership rather than a particular filename.
+    for (const module of [
+        "/src/journal/tracker/ItemDetail.tsx",
+        "/src/journal/tracker/ItemAttachments.tsx",
+        "/src/journal/tracker/ApprovalKeySheet.tsx",
+        "/src/journal/tracker/detail-variant.ts",
+        "/src/journal/tracker/ItemSkin.tsx",
+        "/src/journal/new/file-preview/place.ts",
+        "/src/journal/new/shell/rail-icons.tsx",
+        "/src/journal/new/composer-glyphs.tsx",
+        "/src/journal/files/preview/CodePreview.tsx",
+        "/src/journal/files/preview/GenericPreview.tsx",
+        "/src/journal/files/preview/ImagePreview.tsx",
+        "/src/journal/files/preview/MarkdownPreview.tsx",
+        "/src/journal/files/preview/MediaPreview.tsx",
+        "/src/journal/files/preview/TooLargePreview.tsx",
+        "/src/journal/files/preview/useAsyncResource.ts",
+        "/src/journal/files/highlight.ts",
+        "/src/journal/files/icons.ts",
+        "/src/journal/files/previewKind.ts",
+    ]) {
+        const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected one async copy of ${module}, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
+    // The same item detail and approval styles serve the preview, For you and task panes.
+    const cssSources = files
+        .filter((file) => file.endsWith(".css"))
+        .map((file) => ({
+            file,
+            sources: JSON.parse(fs.readFileSync(path.join(assets, `${file}.map`), "utf8")).sources,
+        }));
+    for (const module of ["/src/journal/new/for-you/item-detail.pcss", "/src/journal/tracker/approval-key.pcss"]) {
+        const chunks = cssSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected one async copy of ${module}, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
+    // The palette is imported at each lazy look boundary, but must be emitted only once.
+    const paletteChunks = files
+        .filter((file) => file.endsWith(".css"))
+        .filter((file) =>
+            JSON.parse(fs.readFileSync(path.join(assets, `${file}.map`), "utf8")).sources.some((source) =>
+                source.endsWith("/src/journal/new/legacy-palette.pcss"),
+            ),
+        );
+    if (
+        paletteChunks.length !== 1 ||
+        !/^new-look-shared\./.test(paletteChunks[0]) ||
+        entry.includes(paletteChunks[0])
+    ) {
+        throw new Error(`Expected legacy-palette.pcss only in new-look-shared, found: ${paletteChunks.join(", ")}`);
     }
     const sizeOf = (list) =>
         list.reduce(

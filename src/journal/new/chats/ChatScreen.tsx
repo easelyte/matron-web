@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * the Chats look is on; with the look off none of this is loaded.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PrototypeIcon } from "../prototype-icon";
 
 import type { MatronJournalClient } from "../../client";
@@ -359,29 +359,65 @@ export function NarrowHeaderItems({
     );
 }
 
+// All mounted live chat captions and step cards share one clock. No wakeups while the
+// document is hidden or nothing needs elapsed time; resume from wall time, not tick count.
+const listeners = new Set<(now: number) => void>();
+let timer: number | undefined;
+
+function tick(): void {
+    const now = Date.now();
+    for (const listener of listeners) listener(now);
+}
+
+function stop(): void {
+    if (timer !== undefined) window.clearInterval(timer);
+    timer = undefined;
+}
+
+function reconcile(): void {
+    if (document.hidden || !listeners.size) {
+        stop();
+    } else {
+        tick();
+        timer ??= window.setInterval(tick, 1000);
+    }
+}
+
+export function useActivityNow(active = true): number {
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        if (!active) return;
+        listeners.add(setNow);
+        if (listeners.size === 1) document.addEventListener("visibilitychange", reconcile);
+        reconcile();
+        return () => {
+            listeners.delete(setNow);
+            if (!listeners.size) {
+                stop();
+                document.removeEventListener("visibilitychange", reconcile);
+            }
+        };
+    }, [active]);
+    return now;
+}
+
 /**
- * The activity pill's text: what the agent is doing and for how long, "Searching the code… · 12 s".
- * The clock counts from `since` (when the current step started), or from when this text appeared.
- * It ticks once a second, and only while the pill is mounted (the agent is running).
+ * The activity pill's text: the current action and seconds since it began.
+ * Use the first-seen live-step stamp when supplied; otherwise start when the verb appears.
  */
 export function ActivityText({ text, since }: { text: string; since?: number }): React.ReactElement {
-    const [shown] = useState(() => Date.now());
-    const start = since ?? shown;
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, []);
-    const seconds = Math.max(0, Math.floor((now - start) / 1000));
+    const shown = useMemo(() => Date.now(), [text, since]);
+    const now = useActivityNow();
+    const seconds = Math.max(0, Math.floor((now - (since ?? shown)) / 1000));
     return (
-        <span className="mn_ActivityText">
-            {text}
-            {seconds > 0 ? ` · ${activityElapsed(seconds)}` : ""}
+        <span className="mn_ActivityText" aria-live="off">
+            <span>{text.replace(/…$/, "")}</span>{" "}
+            <span className="mn_ActivityElapsed">· {activityElapsed(seconds)}</span>
         </span>
     );
 }
 
-/** "12 s" under a minute, then "3 min". */
+/** "12 s" under a minute, as the prototype draws it, then whole minutes: "3 min". */
 export function activityElapsed(seconds: number): string {
     return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
 }
@@ -493,7 +529,8 @@ export function UsagePanel({
     };
     limits.sort((a, b) => rank(a.meter) - rank(b.meter));
     const vitals = meters.filter(isHost);
-    const missing = ["Claude", "Codex"].filter((agent) => !limits.some((line) => line.agent === agent));
+    // Name the agent on each meter only when the box reports both; one agent needs no prefix.
+    const both = ["Claude", "Codex"].every((agent) => limits.some((line) => line.agent === agent));
     return (
         <div className="mn_UsagePanel" role="group" aria-label="Usage limits">
             <div className="mn_UsagePanel_grab" aria-hidden="true" />
@@ -511,7 +548,7 @@ export function UsagePanel({
                         key={`${agent}:${meter.id ?? index}`}
                         meter={meter}
                         now={now}
-                        agent={agent}
+                        agent={both ? agent : undefined}
                         onCompact={onCompact}
                     />
                 ))}
@@ -523,9 +560,6 @@ export function UsagePanel({
                         ))}
                     </div>
                 )}
-                {missing.map((agent) => (
-                    <span key={agent}>{agent} usage not reported</span>
-                ))}
             </div>
         </div>
     );

@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { HelperChip, HelperMeta } from "../new/chats/Subagents";
 import { buildSidebarIndex, childSidebarPlacement, type Conversation } from "../types";
+import { sidebarNeedsYou, sidebarSubagentSummary } from "../new/chats/model";
 import { MatronJournalClient } from "../client";
 
 const parent: Conversation = {
@@ -38,10 +39,28 @@ it("uses a single failure mark and actual cached model and activity duration", a
     await act(async () => root.unmount());
 });
 
-it("nests finished children only in the new sidebar index", () => {
+it("hides children regardless of collapse in the new sidebar index", () => {
     expect(childSidebarPlacement(child, buildSidebarIndex([parent, child], new Set()))).toBe("hidden");
-    expect(childSidebarPlacement(child, buildSidebarIndex([parent, child], new Set(), new Set(), true))).toBe("nested");
+    expect(childSidebarPlacement(child, buildSidebarIndex([parent, child], new Set(), new Set(), true))).toBe("hidden");
     expect(
         childSidebarPlacement(child, buildSidebarIndex([parent, child], new Set(), new Set([parent.id]), true)),
     ).toBe("hidden");
+});
+
+it("sums hidden unread and attention with a running count", () => {
+    const running = { ...child, id: "running", session_state: "running", unread_count: 0 };
+    const unread = { ...child, unread_count: 2 };
+    const waiting = { ...child, id: "waiting", session_state: "waiting", unread_count: 0 };
+    expect(sidebarSubagentSummary([unread, running, waiting], new Set(), new Map([["waiting", 1]]))).toEqual({
+        count: 3,
+        running: 1,
+        unread: 3,
+    });
+    expect(sidebarNeedsYou(new Map(), new Map([[parent.id, [waiting]]])).get(parent.id)).toBe(1);
+    expect(sidebarSubagentSummary([waiting], new Set(), new Map()).unread).toBe(1);
+    expect(sidebarSubagentSummary([unread], new Set(), new Map())).toEqual({
+        count: 1,
+        running: 0,
+        unread: 2,
+    });
 });

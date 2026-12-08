@@ -80,8 +80,13 @@ try {
         await tap(page.locator(".mj_ChatTasks .mj_TrackerItemRow_title").first());
         await page.locator(".mn_TaskDetail .mj_TrackerDetail").waitFor();
     });
-    await check("Inline item reference", "screen=chats&parts=timeline", async (page) => {
-        await tap(page.locator(".mn_ItemRef_title").first());
+    await check("Inline item reference", "screen=chats&itemPanel=1", async (page) => {
+        const before = page.url();
+        await tap(page.locator('a[href="matron://item/21"] .mn_ItemRef_title').first());
+        const preview = page.locator('.mn_ItemPreview[data-mode="sheet"]');
+        await preview.waitFor();
+        assert.equal(page.url(), before);
+        await tap(preview.getByRole("button", { name: "Open in For you" }));
         await page.waitForURL(/\/u\/[^/]+\/21(?:\?|$)/);
     });
     await check("File chip", "screen=chats", async (page) => {

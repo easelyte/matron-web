@@ -98,7 +98,8 @@ export function SheetFrame({
     return createPortal(
         <div
             className={scrimClassName}
-            data-look={newLook ? "new" : undefined}
+            data-look={(newLook ?? getLook("shell") === "new") ? "new" : undefined}
+            data-deferred-sheet=""
             onClick={(event) => {
                 if (event.target === event.currentTarget) onClose();
             }}
@@ -163,6 +164,7 @@ export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
             scrimClassName="mj_MediaBrowser_scrim"
             sheetClassName="mj_MediaBrowser"
             label="Media, files and links"
+            newLook={getLook("chats") === "new"}
             failed={failed}
             onClose={props.onClose}
         />
@@ -176,6 +178,7 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
             scrimClassName="mj_SettingsScrim"
             sheetClassName="mj_SettingsSheet"
             label="Settings"
+            newLook={getLook("settings") === "new"}
             failed={failed}
             onClose={props.onClose}
         />
@@ -485,6 +488,7 @@ export const AcceptInviteSheet = deferred<AcceptInviteSheetProps>(
             scrimClassName="mj_UploadConfirm_scrim mj_DeviceSheet_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet mj_DeviceSheet"
             label="Contact invite"
+            newLook={props.look === "new"}
             failed={failed}
             onClose={props.onClose}
         />
@@ -500,10 +504,14 @@ export const MintedInviteSheet = deferred<MintedInviteSheetProps>(
     (props) => <MintedInviteFrame {...props} />,
 );
 
-function MintedInviteFrame({ link, onClose }: MintedInviteSheetProps): React.ReactElement {
+function MintedInviteFrame({ link, look, onClose }: MintedInviteSheetProps): React.ReactElement {
     useModalKeys(onClose);
     return createPortal(
-        <div className="mj_UploadConfirm_scrim mj_DeviceSheet_scrim">
+        <div
+            className="mj_UploadConfirm_scrim mj_DeviceSheet_scrim"
+            data-look={look === "new" ? "new" : undefined}
+            data-deferred-sheet=""
+        >
             <div
                 className="mj_UploadConfirm mj_NewSessionSheet mj_DeviceSheet"
                 role="dialog"
@@ -639,6 +647,7 @@ export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
             scrimClassName="mj_UploadConfirm_scrim"
             sheetClassName="mj_UploadConfirm mj_NewSessionSheet"
             label="New Chat"
+            newLook
             failed={failed}
             onClose={() => props.onClose(false)}
         />

@@ -908,9 +908,12 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_SendingLabel {
     display: block;
-    margin-top: var(--matron-space-1);
+    float: none;
+    margin-top: var(--matron-border-hair);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
+    font-weight: 400;
+    line-height: var(--matron-line-body-ratio);
     text-align: right;
 }
 
@@ -1210,7 +1213,7 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
 }
 
-/* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb …". */
+/* Activity pill: left-aligned 8px above the bar, a pulsing working dot, "verb · 12 s". */
 [data-look="new"] .mj_TypingIndicator.mj_Activity {
     position: absolute;
     bottom: var(--mn-pending-cap-gap);
@@ -1237,6 +1240,7 @@ Please see LICENSE files in the repository root for full details.
     height: var(--mn-pending-dot);
     margin: 0;
     background: var(--matron-status-working);
+    flex: none;
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > .mn_ActivityText {
@@ -1245,9 +1249,17 @@ Please see LICENSE files in the repository root for full details.
     border-radius: 0;
     background: none;
     animation: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--matron-space-2);
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
     line-height: 1;
+    transform: translateY(0.75px);
+}
+
+[data-look="new"] .mn_ActivityElapsed {
+    color: var(--matron-text-tertiary);
+    font-variant-numeric: tabular-nums;
 }
 
 [data-look="new"] .mj_TypingIndicator.mj_Activity > span:nth-child(n + 2):not(.mn_ActivityText) {
@@ -2747,4 +2759,10 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_TurnCard.is-open .mn_StepsChevron {
     transform: none;
+}
+
+/* History is a quiet control above the timeline, not a legacy raised surface. */
+[data-look="new"] .mj_LoadHistory {
+    background: var(--matron-surface-sunken);
+    color: var(--matron-text-secondary);
 }

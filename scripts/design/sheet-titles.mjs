@@ -463,10 +463,11 @@ try {
                             textOverflow: css.textOverflow,
                         };
                     });
-                    const expectedLine = width < 600 ? 26 : 22;
+                    const settingsDesktop = name === "settings" && width >= 600;
+                    const expectedLine = settingsDesktop ? 28 : width < 600 ? 26 : 22;
                     if (
                         errors.length ||
-                        result.size !== (width < 600 ? 20 : 16) ||
+                        result.size !== (settingsDesktop || width < 600 ? 20 : 16) ||
                         result.weight !== 600 ||
                         result.line !== expectedLine ||
                         Math.abs(result.shortHeight - expectedLine) > 1 ||

@@ -11,7 +11,9 @@ Please see LICENSE files in the repository root for full details.
  *
  *   - the pill shows while the chat runs, and its bottom edge is 8 px (±0.5) above the message bar;
  *   - after scrolling the thread 500 px up, the pill has not moved (±0.5 px);
- *   - its bottom edge is level (±0.5 px) with the jump-to-latest arrow that the scroll brings up.
+ *   - its bottom edge is level (±0.5 px) with the jump-to-latest arrow that the scroll brings up;
+ *   - the live action clock uses the prototype’s seconds, text roles and spacing, and sleeps
+ *     when the page is hidden or the chat is idle.
  *
  *   node scripts/design/chat-activity.mjs [--strict]     (after `pnpm build:design`)
  *
@@ -98,9 +100,136 @@ for (const theme of ["light", "dark"])
         await context.close();
     }
 
+// Freeze the demo's first-seen action start at NOW. The "steps" fixture supplies a live
+// tool activity; the tap fixture lets us leave it for an idle conversation without reloading.
+for (const theme of ["light", "dark"]) {
+    const url = `${base}/?screen=chats&look.chats=new&look.shell=new&parts=steps&steps=working&tap=1&theme=${theme}`;
+    const { context, page } = await openPage(browser, {
+        viewport: { width: 1280, height: 860 },
+        now: NOW,
+        theme,
+        url,
+    });
+    // Count live one-second intervals and their callbacks, not unrelated timeout work.
+    await context.addInitScript(() => {
+        const start = window.setInterval.bind(window);
+        const stop = window.clearInterval.bind(window);
+        window.fixtureClock = { intervals: new Set(), ticks: 0, hidden: false };
+        window.setInterval = (fn, delay, ...args) => {
+            const id = start(
+                (...values) => {
+                    if (delay === 1000) window.fixtureClock.ticks++;
+                    fn(...values);
+                },
+                delay,
+                ...args,
+            );
+            if (delay === 1000) window.fixtureClock.intervals.add(id);
+            return id;
+        };
+        window.clearInterval = (id) => {
+            window.fixtureClock.intervals.delete(id);
+            stop(id);
+        };
+        Object.defineProperty(document, "hidden", { get: () => window.fixtureClock.hidden });
+        Object.defineProperty(document, "visibilityState", {
+            get: () => (window.fixtureClock.hidden ? "hidden" : "visible"),
+        });
+    });
+    // The demo replaces its URL with the app route, so revisit the original fixture URL.
+    await page.goto(url);
+    const pill = page.locator('[data-spec="chat.activity"]');
+    await pill.waitFor();
+    const equal = (label, actual, expected) => {
+        checked++;
+        if (actual !== expected) failures.push(`${theme} elapsed ${label}: expected ${expected}, got ${actual}`);
+    };
+    const timers = () => page.evaluate(() => window.fixtureClock.intervals.size);
+    const ticks = () => page.evaluate(() => window.fixtureClock.ticks);
+    const settle = () =>
+        page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const visibility = (hidden) =>
+        page.evaluate((hidden) => {
+            window.fixtureClock.hidden = hidden;
+            document.dispatchEvent(new Event("visibilitychange"));
+        }, hidden);
+    await page.waitForFunction(() => window.fixtureClock.intervals.size > 0);
+    equal("initial text", await pill.textContent(), "Working · 0 s");
+    equal("shared interval", await timers(), 1);
+    for (const [seconds, text] of [
+        [12, "12 s"],
+        [59, "59 s"],
+        [60, "1 min"],
+        [125, "2 min"],
+    ]) {
+        await page.clock.setFixedTime(new Date(NOW + seconds * 1000));
+        const before = await ticks();
+        await page.waitForFunction((before) => window.fixtureClock.ticks > before, before);
+        await settle();
+        equal(`at ${seconds}s`, await pill.textContent(), `Working · ${text}`);
+    }
+    const type = await pill.evaluate((el) => {
+        const verb = el.querySelector(".mn_ActivityText > span:first-child");
+        const elapsed = el.querySelector(".mn_ActivityElapsed");
+        if (!verb || !elapsed) return {};
+        const v = getComputedStyle(verb);
+        const e = getComputedStyle(elapsed);
+        // Resolve the existing token roles in the fixture's active palette without pinning colours.
+        const role = (name) => {
+            const probe = document.createElement("span");
+            probe.style.color = `var(--matron-text-${name})`;
+            el.append(probe);
+            const color = getComputedStyle(probe).color;
+            probe.remove();
+            return color;
+        };
+        return {
+            font: e.fontSize,
+            weight: e.fontWeight,
+            line: e.lineHeight,
+            variant: e.fontVariantNumeric,
+            gap: elapsed.getBoundingClientRect().left - verb.getBoundingClientRect().right,
+            verbRole: v.color === role("secondary"),
+            elapsedRole: e.color === role("tertiary"),
+            offset: new DOMMatrix(getComputedStyle(verb.parentElement).transform).m42,
+        };
+    });
+    for (const [key, expected] of Object.entries({
+        font: "11px",
+        weight: "400",
+        line: "11px",
+        variant: "tabular-nums",
+        gap: 4,
+        verbRole: true,
+        elapsedRole: true,
+        offset: 0.75,
+    }))
+        equal(key, type[key], expected);
+    await visibility(true);
+    equal("hidden interval", await timers(), 0);
+    const hiddenTicks = await ticks();
+    await page.clock.setFixedTime(new Date(NOW + 200_000));
+    await page.waitForTimeout(1100);
+    equal("hidden callbacks", await ticks(), hiddenTicks);
+    equal("hidden text", await pill.textContent(), "Working · 2 min");
+    await visibility(false);
+    // The browser event updates React on the next render, without waiting for a tick.
+    await settle();
+    equal("resume text", await pill.textContent(), "Working · 3 min");
+    equal("resumed interval", await timers(), 1);
+    await page.getByText("🐣 Invoice export", { exact: true }).click();
+    await pill.waitFor({ state: "detached" });
+    await settle();
+    equal("idle interval", await timers(), 0);
+    await visibility(true);
+    await visibility(false);
+    equal("still idle after visibility change", await timers(), 0);
+    await context.close();
+}
+
 await browser.close();
 server.close();
 if (failures.length) {
-    console.error(`chat activity: ${failures.length} failure(s)\n${failures.join("\n")}`);
+    console.error(`chat activity: ${failures.length} failure(s) across ${checked} checks\n${failures.join("\n")}`);
     if (strict) process.exit(1);
-} else console.log(`chat activity: ${checked} views, the pill sits 8px above the bar and stays put`);
+} else console.log(`chat activity: ${checked} checks: fixed pill geometry, elapsed text and visibility-aware clock`);

@@ -41,6 +41,7 @@ beforeEach(() => {
 afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    localStorage.clear();
     jest.restoreAllMocks();
     jest.useRealTimers();
 });
@@ -98,6 +99,54 @@ it("restores the page, view, filter and expanded weeks without new reads", async
     await click("Last week", ".mn_PxNav");
     expect(container.querySelector(".mn_PxList .mn_PxRow")).not.toBeNull();
     expect(client.fetchTimelineWeek).toHaveBeenCalledTimes(2);
+});
+
+it("remembers each layout independently across a fresh client and screen", async () => {
+    await mount(timelineClient());
+    expect(button("Tiles", ".mn_Seg_item").getAttribute("aria-selected")).toBe("true");
+    await click("List", ".mn_Seg_item");
+    await click("All projects", ".mn_PxNav");
+    expect(button("List", ".mn_Seg_item").getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector(".mn_PxAllGrid")).toBeNull();
+    await click("Tiles", ".mn_Seg_item");
+    expect(container.querySelectorAll(".mn_PxAllGrid .mn_PxCard")).toHaveLength(3);
+    await act(async () => root.render(null));
+
+    // A new client (no session cache) and a new mount simulate a reload; only storage remains.
+    await mount(timelineClient());
+    expect(button("List", ".mn_Seg_item").getAttribute("aria-selected")).toBe("true");
+    await click("All projects", ".mn_PxNav");
+    expect(button("Tiles", ".mn_Seg_item").getAttribute("aria-selected")).toBe("true");
+    await click("List", ".mn_Seg_item");
+    expect(container.querySelector(".mn_PxAllGrid")).toBeNull();
+    await act(async () => root.render(null));
+    await mount(timelineClient());
+    await click("All projects", ".mn_PxNav");
+    expect(button("List", ".mn_Seg_item").getAttribute("aria-selected")).toBe("true");
+});
+
+it("filters the tiles by mission and preserves the list order", async () => {
+    await mount(timelineClient());
+    await click("All projects", ".mn_PxNav");
+    await click("Tiles", ".mn_Seg_item");
+    const cards = () => [...container.querySelectorAll(".mn_PxAllGrid .mn_PxCard")];
+    expect(cards().map((card) => card.querySelector(".mn_PxCard_title")?.textContent)).toEqual([
+        "App reliability",
+        "Visual refresh",
+        "Release train",
+    ]);
+    expect(cards()[0].textContent).toContain("Moved 12m ago");
+    expect(cards()[0].textContent).toContain("Needs you · 5");
+    expect(cards()[0].textContent).toContain("5 open");
+    expect(container.textContent).toContain("Missions not in a project");
+    const input = container.querySelector<HTMLInputElement>("input[placeholder='Filter projects']")!;
+    act(() => type(input, "dense-row"));
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0].textContent).toContain("Mission: Dense-row mock-ups");
+    expect(container.querySelector(".mn_PxFilter_count")?.textContent).toBe("1 of 3");
+    await click("List", ".mn_Seg_item");
+    expect(container.querySelector(".mn_PxFlat_title")?.textContent).toBe("Visual refresh");
+    expect(input.value).toBe("dense-row");
 });
 
 it("guards Earlier weeks, exposes a retry and dedupes overlapping weeks", async () => {

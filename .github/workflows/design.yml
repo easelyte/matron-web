@@ -49,6 +49,7 @@ jobs:
                   pnpm exec playwright install-deps chromium webkit
                   if [ "${{ steps.debs.outputs.cache-hit }}" != "true" ]; then mkdir -p ~/apt-debs && cp /var/cache/apt/archives/*.deb ~/apt-debs/; fi
             - run: pnpm build:design
+            - run: pnpm design:palette-runtime
             - run: pnpm design:ios-tap
             # Screenshots of each design state at the frame sizes, light and dark, named like the
             # frames of the design commit pinned in design.lock: the current look and the new look.
@@ -79,7 +80,7 @@ jobs:
             - run: pnpm design:sw-update
             - run: pnpm design:chat-recall-developer --strict
             # The activity pill in the new Chats look: 8px above the bar, level with the jump arrow,
-            # and fixed while the thread scrolls.
+            # fixed while the thread scrolls, and with a visibility-aware elapsed-action clock.
             - run: pnpm design:chat-activity --strict
             - run: pnpm design:voice-bar
             - run: pnpm design:chat-drop
@@ -88,6 +89,7 @@ jobs:
             - run: pnpm design:chat-find-usage
             - run: pnpm design:phone-usage-sheet
             - run: pnpm design:file-preview
+            - run: pnpm design:item-panel --strict
             - run: pnpm design:preview-narrow
             - run: pnpm design:toasts
             - run: pnpm design:chat-surfaces
@@ -162,6 +164,7 @@ jobs:
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
+            - run: pnpm design:sidebar-subagents --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:reply-cards --strict
@@ -177,13 +180,16 @@ jobs:
             # the prototype's gutters (design/composer-width-reference.json), within 1px.
             # Wide chat panes instead share the approved 14px lane.
             - run: pnpm design:composer-width --strict
+            - run: pnpm design:composer-type --strict
             # Every non-reader chat row fills the prototype lane at phone and desktop widths.
             - run: pnpm design:chat-lane --strict
+            - run: pnpm design:chat-sent --strict
             - run: pnpm design:steps-card --strict
             # The Projects page, project page and mission page against the prototype's numbers
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off
             # by more than its tolerance fails, except the known differences listed in the script.
             - run: pnpm design:projects-pages --strict
+            - run: pnpm design:all-projects-tiles --strict
             - run: pnpm design:usage-overview
             - run: node scripts/design/confirm-sheets.mjs --strict
             # The new frame's rail measured against the prototype's numbers (design/rail-reference.json):
@@ -191,6 +197,7 @@ jobs:
             - run: pnpm design:rail --strict
             - run: pnpm design:people --strict
             - run: pnpm design:sheet-titles --strict
+            - run: pnpm design:header-baselines --strict
             - run: pnpm design:sharing --strict
             # The production build: the manifest makes the app installable (Chrome's own verdict plus
             # the fields other platforms need), and the service worker never answers or stores API or

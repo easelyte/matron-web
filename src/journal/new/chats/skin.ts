@@ -10,6 +10,7 @@ Please see LICENSE files in the repository root for full details.
  * chats-look.ts when the look is on.
  */
 
+import "../legacy-palette.pcss";
 import "../primitives/primitives.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";
@@ -64,7 +65,7 @@ export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
 export { quietSystemEvent, quietTranscript } from "./quiet-system";
-export { quietLine, quietNoticePresentation } from "./QuietLine";
+export { eventRowDecoration, quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
 export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
 export { ItemRef } from "./item-ref";

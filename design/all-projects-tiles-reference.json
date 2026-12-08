@@ -1,0 +1,334 @@
+{
+  "390-light": {
+    "grid": {
+      "width": 358,
+      "columns": 2,
+      "columnGap": 8
+    },
+    "card": {
+      "width": 175,
+      "height": 254,
+      "borderRadius": 12,
+      "borderWidth": 1,
+      "background": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "borderColour": [
+        216,
+        209,
+        197,
+        255
+      ]
+    },
+    "art": {
+      "height": 150
+    },
+    "body": {
+      "paddingLeft": 8,
+      "paddingTop": 8
+    },
+    "title": {
+      "fontSize": 15,
+      "fontWeight": 600,
+      "colour": [
+        27,
+        24,
+        21,
+        255
+      ],
+      "lineHeight": 21,
+      "height": 39.2
+    },
+    "moved": {
+      "fontSize": 12,
+      "fontWeight": 400,
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "gapAbove": 6
+    },
+    "marks": {
+      "columnGap": 8,
+      "height": 18,
+      "gapAbove": 6
+    },
+    "pill": {
+      "fontSize": 11,
+      "fontWeight": 600,
+      "colour": [
+        130,
+        74,
+        0,
+        255
+      ],
+      "height": 18,
+      "borderRadius": 9,
+      "paddingLeft": 8
+    },
+    "count": {
+      "fontSize": 12,
+      "fontWeight": 400,
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ]
+    }
+  },
+  "390-dark": {
+    "grid": {
+      "width": 358,
+      "columns": 2,
+      "columnGap": 8
+    },
+    "card": {
+      "width": 175,
+      "height": 254,
+      "borderRadius": 12,
+      "borderWidth": 1,
+      "background": [
+        28,
+        36,
+        49,
+        255
+      ],
+      "borderColour": [
+        44,
+        54,
+        70,
+        255
+      ]
+    },
+    "art": {
+      "height": 150
+    },
+    "body": {
+      "paddingLeft": 8,
+      "paddingTop": 8
+    },
+    "title": {
+      "fontSize": 15,
+      "fontWeight": 600,
+      "colour": [
+        230,
+        234,
+        241,
+        255
+      ],
+      "lineHeight": 21,
+      "height": 39.2
+    },
+    "moved": {
+      "fontSize": 12,
+      "fontWeight": 400,
+      "colour": [
+        173,
+        182,
+        195,
+        255
+      ],
+      "gapAbove": 6
+    },
+    "marks": {
+      "columnGap": 8,
+      "height": 18,
+      "gapAbove": 6
+    },
+    "pill": {
+      "fontSize": 11,
+      "fontWeight": 600,
+      "colour": [
+        255,
+        180,
+        82,
+        255
+      ],
+      "height": 18,
+      "borderRadius": 9,
+      "paddingLeft": 8
+    },
+    "count": {
+      "fontSize": 12,
+      "fontWeight": 400,
+      "colour": [
+        173,
+        182,
+        195,
+        255
+      ]
+    }
+  },
+  "1440-light": {
+    "grid": {
+      "width": 1060,
+      "columns": 4,
+      "columnGap": 12
+    },
+    "card": {
+      "width": 256,
+      "height": 249.8,
+      "borderRadius": 12,
+      "borderWidth": 1,
+      "background": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "borderColour": [
+        216,
+        209,
+        197,
+        255
+      ]
+    },
+    "art": {
+      "height": 150
+    },
+    "body": {
+      "paddingLeft": 16,
+      "paddingTop": 14
+    },
+    "title": {
+      "fontSize": 15,
+      "fontWeight": 600,
+      "colour": [
+        27,
+        24,
+        21,
+        255
+      ],
+      "lineHeight": 21,
+      "height": 21
+    },
+    "moved": {
+      "fontSize": 12,
+      "fontWeight": 400,
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ],
+      "gapAbove": 6
+    },
+    "marks": {
+      "columnGap": 8,
+      "height": 18,
+      "gapAbove": 6
+    },
+    "pill": {
+      "fontSize": 11,
+      "fontWeight": 600,
+      "colour": [
+        130,
+        74,
+        0,
+        255
+      ],
+      "height": 18,
+      "borderRadius": 9,
+      "paddingLeft": 8
+    },
+    "count": {
+      "fontSize": 12,
+      "fontWeight": 400,
+      "colour": [
+        92,
+        87,
+        79,
+        255
+      ]
+    }
+  },
+  "1440-dark": {
+    "grid": {
+      "width": 1060,
+      "columns": 4,
+      "columnGap": 12
+    },
+    "card": {
+      "width": 256,
+      "height": 249.8,
+      "borderRadius": 12,
+      "borderWidth": 1,
+      "background": [
+        28,
+        36,
+        49,
+        255
+      ],
+      "borderColour": [
+        44,
+        54,
+        70,
+        255
+      ]
+    },
+    "art": {
+      "height": 150
+    },
+    "body": {
+      "paddingLeft": 16,
+      "paddingTop": 14
+    },
+    "title": {
+      "fontSize": 15,
+      "fontWeight": 600,
+      "colour": [
+        230,
+        234,
+        241,
+        255
+      ],
+      "lineHeight": 21,
+      "height": 21
+    },
+    "moved": {
+      "fontSize": 12,
+      "fontWeight": 400,
+      "colour": [
+        173,
+        182,
+        195,
+        255
+      ],
+      "gapAbove": 6
+    },
+    "marks": {
+      "columnGap": 8,
+      "height": 18,
+      "gapAbove": 6
+    },
+    "pill": {
+      "fontSize": 11,
+      "fontWeight": 600,
+      "colour": [
+        255,
+        180,
+        82,
+        255
+      ],
+      "height": 18,
+      "borderRadius": 9,
+      "paddingLeft": 8
+    },
+    "count": {
+      "fontSize": 12,
+      "fontWeight": 400,
+      "colour": [
+        173,
+        182,
+        195,
+        255
+      ]
+    }
+  }
+}

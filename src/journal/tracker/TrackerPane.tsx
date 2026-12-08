@@ -65,7 +65,8 @@ export function TrackerPane({
     // Memories in the new look replaces the whole Memories view: the list, the open memory and its editor.
     const memoriesLook = useLook("memories");
     // Search in the new look replaces the Search page; its code loads only when it is switched on.
-    const newSearch = useLook("search") === "new" && view === "search";
+    const searchLook = useLook("search");
+    const newSearch = searchLook === "new" && view === "search";
     // In the new frame the rail (or the phone's tab bar) is the way between Projects, For you,
     // Memories and Search, so the new For you, Memories and Search have no tracker bar above them:
     // each screen's own header carries its title and, in the installed window, Back and Forward (SH-8).
@@ -604,8 +605,22 @@ export function TrackerPane({
     // title, close button and tabs give way to them under the new shell (shell.pcss).
     const pageHead =
         newMissionShown || newProjectShown || newProjectsShown || (memoriesLook === "new" && view === "memories");
+    const screenLook =
+        view === "inbox" && selectedProjectId == null
+            ? forYouLook
+            : view === "memories"
+              ? memoriesLook
+              : view === "search"
+                ? searchLook
+                : selectedMissionId != null
+                  ? missionLook
+                  : projectsLook;
     const pane = (
-        <div className="mj_TrackerPane" {...(pageHead ? { "data-head": "page" } : {})}>
+        <div
+            className="mj_TrackerPane"
+            data-palette={screenLook === "current" ? "current" : undefined}
+            {...(pageHead ? { "data-head": "page" } : {})}
+        >
             {screenOwnsTop || (newShell && newProjectsShown) ? null : (
                 <div className="mj_TrackerPane_top">
                     <button
