@@ -89,6 +89,39 @@ describe("Settings sheet (Mac grouped form)", () => {
 
     const sheet = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="dialog"].mj_SettingsSheet');
 
+    it("persists the pin successor offer preference", async () => {
+        const client = signedInClient();
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            journalPins: [
+                {
+                    convo_id: "c1",
+                    label: "Pinned chat",
+                    emoji: "",
+                    position: 0,
+                    device_id: 7,
+                    created_at: 1,
+                    updated_at: 1,
+                    successor: { convo_id: "c2", title: "New chat", created_at: 2 },
+                },
+            ],
+        };
+        const dismiss = jest.spyOn(client, "dismissPinSuccessor").mockResolvedValue();
+        await openSettings(client);
+        const hint = (): Element | null => container.querySelector(".mj_PinSuccessor");
+        const toggle = (): HTMLButtonElement =>
+            sheet()!.querySelector<HTMLButtonElement>('[data-setting="pin-successor-hint"]')!;
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        expect(hint()).toBeNull();
+        await act(async () => toggle().click());
+        expect(toggle().getAttribute("aria-checked")).toBe("true");
+        expect(hint()).not.toBeNull();
+        expect(dismiss).not.toHaveBeenCalled();
+        expect(localStorage.getItem("matron.pinSuccessorHint:https%3A%2F%2Fchat.example:2")).toBe("true");
+        await act(async () => toggle().click());
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+    });
+
     it("opens a labelled dialog with Account, Appearance and Sign out", async () => {
         await openSettings();
         const dialog = sheet()!;

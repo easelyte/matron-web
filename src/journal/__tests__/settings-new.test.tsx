@@ -65,6 +65,7 @@ describe("matchGroups", () => {
     it("matches a group's name or a row label, ignoring case", () => {
         expect(matchGroups("COORD").map((group) => group.key)).toEqual(["coordinator"]);
         expect(matchGroups("file transfers").map((group) => group.key)).toEqual(["coordinator"]);
+        expect(matchGroups("pin").map((group) => group.key)).toEqual(["newChats"]);
         expect(matchGroups("password").map((group) => group.key)).toEqual(["account"]);
         expect(matchGroups("nothing like this")).toEqual([]);
     });
@@ -131,6 +132,19 @@ describe("Settings in the new look", () => {
             input.dispatchEvent(new Event("input", { bubbles: true }));
         });
     };
+
+    it("persists the pin successor offer preference", async () => {
+        await openSettings();
+        await act(async () => navItem("newChats").click());
+        const toggle = (): HTMLButtonElement =>
+            sheet()!.querySelector<HTMLButtonElement>('[data-setting="pin-successor-hint"]')!;
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        await act(async () => toggle().click());
+        expect(toggle().getAttribute("aria-checked")).toBe("true");
+        expect(localStorage.getItem("matron.pinSuccessorHint:https%3A%2F%2Fchat.example:2")).toBe("true");
+        await act(async () => toggle().click());
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
+    });
 
     it("opens the dialog in the new look on Account, with every group in the side list", async () => {
         await openSettings();
