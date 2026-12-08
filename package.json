@@ -89,6 +89,7 @@
         "design:sidebar-subagents": "node scripts/design/sidebar-subagents.mjs",
         "design:subagents": "node scripts/design/subagents.mjs",
         "design:steps-card": "node scripts/design/steps-card.mjs",
+        "design:item-panel": "node scripts/design/item-panel.mjs",
         "design:all-projects-tiles": "node scripts/design/all-projects-tiles.mjs"
     },
     "dependencies": {
