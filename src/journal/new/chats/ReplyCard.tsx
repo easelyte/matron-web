@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { MatronJournalClient } from "../../client";
 import {
     asNumber,
@@ -18,7 +19,8 @@ import {
     type TrackerResolution,
 } from "../../types";
 import { formatClockTime } from "../../date-format";
-import { InlineBody } from "../../tracker/ItemAttachments";
+import { buildTrackerMediaCorpus, InlineBody } from "../../tracker/ItemAttachments";
+import { MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "../../media-viewer";
 import { closedStatusLabel, needsApprovalKey, newestActionSet } from "../../tracker/format";
 import { ApprovalKeySheet } from "../../tracker/ApprovalKeySheet";
 import { TrackerGlyph } from "../../tracker/glyphs";
@@ -151,6 +153,22 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
           : awaiting === "agent"
             ? "With the agent"
             : "Open";
+    // The card's images open the lightbox on this item's own media, at the image tapped. The chat's
+    // viewer only knows the conversation's media, so a card image opened there landed on whatever
+    // media the chat had first.
+    const [viewerMediaId, setViewerMediaId] = useState<string>();
+    const viewerOpenerRef = useRef<HTMLElement | null>(null);
+    const mediaCorpus = useMemo(() => (detail ? buildTrackerMediaCorpus(detail.item, detail.comments) : []), [detail]);
+    const mediaViewerValue = useMemo<MediaViewerContextValue>(
+        () => ({
+            openViewer: (mediaId, opener) => {
+                viewerOpenerRef.current = opener;
+                setViewerMediaId(mediaId);
+            },
+        }),
+        [],
+    );
+    const viewerOpen = viewerMediaId !== undefined && mediaCorpus.some((entry) => entry.mediaId === viewerMediaId);
     const comment = detail?.comments.find((entry) => entry.id === id);
     const body = comment?.body ?? asString(marker.body);
     const hasBody = Boolean(body || comment?.attachments?.length);
@@ -293,13 +311,15 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                 <>
                     {hasBody && (
                         <div ref={content} className={`mj_ReplyCard_body${expanded ? " mj_ReplyCard_expanded" : ""}`}>
-                            <InlineBody
-                                client={client}
-                                body={body}
-                                attachments={comment?.attachments ?? []}
-                                label={`reply-${event.seq}`}
-                                onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
-                            />
+                            <MediaViewerContext.Provider value={mediaViewerValue}>
+                                <InlineBody
+                                    client={client}
+                                    body={body}
+                                    attachments={comment?.attachments ?? []}
+                                    label={`reply-${event.seq}`}
+                                    onTrackerLink={(kind, target) => client.openTrackerLink(kind, target)}
+                                />
+                            </MediaViewerContext.Provider>
                         </div>
                     )}
                     {!hasBody && payload.action === "reopened" && <span>Reopened</span>}
@@ -373,6 +393,19 @@ export function ReplyCard({ client, event }: { client: MatronJournalClient; even
                     )}
                 </>
             )}
+            {/* Portalled to the body so the chat lane's stacking context never caps the lightbox. */}
+            {viewerOpen
+                ? createPortal(
+                      <MediaViewer
+                          client={client}
+                          items={mediaCorpus}
+                          initialMediaId={viewerMediaId}
+                          opener={viewerOpenerRef.current}
+                          onClose={() => setViewerMediaId(undefined)}
+                      />,
+                      document.body,
+                  )
+                : null}
         </div>
     );
 }

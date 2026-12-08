@@ -317,7 +317,7 @@ export function SubChatPane({
                 </div>
                 {!chatsSkin && <div className="mj_ReadOnlyHint">Read-only — subagent transcript</div>}
             </aside>
-            {viewerMediaId && mediaCorpus.length > 0 && (
+            {viewerMediaId && mediaCorpus.some((item) => item.mediaId === viewerMediaId) && (
                 <MediaViewer
                     client={client}
                     items={mediaCorpus}

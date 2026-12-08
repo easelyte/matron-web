@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { answeredLabel, ReplyCard } from "../new/chats/ReplyCard";
+import { MediaViewerContext } from "../media-viewer";
 import { MatronJournalClient } from "../client";
 import type { JournalEvent } from "../types";
 import { trackerComment, trackerItem } from "./tracker-fixtures";
@@ -290,3 +291,59 @@ test.each(["action", "reply"])(
         }
     },
 );
+
+test("a card image opens the lightbox on the item's own media, not the chat's", async () => {
+    const older = { blob_ref: "aa11", mime: "image/png", name: "older.png", size: 2048 };
+    const newest = { blob_ref: "bb22", mime: "image/png", name: "newest.png", size: 2048, width: 800, height: 400 };
+    const first = trackerComment({ id: "c-old", author: "agent", body: "First set", attachments: [older] });
+    const reply = trackerComment({
+        id: "c-new",
+        author: "agent",
+        body: "The redo:\n\n![redo](attachment:bb22)",
+        attachments: [newest],
+    });
+    const client = {
+        subscribe: () => () => undefined,
+        getSnapshot: () => ({ selectedConversationId: "example", conversations: [] }),
+        trackerItemRevision: () => "0:0",
+        readItem: jest
+            .fn()
+            .mockResolvedValue({ item: trackerItem({ num: 42, state: "open" }), comments: [first, reply] }),
+        mediaUrl: jest.fn((id: string) => Promise.resolve(`blob:test/${id}`)),
+        openTrackerLink: jest.fn(),
+    };
+    const chatViewer = jest.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        await act(async () =>
+            root.render(
+                <MediaViewerContext.Provider value={{ openViewer: chatViewer }}>
+                    <ReplyCard
+                        client={client as unknown as MatronJournalClient}
+                        event={{
+                            seq: 1,
+                            ts: 1,
+                            convo_id: "example",
+                            sender: "agent:alice",
+                            type: "item",
+                            payload: { num: 42, title: "Example", comment: { id: "c-new" } },
+                        }}
+                    />
+                </MediaViewerContext.Provider>,
+            ),
+        );
+        const image = host.querySelector<HTMLElement>(".mj_ReplyCard_body .mj_Image_zoomable")!;
+        expect(image.querySelector("img")?.getAttribute("src")).toBe("blob:test/bb22");
+        await act(async () => image.click());
+        expect(chatViewer).not.toHaveBeenCalled();
+        const dialog = document.body.querySelector(".mj_MediaViewer_scrim")!;
+        expect(dialog).not.toBeNull();
+        expect(dialog.querySelector(".mj_MediaViewer_count")?.textContent).toBe("2 / 2");
+        expect(dialog.querySelector(".mj_MediaViewer_name")?.textContent).toBe("newest.png");
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});
