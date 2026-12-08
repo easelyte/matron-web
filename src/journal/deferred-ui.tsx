@@ -33,7 +33,7 @@ import { chatOverlayQuery } from "./new/shell/shell-layout";
 import { isMacPlatform, matchShortcut } from "./shortcuts";
 import { ShellHistoryArrows } from "./new/shell/HistoryArrows";
 
-type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").SettingsSheet>;
+type SettingsSheetProps = ComponentProps<typeof import("./SettingsSheet").ConnectedSettingsSheet>;
 type AcceptInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").AcceptInviteSheet>;
 type MintedInviteSheetProps = ComponentProps<typeof import("./PeopleSettings").MintedInviteSheet>;
 type InviteAskSectionProps = ComponentProps<typeof import("./invite-ask").InviteAskSection>;
@@ -172,17 +172,24 @@ export const MediaBrowserSheet = deferred<MediaBrowserSheetProps>(
 );
 
 export const SettingsSheet = deferred<SettingsSheetProps>(
-    () => import("./SettingsSheet").then((module) => module.SettingsSheet),
-    (props, failed) => (
-        <SheetFrame
-            scrimClassName="mj_SettingsScrim"
-            sheetClassName="mj_SettingsSheet"
-            label="Settings"
-            newLook={getLook("settings") === "new"}
-            failed={failed}
-            onClose={props.onClose}
-        />
-    ),
+    () => import("./SettingsSheet").then((module) => module.ConnectedSettingsSheet),
+    (props, failed) =>
+        props.fullscreen ? (
+            <div role="status" aria-label="Settings" aria-busy={!failed}>
+                {failed ? LOAD_FAILED : "Loading…"}
+            </div>
+        ) : (
+            <SheetFrame
+                scrimClassName="mj_SettingsScrim"
+                sheetClassName="mj_SettingsSheet"
+                label="Settings"
+                newLook={getLook("settings") === "new"}
+                failed={failed}
+                onClose={props.onClose}
+            />
+        ),
+    // Settings is not needed on the conversation list, even during startup idle gaps.
+    false,
 );
 
 const CurrentCoordinatorChooserSheet = deferred<CoordinatorChooserProps>(

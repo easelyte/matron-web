@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * Settings in the new look. The sheet keeps the current look's sections and their logic
+ * Settings in the new look. The screen keeps the current look's sections and their logic
  * (SettingsSheet.tsx builds them, including both Coordinator consent switches); this lays
  * them out. Loaded only in the new look.
  *
@@ -14,7 +14,8 @@ Please see LICENSE files in the repository root for full details.
  * nothing measures the window): the list of groups alone, and a group in its place once opened,
  * with a back button; focus moves to the group's heading on open and back to its list entry.
  *
- * Only one group is mounted at a time, so a group loads its data when it is opened. A search that
+ * Wide, only one group is mounted at a time, so a group loads its data when it is opened. The phone
+ * screen shows Account and New chats inline. A search that
  * matches one group shows it; one that matches several lists them to open, rather than mounting
  * (and loading) them all at once.
  *
@@ -23,7 +24,7 @@ Please see LICENSE files in the repository root for full details.
  *
  * Sign out asks first, in place: the button gives way to "Sign out of this device?" with Cancel
  * and Sign out, focus on Cancel. Escape there cancels the question and keeps Settings open (the
- * sheet closes on an Escape that reaches the document, so this one stops short of it).
+ * screen closes on an Escape that reaches the document, so this one stops short of it).
  */
 
 import { EmptyState } from "../primitives/EmptyState";
@@ -31,7 +32,9 @@ import React, { useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "../../icons";
 import { SearchCapsule } from "../primitives/primitives";
+import { useWindowAtMost, SHELL_PHONE_MAX } from "../shell/shell-layout";
 import { DetailBack } from "../shell/BackHistory";
+import { ShellHistoryArrows } from "../shell/HistoryArrows";
 import { ListSplitDivider, useListSplit } from "../shell/ListSplit";
 import { FIRST_GROUP, matchGroups, SETTINGS_GROUPS, type SettingsGroupKey } from "./groups";
 import "../legacy-palette.pcss";
@@ -56,12 +59,14 @@ export function SettingsLayout({
     onClose,
     onSignOut,
     onListPageChange,
+    fullscreen = false,
 }: {
     groups: Record<SettingsGroupKey, React.ReactNode>;
     initialGroup?: SettingsGroupKey;
     phoneDeveloper?: React.ReactNode;
     onClose: () => void;
     onSignOut: () => void;
+    fullscreen?: boolean;
     onListPageChange?: (list: boolean) => void;
 }): React.ReactElement {
     const [selected, setSelectedState] = useState<SettingsGroupKey>(initialGroup ?? lastGroup ?? FIRST_GROUP);
@@ -76,6 +81,8 @@ export function SettingsLayout({
     const deferredQuery = useDeferredValue(query);
 
     const searching = deferredQuery.trim() !== "";
+    const phone = useWindowAtMost(SHELL_PHONE_MAX);
+    const inline = fullscreen && phone && !opened && !searching;
     useEffect(() => onListPageChange?.(!opened && !searching), [opened, searching, onListPageChange]);
     const matches = matchGroups(deferredQuery);
     const single = searching && matches.length === 1 ? matches[0] : undefined;
@@ -116,7 +123,7 @@ export function SettingsLayout({
         focusNext.current = null;
         if (!next) return;
         if (next.to === "nav") {
-            nav.current?.querySelector<HTMLElement>(`[data-group="${next.key}"]`)?.focus();
+            grid.current?.querySelector<HTMLElement>(`.mn_SetNav_item[data-group="${next.key}"]`)?.focus();
             return;
         }
         // Only when the list gave way to the group (narrow); a wide list keeps focus on its entry.
@@ -140,22 +147,67 @@ export function SettingsLayout({
         setQuery("");
         focusNext.current = { to: "nav", key: selected };
     };
+    useEffect(() => {
+        if (!fullscreen) return;
+        const onKey = (event: KeyboardEvent): void => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            event.preventDefault();
+            if (phone && (opened || searching)) {
+                setOpened(false);
+                setQuery("");
+            } else onClose();
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [fullscreen, phone, opened, searching, onClose]);
+
+    const renderNavList = (keys?: SettingsGroupKey[], primary = false): React.ReactElement => (
+        <ul ref={primary ? nav : undefined} className="mn_SetNav_list">
+            {(keys ? keys.flatMap((key) => matches.filter((group) => group.key === key)) : matches).map((group) => (
+                <li key={group.key} data-group-entry={group.key}>
+                    <button
+                        type="button"
+                        className="mn_SetNav_item"
+                        data-group={group.key}
+                        aria-current={!inline && !searching && group.key === selected ? "page" : undefined}
+                        onClick={() => open(group.key)}
+                    >
+                        <span className="mn_SetNav_label">{group.label}</span>
+                        <ChevronRightIcon className="mn_SetNav_chevron" aria-hidden="true" />
+                    </button>
+                </li>
+            ))}
+        </ul>
+    );
     const peoplePage = current?.key === "people" && (opened || searching);
     return (
         <div
             className="mn_Settings"
             data-page={opened || searching ? "group" : "list"}
+            data-opened={opened || undefined}
             data-people-page={peoplePage || undefined}
         >
             <header className="mn_SetHead">
+                {fullscreen && (
+                    <DetailBack
+                        className="mn_SetBack mn_SetScreenBack mn_Glass mn_Glass_capsule"
+                        onClick={opened || searching ? back : onClose}
+                        aria-label={opened || searching ? "Back to Settings" : "Back to More"}
+                    >
+                        <ChevronLeftIcon />
+                    </DetailBack>
+                )}
                 <h2 id="mj-settings-title" className="mn_SetHead_title">
-                    Settings
+                    {fullscreen && phone && opened ? (current?.label ?? "Settings") : "Settings"}
                 </h2>
                 <span className="mn_SetHead_sub">Account, notifications, devices and people</span>
                 <span className="mn_SetHead_space" />
-                <button type="button" className="mn_SetButton mn_SetDone" onClick={onClose}>
-                    Done
-                </button>
+                {fullscreen && !phone && <ShellHistoryArrows at="tracker" />}
+                {!fullscreen && (
+                    <button type="button" className="mn_SetButton mn_SetDone" onClick={onClose}>
+                        Done
+                    </button>
+                )}
             </header>
             {peoplePage && (
                 <header className="mn_SetPeopleHead">
@@ -180,22 +232,17 @@ export function SettingsLayout({
                     <div className="mn_SetSearch">
                         <SearchCapsule value={query} onChange={setQuery} placeholder="Search settings" />
                     </div>
-                    <ul ref={nav} className="mn_SetNav_list">
-                        {matches.map((group) => (
-                            <li key={group.key} data-group-entry={group.key}>
-                                <button
-                                    type="button"
-                                    className="mn_SetNav_item"
-                                    data-group={group.key}
-                                    aria-current={!searching && group.key === selected ? "page" : undefined}
-                                    onClick={() => open(group.key)}
-                                >
-                                    <span className="mn_SetNav_label">{group.label}</span>
-                                    <ChevronRightIcon className="mn_SetNav_chevron" aria-hidden="true" />
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
+                    {inline && <div className="mn_SetInlineAccount">{groups.account}</div>}
+                    {renderNavList(
+                        inline ? ["devices", "people", "boxes", "coordinator", "notifications", "users"] : undefined,
+                        true,
+                    )}
+                    {inline && (
+                        <>
+                            <div className="mn_SetInlineChats">{groups.newChats}</div>
+                            {renderNavList(["forYou", "archive", "appearance"])}
+                        </>
+                    )}
                     {!searching && phoneDeveloper && <div className="mn_SetPhoneDeveloper">{phoneDeveloper}</div>}
                     <div ref={signOutArea} className="mn_SetSignOutArea">
                         {confirmingSignOut ? (
@@ -256,7 +303,7 @@ export function SettingsLayout({
                         <ChevronLeftIcon aria-hidden="true" />
                         <span className="mn_SetBack_label">Settings</span>
                     </DetailBack>
-                    {current ? (
+                    {inline ? null : current ? (
                         <div key={current.key} className="mn_SetGroupWrap">
                             <div className="mn_SetGroup" data-group={current.key}>
                                 {groups[current.key]}

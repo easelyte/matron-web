@@ -58,6 +58,7 @@ import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
 import { lookAttribute, setAllLooks, useLook, useNewSettings, useOldLook } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
+import { SHELL_PHONE_MAX, shellTabBarVisible, useWindowAtMost } from "./new/shell/shell-layout";
 import { dispatchShortcutCommand } from "./shortcuts";
 import { getSnapshot, setTheme, subscribe, type ThemePref } from "./theme";
 import { plainToolCards, setPlainToolCards, subscribePlainToolCards } from "./step-phrases";
@@ -147,7 +148,13 @@ function choicesFor(choices: ReadonlyArray<Choice>, stored: string | null): Read
     return [...choices, { value: selected, label: selected }];
 }
 
-function NewChatDefaults({ client }: { client: MatronJournalClient }): React.ReactElement {
+function NewChatDefaults({
+    client,
+    fullscreen,
+}: {
+    client: MatronJournalClient;
+    fullscreen?: boolean;
+}): React.ReactElement {
     const defaults: DefaultsState | undefined = useSyncExternalStore(
         client.subscribe,
         () => client.getSnapshot().defaults,
@@ -167,11 +174,19 @@ function NewChatDefaults({ client }: { client: MatronJournalClient }): React.Rea
             ) : (
                 <>
                     <div className="mj_SettingsSheet_rows">
-                        {(fresh ? DEFAULT_FIELDS_NEW : DEFAULT_FIELDS).map((field) => {
+                        {(fresh && !fullscreen ? DEFAULT_FIELDS_NEW : DEFAULT_FIELDS).map((field) => {
                             const stored = value ? value[field.key] : undefined;
                             return (
                                 <label key={field.key} className="mj_SettingsSheet_row">
-                                    <span>{field.label}</span>
+                                    <span className={fullscreen ? "mj_SettingsSheet_switchText" : undefined}>
+                                        <span>{field.label}</span>
+                                        {fullscreen && field.key === "default_model" && (
+                                            <span className="mj_SettingsSheet_help">
+                                                Used when a new chat starts without a choice of its own. Box default
+                                                uses each box&apos;s setting.
+                                            </span>
+                                        )}
+                                    </span>
                                     <select
                                         className="mj_SettingsSheet_select"
                                         data-setting={field.key}
@@ -197,10 +212,12 @@ function NewChatDefaults({ client }: { client: MatronJournalClient }): React.Rea
                             );
                         })}
                     </div>
-                    <p className="mj_SettingsSheet_help">
-                        Used when a new chat starts without a choice of its own. Box default uses each box&apos;s
-                        setting.
-                    </p>
+                    {!fullscreen && (
+                        <p className="mj_SettingsSheet_help">
+                            Used when a new chat starts without a choice of its own. Box default uses each box&apos;s
+                            setting.
+                        </p>
+                    )}
                     {defaults?.error && (
                         <p className="mj_SettingsSheet_error" role="alert">
                             {defaults.error}
@@ -946,6 +963,73 @@ export function OldLookSwitch(): React.ReactElement {
     );
 }
 
+/** Read the registered name from the same roster as Devices, whenever Account opens. */
+function AccountDeviceValue({
+    client,
+    deviceId,
+}: {
+    client: MatronJournalClient;
+    deviceId: number;
+}): React.ReactElement {
+    const [name, setName] = useState<string>();
+    useEffect(() => {
+        let active = true;
+        void client.listDevices().then(
+            (devices) => {
+                if (active) setName(devices.find((device) => device.device_id === deviceId)?.name?.trim());
+            },
+            () => {
+                // Older journals may not expose a device roster.
+            },
+        );
+        return () => {
+            active = false;
+        };
+    }, [client, deviceId]);
+
+    return <span title={String(deviceId)}>{name || `Device ${deviceId}`}</span>;
+}
+
+/** Bind the account's settings only when the sheet or page actually opens. */
+export function ConnectedSettingsSheet({
+    setAccountOpen,
+    setCoordinatorSheet,
+    ...props
+}: Pick<React.ComponentProps<typeof SettingsSheet>, "client" | "fullscreen" | "onClose"> & {
+    setAccountOpen: (open: boolean) => void;
+    setCoordinatorSheet: (sheet: { kind: "chooser" | "routines"; fromSettings: true }) => void;
+}): React.ReactElement {
+    const { client } = props;
+    const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
+    const phone = useWindowAtMost(SHELL_PHONE_MAX);
+    const shell = useLook("shell");
+    const openCoordinator = (kind: "chooser" | "routines"): void => {
+        setAccountOpen(false);
+        setCoordinatorSheet({ kind, fromSettings: true });
+    };
+    return (
+        <SettingsSheet
+            {...props}
+            phoneSectionTabs={shell === "new" && phone && shellTabBarVisible(state)}
+            onChooseCoordinator={() => openCoordinator("chooser")}
+            onOpenRoutines={() => openCoordinator("routines")}
+            onSignOut={() => {
+                setAccountOpen(false);
+                void client.signOut();
+            }}
+            session={state.session}
+            connection={state.connection}
+            notices={state.userSettingsUnsupported ? undefined : state.userSettings?.notices}
+            noticesError={state.userSettingsError}
+            autoArchiveDays={state.userSettingsUnsupported ? undefined : state.userSettings?.auto_archive_days}
+            autoArchiveError={state.autoArchiveError}
+            onAutoArchiveChange={(days) => void client.setAutoArchiveDays(days)}
+            onLoadSettings={() => void client.loadSettings()}
+            onNoticesChange={(value) => void client.setNoticesSetting(value)}
+        />
+    );
+}
+
 export function SettingsSheet({
     client,
     session,
@@ -962,6 +1046,7 @@ export function SettingsSheet({
     onSignOut,
     onClose,
     phoneSectionTabs = false,
+    fullscreen = false,
 }: {
     client: MatronJournalClient;
     session?: Session;
@@ -985,6 +1070,7 @@ export function SettingsSheet({
     onSignOut: () => void;
     onClose: () => void;
     phoneSectionTabs?: boolean;
+    fullscreen?: boolean;
 }): React.ReactElement {
     const preference = useSyncExternalStore(subscribe, getSnapshot);
     const [developerView, setDeveloperView] = useShowTheWork();
@@ -1012,8 +1098,9 @@ export function SettingsSheet({
     useEffect(() => {
         const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         sheetRef.current?.focus();
+        if (fullscreen) return;
         const onKey = (event: KeyboardEvent): void => {
-            if (event.key === "Escape") {
+            if (event.key === "Escape" && !event.defaultPrevented) {
                 event.preventDefault();
                 onCloseRef.current();
                 return;
@@ -1071,12 +1158,19 @@ export function SettingsSheet({
     const fresh = settingsLook === "new";
     const accountRows: ReadonlyArray<[string, React.ReactNode]> = [
         ["User", session?.username ?? "Signed out"],
-        ["Server", session?.serverUrl ?? "—"],
-        ["Device", session ? session.deviceId : "—"],
+        ["Server", session?.serverUrl ? (fullscreen ? new URL(session.serverUrl).host : session.serverUrl) : "—"],
+        [
+            "Device",
+            session ? <AccountDeviceValue key={session.deviceId} client={client} deviceId={session.deviceId} /> : "—",
+        ],
         ["Connection", connectionLabel],
     ];
     const securitySettings = (
-        <SecuritySettings client={client} onPasswordChanged={() => setDevicesRevision((n) => n + 1)}>
+        <SecuritySettings
+            accountFirst={fullscreen}
+            client={client}
+            onPasswordChanged={() => setDevicesRevision((n) => n + 1)}
+        >
             {fresh &&
                 accountRows.map(([label, value]) => (
                     <div key={label} className="mj_SettingsSheet_row">
@@ -1265,7 +1359,7 @@ export function SettingsSheet({
         developer: developerGroup(),
         newChats: (
             <>
-                <NewChatDefaults client={client} />
+                <NewChatDefaults client={client} fullscreen={fullscreen} />
             </>
         ),
         boxes: (
@@ -1355,6 +1449,28 @@ export function SettingsSheet({
                 </section>
             ) : null,
     };
+
+    if (fullscreen)
+        return (
+            <div
+                ref={sheetRef}
+                className="mj_SettingsSheet mn_SettingsSheet mn_SettingsScreen"
+                role="region"
+                aria-labelledby="mj-settings-title"
+                tabIndex={-1}
+                {...lookAttribute("new")}
+            >
+                <Suspense fallback={null}>
+                    <SettingsLayout
+                        groups={groups}
+                        phoneDeveloper={developerGroup("-phone")}
+                        onClose={onClose}
+                        onSignOut={onSignOut}
+                        fullscreen
+                    />
+                </Suspense>
+            </div>
+        );
 
     return (
         <div

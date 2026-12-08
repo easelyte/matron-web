@@ -93,6 +93,8 @@ function bundleSizes() {
         "/src/journal/PinDialogs.tsx",
         "/src/journal/files/preview/FilePreview.tsx",
         "/src/journal/new-session-sheet.tsx",
+        "/src/journal/SettingsSheet.tsx",
+        "/src/journal/new/settings/SettingsLayout.tsx",
         "/src/journal/new/file-preview/ItemPreviewPanel.tsx",
         "/src/journal/new/file-preview/FilePreviewRoot.tsx",
     ];

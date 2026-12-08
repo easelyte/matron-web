@@ -486,12 +486,14 @@ export function SecuritySettings({
     client,
     onPasswordChanged,
     children,
+    accountFirst = false,
 }: {
     client: MatronJournalClient;
     /** After a password change, with how many other devices it signed out. */
     onPasswordChanged?: (signedOut: number) => void;
     /** More rows after these (the new look's Account group: user, server, device, connection). */
     children?: React.ReactNode;
+    accountFirst?: boolean;
 }): React.ReactElement | null {
     const [status, setStatus] = useState<TwoFactorStatus>();
     const [admin, setAdmin] = useState(false);
@@ -571,6 +573,7 @@ export function SecuritySettings({
                 {fresh ? "Account" : "Security"}
             </h3>
             <div className="mj_SettingsSheet_rows">
+                {accountFirst && children}
                 <AccountEmailRow client={client} />
                 <ChangePassword client={client} onChanged={onPasswordChanged} />
                 {status && (
@@ -668,7 +671,7 @@ export function SecuritySettings({
                         )}
                     </>
                 )}
-                {children}
+                {!accountFirst && children}
             </div>
             {error && (
                 <p className="mj_SettingsSheet_error" role="alert">
