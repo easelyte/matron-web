@@ -164,8 +164,12 @@ export function offeredItemActions(item: Pick<TrackerItem, "kind" | "state" | "a
 }
 
 /** Whether the user has answered a set of answers (an item's or a comment's own). */
-export function answeredSet(set: { chosen_action?: string | null; chosen_actions?: string[] }): boolean {
-    return !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
+export function answeredSet(set: {
+    chosen_action?: string | null;
+    chosen_actions?: string[];
+    retired?: boolean;
+}): boolean {
+    return !!set.retired || !!set.chosen_action || (set.chosen_actions?.length ?? 0) > 0;
 }
 
 /** A reply retires the outstanding question, even if it did not use an offered label.
@@ -173,7 +177,7 @@ export function answeredSet(set: { chosen_action?: string | null; chosen_actions
  * The thread is in display order (oldest first).
  */
 export function retiredActionSets(
-    item: Pick<TrackerItem, "id" | "chosen_action" | "chosen_actions">,
+    item: Pick<TrackerItem, "id" | "chosen_action" | "chosen_actions" | "retired">,
     thread: readonly TrackerComment[],
 ): Set<string> {
     const retired = new Set<string>();
@@ -209,7 +213,7 @@ export interface NewestActionSet {
  * (`offeredItemActions`). Null when nothing offers answers.
  */
 export function newestActionSet(
-    item: Pick<TrackerItem, "id" | "multi_select" | "chosen_action" | "chosen_actions">,
+    item: Pick<TrackerItem, "id" | "multi_select" | "chosen_action" | "chosen_actions" | "retired">,
     itemActions: string[],
     thread: readonly TrackerComment[],
 ): NewestActionSet | null {

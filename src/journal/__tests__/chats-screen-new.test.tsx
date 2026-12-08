@@ -1101,6 +1101,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await lookOn();
         await settle();
         expect(await openMenu()).toEqual([
+            "Rooms · 1",
             "Media",
             "Usage",
             "Compact context",

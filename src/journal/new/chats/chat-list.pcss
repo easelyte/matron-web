@@ -645,12 +645,15 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* The mission sits in the meta line, as its last item, and truncates when the row is narrow. */
+/* The meta line stays on one line: the mission takes what is left and ends in an ellipsis. */
 [data-look="new"] .mn_ChatRow_mission {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--matron-space-1);
+    display: block;
+    flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: var(--mn-pending-weight-regular);
@@ -659,18 +662,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_ChatRow_mission_link {
     cursor: pointer;
-}
-
-[data-look="new"] .mn_ChatRow_mission svg {
-    flex: none;
-    width: var(--matron-type-label);
-    height: var(--matron-type-label);
-}
-
-[data-look="new"] .mn_ChatRow_mission span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 @media (min-width: 701px) {

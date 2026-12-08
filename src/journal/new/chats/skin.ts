@@ -42,6 +42,7 @@ export {
     JumpGlyph,
     PlayGlyph,
     HeaderSearchButton,
+    headerUsageCompact,
     MicGlyph,
     MissionGlyph,
     MoreGlyph,
@@ -67,7 +68,7 @@ export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 export { quietSystemEvent, quietTranscript } from "./quiet-system";
 export { eventRowDecoration, quietLine, quietNoticePresentation } from "./QuietLine";
 export { FeedbackHost } from "./FeedbackHost";
-export { headerBoxName, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
+export { headerBoxName, namedChatTitle, newHeaderMeters, observeHeaderFit, visibleHeaderMeters } from "./header-fit";
 export { ItemRef } from "./item-ref";
 export { SummaryBody, summaryBlocks } from "./SummaryBody";
 export { withBlockedLinks } from "./markdown-parts";

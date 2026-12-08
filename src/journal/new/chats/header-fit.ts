@@ -25,6 +25,22 @@ export function newHeaderMeters(meters: NonNullable<SessionStatus["limits"]>): N
         .map((entry) => entry.meter);
 }
 
+/** The phone has no inline usage or gauge. Keep the same fold order, counting
+ * only actions that exist, and leave the prototype's 16px of title clearance. */
+export function phoneHeaderStep(
+    available: number,
+    buttonWidth: number,
+    hasRooms: boolean,
+    hasCompact: boolean,
+): number {
+    let count = 4 + Number(hasRooms) + Number(hasCompact);
+    if (available >= count * buttonWidth) return 2;
+    count -= Number(hasRooms);
+    if (available >= count * buttonWidth) return 3;
+    count -= Number(hasCompact);
+    return available >= count * buttonWidth ? 4 : 5;
+}
+
 /** The prototype's narrow bands are measured from the natural second line, not
  * the (already clipped) line left by the previous band. Recompute on resize,
  * metadata/status changes and font load, without showing intermediate bands.
@@ -39,10 +55,59 @@ export function observeHeaderFit(
 ): () => void {
     let active = true;
     const measure = (): void => {
-        if (!active || !header.clientWidth || window.innerWidth <= CHAT_PANE_NARROW_PX) return;
+        if (!active || !header.clientWidth) return;
         const css = getComputedStyle(header);
         const px = (prop: string): number => parseFloat(css.getPropertyValue(prop)) || 0;
         const content = header.clientWidth - px("padding-left") - px("padding-right");
+        if (window.innerWidth <= CHAT_PANE_NARROW_PX) {
+            // The phone prototype draws 36px cells in a 44px capsule. Its
+            // folder and usage are already gone; reserve the natural remaining
+            // meta line (including the mission number) or the 6rem title stub.
+            const meta = header.querySelector<HTMLElement>(".mj_HeaderMeta");
+            const controls = header.querySelector<HTMLElement>(".mj_HeaderControls");
+            const button = controls?.querySelector<HTMLElement>(".mj_IconButton");
+            if (!controls || !button) return;
+            let natural = 0;
+            if (meta) {
+                // The box and model are flex:none on the phone; the folder
+                // is display:none. Their unclipped widths remain available
+                // without taking the meta line out of flow (which would
+                // temporarily change the header height and the scroll anchor).
+                const parts = Array.from(meta.children, (part) => part.getBoundingClientRect().width).filter(Boolean);
+                natural =
+                    parts.reduce((sum, width) => sum + width, 0) +
+                    Math.max(0, parts.length - 1) * (parseFloat(getComputedStyle(meta).columnGap) || 0);
+            }
+            const chip = header.querySelector<HTMLElement>(".mj_MissionChip_trigger");
+            if (chip?.getBoundingClientRect().width) {
+                natural +=
+                    chip.getBoundingClientRect().width +
+                    (parseFloat(getComputedStyle(chip.parentElement!.parentElement!).columnGap) || 0);
+            }
+            const stub = 6 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const leading = Array.from(
+                header.querySelectorAll<HTMLElement>(":scope > .mj_BackButton, :scope > .mn_ChatStatusAvatar"),
+            )
+                .map((element) => element.getBoundingClientRect().width)
+                .filter(Boolean);
+            const controlStyle = getComputedStyle(controls);
+            const available =
+                content -
+                leading.reduce((sum, width) => sum + width, 0) -
+                (leading.length + 1) * px("column-gap") -
+                parseFloat(controlStyle.paddingLeft) -
+                parseFloat(controlStyle.paddingRight) -
+                Math.max(stub, natural) -
+                16;
+            const step = phoneHeaderStep(
+                available,
+                button.getBoundingClientRect().width,
+                hasRooms,
+                contextPercent !== undefined,
+            );
+            setFit((prev) => (prev?.step === step && prev.vitalsHidden ? prev : { step, vitalsHidden: true }));
+            return;
+        }
         // Source: the Claude grid (Context | Week/Fable) fits above 810px,
         // the two-cell Codex account above 670px; their vitals columns at
         // 940px and above 810px respectively.
@@ -138,4 +203,11 @@ export function headerBoxName(state: ClientState, conversation?: Conversation): 
         state.agentDevices?.find((agent) => agent.device_id === conversation?.agent_device_id)?.name?.trim() ||
         conversation?.agent_device_name?.trim()
     );
+}
+
+/** Stable names in the new look, independent of the bridge's generated title. */
+export function namedChatTitle(state: ClientState, id: string): string | undefined {
+    return id === state.coordinatorConvoId
+        ? "Coordinator"
+        : state.journalPins?.find((pin) => pin.convo_id === id)?.label;
 }
