@@ -125,6 +125,19 @@ for (const [width, height] of [
                         (await model.count()) === 1 &&
                         (await first.getAttribute("data-setting")) === "default_model",
                 );
+                if (width === 390) {
+                    const modelTarget =
+                        full && (await model.count()) === 1
+                            ? await model.evaluate((el) => ({
+                                  height: el.getBoundingClientRect().height,
+                                  font: parseFloat(getComputedStyle(el).fontSize),
+                              }))
+                            : null;
+                    check(
+                        "44 px model target, no iOS zoom",
+                        !!modelTarget && modelTarget.height >= 44 && modelTarget.font >= 16,
+                    );
+                }
                 if (full) {
                     if (width === 1440) await page.keyboard.press("Escape");
                     else await page.locator(".mn_SetScreenBack").click();
