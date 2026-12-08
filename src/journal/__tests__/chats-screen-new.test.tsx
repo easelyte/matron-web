@@ -1745,7 +1745,7 @@ describe("new chat screen: the activity pill", () => {
         expect(pill!.parentElement!.querySelector(":scope > .mj_StopTurn")).not.toBeNull();
         expect(container.querySelectorAll('[data-spec="chat.activity"]')).toHaveLength(1);
         expect(container.textContent).toContain("Message 3 of the turn.");
-        expect(pill!.textContent).toMatch(/^(Working…|Thinking…|Running)/);
+        expect(pill!.textContent).toMatch(/^(Working|Thinking|Running.*?) · \d+ s$/);
         // The turn's card no longer carries a "Working…" line where the turn began.
         const card = container.querySelector(".mj_TurnCard");
         expect(card).not.toBeNull();
