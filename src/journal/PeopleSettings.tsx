@@ -48,7 +48,7 @@ import {
 import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
 import { formatShortDate } from "./date-format";
-import { DeviceSheet, QrCode } from "./DevicesSettings";
+import { DeviceSheet, QrCode, useMounted } from "./DevicesSettings";
 import { type Look, useLook } from "./look";
 import type { Session } from "./types";
 import "./new/people/people.pcss";
@@ -59,17 +59,6 @@ const NewPeople = deferred<React.ComponentProps<typeof import("./new/people/Peop
     (_props, failed) => <p role="status">{failed ? "Couldn't load People." : "Loading…"}</p>,
     false,
 );
-
-function useMounted(): React.RefObject<boolean> {
-    const mounted = useRef(true);
-    useEffect(() => {
-        mounted.current = true;
-        return () => {
-            mounted.current = false;
-        };
-    }, []);
-    return mounted;
-}
 
 const canShare = (): boolean => typeof navigator !== "undefined" && typeof navigator.share === "function";
 

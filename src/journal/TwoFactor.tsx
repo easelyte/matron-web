@@ -30,14 +30,12 @@ import { SignInStepContext } from "./new/signin/step-context";
 import { useLook } from "./look";
 import { copyFeedback, useFeedback } from "./feedback";
 import { copyText } from "./clipboard";
-import { DeviceSheet, QrCode, SettingsActions } from "./DevicesSettings";
+import { DeviceSheet, messageOf, QrCode, SettingsActions } from "./DevicesSettings";
 import { useNewSettings } from "./look";
 import type { TwoFactorSetup, TwoFactorStatus } from "./types";
 
 /** Fewer recovery codes than this left, and Settings suggests making a new set. */
 export const RECOVERY_CODES_LOW = 3;
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : "Something went wrong.");
 
 /** Whether a failed code step has used up its ticket: the user must type their password again. */
 function ticketSpent(error: unknown): boolean {

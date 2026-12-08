@@ -40,6 +40,7 @@ type Internals = {
     database: unknown;
     api: unknown;
     sessionGen: number;
+    history: Map<string, unknown>;
     replaceSnapshot(): Promise<void>;
 };
 
@@ -130,5 +131,25 @@ describe("sync session ownership", () => {
         await client.loadOlderHistory();
 
         expect(db.reconcilePersistedOwnMessages).toHaveBeenCalledTimes(1);
+    });
+
+    it("conversationEvents does not write a page fetched before a resync over the new snapshot", async () => {
+        const { client, internals } = makeClient();
+        const db = fakeDatabase();
+        const page = deferred<{ events: { seq: number }[] }>();
+        internals.database = db;
+        internals.api = {
+            messages: () => page.promise,
+            snapshot: () => Promise.resolve({ seq: 5, conversations: [] }),
+        };
+
+        const done = client.conversationEvents("c2");
+        await internals.replaceSnapshot();
+        expect(db.replaceWithSnapshot).toHaveBeenCalledTimes(1);
+        page.resolve({ events: [{ seq: 1 }] });
+        await done;
+
+        expect(db.putHistory).not.toHaveBeenCalled();
+        expect(internals.history.get("c2")).toBeUndefined();
     });
 });

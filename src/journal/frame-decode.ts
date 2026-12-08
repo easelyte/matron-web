@@ -204,6 +204,7 @@ export function decodeServerFrame(raw: unknown): FrameDecodeResult {
         case "box_defaults":
         case "pins":
         case "archive":
+        case "unread_marks":
         case "notify":
         case "people":
         case "shared":

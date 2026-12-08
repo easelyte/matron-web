@@ -281,7 +281,7 @@ export class SeenTracker {
 
     /** Sends everything pending now. Failed sends are kept for the next flush. */
     public flush(): void {
-        if (this.flushTimer !== undefined) clearTimeout(this.flushTimer);
+        clearTimeout(this.flushTimer);
         this.flushTimer = undefined;
         const failed = this.ledger.drain().filter((op) => !this.send(op));
         if (failed.length === 0) return;
@@ -293,8 +293,8 @@ export class SeenTracker {
 
     /** Signed out: drop everything, unsent seqs included, and stop listening. */
     public reset(): void {
-        if (this.dwellTimer !== undefined) clearTimeout(this.dwellTimer);
-        if (this.flushTimer !== undefined) clearTimeout(this.flushTimer);
+        clearTimeout(this.dwellTimer);
+        clearTimeout(this.flushTimer);
         this.dwellTimer = undefined;
         this.flushTimer = undefined;
         this.unsubscribe?.();
@@ -333,7 +333,7 @@ export class SeenTracker {
     /** Arms the dwell timer for the next row to finish dwelling, and the flush timer when
      *  something is pending. */
     private schedule(): void {
-        if (this.dwellTimer !== undefined) clearTimeout(this.dwellTimer);
+        clearTimeout(this.dwellTimer);
         this.dwellTimer = undefined;
         const deadline = this.ledger.nextDeadline;
         if (deadline !== undefined) {
@@ -449,7 +449,7 @@ export function observeSeenRows({
     window.addEventListener("resize", scheduleReport);
 
     return () => {
-        if (frame !== undefined) cancelAnimationFrame(frame);
+        cancelAnimationFrame(frame as number);
         root.removeEventListener("scroll", scheduleReport);
         window.removeEventListener("resize", scheduleReport);
         mutations.disconnect();

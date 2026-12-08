@@ -1953,42 +1953,10 @@ textarea {
 }
 
 /* Floating Stop control: the Jump-to-bottom pill's shape and tint, on the opposite
-   end of the same trailing edge. */
-.mj_StopTurn {
-    position: absolute;
-    z-index: 2;
-    top: var(--mj-space-2x);
-    right: var(--mj-space-4x);
-    display: inline-flex;
-    width: 36px;
-    height: 36px;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: var(--mj-color-bg-canvas-default);
-    box-shadow: var(--mj-shadow-float);
-    color: var(--mj-color-text-primary);
-    cursor: pointer;
-}
-
-.mj_StopTurn svg {
-    width: 18px;
-    height: 18px;
-}
-
-.mj_StopTurn:hover {
-    background: var(--mj-color-bg-subtle-primary);
-}
-
-.mj_StopTurn:focus-visible {
-    outline: 2px solid var(--mj-color-icon-accent-primary);
-    outline-offset: 2px;
-}
-
-/* "Jump to my last message": once the reader has scrolled away from the tail. It takes the Stop
-   control's slot, or sits just below it while a turn is running, on the same trailing edge. */
+   end of the same trailing edge. "Jump to my last message" shares its look: once the reader has
+   scrolled away from the tail it takes the Stop control's slot, or sits just below it while a
+   turn is running, on the same trailing edge. */
+.mj_StopTurn,
 .mj_JumpToLastOwn {
     position: absolute;
     z-index: 2;
@@ -2012,15 +1980,18 @@ textarea {
     top: calc(var(--mj-space-2x) * 2 + 36px);
 }
 
+.mj_StopTurn svg,
 .mj_JumpToLastOwn svg {
     width: 18px;
     height: 18px;
 }
 
+.mj_StopTurn:hover,
 .mj_JumpToLastOwn:hover {
     background: var(--mj-color-bg-subtle-primary);
 }
 
+.mj_StopTurn:focus-visible,
 .mj_JumpToLastOwn:focus-visible {
     outline: 2px solid var(--mj-color-icon-accent-primary);
     outline-offset: 2px;

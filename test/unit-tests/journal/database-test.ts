@@ -50,6 +50,16 @@ describe("JournalDatabase", () => {
         expect(applied.filter(Boolean)).toHaveLength(1);
     });
 
+    it.each([Number.NaN, 1.5, -1, "7"])("rejects a snapshot whose seq %p is not a usable cursor", async (seq) => {
+        const database = await JournalDatabase.open("https://journal.example", 1, "alice");
+        await database.replaceWithSnapshot({ seq: 3, conversations: [] });
+
+        await expect(database.replaceWithSnapshot({ seq: seq as number, conversations: [] })).rejects.toThrow(
+            "malformed snapshot seq",
+        );
+        expect(await database.cursor()).toBe(3);
+    });
+
     it("applies ordered frames atomically and ignores replay duplicates", async () => {
         const database = await JournalDatabase.open("https://journal.example", 1, "alice");
         await database.replaceWithSnapshot({

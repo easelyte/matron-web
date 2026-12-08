@@ -34,10 +34,15 @@ Please see LICENSE files in the repository root for full details.
 import { JournalApi, JournalApiError } from "./api";
 import { notificationTag, parseConvoHash } from "./push-shared";
 import { WebPushRegistrar } from "./web-push";
-import { isTabFocused, isTabVisible, watchTabFocus } from "./viewing";
 
-import type { LiveListener, MatronJournalClient } from "./client";
-import { effectiveUnread } from "./conversation-flags";
+import {
+    effectiveUnread,
+    isTabFocused,
+    isTabVisible,
+    type LiveListener,
+    type MatronJournalClient,
+    watchTabFocus,
+} from "./client";
 import { isJoinedRoom } from "./conversation-rooms";
 import { displayTitle } from "./SessionTag";
 import {
@@ -836,7 +841,7 @@ export class DesktopNotifier {
         const doc = this.env.document;
         if (doc && this.baseTitle !== undefined) doc.title = doc.title.replace(TITLE_COUNT, "") || this.baseTitle;
         this.lastBadge = -1;
-        if (this.expiryTimer !== undefined) clearTimeout(this.expiryTimer);
+        clearTimeout(this.expiryTimer);
         this.expiryTimer = undefined;
     }
 
@@ -1132,7 +1137,7 @@ export class DesktopNotifier {
 
     /** Wakes when the soonest running mute ends, so the bell-slash goes away on time. */
     private scheduleMuteExpiry(now: number): void {
-        if (this.expiryTimer !== undefined) clearTimeout(this.expiryTimer);
+        clearTimeout(this.expiryTimer);
         this.expiryTimer = undefined;
         const ends = (this.settingsSnapshot.view?.convos ?? [])
             .map((row) => row.mute_until)

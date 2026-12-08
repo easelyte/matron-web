@@ -5,7 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { JournalConnection, MAX_JOURNAL_BATCH } from "../../../src/journal/connection";
+import {
+    JournalConnection,
+    MAX_CLIENT_REPLAY,
+    MAX_JOURNAL_BATCH,
+    OFFLINE_NOTICE,
+    RECONNECTING_NOTICE,
+} from "../../../src/journal/connection";
 import { type JournalEvent, type ServerFrame } from "../../../src/journal/types";
 
 type FakeSocket = {
@@ -144,6 +150,7 @@ describe("JournalConnection abandoned sockets", () => {
     });
 
     it("does not apply a queued run after an earlier run failed", async () => {
+        jest.spyOn(console, "warn").mockImplementation(() => undefined);
         const { made, connection, order, callbacks } = setup({ cursor: 100 });
         let fail!: (error: Error) => void;
         callbacks.onJournalBatch.mockReturnValueOnce(new Promise<void>((_, reject) => (fail = reject)));
@@ -157,7 +164,7 @@ describe("JournalConnection abandoned sockets", () => {
         deliver(made[0], journal(102));
         fail(new Error("quota"));
         await flush();
-        expect(callbacks.onState).toHaveBeenCalledWith("offline", "quota");
+        expect(callbacks.onState).toHaveBeenCalledWith("offline", RECONNECTING_NOTICE);
         expect(order).not.toContain("batch:102");
         connection.stop();
     });
@@ -179,6 +186,130 @@ describe("JournalConnection abandoned sockets", () => {
 
         expect(callbacks.onSnapshotRequired).toHaveBeenCalledTimes(1);
         expect(made).toHaveLength(2);
+        connection.stop();
+    });
+
+    it("drops a late replay from a socket that a manual reconnect replaced", async () => {
+        const { made, connection, order } = setup({ cursor: 100 });
+        connection.start();
+        await open(made[0]);
+        // Stalled before hello_ok: the manual reconnect replaces it.
+        connection.reconnectNow();
+        expect(made).toHaveLength(2);
+        await open(made[1]);
+        // The old socket's welcome and replay were already on their way; the new one replays too.
+        deliver(made[0], { kind: "control", op: "hello_ok", seq: 102 });
+        deliver(made[0], journal(101));
+        deliver(made[0], journal(102));
+        deliver(made[1], { kind: "control", op: "hello_ok", seq: 102 });
+        deliver(made[1], journal(101));
+        deliver(made[1], journal(102));
+        await flush();
+
+        expect(order).toEqual(["batch:101,102"]);
+        connection.stop();
+    });
+});
+
+describe("JournalConnection banner text", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
+    it("publishes plain words for a close reason and logs the reason", async () => {
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        const { made, connection, callbacks } = setup();
+        connection.start();
+        await open(made[0]);
+        made[0].onclose?.(new CloseEvent("close", { code: 4000, reason: "welcome timeout" }));
+
+        expect(callbacks.onState).toHaveBeenLastCalledWith("connecting", RECONNECTING_NOTICE);
+        expect(warn).toHaveBeenCalledWith("matron:connection", { state: "connecting", reason: "welcome timeout" });
+        connection.stop();
+    });
+
+    it("publishes plain words for a failed snapshot and logs the error", async () => {
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        const { made, connection, callbacks } = setup();
+        callbacks.onSnapshotRequired.mockRejectedValueOnce(new Error("malformed snapshot seq"));
+        connection.start();
+        await open(made[0]);
+        deliver(made[0], { kind: "control", op: "snapshot_required" });
+        await flush();
+
+        expect(callbacks.onState).toHaveBeenCalledWith("connecting", RECONNECTING_NOTICE);
+        const published = callbacks.onState.mock.calls.map(([, text]) => text);
+        expect(published).not.toContain("malformed snapshot seq");
+        expect(warn).toHaveBeenCalledWith("matron:connection", {
+            state: "connecting",
+            reason: "Error: malformed snapshot seq",
+        });
+        connection.stop();
+    });
+
+    it("says the network is gone when the browser goes offline", () => {
+        jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        const { connection, callbacks } = setup();
+        connection.start();
+        jest.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        window.dispatchEvent(new Event("offline"));
+
+        expect(callbacks.onState).toHaveBeenLastCalledWith("offline", OFFLINE_NOTICE);
+        connection.stop();
+    });
+});
+
+describe("JournalConnection resync loop guard", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
+    function hello(socket: FakeSocket): Record<string, unknown> {
+        return JSON.parse(socket.send.mock.calls[0][0] as string) as Record<string, unknown>;
+    }
+
+    it("reconnects without the client valve after two consecutive snapshots", async () => {
+        const { made, connection, callbacks } = setup({ cursor: 100 });
+        connection.start();
+        for (let i = 0; i < 2; i++) {
+            await open(made[i]);
+            expect(hello(made[i]).max_replay).toBe(MAX_CLIENT_REPLAY);
+            // The account outran the valve again while the previous snapshot was loading.
+            deliver(made[i], { kind: "control", op: "hello_ok", seq: 100 + MAX_CLIENT_REPLAY + 1 });
+            await flush();
+            jest.advanceTimersByTime(0);
+        }
+        expect(callbacks.onSnapshotRequired).toHaveBeenCalledTimes(2);
+        await open(made[2]);
+        expect(hello(made[2])).not.toHaveProperty("max_replay");
+        deliver(made[2], { kind: "control", op: "hello_ok", seq: 100 + MAX_CLIENT_REPLAY + 1 });
+        await flush();
+
+        expect(callbacks.onSnapshotRequired).toHaveBeenCalledTimes(2);
+        expect(callbacks.onState).toHaveBeenLastCalledWith("online");
+        connection.stop();
+    });
+
+    it("keeps the valve after a welcome resets the streak", async () => {
+        jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        const { made, connection } = setup({ cursor: 100 });
+        connection.start();
+        await open(made[0]);
+        deliver(made[0], { kind: "control", op: "hello_ok", seq: 100 + MAX_CLIENT_REPLAY + 1 });
+        await flush();
+        jest.advanceTimersByTime(0);
+        await open(made[1]);
+        deliver(made[1], { kind: "control", op: "hello_ok", seq: 110 });
+        await flush();
+        made[1].onclose?.(new CloseEvent("close", { code: 1006 }));
+        jest.runOnlyPendingTimers();
+        await open(made[2]);
+
+        expect(hello(made[2]).max_replay).toBe(MAX_CLIENT_REPLAY);
         connection.stop();
     });
 });

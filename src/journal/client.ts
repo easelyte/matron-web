@@ -74,13 +74,19 @@ import {
 } from "./pins";
 import { isAgentRoomTitle, isStartCommand, NEW_CONVERSATION_STALE_MS, startedSessionIntents } from "./needs-you";
 import { SeenTracker } from "./seen-tracker";
+// Re-exported for the conversation list so the bundler inlines these modules here.
+export { observeSeenRows } from "./seen-tracker";
+export { effectiveUnread, watchTabFocus };
+export { isTabFocused, isTabVisible } from "./viewing";
+export { isAgentRoomTitle, needsYouByConversation, projectsNeedsYou } from "./needs-you";
 import {
-    type ArchiveDelta,
-    applyArchiveChanges,
-    archiveBatches,
-    parseArchiveDelta,
-    readArchiveSince,
-    writeArchiveSince,
+    type IdDelta,
+    type SyncedSetName,
+    applyIdChanges,
+    idBatches,
+    parseIdDelta,
+    readSince,
+    writeSince,
 } from "./server-archive";
 import { appendFeedPage, kindsWithMore } from "./tracker/projectActivity";
 import { CHAT_TASKS_DONE_FETCH, chatTaskSections, planTaskMove } from "./tracker/chat-tasks";
@@ -343,6 +349,9 @@ export const RPC_CREATE_WATCHDOG_MS = 30_000;
 export const RPC_CREATE_STALLED_NOTICE =
     "New session is still starting — it will appear once it syncs. Refresh if it doesn't.";
 const BACKFILL_SNAPSHOT_TIMEOUT_MS = 10_000;
+// Deadline for the snapshot a sync resync waits on: a held request must reject into the connection's
+// retry ladder rather than leave sync offline until the transport gives up.
+const RESYNC_SNAPSHOT_TIMEOUT_MS = 30_000;
 // How long after start-up the one-off room-membership backfill reads its snapshot, so it never
 // competes with the first paint and the first history read.
 const MEMBERSHIP_BACKFILL_DELAY_MS = 5_000;
@@ -367,6 +376,14 @@ export function uploadTimeoutMsFor(sizeBytes: number): number {
 }
 
 // Client-local per-session flag stores. Archive key string is UNCHANGED (zero migration).
+// Per-store health flags (see the storeHydrated / storeWritable fields), all set to `value`.
+const allStores = (value: boolean) => ({
+    archive: value,
+    pinned: value,
+    favorite: value,
+    unread: value,
+    collapsed: value,
+});
 export const archiveStore: IdSetStore = makeIdSetStore(
     "matron_journal_archived_conversations_v1",
     "archived-conversations",
@@ -381,6 +398,19 @@ export const collapsedSubagentStore: IdSetStore = makeIdSetStore(
     "matron_journal_collapsed_subagents_v1",
     "collapsed-subagents",
 );
+// Each persisted id set by state key: its store and health-flag name.
+const FLAGS = {
+    archivedIds: [archiveStore, "archive"],
+    pinnedIds: [pinnedStore, "pinned"],
+    favoriteIds: [favoriteStore, "favorite"],
+    unreadOverrideIds: [unreadStore, "unread"],
+    collapsedSubagentParentIds: [collapsedSubagentStore, "collapsed"],
+} as const;
+type FlagKey = keyof typeof FLAGS;
+const FLAG_ENTRIES = Object.entries(FLAGS) as [FlagKey, (typeof FLAGS)[FlagKey]][];
+// The journal-synced sets (src/journal/server-archive.ts) and the state they cache.
+const SYNCED = { archive: "archivedIds", unread_marks: "unreadOverrideIds" } as const;
+const SYNCED_NAMES = Object.keys(SYNCED) as SyncedSetName[];
 
 interface ConversationHistoryState {
     initialized: boolean;
@@ -716,6 +746,8 @@ export class MatronJournalClient {
     private readonly history = new Map<string, ConversationHistoryState>();
     // refreshConversationTail(): one request per conversation per session (settled or in flight).
     private readonly conversationTailFetches = new Map<string, Promise<boolean>>();
+    /** Latest history-load generation per conversation: only the newest load may touch loading/pagination state. */
+    private readonly historyLoadGen = new Map<string, number>();
     // The latest-history-page fetch a spawn consent item made per conversation, keyed
     // `${sessionGen}:${convoId}`: in flight (later reads wait on it) or done (a card that is not in
     // that page is not asked for again). A failed fetch is forgotten so the next read retries.
@@ -805,10 +837,10 @@ export class MatronJournalClient {
     // Per setting: bumped by every journal value from a frame, hello or GET, so a PATCH answer that
     // was sent before one does not overwrite it as the confirmed value.
     private settingsHeardGen = zeroSettingGens();
-    // Journal archive writes per conversation: the state the user last chose, and whether a POST
-    // is in flight. One POST at a time per conversation, always for the latest choice.
-    private archiveWanted = new Map<string, boolean>();
-    private archiveSending = new Set<string>();
+    // Journal-synced set writes per set and conversation (keyed set name + id): the state the user
+    // last chose, and whether a POST is in flight. One POST at a time, always for the latest choice.
+    private wanted = new Map<string, boolean>();
+    private sending = new Set<string>();
     // Coordinator consent switch: bumped by every write, so a GET sent before one is dropped and
     // only the latest write's answer moves the switch; the journal's last known value (where a
     // failed write puts the switch back); and the write chain that keeps PUTs in tap order.
@@ -906,18 +938,21 @@ export class MatronJournalClient {
     // Convo whose watchdog fired and put RPC_CREATE_STALLED_NOTICE up; a later frame for it lifts it.
     private rpcCreateStalledConvo?: string;
     private storageListener?: (event: StorageEvent) => void;
-    private storeHydrated = { archive: true, pinned: true, favorite: true, unread: true, collapsed: true };
-    private storeWritable = { archive: true, pinned: true, favorite: true, unread: true, collapsed: true };
+    private storeHydrated = allStores(true);
+    private storeWritable = allStores(true);
     // The one-time carry-over of browser-local pins to the journal: one run at a time, retried
     // after a failure (the localStorage flag makes a finished import once per server+user).
     private pinImportStarted = false;
     // The journal's list while a carry-over is pending or failed: the sidebar keeps the
     // browser-local set until the import lands, so local pins never vanish mid-import.
     private stagedPins: ConvoPin[] | null = null;
-    // Whether this journal syncs the archive (journal protocol "Archived conversations"): learnt from
-    // hello_ok, or assumed from a stored cursor until then, so an Archive tapped before the first
-    // hello still reaches a journal this browser has synced with.
-    private archiveOnJournal = false;
+    // Whether this journal syncs each set (archive, marked unread): learnt from hello_ok, or assumed
+    // from a stored cursor until then, so a change made before the first hello still reaches a
+    // journal this browser has synced with.
+    private onJournal: Partial<Record<SyncedSetName, boolean>> = {};
+    // A Mark unread the journal counts as 1 when nothing else is unread: only while it syncs.
+    private readonly countsMark = (id: string): boolean =>
+        !!this.onJournal.unread_marks && this.state.unreadOverrideIds.has(id);
 
     public get sessionGeneration(): number {
         return this.sessionGen;
@@ -931,10 +966,6 @@ export class MatronJournalClient {
         this.suspendGuard = guard;
     }
 
-    private allStorageHealthy(): boolean {
-        return Object.values(this.storeHydrated).every(Boolean) && Object.values(this.storeWritable).every(Boolean);
-    }
-
     private logStorageDiag(
         event: "read_fail" | "write_fail" | "degrade" | "recover",
         store: string,
@@ -945,7 +976,9 @@ export class MatronJournalClient {
     }
 
     private storageUnavailable(store: string): boolean {
-        const unavailable = !this.allStorageHealthy();
+        const unavailable = ![...Object.values(this.storeHydrated), ...Object.values(this.storeWritable)].every(
+            Boolean,
+        );
         if (unavailable !== Boolean(this.state.preferencesUnavailable)) {
             this.logStorageDiag(unavailable ? "degrade" : "recover", store, !unavailable);
         }
@@ -1738,11 +1771,11 @@ export class MatronJournalClient {
     }
 
     public pinConversation(id: string): void {
-        if (this.setFlag(pinnedStore, "pinnedIds", id, true)) this.patch({ feedback: { kind: "pinned" } });
+        if (this.setFlag("pinnedIds", id, true)) this.patch({ feedback: { kind: "pinned" } });
     }
 
     public unpinConversation(id: string): void {
-        if (this.setFlag(pinnedStore, "pinnedIds", id, false)) this.patch({ feedback: { kind: "unpinned" } });
+        if (this.setFlag("pinnedIds", id, false)) this.patch({ feedback: { kind: "unpinned" } });
     }
 
     // ── Journal pins (only while state.journalPins is non-null) ─────────────
@@ -1891,15 +1924,15 @@ export class MatronJournalClient {
     }
 
     public favoriteConversation(id: string): void {
-        this.setFlag(favoriteStore, "favoriteIds", id, true);
+        this.setFlag("favoriteIds", id, true);
     }
 
     public unfavoriteConversation(id: string): void {
-        this.setFlag(favoriteStore, "favoriteIds", id, false);
+        this.setFlag("favoriteIds", id, false);
     }
 
     public markConversationUnread(id: string): void {
-        this.setFlag(unreadStore, "unreadOverrideIds", id, true);
+        this.setSynced("unread_marks", id, true);
     }
 
     /**
@@ -1910,7 +1943,7 @@ export class MatronJournalClient {
      */
     public toggleSubagentCollapse(parentId: string): void {
         const collapse = !this.state.collapsedSubagentParentIds.has(parentId);
-        const applied = this.setFlag(collapsedSubagentStore, "collapsedSubagentParentIds", parentId, collapse);
+        const applied = this.setFlag("collapsedSubagentParentIds", parentId, collapse);
         // Collapsing suppresses the parent's child rows. If the reading pane is pointed at one of
         // those now-hidden children, leaving selection there lets the next snapshot resync reject it
         // and swap the pane to an unrelated top-level convo. Fold selection UP to the (still-visible)
@@ -1946,7 +1979,9 @@ export class MatronJournalClient {
         const conversation = this.state.conversations.find((candidate) => candidate.id === conversationId);
         if (!conversation) return true;
         const cleared = this.clearUnreadOverride(conversationId);
-        if (conversation.unread_count > 0) this.scheduleRead(conversationId, conversation.last_seq, 0);
+        // Mark read is sent even when the mark could not be cleared here; once it was cleared, a mark
+        // from another device before the read goes out holds the read again.
+        if (conversation.unread_count > 0) this.scheduleRead(conversationId, conversation.last_seq, 0, !cleared);
         return cleared;
     }
 
@@ -1984,9 +2019,17 @@ export class MatronJournalClient {
         const database = this.database;
         const api = this.api;
         const gen = this.sessionGen;
-        const ownsLoad = (): boolean => this.sessionGen === gen && this.database === database && this.api === api;
         const history = this.history.get(conversationId) ?? { initialized: false, hasMore: true };
         if (history.initialized && !history.hasMore) return;
+        const loadGen = (this.historyLoadGen.get(conversationId) ?? 0) + 1;
+        this.historyLoadGen.set(conversationId, loadGen);
+        // A resync can reset loadingHistory while a load is pending and start a newer one; the older
+        // load then stops owning the loading flag and pagination state.
+        const ownsLoad = (): boolean =>
+            this.sessionGen === gen &&
+            this.database === database &&
+            this.api === api &&
+            this.historyLoadGen.get(conversationId) === loadGen;
 
         this.patch({ loadingHistory: true });
         try {
@@ -2282,7 +2325,7 @@ export class MatronJournalClient {
             try {
                 this.patch({ sendTick: this.state.sendTick + 1 });
             } catch (error) {
-                console.warn("matron: post-send state update failed (message still queued)", error);
+                console.warn("matron: post-send state update failed", error);
             }
         }
         // Everything after the durable write is best-effort and must never reject sendMessage or
@@ -2291,13 +2334,13 @@ export class MatronJournalClient {
             try {
                 await this.refreshSelectedConversation(conversationId);
             } catch (error) {
-                console.warn("matron: post-send refresh failed (message still queued)", error);
+                console.warn("matron: post-send refresh failed", error);
             }
         })();
         try {
             this.sendPendingMessage(message, connection);
         } catch (error) {
-            console.warn("matron: post-send dispatch threw (message still queued)", error);
+            console.warn("matron: post-send dispatch threw", error);
         }
         return true;
     }
@@ -3461,14 +3504,16 @@ export class MatronJournalClient {
             // in step, rather than fetching the same page beside it.
             if (this.state.loadingHistory) await this.historyLoadSettled(conversationId);
             else if (api && !this.history.get(conversationId)?.initialized) await this.loadOlderHistory();
-            return this.database === db ? db.events(conversationId) : [];
-        }
-        if (api && !this.history.get(conversationId)?.initialized) {
+        } else if (api && !this.history.get(conversationId)?.initialized) {
+            // A resync wipes stored events and bumps every historyLoadGen: registered there, a page
+            // fetched before it (or before a session change) is dropped rather than written after it.
+            const loadGen = this.historyLoadGen.get(conversationId) ?? 0;
+            this.historyLoadGen.set(conversationId, loadGen);
+            const ownsLoad = (): boolean => this.historyLoadGen.get(conversationId) === loadGen && this.database === db;
             try {
                 const response = await api.messages(conversationId, undefined, HISTORY_PAGE_SIZE);
-                if (this.database !== db) return [];
-                await db.putHistory(response.events);
-                if (!this.history.get(conversationId)?.initialized) {
+                if (ownsLoad()) await db.putHistory(response.events);
+                if (ownsLoad() && !this.history.get(conversationId)?.initialized) {
                     const known = this.state.conversations.find((candidate) => candidate.id === conversationId);
                     const emptyWithKnownHistory = response.events.length === 0 && (known?.last_seq ?? 0) > 0;
                     this.history.set(conversationId, {
@@ -3484,7 +3529,7 @@ export class MatronJournalClient {
                 // Offline or refused: show what is stored.
             }
         }
-        return db.events(conversationId);
+        return this.database === db ? db.events(conversationId) : [];
     }
 
     /**
@@ -4246,7 +4291,7 @@ export class MatronJournalClient {
     // A pending refresh turns timed_out at expires_at without any frame: refetch just after it so
     // the card stops saying "Refreshing…" and offers to try again.
     private scheduleBriefingExpiry(latest: BriefingLatest): void {
-        if (this.briefingExpiryTimer !== undefined) window.clearTimeout(this.briefingExpiryTimer);
+        window.clearTimeout(this.briefingExpiryTimer);
         this.briefingExpiryTimer = undefined;
         const expiresAt = latest.refresh?.state === "pending" ? latest.refresh.expires_at : undefined;
         if (expiresAt === undefined) return;
@@ -4902,9 +4947,25 @@ export class MatronJournalClient {
         }
     }
 
-    /** Operator-triggered reconnect (Settings menu / connection banner). */
+    /**
+     * Operator-triggered reconnect: skips any pending backoff and opens a socket now (see
+     * JournalConnection.reconnectNow).
+     */
     public reconnect(): void {
         this.connection?.reconnectNow();
+    }
+
+    /** Snapshot GET that aborts and rejects with `message` after `ms`. */
+    private snapshotWithin(api: JournalApi, ms: number, message: string): Promise<SnapshotResponse> {
+        const controller = new AbortController();
+        let timer: number | undefined;
+        const timeout = new Promise<never>((_resolve, reject) => {
+            timer = window.setTimeout(() => {
+                controller.abort();
+                reject(new Error(message));
+            }, ms);
+        });
+        return Promise.race([api.snapshot(controller.signal), timeout]).finally(() => window.clearTimeout(timer));
     }
 
     public async loadMemories(): Promise<void> {
@@ -5981,9 +6042,9 @@ export class MatronJournalClient {
         this.trackerItemRevisions.clear();
         this.pinImportStarted = false;
         this.stagedPins = null;
-        this.archiveOnJournal = readArchiveSince(session) !== undefined;
+        for (const name of SYNCED_NAMES) this.onJournal[name] = readSince(name, session) !== undefined;
         this.settingsConfirmed = undefined;
-        this.storeHydrated = { archive: true, pinned: true, favorite: true, unread: true, collapsed: true };
+        this.storeHydrated = allStores(true);
         const writeProbeKey = `${archiveStore.storageKey(session)}:__wprobe__`;
         let storeWritable = false;
         try {
@@ -5993,13 +6054,7 @@ export class MatronJournalClient {
         } catch {
             // The bootstrap reads below may still succeed, but writes are unavailable.
         }
-        this.storeWritable = {
-            archive: storeWritable,
-            pinned: storeWritable,
-            favorite: storeWritable,
-            unread: storeWritable,
-            collapsed: storeWritable,
-        };
+        this.storeWritable = allStores(storeWritable);
         for (const controller of this.inFlightUploads.values()) controller.abort();
         this.inFlightUploads.clear();
         this.uploadConvos.clear();
@@ -6015,6 +6070,7 @@ export class MatronJournalClient {
         this.defaultsSaving.clear();
         this.api = new JournalApi(session.serverUrl, session.token);
         this.database = await JournalDatabase.open(session.serverUrl, session.userId, session.username);
+        this.database.marked = this.countsMark;
 
         let cursor = await this.database.cursor();
         const freshInstall = cursor === undefined;
@@ -6032,21 +6088,9 @@ export class MatronJournalClient {
                 !(await this.database.backfillDone()) &&
                 (typeof this.database.outcomeBackfillDue !== "function" || (await this.database.outcomeBackfillDue()))
             ) {
-                const snapshotController = new AbortController();
-                let timeoutTimer: number;
-                const timeout = new Promise<never>((_resolve, reject) => {
-                    timeoutTimer = window.setTimeout(() => {
-                        snapshotController.abort();
-                        reject(new Error("snapshot backfill timeout"));
-                    }, BACKFILL_SNAPSHOT_TIMEOUT_MS);
-                });
-                try {
-                    await this.database.backfillParentLinks(
-                        await Promise.race([this.api.snapshot(snapshotController.signal), timeout]),
-                    );
-                } finally {
-                    window.clearTimeout(timeoutTimer!);
-                }
+                await this.database.backfillParentLinks(
+                    await this.snapshotWithin(this.api, BACKFILL_SNAPSHOT_TIMEOUT_MS, "snapshot backfill timeout"),
+                );
             }
         } catch (error) {
             const permanent = error instanceof Error && error.message.startsWith("malformed");
@@ -6075,38 +6119,9 @@ export class MatronJournalClient {
 
         const conversations = await this.database.conversations();
         const storedConversationId = storedSelectedConversation(session);
-        const archiveRead = archiveStore.read(session);
-        const pinnedRead = pinnedStore.read(session);
-        const favoriteRead = favoriteStore.read(session);
-        const unreadRead = unreadStore.read(session);
-        const collapsedRead = collapsedSubagentStore.read(session);
-        this.storeHydrated.archive = archiveRead.ok;
-        this.storeHydrated.pinned = pinnedRead.ok;
-        this.storeHydrated.favorite = favoriteRead.ok;
-        this.storeHydrated.unread = unreadRead.ok;
-        this.storeHydrated.collapsed = collapsedRead.ok;
-        if (!archiveRead.ok) this.logStorageDiag("read_fail", "archive", false);
-        if (!pinnedRead.ok) this.logStorageDiag("read_fail", "pinned", false);
-        if (!favoriteRead.ok) this.logStorageDiag("read_fail", "favorite", false);
-        if (!unreadRead.ok) this.logStorageDiag("read_fail", "unread", false);
-        if (!collapsedRead.ok) this.logStorageDiag("read_fail", "collapsed", false);
-        const bootstrapTransitionStore = !archiveRead.ok
-            ? "archive"
-            : !pinnedRead.ok
-              ? "pinned"
-              : !favoriteRead.ok
-                ? "favorite"
-                : !unreadRead.ok
-                  ? "unread"
-                  : !collapsedRead.ok
-                    ? "collapsed"
-                    : "all";
-        const bootstrapReadFailed = this.storageUnavailable(bootstrapTransitionStore);
-        const archivedIds = archiveRead.ids;
-        const pinnedIds = pinnedRead.ids;
-        const favoriteIds = favoriteRead.ids;
-        const unreadOverrideIds = unreadRead.ids;
-        const collapsedSubagentParentIds = collapsedRead.ids;
+        const sets = this.rereadIds(session, false);
+        const { archivedIds, pinnedIds, collapsedSubagentParentIds } = sets;
+        const bootstrapReadFailed = this.storageUnavailable(this.firstUnreadableStore());
         const selectedConversation = firstSelectableConversation(
             conversations,
             storedConversationId,
@@ -6121,11 +6136,7 @@ export class MatronJournalClient {
             session,
             conversations,
             agents: initialSnapshot?.agents ?? (await this.database.snapshotAgents?.()) ?? [],
-            archivedIds,
-            pinnedIds,
-            favoriteIds,
-            unreadOverrideIds,
-            collapsedSubagentParentIds,
+            ...sets,
             preferencesUnavailable: bootstrapReadFailed,
             selectedConversationId: selectedConversation?.id,
             // The last adopted journal pins, until hello_ok brings the current list — unless
@@ -6143,57 +6154,22 @@ export class MatronJournalClient {
                 if (!next || next.token !== currentSession.token) void this.logout("You signed out in another tab.");
                 return;
             }
-            if (event.key === archiveStore.storageKey(currentSession)) {
-                const read = archiveStore.read(currentSession);
-                this.storeHydrated.archive = read.ok;
-                if (read.ok) this.storeWritable.archive = true;
-                if (!read.ok) this.logStorageDiag("read_fail", "archive", false);
-                this.patch({
-                    ...(read.ok ? { archivedIds: read.ids } : {}),
-                    preferencesUnavailable: this.storageUnavailable("archive"),
-                });
-                if (read.ok && this.state.selectedConversationId && read.ids.has(this.state.selectedConversationId)) {
-                    this.clearSelection();
-                }
-            } else if (event.key === pinnedStore.storageKey(currentSession)) {
-                const read = pinnedStore.read(currentSession);
-                this.storeHydrated.pinned = read.ok;
-                if (read.ok) this.storeWritable.pinned = true;
-                if (!read.ok) this.logStorageDiag("read_fail", "pinned", false);
-                this.patch({
-                    ...(read.ok ? { pinnedIds: read.ids } : {}),
-                    preferencesUnavailable: this.storageUnavailable("pinned"),
-                });
-            } else if (event.key === favoriteStore.storageKey(currentSession)) {
-                const read = favoriteStore.read(currentSession);
-                this.storeHydrated.favorite = read.ok;
-                if (read.ok) this.storeWritable.favorite = true;
-                if (!read.ok) this.logStorageDiag("read_fail", "favorite", false);
-                this.patch({
-                    ...(read.ok ? { favoriteIds: read.ids } : {}),
-                    preferencesUnavailable: this.storageUnavailable("favorite"),
-                });
-            } else if (event.key === unreadStore.storageKey(currentSession)) {
-                const read = unreadStore.read(currentSession);
-                this.storeHydrated.unread = read.ok;
-                if (read.ok) this.storeWritable.unread = true;
-                if (!read.ok) this.logStorageDiag("read_fail", "unread", false);
-                this.patch({
-                    ...(read.ok ? { unreadOverrideIds: read.ids } : {}),
-                    preferencesUnavailable: this.storageUnavailable("unread"),
-                });
-            } else if (event.key === collapsedSubagentStore.storageKey(currentSession)) {
-                const read = collapsedSubagentStore.read(currentSession);
-                this.storeHydrated.collapsed = read.ok;
-                if (read.ok) this.storeWritable.collapsed = true;
-                if (!read.ok) this.logStorageDiag("read_fail", "collapsed", false);
-                this.patch({
-                    ...(read.ok ? { collapsedSubagentParentIds: read.ids } : {}),
-                    preferencesUnavailable: this.storageUnavailable("collapsed"),
-                });
-                // Mirror the local toggle: a cross-tab collapse can hide the selected child too.
-                if (read.ok) this.foldSelectionUnderCollapsedParent();
-            }
+            const flagStore = FLAG_ENTRIES.find(([, [store]]) => event.key === store.storageKey(currentSession));
+            if (!flagStore) return;
+            const [field, [store, key]] = flagStore;
+            const read = store.read(currentSession);
+            this.storeHydrated[key] = read.ok;
+            if (read.ok) this.storeWritable[key] = true;
+            else this.logStorageDiag("read_fail", key, false);
+            this.patch({
+                ...(read.ok ? { [field]: read.ids } : {}),
+                preferencesUnavailable: this.storageUnavailable(key),
+            });
+            if (!read.ok) return;
+            const selected = this.state.selectedConversationId;
+            if (key === "archive" && selected && read.ids.has(selected)) this.clearSelection();
+            // Mirror the local toggle: a cross-tab collapse can hide the selected child too.
+            if (key === "collapsed") this.foldSelectionUnderCollapsedParent();
         };
         window.addEventListener("storage", this.storageListener);
         this.emit();
@@ -6210,7 +6186,10 @@ export class MatronJournalClient {
         this.connection = new JournalConnection(session.serverUrl, session.token, {
             canSuspend: () => this.suspendGuard?.() ?? false,
             cursor: async () => (await this.database?.cursor()) ?? cursor ?? 0,
-            archiveSince: () => readArchiveSince(session) ?? 0,
+            helloSince: () => ({
+                archive_since: readSince("archive", session) ?? 0,
+                unread_marks_since: readSince("unread_marks", session) ?? 0,
+            }),
             onFrame: async (frame) => {
                 if (current()) await this.handleFrame(frame);
             },
@@ -6325,192 +6304,192 @@ export class MatronJournalClient {
     }
 
     private setArchived(conversationId: string, archived: boolean): void {
-        const session = this.state.session;
-        if (!session) return;
-        const current = archiveStore.read(session);
-        this.storeHydrated.archive = current.ok;
-        if (!current.ok) {
-            this.logStorageDiag("read_fail", "archive", false);
-            this.patch({
-                controlError: "Couldn't read saved archive — device storage unavailable.",
-                preferencesUnavailable: this.storageUnavailable("archive"),
-            });
-            return;
-        }
-        const next = new Set(current.ids);
-        if (archived) next.add(conversationId);
-        else next.delete(conversationId);
-        try {
-            archiveStore.write(session, next);
-        } catch {
-            this.storeWritable.archive = false;
-            this.logStorageDiag("write_fail", "archive", false);
-            this.patch({
-                controlError: "Couldn't save — device storage is full or unavailable.",
-                preferencesUnavailable: this.storageUnavailable("archive"),
-            });
-            return;
-        }
-        this.storeWritable.archive = true;
-        this.patch({
-            archivedIds: next,
-            feedback: archived ? { kind: "archived", id: conversationId } : { kind: "unarchived" },
-            controlError: undefined,
-            preferencesUnavailable: this.storageUnavailable("archive"),
-        });
+        if (!this.setSynced("archive", conversationId, archived)) return;
+        this.patch({ feedback: archived ? { kind: "archived", id: conversationId } : { kind: "unarchived" } });
         if (archived && conversationId === this.state.selectedConversationId) this.clearSelection();
-        if (this.archiveOnJournal) void this.sendArchive(conversationId, archived);
     }
 
-    // ── Journal-synced archive (src/journal/server-archive.ts) ──────────────
+    // ── Journal-synced sets: archive and marked unread (src/journal/server-archive.ts) ──────────
 
-    /**
-     * POST /archive for an Archive/Unarchive tap. Writes for one conversation go one at a time and
-     * always carry the latest choice, so the journal ends where the user did. A refusal puts the row
-     * back only while that refused state is still the user's latest choice.
-     */
-    private async sendArchive(conversationId: string, archived: boolean): Promise<void> {
-        this.archiveWanted.set(conversationId, archived);
-        if (this.archiveSending.has(conversationId)) return;
-        const api = this.api;
-        const session = this.state.session;
-        if (!api || !session) return;
-        this.archiveSending.add(conversationId);
-        try {
-            let sent: boolean | undefined;
-            while (this.archiveWanted.get(conversationId) !== sent) {
-                const want = this.archiveWanted.get(conversationId)!;
-                try {
-                    await api.setArchived([conversationId], want);
-                    sent = want;
-                } catch (error) {
-                    if (this.api !== api || this.state.session !== session) return;
-                    if (this.archiveWanted.get(conversationId) !== want) continue;
-                    this.archiveWanted.delete(conversationId);
-                    this.writeArchivedIds(
-                        applyArchiveChanges(this.state.archivedIds, [
-                            { convo_id: conversationId, archived_at: want ? null : 0, auto: false },
-                        ]),
-                    );
-                    this.patch({
-                        controlError: `Couldn't ${want ? "archive" : "unarchive"}: ${errorMessage(error)}`,
-                    });
-                    return;
-                }
-            }
-            this.archiveWanted.delete(conversationId);
-        } finally {
-            this.archiveSending.delete(conversationId);
-        }
-    }
-
-    /**
-     * hello_ok's `archive`, on a journal that syncs it. The first sync in this browser asks for the
-     * whole set: the browser-local ids the journal does not have are carried over (Archive on another
-     * device meanwhile is kept too), and only then is the cursor stored, so a failed carry-over is
-     * tried again on the next connect.
-     */
-    private async applyHelloArchive(hello: JournalControlFrame): Promise<void> {
-        const delta = parseArchiveDelta(hello.archive);
-        const session = this.state.session;
-        const api = this.api;
-        // A journal that does not answer archive_since (older, or rolled back) keeps the
-        // browser-local archive; the stored cursor stays for when it syncs again.
-        if (!delta) this.archiveOnJournal = false;
-        if (!delta || !session || !api) return;
-        this.archiveOnJournal = true;
-        if (readArchiveSince(session) !== undefined) {
-            this.applyArchiveDelta(delta);
-            return;
-        }
-        const onJournal = applyArchiveChanges(new Set<string>(), delta.changes);
-        const local = archiveStore.read(session);
-        const toImport = local.ok ? [...local.ids].filter((id) => !onJournal.has(id)) : [];
-        if (!this.writeArchivedIds(new Set([...onJournal, ...toImport]))) return;
-        try {
-            for (const batch of archiveBatches(toImport)) await api.setArchived(batch, true);
-        } catch {
-            return;
-        }
-        if (this.api === api && this.state.session === session) writeArchiveSince(session, delta.at);
-    }
-
-    /** An `archive` frame, or hello_ok's changes since the stored cursor. */
-    private applyArchiveDelta(delta: ArchiveDelta): void {
-        const session = this.state.session;
-        if (!session) return;
-        this.archiveOnJournal = true;
-        const next = applyArchiveChanges(this.state.archivedIds, delta.changes);
-        // The cursor only moves once the set it describes is saved, so a reload never skips a change.
-        // An unwritable store may hold less than is shown, so an unchanged set is written again too.
-        const unsaved = next !== this.state.archivedIds || !this.storeWritable.archive;
-        if (unsaved && !this.writeArchivedIds(next)) return;
-        const since = readArchiveSince(session);
-        if (since !== undefined && delta.at > since) writeArchiveSince(session, delta.at);
-    }
-
-    /** Adopt an archived set from the journal: shown at once, and saved in this browser. Returns
-     *  whether it was saved. */
-    private writeArchivedIds(next: Set<string>): boolean {
-        const session = this.state.session;
-        if (!session) return false;
-        let saved = true;
-        try {
-            archiveStore.write(session, next);
-            this.storeWritable.archive = true;
-        } catch {
-            saved = false;
-            this.storeWritable.archive = false;
-            this.logStorageDiag("write_fail", "archive", false);
-        }
-        const before = this.state.archivedIds;
-        this.patch({ archivedIds: next, preferencesUnavailable: this.storageUnavailable("archive") });
-        // Only a newly archived chat closes; one already open from the Archived tab stays.
-        const selected = this.state.selectedConversationId;
-        if (selected && next.has(selected) && !before.has(selected)) this.clearSelection();
+    /** A tap that adds `id` to or removes it from a synced set: saved here, then sent to a journal
+     *  that syncs the set. Returns whether it was saved. */
+    private setSynced(name: SyncedSetName, id: string, on: boolean): boolean {
+        const saved = this.setFlag(SYNCED[name], id, on);
+        if (saved && this.onJournal[name]) void this.sendSynced(name, id, on);
         return saved;
     }
 
-    private setFlag(
-        store: IdSetStore,
-        stateKey: "pinnedIds" | "favoriteIds" | "unreadOverrideIds" | "collapsedSubagentParentIds",
-        id: string,
-        on: boolean,
-    ): boolean {
+    /**
+     * POST /archive or /unread-marks for a tap. Writes for one conversation go one at a time and
+     * always carry the latest choice, so the journal ends where the user did. A refusal puts the row
+     * back only while that refused state is still the user's latest choice. A refused unread mark
+     * clear (opening a chat, Mark read) is left cleared without an error: the read is what counts.
+     */
+    private async sendSynced(name: SyncedSetName, conversationId: string, on: boolean): Promise<void> {
+        // Keyed per session too, so a write still in flight from before a sign-in never carries this
+        // session's choices.
+        const key = this.sessionGen + name + conversationId;
+        this.wanted.set(key, on);
+        if (this.sending.has(key)) return;
+        const api = this.api;
         const session = this.state.session;
-        if (!session) return false;
+        if (!api || !session) return;
+        // A choice still queued after a sign-out is not sent through the old session.
+        const owns = (): boolean => this.api === api && this.state.session === session;
+        this.sending.add(key);
+        try {
+            let sent: boolean | undefined;
+            while (this.wanted.get(key) !== sent && owns()) {
+                const want = this.wanted.get(key)!;
+                // The set's cursor now: if it moves before a refusal, the journal has spoken since.
+                const at = readSince(name, session);
+                try {
+                    // The count comes back in the live frame, in order with the messages.
+                    await api.setSynced(name, [conversationId], want);
+                    sent = want;
+                } catch (error) {
+                    // Signed out meanwhile, or a newer choice to send: the loop decides.
+                    if (!owns() || this.wanted.get(key) !== want) continue;
+                    this.wanted.delete(key);
+                    if (readSince(name, session) !== at || (name === "unread_marks" && !want)) {
+                        // A refused clear stays cleared, and a refusal after a journal change is
+                        // not put back over it: either way the next hello asks for the whole set (a
+                        // cursor of -1 reads as none), and the journal's state comes back.
+                        writeSince(name, session, -1);
+                        return;
+                    }
+                    this.writeSyncedIds(
+                        name,
+                        applyIdChanges(this.state[SYNCED[name]], [{ convo_id: conversationId, on: !want }]),
+                    );
+                    // Only a mark is left to refuse for unread marks (clears returned above).
+                    const verb = name === "archive" ? (want ? "archive" : "unarchive") : "mark unread";
+                    this.patch({ controlError: `Couldn't ${verb}: ${errorMessage(error)}` });
+                    return;
+                }
+            }
+            this.wanted.delete(key);
+        } finally {
+            this.sending.delete(key);
+        }
+    }
 
-        let storeName: "pinned" | "favorite" | "unread" | "collapsed";
-        switch (stateKey) {
-            case "pinnedIds":
-                storeName = "pinned";
-                break;
-            case "favoriteIds":
-                storeName = "favorite";
-                break;
-            case "unreadOverrideIds":
-                storeName = "unread";
-                break;
-            case "collapsedSubagentParentIds":
-                storeName = "collapsed";
-                break;
-            default: {
-                const _exhaustive: never = stateKey;
-                throw new Error(`unmapped stateKey: ${_exhaustive}`);
+    /**
+     * hello_ok's `archive` or `unread_marks`, on a journal that syncs the set. The first sync in
+     * this browser asks for the whole set: the browser-local ids the journal does not have are
+     * carried over (changes on another device meanwhile are kept too), and only then is the cursor
+     * stored, so a failed carry-over is tried again on the next connect.
+     */
+    private async applyHelloSynced(name: SyncedSetName, hello: JournalControlFrame): Promise<void> {
+        const delta = parseIdDelta(hello[name]);
+        const session = this.state.session;
+        const api = this.api;
+        // A journal that does not answer `<name>_since` (older, or rolled back) keeps the
+        // browser-local set; the stored cursor stays for when it syncs again.
+        this.onJournal[name] = !!delta;
+        if (!delta || !session || !api) return;
+        // Signed out (or in again) meanwhile: nothing more from this hello.
+        const owns = (): boolean => this.api === api && this.state.session === session;
+        // Counts as of the hello: right unless replayed messages follow, which count again. Taken
+        // only once the set is adopted, with no wait before, so a read sent on connect sees the marks.
+        const counts = async (): Promise<void> => {
+            if (hello.seq === (await this.database?.cursor()) && owns()) await this.applyCounts(hello[name]);
+        };
+        if (readSince(name, session) !== undefined) {
+            this.applySyncedDelta(name, delta);
+            return counts();
+        }
+        const onJournal = applyIdChanges(new Set<string>(), delta.changes);
+        const local = FLAGS[SYNCED[name]][0].read(session);
+        // A marked-unread row the journal has cleared (marked and read elsewhere) is not imported.
+        const known = name === "archive" ? onJournal : new Set(delta.changes.map((change) => change.convo_id));
+        // An unreadable local set is not replaced: the carry-over waits for the next connect.
+        if (!local.ok) return;
+        const toImport = [...local.ids].filter((id) => !known.has(id));
+        if (!this.writeSyncedIds(name, new Set([...onJournal, ...toImport]))) return;
+        await counts();
+        try {
+            for (const batch of idBatches(toImport)) {
+                // An id taken out of the set meanwhile (unarchived, read) is not sent back.
+                const still = batch.filter((id) => this.state[SYNCED[name]].has(id));
+                if (still.length && owns()) await api.setSynced(name, still, true);
+            }
+        } catch {
+            return;
+        }
+        if (owns()) writeSince(name, session, delta.at);
+    }
+
+    /** A live `archive` or `unread_marks` frame, or hello_ok's changes since the stored cursor. */
+    private applySyncedDelta(name: SyncedSetName, delta: IdDelta): void {
+        const session = this.state.session;
+        if (!session) return;
+        this.onJournal[name] = true;
+        const ids = this.state[SYNCED[name]];
+        const next = applyIdChanges(ids, delta.changes);
+        // The cursor only moves once the set it describes is saved, so a reload never skips a change.
+        // An unwritable store may hold less than is shown, so an unchanged set is written again too.
+        const unsaved = next !== ids || !this.storeWritable[FLAGS[SYNCED[name]][1]];
+        if (unsaved && !this.writeSyncedIds(name, next)) return;
+        const since = readSince(name, session);
+        if (since !== undefined && delta.at > since) writeSince(name, session, delta.at);
+    }
+
+    /** The journal's `unread_count` for each marked-unread change in `raw` (`{changes}`) that
+     *  carries one (it counts a marked chat with nothing unread as 1), saved and shown. An older
+     *  journal sends none. */
+    private async applyCounts(raw: unknown): Promise<void> {
+        const db = this.database;
+        let saved = false;
+        const changes = (raw as { changes?: unknown } | undefined)?.changes;
+        for (const change of Array.isArray(changes) ? changes : []) {
+            const count = change?.unread_count;
+            if (db && typeof change.convo_id === "string" && Number.isInteger(count) && count >= 0) {
+                await db.markLocallyRead(change.convo_id, 0, count);
+                saved = true;
             }
         }
+        if (saved) await this.refreshConversations();
+    }
 
+    /** Adopt a synced set from the journal: shown at once, and saved in this browser. Returns
+     *  whether it was saved. */
+    private writeSyncedIds(name: SyncedSetName, next: Set<string>): boolean {
+        const stateKey = SYNCED[name];
+        const [store, storeName] = FLAGS[stateKey];
+        let saved = true;
+        try {
+            // Every caller has checked that there is a session.
+            store.write(this.state.session!, next);
+        } catch {
+            saved = false;
+            this.logStorageDiag("write_fail", storeName, false);
+        }
+        this.storeWritable[storeName] = saved;
+        const before = this.state[stateKey];
+        this.patch({ [stateKey]: next, preferencesUnavailable: this.storageUnavailable(storeName) });
+        // Only a newly archived chat closes; one already open from the Archived tab stays.
+        const selected = this.state.selectedConversationId;
+        if (name === "archive" && selected && next.has(selected) && !before.has(selected)) this.clearSelection();
+        return saved;
+    }
+
+    private setFlag(stateKey: FlagKey, id: string, on: boolean): boolean {
+        const session = this.state.session;
+        if (!session) return false;
+        const [store, storeName] = FLAGS[stateKey];
         const current = store.read(session);
         this.storeHydrated[storeName] = current.ok;
         if (!current.ok) {
             this.logStorageDiag("read_fail", storeName, false);
             this.patch({
-                controlError: "Couldn't read saved preference — device storage unavailable.",
+                controlError: `Couldn't read saved ${storeName === "archive" ? "archive" : "preference"} — device storage unavailable.`,
                 preferencesUnavailable: this.storageUnavailable(storeName),
             });
             return false;
         }
-        const next = new Set(current.ids);
+        // After a failed save the shown set holds journal changes the saved one lacks: build on it.
+        const next = new Set(this.storeWritable[storeName] ? current.ids : this.state[stateKey]);
         if (on) next.add(id);
         else next.delete(id);
         try {
@@ -6537,7 +6516,7 @@ export class MatronJournalClient {
         // The in-memory no-op shortcut is only safe after the unread store has hydrated successfully.
         // Otherwise a stale-empty mirror may mask a persisted override, so re-read before deleting.
         if (this.api && this.storeHydrated.unread && !this.state.unreadOverrideIds.has(id)) return true;
-        return this.setFlag(unreadStore, "unreadOverrideIds", id, false);
+        return this.setSynced("unread_marks", id, false);
     }
 
     private agentRpc(agentDeviceId: number, method: string, params: unknown): Promise<RpcReply> {
@@ -6545,10 +6524,6 @@ export class MatronJournalClient {
             this.connection?.agentRequest(agentDeviceId, method, params) ??
             Promise.resolve({ ok: false, origin: "relay", code: "not_connected" })
         );
-    }
-
-    private logRpcCreateDiag(event: "sync_watchdog_fire", conversationId: string): void {
-        console.warn("matron:rpc-create", { event, convo_id: conversationId });
     }
 
     private armRpcCreateWatchdog(conversationId: string): void {
@@ -6576,14 +6551,14 @@ export class MatronJournalClient {
             // Never replace an error already on screen (e.g. the first-task send refused while the
             // convo was still unknown): the later clear would then hide that failure too.
             if (this.state.connectionError) return;
-            this.logRpcCreateDiag("sync_watchdog_fire", conversationId);
+            console.warn("matron:rpc-create", { event: "sync_watchdog_fire", convo_id: conversationId });
             this.rpcCreateStalledConvo = conversationId;
             this.patch({ connectionError: RPC_CREATE_STALLED_NOTICE });
         }, RPC_CREATE_WATCHDOG_MS);
     }
 
     private cancelRpcCreateTimer(): void {
-        if (this.rpcCreateWatchdog !== undefined) window.clearTimeout(this.rpcCreateWatchdog);
+        window.clearTimeout(this.rpcCreateWatchdog);
         this.rpcCreateWatchdog = undefined;
         this.rpcCreateWatchdogConvo = undefined;
         this.rpcCreateWatchdogGen = undefined;
@@ -6604,6 +6579,25 @@ export class MatronJournalClient {
         if (conversationId === undefined || conversationId === this.rpcCreateStalledConvo) this.clearRpcCreateStall();
         if (conversationId !== undefined && this.rpcCreateWatchdogConvo !== conversationId) return;
         this.cancelRpcCreateTimer();
+    }
+
+    /** The first persisted store whose last read failed, else "all". */
+    private firstUnreadableStore(): string {
+        return Object.entries(this.storeHydrated).find(([, ok]) => !ok)?.[0] ?? "all";
+    }
+
+    /** Re-read one persisted id set after a resync; an unreadable store keeps the in-memory ids. */
+    private rereadIds(session: ClientState["session"], keep: boolean): Pick<ClientState, FlagKey> {
+        const sets = {} as Pick<ClientState, FlagKey>;
+        for (const [stateKey, [store, key]] of FLAG_ENTRIES) {
+            const read = session && store.read(session);
+            if (read) {
+                this.storeHydrated[key] = read.ok;
+                if (!read.ok) this.logStorageDiag("read_fail", key, false);
+            }
+            sets[stateKey] = read && (read.ok || !keep) ? read.ids : this.state[stateKey];
+        }
+        return sets;
     }
 
     private async replaceSnapshot(): Promise<void> {
@@ -6630,74 +6624,44 @@ export class MatronJournalClient {
             textStreams: {},
             toolStreams: {},
         });
-        const snapshot = await api.snapshot();
+        const snapshot = await this.snapshotWithin(api, RESYNC_SNAPSHOT_TIMEOUT_MS, "snapshot timeout");
         if (!owns()) return;
+        // The replace below wipes stored events: a history load still in flight (one that began before
+        // or during the snapshot wait) must not record pagination for a page that is about to vanish.
+        this.history.clear();
+        for (const [id, n] of this.historyLoadGen) this.historyLoadGen.set(id, n + 1);
+        this.patch({ loadingHistory: false });
         await db.replaceWithSnapshot(snapshot);
         if (!owns()) return;
         await this.reconcilePersistedOwnMessages(db);
         if (!owns()) return;
         const conversations = keepUnchangedConversations(this.state.conversations, await db.conversations());
         if (!owns()) return;
-        let { archivedIds, pinnedIds, favoriteIds, unreadOverrideIds, collapsedSubagentParentIds } = this.state;
-        const session = this.state.session;
-        if (session) {
-            const archiveRead = archiveStore.read(session);
-            this.storeHydrated.archive = archiveRead.ok;
-            if (!archiveRead.ok) this.logStorageDiag("read_fail", "archive", false);
-            if (archiveRead.ok) archivedIds = archiveRead.ids;
-            const pinnedRead = pinnedStore.read(session);
-            this.storeHydrated.pinned = pinnedRead.ok;
-            if (!pinnedRead.ok) this.logStorageDiag("read_fail", "pinned", false);
-            if (pinnedRead.ok) pinnedIds = pinnedRead.ids;
-            const favoriteRead = favoriteStore.read(session);
-            this.storeHydrated.favorite = favoriteRead.ok;
-            if (!favoriteRead.ok) this.logStorageDiag("read_fail", "favorite", false);
-            if (favoriteRead.ok) favoriteIds = favoriteRead.ids;
-            const unreadRead = unreadStore.read(session);
-            this.storeHydrated.unread = unreadRead.ok;
-            if (!unreadRead.ok) this.logStorageDiag("read_fail", "unread", false);
-            if (unreadRead.ok) unreadOverrideIds = unreadRead.ids;
-            const collapsedRead = collapsedSubagentStore.read(session);
-            this.storeHydrated.collapsed = collapsedRead.ok;
-            if (!collapsedRead.ok) this.logStorageDiag("read_fail", "collapsed", false);
-            if (collapsedRead.ok) collapsedSubagentParentIds = collapsedRead.ids;
-        }
-        const snapshotTransitionStore = !this.storeHydrated.archive
-            ? "archive"
-            : !this.storeHydrated.pinned
-              ? "pinned"
-              : !this.storeHydrated.favorite
-                ? "favorite"
-                : !this.storeHydrated.unread
-                  ? "unread"
-                  : !this.storeHydrated.collapsed
-                    ? "collapsed"
-                    : "all";
+        const sets = this.rereadIds(this.state.session, true);
         const selectedConversation = firstSelectableConversation(
             conversations,
             previousSelection,
-            archivedIds,
-            collapsedSubagentParentIds,
+            sets.archivedIds,
+            sets.collapsedSubagentParentIds,
             opensFirstChat(),
         );
         this.applyJournalPins(pinsFromContainer(snapshot));
         this.patch({
             agents: snapshot.agents ?? this.state.agents,
             conversations,
-            archivedIds,
-            pinnedIds,
-            favoriteIds,
-            unreadOverrideIds,
-            collapsedSubagentParentIds,
+            ...sets,
             selectedConversationId: selectedConversation?.id,
-            preferencesUnavailable: this.storageUnavailable(snapshotTransitionStore),
+            preferencesUnavailable: this.storageUnavailable(this.firstUnreadableStore()),
         });
         // A snapshot can be the first place THIS tab observes a convo's parent link (→ read-only child).
         // Mirror the journal-event path and abort any in-flight upload to a now-child convo so it can't
         // egress to a read-only transcript. Guarded to skip work when idle.
         if (this.uploadConvos.size > 0) this.abortUploadsForChildConvos();
-        if (selectedConversation) await this.selectConversation(selectedConversation.id, { clearUnread: false });
-        else if (this.state.session) storeSelectedConversation(this.state.session, undefined);
+        // Not awaited: the history load has no deadline of its own, and the caller holds the reconnect
+        // gate until this returns. A stalled history request must not keep sync offline.
+        if (selectedConversation) {
+            void this.selectConversation(selectedConversation.id, { clearUnread: false }).catch(() => undefined);
+        } else if (this.state.session) storeSelectedConversation(this.state.session, undefined);
     }
 
     /** The tab was shown, hidden, focused or blurred. Only showing and hiding change what is viewed. */
@@ -6720,7 +6684,7 @@ export class MatronJournalClient {
     private async handleReady(hello?: JournalControlFrame): Promise<void> {
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));
-        if (hello !== undefined) void this.applyHelloArchive(hello);
+        if (hello !== undefined) for (const name of SYNCED_NAMES) void this.applyHelloSynced(name, hello);
         const gen = this.sessionGen;
         const db = this.database;
         const connection = this.connection;
@@ -6834,9 +6798,10 @@ export class MatronJournalClient {
             this.handleBoxDefaultsFrame(frame);
             return;
         }
-        if (frame.kind === "archive") {
-            const delta = parseArchiveDelta(frame);
-            if (delta) this.applyArchiveDelta(delta);
+        if (frame.kind === "archive" || frame.kind === "unread_marks") {
+            const delta = parseIdDelta(frame);
+            if (delta) this.applySyncedDelta(frame.kind, delta);
+            await this.applyCounts(frame);
             return;
         }
         if (frame.kind === "pins") {
@@ -7366,20 +7331,24 @@ export class MatronJournalClient {
         }, 250);
     }
 
-    private scheduleRead(conversationId: string, upToSeq: number, delay = 400): void {
+    private scheduleRead(conversationId: string, upToSeq: number, delay = 400, evenIfMarked?: boolean): void {
         const previous = this.readHighWater.get(conversationId) ?? 0;
         this.readHighWater.set(conversationId, Math.max(previous, upToSeq));
         const currentTimer = this.readTimers.get(conversationId);
-        if (currentTimer !== undefined) window.clearTimeout(currentTimer);
+        window.clearTimeout(currentTimer);
         this.readTimers.set(
             conversationId,
-            window.setTimeout(() => void this.flushRead(conversationId), delay),
+            window.setTimeout(() => void this.flushRead(conversationId, evenIfMarked), delay),
         );
     }
 
-    private async flushRead(conversationId: string): Promise<void> {
+    private async flushRead(conversationId: string, evenIfMarked?: boolean): Promise<void> {
         this.readTimers.delete(conversationId);
         if (!this.database) return;
+        // No read marker for a chat marked unread: the journal would clear the mark. Opening it
+        // again clears the mark first, and reads resume.
+        if (!evenIfMarked && this.state.unreadOverrideIds.has(conversationId))
+            this.readHighWater.delete(conversationId);
         const upToSeq = this.readHighWater.get(conversationId);
         if (upToSeq === undefined) return;
         const sent =
@@ -7408,32 +7377,31 @@ export class MatronJournalClient {
         if (this.state.messageSearch) this.patch({ messageSearch: undefined });
         this.closeGoToNumber();
         for (const timer of this.readTimers.values()) window.clearTimeout(timer);
-        if (this.ackTimer !== undefined) window.clearTimeout(this.ackTimer);
-        if (this.trackerInboxRefetchTimer !== undefined) window.clearTimeout(this.trackerInboxRefetchTimer);
+        window.clearTimeout(this.ackTimer);
+        window.clearTimeout(this.trackerInboxRefetchTimer);
         this.trackerInboxRefetchTimer = undefined;
-        if (this.chatTasksRefetchTimer !== undefined) window.clearTimeout(this.chatTasksRefetchTimer);
+        window.clearTimeout(this.chatTasksRefetchTimer);
         this.chatTasksRefetchTimer = undefined;
         this.chatTasksStaged.clear();
         this.inboxWalking = false;
         this.inboxPendingWrites.clear();
-        if (this.trackerMissionsRefetchTimer !== undefined) window.clearTimeout(this.trackerMissionsRefetchTimer);
+        window.clearTimeout(this.trackerMissionsRefetchTimer);
         this.trackerMissionsRefetchTimer = undefined;
         this.trackerMissionRefetchPending = false;
-        if (this.conversationMissionsRefetchTimer !== undefined)
-            window.clearTimeout(this.conversationMissionsRefetchTimer);
+        window.clearTimeout(this.conversationMissionsRefetchTimer);
         this.conversationMissionsRefetchTimer = undefined;
         this.conversationMissionsCache.clear();
         this.conversationMissionsCacheGen.clear();
-        if (this.trackerItemWorkingRefetchTimer !== undefined) window.clearTimeout(this.trackerItemWorkingRefetchTimer);
+        window.clearTimeout(this.trackerItemWorkingRefetchTimer);
         this.trackerItemWorkingRefetchTimer = undefined;
-        if (this.briefingExpiryTimer !== undefined) window.clearTimeout(this.briefingExpiryTimer);
+        window.clearTimeout(this.briefingExpiryTimer);
         this.briefingExpiryTimer = undefined;
         this.briefingGen += 1;
-        if (this.coordinatorRefetchTimer !== undefined) window.clearTimeout(this.coordinatorRefetchTimer);
+        window.clearTimeout(this.coordinatorRefetchTimer);
         this.coordinatorRefetchTimer = undefined;
         this.coordinatorEpoch += 1;
         this.coordinatorStale = false;
-        if (this.routinesRefetchTimer !== undefined) window.clearTimeout(this.routinesRefetchTimer);
+        window.clearTimeout(this.routinesRefetchTimer);
         this.routinesRefetchTimer = undefined;
         this.routinesGen += 1;
         this.readTimers.clear();

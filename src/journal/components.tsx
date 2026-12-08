@@ -66,12 +66,16 @@ import {
     PREFERENCES_UNAVAILABLE_ERROR,
     type TwoFactorChallenge,
     workerKind,
+    observeSeenRows,
+    isAgentRoomTitle,
+    needsYouByConversation,
+    projectsNeedsYou,
+    effectiveUnread,
 } from "./client";
 import { type DraftStore, makeDraftStore } from "./composer-drafts";
 import { ComposerAttach, useFileDrop } from "./composer-attachments";
 import { isImeComposing, isSendKey, useAutoGrow, useComposerEnterKeyHint } from "./composer-input";
 import { SentMessageHistory } from "./sent-history";
-import { effectiveUnread } from "./conversation-flags";
 import { chipHeadline, chipLabel, isEarlierLink, linkLine, missionSections } from "./conversation-missions";
 import { type RowContextMenu, useRowContextMenu } from "./context-menu";
 import {
@@ -180,7 +184,6 @@ import {
 } from "./icons";
 import { SearchField } from "./search-field";
 import { NAV_RAIL_WIDTH, NavRail, type NavKey } from "./NavRail";
-import { isAgentRoomTitle, needsYouByConversation, projectsNeedsYou } from "./needs-you";
 import {
     formatFullTime,
     formatMessageTime,
@@ -204,7 +207,6 @@ import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
 import { splitTitle } from "./boxes";
 import { groupByDay } from "./sidebar-groups";
-import { observeSeenRows } from "./seen-tracker";
 import { deferred, preloadDeferredUi, useDeferredStatus } from "./lazy";
 const EventRowMenu = deferred(
     () => import(/* webpackChunkName: "event-row-menu" */ "./EventRowMenu").then((m) => m.EventRowMenu),
@@ -302,6 +304,7 @@ import { SubtaskLine } from "./subtask-link";
 import { describeCommand, plainToolCards, subscribePlainToolCards } from "./step-phrases";
 import {
     buildMediaCorpus,
+    formatMediaSize,
     isRenderableInViewer,
     type MediaItem,
     mediaRenderKind,
@@ -552,13 +555,7 @@ export function formatDayDivider(timestamp: number, now: number = Date.now()): s
     return word ? `${word} · ${dateStr}` : dateStr;
 }
 
-export function formatBytes(value: unknown): string | undefined {
-    if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
-    if (value < 1000) return `${value} B`;
-    // Roll over once the KB figure rounds to 1000, so 999,600 reads "1.0 MB", not "1000 KB".
-    if (Math.round(value / 1000) < 1000) return `${Math.round(value / 1000)} KB`;
-    return `${(value / 1000 / 1000).toFixed(1)} MB`;
-}
+export const formatBytes = formatMediaSize;
 
 /** Start only the skins needed by the first signed-in screen, independently of the login request. */
 function preloadSignedInSkins(): Promise<unknown> {
@@ -1939,7 +1936,7 @@ function ConversationListView({
         // leaked callback fires on a LATER tick (or in a later test), finds its opener
         // disconnected, and yanks focus to the search input — a real focus-steal, and the
         // source of the flaky keyboard-focus test.
-        if (restoreFocusFrameRef.current != null) cancelAnimationFrame(restoreFocusFrameRef.current);
+        cancelAnimationFrame(restoreFocusFrameRef.current as number);
         restoreFocusFrameRef.current = requestAnimationFrame(() => {
             restoreFocusFrameRef.current = undefined;
             if (opener && opener.isConnected) opener.focus();
@@ -3326,7 +3323,7 @@ export function useAdaptiveHeader(bodyEl: HTMLElement | null, meterCount = 0): H
 
         return () => {
             observer.disconnect();
-            if (frame != null) cancelAnimationFrame(frame);
+            cancelAnimationFrame(frame as number);
         };
     }, [bodyEl, usageCollapsePx, foldPx]);
 
@@ -3932,7 +3929,7 @@ function HeaderOverflowMenu({
     // uncancellable frame).
     useEffect(
         () => () => {
-            if (restoreFrameRef.current != null) cancelAnimationFrame(restoreFrameRef.current);
+            cancelAnimationFrame(restoreFrameRef.current as number);
         },
         [],
     );

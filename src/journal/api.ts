@@ -63,6 +63,7 @@ import {
 } from "./types";
 import { parseMetrics, type JournalMetrics } from "./ops/model";
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
+import type { SyncedSetName } from "./server-archive";
 
 interface ElectronJournalResponse {
     status: number;
@@ -529,10 +530,6 @@ export class JournalApi {
         public readonly serverUrl: string,
         private token?: string,
     ) {}
-
-    public setToken(token?: string): void {
-        this.token = token;
-    }
 
     public login(username: string, password: string, deviceName: string): Promise<LoginResponse> {
         return this.json<LoginResponse>("/login", {
@@ -1419,11 +1416,13 @@ export class JournalApi {
         });
     }
 
-    /** POST /archive — archive or unarchive up to 500 of the user's conversations. */
-    public setArchived(convoIds: string[], archived: boolean): Promise<{ changes?: unknown }> {
-        return this.json<{ changes?: unknown }>("/archive", {
+    /** POST /archive (archive or unarchive) or /unread-marks (mark unread or not) for up to 500 of
+     *  the user's conversations. */
+    public setSynced(name: SyncedSetName, convoIds: string[], on: boolean): Promise<{ changes?: unknown }> {
+        const archive = name === "archive";
+        return this.json<{ changes?: unknown }>(archive ? "/archive" : "/unread-marks", {
             method: "POST",
-            body: { convo_ids: convoIds, archived },
+            body: { convo_ids: convoIds, [archive ? "archived" : "unread"]: on },
         });
     }
 
