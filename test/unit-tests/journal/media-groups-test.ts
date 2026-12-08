@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { groupMediaRows, mediaRuns } from "../../../src/journal/new/chats/media-groups";
+import { groupMediaRows, mediaRuns, videoEvent } from "../../../src/journal/new/chats/media-groups";
 import type { JournalEvent } from "../../../src/journal/types";
 
 const event = (seq: number, extra: Partial<JournalEvent> = {}): JournalEvent => ({
@@ -63,5 +63,27 @@ describe("chat media runs", () => {
         const grouped = groupMediaRows(rows, [a, event(2, { type: "text" }), b, c], () => false);
         expect(grouped.map((row) => row.mediaEvents?.map((e) => e.seq))).toEqual([[1], [3, 4]]);
         expect(rows).toHaveLength(3);
+    });
+});
+
+describe("videoEvent", () => {
+    const file = (name: string, type: string): JournalEvent => ({
+        seq: 1,
+        ts: 0,
+        convo_id: "c",
+        sender: "agent:alice",
+        type: "file",
+        payload: { blob_ref: "b", filename: name, content_type: type },
+    });
+
+    it("keeps an audio .webm as audio, whatever its extension", () => {
+        expect(videoEvent(file("voice-note.webm", "audio/webm"))).toBe(false);
+        expect(videoEvent(file("take.webm", "audio/webm;codecs=opus"))).toBe(false);
+    });
+
+    it("treats a video MIME, or a video extension with no audio MIME, as video", () => {
+        expect(videoEvent(file("clip.webm", "video/webm"))).toBe(true);
+        expect(videoEvent(file("clip.mov", "application/octet-stream"))).toBe(true);
+        expect(videoEvent(file("notes.txt", "text/plain"))).toBe(false);
     });
 });
