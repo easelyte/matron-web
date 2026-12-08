@@ -661,6 +661,7 @@ describe("MediaViewer zoom controls", () => {
 
     it("image: + zooms in and − zooms out from fit", async () => {
         await openImage();
+        expect(percent()).toBe("40%");
         await press(button("Zoom in"));
         expect(percent()).toBe("50%");
         await press(button("Zoom out"));
