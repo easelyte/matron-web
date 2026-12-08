@@ -146,25 +146,15 @@ import {
     ChecklistIcon,
     CloseIcon,
     SwapIcon,
-    AlarmIcon,
-    CodeBracketsIcon,
-    BellIcon,
-    BellSlashIcon,
     FolderIcon,
     CompactIcon,
-    ArchiveFileIcon,
     AudioFileIcon,
     FileEditIcon,
-    FileIcon,
     FailedIcon,
-    ImageFileIcon,
     InactiveIcon,
     InterruptedIcon,
     KebabIcon,
     MediaBrowserIcon,
-    PdfFileIcon,
-    TextFileIcon,
-    VideoFileIcon,
     MarkAllReadIcon,
     MarkReadIcon,
     MarkUnreadIcon,
@@ -182,6 +172,7 @@ import {
     ProjectsIcon,
     PromptGlyph,
 } from "./icons";
+import { ExpiredFile, ExpiredImage, FILE_KIND_ICON } from "./expired-media";
 import { SearchField } from "./search-field";
 import { NAV_RAIL_WIDTH, NavRail, type NavKey } from "./NavRail";
 import {
@@ -193,15 +184,7 @@ import {
     roomSenderLabel,
 } from "./room-sender";
 import { convoNotifyState, notificationsFor, unreadTotal as countUnread } from "./notifications";
-import {
-    ConvoNotifyBell,
-    NotifyMenuItems,
-    OverflowRoomsAndNotify,
-    RoomsControl,
-    RoomsMenuItems,
-    useConversationRooms,
-    onMenuKeyDown,
-} from "./ChatHeaderRooms";
+import { ConvoNotifyBell, OverflowRoomsAndNotify, RoomsControl, useConversationRooms } from "./ChatHeaderRooms";
 import { useDismissablePopover } from "./use-dismissable-popover";
 import { useFocusTrap } from "./use-focus-trap";
 import { displayTitle, TaggedTitle } from "./SessionTag";
@@ -374,7 +357,6 @@ import {
     eventSnippet,
     type EventPayload,
     hasSubagentChildRows,
-    type FileKind,
     fileKindFromMime,
     IMAGE_FRAME_MAX_HEIGHT_PX,
     imageFrameStyle,
@@ -4050,20 +4032,14 @@ function HeaderOverflowMenu({
         setPinDialog(target);
     };
 
-    const notificationRow = chatsOn && settings.view && (
-        <button
-            className="mj_ConversationMenu_item"
-            type="button"
-            role="menuitem"
-            aria-haspopup="menu"
-            onClick={() => {
+    const notificationRow = chatsSkin && settings.view && (
+        <chatsSkin.NotificationAction
+            silenced={Boolean(silenced)}
+            onOpen={() => {
                 close();
                 setNotifyOpen(true);
             }}
-        >
-            {silenced ? <BellSlashIcon /> : <BellIcon />}
-            {silenced ? "Notifications · off" : "Notifications"}
-        </button>
+        />
     );
     return (
         <div
@@ -4160,49 +4136,24 @@ function HeaderOverflowMenu({
                         },
                     })}
                     {(!coordinator || phone) && notificationRow}
-                    {coordinator ? (
-                        <>
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    close();
-                                    openerRef.current?.focus();
-                                    setRoutinesOpen(true);
-                                }}
-                            >
-                                <AlarmIcon />
-                                Routines
-                            </button>
-                            <button
-                                className="mj_ConversationMenu_item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => act(() => setAllEvents(!allEvents))}
-                            >
-                                {allEvents ? <MarkReadIcon /> : <CodeBracketsIcon />}
-                                {allEvents ? "Hide routine events" : "Show all events"}
-                            </button>
-                            {!phone && notificationRow}
-                        </>
+                    {coordinator && chatsSkin ? (
+                        <chatsSkin.CoordinatorActions
+                            phone={phone}
+                            notificationRow={notificationRow}
+                            allEvents={allEvents}
+                            onRoutines={() => {
+                                close();
+                                openerRef.current?.focus();
+                                setRoutinesOpen(true);
+                            }}
+                            onAllEvents={() => act(() => setAllEvents(!allEvents))}
+                        />
                     ) : (
                         <>
-                            {chatsOn &&
+                            {chatsSkin &&
                                 (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
                                 workerKind(conversation) !== "codex" && (
-                                    <button
-                                        className="mj_ConversationMenu_item"
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={showStatus}
-                                    >
-                                        <Icon strokeWidth="1.5">
-                                            <path d="M12 3.5l1.9 5.4 5.4 1.9-5.4 1.9L12 18.1l-1.9-5.4-5.4-1.9 5.4-1.9z" />
-                                            <path d="M18.5 15.5v4M16.5 17.5h4" />
-                                        </Icon>
-                                        Model and effort…
-                                    </button>
+                                    <chatsSkin.ModelEffortAction onOpen={showStatus} />
                                 )}
                             <BrowserToolsMenuRow
                                 client={client}
@@ -4334,65 +4285,11 @@ function HeaderOverflowMenu({
                     )}
                 </div>
             )}
-            {notifyOpen && (
-                <div
-                    ref={notifyPanelRef}
-                    style={
-                        row && !phone
-                            ? {
-                                  position: "fixed",
-                                  right: "auto",
-                                  left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
-                                  top: Math.max(8, Math.min(row.top, window.innerHeight - 350)),
-                              }
-                            : undefined
-                    }
-                    className="mj_HeaderMenu mj_NotifyMenu"
-                    data-look="new"
-                    role="menu"
-                    aria-label="Notifications"
-                    onKeyDown={(event) => onMenuKeyDown(event, closeNotify, openerRef)}
-                >
-                    <NotifyMenuItems
-                        client={client}
-                        convoId={id}
-                        newLook
-                        levelLabel="Notifications"
-                        onPick={(run) => {
-                            closeNotify();
-                            openerRef.current?.focus();
-                            run();
-                        }}
-                    />
-                </div>
+            {chatsSkin && notifyOpen && (
+                <chatsSkin.NotifyOverflowMenu {...{ client, id, row, phone, notifyPanelRef, closeNotify, openerRef }} />
             )}
-            {roomsOpen && rooms.length > 0 && (
-                <div
-                    ref={roomsPanelRef}
-                    style={
-                        row
-                            ? {
-                                  position: "fixed",
-                                  left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
-                                  top: row.top,
-                              }
-                            : undefined
-                    }
-                    className="mj_HeaderMenu mj_RoomsMenu mn_OverflowRoomsMenu"
-                    role="menu"
-                    aria-label="Agent chat rooms"
-                    onKeyDown={(event) => onMenuKeyDown(event, closeRooms, openerRef)}
-                >
-                    <RoomsMenuItems
-                        client={client}
-                        state={state}
-                        rooms={rooms}
-                        onPick={(run) => {
-                            closeRooms();
-                            run();
-                        }}
-                    />
-                </div>
+            {chatsSkin && roomsOpen && rooms.length > 0 && (
+                <chatsSkin.RoomsOverflowMenu {...{ client, state, rooms, row, roomsPanelRef, closeRooms, openerRef }} />
             )}
             {usage && usageOpen && (
                 <div
@@ -6131,48 +6028,6 @@ function ToolOutput({
 }
 
 // §6: pick a file-tile glyph from the coarse MIME bucket. Generic sheet is the fallback.
-const FILE_KIND_ICON: Record<FileKind, (props: React.SVGProps<SVGSVGElement>) => React.ReactElement> = {
-    image: ImageFileIcon,
-    pdf: PdfFileIcon,
-    text: TextFileIcon,
-    audio: AudioFileIcon,
-    video: VideoFileIcon,
-    archive: ArchiveFileIcon,
-    generic: FileIcon,
-};
-
-// An image the server's media reaper has deleted: say so instead of a forever-loading frame or
-// a fetch error. Reached from the payload tombstone (`expired: true`) or a 404 on fetch.
-function ExpiredImage({ caption }: { caption?: string }): React.ReactElement {
-    return (
-        <figure className="mj_Image">
-            <div
-                className="mj_MediaExpired"
-                role="img"
-                aria-label={caption ? `Image attachment, expired. ${caption}` : "Image attachment, expired"}
-            >
-                <ImageFileIcon className="mj_FileIcon" aria-hidden />
-                <span>Image expired</span>
-            </div>
-            {caption && <figcaption>{caption}</figcaption>}
-        </figure>
-    );
-}
-
-// The file counterpart: the name stays readable, the size gives way to "Expired", and there is
-// no click target — there is nothing left to download.
-function ExpiredFile({ filename, contentType }: { filename?: string; contentType?: string }): React.ReactElement {
-    const KindIcon = FILE_KIND_ICON[fileKindFromMime(contentType)];
-    const name = filename || "attachment";
-    return (
-        <span className="mj_File mj_File_expired" role="group" aria-label={`File attachment: ${name}, expired`}>
-            <KindIcon className="mj_FileIcon" aria-hidden />
-            <span className="mj_FileName">{name}</span>
-            <span className="mj_Expired">Expired</span>
-        </span>
-    );
-}
-
 // Voice notes and other short clips load into the player once their row scrolls into view, like
 // the viewer's thumbnails; past this size the player waits for a click so a long recording is not
 // downloaded just by scrolling past. Opening a conversation full of voice notes therefore fetches
@@ -6346,6 +6201,9 @@ function AuthenticatedMedia({
     // than as an error. Seeded from the client so a remounted row does not ask again.
     const [expired, setExpired] = useState(() => client.isMediaExpired(mediaId));
     const viewer = useMediaViewer();
+    // While the new Chats skin is loading, do not let its provisional old row
+    // download an original image. The skin will request a viewport-gated preview.
+    const currentLook = useLook("chats") === "current";
     const markdownPreview = useMarkdownPreview();
     // Marks the file chip for the new file preview (look.files); nothing reads it with the look off.
     const fileAttrs = fileChipAttrs(mediaId, filename, contentType, size);
@@ -6364,8 +6222,8 @@ function AuthenticatedMedia({
     }, [client, mediaId]);
 
     useEffect(() => {
-        if (image && !expired) void load();
-    }, [image, expired, load]);
+        if (image && !expired && currentLook) void load();
+    }, [image, expired, load, currentLook]);
 
     if (expired) {
         return image ? (
@@ -6826,6 +6684,8 @@ export function EventContent({
     const answer = answeredPromptReplies.get(`${event.convo_id}:${event.seq}`);
     const quiet = skin?.quietLine(event, client);
     if (quiet) return quiet;
+    if (skin?.groupableMedia(event, (id) => client.isMediaExpired(id)))
+        return <skin.ChatMedia client={client} events={[event]} />;
     switch (event.type) {
         case "text": {
             // A tracker fallback text (payload.fallback_for set) is the plain-text mirror the
@@ -7077,6 +6937,8 @@ function EventRow({
     findMatch,
     inRoom = false,
     rowHandlers,
+    mediaEvents,
+    findMatches,
 }: {
     client: MatronJournalClient;
     event: JournalEvent;
@@ -7093,6 +6955,8 @@ function EventRow({
     findMatch?: FindMatch;
     /** The conversation has another person in it: headers say which side wrote each message. */
     inRoom?: boolean;
+    mediaEvents?: JournalEvent[];
+    findMatches?: ReadonlyMap<number, FindMatch>;
     rowHandlers: RowContextMenu<JournalEvent>["rowHandlers"];
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
@@ -7150,17 +7014,27 @@ function EventRow({
                 )}
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body">
-                        <EventContent
-                            client={client}
-                            event={event}
-                            answeredPromptReplies={answeredPromptReplies}
-                            spawnOutcomes={spawnOutcomes}
-                            agentChatResolutions={agentChatResolutions}
-                            coordinatorDecisions={coordinatorDecisions}
-                            itemCards={itemCards}
-                            isReadOnly={isReadOnly}
-                            resolvedAction={resolvedAction}
-                        />
+                        {skin && mediaEvents ? (
+                            <skin.ChatMedia
+                                client={client}
+                                events={mediaEvents}
+                                anchorSeq={event.seq}
+                                rowHandlers={rowHandlers}
+                                findMatches={findMatches}
+                            />
+                        ) : (
+                            <EventContent
+                                client={client}
+                                event={event}
+                                answeredPromptReplies={answeredPromptReplies}
+                                spawnOutcomes={spawnOutcomes}
+                                agentChatResolutions={agentChatResolutions}
+                                coordinatorDecisions={coordinatorDecisions}
+                                itemCards={itemCards}
+                                isReadOnly={isReadOnly}
+                                resolvedAction={resolvedAction}
+                            />
+                        )}
                         {decoration?.noticeTime}
                     </div>
                 </div>
@@ -7488,10 +7362,34 @@ function AgentTurnRow({
             />
         );
     };
-    const renderSegment = (segment: Turn["segments"][number], index: number): React.ReactNode =>
-        segment.kind === "steps"
-            ? renderSteps(segment.items, index === lastStepIndex && !appendLive, segment.items[0].id)
-            : block(segment.event);
+    const renderSegment = (
+        segment: Turn["segments"][number] & { mediaEvents?: JournalEvent[] },
+        index: number,
+    ): React.ReactNode =>
+        segment.kind === "steps" ? (
+            renderSteps(
+                segment.items,
+                (newLook ? segment === turn.segments[lastStepIndex] : index === lastStepIndex) && !appendLive,
+                segment.items[0].id,
+            )
+        ) : newLook && segment.mediaEvents ? (
+            <newLook.ChatMedia
+                key={segment.event.seq}
+                client={client}
+                events={segment.mediaEvents}
+                senderHeader={
+                    header?.seq === segment.event.seq ? undefined : (
+                        <SenderHeader client={client} event={segment.event} inRoom={inRoom} />
+                    )
+                }
+                rowHandlers={rowHandlers}
+                findMatches={findMatches}
+            />
+        ) : (
+            block(segment.event)
+        );
+    const renderSegments = (segments: Turn["segments"]) =>
+        (newLook?.mediaSegments(segments, client) ?? segments).map(renderSegment);
     const blockEvents = [
         ...breaks,
         ...turn.answer,
@@ -7536,7 +7434,7 @@ function AgentTurnRow({
             <div className="mj_EventTile_line">
                 <div className="mj_TextBody mj_EventTile_content">
                     <div className="markdown-body mj_AgentTurn_blocks">
-                        {turn.segments.slice(0, lastStepIndex + 1).map(renderSegment)}
+                        {renderSegments(turn.segments.slice(0, lastStepIndex + 1))}
                         {/* A bridge "🔀 Subtask: …" line: upstream's card that opens the subagent beside
                             the chat once it is known, the plain line until then. The card above holds
                             the same line as a collapsed step; this is the row that opens the pane. */}
@@ -7594,7 +7492,7 @@ function AgentTurnRow({
                                 />
                             </TurnBlock>
                         ))}
-                        {turn.segments.slice(lastStepIndex + 1).map(renderSegment)}
+                        {renderSegments(turn.segments.slice(lastStepIndex + 1))}
                         {appendLive && renderSteps([], true, `live-${turn.key}`)}
                     </div>
                 </div>
@@ -7999,7 +7897,14 @@ function useMinDisplayDuration(active: boolean): boolean {
 
 type TimelineRow =
     | { key: string; kind: "divider"; timestamp: number }
-    | { key: string; kind: "event"; event: JournalEvent; continuation: boolean; lastInSection: boolean }
+    | {
+          key: string;
+          kind: "event";
+          event: JournalEvent;
+          continuation: boolean;
+          lastInSection: boolean;
+          mediaEvents?: JournalEvent[];
+      }
     | { key: string; kind: "pending"; message: ClientState["pendingMessages"][number] }
     // Show the work OFF: one agent tile per operator turn, and a bridge notice as a one-line row.
     | { key: string; kind: "turn"; turn: Turn; header?: JournalEvent | null }
@@ -8113,7 +8018,10 @@ function Timeline({
     // openViewer is threaded to AuthenticatedMedia via MediaViewerContext.
     const [viewerMediaId, setViewerMediaId] = useState<string>();
     const viewerOpenerRef = useRef<HTMLElement | null>(null);
-    const mediaCorpus = useMemo<MediaItem[]>(() => buildMediaCorpus(state.events), [state.events]);
+    const mediaCorpus = useMemo<MediaItem[]>(
+        () => buildMediaCorpus(state.events, !!chatsSkin),
+        [state.events, chatsSkin],
+    );
     const openViewer = useCallback((mediaId: string, opener: HTMLElement | null): void => {
         viewerOpenerRef.current = opener;
         setViewerMediaId(mediaId);
@@ -8213,7 +8121,7 @@ function Timeline({
 
     // ---- v6: "Show the work" OFF — one agent tile per operator turn with an Under-the-hood card.
     const turns = useMemo(
-        () => (showTheWork ? [] : assembleTurns(visibleEvents, chatsSkin?.quietSystemEvent)),
+        () => (showTheWork ? [] : assembleTurns(visibleEvents, chatsSkin?.quietSystemEvent, chatsSkin?.mediaMessage)),
         [showTheWork, visibleEvents, chatsSkin],
     );
     turnsRef.current = turns;
@@ -8397,8 +8305,8 @@ function Timeline({
         return out;
     }, [showTheWork, eventRows, turnRows, eventHelpers, state.selectedConversationId, chatsSkin]);
     const displayRows = useMemo(
-        () => chatsSkin?.groupSystemRows(unfoldedRows, visibleEvents) ?? unfoldedRows,
-        [chatsSkin, unfoldedRows, visibleEvents],
+        () => chatsSkin?.groupTimelineRows(unfoldedRows, visibleEvents, state.events, client) ?? unfoldedRows,
+        [chatsSkin, unfoldedRows, visibleEvents, state.events, client],
     );
     const rowKeys = useMemo(() => displayRows.map((row) => row.key), [displayRows]);
     const cancelPendingScrollFrame = useCallback((): void => {
@@ -8438,27 +8346,11 @@ function Timeline({
     useEffect(() => {
         const node = scrollRef.current;
         if (!node) return;
-        let touchY: number | undefined;
-        const mark = (event: Event): void => {
-            lastScrollInput.current = performance.now();
-            if (!chatsSkin) return;
-            readerScrolled.current = true;
-            const y =
-                typeof TouchEvent !== "undefined" && event instanceof TouchEvent
-                    ? event.touches[0]?.clientY
-                    : undefined;
-            const up =
-                (event instanceof WheelEvent && event.deltaY < 0) ||
-                (event.type === "touchmove" && y !== undefined && touchY !== undefined && y > touchY) ||
-                (event instanceof KeyboardEvent && ["ArrowUp", "PageUp", "Home"].includes(event.key));
-            const down =
-                (event instanceof WheelEvent && event.deltaY > 0) ||
-                (event.type === "touchmove" && y !== undefined && touchY !== undefined && y < touchY) ||
-                (event instanceof KeyboardEvent && ["ArrowDown", "PageDown", "End"].includes(event.key));
-            if (up || down || event.type === "touchstart" || event.type === "pointerdown") scrollingDown.current = down;
-            touchY = y;
-            if (up && node.scrollHeight > node.clientHeight) setFollow(false);
-        };
+        const mark =
+            chatsSkin?.readerInput(node, lastScrollInput, readerScrolled, scrollingDown, setFollow) ??
+            (() => {
+                lastScrollInput.current = performance.now();
+            });
         const inputs = ["wheel", "touchmove", "keydown", "pointerdown"];
         if (chatsSkin) inputs.push("touchstart");
         // An explicitly opened item keeps the reading position rather than pinning to a
@@ -8490,28 +8382,22 @@ function Timeline({
         const movedUp = top < lastScrollTop.current && height === lastScrollHeight.current;
         const scrolledUp = movedUp && performance.now() - lastScrollInput.current < SCROLL_INPUT_MS;
         if (chatsSkin && !pendingPlace.current) {
-            const clientHeight = node.clientHeight;
-            const near = isNearBottom(top, height, clientHeight, 1);
-            if (movedUp && !near && clientHeight === lastClientHeight.current) readerScrolled.current = true;
-            lastClientHeight.current = clientHeight;
-            // The layout effects/resize observer have already settled a following list.
-            // A scroll notification from that work doesn't need another range/anchor pass
-            // or a follow-state update. In particular, an intermediate scroll position
-            // while history is arriving must not turn following off.
-            // Growth between a tail pin and its scroll notification is not a reader
-            // scroll, even after earlier input. Only an actual move up releases it.
-            if (followingTail.current && (near || !readerScrolled.current || !movedUp)) {
-                lastScrollTop.current = top;
-                lastScrollHeight.current = height;
+            if (
+                chatsSkin.followReaderScroll(
+                    node,
+                    movedUp,
+                    followingTail,
+                    readerScrolled,
+                    lastClientHeight,
+                    lastScrollTop,
+                    lastScrollHeight,
+                    setFollow,
+                )
+            ) {
                 cancelPendingScrollFrame();
                 if (state.selectedConversationId) placesFor(client).delete(state.selectedConversationId);
                 return;
             }
-            // Do not let an upward gesture re-arm following merely because it is within the
-            // near-bottom threshold. Only a return to the actual tail resumes it.
-            const resumeTail = near && (followingTail.current || top > lastScrollTop.current);
-            if (resumeTail) readerScrolled.current = false;
-            setFollow(resumeTail);
         }
         if (chatsSkin) windowed.onScroll();
         lastScrollTop.current = top;
@@ -8756,8 +8642,10 @@ function Timeline({
         );
         let index = seq === undefined ? -1 : rowKeys.indexOf(`${state.selectedConversationId}:e-${seq}`);
         if (index < 0)
-            index = displayRows.findIndex(
-                (row) => row.kind === "systemGroup" && row.events.some((event) => event.seq === seq),
+            index = displayRows.findIndex((row) =>
+                (row.kind === "systemGroup" ? row.events : row.kind === "event" ? row.mediaEvents : undefined)?.some(
+                    (event) => event.seq === seq,
+                ),
             );
         // Show the work OFF: a step or a narration line lives inside its turn's tile.
         const turnOfSeq =
@@ -8974,6 +8862,8 @@ function Timeline({
                                     key={row.key}
                                     client={client}
                                     event={row.event}
+                                    mediaEvents={row.mediaEvents}
+                                    findMatches={findMatches}
                                     answeredPromptReplies={answeredPromptReplies}
                                     spawnOutcomes={spawnOutcomes}
                                     agentChatResolutions={agentChatResolutions}
@@ -9653,52 +9543,11 @@ function Composer({
                                 else chooseAttachment(false);
                             }}
                         />
-                        {chatsSkin &&
-                            phoneAttach &&
-                            attachOpen &&
-                            createPortal(
-                                <div
-                                    ref={attachMenu}
-                                    className="mj_HeaderMenu mj_ConversationMenu"
-                                    data-look="new"
-                                    role="menu"
-                                    aria-label="Attach"
-                                    style={{
-                                        position: "fixed",
-                                        left: 8,
-                                        right: "auto",
-                                        top: "auto",
-                                        bottom: Math.max(
-                                            8,
-                                            window.innerHeight -
-                                                (attachTrigger.current?.getBoundingClientRect().top ??
-                                                    window.innerHeight) +
-                                                8,
-                                        ),
-                                    }}
-                                    onKeyDown={(event) => onMenuKeyDown(event, closeAttach, attachTrigger)}
-                                >
-                                    <button
-                                        type="button"
-                                        role="menuitem"
-                                        className="mj_ConversationMenu_item"
-                                        onClick={() => chooseAttachment(true)}
-                                    >
-                                        <MediaBrowserIcon />
-                                        Photo
-                                    </button>
-                                    <button
-                                        type="button"
-                                        role="menuitem"
-                                        className="mj_ConversationMenu_item"
-                                        onClick={() => chooseAttachment(false)}
-                                    >
-                                        <FileIcon />
-                                        File
-                                    </button>
-                                </div>,
-                                document.body,
-                            )}
+                        {chatsSkin && phoneAttach && attachOpen && (
+                            <chatsSkin.PhoneAttachMenu
+                                {...{ attachMenu, attachTrigger, closeAttach, chooseAttachment }}
+                            />
+                        )}
                         <div className="mj_ComposerField" onClick={() => textarea.current?.focus()}>
                             <div className="mj_ComposerInput">
                                 <textarea
@@ -10242,11 +10091,7 @@ function foldTranscript(events: readonly JournalEvent[]) {
 // The subagent pane's rows: what the chat's own transcript shows for a read-only subagent, with
 // the same folding (answered prompts, released queue items, decided permissions, restated item
 // cards, spawn and chat-request outcomes).
-function subChatTranscript(
-    events: JournalEvent[],
-    client: MatronJournalClient,
-    filter?: (events: JournalEvent[]) => JournalEvent[],
-): SubChatRow[] {
+function subChatTranscript(events: JournalEvent[], client: MatronJournalClient, skin?: ChatsSkin): SubChatRow[] {
     const {
         visibleEvents,
         answeredPromptReplies,
@@ -10257,22 +10102,28 @@ function subChatTranscript(
         releasedActions,
     } = foldTranscript(events);
     const resolvedAction = (itemId: string): ReleasedAction | undefined => releasedActions.get(itemId);
-    return (filter?.(visibleEvents) ?? visibleEvents).map((event) => ({
-        event,
-        content: (
-            <EventContent
-                client={client}
-                event={event}
-                answeredPromptReplies={answeredPromptReplies}
-                spawnOutcomes={spawnOutcomes}
-                agentChatResolutions={agentChatResolutions}
-                coordinatorDecisions={coordinatorDecisions}
-                itemCards={itemCards}
-                isReadOnly
-                resolvedAction={resolvedAction}
-            />
-        ),
-    }));
+    const rows = (skin?.quietTranscript(visibleEvents) ?? visibleEvents).map((event) => ({ kind: "event", event }));
+    return (skin?.groupMediaRows(rows, events, (id) => client.isMediaExpired(id)) ?? rows).map(
+        ({ event, mediaEvents }: { event: JournalEvent; mediaEvents?: JournalEvent[] }) => ({
+            event,
+            content:
+                skin && mediaEvents ? (
+                    <skin.ChatMedia client={client} events={mediaEvents} />
+                ) : (
+                    <EventContent
+                        client={client}
+                        event={event}
+                        answeredPromptReplies={answeredPromptReplies}
+                        spawnOutcomes={spawnOutcomes}
+                        agentChatResolutions={agentChatResolutions}
+                        coordinatorDecisions={coordinatorDecisions}
+                        itemCards={itemCards}
+                        isReadOnly
+                        resolvedAction={resolvedAction}
+                    />
+                ),
+        }),
+    );
 }
 
 // Settings, files and task detail can use their new looks independently of Chats.
@@ -10806,9 +10657,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                                 parentId={sidePane.parentId}
                                 childId={sidePane.childId}
                                 area={chatArea}
-                                transcript={(events, client) =>
-                                    subChatTranscript(events, client, chatsSkin?.quietTranscript)
-                                }
+                                transcript={(events, client) => subChatTranscript(events, client, chatsSkin)}
                             />
                         ) : sidePane?.kind === "tasks" && state.chatTasks ? (
                             <ChatTasksPane

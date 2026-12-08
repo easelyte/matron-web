@@ -4290,6 +4290,40 @@ describe("MatronJournalClient mediaUrl", () => {
         expect(media).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps preview URLs separate from originals and dedupes preview requests", async () => {
+        const { client, media } = mediaClient();
+        let serial = 0;
+        jest.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${++serial}`);
+        const full = await client.mediaUrl("m1");
+        const [preview, duplicate] = await Promise.all([client.mediaPreviewUrl("m1"), client.mediaPreviewUrl("m1")]);
+        expect(full).toBe("blob:1");
+        expect(preview).toBe("blob:2");
+        expect(duplicate).toBe(preview);
+        expect(await client.mediaPreviewUrl("m1")).toBe(preview);
+        expect(media.mock.calls).toEqual([["m1"], ["m1", true]]);
+    });
+
+    it("revokes cached and in-flight preview object URLs on sign out", async () => {
+        const { client, media } = mediaClient();
+        let serial = 0;
+        jest.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${++serial}`);
+        const revoke = jest.spyOn(URL, "revokeObjectURL");
+        await client.mediaPreviewUrl("image-a");
+        let finish!: (blob: Blob) => void;
+        media.mockReturnValueOnce(
+            new Promise<Blob>((resolve) => {
+                finish = resolve;
+            }),
+        );
+        const pending = client.mediaPreviewUrl("image-b");
+        const rejected = expect(pending).rejects.toThrow("Not signed in");
+        await client.logout();
+        expect(revoke).toHaveBeenCalledWith("blob:1");
+        finish(new Blob(["bytes"]));
+        await rejected;
+        expect(revoke).toHaveBeenCalledWith("blob:2");
+    });
+
     it("a failed fetch clears the in-flight slot so a retry can succeed", async () => {
         const { client, media } = mediaClient();
         jest.spyOn(URL, "createObjectURL").mockReturnValue("blob:ok");

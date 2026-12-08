@@ -80,6 +80,7 @@ import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/
 import { MatronApp } from "../../src/journal/components";
 import { VoiceReviewContext, VOICE_REVIEW_DEFAULT } from "../../src/journal/voice-recorder";
 import { composerPartsState } from "../../src/journal/new/chats/parts-fixtures-composer";
+import { chatMediaBlob, chatMediaEvents } from "./chat-media";
 import { mediaPartsEvents } from "../../src/journal/new/chats/parts-fixtures-media";
 import {
     timelinePartsContext,
@@ -344,17 +345,27 @@ function stubClient(client: MatronJournalClient): void {
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);
     const demoUrls = new Map<string, string>();
-    client.mediaUrl = (blobRef: string) => {
-        if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef);
+    const calls = { preview: [] as string[], full: [] as string[] };
+    Object.assign(window, { fixtureMediaCalls: calls });
+    const fixtureUrl = (blobRef: string, preview = false) => {
+        if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef, preview);
         // Exercise the same production loading/error paths without timing a real network request.
         if (blobRef === "fixture-wide-timeline.svg" || blobRef === "fixture-wakeup-runs.md") {
             if (params.get("preview") === "loading") return new Promise<string>(() => undefined);
             if (params.get("preview") === "error") return Promise.reject(new Error("Couldn't load this file"));
         }
-        const bytes = demoFile(blobRef);
+        const bytes = chatMediaBlob(blobRef) ?? demoFile(blobRef);
         if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
         if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
         return Promise.resolve(demoUrls.get(blobRef)!);
+    };
+    client.mediaUrl = (id: string) => {
+        calls.full.push(id);
+        return fixtureUrl(id);
+    };
+    client.mediaPreviewUrl = (id: string) => {
+        calls.preview.push(id);
+        return fixtureUrl(id, true);
     };
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
@@ -585,7 +596,7 @@ function longThread(): JournalEvent[] {
 /** ?screen=chats: the chat list and one open chat, from made-up data (chats-demo.ts). The room
  *  opens with &chat=r-1; &list=1 opens no chat. &parts=timeline|media|composer fills the open chat
  *  with every timeline card, media part or composer extra instead; &connection=offline shows the
- *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen. */
+ *  connection warning; &status=1 adds the session status and mission; &title=short a short title; &long=1 a long thread; &richText=1 the shared markdown specimen; &media=1 grouped landscapes and clips. */
 function mountChats(): void {
     if (Math.abs(Date.now() - CHATS_DEMO_NOW) > 60_000) {
         console.warn("design harness: clock not frozen for the chats demo");
@@ -935,6 +946,7 @@ function mountChats(): void {
                                     params.get("steps") === "working" ? ("running" as const) : ("idle" as const),
                             }
                           : {}),
+                      ...(params.has("media") ? { title: "Landscapes", session_state: "idle" as const } : {}),
                       ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
                       ...(params.has("richTextChips")
@@ -966,39 +978,40 @@ function mountChats(): void {
         ),
 
         selectedConversationId: params.has("list") ? undefined : selected,
-        events:
-            params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
-                ? [
-                      {
-                          seq: 1,
-                          convo_id: CHATS_DEMO_SELECTED,
-                          ts: CHATS_DEMO_NOW,
-                          sender: "agent:alice",
-                          type: "text",
-                          payload: {
-                              body: params.has("richTextChips")
-                                  ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
-                                  : params.has("scrollStress")
-                                    ? [
-                                          "Scroll stress: " + "unbrokenword".repeat(32),
-                                          "https://example.com/" + "longpath".repeat(48),
-                                          "```js\nconst value = '" + "longcode".repeat(48) + "';\n```",
-                                          "| Name | Value | Details |\n| --- | --- | --- |\n| " +
-                                              "widecell".repeat(24) +
-                                              " | value | details |",
-                                      ].join("\n\n")
-                                    : RICH_TEXT,
-                              from: "assistant",
-                          },
-                      },
-                  ]
-                : sharingCard
-                  ? sharingEvents
-                  : selected === CHATS_DEMO_SELECTED
-                    ? params.has("long")
-                        ? longThread()
-                        : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
-                    : [],
+        events: params.has("media")
+            ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED)
+            : params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
+              ? [
+                    {
+                        seq: 1,
+                        convo_id: CHATS_DEMO_SELECTED,
+                        ts: CHATS_DEMO_NOW,
+                        sender: "agent:alice",
+                        type: "text",
+                        payload: {
+                            body: params.has("richTextChips")
+                                ? "- Fix the compat layer ([#21](matron://item/21)) before Friday."
+                                : params.has("scrollStress")
+                                  ? [
+                                        "Scroll stress: " + "unbrokenword".repeat(32),
+                                        "https://example.com/" + "longpath".repeat(48),
+                                        "```js\nconst value = '" + "longcode".repeat(48) + "';\n```",
+                                        "| Name | Value | Details |\n| --- | --- | --- |\n| " +
+                                            "widecell".repeat(24) +
+                                            " | value | details |",
+                                    ].join("\n\n")
+                                  : RICH_TEXT,
+                            from: "assistant",
+                        },
+                    },
+                ]
+              : sharingCard
+                ? sharingEvents
+                : selected === CHATS_DEMO_SELECTED
+                  ? params.has("long")
+                      ? longThread()
+                      : chatsDemoEvents(params.has("quiet"), params.has("previewImage"), params.has("systemDay"))
+                  : [],
         ...(params.has("coordinatorIdentity")
             ? { events: coordinatorIdentityEvents(selected, window.location.origin) }
             : {}),

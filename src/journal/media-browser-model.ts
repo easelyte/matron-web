@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 /*
  * What the conversation's Media / Files / Links browser lists, built from the conversation's
  * locally stored events (the whole known history, not just the rows on screen). Every list is
- * newest first. Images go to Media, other attachments to Files, and every http(s) link found in
+ * newest first. Images go to Media, other attachments to Files (all attachments in the new look), and every http(s) link found in
  * a text message goes to Links, once, at its newest sighting.
  */
 
@@ -61,9 +61,9 @@ export function extractLinks(text: string): string[] {
     return links;
 }
 
-export function buildMediaBrowserEntries(events: readonly JournalEvent[]): MediaBrowserEntries {
+export function buildMediaBrowserEntries(events: readonly JournalEvent[], newLook = false): MediaBrowserEntries {
     const newestFirst = [...events].sort((left, right) => right.seq - left.seq);
-    const attachments = buildMediaCorpus(newestFirst);
+    const attachments = buildMediaCorpus(newestFirst, newLook);
     const links: LinkEntry[] = [];
     const seen = new Set<string>();
     for (const event of newestFirst) {
@@ -79,7 +79,7 @@ export function buildMediaBrowserEntries(events: readonly JournalEvent[]): Media
     }
     return {
         media: attachments.filter((item) => item.isImageEvent),
-        files: attachments.filter((item) => !item.isImageEvent),
+        files: newLook ? attachments : attachments.filter((item) => !item.isImageEvent),
         links,
     };
 }

@@ -16,7 +16,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ChatsLookContext } from "./chats-look";
-import { lookAttribute } from "./look";
+import { getLook, lookAttribute } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ImageFileIcon, InactiveIcon, LinkIcon, MediaBrowserIcon, FileIcon } from "./icons";
 import { buildMediaBrowserEntries, type MediaBrowserEntries } from "./media-browser-model";
@@ -40,6 +40,7 @@ function MediaThumb({
     item: MediaItem;
     onOpen: (opener: HTMLElement) => void;
 }): React.ReactElement {
+    const preview = Boolean(useContext(ChatsLookContext)) || getLook("chats") === "new";
     const [url, setUrl] = useState<string>();
     const [expired, setExpired] = useState(() => item.expired === true || client.isMediaExpired(item.mediaId));
     // An image is fetched only once its thumbnail comes near the visible part of the grid, so a
@@ -64,7 +65,7 @@ function MediaThumb({
     useEffect(() => {
         if (expired || !near) return undefined;
         let cancelled = false;
-        client.mediaUrl(item.mediaId).then(
+        (preview ? client.mediaPreviewUrl(item.mediaId) : client.mediaUrl(item.mediaId)).then(
             (loaded) => {
                 if (!cancelled) setUrl(loaded);
             },
@@ -75,7 +76,7 @@ function MediaThumb({
         return () => {
             cancelled = true;
         };
-    }, [client, item.mediaId, expired, near]);
+    }, [client, item.mediaId, expired, near, preview]);
     const label = item.caption || item.filename || "Image";
     if (expired) {
         return (
@@ -142,7 +143,7 @@ export function MediaBrowserSheet({
         let cancelled = false;
         client.conversationEvents(convoId).then(
             (events) => {
-                if (!cancelled) setEntries(buildMediaBrowserEntries(events));
+                if (!cancelled) setEntries(buildMediaBrowserEntries(events, !!chatsSkin));
             },
             () => {
                 if (!cancelled) setEntries("failed");
@@ -151,7 +152,7 @@ export function MediaBrowserSheet({
         return () => {
             cancelled = true;
         };
-    }, [client, convoId]);
+    }, [client, convoId, chatsSkin]);
 
     // Focus moves into the sheet and back to whatever opened it.
     useEffect(() => {
@@ -266,7 +267,7 @@ export function MediaBrowserSheet({
             );
     } else if (tab === "files") {
         body =
-            entries.files.length === 0 ? (
+            files.length === 0 ? (
                 chatsSkin ? (
                     <chatsSkin.EmptyState icon="file">No files yet</chatsSkin.EmptyState>
                 ) : (
@@ -276,9 +277,18 @@ export function MediaBrowserSheet({
                 <MediaViewerContext.Provider value={fileViewerValue}>
                     <MarkdownPreviewContext.Provider value={fileMarkdownValue}>
                         <ul className="mj_MediaBrowser_list mj_MediaBrowser_files">
-                            {entries.files.map((item, index) => (
+                            {files.map((item, index) => (
                                 <li key={`${index}:${item.mediaId}`} className="mj_MediaBrowser_file">
-                                    {renderFile(item)}
+                                    {chatsSkin ? (
+                                        <chatsSkin.AttachmentRow
+                                            client={client}
+                                            item={item}
+                                            renderFile={renderFile}
+                                            onOpen={openFileViewer}
+                                        />
+                                    ) : (
+                                        renderFile(item)
+                                    )}
                                 </li>
                             ))}
                         </ul>

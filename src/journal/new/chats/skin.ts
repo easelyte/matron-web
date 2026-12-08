@@ -20,6 +20,7 @@ import "./chat-screen.pcss";
 import "./chat-surfaces.pcss";
 import "./timeline-parts.pcss";
 import "./media-parts.pcss";
+import "./chat-media.pcss";
 import "./media-viewer.pcss";
 import "../file-preview/preview-chrome.pcss";
 import "./media-browser.pcss";
@@ -74,7 +75,13 @@ export { SummaryBody, summaryBlocks } from "./SummaryBody";
 export { withBlockedLinks } from "./markdown-parts";
 export { VoicePlayer } from "./VoicePlayer";
 export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";
-export { groupSystemRows, groupableSystemEvent, systemThreadRows, quietNoticeFailure } from "./quiet-system";
+export {
+    groupSystemRows,
+    groupTimelineRows,
+    groupableSystemEvent,
+    systemThreadRows,
+    quietNoticeFailure,
+} from "./quiet-system";
 export { SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 
 export { EmptyState } from "../primitives/EmptyState";
@@ -82,3 +89,18 @@ export { EmptyState } from "../primitives/EmptyState";
 export { ReplyCard } from "./ReplyCard";
 export { HelperChip, HelperGlyph, HelperLabel, HelperMeta, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
 export { StepsCard } from "./StepsBody";
+
+export { ChatMedia, AttachmentThumb, AttachmentRow } from "./ChatMedia";
+export { groupMediaRows, mediaMessage, groupableMedia, mediaSegments } from "./media-groups";
+
+export { readerInput, followReaderScroll } from "./reader-input";
+
+export { PhoneAttachMenu } from "./PhoneAttachMenu";
+
+export {
+    NotificationAction,
+    CoordinatorActions,
+    ModelEffortAction,
+    NotifyOverflowMenu,
+    RoomsOverflowMenu,
+} from "./HeaderActions";

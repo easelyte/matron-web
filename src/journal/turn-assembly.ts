@@ -222,7 +222,11 @@ function emptyTurn(first: JournalEvent, operator?: JournalEvent): Turn {
 }
 
 /** Group visible journal events (already filtered by the timeline) into operator turns. */
-export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: JournalEvent) => boolean): Turn[] {
+export function assembleTurns(
+    events: readonly JournalEvent[],
+    quiet?: (event: JournalEvent) => boolean,
+    mediaMessage?: (event: JournalEvent) => boolean,
+): Turn[] {
     const turns: Turn[] = [];
     let current: Turn | null = null;
     let lastTs: number | undefined;
@@ -252,7 +256,11 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
             lastTs = event.ts;
             continue;
         }
-        const classified = quiet?.(event) ? { bucket: "notice" as const } : classifyAgentEvent(event, lastTs);
+        const classified = mediaMessage?.(event)
+            ? { bucket: "text" as const, text: "" }
+            : quiet?.(event)
+              ? { bucket: "notice" as const }
+              : classifyAgentEvent(event, lastTs);
         const message = !quiet || classified.bucket === "text";
         const session = stampedSession(event);
         if (

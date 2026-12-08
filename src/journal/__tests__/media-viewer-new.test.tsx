@@ -19,6 +19,8 @@ import { type MediaItem, MediaViewer } from "../media-viewer";
 
 const client = {
     mediaUrl: jest.fn().mockResolvedValue("blob:https://journal.example/abc"),
+    mediaPreviewUrl: jest.fn().mockResolvedValue("blob:https://journal.example/preview"),
+    isMediaExpired: jest.fn().mockReturnValue(false),
 } as unknown as MatronJournalClient;
 
 const gallery: MediaItem[] = [
@@ -39,6 +41,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+    jest.clearAllMocks();
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -102,6 +105,14 @@ describe("media viewer in the new Chats look", () => {
         expect(onClose).not.toHaveBeenCalled();
         await act(async () => header.querySelector<HTMLButtonElement>(".mj_MediaViewer_close")!.click());
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads the active original but only previews for the gallery thumbnails", async () => {
+        await open(true);
+        expect(client.mediaPreviewUrl).toHaveBeenCalledWith("a");
+        expect(client.mediaPreviewUrl).toHaveBeenCalledWith("b");
+        expect(client.mediaUrl).toHaveBeenCalledWith("a");
+        expect(client.mediaUrl).not.toHaveBeenCalledWith("b");
     });
 
     it("leaves navigation available and closes when a rail button is clicked", async () => {

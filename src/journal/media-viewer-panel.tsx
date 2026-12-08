@@ -638,9 +638,8 @@ function LoadedThumbImage({ client, item }: { client: MatronJournalClient; item:
     return url ? <img className="mj_MediaViewer_thumbImg" src={url} alt="" /> : <FileIcon aria-hidden />;
 }
 
-// The journal serves no thumbnail variant — a thumb paints the full-resolution blob. Fetch it
-// only once the tile has actually scrolled into view, or opening the viewer in an image-heavy
-// conversation downloads every blob in the strip up front just to draw 38px tiles.
+// The current look keeps its original raster/SVG thumbnail path for pixel parity. Fetch only
+// once the tile scrolls into view. The new look uses the preview-only skin thumbnail instead.
 function ThumbImage({ client, item }: { client: MatronJournalClient; item: MediaItem }): React.ReactElement {
     const holderRef = useRef<HTMLSpanElement>(null);
     const [visible, setVisible] = useState(false);
@@ -678,6 +677,7 @@ function ThumbStrip({
     activeIndex: number;
     onSelect: (index: number) => void;
 }): React.ReactElement {
+    const skin = useContext(ChatsLookContext);
     const stripRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         stripRef.current
@@ -700,7 +700,13 @@ function ThumbStrip({
                         aria-label={item.filename || item.caption || `Item ${index + 1}`}
                         onClick={() => onSelect(index)}
                     >
-                        {showImage ? <ThumbImage client={client} item={item} /> : <ThumbGlyph item={item} />}
+                        {skin && !item.expired && (showImage || item.kind === "video") ? (
+                            <skin.AttachmentThumb client={client} item={item} />
+                        ) : showImage ? (
+                            <ThumbImage client={client} item={item} />
+                        ) : (
+                            <ThumbGlyph item={item} />
+                        )}
                     </button>
                 );
             })}
