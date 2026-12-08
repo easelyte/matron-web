@@ -33,6 +33,8 @@ import type { LoadedPdf } from "./pdf-render";
 import {
     errorText,
     formatMediaSize,
+    pauseOtherAudio,
+    useNearMedia,
     type MediaItem,
     type MediaRenderKind,
     mediaTypeLabel,
@@ -409,6 +411,7 @@ function AudioBody({ client, item }: BodyProps): React.ReactElement {
                     <audio
                         className="mj_MediaViewer_audio"
                         src={url}
+                        onPlay={newLook ? pauseOtherAudio : undefined}
                         controls
                         aria-label={`Play ${item.filename || "audio"}`}
                     />
@@ -625,43 +628,17 @@ function MediaBody(props: BodyProps): React.ReactElement {
 // ---------------------------------------------------------------------------------------
 
 function ThumbGlyph({ item, className }: { item: MediaItem; className?: string }): React.ReactElement {
-    if (item.kind === "pdf") return <PdfFileIcon className={className} aria-hidden />;
-    if (item.kind === "video") return <VideoFileIcon className={className} aria-hidden />;
-    if (item.kind === "audio") return <AudioFileIcon className={className} aria-hidden />;
-    return <FileIcon className={className} aria-hidden />;
+    const Icon = item.kind === "raster" || item.kind === "svg" ? FileIcon : KIND_ICONS[item.kind];
+    return <Icon className={className} aria-hidden />;
 }
 
-// useRenderableObjectUrl, not the raw blob: an SVG's fetched bytes carry no image type, and it
-// paints from a data: URL just as the full-size view does.
-function LoadedThumbImage({ client, item }: { client: MatronJournalClient; item: MediaItem }): React.ReactElement {
-    const { url } = useRenderableObjectUrl(client, item);
-    return url ? <img className="mj_MediaViewer_thumbImg" src={url} alt="" /> : <FileIcon aria-hidden />;
-}
-
-// The current look keeps its original raster/SVG thumbnail path for pixel parity. Fetch only
-// once the tile scrolls into view. The new look uses the preview-only skin thumbnail instead.
+// SVG thumbnails keep inert retyping; fetch only when the tile enters view.
 function ThumbImage({ client, item }: { client: MatronJournalClient; item: MediaItem }): React.ReactElement {
-    const holderRef = useRef<HTMLSpanElement>(null);
-    const [visible, setVisible] = useState(false);
-    useEffect(() => {
-        const holder = holderRef.current;
-        if (!holder) return undefined;
-        if (typeof IntersectionObserver === "undefined") {
-            setVisible(true); // jsdom / ancient engines — degrade to eager
-            return undefined;
-        }
-        const observer = new IntersectionObserver((entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-                setVisible(true);
-                observer.disconnect();
-            }
-        });
-        observer.observe(holder);
-        return () => observer.disconnect();
-    }, []);
+    const { ref, near } = useNearMedia<HTMLSpanElement>(false);
+    const { url } = useRenderableObjectUrl(client, near ? item : undefined);
     return (
-        <span ref={holderRef} className="mj_MediaViewer_thumbHolder">
-            {visible ? <LoadedThumbImage client={client} item={item} /> : <FileIcon aria-hidden />}
+        <span ref={ref} className="mj_MediaViewer_thumbHolder">
+            {url ? <img className="mj_MediaViewer_thumbImg" src={url} alt="" /> : <FileIcon aria-hidden />}
         </span>
     );
 }

@@ -127,8 +127,7 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_MediaMore,
 [data-look="new"] .mn_MediaPlay,
-[data-look="new"] .mn_MediaDuration,
-[data-look="new"] .mn_MediaActions button {
+[data-look="new"] .mn_MediaDuration {
     position: absolute;
     /* Media can be any colour: this one fixed scrim provides white-icon contrast. */
     --mn-media-overlay-scrim: rgba(0, 0, 0, 0.65);
@@ -159,8 +158,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-root-title);
 }
 
-[data-look="new"] button.mn_MediaPlay,
-[data-look="new"] .mn_MediaActions button {
+[data-look="new"] button.mn_MediaPlay {
     cursor: pointer;
 }
 
@@ -172,23 +170,6 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-label);
 }
 
-[data-look="new"] .mn_MediaActions {
-    position: absolute;
-    top: var(--matron-space-3);
-    right: var(--matron-space-3);
-    z-index: 2;
-    display: flex;
-    gap: var(--matron-space-2);
-}
-
-[data-look="new"] .mn_MediaActions button {
-    position: static;
-    width: var(--matron-height-control);
-    height: var(--matron-height-control);
-    border-radius: var(--matron-radius-card);
-    font-size: var(--matron-type-bar);
-}
-
 @container (width < 96px) {
     [data-look="new"] .mn_MediaGrid .mn_MediaDownload {
         display: none;
@@ -196,12 +177,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 @media (max-width: 700px), (pointer: coarse) {
-    [data-look="new"] .mn_MediaActions button {
-        width: var(--matron-height-glass);
-        height: var(--matron-height-glass);
-        font-size: var(--matron-type-page);
-    }
-
     /* A phone grid tile is too small for both 44px buttons and a centred play button. */
     @container (width < 200px) {
         [data-look="new"] .mn_MediaGrid .mn_MediaDownload {
@@ -296,8 +271,7 @@ Please see LICENSE files in the repository root for full details.
     margin-inline-start: auto;
 }
 
-[data-look="new"] .mn_MediaTile[data-find-match],
-[data-look="new"] .mn_MediaTile.mj_EventTile_focused {
+[data-look="new"] :is(.mn_MediaTile, .mn_AudioRow):is([data-find-match], .mj_EventTile_focused) {
     outline: var(--matron-border-hair) solid var(--matron-accent-fill);
     outline-offset: calc(-1 * var(--matron-border-hair));
 }

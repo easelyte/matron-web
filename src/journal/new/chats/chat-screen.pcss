@@ -12,25 +12,19 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"].mj_ChatView_body,
 [data-look="new"].mn_SessionStatusScrim {
-    --mn-pending-usage-bar: 44px;
     --mn-pending-usage-bar-h: 5px;
     --mn-pending-usage-pop-w: 360px;
-    --mn-pending-usage-pop-gap: 6px;
     --mn-pending-usage-pop-shadow: 0 14px 40px rgba(0, 0, 0, 0.267);
     --mn-pending-usage-sheet-shadow: 0 16px 50px rgba(0, 0, 0, 0.4);
-    --mn-pending-usage-pad-x: 16px;
     --mn-pending-usage-sheet-pad-x: 18px;
     --mn-pending-usage-sheet-pad-bottom: 34px;
-    --mn-pending-usage-track-h: 8px;
     --mn-pending-usage-line: 18px;
     --mn-pending-usage-grab-w: 36px;
     --mn-pending-usage-grab-h: 5px;
     --mn-pending-usage-grab-radius: 3px;
     --mn-pending-usage-sheet-head-h: 52px;
     --mn-pending-usage-label-ls: 0.05em;
-    --mn-pending-usage-compact-gap: 4px;
     --mn-pending-usage-bar-radius: 3px;
-    --mn-pending-usage-row: 16.8px;
 }
 
 [data-look="new"].mj_ChatView_body {
@@ -54,7 +48,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-steps-radius: 7px;
     --mn-pending-steps-pad-y: 3px;
     --mn-pending-bar-radius: 28px;
-    --mn-pending-bar-pad-x: 10px;
     --mn-pending-field-lines: 10;
     --mn-pending-field-share: 40vh;
     --mn-pending-stop-glyph: 22px;
@@ -63,21 +56,17 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-bar-control-phone: 30px;
     --mn-pending-field-line: 16px;
     --mn-pending-field-line-phone: 20px;
-    --mn-pending-pill-radius: 10px;
     --mn-pending-pill-pad-left: 9px;
     --mn-pending-pill-pad-right: 11px;
     --mn-pending-pill-type: var(--matron-type-label);
     --mn-pending-pill-inset: 11px;
     --mn-pending-pill-inset-phone: 13px;
-    --mn-pending-type-chat-title: 16px;
-    --mn-pending-head-gap: 10px;
     --mn-pending-card-head-tint: 45%;
     --mn-pending-card-head-ink: 85%;
-    --mn-pending-hover-ink: 3%;
 
     /* Derived: the floating bar's width and where Send sits under it. */
     --mn-bar-width: calc(100% - 2 * var(--mn-pending-cap-gap));
-    --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-bar-pad-x));
+    --mn-send-right: calc((100% - var(--mn-bar-width)) / 2 + var(--matron-space-5));
     /* The activity pill's left edge, just inside the bar's. */
     --mn-pill-left: calc((100% - var(--mn-bar-width)) / 2 + var(--mn-pending-pill-inset));
 
@@ -134,7 +123,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-head-badge-y: -5px;
     --mn-pending-head-phone-title-lh: var(--mn-header-line-title);
     --mn-pending-head-phone-meta-lh: var(--mn-header-line-meta);
-    --mn-pending-head-phone-pad-top: 6px;
 
     grid-template-columns: auto minmax(0, 1fr) auto;
     min-height: 0;
@@ -352,7 +340,7 @@ Please see LICENSE files in the repository root for full details.
    The extra space between groups is 16px + the ordinary 8px column gap. */
 [data-look="new"] .mj_ChatHeader .mj_UsageBars {
     display: grid;
-    grid-auto-columns: max-content var(--mn-pending-usage-bar) max-content;
+    grid-auto-columns: max-content var(--matron-height-glass) max-content;
     grid-auto-flow: column;
     grid-template-rows: auto auto;
     align-items: center;
@@ -394,7 +382,7 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-4);
     font-family: inherit;
     font-size: var(--matron-type-meta);
-    line-height: var(--mn-pending-usage-row);
+    line-height: var(--matron-line-meta);
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageLabel {
@@ -406,7 +394,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_ChatHeader .mj_UsageTrack {
-    width: var(--mn-pending-usage-bar);
+    width: var(--matron-height-glass);
     height: var(--mn-pending-usage-bar-h);
     border-radius: var(--mn-pending-usage-bar-radius);
     background: var(--matron-usage-track);
@@ -472,7 +460,7 @@ Please see LICENSE files in the repository root for full details.
    with its reset, then the box's CPU and RAM. Rows are a bold name and a quiet value over an 8px
    bar, 10px apart. */
 [data-look="new"] .mn_UsagePopover {
-    top: calc(100% + var(--mn-pending-usage-pop-gap));
+    top: calc(100% + var(--matron-space-3));
     right: 0;
     width: min(var(--mn-pending-usage-pop-w), calc(100vw - 2 * var(--matron-space-7)));
     max-height: 80vh;
@@ -501,7 +489,7 @@ Please see LICENSE files in the repository root for full details.
     display: flex;
     flex-direction: column;
     gap: var(--matron-space-5);
-    padding: var(--matron-space-5) var(--mn-pending-usage-pad-x) var(--mn-pending-usage-pad-x);
+    padding: var(--matron-space-5) var(--matron-space-7) var(--matron-space-7);
 }
 
 [data-look="new"] .mn_UsageDetail_head {
@@ -542,7 +530,7 @@ Please see LICENSE files in the repository root for full details.
     align-items: center;
     align-self: center;
     height: var(--mn-pending-usage-line);
-    gap: var(--mn-pending-usage-compact-gap);
+    gap: var(--matron-space-2);
     line-height: var(--mn-pending-usage-line);
     margin-left: var(--matron-space-1);
     padding: 0;
@@ -562,7 +550,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_UsageDetail_track {
-    height: var(--mn-pending-usage-track-h);
+    height: var(--matron-space-4);
     overflow: hidden;
     border-radius: var(--matron-space-2);
     background: var(--matron-usage-track);
@@ -639,7 +627,7 @@ Please see LICENSE files in the repository root for full details.
         flex: none;
         align-items: center;
         gap: var(--matron-space-5);
-        padding: var(--matron-space-3) var(--mn-pending-usage-pad-x);
+        padding: var(--matron-space-3) var(--matron-space-7);
         background: var(--matron-surface-sunken);
         font-size: var(--matron-type-body);
         line-height: 1.4;
@@ -760,19 +748,15 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_SubagentStrip {
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
-    background: var(--matron-surface-page);
 }
 
 [data-look="new"] .mj_SubagentStripLabel {
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
-    font-weight: var(--mn-pending-weight-semibold);
 }
 
 [data-look="new"] .mj_SubagentPill {
     border: var(--matron-border-hair) solid var(--matron-line-default);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-primary);
     font-size: var(--matron-type-meta);
 }
 
@@ -1033,7 +1017,6 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mj_TurnCard:not(.mj_SubagentCard) > .mj_TurnCard_row > .mj_TurnCard_toggle {
     display: flex;
-    width: fit-content;
     max-width: 100%;
     min-height: 0;
     align-items: center;
@@ -1083,7 +1066,6 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_StepsSummary {
-    margin-left: var(--matron-space-3);
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
@@ -1238,7 +1220,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     margin: 0;
     padding: 0 var(--mn-pending-pill-pad-right) 0 var(--mn-pending-pill-pad-left);
-    border-radius: var(--mn-pending-pill-radius);
+    border-radius: var(--matron-radius-row);
     background: var(--matron-surface-card);
     box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
     color: var(--matron-text-secondary);
@@ -1301,7 +1283,7 @@ Please see LICENSE files in the repository root for full details.
     width: var(--mn-bar-width);
     box-sizing: border-box;
     margin: 0 auto var(--mn-pending-cap-gap);
-    padding: var(--matron-space-4) var(--mn-pending-bar-pad-x);
+    padding: var(--matron-space-4) var(--matron-space-5);
     border: 0;
     border-radius: var(--mn-pending-bar-radius);
     background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
@@ -1433,7 +1415,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_ChatHeader {
         grid-template-columns: auto minmax(0, 1fr) auto;
         gap: 0 var(--matron-space-4);
-        padding: var(--mn-pending-head-phone-pad-top) var(--matron-space-7) var(--matron-space-4);
+        padding: var(--matron-space-3) var(--matron-space-7) var(--matron-space-4);
         border-bottom: 0;
         background: var(--matron-surface-page);
     }
@@ -1485,7 +1467,7 @@ Please see LICENSE files in the repository root for full details.
     /* Whole-pixel line boxes keep the title baseline and centred block aligned
        beside the composited glass controls, including a two-line title. */
     [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
-        font-size: var(--mn-pending-type-chat-title);
+        font-size: var(--matron-type-bar);
         line-height: var(--mn-pending-head-phone-title-lh);
     }
 
@@ -1579,7 +1561,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_Composer_wrapper {
         width: auto;
         margin: 0 var(--matron-space-7) var(--matron-space-7);
-        padding: var(--matron-space-2) var(--mn-pending-bar-pad-x);
+        padding: var(--matron-space-2) var(--matron-space-5);
     }
 
     /* The installed iPhone page uses a 60px message bar and a 24px line
@@ -1635,7 +1617,7 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"].mj_ChatView_body > * {
         --mn-bar-width: calc(100% - 2 * var(--matron-space-7));
-        --mn-send-right: calc(var(--matron-space-7) + var(--mn-pending-bar-pad-x));
+        --mn-send-right: calc(var(--matron-space-7) + var(--matron-space-5));
         --mn-pill-left: calc(var(--matron-space-7) + var(--mn-pending-pill-inset-phone));
     }
 }
@@ -2457,7 +2439,7 @@ Please see LICENSE files in the repository root for full details.
         --mn-agent-bubble-max: 100%;
         --mn-pending-prose-width: 100%;
         --mn-bar-width: calc(100% - 2 * var(--mn-frame-gutter));
-        --mn-send-right: calc(var(--mn-frame-gutter) + var(--mn-pending-bar-pad-x));
+        --mn-send-right: calc(var(--mn-frame-gutter) + var(--matron-space-5));
         --mn-pill-left: calc(var(--mn-frame-gutter) + var(--mn-pending-pill-inset));
     }
 

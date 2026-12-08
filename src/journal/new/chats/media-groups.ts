@@ -6,21 +6,29 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import type { MatronJournalClient } from "../../client";
+import { mediaRenderKind } from "../../media-viewer";
 import type { TurnSegment } from "../../turn-assembly";
-import { asString, fileKindFromMime, mediaFileName, type JournalEvent } from "../../types";
+import { asString, mediaFileName, type JournalEvent } from "../../types";
 
 // The MIME type wins over the extension: a voice note or an audio upload is often a .webm with
 // an audio/* type, and must stay an audio file.
 export function videoEvent(event: JournalEvent): boolean {
     if (event.type !== "file") return false;
-    const kind = fileKindFromMime(asString(event.payload.content_type));
-    if (kind === "video") return true;
-    if (kind === "audio" || asString(event.payload.content_type).toLowerCase().startsWith("audio/")) return false;
-    return /\.(mp4|webm|mov|m4v|ogv)$/i.test(mediaFileName(event.payload));
+    return mediaRenderKind(false, asString(event.payload.content_type), mediaFileName(event.payload), true) === "video";
+}
+
+// Recorded notes use the recorder's voice-note.<ext> name; explicit file intent wins.
+export function audioEvent(event: JournalEvent): boolean {
+    const name = mediaFileName(event.payload);
+    return (
+        event.type === "file" &&
+        (event.payload.as_file === true || (!event.payload.voice_note && !/^voice-note\./i.test(name))) &&
+        mediaRenderKind(false, asString(event.payload.content_type), name) === "audio"
+    );
 }
 
 export function mediaMessage(event: JournalEvent): boolean {
-    return event.type === "image" || videoEvent(event);
+    return event.type === "image" || videoEvent(event) || audioEvent(event);
 }
 
 export function groupableMedia(event: JournalEvent, expired: (id: string) => boolean): boolean {
@@ -30,6 +38,7 @@ export function groupableMedia(event: JournalEvent, expired: (id: string) => boo
 
 function sameRun(previous: JournalEvent, event: JournalEvent): boolean {
     return (
+        audioEvent(previous) === audioEvent(event) &&
         previous.sender === event.sender &&
         previous.convo_id === event.convo_id &&
         previous.payload.from_session === event.payload.from_session &&
@@ -40,17 +49,11 @@ function sameRun(previous: JournalEvent, event: JournalEvent): boolean {
 
 /** Only consecutive original events can share a card, even when the transcript hides a notice. */
 export function mediaRuns(events: readonly JournalEvent[], expired: (id: string) => boolean): JournalEvent[][] {
-    const groups: JournalEvent[][] = [];
-    for (const [index, event] of events.entries()) {
-        if (!groupableMedia(event, expired)) continue;
-        const previous = groups.at(-1)?.at(-1);
-        if (previous && previous === events[index - 1] && sameRun(previous, event)) {
-            groups.at(-1)!.push(event);
-        } else {
-            groups.push([event]);
-        }
-    }
-    return groups;
+    return groupMediaRows(
+        events.map((event) => ({ kind: "event", event })),
+        events,
+        expired,
+    ).flatMap((row) => (row.mediaEvents ? [row.mediaEvents] : []));
 }
 
 // Work-bearing turns share the original transcript. Index the immutable array once rather

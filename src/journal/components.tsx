@@ -291,9 +291,9 @@ import {
     isRenderableInViewer,
     type MediaItem,
     mediaRenderKind,
-    MediaViewer,
+    useMediaViewerState,
+    useNearMedia,
     MediaViewerContext,
-    type MediaViewerContextValue,
     useMediaViewer,
     useRenderableObjectUrl,
 } from "./media-viewer";
@@ -6041,29 +6041,13 @@ function InlineAudio({
     contentType?: string;
     size?: number;
 }): React.ReactElement {
-    const autoload = size !== undefined && size <= AUDIO_AUTOLOAD_MAX_BYTES;
-    // `clicked` asks for playback once the blob is in; `inView` only loads it.
+    const look = useLook("chats");
     const chatsSkin = useContext(ChatsLookContext);
+    // The current-look placeholder must not download files while the new skin is loading.
+    const autoload = size !== undefined && size <= AUDIO_AUTOLOAD_MAX_BYTES && (look !== "new" || !!chatsSkin);
+    // `clicked` asks for playback once the blob is in; `inView` only loads it.
     const [clicked, setClicked] = useState(false);
-    const [inView, setInView] = useState(false);
-    const holderRef = useRef<HTMLButtonElement>(null);
-    useEffect(() => {
-        if (!autoload || inView) return undefined;
-        const holder = holderRef.current;
-        if (!holder) return undefined;
-        if (typeof IntersectionObserver === "undefined") {
-            setInView(true); // jsdom / old engines: degrade to eager
-            return undefined;
-        }
-        const observer = new IntersectionObserver((entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-                setInView(true);
-                observer.disconnect();
-            }
-        });
-        observer.observe(holder);
-        return () => observer.disconnect();
-    }, [autoload, inView]);
+    const { ref: holderRef, near: inView } = useNearMedia<HTMLButtonElement>(!autoload);
     const name = filename || "audio";
     const sizeLabel = formatBytes(size);
     if (!clicked && !(autoload && inView)) {
@@ -6122,14 +6106,15 @@ function InlineAudioPlayer({
     }, [autoPlay, url]);
     if (expired) return <ExpiredFile filename={filename} contentType={contentType} />;
     const name = filename || "audio";
-    if (error) {
-        // A transient failure (a 404 is `expired` above): keep the row and offer another try.
-        return (
-            <div className="mj_Audio">
-                <div className="mj_Audio_head">
-                    <AudioFileIcon className="mj_FileIcon" aria-hidden />
-                    <span className="mj_FileName">{name}</span>
-                </div>
+    if (skin && url && !error) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
+    return (
+        <div className="mj_Audio">
+            <div className="mj_Audio_head">
+                <AudioFileIcon className="mj_FileIcon" aria-hidden />
+                <span className="mj_FileName">{name}</span>
+                {!error && sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
+            </div>
+            {error ? (
                 <div className="mj_Error">
                     {error}{" "}
                     <button
@@ -6141,18 +6126,7 @@ function InlineAudioPlayer({
                         Retry
                     </button>
                 </div>
-            </div>
-        );
-    }
-    if (skin && url) return <skin.VoicePlayer url={url} name={name} audioRef={audioRef} />;
-    return (
-        <div className="mj_Audio">
-            <div className="mj_Audio_head">
-                <AudioFileIcon className="mj_FileIcon" aria-hidden />
-                <span className="mj_FileName">{name}</span>
-                {sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>}
-            </div>
-            {url ? (
+            ) : url ? (
                 // eslint-disable-next-line jsx-a11y/media-has-caption
                 <audio
                     ref={audioRef}
@@ -6278,40 +6252,23 @@ function AuthenticatedMedia({
     const sizeTag = sizeLabel && <span className="mj_FileSize">{sizeLabel}</span>;
     const KindIcon = FILE_KIND_ICON[fileKindFromMime(contentType)];
     const fileLabel = filename || "Download attachment";
-    // Markdown up to 2 MB opens in the side preview panel (which offers Download); larger files
-    // keep the download chip.
-    if (markdownPreview && isPreviewableMarkdown({ mime: contentType, name: filename, size })) {
+    // Renderable files open the viewer; Markdown up to 2 MB uses the side preview.
+    const previewableMarkdown = markdownPreview && isPreviewableMarkdown({ mime: contentType, name: filename, size });
+    if (previewableMarkdown || (viewer && isRenderableInViewer(contentType, filename))) {
         return (
             <>
                 <button
                     className="mj_File mj_File_preview"
                     {...fileAttrs}
-                    onClick={() =>
-                        markdownPreview.openMarkdownPreview({
-                            blobRef: mediaId,
-                            name: filename || "attachment.md",
-                            size,
-                        })
-                    }
-                    aria-label={`Preview ${fileLabel}`}
-                >
-                    <KindIcon className="mj_FileIcon" />
-                    <span className="mj_FileName">{fileLabel}</span>
-                </button>
-                {sizeTag}
-            </>
-        );
-    }
-    // Renderable files (svg / pdf / video / raster) open the lightbox inline; the viewer
-    // fetches the blob itself and offers Download. Non-renderable types keep the plain
-    // download chip (HTML and unknown never render inline).
-    if (viewer && isRenderableInViewer(contentType, filename)) {
-        return (
-            <>
-                <button
-                    className="mj_File mj_File_preview"
-                    {...fileAttrs}
-                    onClick={(event) => viewer.openViewer(mediaId, event.currentTarget)}
+                    onClick={(event) => {
+                        if (previewableMarkdown)
+                            markdownPreview.openMarkdownPreview({
+                                blobRef: mediaId,
+                                name: filename || "attachment.md",
+                                size,
+                            });
+                        else viewer?.openViewer(mediaId, event.currentTarget);
+                    }}
                     aria-label={`Preview ${fileLabel}`}
                 >
                     <KindIcon className="mj_FileIcon" />
@@ -8010,23 +7967,17 @@ function Timeline({
     const sourceOpenerRef = useRef<HTMLElement | null>(null);
     // Media viewer: the corpus is every image/file event in this conversation;
     // openViewer is threaded to AuthenticatedMedia via MediaViewerContext.
-    const [viewerMediaId, setViewerMediaId] = useState<string>();
-    const viewerOpenerRef = useRef<HTMLElement | null>(null);
     const mediaCorpus = useMemo<MediaItem[]>(
         () => buildMediaCorpus(state.events, !!chatsSkin),
         [state.events, chatsSkin],
     );
-    const openViewer = useCallback((mediaId: string, opener: HTMLElement | null): void => {
-        viewerOpenerRef.current = opener;
-        setViewerMediaId(mediaId);
-    }, []);
-    const mediaViewerValue = useMemo<MediaViewerContextValue>(() => ({ openViewer }), [openViewer]);
+    const { value: mediaViewerValue, viewer, close: closeViewer } = useMediaViewerState(client, mediaCorpus);
     selectedConversationId.current = state.selectedConversationId;
 
     useEffect(() => {
         menu.close();
         setSourceEvent(undefined);
-        setViewerMediaId(undefined);
+        closeViewer();
     }, [state.selectedConversationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const historyScrollAnchor = useRef<
@@ -9018,15 +8969,7 @@ function Timeline({
                     onClose={() => setSourceEvent(undefined)}
                 />
             )}
-            {viewerMediaId && mediaCorpus.length > 0 && (
-                <MediaViewer
-                    client={client}
-                    items={mediaCorpus}
-                    initialMediaId={viewerMediaId}
-                    opener={viewerOpenerRef.current}
-                    onClose={() => setViewerMediaId(undefined)}
-                />
-            )}
+            {viewer}
         </main>
     );
 

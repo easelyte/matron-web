@@ -288,13 +288,16 @@ try {
                                 const name = n.querySelector(".mj_SenderName_displayName").getBoundingClientRect();
                                 const time = n.querySelector("time")?.getBoundingClientRect();
                                 const line = n.getBoundingClientRect();
+                                // A turn starting with a grouped media card puts the sender inside
+                                // its blocks, directly before the card, not above an EventTile_line.
+                                const body = n.parentElement.matches(".mj_AgentTurn_blocks")
+                                    ? n.nextElementSibling
+                                    : n.parentElement.querySelector(".mj_EventTile_line");
                                 return (
+                                    !!body &&
                                     avatar.left < name.left &&
                                     (!time || name.right <= time.left + 1) &&
-                                    line.bottom <=
-                                        n.parentElement.querySelector(".mj_EventTile_line").getBoundingClientRect()
-                                            .top +
-                                            1 &&
+                                    line.bottom <= body.getBoundingClientRect().top + 1 &&
                                     [avatar, name, ...(time ? [time] : [])].every(
                                         (r) => r && r.top >= line.top - 1 && r.bottom <= line.bottom + 1,
                                     )

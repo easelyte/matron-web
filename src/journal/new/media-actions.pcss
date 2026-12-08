@@ -1,0 +1,48 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_MediaActions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    z-index: 2;
+}
+[data-look="new"] .mn_MediaActions button {
+    display: grid;
+    place-items: center;
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    border-radius: var(--matron-radius-card);
+    font-size: var(--matron-type-bar);
+    line-height: 1;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+[data-look="new"] .mn_MediaActions:not(.mn_MediaActions_overlay) button:is(:hover, :focus-visible) {
+    background: var(--matron-line-default);
+}
+[data-look="new"] .mn_MediaActions_overlay {
+    position: absolute;
+    top: var(--matron-space-3);
+    right: var(--matron-space-3);
+    gap: var(--matron-space-2);
+}
+[data-look="new"] .mn_MediaActions_overlay button {
+    --mn-media-overlay-scrim: rgba(0, 0, 0, 0.65);
+    background: var(--mn-media-overlay-scrim);
+    color: white;
+}
+@media (max-width: 700px), (pointer: coarse) {
+    [data-look="new"] .mn_MediaActions button {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        font-size: var(--matron-type-page);
+    }
+}

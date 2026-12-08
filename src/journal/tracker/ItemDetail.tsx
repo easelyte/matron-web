@@ -48,7 +48,7 @@ import {
 import { Sheet } from "../new/primitives/primitives";
 import { itemLink, parseOwnTrackerUrl } from "../link-path";
 import { parseTrackerHref } from "../markdown";
-import { MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "../media-viewer";
+import { useMediaViewerState, MediaViewerContext } from "../media-viewer";
 import { namedPastedFiles } from "../pasted-files";
 import {
     asString,
@@ -1566,19 +1566,9 @@ export function ItemDetail({
 
     // The lightbox: every image in the body and the thread, in the order they render. A click on any
     // tracker image opens it at that image.
-    const [viewerMediaId, setViewerMediaId] = useState<string>();
-    const viewerOpenerRef = useRef<HTMLElement | null>(null);
     const mediaCorpus = useMemo(() => buildTrackerMediaCorpus(item, thread), [item, thread]);
-    const mediaViewerValue = useMemo<MediaViewerContextValue>(
-        () => ({
-            openViewer: (mediaId, opener) => {
-                viewerOpenerRef.current = opener;
-                setViewerMediaId(mediaId);
-            },
-        }),
-        [],
-    );
-    useEffect(() => setViewerMediaId(undefined), [item.id]);
+    const { value: mediaViewerValue, viewer, close: closeViewer } = useMediaViewerState(client, mediaCorpus);
+    useEffect(closeViewer, [item.id, closeViewer]);
 
     // The indicator is the last thing in the thread. When it appears for a reader who is already
     // near the foot of the thread (they have just tapped or replied), bring it into view; a reader
@@ -1637,7 +1627,6 @@ export function ItemDetail({
               : liveSet === item.id && item.state === "open"
                 ? "below"
                 : null;
-    const viewerOpen = viewerMediaId !== undefined && mediaCorpus.some((entry) => entry.mediaId === viewerMediaId);
 
     const detail = (
         <div className="mj_TrackerDetail">
@@ -2188,18 +2177,7 @@ export function ItemDetail({
                 )}
             </div>
             {/* Portalled to the body so the tracker pane's stacking context never caps the lightbox. */}
-            {viewerOpen
-                ? createPortal(
-                      <MediaViewer
-                          client={client}
-                          items={mediaCorpus}
-                          initialMediaId={viewerMediaId}
-                          opener={viewerOpenerRef.current}
-                          onClose={() => setViewerMediaId(undefined)}
-                      />,
-                      document.body,
-                  )
-                : null}
+            {viewer && createPortal(viewer, document.body)}
         </div>
     );
 
