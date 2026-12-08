@@ -20,6 +20,25 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
             payload,
         });
     };
+    if (cases === "audio") {
+        const audio = (id: string, filename: string, duration?: number, caption?: string) =>
+            add("file", {
+                blob_ref: "fixture-audio-" + id,
+                filename,
+                content_type: "audio/wav",
+                size: 96000,
+                duration,
+                caption,
+            });
+        audio("mix", "mixed-landscape-review-with-a-very-long-name.wav", 30);
+        audio("a", "track-a.wav", 30);
+        events.at(-1)!.sender = "user:alice";
+        audio("b", "track-b.wav", undefined, "Two options for the short cut");
+        events.at(-1)!.sender = "user:alice";
+        audio("voice", "voice-note.wav", 30, "Use the quieter option.");
+        events.at(-1)!.sender = "user:alice";
+        return events;
+    }
     let imageId = 0;
     const image = (width: number, height: number, caption?: string) => {
         const id = ++imageId;
@@ -71,6 +90,30 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
 }
 
 export function chatMediaBlob(id: string): Blob | undefined {
+    if (id.startsWith("fixture-audio-")) {
+        // 30 seconds of generated silent PCM, no recording or external bytes.
+        const bytes = new Uint8Array(44 + 8000 * 30);
+        const view = new DataView(bytes.buffer);
+        const str = (offset: number, value: string) =>
+            bytes.set(
+                [...value].map((c) => c.charCodeAt(0)),
+                offset,
+            );
+        str(0, "RIFF");
+        view.setUint32(4, bytes.length - 8, true);
+        str(8, "WAVEfmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, 8000, true);
+        view.setUint32(28, 8000, true);
+        view.setUint16(32, 1, true);
+        view.setUint16(34, 8, true);
+        str(36, "data");
+        view.setUint32(40, bytes.length - 44, true);
+        bytes.fill(128, 44);
+        return new Blob([bytes], { type: "audio/wav" });
+    }
     const match = /^fixture-landscape-(\d+)-(\d+)-(\d+)$/.exec(id);
     if (match) {
         const [, width, height, index] = match;

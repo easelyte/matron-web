@@ -310,6 +310,8 @@ test("a card image opens the lightbox on the item's own media, not the chat's", 
             .fn()
             .mockResolvedValue({ item: trackerItem({ num: 42, state: "open" }), comments: [first, reply] }),
         mediaUrl: jest.fn((id: string) => Promise.resolve(`blob:test/${id}`)),
+        mediaPreviewUrl: jest.fn((id: string) => Promise.resolve(`blob:test/${id}`)),
+        isMediaExpired: () => false,
         openTrackerLink: jest.fn(),
     };
     const chatViewer = jest.fn();
@@ -334,7 +336,8 @@ test("a card image opens the lightbox on the item's own media, not the chat's", 
                 </MediaViewerContext.Provider>,
             ),
         );
-        const image = host.querySelector<HTMLElement>(".mj_ReplyCard_body .mj_Image_zoomable")!;
+        // The new look lifts the comment's first image out of the body into a capped tile.
+        const image = host.querySelector<HTMLElement>(".mn_ReplyImage button[aria-label^='Open image']")!;
         expect(image.querySelector("img")?.getAttribute("src")).toBe("blob:test/bb22");
         await act(async () => image.click());
         expect(chatViewer).not.toHaveBeenCalled();

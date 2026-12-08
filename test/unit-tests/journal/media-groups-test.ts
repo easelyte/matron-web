@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { groupMediaRows, mediaRuns, videoEvent } from "../../../src/journal/new/chats/media-groups";
+import { audioEvent, groupMediaRows, mediaRuns, videoEvent } from "../../../src/journal/new/chats/media-groups";
 import type { JournalEvent } from "../../../src/journal/types";
 
 const event = (seq: number, extra: Partial<JournalEvent> = {}): JournalEvent => ({
@@ -54,6 +54,40 @@ describe("chat media runs", () => {
             event(14, { ts: 248004 }),
         ];
         expect(seqs(events, (id) => id === "image-6")).toEqual([[1, 2], [3], [5], [8, 9], [10], [11, 12], [14]]);
+    });
+    it("keeps audio runs separate from image/video runs and recorded notes", () => {
+        const audio = (seq: number, filename = "track.wav", caption?: string) =>
+            event(seq, {
+                type: "file",
+                payload: { blob_ref: `audio-${seq}`, filename, content_type: "audio/wav", caption },
+            });
+        const events = [
+            audio(1),
+            audio(2, "track-b.wav", "Two tracks"),
+            audio(3),
+            event(4),
+            audio(5),
+            audio(6, "voice-note.wav"),
+            audio(7),
+        ];
+        expect(seqs(events)).toEqual([[1, 2], [3], [4], [5], [7]]);
+        const grouped = groupMediaRows(
+            events.map((event) => ({ kind: "event", event })),
+            events,
+            () => false,
+        );
+        expect(grouped.map((row) => row.mediaEvents?.map((e) => e.seq))).toEqual([
+            [1, 2],
+            [3],
+            [4],
+            [5],
+            undefined,
+            [7],
+        ]);
+        const recording = audio(8, "voice-note.wav");
+        expect(audioEvent(recording)).toBe(false);
+        recording.payload.as_file = true;
+        expect(audioEvent(recording)).toBe(true);
     });
     it("does not join media separated by an event hidden from the rendered rows", () => {
         const a = event(1),

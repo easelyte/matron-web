@@ -1,0 +1,67 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_AudioCard {
+    width: 360px;
+    max-width: 100%;
+    box-sizing: border-box;
+    border-radius: var(--matron-radius-card);
+    overflow: hidden;
+}
+[data-look="new"] .mn_AudioRow {
+    display: grid;
+    grid-template-columns: var(--matron-height-glass) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-3);
+}
+[data-look="new"] .mn_AudioRow + .mn_AudioRow {
+    border-top: var(--matron-border-hair) solid var(--matron-line-default);
+}
+[data-look="new"] .mn_AudioRow .mn_AudioPlay {
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    background: var(--matron-surface-sunken);
+    border-radius: 50%;
+}
+[data-look="new"] .mn_AudioName {
+    white-space: nowrap;
+    font-size: var(--matron-type-body);
+    font-weight: 600;
+}
+[data-look="new"] .mn_AudioInfo small {
+    display: block;
+    color: var(--matron-text-secondary);
+    font-size: var(--matron-type-label);
+}
+[data-look="new"] .mn_AudioTrack {
+    display: block;
+    position: relative;
+    height: var(--matron-space-2);
+    margin-block: calc((var(--matron-height-glass) - var(--matron-space-2)) / 2);
+    border-radius: var(--matron-space-2);
+    background: linear-gradient(var(--matron-text-primary), var(--matron-text-primary)) left / 0 100% no-repeat
+        var(--matron-line-default);
+}
+[data-look="new"] .mn_AudioTrack input {
+    position: absolute;
+    inset: calc((var(--matron-space-2) - var(--matron-height-glass)) / 2) 0;
+    width: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+[data-look="new"] .mn_AudioTrack:focus-within {
+    outline: var(--matron-border-hair) solid var(--matron-text-primary);
+    outline-offset: var(--matron-space-2);
+}
+
+[data-look="new"] .mn_AudioCaption {
+    padding-top: var(--matron-space-3);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

@@ -20,7 +20,14 @@ import { getLook, lookAttribute } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ImageFileIcon, InactiveIcon, LinkIcon, MediaBrowserIcon, FileIcon } from "./icons";
 import { buildMediaBrowserEntries, type MediaBrowserEntries } from "./media-browser-model";
-import { MediaViewer, MediaViewerContext, type MediaItem, type MediaViewerContextValue } from "./media-viewer";
+import {
+    MediaViewer,
+    MediaViewerContext,
+    useNearMedia,
+    useObjectUrl,
+    type MediaItem,
+    type MediaViewerContextValue,
+} from "./media-viewer";
 import { MarkdownPreviewContext, type MarkdownPreviewContextValue, useMarkdownPreview } from "./markdown-preview";
 import { formatRelativeTime } from "./tracker/format";
 
@@ -41,44 +48,11 @@ function MediaThumb({
     onOpen: (opener: HTMLElement) => void;
 }): React.ReactElement {
     const preview = Boolean(useContext(ChatsLookContext)) || getLook("chats") === "new";
-    const [url, setUrl] = useState<string>();
-    const [expired, setExpired] = useState(() => item.expired === true || client.isMediaExpired(item.mediaId));
-    // An image is fetched only once its thumbnail comes near the visible part of the grid, so a
-    // chat with hundreds of images does not download every one of them when the sheet opens.
-    const thumbRef = useRef<HTMLButtonElement>(null);
-    const [near, setNear] = useState(() => typeof IntersectionObserver !== "function");
-    useEffect(() => {
-        const node = thumbRef.current;
-        if (near || expired || !node) return undefined;
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) {
-                    observer.disconnect();
-                    setNear(true);
-                }
-            },
-            { rootMargin: "200px" },
-        );
-        observer.observe(node);
-        return () => observer.disconnect();
-    }, [near, expired]);
-    useEffect(() => {
-        if (expired || !near) return undefined;
-        let cancelled = false;
-        (preview ? client.mediaPreviewUrl(item.mediaId) : client.mediaUrl(item.mediaId)).then(
-            (loaded) => {
-                if (!cancelled) setUrl(loaded);
-            },
-            () => {
-                if (!cancelled && client.isMediaExpired(item.mediaId)) setExpired(true);
-            },
-        );
-        return () => {
-            cancelled = true;
-        };
-    }, [client, item.mediaId, expired, near, preview]);
+    const expired = item.expired || client.isMediaExpired(item.mediaId);
+    const { ref: thumbRef, near } = useNearMedia<HTMLButtonElement>(!!expired, false, undefined, "200px");
+    const { url, expired: reaped } = useObjectUrl(client, near && !expired ? item.mediaId : undefined, preview);
     const label = item.caption || item.filename || "Image";
-    if (expired) {
+    if (expired || reaped) {
         return (
             <div
                 className="mj_MediaBrowser_thumb mj_MediaBrowser_thumb_expired"
