@@ -326,3 +326,45 @@ Please see LICENSE files in the repository root for full details.
     > .mj_TrackerAction::after {
     content: none;
 }
+
+/* Phone typography only: the desktop panel and wider sheets keep their own scale. */
+@media (max-width: 700px), (pointer: coarse) {
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_header {
+        padding-bottom: 0;
+    }
+
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_title {
+        align-self: flex-end;
+    }
+
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mn_FilePreview_name {
+        font: var(--mj-font-heading);
+    }
+
+    /* Align the meta text with the pill, leaving six between the title and meta line boxes. */
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerDetail_head {
+        align-items: flex-start;
+        padding-top: var(--matron-space-1);
+    }
+
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] :is(.mj_TrackerItemHead_kind, .mj_TrackerItemHead_age) {
+        margin-top: var(--matron-space-2);
+        line-height: var(--matron-type-bar);
+    }
+
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"]
+        .mn_FyDetail
+        :is(.mj_TrackerProse, .mj_TrackerItemBody, .mj_TrackerAction),
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"]
+        .mj_TrackerComment_agent:has(> .mj_TrackerActions)
+        > .mj_TrackerActions
+        > .mj_TrackerAction,
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerFields dd {
+        font-size: var(--matron-type-title);
+        line-height: var(--matron-type-page);
+    }
+
+    [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerComposer_input::placeholder {
+        color: var(--matron-text-tertiary);
+    }
+}

@@ -74,20 +74,20 @@ try {
                             label + " " + selector + " " + property,
                             (await computed(selector, property)) === expected,
                         );
-                    await style(".mn_FilePreview_header", "padding", phone ? "8px 16px" : "8px 12px");
+                    await style(".mn_FilePreview_header", "padding", phone ? "8px 16px 0px" : "8px 12px");
                     await style(".mn_FilePreview_header", "gap", "10px");
                     await style(".mn_FilePreview_header", "alignItems", "center");
                     await style(".mn_FilePreview_title", "marginTop", "0px");
-                    await style(".mj_TrackerDetail_head", "paddingTop", phone ? "6px" : "14px");
+                    await style(".mj_TrackerDetail_head", "paddingTop", phone ? "2px" : "14px");
                     await style(".mj_TrackerDetail_head", "paddingBottom", "0px");
                     await style(".mj_TrackerMenu_button", "height", phone ? "44px" : "26px");
-                    await style(".mn_FilePreview_name", "fontSize", phone ? "20px" : "13px");
+                    await style(".mn_FilePreview_name", "fontSize", phone ? "17px" : "13px");
                     await style(".mn_FilePreview_name", "fontWeight", "600");
                     await style(".mn_FilePreview_name", "webkitLineClamp", "2");
                     check(
                         label + " title line height",
                         Math.abs(
-                            parseFloat(await computed(".mn_FilePreview_name", "lineHeight")) - (phone ? 26 : 18.2),
+                            parseFloat(await computed(".mn_FilePreview_name", "lineHeight")) - (phone ? 22 : 18.2),
                         ) < 0.1,
                     );
                     const open = panel.getByRole("button", { name: "Open in For you" });
@@ -151,7 +151,7 @@ try {
                             1,
                     );
                     await style(card + " > .mj_TrackerProse", "padding", "8px 10px");
-                    await style(card + " > .mj_TrackerProse", "fontSize", "12px");
+                    await style(card + " > .mj_TrackerProse", "fontSize", phone ? "14px" : "12px");
                     await style(card + " > .mj_TrackerActions", "padding", "6px 10px");
                     await style(card + " > .mj_TrackerActions", "gap", "6px");
                     await style(card + " > .mj_TrackerActions", "borderTopWidth", "1px");
@@ -201,13 +201,13 @@ try {
                         await panel.getByText("Choose a new colour", { exact: false }).first().waitFor();
                         check(
                             label + " two-line title",
-                            Math.abs((await panel.locator(".mn_FilePreview_name").boundingBox()).height - 52) < 1,
+                            Math.abs((await panel.locator(".mn_FilePreview_name").boundingBox()).height - 44) < 1,
                         );
                         check(
                             label + " two-line header height",
                             Math.abs(
                                 (await panel.locator(".mn_FilePreview_header").boundingBox()).height -
-                                    (phone ? 68 : 53.4),
+                                    (phone ? 52 : 53.4),
                             ) < 1,
                         );
                         await page.screenshot({ path: `${shots}/${width}-long-title-${theme}.png` });
@@ -223,7 +223,7 @@ try {
                             label + " two-line header height",
                             Math.abs(
                                 (await panel.locator(".mn_FilePreview_header").boundingBox()).height -
-                                    (phone ? 68 : 53.4),
+                                    (phone ? 52 : 53.4),
                             ) < 1,
                         );
                         await page.screenshot({ path: `${shots}/${width}-long-title-${theme}.png` });
