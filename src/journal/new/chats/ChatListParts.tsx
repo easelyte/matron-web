@@ -57,9 +57,9 @@ export interface ChatRowProps {
     /** Last activity and its displayed relative age; absent shows the clock label. */
     lastTs?: number;
     age?: string;
-    collapsedCount: number;
-    hasChildren?: boolean;
-    collapsedUnread: boolean;
+    subagentCount: number;
+    runningSubagents: number;
+    unreadCount: number;
     preview: string;
     agents: ClientState["agents"];
     coordinator?: boolean;
@@ -81,9 +81,9 @@ export function ChatRow({
     timestamp,
     lastTs,
     age,
-    collapsedCount,
-    hasChildren,
-    collapsedUnread,
+    subagentCount,
+    runningSubagents,
+    unreadCount,
     preview,
     agents,
     coordinator,
@@ -121,11 +121,7 @@ export function ChatRow({
                     boxName ? `, on ${boxName}` : ""
                 }, last activity ${timestamp}${isNew ? ", new session" : ""}${
                     needsYou > 0 ? `, ${needsYou} ${needsYou === 1 ? "item needs" : "items need"} you` : ""
-                }${conversation.unread_count > 0 ? `, ${conversation.unread_count} unread` : ""}${overrideUnread ? ", marked unread" : ""}${
-                    collapsedCount > 0
-                        ? `, ${collapsedCount} subagent${collapsedCount === 1 ? "" : "s"} hidden${collapsedUnread ? " (unread)" : ""}`
-                        : ""
-                }`}
+                }${unreadCount > 0 ? `, ${unreadCount} unread` : ""}${overrideUnread ? ", marked unread" : ""}`}
                 onClick={(event) => actions.open(conversation.id, event)}
                 onContextMenu={(event) => actions.contextMenu(conversation.id, event)}
                 onPointerDown={(event) => actions.pointerDown(conversation.id, event)}
@@ -155,7 +151,7 @@ export function ChatRow({
                         <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>{ROW_STATE_LABELS[state]}</span>
                         {boxName && (
                             <span className="mn_ChatRow_box" data-box={boxSlot(boxName)}>
-                                {boxName}
+                                <span>{boxName}</span>
                             </span>
                         )}
                         {worker && <span className="mn_ChatRow_agent">{worker === "codex" ? "Codex" : "Claude"}</span>}
@@ -203,7 +199,7 @@ export function ChatRow({
                     >
                         {relative ? age : timestamp}
                     </span>
-                    {(isNew || needsYou > 0 || conversation.unread_count > 0 || overrideUnread) && (
+                    {(isNew || needsYou > 0 || unreadCount > 0 || overrideUnread || subagentCount > 0) && (
                         <span className="mn_ChatRow_badges">
                             {isNew && (
                                 <span className="mn_ChatRow_new" aria-hidden="true">
@@ -215,41 +211,38 @@ export function ChatRow({
                                     ? {needsYou}
                                 </span>
                             )}
-                            {conversation.unread_count > 0 ? (
+                            {unreadCount > 0 ? (
                                 <span className="mn_ChatRow_unreadCount" aria-hidden="true">
-                                    {conversation.unread_count}
+                                    {unreadCount}
                                 </span>
                             ) : overrideUnread ? (
                                 <span className="mn_ChatRow_unreadDot" aria-hidden="true" />
                             ) : null}
-                        </span>
-                    )}
-                    {collapsedCount > 0 && (
-                        <span
-                            className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}
-                            aria-hidden="true"
-                        >
-                            <BranchIcon aria-hidden />
-                            {collapsedCount} sub-agent{collapsedCount === 1 ? "" : "s"}
+                            {subagentCount > 0 && (
+                                <span className="mn_ChatRow_subs mn_ChatRow_subs_placeholder" aria-hidden="true">
+                                    {subagentCount}
+                                </span>
+                            )}
                         </span>
                     )}
                 </span>
             </button>
-            {hasChildren && (
+            {subagentCount > 0 && (
                 <button
-                    className="mn_ChatRow_disclosure"
+                    className={
+                        "mn_ChatRow_subs mn_ChatRow_subs_button" + (runningSubagents ? " mn_ChatRow_subs_running" : "")
+                    }
                     type="button"
-                    aria-expanded={!collapsedCount}
-                    aria-label={collapsedCount ? "Show subagents" : "Collapse subagents"}
-                    onClick={() => actions.toggleSubagents?.(conversation.id)}
+                    aria-label={
+                        subagentCount +
+                        (subagentCount === 1 ? " subagent, " : " subagents, ") +
+                        runningSubagents +
+                        " running"
+                    }
+                    onClick={() => actions.openSubagents(conversation.id)}
                 >
-                    {collapsedCount > 0 && (
-                        <span className={`mn_ChatRow_subs${collapsedUnread ? " mn_ChatRow_subs_unread" : ""}`}>
-                            <BranchIcon />
-                            {collapsedCount} sub-agent{collapsedCount === 1 ? "" : "s"}
-                        </span>
-                    )}
-                    <ChevronRightIcon style={{ transform: collapsedCount ? undefined : "rotate(90deg)" }} />
+                    <BranchIcon aria-hidden />
+                    {subagentCount}
                 </button>
             )}
             <button

@@ -607,7 +607,7 @@ function mountChats(): void {
     }
     // The touch check opens chats through the same client action as the production rows and pins.
     // There is no journal database in the harness, so supply the selected chat locally.
-    if (params.get("tap") === "1") {
+    if (params.get("tap") === "1" || params.has("sidebarSubagents")) {
         stub.selectConversation = async (id: string) => {
             (client as unknown as { patch: (state: Partial<ClientState>) => void }).patch({
                 selectedConversationId: id,
@@ -1046,6 +1046,69 @@ function mountChats(): void {
               }
             : {}),
     };
+    if (params.has("sidebarSubagents")) {
+        const template = state.conversations.find((conversation) => conversation.id === selected)!;
+        const rows = [
+            "Parent chat",
+            "Next chat",
+            "Third chat",
+            "Fourth chat",
+            "Done helpers",
+            "Long metadata",
+            "Long metadata helpers",
+        ].map((title, i) => ({
+            ...template,
+            id: i === 0 ? selected : `sidebar-chat-${i}`,
+            title,
+            snippet: "Review the notes.",
+            created_at: CHATS_DEMO_NOW - (i + 1) * 60000,
+            last_ts: CHATS_DEMO_NOW - (i + 1) * 60000,
+            unread_count: i === 0 || i === 1 ? 1 : 0,
+            session_state: i >= 5 ? "running" : "idle",
+            agent_device_name: "box-a",
+        }));
+        const longBox = "box-a-extraordinarily-long-build-and-review-workspace-with-a-very-long-name";
+        const longModel = "model-a-extraordinarily-long-experimental-review-model-with-a-very-long-name";
+        for (const row of rows.slice(5)) {
+            row.agent_device_id = template.agent_device_id! + 100;
+            row.agent_device_name = longBox;
+            row.unread_count = 1;
+            row.snippet = "Review the notes and check the build results before preparing a detailed release checklist.";
+        }
+        stub.cachedSessionStatus = (id: string) =>
+            rows.slice(5).some((row) => row.id === id) ? { model: longModel } : undefined;
+        state.conversations = rows;
+        state.journalPins = [];
+        state.agents = [
+            { device_id: template.agent_device_id!, name: "box-a" },
+            { device_id: template.agent_device_id! + 100, name: longBox },
+        ];
+        state.agentDevices = state.agentDevices
+            ?.filter((agent) => agent.device_id === template.agent_device_id)
+            .map((agent) => ({ ...agent, name: "box-a" }));
+        state.inboxItems = [];
+        state.events = [];
+        state.collapsedSubagentParentIds = new Set();
+        if (params.get("sidebarSubagents") !== "plain") {
+            for (const [parent, count] of [
+                [rows[0], 10],
+                [rows[4], 2],
+                [rows[6], 1],
+            ] as const) {
+                for (let i = 0; i < count; i++) {
+                    state.conversations.push({
+                        ...parent,
+                        id: `${parent.id}-helper-${i}`,
+                        title: `Helper ${i + 1}`,
+                        parent_convo_id: parent.id,
+                        created_at: parent.created_at + i,
+                        unread_count: count === 10 && i === 0 ? 2 : 0,
+                        session_state: count === 10 && i === 9 ? "running" : "done",
+                    });
+                }
+            }
+        }
+    }
     if (params.has("helperCard")) {
         if (params.has("subagents")) localStorage.setItem("matron.showTheWork", "true");
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
@@ -1207,7 +1270,7 @@ function mountChats(): void {
             );
         };
     }
-    if (params.has("replyCards") || params.get("parts") === "lane") {
+    if (params.has("itemPanel") || params.has("replyCards") || params.get("parts") === "lane") {
         state.conversations = state.conversations.map((conversation) =>
             conversation.id === selected
                 ? { ...conversation, title: "Example release", session_state: "idle", snippet: "Ready for review" }
@@ -1259,7 +1322,29 @@ function mountChats(): void {
             actions: ["Approve", "Wait"],
             chosen_action: mode === "answered" ? "Approve" : null,
         };
-        client.readItem = async () => ({ item, comments: [comment] });
+        client.readItem = async (num) => {
+            if (!params.has("itemPanel") || num === item.num) return { item, comments: [comment] };
+            const id = `example-item-${num}`;
+            return {
+                item: {
+                    ...item,
+                    id,
+                    num,
+                    title: ITEM_REF_TITLES[num] ?? "Example item",
+                    mission_num: 12,
+                    origin_convo_id: selected,
+                    origin_convo_title: "Example release",
+                },
+                comments: [
+                    {
+                        ...comment,
+                        id: `example-comment-${num}`,
+                        item_id: id,
+                        body: "The example checklist is ready. Shall we proceed?",
+                    },
+                ],
+            };
+        };
         state.events =
             mode === "milestone"
                 ? [
@@ -1335,6 +1420,42 @@ function mountChats(): void {
                             ]
                           : []),
                   ];
+    }
+    if (params.has("itemPanel")) {
+        const reply = state.events[0];
+        state.events = [
+            ...Array.from({ length: 18 }, (_, i): JournalEvent => ({
+                seq: i + 1,
+                ts: CHATS_DEMO_NOW + i,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "Example review note " + (i + 1), from: "assistant" },
+            })),
+            {
+                seq: 19,
+                ts: CHATS_DEMO_NOW + 19,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "file",
+                payload: {
+                    blob_ref: "fixture-wide-timeline.svg",
+                    name: "timeline-wide.svg",
+                    content_type: "image/svg+xml",
+                    size: 5200,
+                },
+            },
+            { ...reply, seq: 20, ts: CHATS_DEMO_NOW + 20 },
+            { ...itemRefsEvent(selected), seq: 21, ts: CHATS_DEMO_NOW + 21 },
+            {
+                seq: 22,
+                ts: CHATS_DEMO_NOW + 22,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "See matron://item/24 for details.", from: "assistant" },
+            },
+        ];
     }
     if (params.get("parts") === "lane") {
         const reply = state.events.find((event) => event.seq === 2000)!;

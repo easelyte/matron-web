@@ -106,11 +106,15 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] .mn_FyHeader {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--matron-space-4);
     /* 14 above and 10 below the title, 18 at the sides, as the frames' header row. */
     padding: calc(var(--matron-space-6) + var(--matron-space-1)) calc(var(--matron-space-7) + var(--matron-space-1))
         var(--matron-space-5);
+}
+
+[data-look="new"] .mn_FyHeader > :is(.mn_FySearchToggle, .mn_ShellHistory) {
+    align-self: center;
 }
 
 [data-look="new"] .mn_FyHeader_title {

@@ -175,18 +175,20 @@ export function HelperPaneHeader({
                 <ShellHistoryArrows at="subchat" />
             </header>
             <div className="mn_HelperSwitch" role="group" aria-label="Switch subagent">
-                {siblings.map((sibling) => (
-                    <button
-                        key={sibling.id}
-                        type="button"
-                        className="mj_SubagentPill"
-                        aria-current={sibling.id === childId ? "true" : undefined}
-                        aria-label={`${displayTitle(sibling)}, ${statusLabel[subagentStatus(sibling)]}`}
-                        onClick={() => client.openSubChat(sibling.id)}
-                    >
-                        <HelperChip child={sibling} client={client} />
-                    </button>
-                ))}
+                {[...siblings]
+                    .sort((a, b) => Number(b.session_state === "running") - Number(a.session_state === "running"))
+                    .map((sibling) => (
+                        <button
+                            key={sibling.id}
+                            type="button"
+                            className="mj_SubagentPill"
+                            aria-current={sibling.id === childId ? "true" : undefined}
+                            aria-label={`${displayTitle(sibling)}, ${statusLabel[subagentStatus(sibling)]}`}
+                            onClick={() => client.openSubChat(sibling.id)}
+                        >
+                            <HelperChip child={sibling} client={client} />
+                        </button>
+                    ))}
             </div>
         </>
     );
