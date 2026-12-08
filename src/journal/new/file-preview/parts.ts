@@ -6,9 +6,8 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * What the file preview panel borrows from the Files viewer, which the first download already
- * carries. The app hands these to the panel when its chunk loads (host.tsx), so the panel's chunk
- * imports none of the viewer's modules and they stay bundled together in the first download.
+ * Shared renderers from the Files viewer. The preview assembles these references in its lazy
+ * root; webpack shares the renderers with the full viewer without putting them in the entry.
  */
 
 import { extensionOf, humanizeSize } from "../../files/format";
