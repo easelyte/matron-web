@@ -1519,14 +1519,16 @@ Please see LICENSE files in the repository root for full details.
     }
 
     /* 36 cells in the 44 capsule (SH-7), each taking taps across the capsule's full height. */
-    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton {
         position: relative;
         width: var(--matron-height-send);
         min-width: var(--matron-height-send);
         height: var(--matron-height-send);
     }
 
-    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton::after {
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_IconButton::after,
+    [data-look="new"] .mj_ChatHeader .mj_HeaderControls .mj_CompactButton::after {
         content: "";
         position: absolute;
         top: 50%;

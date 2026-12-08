@@ -327,7 +327,7 @@ export function NarrowHeaderItems({
     );
     return (
         <>
-            {!phone && onRooms && (
+            {onRooms && (
                 <button
                     className="mj_ConversationMenu_item"
                     type="button"
@@ -587,13 +587,18 @@ export function UsageGaugeButton({
     );
 }
 
-/** Bind the folded controls to the ⋯ menu only while at least one control is folded. */
+/** Compact from the usage details, which always target the selected chat. */
+export function headerUsageCompact(client: MatronJournalClient, hasContext: boolean): (() => void) | undefined {
+    return hasContext
+        ? () => void client.sendMessage("/snap-compact").catch((error) => console.warn("Snap-compact failed:", error))
+        : undefined;
+}
+
+/** Bind the folded controls (and phone-only Usage entry) to the ⋯ menu. */
 export function narrowHeaderItems(
     client: MatronJournalClient,
     conversationId: string | undefined,
-    foldRooms: boolean,
-    foldFiles: boolean,
-    foldCompact: boolean,
+    step: number,
     hasCompact: boolean,
     hasUsage: boolean,
     openFiles: (id: string) => void,
@@ -605,7 +610,10 @@ export function narrowHeaderItems(
           menu: { dismiss: () => void; openRooms: () => void; openUsage: () => void },
       ) => React.ReactNode)
     | undefined {
-    if (!conversationId || !(foldRooms || foldFiles || foldCompact)) return undefined;
+    const foldRooms = step >= 3 && roomCount > 0;
+    const foldCompact = step >= 4 && hasCompact;
+    const foldFiles = step >= 5;
+    if (!conversationId || !(foldRooms || foldFiles || foldCompact || hasUsage)) return undefined;
     return (pick, menu) => (
         <NarrowHeaderItems
             phone={phone}
@@ -620,7 +628,7 @@ export function narrowHeaderItems(
                     : undefined
             }
             onCompact={
-                foldCompact && hasCompact
+                foldCompact
                     ? () =>
                           pick(
                               () =>
