@@ -11,7 +11,6 @@ import {
     formatDuration,
     formatInterval,
     formatRelative,
-    formatUsd,
     limitLabel,
     severityTone,
     usedPercent,
@@ -165,14 +164,12 @@ it("parses journal metrics", () => {
 });
 
 describe("format", () => {
-    it("formats bytes, counts, money", () => {
+    it("formats bytes and counts", () => {
         expect(formatBytes(92635176960)).toBe("86 GiB");
         expect(formatBytes(3.4 * 1024 ** 3)).toBe("3.4 GiB");
         expect(formatBytes(512)).toBe("512 B");
         expect(formatCount(12_400)).toBe("12.4k");
         expect(formatCount(3_000_000)).toBe("3M");
-        expect(formatUsd(0.4)).toBe("$0.40");
-        expect(formatUsd(1284.2)).toBe("$1,284");
     });
     it("formats durations and relative times", () => {
         expect(formatDuration(45)).toBe("45s");

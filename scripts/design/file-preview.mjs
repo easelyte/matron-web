@@ -258,7 +258,7 @@ async function chunkFrame(browser, base, width, theme, dir) {
         viewport: { width, height: 860 },
         now: NOW,
         theme,
-        url: `${base}/?screen=chats&look.chats=new&look.shell=new&look.files=new&status=1&theme=${theme}`,
+        url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&theme=${theme}`,
     });
     try {
         const assets = path.join(DIST, "assets");
@@ -321,7 +321,7 @@ try {
                     viewport: { width, height: 860 },
                     now: NOW,
                     theme,
-                    url: `${base}/?screen=chats&look.chats=new&look.shell=new&look.files=new&status=1&theme=${theme}&preview=${state}`,
+                    url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&theme=${theme}&preview=${state}`,
                 });
                 try {
                     await page.locator('[data-file-ref="fixture-wide-timeline.svg"]').click();

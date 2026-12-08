@@ -22,17 +22,14 @@ const looks = [
     "shell",
     "chats",
     "projects",
-    "boxes",
     "settings",
     "for-you",
     "tasks",
-    "files",
     "mission",
     "channels",
     "memories",
     "search",
     "signin",
-    "newsession",
 ]
     .map((screen) => `look.${screen}=new`)
     .join("&");

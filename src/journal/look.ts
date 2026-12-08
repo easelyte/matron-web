@@ -26,14 +26,11 @@ export const LOOK_SCREENS = [
     "for-you",
     "shell",
     "settings",
-    "boxes",
     "memories",
     "search",
     "mission",
     "projects",
-    "newsession",
     "chats",
-    "files",
     "channels",
     "signin",
     "tasks",
@@ -152,14 +149,6 @@ export function setAllLooks(look: Look): void {
         looks = next;
         notify();
     }
-}
-
-export function useOldLook(): boolean {
-    return useSyncExternalStore(
-        subscribeLooks,
-        () => LOOK_SCREENS.every((screen) => looks[screen] === "current"),
-        () => DEFAULT_LOOK === "current",
-    );
 }
 
 /**

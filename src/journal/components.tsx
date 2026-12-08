@@ -334,7 +334,7 @@ import { assembleTurns, isOperatorEvent, liveTurnOf, type Turn, threadRows, type
 import { noticeText, TurnCard, type TurnCardMode, TurnErrorRow } from "./turn-card";
 import { V6Icon } from "./v6-icons";
 import { applyPaneBand } from "./pane-width";
-import { BoxUsage, NewSessionSheet as OneTapNewSessionSheet } from "./new-session-ui";
+import { BoxUsage } from "./new-session-ui";
 import { type RowWake, wakeUntilAnswer } from "./box-wake";
 import { liveLine, type Step, stepSentence, stepsOf } from "./turn-grouping";
 import { helperForStep, helpersByTurn, SubagentCard } from "./subagent-card";
@@ -1782,7 +1782,6 @@ function ConversationListView({
             : "active"
         : currentTab;
     const [accountOpen, setAccountOpen] = useState(false);
-    const newSessionLook = useLook("newsession");
     // A contact invite sheet opens over Settings or over the chats, and takes that screen's look.
     const settingsLook = useLook("settings");
     const chatsLook = useLook("chats");
@@ -2787,12 +2786,7 @@ function ConversationListView({
                 </div>
             </nav>
             {routedSettings ? settingsHost && createPortal(settingsPanel, settingsHost) : settingsPanel}
-            {newSessionOpen &&
-                (newSessionLook === "new" ? (
-                    <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />
-                ) : (
-                    <OneTapNewSessionSheet client={client} onClose={() => setNewSessionOpen(false)} />
-                ))}
+            {newSessionOpen && <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />}
             {coordinatorSheet?.kind === "chooser" && (
                 <CoordinatorChooserSheet
                     client={client}
@@ -6347,7 +6341,7 @@ function AuthenticatedMedia({
     const [expired, setExpired] = useState(() => client.isMediaExpired(mediaId));
     const viewer = useMediaViewer();
     const markdownPreview = useMarkdownPreview();
-    // Marks the file chip for the new file preview (look.files); nothing reads it with the look off.
+    // Marks the file chip for the file preview.
     const fileAttrs = fileChipAttrs(mediaId, filename, contentType, size);
     const downloadAttrs = fileChipAttrs(mediaId, filename, contentType, size, true);
 
@@ -10355,14 +10349,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
 
     // Markdown attachment preview: a side panel to the right of the conversation or item.
     const markdownPreview = useMarkdownPreviewPanel();
-    // The new file preview (look.files) asks first when a file link opens.
+    // The file preview asks first when a file link opens.
     const filePreviewIntercept = useRef<FileLinkIntercept | undefined>(undefined);
     const fileViewer = useFileViewerPanel(markdownPreview.close, filePreviewIntercept);
     const closeFileViewer = fileViewer.close;
     useEffect(() => {
         if (markdownPreview.target) closeFileViewer();
     }, [markdownPreview.target, closeFileViewer]);
-    const filesLook = useLook("files");
     const closeMarkdownPreviewPanel = markdownPreview.close;
     const closeFileViewerPanel = fileViewer.close;
     // The file preview takes the slot beside the view: the panels and the chat's side pane give it up.
@@ -10821,23 +10814,20 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         {fileViewer.target ? (
                             <FileViewerPanel client={client} target={fileViewer.target} onClose={fileViewer.close} />
                         ) : null}
-                        {filesLook === "new" || chatsSkin ? (
-                            <FilePreviewHost
-                                client={client}
-                                row={appContent}
-                                host={chatAreaRef}
-                                split={Boolean(state.trackerView?.open)}
-                                intercept={filePreviewIntercept}
-                                files={filesLook === "new"}
-                                items={Boolean(chatsSkin && chatOnScreen)}
-                                othersOpen={Boolean(
-                                    markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
-                                )}
-                                tasks={tasksBeneath}
-                                closeOthers={closePreviewNeighbours}
-                                viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
-                            />
-                        ) : null}
+                        <FilePreviewHost
+                            client={client}
+                            row={appContent}
+                            host={chatAreaRef}
+                            split={Boolean(state.trackerView?.open)}
+                            intercept={filePreviewIntercept}
+                            items={Boolean(chatsSkin && chatOnScreen)}
+                            othersOpen={Boolean(
+                                markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
+                            )}
+                            tasks={tasksBeneath}
+                            closeOthers={closePreviewNeighbours}
+                            viewKey={filePreviewViewKey(previewView, state.opsView?.open)}
+                        />
                         {markdownPreview.target ? (
                             <MarkdownPreviewPanel
                                 client={client}

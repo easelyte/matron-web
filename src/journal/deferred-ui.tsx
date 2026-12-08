@@ -646,7 +646,7 @@ export const ProjectsMount = deferred<ComponentProps<typeof import("./new/projec
     false,
 );
 
-/** The New session sheet in the new look: fetched only when look.newsession is `new`. */
+/** The New session sheet: fetched when it first opens. */
 export const NewSessionSheetNew = deferred<NewSessionSheetNewProps>(
     () => import("./new/newsession/NewSessionSheetNew").then((module) => module.NewSessionSheetNew),
     (props, failed) => (

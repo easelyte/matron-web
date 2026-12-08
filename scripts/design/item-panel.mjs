@@ -32,7 +32,7 @@ try {
                     device: phone ? { hasTouch: true } : undefined,
                     theme,
                     now: Date.parse("2026-06-10T10:42:00Z"),
-                    url: `${base}/?screen=chats&itemPanel=1&look.chats=new&look.shell=new&look.files=new&theme=${theme}`,
+                    url: `${base}/?screen=chats&itemPanel=1&look.chats=new&look.shell=new&theme=${theme}`,
                 });
                 try {
                     const chat = page.locator(".mj_ChatView_wrapper");

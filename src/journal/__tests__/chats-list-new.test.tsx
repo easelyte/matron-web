@@ -242,7 +242,9 @@ describe("chats list, new look", () => {
         expect(button.textContent).toBe("New");
         expect(button.querySelector("svg")).not.toBeNull();
         await act(async () => button.click());
-        expect(document.querySelector('[role="dialog"].mj_NewSessionSheet')).not.toBeNull();
+        // The sheet's chunk resolves on a later tick.
+        for (let i = 0; i < 5; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+        expect(document.querySelector('.mn_Ns[role="dialog"]')).not.toBeNull();
     });
 
     it("adds a pin icon only to the new look's pinned label", async () => {

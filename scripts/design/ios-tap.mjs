@@ -14,7 +14,7 @@ ensureDesign();
 const { server, base } = await serve();
 const browser = await webkit.launch();
 const device = devices["iPhone 13"];
-const looks = ["shell", "chats", "for-you", "tasks", "files"].map((name) => `look.${name}=new`).join("&");
+const looks = ["shell", "chats", "for-you", "tasks"].map((name) => `look.${name}=new`).join("&");
 let failures = 0;
 
 // Desktop-host WebKit may synthesize clicks more freely than iOS Safari. Also guard
@@ -177,21 +177,17 @@ try {
         },
         true,
     );
-    await check(
-        "Usage compact filters",
-        "screen=for-you&state=list&view=list&ops=usage-data&look.boxes=new",
-        async (page) => {
-            await tap(page.getByRole("button", { name: /^More/ }));
-            await tap(page.locator(".mn_ShellMore_row", { hasText: "Boxes" }).first());
-            await tap(page.getByRole("tab", { name: /^Usage( history)?$/ }));
-            const button = page.getByRole("button", { name: "By machine", exact: true });
-            await button.waitFor();
-            const r = await button.boundingBox();
-            assert.ok(r.height < 44, "compact segment should draw smaller than its touch target");
-            await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2 - 21);
-            await button.and(page.locator('[aria-pressed="true"]')).waitFor();
-        },
-    );
+    await check("Usage compact filters", "screen=for-you&state=list&view=list&ops=usage-data", async (page) => {
+        await tap(page.getByRole("button", { name: /^More/ }));
+        await tap(page.locator(".mn_ShellMore_row", { hasText: "Boxes" }).first());
+        await tap(page.getByRole("tab", { name: /^Usage( history)?$/ }));
+        const button = page.getByRole("button", { name: "By machine", exact: true });
+        await button.waitFor();
+        const r = await button.boundingBox();
+        assert.ok(r.height < 44, "compact segment should draw smaller than its touch target");
+        await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2 - 21);
+        await button.and(page.locator('[aria-pressed="true"]')).waitFor();
+    });
     await check("Tab bar", "screen=for-you&state=list&view=list", async (page) => {
         await tap(page.locator('[data-tab="chats"] .mn_ShellTab_label'));
         await page.locator('[data-tab="chats"][aria-current="page"]').waitFor();

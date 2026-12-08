@@ -57,7 +57,7 @@ export const STEPS = {
     "web-390": { width: 390, theme: "light" },
 };
 
-const LOOKS = ["for-you", "shell", "chats", "boxes", "memories", "search", "channels", "projects", "settings"]
+const LOOKS = ["for-you", "shell", "chats", "memories", "search", "channels", "projects", "settings"]
     .map((look) => `look.${look}=new`)
     .join("&");
 

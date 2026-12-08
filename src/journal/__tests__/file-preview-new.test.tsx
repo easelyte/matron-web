@@ -12,7 +12,7 @@ import { ChatsLookContext } from "../chats-look";
 import { MatronJournalClient } from "../client";
 import { EventContent } from "../components";
 import { parseMatronHref } from "../markdown";
-import { reloadLooks, setLook } from "../look";
+import { reloadLooks } from "../look";
 import { makeFilePreviewHost } from "../new/file-preview/host";
 import * as chatsSkin from "../new/chats/skin";
 import { makeFilePreviewPanel, parseTable } from "../new/file-preview/FilePreviewPanel";
@@ -307,11 +307,9 @@ describe("a file chip with the new file preview", () => {
             "2048",
             "download",
         ]);
-        expect(chip.getAttribute("aria-label")).toBe("Download logs.zip");
     });
 
-    it("with the look on, a download-only chip is named for what a tap does", async () => {
-        setLook("files", "new");
+    it("names a download-only chip for what a tap does", async () => {
         const view = await mount(
             <AttachmentChip client={{ mediaUrl: jest.fn() } as unknown as MatronJournalClient} attachment={zip} />,
         );
@@ -347,7 +345,7 @@ describe("a file chip with the new file preview", () => {
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
     });
 
-    it("with the look off, the chip does what it does today", async () => {
+    it("with no preview mounted, the chip does its own action", async () => {
         const own = jest.fn();
         const view = await mount(
             <button type="button" {...fileChipAttrs("zz1", "logs.zip", "application/zip", 2048)} onClick={own}>
@@ -359,7 +357,7 @@ describe("a file chip with the new file preview", () => {
         expect(document.querySelector("aside.mn_FilePreview")).toBeNull();
     });
 
-    it("with the look on, a tap opens the preview, and Download saves the file", async () => {
+    it("a tap opens the preview, and Download saves the file", async () => {
         const own = jest.fn();
         const clicked = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
         const { chip } = await scene(own);
