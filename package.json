@@ -29,6 +29,7 @@
         "design:chats-list": "node scripts/design/chats-list.mjs",
         "design:chat-row-missions": "node scripts/design/chat-row-missions.mjs",
         "design:menus": "node scripts/design/menus.mjs",
+        "design:composer-type": "node scripts/design/composer-type.mjs",
         "design:composer-width": "node scripts/design/composer-width.mjs",
         "design:chat-lane": "node scripts/design/chat-lane.mjs",
         "design:projects-pages": "node scripts/design/projects-pages.mjs",
@@ -76,6 +77,7 @@
         "design:chat-cards": "node scripts/design/chat-cards.mjs",
         "design:reply-cards": "node scripts/design/reply-cards.mjs",
         "design:system-lines": "node scripts/design/system-lines.mjs",
+        "design:header-baselines": "node scripts/design/header-baselines.mjs",
         "design:sheet-titles": "node scripts/design/sheet-titles.mjs",
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
@@ -85,8 +87,10 @@
         "design:errors": "node scripts/design/errors.mjs",
         "design:item-drop": "node scripts/design/item-drop.mjs",
         "design:back-history": "node scripts/design/back-history.mjs",
+        "design:sidebar-subagents": "node scripts/design/sidebar-subagents.mjs",
         "design:subagents": "node scripts/design/subagents.mjs",
         "design:steps-card": "node scripts/design/steps-card.mjs",
+        "design:item-panel": "node scripts/design/item-panel.mjs",
         "design:all-projects-tiles": "node scripts/design/all-projects-tiles.mjs"
     },
     "dependencies": {
