@@ -27,6 +27,7 @@
         "design:foryou-actions": "node scripts/design/foryou-actions.mjs",
         "design:fidelity": "node scripts/design/measure.mjs",
         "design:chats-list": "node scripts/design/chats-list.mjs",
+        "design:chat-row-missions": "node scripts/design/chat-row-missions.mjs",
         "design:menus": "node scripts/design/menus.mjs",
         "design:composer-type": "node scripts/design/composer-type.mjs",
         "design:composer-width": "node scripts/design/composer-width.mjs",

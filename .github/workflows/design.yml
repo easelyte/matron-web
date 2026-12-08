@@ -164,6 +164,7 @@ jobs:
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
+            - run: pnpm design:chat-row-missions --strict
             - run: pnpm design:sidebar-subagents --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:chat-cards --strict
