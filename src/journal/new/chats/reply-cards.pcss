@@ -3,6 +3,9 @@
     --reply-hit: var(--matron-height-glass);
     --reply-pad: var(--matron-space-5);
     --reply-lines: 3;
+    --reply-field-line: 16px;
+    --reply-field-line-phone: 20px;
+    --reply-field-line-installed: 24px;
     width: 92%;
     max-width: var(--matron-width-read);
     gap: 0;
@@ -146,7 +149,8 @@
     border-radius: var(--matron-radius-row);
     background: var(--matron-surface-card);
     color: var(--matron-text-primary);
-    font: 400 var(--matron-type-body)/var(--matron-line-body-ratio) var(--mj-font-family-ui);
+    font: 400 var(--matron-type-body)/var(--reply-field-line) var(--mj-font-family-ui);
+    letter-spacing: normal;
 }
 [data-look="new"] .mj_ReplyCard_answered .mj_ReplyCard_head {
     padding: var(--matron-space-3) var(--reply-pad);
@@ -163,7 +167,6 @@
     }
     [data-look="new"] .mj_ReplyCard input {
         height: var(--reply-hit);
-        font-size: var(--matron-type-bar);
     }
     [data-look="new"] .mj_ReplyCard_actions > button,
     [data-look="new"] .mj_ReplyCard > button,
@@ -221,4 +224,15 @@
 }
 [data-look="new"] .mj_ReplyCard_body:not(.mj_ReplyCard_expanded) .mj_TrackerProse li::before {
     content: " · ";
+}
+
+/* Like the message bar, only a phone viewport needs 16px text to avoid focus zoom. */
+@media (max-width: 599px) {
+    [data-look="new"] .mj_ReplyCard input {
+        font-size: var(--matron-type-bar);
+        line-height: var(--reply-field-line-phone);
+    }
+    [data-look="new"] .mj_ReplyCard input:where([data-phone-home-screen] *) {
+        line-height: var(--reply-field-line-installed);
+    }
 }

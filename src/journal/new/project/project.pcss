@@ -82,6 +82,12 @@ Please see LICENSE files in the repository root for full details.
     flex-basis: 100%;
 }
 
+@container page (min-width: 600px) {
+    [data-look="new"] .mn_ProjectHost .mn_PageHead > :is(.mn_PageTitle, .mn_NeedPill, .mn_StateTag) {
+        align-self: baseline;
+    }
+}
+
 @container page (max-width: 599px) {
     /* The design shows Latest and the folds on desktop only. */
     [data-look="new"] .mn_ProjectHost .mn_PjLatestCard,

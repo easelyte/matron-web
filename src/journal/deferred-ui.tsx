@@ -175,7 +175,9 @@ export const SettingsSheet = deferred<SettingsSheetProps>(
     () => import("./SettingsSheet").then((module) => module.SettingsSheet),
     (props, failed) =>
         props.fullscreen ? (
-            <div role="status">{failed ? "Could not load Settings." : "Loading Settings…"}</div>
+            <div role="status" aria-label="Settings" aria-busy={!failed}>
+                {failed ? "Could not load Settings." : "Loading Settings…"}
+            </div>
         ) : (
             <SheetFrame
                 scrimClassName="mj_SettingsScrim"

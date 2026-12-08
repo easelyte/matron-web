@@ -14,6 +14,7 @@ async function settings(page, group) {
         await page.getByTestId("shell-tab-bar").getByRole("button", { name: /^More/ }).click();
         await page.locator(".mn_ShellMore_row", { hasText: "Settings" }).click();
     } else await page.locator(".mj_NavRail_settings").click();
+    await page.locator(".mn_SettingsScreen .mn_Settings").waitFor();
     if (group && !(group === "account" && page.viewportSize().width < 600))
         await page.locator(`.mn_SetNav_item[data-group="${group}"]`).click();
 }
@@ -431,7 +432,7 @@ try {
                             weight = Number(css.fontWeight),
                             line = parseFloat(css.lineHeight);
                         const close = (el.closest("header") ?? el.parentElement).querySelector(
-                            'button[aria-label="Close"], button[aria-label="Close preview"], button.mn_SetDone',
+                            'button[aria-label="Close"], button[aria-label="Close preview"]',
                         );
                         const alignment = () => {
                             if (!close) return null;

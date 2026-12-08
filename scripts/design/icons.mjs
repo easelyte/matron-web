@@ -186,7 +186,10 @@ try {
                     document.querySelector(".fw").append(holder);
                 });
             }
-            if (action === "settings") await page.locator('[data-nav="settings"]').first().click();
+            if (action === "settings") {
+                await page.locator('[data-nav="settings"]').first().click();
+                await page.locator(".mn_SettingsScreen .mn_Settings").waitFor();
+            }
             if (action === "boxes") {
                 await page.locator('[data-nav="ops"]').first().click();
                 await page.locator(".mn_BxLink").first().click();

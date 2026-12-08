@@ -8519,9 +8519,17 @@ function Timeline({
         };
         const inputs = ["wheel", "touchmove", "keydown", "pointerdown"];
         if (chatsSkin) inputs.push("touchstart");
+        // An explicitly opened item keeps the reading position rather than pinning to a
+        // newly wrapped tail when its panel makes the chat lane narrower.
+        const pauseFollow = (): void => {
+            readerScrolled.current = true;
+            setFollow(false);
+        };
+        node.addEventListener("item-preview", pauseFollow);
         for (const type of inputs) node.addEventListener(type, mark, { passive: true });
         return () => {
             for (const type of inputs) node.removeEventListener(type, mark);
+            node.removeEventListener("item-preview", pauseFollow);
         };
     }, [chatsSkin, setFollow]);
     // A remembered place waiting for its conversation's rows to arrive (see the restore below).
@@ -10869,13 +10877,15 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         {fileViewer.target ? (
                             <FileViewerPanel client={client} target={fileViewer.target} onClose={fileViewer.close} />
                         ) : null}
-                        {filesLook === "new" ? (
+                        {filesLook === "new" || chatsSkin ? (
                             <FilePreviewHost
                                 client={client}
                                 row={appContent}
                                 host={chatAreaRef}
                                 split={Boolean(state.trackerView?.open)}
                                 intercept={filePreviewIntercept}
+                                files={filesLook === "new"}
+                                items={Boolean(chatsSkin && chatOnScreen)}
                                 othersOpen={Boolean(
                                     markdownPreview.target || fileViewer.target || (sidePane && !tasksBeneath),
                                 )}

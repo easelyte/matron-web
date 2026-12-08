@@ -155,6 +155,39 @@ for (const [width, height] of [
         await browser.close();
     }
 }
+// The look switch still promises a sheet in the current look, even with the new shell.
+const legacyBrowser = await chromium.launch();
+try {
+    for (const theme of ["light", "dark"]) {
+        const { context, page } = await openPage(legacyBrowser, {
+            viewport: { width: 1440, height: 900 },
+            theme,
+            now: Date.parse("2026-06-10T10:42:00Z"),
+            url: `${base}/?screen=chats&list=1&theme=${theme}&look.shell=new&look.settings=current&settings-screen=1`,
+        });
+        try {
+            const before = new URL(page.url()).pathname;
+            await page.locator(".mj_NavRail_settings").click();
+            const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
+            await sheet.waitFor();
+            count++;
+            if (
+                new URL(page.url()).pathname !== before ||
+                !(await page.locator(".mj_SettingsScrim").isVisible()) ||
+                (await page.locator(".mn_SettingsScreen").count()) !== 0
+            )
+                failures.push(`current ${theme}: Settings opens a sheet without routing`);
+            await sheet.getByRole("button", { name: "Done", exact: true }).click();
+            await sheet.waitFor({ state: "detached" });
+            count++;
+            if (new URL(page.url()).pathname !== before) failures.push(`current ${theme}: Done retains the route`);
+        } finally {
+            await context.close();
+        }
+    }
+} finally {
+    await legacyBrowser.close();
+}
 server.close();
 console.log(`${count - failures.length}/${count} passed; ${failures.length} failures`);
 for (const failure of failures) console.log(failure);

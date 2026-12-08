@@ -53,7 +53,7 @@ const settings = async (page, phone = false) => {
     } else {
         await page.locator(".mj_NavRail_settings").click();
     }
-    await page.locator(".mn_Settings").waitFor();
+    await page.locator(".mn_SettingsScreen .mn_Settings").waitFor();
 };
 try {
     for (const theme of ["light", "dark"]) {
