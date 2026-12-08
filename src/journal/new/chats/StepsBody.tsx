@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import {
     formatDuration,
     groupTurn,
@@ -20,6 +20,7 @@ import { describeStep, PHRASE_ICON } from "../../step-categories";
 import { V6Icon } from "../../v6-icons";
 import { SLOW_AFTER_S, STEP_CAP, type TurnCardProps } from "../../turn-card";
 import { stepsSummary } from "./screen-model";
+import { useActivityNow } from "./ChatScreen";
 
 interface StepGroup {
     steps: readonly Step[];
@@ -46,15 +47,9 @@ export function StepsCard({
     onStop,
 }: TurnCardProps): React.ReactElement {
     const [open, setOpen] = useState(false);
-    const [now, setNow] = useState(Date.now);
     const active = mode === "running";
+    const now = useActivityNow(active && runningSince !== undefined);
     const id = useId();
-    useEffect(() => {
-        if (!active) return;
-        setNow(Date.now());
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, [active]);
     const steps = useMemo(() => stepsOf(items), [items]);
     const groups = useMemo(() => stepGroups(steps), [steps]);
     const liveGroup =

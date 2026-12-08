@@ -80,7 +80,7 @@ jobs:
             - run: pnpm design:sw-update
             - run: pnpm design:chat-recall-developer --strict
             # The activity pill in the new Chats look: 8px above the bar, level with the jump arrow,
-            # and fixed while the thread scrolls.
+            # fixed while the thread scrolls, and with a visibility-aware elapsed-action clock.
             - run: pnpm design:chat-activity --strict
             - run: pnpm design:voice-bar
             - run: pnpm design:chat-drop
