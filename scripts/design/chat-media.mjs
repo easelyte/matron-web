@@ -7,7 +7,13 @@ Please see LICENSE files in the repository root for full details.
 
 // Chat media geometry and data usage, with the same network-free landscape fixture in both looks.
 import { chromium } from "@playwright/test";
-import { openPage, serve } from "./lib.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { OUT, ensureDesign, openPage, serve } from "./lib.mjs";
+
+ensureDesign();
+const out = path.join(OUT, "chat-media");
+fs.mkdirSync(out, { recursive: true });
 
 const { server, base } = await serve();
 const browser = await chromium.launch();
@@ -187,6 +193,14 @@ try {
                     null,
                     { timeout: 7000 },
                 );
+                for (let i = 0; i < (await cards.count()); i++) {
+                    const card = cards.nth(i);
+                    await card.scrollIntoViewIfNeeded();
+                    await card.evaluate((el) =>
+                        Promise.all([...el.querySelectorAll("img")].map((img) => img.decode())),
+                    );
+                    await card.screenshot({ path: path.join(out, `${width}-${theme}-card${i + 1}.png`) });
+                }
                 const play = video.getByRole("button", { name: "Play Clip 1.webm" });
                 const p = await bounds(play),
                     tile = await bounds(video.locator(".mn_MediaTile"));
@@ -218,16 +232,29 @@ try {
                         !before.full.some((id) => id.startsWith("fixture-landscape")),
                 );
                 check(name + " hidden fifth not fetched", !before.preview.includes(hidden));
+                // A 3 MB clip loads its first frame on a laptop (limit 8 MB), not on a phone (2 MB).
+                const phone = width === 390;
                 check(
-                    name + " small clip downloaded and big clip not",
-                    before.full.includes("fixture-clip-1") && !before.full.includes("fixture-clip-2"),
+                    name + " small clip downloaded, 3 MB clip only on a laptop",
+                    before.full.includes("fixture-clip-1") && before.full.includes("fixture-clip-2") === !phone,
                 );
                 const big = cardFor(12);
-                check(
-                    name + " large clip size label",
-                    (await big.locator(".mn_MediaDuration").textContent()) === "10.0 MB",
-                );
-                check(name + " large clip no video before play", (await big.locator("video").count()) === 0);
+                if (phone) {
+                    check(
+                        name + " large clip size label",
+                        (await big.locator(".mn_MediaDuration").textContent()) === "3.0 MB",
+                    );
+                    check(name + " large clip no video before play", (await big.locator("video").count()) === 0);
+                } else {
+                    await big.locator("video").waitFor();
+                    await page.waitForFunction(() =>
+                        [...document.querySelectorAll(".mn_MediaTile video")].every((v) => v.readyState >= 1),
+                    );
+                    check(
+                        name + " 3 MB clip shows its length on a laptop",
+                        (await big.locator(".mn_MediaDuration").textContent()) === "0:03",
+                    );
+                }
                 const expand = video.getByRole("button", { name: "Open video full screen" });
                 check(name + " expand available", await expand.isVisible());
                 await expand.click();
@@ -254,7 +281,7 @@ try {
                 );
                 await big.getByRole("button", { name: "Play Clip 2.webm" }).click();
                 await big.locator("video[controls]").waitFor();
-                check(name + " large clip downloads only on play", (await calls(page)).full.includes("fixture-clip-2"));
+                check(name + " clip downloads on play", (await calls(page)).full.includes("fixture-clip-2"));
                 const filesToggle = page.getByRole("button", { name: "Media, files and links" });
                 if (!(await filesToggle.isVisible())) {
                     await page.getByRole("button", { name: "Conversation actions" }).click();

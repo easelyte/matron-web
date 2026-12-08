@@ -20,8 +20,19 @@ import {
 import { asString, type JournalEvent } from "../../types";
 import { mediaRuns, videoEvent } from "./media-groups";
 
-// Keep automatic video downloads small for phone data plans.
+// The journal serves whole files, not ranges, so a video's first frame and length cost the whole
+// download. Fetch one before play only when it is small: 8 MB on a laptop, 2 MB on a phone (a
+// narrow screen or a touch-only pointer), to spare phone data and battery.
 export const AUTO_VIDEO_MAX_BYTES = 8_000_000;
+export const PHONE_AUTO_VIDEO_MAX_BYTES = 2_000_000;
+
+export function autoVideoMaxBytes(): number {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return AUTO_VIDEO_MAX_BYTES;
+    const phone =
+        window.matchMedia("(max-width: 700px)").matches ||
+        (window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches);
+    return phone ? PHONE_AUTO_VIDEO_MAX_BYTES : AUTO_VIDEO_MAX_BYTES;
+}
 
 function useNear(disabled = false) {
     const ref = useRef<HTMLDivElement>(null);
@@ -216,7 +227,7 @@ function MediaTile({
     const video = videoEvent(event);
     const [playing, setPlaying] = useState(false);
     const [duration, setDuration] = useState<string>();
-    const automatic = video && typeof item.size === "number" && item.size >= 0 && item.size <= AUTO_VIDEO_MAX_BYTES;
+    const automatic = video && typeof item.size === "number" && item.size >= 0 && item.size <= autoVideoMaxBytes();
     const { url, failed } = useTileUrl(
         client,
         item,

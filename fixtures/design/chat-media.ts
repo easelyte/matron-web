@@ -44,7 +44,7 @@ export function chatMediaEvents(now: number, convoId: string): JournalEvent[] {
     for (let i = 0; i < 3; i++) image(640, 480, i === 2 ? "Three views" : undefined);
     for (let i = 0; i < 5; i++) image(640, 480, i === 4 ? "Five views" : undefined);
     video(1, 1000, "A short clip");
-    video(2, 10_000_000);
+    video(2, 3_000_000);
     image(640, 480, "A clip and a landscape");
     return events;
 }
