@@ -34,6 +34,7 @@ import {
     sampleAgeMs,
     usageLevel,
 } from "../../status";
+import { isWeekLine, weeklyForBox } from "../boxes/model";
 import type { BoxStatus, SessionStatus } from "../../types";
 import { reportChunkError } from "../../chunk-error";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
@@ -493,9 +494,13 @@ export function UsagePanel({
     account,
     before,
     boxStatus,
+    boxStatuses,
+    boxId = -1,
     agentKind,
 }: {
     boxStatus?: BoxStatus;
+    boxStatuses?: Record<number, BoxStatus>;
+    boxId?: number;
     agentKind?: string | null;
     meters: UsageMeter[];
     boxName?: string;
@@ -508,19 +513,34 @@ export function UsagePanel({
     // The box report carries both providers' quotas. Keep session context/vitals and
     // fall back to session limits when the box has not reported that line.
     const ownAgent = agentKind === "codex" ? "Codex" : "Claude";
-    const boxLines = (boxStatus?.limits?.lines ?? []).map((meter) => ({
+    const weekly = new Map(
+        weeklyForBox(boxId, { ...boxStatuses, [boxId]: boxStatus }, now).map(({ line }) => [line.id, line]),
+    );
+    const boxLines = (boxStatus?.limits?.lines ?? []).flatMap((line) => {
+        if (!isWeekLine(line)) return [line];
+        const selected = weekly.get(line.id);
+        weekly.delete(line.id);
+        return selected ? [selected] : [];
+    });
+    boxLines.push(...weekly.values());
+    const quotas = boxLines.map((meter) => ({
         meter,
         agent: meter.id.startsWith("codex:") ? "Codex" : "Claude",
     }));
     const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
     const limits = meters
-        .filter((meter) => meter.label.trim() && !isHost(meter))
+        .filter(
+            (meter) =>
+                meter.label.trim() &&
+                !isHost(meter) &&
+                (!isWeekLine(meter) || !((meter.resets_at_ms ?? new Date(meter.resets_at ?? "").getTime()) <= now)),
+        )
         .map((meter) => ({
             meter,
             agent: meter.id === "context" ? "" : meter.id?.startsWith("codex:") ? "Codex" : ownAgent,
         }))
-        .filter(({ meter, agent }) => !boxLines.some((line) => line.agent === agent && line.meter.id === meter.id))
-        .concat(boxLines.filter(({ meter }) => meter.label.trim()));
+        .filter(({ meter, agent }) => !quotas.some((line) => line.agent === agent && line.meter.id === meter.id))
+        .concat(quotas.filter(({ meter }) => meter.label.trim()));
     // Context, then the session and the week, then the per-model weeks.
     const lead = ["context", "session", "week_all"];
     const rank = (meter: UsageMeter): number => {

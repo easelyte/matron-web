@@ -113,6 +113,10 @@ describe("parseUsageHistory", () => {
 describe("historyRows", () => {
     const rows = historyRows(parseUsageHistory(wire)!, NOW);
 
+    it("preserves legacy history output", () => {
+        expect({ history: parseUsageHistory(wire), rows }).toMatchSnapshot();
+    });
+
     it("gives one row per account and meter, headline first, named by login or box", () => {
         expect(rows.map((r) => r.title)).toEqual([
             "Claude · alice@example.com",

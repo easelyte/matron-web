@@ -67,6 +67,7 @@
         "design:phone-usage-sheet": "node scripts/design/phone-usage-sheet.mjs",
         "design:usage-overview": "node scripts/design/usage-overview.mjs",
         "design:boxes-resets": "node scripts/design/boxes-resets.mjs",
+        "design:usage-window": "node scripts/design/usage-window.mjs",
         "design:phone": "node scripts/design/phone.mjs",
         "design:phone-chrome": "node scripts/design/phone-chrome.mjs",
         "design:phone-scroll": "node scripts/design/phone-scroll.mjs",

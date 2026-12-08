@@ -4306,6 +4306,7 @@ function HeaderOverflowMenu({
                     conversation,
                     status: targetStatus,
                     boxStatus: state.boxStatuses[conversation.agent_device_id ?? -1],
+                    boxStatuses: state.boxStatuses,
                     boxName: chatsSkin?.headerBoxName(state, conversation),
                     meters,
                     now: Date.now(),
@@ -4791,7 +4792,10 @@ function ChatHeader({
     const codex = conversation?.agent_kind === "codex";
     const contextPercent = context ? (normalizePercent(context.pct) ?? 0) : undefined;
     const boxStatus = conversation && state.boxStatuses[conversation.agent_device_id ?? -1];
-    const hasMeters = meters.length > 0 || Boolean(boxStatus?.limits?.lines.length);
+    const hasMeters =
+        meters.length > 0 ||
+        Boolean(boxStatus?.limits?.lines.length) ||
+        Boolean(skin?.weeklyForBox(conversation?.agent_device_id ?? -1, state.boxStatuses, usageNow).length);
     const hasRooms = roomCount > 0;
     useLayoutEffect(() => {
         if (!skin || !headerRef.current) return;
@@ -4857,7 +4861,8 @@ function ChatHeader({
                         client={client}
                         conversation={conversation}
                         status={status}
-                        boxStatus={state.boxStatuses[conversation.agent_device_id ?? -1]}
+                        boxStatus={boxStatus}
+                        boxStatuses={state.boxStatuses}
                         boxName={boxName}
                         meters={meters}
                         now={usageNow}
@@ -4929,6 +4934,8 @@ function ChatHeader({
                             panel={
                                 <skin.UsagePanel
                                     boxStatus={boxStatus}
+                                    boxStatuses={state.boxStatuses}
+                                    boxId={conversation.agent_device_id ?? -1}
                                     agentKind={conversation.agent_kind}
                                     meters={meters}
                                     boxName={boxName}
@@ -5004,6 +5011,8 @@ function ChatHeader({
                                 ? (closeUsage) => (
                                       <skin.UsagePanel
                                           boxStatus={boxStatus}
+                                          boxStatuses={state.boxStatuses}
+                                          boxId={conversation.agent_device_id ?? -1}
                                           agentKind={conversation.agent_kind}
                                           meters={meters}
                                           boxName={boxName}
@@ -5023,6 +5032,8 @@ function ChatHeader({
                 skin && step === 0 ? (
                     <skin.UsagePanel
                         boxStatus={boxStatus}
+                        boxStatuses={state.boxStatuses}
+                        boxId={conversation?.agent_device_id ?? -1}
                         agentKind={conversation?.agent_kind}
                         meters={meters}
                         boxName={boxName}
