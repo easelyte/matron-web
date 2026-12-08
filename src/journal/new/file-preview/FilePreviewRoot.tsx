@@ -6,10 +6,10 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * The new-look preview slot, mounted for new Chats or Files (host.tsx). It takes a tap
- * on any file chip (an element carrying open.ts's data attributes) and on a link to a file on a
- * box, and shows the file in the panel; Open hands the tap back to the chip, which then does what
- * it does with the look off. Files open directly below 1000; item links use a sheet instead.
+ * The preview slot (host.tsx). It takes a tap on any file chip (an element carrying open.ts's data
+ * attributes) and on a link to a file on a box, and shows the file in the panel; Open hands the tap
+ * back to the chip, which then does its own action. Files open directly below 1000; item links use
+ * a sheet instead.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
@@ -56,8 +56,6 @@ export interface FilePreviewRootProps {
     tasks?: boolean;
     /** Take tracker item links only while a new-look chat is on screen. */
     items?: boolean;
-    /** Take file links only with the new Files look. */
-    files?: boolean;
 }
 
 /** Where a chip is not part of the view beside the panel. */
@@ -88,7 +86,6 @@ export function FilePreviewRoot({
     viewKey,
     tasks = false,
     items = false,
-    files = true,
 }: FilePreviewRootProps): React.ReactElement | null {
     const Panel = useMemo(() => makeFilePreviewPanel(parts), [parts]);
     const [open, setOpen] = useState<Open>();
@@ -109,9 +106,8 @@ export function FilePreviewRoot({
     tasksRef.current = tasks;
 
     // File chips: a capture listener ahead of the chip's own handler. Open replays the tap on the
-    // chip with the listener stood aside, so the chip does exactly what it does with the look off.
+    // chip with the listener stood aside, so the chip does exactly its own action.
     useEffect(() => {
-        if (!files) return;
         let replaying = false;
         const onClick = (event: MouseEvent): void => {
             if (replaying || event.defaultPrevented || event.button !== 0) return;
@@ -151,11 +147,10 @@ export function FilePreviewRoot({
         };
         document.addEventListener("click", onClick, true);
         return () => document.removeEventListener("click", onClick, true);
-    }, [client, host, show, files]);
+    }, [client, host, show]);
 
     // Links to a file on a box: Open goes on to today's file viewer.
     useEffect(() => {
-        if (!files) return;
         const take: FileLinkIntercept = (target, showViewer) => {
             if (opensDirectly()) return false;
             show(
@@ -174,7 +169,7 @@ export function FilePreviewRoot({
         return () => {
             if (intercept.current === take) intercept.current = undefined;
         };
-    }, [intercept, show, files]);
+    }, [intercept, show]);
 
     // Chat tracker anchors share the file preview slot. Resolve own-number links before
     // choosing the panel, since projects, missions and milestones share the number space.
@@ -227,8 +222,8 @@ export function FilePreviewRoot({
     }, [client, host, items, viewKey]);
 
     useEffect(() => {
-        if (open && ("num" in open ? !items : !files)) close();
-    }, [open, items, files, close]);
+        if (open && "num" in open && !items) close();
+    }, [open, items, close]);
 
     // One panel in the slot: another opening closes this one.
     useEffect(() => {

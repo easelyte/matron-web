@@ -11,7 +11,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { MatronJournalClient } from "../client";
-import { reloadLooks, setLook } from "../look";
+import { reloadLooks } from "../look";
 import { BoxesScreen, WAKE_GIVE_UP_MS, WAKE_STORAGE_PREFIX } from "../new/boxes/BoxesScreen";
 import { BoxesMount } from "../new/boxes/BoxesMount";
 import * as model from "../new/boxes/model";
@@ -555,20 +555,13 @@ describe("on the Ops page", () => {
             });
     }
 
-    it("does not import the Boxes screen statically, so the current look never loads its chunk", () => {
+    it("does not import the Boxes screen statically, so it loads in its own chunk", () => {
         const source = readFileSync(join(__dirname, "../ops/OpsPane.tsx"), "utf8");
         expect(source).not.toMatch(/^import[^;]*from "\.\.\/new\/boxes\//m);
         expect(source).toMatch(/import\([^)]*"\.\.\/new\/boxes\/BoxesMount"\)/);
     });
 
-    it("keeps the box cards in the current look", async () => {
-        await mountOps();
-        expect(container.querySelector('[data-spec="ops.boxes"]')).not.toBeNull();
-        expect(container.querySelector('[data-spec="boxes"]')).toBeNull();
-    });
-
-    it("puts the new Boxes screen in place of the box cards, other sections kept", async () => {
-        setLook("boxes", "new");
+    it("shows the Boxes screen, other sections kept", async () => {
         await mountOps();
         expect(container.querySelector('[data-spec="ops.boxes"]')).toBeNull();
         expect(container.querySelectorAll('[data-spec="ops.box"]')).toHaveLength(0);
@@ -579,7 +572,6 @@ describe("on the Ops page", () => {
     });
 
     it("wakes a box with one request, and re-reads the roster when it was awake already", async () => {
-        setLook("boxes", "new");
         const client = fakeClient([boxA, boxB]);
         await mountOps(client);
         const loads = client.listAgents.mock.calls.length;

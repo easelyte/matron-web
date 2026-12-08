@@ -280,7 +280,7 @@ try {
                     theme,
                     url:
                         base +
-                        "/?screen=for-you&state=list&view=list&ops=fleet&usageOverview=1&look.shell=new&look.boxes=new&theme=" +
+                        "/?screen=for-you&state=list&view=list&ops=fleet&usageOverview=1&look.shell=new&theme=" +
                         theme +
                         "&platform=web",
                 });
@@ -348,7 +348,7 @@ try {
                 theme: "light",
                 url:
                     base +
-                    "/?screen=for-you&state=list&view=list&ops=usage-data&look.shell=new&look.boxes=new&theme=light&platform=web",
+                    "/?screen=for-you&state=list&view=list&ops=usage-data&look.shell=new&theme=light&platform=web",
             });
             try {
                 if (width === 390) {

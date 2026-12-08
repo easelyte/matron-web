@@ -98,16 +98,12 @@ it("says 'needs bridge update' for an old bridge instead of an error", async () 
     await unmount();
 });
 
-it("renders the box card with Claude and Codex quotas, and the non-bridge agent as a line", async () => {
+it("lists the boxes on the Boxes screen", async () => {
     const client = fakeClient(() => ({ ok: false, code: "unknown_method" }));
     const { container, unmount } = await mount(client);
-    const card = container.querySelector('[data-spec="ops.box"]')!;
-    expect(card.textContent).toContain("operator-bridge");
-    expect(card.textContent).toContain("Claude");
-    expect(card.textContent).toContain("Codex");
-    expect(card.textContent).toContain("op@example.com");
-    expect(container.querySelectorAll('[data-spec="ops.box"]')).toHaveLength(1);
-    expect(container.querySelector('[data-spec="ops.agent"]')!.textContent).toContain("scheduler");
+    const screen = container.querySelector('[data-spec="boxes"]')!;
+    expect(screen.textContent).toContain("operator-bridge");
+    expect(container.querySelector('[data-spec="ops.box"]')).toBeNull();
     await unmount();
 });
 
@@ -477,7 +473,7 @@ it("says the box is locked, not 'The box answered box_locked'", async () => {
     await unmount();
 });
 
-describe("quota warning in the summary", () => {
+describe("quota in the summary", () => {
     const ok = (section: OpsSection): Reply => ({
         ok: true,
         result:
@@ -494,17 +490,7 @@ describe("quota warning in the summary", () => {
             limits: { as_of: NOW, lines: [{ id: "week", label: "Week", percent: 81 }] },
         },
     };
-    afterEach(() => setLook("boxes", "current"));
-
-    it("names the busiest quota in the old look", async () => {
-        setLook("boxes", "current");
-        const { container, unmount } = await mount(fakeClient(ok, [busy]));
-        expect(container.querySelector('[data-spec="ops.summary"]')!.textContent).toContain("Week quota at 81%");
-        await unmount();
-    });
-
-    it("leaves quota to the Boxes rows in the new look", async () => {
-        setLook("boxes", "new");
+    it("leaves quota to the Boxes rows", async () => {
         const { container, unmount } = await mount(fakeClient(ok, [busy]));
         expect(container.querySelector('[data-spec="ops.summary"]')?.textContent ?? "").not.toContain("quota");
         await unmount();
@@ -532,52 +518,7 @@ describe("page title", () => {
     });
 });
 
-it("shows independent token panels when the snapshot is unsupported", async () => {
-    const client = fakeClient(() => ({ ok: false, code: "unknown_method" }));
-    client.usageTokens.mockResolvedValue({
-        by_model_7d: [{ model: "gpt", tokens: 42, cost_usd: 0 }],
-        by_machine_7d: [{ machine: "laptop", tokens: 42, cost_usd: 0 }],
-        by_day_machine_model: [{ day: "2026-12-06", machine: "laptop", model: "gpt", tokens: 42, cost_usd: 0 }],
-    });
-    const { container, unmount } = await mount(client);
-    expect(client.usageTokens).toHaveBeenCalledTimes(1);
-    const panels = container.querySelector('[data-spec="ops.usage"]')!;
-    expect(panels.textContent).toContain("By model, 7 days");
-    expect(panels.textContent).toContain("gpt");
-    expect(panels.textContent).toContain("By machine, 7 days");
-    expect(panels.textContent).toContain("laptop");
-    await unmount();
-});
-
-it("debounces box status refreshes and stops listening on close", async () => {
-    const client = fakeClient(() => ({ ok: false, code: "unknown_method" }));
-    const unsubscribe = jest.fn();
-    client.addLiveListener.mockReturnValue(unsubscribe);
-    const { unmount } = await mount(client);
-    const listener = client.addLiveListener.mock.calls[0][0];
-    const frame = { kind: "box_status" as const, device_id: 1, reported_at: NOW };
-    jest.useFakeTimers();
-    try {
-        await act(async () => {
-            listener.frame?.(frame);
-            jest.advanceTimersByTime(200);
-            listener.frame?.(frame);
-            jest.advanceTimersByTime(299);
-        });
-        expect(client.usageTokens).toHaveBeenCalledTimes(1);
-        await act(async () => {
-            jest.advanceTimersByTime(1);
-        });
-        expect(client.usageTokens).toHaveBeenCalledTimes(2);
-        await unmount();
-        expect(unsubscribe).toHaveBeenCalledTimes(1);
-    } finally {
-        jest.useRealTimers();
-    }
-});
-
-it("reads tokens only on the new Boxes Usage tab, without the legacy Ops usage panels", async () => {
-    setLook("boxes", "new");
+it("reads tokens only on the Boxes Usage tab", async () => {
     const client = fakeClient(() => ({ ok: false, code: "unknown_method" }));
     const { container, unmount } = await mount(client);
     const clearInterval = jest.spyOn(window, "clearInterval");
@@ -595,6 +536,5 @@ it("reads tokens only on the new Boxes Usage tab, without the legacy Ops usage p
     } finally {
         clearInterval.mockRestore();
         await unmount();
-        setLook("boxes", "current");
     }
 });

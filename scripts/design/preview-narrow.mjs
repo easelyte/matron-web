@@ -35,7 +35,7 @@ try {
                 viewport: { width, height: 900 },
                 now: Date.parse("2026-06-10T10:42:00Z"),
                 theme,
-                url: `${base}/?screen=chats&look.shell=new&look.chats=new&look.files=new&status=1&previewImage=1&theme=${theme}`,
+                url: `${base}/?screen=chats&look.shell=new&look.chats=new&status=1&previewImage=1&theme=${theme}`,
             });
             try {
                 const chat = page.locator(".mj_ChatView_wrapper");

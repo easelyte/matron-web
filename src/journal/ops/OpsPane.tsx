@@ -27,7 +27,7 @@ import type { MatronJournalClient } from "../client";
 import { CheckIcon, ChevronLeftIcon, CloseIcon } from "../icons";
 import { useLook } from "../look";
 import { ShellHistoryArrows } from "../new/shell/HistoryArrows";
-import { normalizePercent, resetDisplay, usageLevel } from "../status";
+import { normalizePercent, usageLevel } from "../status";
 import type { ClientState, DeviceDTO } from "../types";
 import {
     formatBytes,
@@ -35,14 +35,10 @@ import {
     formatDuration,
     formatInterval,
     formatRelative,
-    formatUsd,
-    limitLabel,
     severityTone,
     usedPercent,
 } from "./format";
 import {
-    type BoxLimitLine,
-    type BoxStatus,
     type JournalMetrics,
     type OpsAlerts,
     type OpsHost,
@@ -51,13 +47,9 @@ import {
     type OpsSectionState,
     type OpsTimer,
     type OpsTimers,
-    type OpsUsage,
     effectiveStatus,
     snapshotTargets,
-    splitLimitLines,
 } from "./model";
-
-import { mergeTokenUsage, parseTokenUsage, type TokenUsage } from "./usage-tokens";
 
 // The tests and the new-session sheet read these without loading the pane.
 export { effectiveStatus, snapshotTargets };
@@ -88,9 +80,7 @@ function useClock(intervalMs: number, active: boolean): number {
 }
 
 export function OpsPane({ client, state }: { client: MatronJournalClient; state: ClientState }): React.ReactElement {
-    const boxesLook = useLook("boxes");
-    const [usageOpen, setUsageOpen] = useState(false);
-    const overviewOpen = boxesLook === "new" && usageOpen;
+    const [overviewOpen, setUsageOpen] = useState(false);
     const now = useClock(15_000, !overviewOpen);
     const [devices, setDevices] = useState<DeviceDTO[] | null>(null);
     const [devicesError, setDevicesError] = useState<string | null>(null);
@@ -125,9 +115,8 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     const loadSections = useCallback(
         async (deviceId: number, only?: OpsSection[]): Promise<void> => {
             const gen = generation.current;
-            const wanted = (only ?? (["host", "alerts", "timers", "usage", "posture"] as OpsSection[])).filter(
-                (section) => boxesLook !== "new" || section !== "usage",
-            );
+            // Usage comes from the Boxes screen's own reads, not the snapshot.
+            const wanted = only ?? (["host", "alerts", "timers", "posture"] as OpsSection[]);
             await Promise.all(
                 wanted.map(async (section) => {
                     const ticket = ++seq.current;
@@ -149,7 +138,7 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
             );
             if (generation.current === gen) setRefreshedAt(Date.now());
         },
-        [client, boxesLook],
+        [client],
     );
 
     const refresh = useCallback(async (): Promise<void> => {
@@ -222,17 +211,11 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
     const opsTitle = useLook("shell") === "new" ? "Boxes" : "Ops";
     const noBridge = devices !== null && targets.length === 0;
     const allUnsupported = Object.entries(sections)
-        .filter(([name]) => boxesLook !== "new" || name !== "usage")
+        .filter(([name]) => name !== "usage")
         .every(([, x]) => x.phase === "unsupported");
 
     return (
-        <div
-            className="mj_OpsPane"
-            data-spec="ops.pane"
-            data-boxes-look={boxesLook}
-            data-look={boxesLook === "new" ? "new" : undefined}
-            data-palette={boxesLook === "current" ? "current" : undefined}
-        >
+        <div className="mj_OpsPane" data-spec="ops.pane" data-look="new">
             <div className="mj_TrackerPane_top mj_OpsPane_top">
                 <button
                     type="button"
@@ -276,67 +259,28 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
 
             <div className="mj_OpsPane_body">
                 <div className="mj_OpsPane_column">
-                    <OpsSummary
-                        agents={agents}
-                        live={state.boxStatuses}
-                        sections={sections}
-                        target={target}
-                        quota={boxesLook !== "new"}
-                    />
+                    <OpsSummary agents={agents} sections={sections} target={target} />
 
-                    {boxesLook === "new" ? (
-                        <Suspense
-                            fallback={
-                                <OpsSectionFrame title="Boxes" spec="ops.boxes">
-                                    <OpsNote>Loading boxes…</OpsNote>
-                                </OpsSectionFrame>
-                            }
-                        >
-                            <BoxesMount
-                                devices={devices}
-                                error={devicesError}
-                                state={state}
-                                now={now}
-                                probe={probeAgent}
-                                reload={loadDevices}
-                                usageHistory={usageHistory}
-                                usageTokens={usageTokens}
-                                onUsageVisible={setUsageOpen}
-                                session={session}
-                            />
-                        </Suspense>
-                    ) : (
-                        <OpsSectionFrame title="Boxes" meta={devices ? `${agents.length}` : undefined} spec="ops.boxes">
-                            {devicesError ? (
-                                <OpsNote tone="error">{devicesError}</OpsNote>
-                            ) : devices === null ? (
+                    <Suspense
+                        fallback={
+                            <OpsSectionFrame title="Boxes" spec="ops.boxes">
                                 <OpsNote>Loading boxes…</OpsNote>
-                            ) : agents.length === 0 ? (
-                                <OpsNote>No agent boxes on this account yet.</OpsNote>
-                            ) : (
-                                <>
-                                    <div className="mj_OpsBoxes">
-                                        {agents
-                                            .filter((d) => effectiveStatus(d, state.boxStatuses))
-                                            .map((d) => (
-                                                <BoxCard
-                                                    key={d.device_id}
-                                                    device={d}
-                                                    status={effectiveStatus(d, state.boxStatuses)}
-                                                    now={now}
-                                                    selected={targets.length > 1 && d.device_id === targetId}
-                                                />
-                                            ))}
-                                    </div>
-                                    <OtherAgents
-                                        agents={agents.filter((d) => !effectiveStatus(d, state.boxStatuses))}
-                                        now={now}
-                                    />
-                                </>
-                            )}
-                        </OpsSectionFrame>
-                    )}
-
+                            </OpsSectionFrame>
+                        }
+                    >
+                        <BoxesMount
+                            devices={devices}
+                            error={devicesError}
+                            state={state}
+                            now={now}
+                            probe={probeAgent}
+                            reload={loadDevices}
+                            usageHistory={usageHistory}
+                            usageTokens={usageTokens}
+                            onUsageVisible={setUsageOpen}
+                            session={session}
+                        />
+                    </Suspense>
                     {!noBridge && allUnsupported ? (
                         // An old bridge answers every section the same way: say it once.
                         <OpsSectionFrame title="Host, alerts, timers, usage" meta={target?.name} spec="ops.detail">
@@ -376,20 +320,6 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
                         </>
                     )}
 
-                    {boxesLook !== "new" && (
-                        <OpsSectionFrame title="Usage" meta="Claude + Codex, all machines" spec="ops.usage">
-                            <UsageTokenPanels
-                                client={client}
-                                snapshot={
-                                    targetId !== null && sections.usage.phase === "ok" ? sections.usage.data : undefined
-                                }
-                            />
-                            {!noBridge && !allUnsupported ? (
-                                <SectionBody state={sections.usage} render={(d) => <UsageView usage={d} now={now} />} />
-                            ) : null}
-                        </OpsSectionFrame>
-                    )}
-
                     {!noBridge && !allUnsupported ? (
                         <OpsSectionFrame title="Security and APIs" spec="ops.posture">
                             <SectionBody
@@ -411,8 +341,8 @@ export function OpsPane({ client, state }: { client: MatronJournalClient; state:
 // ───────────────────────── frame + states ─────────────────────────
 
 /**
- * The Boxes screen in the new look, in its own chunk: fetched only when `look.boxes` is `new`, so
- * the current look never downloads it. A failed fetch shows a note in its place, not a broken page.
+ * The Boxes screen, in its own chunk: fetched when the page opens. A failed fetch shows a note in
+ * its place, not a broken page.
  */
 const BoxesMount = React.lazy(() =>
     import(/* webpackChunkName: "boxes-new" */ "../new/boxes/BoxesMount").then(
@@ -532,17 +462,12 @@ function timerMeta(s: OpsSectionState<"timers">): string | undefined {
 
 function OpsSummary({
     agents,
-    live,
     sections,
     target,
-    quota,
 }: {
     agents: DeviceDTO[];
-    live: Record<number, BoxStatus> | undefined;
     sections: SectionStates;
     target: DeviceDTO | null;
-    /** The old look's quota warning. New-look Boxes shows each account's usage with its age instead. */
-    quota: boolean;
 }): React.ReactElement | null {
     const parts: { text: string; tone: "critical" | "warn" | "ok" }[] = [];
     if (sections.alerts.phase === "ok") {
@@ -557,18 +482,6 @@ function OpsSummary({
         if (failed) parts.push({ text: `${failed} timer${failed === 1 ? "" : "s"} failing`, tone: "critical" });
         if (stale) parts.push({ text: `${stale} timer${stale === 1 ? "" : "s"} overdue`, tone: "warn" });
     }
-    let worst: { label: string; percent: number } | null = null;
-    for (const d of quota ? agents : []) {
-        for (const line of effectiveStatus(d, live)?.limits?.lines ?? []) {
-            if (!worst || line.percent > worst.percent)
-                worst = { label: limitLabel(line.id, line.label), percent: line.percent };
-        }
-    }
-    if (worst && worst.percent >= 85)
-        parts.push({ text: `${worst.label} quota at ${Math.round(worst.percent)}%`, tone: "critical" });
-    else if (worst && worst.percent >= 50)
-        parts.push({ text: `${worst.label} quota at ${Math.round(worst.percent)}%`, tone: "warn" });
-
     // A sleeping box is normal (boxes idle-stop and wake on demand), so it is shown on its card,
     // not raised here.
 
@@ -651,158 +564,8 @@ function Meter({
     );
 }
 
-function LimitMeters({ title, lines, now }: { title: string; lines: BoxLimitLine[]; now: number }): React.ReactElement {
-    return (
-        <div className="mj_OpsBox_group">
-            <h3 className="mj_OpsBox_groupTitle">{title}</h3>
-            {lines.map((line) => {
-                const reset = resetDisplay(line.resets_at, line.resets, now);
-                return (
-                    <Meter
-                        key={line.id}
-                        label={limitLabel(line.id, line.label)}
-                        percent={line.percent}
-                        detail={reset ? `resets ${/^\d/.test(reset) ? `in ${reset}` : reset}` : undefined}
-                    />
-                );
-            })}
-        </div>
-    );
-}
-
-function BoxCard({
-    device,
-    status,
-    now,
-    selected,
-}: {
-    device: DeviceDTO;
-    status: BoxStatus | undefined;
-    now: number;
-    selected: boolean;
-}): React.ReactElement {
-    const { claude, codex } = splitLimitLines(status?.limits?.lines);
-    const state = device.connected ? "online" : "asleep";
-    const seen = device.last_seen_at ? formatRelative(device.last_seen_at, now) : null;
-    const vitals = status?.vitals;
-    const vitalsStale = vitals ? now - vitals.sampled_at_ms > 15 * 60_000 : false;
-    const disk = status?.disk;
-    return (
-        <article
-            className={`mj_OpsCard mj_OpsBox${selected ? " mj_OpsBox_selected" : ""}`}
-            data-spec="ops.box"
-            data-device-id={device.device_id}
-        >
-            <header className="mj_OpsBox_head">
-                <span className={`mj_OpsState mj_OpsState_${state}`}>
-                    <span className="mj_OpsDot" aria-hidden="true" />
-                    {device.connected ? "Online" : "Asleep"}
-                </span>
-                <h3 className="mj_OpsBox_name">{device.name || `Box ${device.device_id}`}</h3>
-                <span className="mj_OpsBox_seen">
-                    {device.connected
-                        ? status?.activity
-                            ? liveSessionsText(status.activity.live_sessions)
-                            : ""
-                        : seen
-                          ? `seen ${seen}`
-                          : ""}
-                </span>
-            </header>
-            {status?.account || status?.reported_at ? (
-                <p className="mj_OpsBox_sub">
-                    {[
-                        status?.account?.email,
-                        status?.reported_at ? `reported ${formatRelative(status.reported_at, now)}` : null,
-                    ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                </p>
-            ) : null}
-            {!status ? (
-                <p className="mj_OpsBox_empty">No box report. Only a Matron bridge sends one.</p>
-            ) : (
-                <>
-                    {claude.length ? <LimitMeters title="Claude" lines={claude} now={now} /> : null}
-                    {codex.length ? <LimitMeters title="Codex" lines={codex} now={now} /> : null}
-                    {!claude.length && !codex.length ? (
-                        <p className="mj_OpsBox_empty">No quota reading yet; it arrives after the next turn ends.</p>
-                    ) : null}
-                    <div className={`mj_OpsBox_group mj_OpsBox_host${vitalsStale ? " mj_OpsBox_host_stale" : ""}`}>
-                        <h3 className="mj_OpsBox_groupTitle">
-                            Host
-                            {vitals ? (
-                                <span className="mj_OpsBox_groupMeta">
-                                    {vitalsStale ? `sampled ${formatRelative(vitals.sampled_at_ms, now)}` : ""}
-                                </span>
-                            ) : null}
-                        </h3>
-                        {vitals ? (
-                            <>
-                                <Meter label="CPU" percent={vitals.cpu_pct} />
-                                <Meter label="Memory" percent={vitals.ram_pct} />
-                            </>
-                        ) : null}
-                        {disk ? (
-                            <Meter
-                                label="Disk"
-                                percent={usedPercent(disk.free_bytes, disk.total_bytes)}
-                                detail={`${formatBytes(disk.free_bytes)} free`}
-                            />
-                        ) : null}
-                        {!vitals && !disk ? <p className="mj_OpsBox_empty">No host reading in the report.</p> : null}
-                    </div>
-                    {status.activity && status.activity.last_hour.length ? (
-                        <div className="mj_OpsBox_group">
-                            <h3 className="mj_OpsBox_groupTitle">Last hour</h3>
-                            <ul className="mj_OpsBox_folders">
-                                {status.activity.last_hour.slice(0, 4).map((f) => (
-                                    <li key={f.path} title={f.path}>
-                                        <span className="mj_OpsBox_folder">{basename(f.path)}</span>
-                                        <span className="mj_OpsBox_folderCount">
-                                            {f.sessions} session{f.sessions === 1 ? "" : "s"}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    ) : null}
-                </>
-            )}
-        </article>
-    );
-}
-
-/** Agents that never send a box report (an agent process that is not a bridge): one quiet line each, not a card. */
-function OtherAgents({ agents, now }: { agents: DeviceDTO[]; now: number }): React.ReactElement | null {
-    if (!agents.length) return null;
-    return (
-        <ul className="mj_OpsAgents" aria-label="Other agents">
-            {agents.map((d) => (
-                <li key={d.device_id} className="mj_OpsAgents_row" data-spec="ops.agent">
-                    <span className={`mj_OpsState mj_OpsState_${d.connected ? "online" : "asleep"}`}>
-                        <span className="mj_OpsDot" aria-hidden="true" />
-                        {d.connected ? "Online" : "Offline"}
-                    </span>
-                    <span className="mj_OpsAgents_name">{d.name || `Agent ${d.device_id}`}</span>
-                    <span className="mj_OpsAgents_meta">
-                        {d.connected || !d.last_seen_at
-                            ? "agent, no box report"
-                            : `seen ${formatRelative(d.last_seen_at, now)}`}
-                    </span>
-                </li>
-            ))}
-        </ul>
-    );
-}
-
 function liveSessionsText(n: number): string {
     return n === 0 ? "idle" : `${n} live session${n === 1 ? "" : "s"}`;
-}
-
-function basename(p: string): string {
-    const trimmed = p.replace(/\/+$/, "");
-    return trimmed.slice(trimmed.lastIndexOf("/") + 1) || p;
 }
 
 // ───────────────────────── host ─────────────────────────
@@ -1135,193 +898,6 @@ function TimersView({ data, now }: { data: OpsTimers; now: number }): React.Reac
                             ))}
                         </ul>
                     ) : null}
-                </div>
-            ) : null}
-        </div>
-    );
-}
-
-// ───────────────────────── usage ─────────────────────────
-
-function DailyChart({ daily }: { daily: OpsUsage["daily"] }): React.ReactElement | null {
-    const [hover, setHover] = useState<number | null>(null);
-    if (daily.length === 0) return null;
-    const max = Math.max(...daily.map((d) => d.cost_usd), 0.01);
-    const total = daily.reduce((s, d) => s + d.cost_usd, 0);
-    const shown = hover === null ? null : daily[hover];
-    return (
-        <figure className="mj_OpsChart" data-spec="ops.dailyChart">
-            <figcaption className="mj_OpsChart_caption">
-                <span>Daily cost, last {daily.length} days</span>
-                <span className="mj_OpsChart_readout" aria-live="polite">
-                    {shown
-                        ? `${formatDay(shown.day)} · ${formatUsd(shown.cost_usd)} · ${formatCount(shown.tokens)} tokens`
-                        : `${formatUsd(total)} total · peak ${formatUsd(max)}`}
-                </span>
-            </figcaption>
-            <div className="mj_OpsChart_plot" role="list" onMouseLeave={() => setHover(null)}>
-                {daily.map((d, i) => (
-                    <button
-                        key={d.day}
-                        type="button"
-                        role="listitem"
-                        className={`mj_OpsChart_bar${hover === i ? " mj_OpsChart_bar_on" : ""}`}
-                        aria-label={`${formatDay(d.day)}: ${formatUsd(d.cost_usd)}, ${formatCount(d.tokens)} tokens`}
-                        onMouseEnter={() => setHover(i)}
-                        onFocus={() => setHover(i)}
-                        onBlur={() => setHover(null)}
-                    >
-                        <span
-                            className="mj_OpsChart_fill"
-                            style={{ height: `${d.cost_usd > 0 ? Math.max(2, (d.cost_usd / max) * 100) : 0}%` }}
-                        />
-                    </button>
-                ))}
-            </div>
-            <div className="mj_OpsChart_axis" aria-hidden="true">
-                <span>{formatDay(daily[0].day)}</span>
-                <span>{formatDay(daily[daily.length - 1].day)}</span>
-            </div>
-        </figure>
-    );
-}
-
-function formatDay(day: string): string {
-    const d = new Date(`${day}T12:00:00`);
-    if (!Number.isFinite(d.getTime())) return day;
-    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(d);
-}
-
-function BarList({
-    title,
-    rows,
-}: {
-    title: string;
-    rows: { name: string; tokens: number; cost_usd: number }[];
-}): React.ReactElement | null {
-    if (!rows.length) return null;
-    const max = Math.max(...rows.map((r) => r.cost_usd), 0.01);
-    return (
-        <div className="mj_OpsBars" data-spec="ops.barList">
-            <h3 className="mj_OpsBox_groupTitle">{title}</h3>
-            <ul>
-                {rows.map((r) => (
-                    <li key={r.name} className="mj_OpsBars_row">
-                        <span className="mj_OpsBars_name" title={r.name}>
-                            {r.name}
-                        </span>
-                        <span className="mj_OpsBars_track" aria-hidden="true">
-                            <span
-                                className="mj_OpsBarCell_fill"
-                                style={{ width: `${Math.max(2, (r.cost_usd / max) * 100)}%` }}
-                            />
-                        </span>
-                        <span className="mj_OpsBars_value">{formatUsd(r.cost_usd)}</span>
-                        <span className="mj_OpsBars_sub">{formatCount(r.tokens)}</span>
-                    </li>
-                ))}
-            </ul>
-        </div>
-    );
-}
-
-function UsageTokenPanels({
-    client,
-    snapshot,
-}: {
-    client: MatronJournalClient;
-    snapshot?: OpsUsage;
-}): React.ReactElement | null {
-    const [native, setNative] = useState<TokenUsage>();
-    useEffect(() => {
-        let active = true;
-        let ticket = 0;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const load = async () => {
-            const current = ++ticket;
-            try {
-                const data = parseTokenUsage(await client.usageTokens());
-                if (active && current === ticket) setNative(data);
-            } catch {
-                // An older journal can still display the snapshot.
-            }
-        };
-        void load();
-        const unsubscribe = client.addLiveListener({
-            frame: (frame) => {
-                if (frame.kind !== "box_status") return;
-                clearTimeout(timer);
-                timer = setTimeout(() => void load(), 300);
-            },
-        });
-        return () => {
-            active = false;
-            clearTimeout(timer);
-            unsubscribe();
-        };
-    }, [client]);
-    const usage = mergeTokenUsage(native, snapshot);
-    if (!usage.by_model_7d.length && !usage.by_machine_7d.length) return null;
-    return (
-        <div className="mj_OpsCard mj_OpsBars_pair">
-            <BarList title="By model, 7 days" rows={usage.by_model_7d.map((r) => ({ ...r, name: r.model }))} />
-            <BarList title="By machine, 7 days" rows={usage.by_machine_7d.map((r) => ({ ...r, name: r.machine }))} />
-        </div>
-    );
-}
-
-function UsageView({ usage, now }: { usage: OpsUsage; now: number }): React.ReactElement {
-    const windows: [string, keyof OpsUsage["windows"]][] = [
-        ["Today", "1d"],
-        ["7 days", "7d"],
-        ["30 days", "30d"],
-    ];
-    return (
-        <div className="mj_OpsCard mj_OpsUsage">
-            <div className="mj_OpsTiles mj_OpsTiles_three">
-                {windows.map(([label, key]) => {
-                    const w = usage.windows[key];
-                    return (
-                        <Tile
-                            key={key}
-                            label={label}
-                            value={w ? formatUsd(w.cost_usd) : "—"}
-                            sub={
-                                w
-                                    ? `${formatCount(w.tokens)} tokens · ${w.sessions} session${w.sessions === 1 ? "" : "s"}${w.codex_runs ? ` · ${w.codex_runs} codex` : ""}`
-                                    : undefined
-                            }
-                        />
-                    );
-                })}
-            </div>
-            <DailyChart daily={usage.daily} />
-            {usage.recent_sessions.length ? (
-                <div className="mj_OpsRecent">
-                    <h3 className="mj_OpsBox_groupTitle">Recent sessions</h3>
-                    <ul className="mj_OpsRows">
-                        {usage.recent_sessions.map((s, i) => (
-                            <li key={`${s.ended_ms ?? i}-${i}`} className="mj_OpsRow mj_OpsSession">
-                                <div className="mj_OpsRow_main">
-                                    <span className="mj_OpsRow_lead">{s.project ?? "Session"}</span>
-                                    <span className="mj_OpsRow_meta">
-                                        {[
-                                            s.machine,
-                                            s.model,
-                                            s.duration_s !== null ? formatDuration(s.duration_s) : null,
-                                            s.ended_ms ? formatRelative(s.ended_ms, now) : null,
-                                        ]
-                                            .filter(Boolean)
-                                            .join(" · ")}
-                                    </span>
-                                </div>
-                                <span className="mj_OpsRow_aside mj_OpsRow_aside_num">
-                                    {formatUsd(s.cost_usd)}
-                                    <span className="mj_OpsRow_asideSub">{formatCount(s.tokens)}</span>
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
                 </div>
             ) : null}
         </div>

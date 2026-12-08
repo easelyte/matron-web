@@ -100,7 +100,7 @@ try {
                     base +
                     "/?screen=chats&list=1&theme=light&platform=" +
                     platform +
-                    "&look.shell=new&look.chats=new&look.newsession=new&boxPicker=" +
+                    "&look.shell=new&look.chats=new&boxPicker=" +
                     state,
             });
             try {

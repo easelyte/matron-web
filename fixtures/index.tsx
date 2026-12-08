@@ -3377,36 +3377,34 @@ if (fixtureParams.get("boxes") === "1") {
         56: status(4, 3, 88, 21, 3),
         63: status(7, 3, 5, 162, 6),
     } as ClientState["boxStatuses"];
-    // The new look's sheet (?look.newsession=new) also lists a box that is asleep, and reads the
-    // picked box's folders, models and effort levels.
-    if (fixtureParams.get("look.newsession") === "new") {
-        stub.listAgents = async () => [
-            box(52, "box-a"),
-            box(56, "box-b"),
-            box(63, "box-c"),
-            { ...box(70, "box-d"), connected: false, last_seen_at: now - 3 * 3_600_000 },
-        ];
-        stub.sessionOptions = async () => ({
-            folders: [
-                { path: "~/work/web", last_used: now - 3_600_000 },
-                { path: "~/work/bridge", last_used: now - 86_400_000 },
-                { path: "~/work/android", last_used: null },
-            ],
-            models: [
-                { value: "opus", label: "Opus" },
-                { value: "sonnet", label: "Sonnet" },
-            ],
-            defaultModel: "opus",
-            agents: ["claude", "codex"],
-            defaultAgent: "claude",
-            defaultFolder: "~/work/web",
-            effortOptions: ["low", "medium", "high", "xhigh", "max"].map((value) => ({
-                value,
-                label: value === "xhigh" ? "X-High" : value[0].toUpperCase() + value.slice(1),
-            })),
-        });
-        stub.probeAgent = async () => "booting";
-    }
+    // The sheet also lists a box that is asleep, and reads the picked box's folders, models and
+    // effort levels.
+    stub.listAgents = async () => [
+        box(52, "box-a"),
+        box(56, "box-b"),
+        box(63, "box-c"),
+        { ...box(70, "box-d"), connected: false, last_seen_at: now - 3 * 3_600_000 },
+    ];
+    stub.sessionOptions = async () => ({
+        folders: [
+            { path: "~/work/web", last_used: now - 3_600_000 },
+            { path: "~/work/bridge", last_used: now - 86_400_000 },
+            { path: "~/work/android", last_used: null },
+        ],
+        models: [
+            { value: "opus", label: "Opus" },
+            { value: "sonnet", label: "Sonnet" },
+        ],
+        defaultModel: "opus",
+        agents: ["claude", "codex"],
+        defaultAgent: "claude",
+        defaultFolder: "~/work/web",
+        effortOptions: ["low", "medium", "high", "xhigh", "max"].map((value) => ({
+            value,
+            label: value === "xhigh" ? "X-High" : value[0].toUpperCase() + value.slice(1),
+        })),
+    });
+    stub.probeAgent = async () => "booting";
 }
 
 (window as unknown as { __matron: unknown }).__matron = {
@@ -3500,8 +3498,8 @@ if (fixtureParams.get("boxes") === "1") {
         }),
 };
 
-// ?files=1: a markdown note, a table and a log on item 1755, for the file preview
-// (`&look.files=new`). Their bytes come from here, not the network.
+// ?files=1: a markdown note, a table and a log on item 1755, for the file preview.
+// Their bytes come from here, not the network.
 if (fixtureParams.get("files") === "1") {
     const fixtureMediaUrl = client.mediaUrl.bind(client);
     // One object URL per file, as the client's own media cache keeps.

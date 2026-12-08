@@ -3424,12 +3424,19 @@ describe("attachment composer", () => {
         );
         expect(rendered.container.querySelector('[data-event-id="1"] .mj_Error')).toBeNull();
 
+        // Under 1000 wide the tap skips the file preview and runs the chip's own download.
+        const narrow = jest.fn((query: string) => ({ matches: query === "(max-width: 999px)" }) as MediaQueryList);
+        Object.defineProperty(window, "matchMedia", { configurable: true, value: narrow });
         const download = rendered.container.querySelector<HTMLButtonElement>('[data-event-id="2"] button.mj_File');
-        await act(async () => download?.click());
-        await act(async () => {
-            await Promise.resolve();
-            await Promise.resolve();
-        });
+        try {
+            await act(async () => download?.click());
+            await act(async () => {
+                await Promise.resolve();
+                await Promise.resolve();
+            });
+        } finally {
+            delete (window as { matchMedia?: unknown }).matchMedia;
+        }
         const chip = rendered.container.querySelector('[data-event-id="2"] .mj_File_expired');
         expect(chip?.textContent).toContain("dump.bin");
         expect(rendered.container.querySelector('[data-event-id="2"] .mj_Error')).toBeNull();

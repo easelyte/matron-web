@@ -222,31 +222,6 @@ Please see LICENSE files in the repository root for full details.
     background: currentColor;
 }
 
-.mj_OpsState {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex: none;
-    padding: 2px var(--mj-space-2x);
-    border-radius: var(--mj-radius-pill);
-    font: var(--mj-font-label-sm);
-    white-space: nowrap;
-}
-.mj_OpsState_online {
-    background: var(--mj-state-selected);
-    color: var(--mj-color-text-action-accent);
-}
-.mj_OpsState_online .mj_OpsDot {
-    background: var(--mj-color-usage-low);
-}
-.mj_OpsState_asleep {
-    background: var(--mj-color-bg-subtle-secondary);
-    color: var(--mj-color-text-secondary);
-}
-.mj_OpsState_asleep .mj_OpsDot {
-    background: var(--mj-color-text-tertiary);
-}
-
 .mj_OpsSev {
     display: inline-flex;
     align-items: center;
@@ -317,64 +292,7 @@ Please see LICENSE files in the repository root for full details.
     color: var(--mj-color-usage-low);
 }
 
-/* — Boxes — */
-.mj_OpsBoxes {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: var(--mj-space-3x);
-}
-@container ops (max-width: 560px) {
-    .mj_OpsBoxes {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-.mj_OpsBox {
-    gap: var(--mj-space-3x);
-}
-.mj_OpsBox_selected {
-    border-color: var(--mj-accent-border);
-}
-.mj_OpsBox_head {
-    display: flex;
-    align-items: center;
-    gap: var(--mj-space-2x);
-    min-width: 0;
-}
-.mj_OpsBox_name {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    font: var(--mj-font-title);
-    color: var(--mj-color-text-primary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.mj_OpsBox_seen {
-    margin-left: auto;
-    font: var(--mj-font-meta);
-    color: var(--mj-color-text-tertiary);
-    white-space: nowrap;
-}
-.mj_OpsBox_sub {
-    margin: calc(-1 * var(--mj-space-2x)) 0 0;
-    overflow: hidden;
-    font: var(--mj-font-meta);
-    color: var(--mj-color-text-secondary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.mj_OpsBox_empty {
-    margin: 0;
-    font: var(--mj-font-meta);
-    color: var(--mj-color-text-tertiary);
-}
-.mj_OpsBox_group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mj-space-2x);
-    padding-top: var(--mj-space-3x);
-    border-top: 1px solid var(--mj-color-border-subtle);
-}
+/* — Group titles (security posture, API usage) — */
 .mj_OpsBox_groupTitle {
     display: flex;
     align-items: baseline;
@@ -383,39 +301,6 @@ Please see LICENSE files in the repository root for full details.
     margin: 0;
     font: var(--mj-font-body-xs-semibold);
     color: var(--mj-color-text-secondary);
-}
-.mj_OpsBox_groupMeta {
-    font: var(--mj-font-meta);
-    color: var(--mj-warn-ink);
-}
-.mj_OpsBox_host_stale .mj_OpsMeter_track {
-    opacity: 0.5;
-}
-.mj_OpsBox_folders {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mj-space-1x);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-.mj_OpsBox_folders li {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--mj-space-2x);
-    font: var(--mj-font-meta);
-}
-.mj_OpsBox_folder {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--mj-color-text-primary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.mj_OpsBox_folderCount {
-    flex: none;
-    color: var(--mj-color-text-tertiary);
-    font-variant-numeric: tabular-nums;
 }
 
 /* — Meter: label | track | percent | detail — */
@@ -434,8 +319,7 @@ Please see LICENSE files in the repository root for full details.
 }
 .mj_OpsMeter_track,
 .mj_OpsTile_track,
-.mj_OpsBarCell_track,
-.mj_OpsBars_track {
+.mj_OpsBarCell_track {
     display: block;
     height: 6px;
     overflow: hidden;
@@ -459,9 +343,6 @@ Please see LICENSE files in the repository root for full details.
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
     gap: var(--mj-space-2x);
-}
-.mj_OpsTiles_three {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .mj_OpsTile {
     display: flex;
@@ -495,15 +376,6 @@ Please see LICENSE files in the repository root for full details.
 @container ops (max-width: 420px) {
     .mj_OpsTiles {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .mj_OpsTiles_three {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .mj_OpsTiles_three .mj_OpsTile_value {
-        font: var(--mj-font-title);
-    }
-    .mj_OpsTiles_three .mj_OpsTile_sub {
-        white-space: normal;
     }
 }
 
@@ -650,16 +522,6 @@ td.mj_OpsProcs_name {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-.mj_OpsRow_aside_num {
-    display: flex;
-    flex-direction: column;
-    font-weight: 600;
-    color: var(--mj-color-text-primary);
-}
-.mj_OpsRow_asideSub {
-    font-weight: 400;
-    color: var(--mj-color-text-tertiary);
-}
 .mj_OpsRows_quiet .mj_OpsRow_lead {
     color: var(--mj-color-text-secondary);
 }
@@ -742,126 +604,6 @@ td.mj_OpsProcs_name {
     transform: rotate(45deg);
 }
 
-/* — Usage — */
-.mj_OpsUsage {
-    gap: var(--mj-space-5x);
-}
-.mj_OpsChart {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mj-space-2x);
-    margin: 0;
-}
-.mj_OpsChart_caption {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--mj-space-1x) var(--mj-space-3x);
-    font: var(--mj-font-body-xs-semibold);
-    color: var(--mj-color-text-secondary);
-}
-.mj_OpsChart_readout {
-    font: var(--mj-font-meta);
-    color: var(--mj-color-text-primary);
-    font-variant-numeric: tabular-nums;
-}
-.mj_OpsChart_plot {
-    display: flex;
-    align-items: stretch;
-    gap: 2px;
-    height: 96px;
-    border-bottom: 1px solid var(--mj-color-border-strong);
-}
-.mj_OpsChart_bar {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-    align-items: flex-end;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: default;
-}
-.mj_OpsChart_bar:hover,
-.mj_OpsChart_bar_on {
-    background: var(--mj-state-hover);
-}
-.mj_OpsChart_bar:focus-visible {
-    outline: var(--mj-focus-ring);
-    outline-offset: 0;
-}
-.mj_OpsChart_fill {
-    display: block;
-    width: 100%;
-    border-radius: var(--mj-radius-xs) var(--mj-radius-xs) 0 0;
-    background: var(--mj-color-icon-accent-primary);
-    opacity: 0.85;
-}
-.mj_OpsChart_bar_on .mj_OpsChart_fill {
-    opacity: 1;
-}
-.mj_OpsChart_axis {
-    display: flex;
-    justify-content: space-between;
-    font: var(--mj-font-micro);
-    color: var(--mj-color-text-tertiary);
-}
-
-.mj_OpsBars_pair {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--mj-space-6x);
-}
-@container ops (max-width: 640px) {
-    .mj_OpsBars_pair {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--mj-space-5x);
-    }
-}
-.mj_OpsBars {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: var(--mj-space-2x);
-}
-.mj_OpsBars ul {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mj-space-2x);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-.mj_OpsBars_row {
-    display: grid;
-    grid-template-columns: minmax(0, 17ch) minmax(40px, 1fr) 7ch 5ch;
-    align-items: center;
-    gap: var(--mj-space-2x);
-    font: var(--mj-font-meta);
-    font-variant-numeric: tabular-nums;
-}
-.mj_OpsBars_name {
-    overflow: hidden;
-    color: var(--mj-color-text-primary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.mj_OpsBars_value {
-    font-weight: 600;
-    color: var(--mj-color-text-primary);
-    text-align: right;
-}
-.mj_OpsBars_sub {
-    color: var(--mj-color-text-tertiary);
-    text-align: right;
-}
-.mj_OpsRecent {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mj-space-1x);
-}
-
 /* — Posture — */
 .mj_OpsPosture {
     display: grid;
@@ -898,34 +640,6 @@ td.mj_OpsProcs_name {
 }
 .mj_OpsPosture_actions li::marker {
     color: var(--mj-color-text-tertiary);
-}
-
-/* — Agents without a box report — */
-.mj_OpsAgents {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mj-space-1x);
-    margin: var(--mj-space-1x) 0 0;
-    padding: 0 var(--mj-space-1x);
-    list-style: none;
-}
-.mj_OpsAgents_row {
-    display: flex;
-    align-items: center;
-    gap: var(--mj-space-2x);
-    min-width: 0;
-    font: var(--mj-font-meta);
-}
-.mj_OpsAgents_name {
-    font: var(--mj-font-label);
-    color: var(--mj-color-text-primary);
-}
-.mj_OpsAgents_meta {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--mj-color-text-tertiary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 /* Phones: the disclosure rows are tap targets. */

@@ -162,11 +162,8 @@ describe("rows and cards in the new tasks look", () => {
         else expect(element.querySelector(".mj_TrackerItemRow")!.getAttribute("data-look")).toBe("new");
     });
 
-    it("draws a file as a card in the new variant, with the file preview off", async () => {
+    it("draws a file as a card", async () => {
         const attachment = { blob_ref: "b1", mime: "application/zip", name: "logs.zip", size: 2048 };
-        const current = await mount(within("current", <AttachmentChip client={client()} attachment={attachment} />));
-        expect(current.querySelector(".mj_TrackerAttachmentChip_card")).toBeNull();
-        await act(async () => root?.unmount());
         const card = await mount(within("new", <AttachmentChip client={client()} attachment={attachment} />));
         const chip = card.querySelector(".mj_TrackerAttachmentChip_card");
         expect(chip?.getAttribute("data-look")).toBe("new");
