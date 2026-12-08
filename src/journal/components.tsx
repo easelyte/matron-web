@@ -6835,6 +6835,8 @@ export function EventContent({
                             filename={mediaFileName(event.payload) || undefined}
                             contentType={asString(event.payload.content_type) || undefined}
                         />
+                    ) : mediaId && skin?.fileCardEvent(event) ? (
+                        <skin.FileCardEvent client={client} event={event} />
                     ) : mediaId ? (
                         <AuthenticatedMedia
                             client={client}

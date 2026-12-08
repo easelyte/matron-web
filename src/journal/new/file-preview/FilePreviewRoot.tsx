@@ -18,7 +18,7 @@ import type { MatronJournalClient } from "../../client";
 import { makeFilePreviewPanel } from "./FilePreviewPanel";
 import type { FileLinkIntercept, FilePreviewRequest } from "./open";
 import { previewParts, type PreviewParts } from "./parts";
-import { chipFor, opensDirectly } from "./place";
+import { chipFor, opensDirectly, saveAttachment } from "./place";
 import { parseMatronHref } from "../../markdown";
 import { parseOwnTrackerUrl } from "../../link-path";
 import { deferred } from "../../lazy";
@@ -63,17 +63,6 @@ const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*
 
 type Open = { request: FilePreviewRequest; opener: HTMLElement } | { num: number; opener: HTMLElement };
 
-/** Saves an attachment now, through a link of its own. */
-async function save(client: MatronJournalClient, ref: string, name: string): Promise<void> {
-    const link = document.createElement("a");
-    link.href = await client.mediaUrl(ref);
-    link.download = name;
-    link.rel = "noopener";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-}
-
 export function FilePreviewRoot({
     client,
     parts = previewParts,
@@ -117,7 +106,15 @@ export function FilePreviewRoot({
             // (the media browser's rows) keeps its own action.
             const inView =
                 chip && (host.current?.contains(chip) || (tasksRef.current && chip.closest(".mj_ChatTasks")));
-            if (!chip || !inView || chip.closest(OUTSIDE_THE_VIEW) || opensDirectly()) return;
+            if (
+                !chip ||
+                !inView ||
+                chip.closest(OUTSIDE_THE_VIEW) ||
+                (event.target as Element).closest(".mn_MediaDownload")
+            )
+                return;
+            const cardOpen = chip.hasAttribute("data-file-card-open") && chip.dataset.fileType !== "application/pdf";
+            if (opensDirectly() && !cardOpen) return;
             event.preventDefault();
             event.stopPropagation();
             const { fileRef = "", fileName, fileType = "", fileSize, fileAction } = chip.dataset;
@@ -126,10 +123,11 @@ export function FilePreviewRoot({
             show(
                 {
                     source: { kind: "blob", blobRef: fileRef, name, mime: fileType, size: Number(fileSize) || 0 },
-                    openLabel: download ? "Download" : undefined,
+                    openLabel: download || cardOpen ? "Download" : undefined,
+                    narrow: cardOpen,
                     open: () => {
-                        if (download) {
-                            void save(client, fileRef, name).catch(() => undefined);
+                        if (download || cardOpen) {
+                            void saveAttachment(client, fileRef, name).catch(() => undefined);
                             return;
                         }
                         const target = chip.isConnected ? chip : chipFor(fileRef);

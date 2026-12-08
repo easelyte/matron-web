@@ -371,7 +371,7 @@ describe("a file chip with the new file preview", () => {
         expect(clicked).toHaveBeenCalledTimes(1);
     });
 
-    it("in the new Chats look, a chat's file chip opens the preview through the same listener", async () => {
+    it("in the new Chats look, an archive card downloads without opening a preview", async () => {
         const event = {
             seq: 1,
             convo_id: "c1",
@@ -388,10 +388,36 @@ describe("a file chip with the new file preview", () => {
         const { chip } = await scene(jest.fn(), "view", {}, chatChip);
         expect(chip.getAttribute("data-file-ref")).toBe("zz1");
         expect(chip.getAttribute("data-file-name")).toBe("logs.zip");
-        await act(async () => chip.click());
+        const clicked = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+        const download = chip.querySelector<HTMLButtonElement>('[aria-label="Download logs.zip"]')!;
+        await act(async () => download.click());
         const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
-        expect(aside).not.toBeNull();
-        expect(aside.querySelector(".mn_FilePreview_name")!.textContent).toBe("logs.zip");
+        expect(aside).toBeNull();
+        expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([390, 1440])("opens a text card in the existing preview at width %s", async (width) => {
+        windowWide(width);
+        await scene(jest.fn(), "view", {}, (client) => (
+            <ChatsLookContext.Provider value={chatsSkin}>
+                <EventContent
+                    client={client}
+                    event={{
+                        seq: 1,
+                        convo_id: "c1",
+                        ts: 0,
+                        sender: "agent:bob",
+                        type: "file",
+                        payload: { blob_ref: "blob-a", name: "notes.txt", content_type: "text/plain", size: 2048 },
+                    }}
+                    answeredPromptReplies={new Map()}
+                />
+            </ChatsLookContext.Provider>
+        ));
+        const expand = document.querySelector<HTMLButtonElement>('[aria-label="Open notes.txt full screen"]')!;
+        await act(async () => expand.click());
+        const aside = document.querySelector("aside.mn_FilePreview");
+        expect(aside?.querySelector(".mn_FilePreview_name")?.textContent).toBe("notes.txt");
     });
 
     it("opens the viewer directly through 999px, and previews from 1000px", async () => {

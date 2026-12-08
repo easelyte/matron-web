@@ -370,7 +370,12 @@ function stubClient(client: MatronJournalClient): void {
         }
         if (blobRef === "fixture-clip-4" && !resumeMedia) return new Promise<string>(() => undefined);
         if (blobRef === "fixture-clip-5") return Promise.reject(new Error("Couldn't load"));
-        const bytes = chatMediaBlob(blobRef) ?? demoFile(blobRef);
+        const bytes =
+            chatMediaBlob(blobRef) ??
+            demoFile(blobRef) ??
+            (blobRef.endsWith(".csv")
+                ? new Blob(["a,b,c,d\n1,2,3,4\n5,6,7,8\n9,10,11,12"], { type: "text/csv" })
+                : null);
         if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
         if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
         return Promise.resolve(demoUrls.get(blobRef)!);
@@ -1854,6 +1859,17 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
         events.push(settled, event("prompt_reply", { target_seq: settled.seq, choice: "Allow" }));
         return { events };
     }
+    if (parts === "filecards")
+        return {
+            events: ["plan.docx", "bundle.zip", "notes.md", "budget.csv", "budget-large.csv"].map((name, index) => ({
+                type: "file",
+                seq: index + 1,
+                convo_id: convoId,
+                sender: "agent:bob",
+                ts: now + index * 1000,
+                payload: { blob_ref: `fixture-${name}`, name, size: name === "budget-large.csv" ? 300_000 : 3000 },
+            })),
+        };
     if (parts === "media") return { events: mediaPartsEvents(now, convoId) };
     if (parts === "composer") return { events: [], ...composerPartsState(now, convoId) };
     return {};

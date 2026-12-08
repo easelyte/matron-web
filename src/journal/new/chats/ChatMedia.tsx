@@ -32,15 +32,19 @@ import { audioEvent, mediaRuns, videoEvent } from "./media-groups";
 export const AUTO_VIDEO_MAX_BYTES = 8_000_000;
 export const PHONE_AUTO_VIDEO_MAX_BYTES = 2_000_000;
 
-export function autoVideoMaxBytes(): number {
-    if (typeof window.matchMedia !== "function") return AUTO_VIDEO_MAX_BYTES;
-    const phone =
+export function isMediaPhone(): boolean {
+    if (typeof window.matchMedia !== "function") return false;
+    return (
         window.matchMedia("(max-width: 700px)").matches ||
-        (window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches);
-    return phone ? PHONE_AUTO_VIDEO_MAX_BYTES : AUTO_VIDEO_MAX_BYTES;
+        (window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches)
+    );
 }
 
-function useNear(disabled = false, track = false) {
+export function autoVideoMaxBytes(): number {
+    return isMediaPhone() ? PHONE_AUTO_VIDEO_MAX_BYTES : AUTO_VIDEO_MAX_BYTES;
+}
+
+export function useNear(disabled = false, track = false) {
     return useNearMedia<HTMLDivElement>(
         disabled,
         track,
