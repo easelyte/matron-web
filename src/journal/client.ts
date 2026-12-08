@@ -2365,7 +2365,7 @@ export class MatronJournalClient {
         return this.sentLocalIds.has(localId);
     }
 
-    private buildPendingAttachment(file: File, convoId: string, caption?: string): PendingMessage {
+    private buildPendingAttachment(file: File, convoId: string, caption?: string, voiceNote = false): PendingMessage {
         return {
             localId: this.mintLocalId(),
             convoId,
@@ -2377,6 +2377,7 @@ export class MatronJournalClient {
             contentType: file.type || "application/octet-stream",
             blobRef: null,
             attachState: "uploading",
+            ...(voiceNote ? { voiceNote: true } : {}),
             ...(caption ? { caption } : {}),
         };
     }
@@ -2442,6 +2443,7 @@ export class MatronJournalClient {
         convoId: string,
         caption?: string,
         sessionGen = this.sessionGen,
+        voiceNote = false,
     ): Promise<"sent" | "persisted-terminal" | "persist-failed" | "skipped"> {
         if (sessionGen !== this.sessionGen) return "skipped";
         const gen = sessionGen;
@@ -2450,7 +2452,7 @@ export class MatronJournalClient {
         if (!api || !db) return "skipped";
         if (this.isChildConvo(convoId)) return "skipped";
         const owner = { gen, api, db };
-        const message = this.buildPendingAttachment(file, convoId, caption);
+        const message = this.buildPendingAttachment(file, convoId, caption, voiceNote);
         const persistOutcome = await this.persistPendingAttachment(message, file, db, gen);
         if (persistOutcome.kind === "persisted-terminal") return "persisted-terminal";
         if (persistOutcome.kind === "persist-failed") return "persist-failed";
@@ -2474,7 +2476,7 @@ export class MatronJournalClient {
         if (!cid || this.isChildConvo(cid) || this.state.archivedIds.has(cid)) return "skipped";
         if (blob.size === 0) return "skipped";
 
-        return await this.sendAttachment(voiceNoteFile(blob), cid, caption?.trim() || undefined, sessionGen);
+        return await this.sendAttachment(voiceNoteFile(blob), cid, caption?.trim() || undefined, sessionGen, true);
     }
 
     public async retryAttachment(localId: string): Promise<void> {
@@ -2606,6 +2608,7 @@ export class MatronJournalClient {
             content_type: message.contentType,
             size: message.size,
             local_id: message.localId,
+            ...(message.contentType?.startsWith("audio/") && !message.voiceNote ? { as_file: true } : {}),
             ...(message.caption ? { caption: message.caption } : {}),
             // Absent for a lone attachment, so its frame is exactly what an older bridge expects.
             ...(message.batch
