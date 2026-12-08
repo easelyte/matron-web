@@ -763,7 +763,7 @@ for (const theme of ["light", "dark"])
             }));
             for (const [key, want] of Object.entries({
                 below: true,
-                labels: ["Context", "Claude Week", "Claude Fable"],
+                labels: ["Context", "Week", "Fable"],
             })) {
                 checked++;
                 if (!close(popup[key], want))
@@ -928,9 +928,9 @@ for (const theme of ["light", "dark"]) {
             labels: [...el.querySelectorAll(".mn_UsageDetail_head > b")].map((label) => label.textContent),
             below: el.getBoundingClientRect().top >= el.closest(".mj_ChatHeader").getBoundingClientRect().bottom,
         }));
-        // The compact header keeps short labels; the expanded popup names the provider.
+        // The single-agent box keeps short labels in both the header and popup.
         check(name + " popup", popup, {
-            labels: ["Context", "Claude Week", "Claude Fable", "CPU", "RAM"],
+            labels: ["Context", "Week", "Fable", "CPU", "RAM"],
             below: true,
         });
         await page.keyboard.press("Escape");
