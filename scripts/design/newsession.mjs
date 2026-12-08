@@ -117,7 +117,7 @@ try {
                           theme +
                           "&platform=" +
                           platform +
-                          "&look.shell=new&look.chats=new&look.newsession=new&boxPicker=ready",
+                          "&look.shell=new&look.chats=new&boxPicker=ready",
                   });
             const page = session?.page ?? (await browser.newPage({ viewport }));
             try {

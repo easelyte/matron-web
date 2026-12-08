@@ -6,12 +6,12 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * The New Chat sheet (New session) in the new look (look.newsession = new): one sheet, top to bottom — the
- * box (every agent box with its state and capacity, Near limit and Most spare, Wake for an asleep
- * one), the folder on that box, the session (agent, model, effort, browser tools), a first task,
- * then Start; the × , Escape or the scrim close it. Same start path, validation and errors as the
- * current sheet (new-session-ui.tsx); this module loads only when the new look is on. It pre-fills
- * from the per-box defaults the current sheet stores, and never writes them.
+ * The New Chat sheet (New session): one sheet, top to bottom — the box (every agent box with its
+ * state and capacity, Near limit and Most spare, Wake for an asleep one), the folder on that box,
+ * the session (agent, model, effort, browser tools), a first task, then Start; the × , Escape or
+ * the scrim close it. Starts through openStarted (new-session-ui.tsx); this module loads only when
+ * the sheet first opens. It pre-fills from per-box defaults stored by earlier versions, and never
+ * writes them.
  */
 
 import React, {

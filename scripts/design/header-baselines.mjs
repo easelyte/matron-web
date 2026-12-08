@@ -220,7 +220,7 @@ const cases = [
         widths: [390],
     },
 ];
-const looks = "shell chats newsession projects mission settings files for-you memories boxes"
+const looks = "shell chats projects mission settings for-you memories"
     .split(" ")
     .map((k) => "look." + k + "=new")
     .join("&");

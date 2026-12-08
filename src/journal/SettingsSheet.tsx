@@ -53,10 +53,9 @@ import {
     type NotifyMode,
 } from "./notifications";
 import { COORDINATOR_LOCKED } from "./coordinator-consent";
-import { preloadShellChunks } from "./deferred-ui";
 import { displayTitle } from "./SessionTag";
 import { useShowTheWork } from "./show-the-work";
-import { lookAttribute, setAllLooks, useLook, useNewSettings, useOldLook } from "./look";
+import { lookAttribute, useLook, useNewSettings } from "./look";
 import type { SettingsGroupKey } from "./new/settings/groups";
 import { SHELL_PHONE_MAX, shellTabBarVisible, useWindowAtMost } from "./new/shell/shell-layout";
 import { dispatchShortcutCommand } from "./shortcuts";
@@ -939,34 +938,6 @@ function NotifySettingsRows({
             </div>
             {tail}
         </>
-    );
-}
-
-/** Shared by both Settings layouts. */
-export function OldLookSwitch(): React.ReactElement {
-    const oldLook = useOldLook();
-    return (
-        <div className="mj_SettingsSheet_row mj_SettingsSheet_switchRow">
-            <span className="mj_SettingsSheet_switchText">
-                <span id="mj-settings-old-look">Use the old look</span>
-                <span id="mj-settings-old-look-help" className="mj_SettingsSheet_help">
-                    Change the appearance of Matron on this browser only.
-                </span>
-            </span>
-            <button
-                type="button"
-                role="switch"
-                className="mj_SettingsSheet_switch"
-                data-setting="old-look"
-                aria-checked={oldLook}
-                aria-labelledby="mj-settings-old-look"
-                aria-describedby="mj-settings-old-look-help"
-                onClick={() => {
-                    setAllLooks(oldLook ? "new" : "current");
-                    if (oldLook) void preloadShellChunks();
-                }}
-            />
-        </div>
     );
 }
 

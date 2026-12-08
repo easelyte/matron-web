@@ -40,20 +40,7 @@ const THEMES = ["light", "dark"];
 /** An iPhone's portrait insets: the status bar with the Dynamic Island, and the home indicator. */
 export const INSETS = { top: 59, bottom: 34, left: 0, right: 0 };
 const TAP = 44;
-const LOOKS = [
-    "for-you",
-    "shell",
-    "settings",
-    "search",
-    "memories",
-    "chats",
-    "files",
-    "boxes",
-    "mission",
-    "projects",
-    "newsession",
-    "channels",
-]
+const LOOKS = ["for-you", "shell", "settings", "search", "memories", "chats", "mission", "projects", "channels"]
     .map((k) => `look.${k}=new`)
     .join("&");
 const MEMORIES_NOW = "list";
@@ -249,7 +236,7 @@ export const PAGES = {
         wait: ".mn_TaskDetail .mj_TrackerDetail",
         tabBar: false,
     },
-    // Under 1000 a file chip opens the full viewer (look.files): an image, notes with a wide table
+    // Under 1000 a file chip opens the full viewer: an image, notes with a wide table
     // and code (the markdown preview), and a picture far wider than the screen. Other files
     // download.
     "viewer-image": {

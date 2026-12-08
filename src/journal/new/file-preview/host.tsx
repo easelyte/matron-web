@@ -6,13 +6,12 @@ Please see LICENSE files in the repository root for full details.
 */
 
 /*
- * The app's host for new-look file and chat item previews: with either look on, it loads
- * FilePreviewRoot in its own chunk (opt-in, so never at idle). With the look off nothing here
- * renders and no chunk is fetched.
+ * The app's host for file and chat item previews: it loads FilePreviewRoot in its own chunk (opt-in,
+ * so never at idle).
  *
  * The root takes taps on file chips and chat item links. Until its chunk is here, and if it cannot be
- * fetched (offline, or a deploy removed it), nothing takes the tap: every chip does what it does
- * with the look off (the lightbox, the markdown panel, the file viewer, download or For you).
+ * fetched (offline, or a deploy removed it), nothing takes the tap: every chip does its own action
+ * (the lightbox, the markdown panel, the file viewer, download or For you).
  */
 
 import type React from "react";

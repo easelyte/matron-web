@@ -16,7 +16,6 @@ Please see LICENSE files in the repository root for full details.
 import React, { useEffect, useMemo, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
-import { DownloadIcon } from "../icons";
 import { MarkdownBody } from "../markdown";
 import { isPreviewableMarkdown, useMarkdownPreview } from "../markdown-preview";
 import { isRenderableInViewer, type MediaItem, mediaRenderKind, useMediaViewer } from "../media-viewer";
@@ -30,10 +29,8 @@ import {
     type TrackerItem,
     type TrackerLinkHandler,
 } from "../types";
-import { useLook } from "../look";
 import { fileChipAttrs } from "../new/file-preview/open";
 import { fileBadge } from "../new/file-preview/place";
-import { useDetailVariant } from "./detail-variant";
 import { humanizeSize, splitFilenameForMiddleTruncation } from "./format";
 import { splitInlineAttachments } from "./inline-attachments";
 
@@ -100,9 +97,8 @@ export function buildTrackerMediaCorpus(item: TrackerItem, comments: readonly Tr
  * that opens the side preview panel (where it can also be downloaded) when the app provides one.
  * Other renderable media opens the lightbox; remaining files download under their own names.
  *
- * Every chip carries the file's data attributes, which the new file preview (`look.files`) reads
- * to open the file in its panel first. With that look on the chip is also a card: the type badge
- * and the size over the name.
+ * Every chip carries the file's data attributes, which the file preview reads to open the file in
+ * its panel first. The chip is a card: the type badge and the size over the name.
  */
 export function AttachmentChip({
     client,
@@ -113,32 +109,21 @@ export function AttachmentChip({
 }): React.ReactElement {
     const markdownPreview = useMarkdownPreview();
     const viewer = useMediaViewer();
-    // With the file preview on, a file is a card (its styles come with the preview's chunk); so it
-    // is in the new tasks look's detail (styles in that look's chunk).
-    const previewing = useLook("files") === "new";
-    const variant = useDetailVariant();
-    const card = previewing || variant === "new";
-    const cardAttrs = card ? { "data-look": "new" } : {};
-    const cardClass = card ? " mj_TrackerAttachmentChip_card" : "";
+    // A file is a card; its styles come with the file preview's chunk.
+    const cardAttrs = { "data-look": "new" };
+    const cardClass = " mj_TrackerAttachmentChip_card";
     const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
     const attrs = (download?: boolean): Record<string, string | undefined> =>
         fileChipAttrs(attachment.blob_ref, attachment.name, attachment.mime, attachment.size, download);
-    const content = (sizeText: string, icon?: React.ReactNode): React.ReactNode =>
-        card ? (
-            <>
-                <span className="mj_TrackerAttachmentChip_meta">
-                    <span className="mj_TrackerAttachmentChip_badge">{fileBadge(attachment.name || "")}</span>
-                    <span className="mj_TrackerAttachmentChip_size">{sizeText}</span>
-                </span>
-                <span className="mj_TrackerAttachmentChip_name">{attachment.name}</span>
-            </>
-        ) : (
-            <>
-                {icon}
-                {attachment.name}
+    const content = (sizeText: string): React.ReactNode => (
+        <>
+            <span className="mj_TrackerAttachmentChip_meta">
+                <span className="mj_TrackerAttachmentChip_badge">{fileBadge(attachment.name || "")}</span>
                 <span className="mj_TrackerAttachmentChip_size">{sizeText}</span>
-            </>
-        );
+            </span>
+            <span className="mj_TrackerAttachmentChip_name">{attachment.name}</span>
+        </>
+    );
     if (markdownPreview && isPreviewableMarkdown(attachment)) {
         return (
             <button
@@ -187,9 +172,8 @@ export function AttachmentChip({
             <button
                 type="button"
                 className={`mj_TrackerAttachmentChip mj_TrackerAttachmentChip_download${cardClass}`}
-                // With the new file preview on, a tap previews first (its panel has Download).
-                aria-label={`${previewing ? "Preview" : "Download"} ${attachment.name || "attachment"}`}
-                title={previewing ? undefined : `Download ${attachment.name || "attachment"}`}
+                // A tap previews first (its panel has Download).
+                aria-label={`Preview ${attachment.name || "attachment"}`}
                 disabled={state === "loading"}
                 {...attrs(true)}
                 {...cardAttrs}
@@ -201,7 +185,6 @@ export function AttachmentChip({
                         : state === "failed"
                           ? "Couldn't download, try again"
                           : humanizeSize(attachment.size),
-                    <DownloadIcon className="mj_TrackerAttachmentChip_icon" aria-hidden />,
                 )}
             </button>
         );

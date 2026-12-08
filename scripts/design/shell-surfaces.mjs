@@ -21,7 +21,7 @@ try {
                 now: Date.parse("2026-06-10T10:42:00Z"),
                 theme,
                 installed: true,
-                url: `${base}/?${params}&theme=${theme}&look.shell=new&look.chats=new&look.projects=new&look.boxes=new&look.for-you=new`,
+                url: `${base}/?${params}&theme=${theme}&look.shell=new&look.chats=new&look.projects=new&look.for-you=new`,
             });
             try {
                 if (screen === "boxes") {

@@ -51,7 +51,8 @@ describe("AttachmentChip download", () => {
             <AttachmentChip client={{ mediaUrl } as unknown as MatronJournalClient} attachment={pdf} />,
         );
         const chip = view.querySelector<HTMLButtonElement>("button.mj_TrackerAttachmentChip_download")!;
-        expect(chip.getAttribute("aria-label")).toBe("Download Release notes.pdf");
+        // Named for the file preview a tap opens first; the chip's own action downloads.
+        expect(chip.getAttribute("aria-label")).toBe("Preview Release notes.pdf");
         expect(mediaUrl).not.toHaveBeenCalled();
 
         await act(async () => chip.click());

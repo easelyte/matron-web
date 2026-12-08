@@ -92,7 +92,6 @@ function bundleSizes() {
     const deferredModules = [
         "/src/journal/PinDialogs.tsx",
         "/src/journal/files/preview/FilePreview.tsx",
-        "/src/journal/new-session-sheet.tsx",
         "/src/journal/SettingsSheet.tsx",
         "/src/journal/new/settings/SettingsLayout.tsx",
         "/src/journal/new/file-preview/ItemPreviewPanel.tsx",
@@ -114,7 +113,6 @@ function bundleSizes() {
         "/src/journal/PinDialogs.tsx",
         "/src/journal/GoToNumberDialog.tsx",
         "/src/journal/routine-draft.ts",
-        "/src/journal/new-session.ts",
         "/src/journal/ops/format.ts",
     ];
     for (const module of sharedModules) {

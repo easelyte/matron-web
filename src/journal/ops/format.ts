@@ -43,13 +43,6 @@ export function formatCount(n: number): string {
     return String(n);
 }
 
-/** "$0.42", "$12.30", "$1,284". Cents under $100, whole dollars above. */
-export function formatUsd(v: number): string {
-    if (!Number.isFinite(v)) return "—";
-    if (Math.abs(v) >= 100) return `$${Math.round(v).toLocaleString("en-US")}`;
-    return `$${v.toFixed(2)}`;
-}
-
 /** Duration in seconds → "45s", "12m", "3h 20m", "4d 6h". */
 export function formatDuration(seconds: number): string {
     if (!Number.isFinite(seconds) || seconds < 0) return "—";

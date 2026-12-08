@@ -139,7 +139,6 @@ const looks = [
     "for-you",
     "shell",
     "chats",
-    "boxes",
     "memories",
     "search",
     "channels",
@@ -147,7 +146,6 @@ const looks = [
     "settings",
     "tasks",
     "mission",
-    "files",
 ]
     .map((screen) => `look.${screen}=new`)
     .join("&");
