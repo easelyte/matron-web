@@ -789,10 +789,13 @@ Please see LICENSE files in the repository root for full details.
     margin: var(--matron-space-3) 0 0;
 }
 
-/* Agent identity is a single line above the message bubble. */
+/* Agent identity is a single line above the message bubble. Every kind of message (bubble,
+   steps row, media card) sits the same --mn-sender-gap below it. */
 [data-look="new"] .mj_SenderName {
+    --mn-sender-gap: var(--matron-space-4);
+
     gap: var(--mn-pending-avatar-gap);
-    margin: 0 0 var(--matron-space-1);
+    margin: 0 0 var(--mn-sender-gap);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
     font-weight: 400;
@@ -840,6 +843,13 @@ Please see LICENSE files in the repository root for full details.
     flex-direction: column;
     align-items: flex-start;
     gap: var(--matron-space-3);
+}
+
+/* A sender line inside a turn's blocks (a turn that opens with media) already has the blocks'
+   gap below it, and lines up with the sender lines outside the blocks. */
+[data-look="new"] .mj_AgentTurn_blocks > .mj_SenderName {
+    margin-bottom: calc(var(--mn-sender-gap) - var(--matron-space-3));
+    padding-inline: var(--mn-pending-bubble-pad-x);
 }
 
 [data-look="new"] .mj_AgentTurn_blocks > * {
@@ -2451,7 +2461,8 @@ Please see LICENSE files in the repository root for full details.
         --mn-pill-left: calc(var(--mn-frame-gutter) + var(--mn-pending-pill-inset));
     }
 
-    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) :is(.mj_PinnedSummary, .mj_CompactNudge) {
+    /* The summary bar spans the whole chat, not the centred message frame. */
+    [data-look="new"].mj_ChatView_body:not(.mn_ChannelChat *) .mj_CompactNudge {
         margin-inline: var(--mn-frame-gutter);
     }
 

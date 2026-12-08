@@ -717,6 +717,9 @@ function sameFields(left: Conversation, right: Conversation): boolean {
     return keys.every((key) => Object.is(left[key], right[key]));
 }
 
+// How long an unanswered media request is shared before a new call fetches again.
+const MEDIA_REQUEST_STALE_MS = 20_000;
+
 export class MatronJournalClient {
     private state = blankState();
     // The `/u/<name>/<n>` link the page was opened at, until the first sign-in opens it.
@@ -3029,8 +3032,15 @@ export class MatronJournalClient {
     // blob again and the loser's object URL was overwritten in the cache — never revoked, a
     // permanent leak of the whole blob.
     /** Downscaled image URL, cached separately from the original used by the viewer. */
+    // A journal without the preview route answers 404 or 405, and a preview can fail where the
+    // original would not, so fall back to the original once. Only the original's 404 means the
+    // blob is gone.
     public mediaPreviewUrl(mediaId: string): Promise<string> {
-        return this.mediaUrl(mediaId, true);
+        const gen = this.sessionGen;
+        return this.mediaUrl(mediaId, true).catch((error: unknown) => {
+            if (this.sessionGen !== gen || !this.api) throw error;
+            return this.mediaUrl(mediaId);
+        });
     }
 
     public mediaUrl(mediaId: string, preview = false): Promise<string> {
@@ -3044,7 +3054,9 @@ export class MatronJournalClient {
         const api = this.api;
         if (!api) return Promise.reject(new Error("Not signed in"));
         const gen = this.sessionGen;
-        const request = (async (): Promise<string> => {
+        // Assigned before the async body first yields, so its finally can compare against it.
+        let request!: Promise<string>;
+        request = (async (): Promise<string> => {
             try {
                 const blob = await (preview ? api.media(mediaId, true) : api.media(mediaId));
                 const url = URL.createObjectURL(blob);
@@ -3057,13 +3069,19 @@ export class MatronJournalClient {
                 urls.set(mediaId, url);
                 return url;
             } catch (error) {
-                if (isMediaExpiredError(error) && this.sessionGen === gen) this.expiredMedia.add(mediaId);
+                // A missing preview is not a missing blob: the caller falls back to the original.
+                if (!preview && isMediaExpiredError(error) && this.sessionGen === gen) this.expiredMedia.add(mediaId);
                 throw error;
             } finally {
-                if (this.sessionGen === gen) requests.delete(mediaId);
+                if (this.sessionGen === gen && requests.get(mediaId) === request) requests.delete(mediaId);
             }
         })();
         requests.set(mediaId, request);
+        // A request that never answers must not block every later attempt: after
+        // MEDIA_REQUEST_STALE_MS a new call starts a fresh fetch (the old one may still land).
+        setTimeout(() => {
+            if (requests.get(mediaId) === request) requests.delete(mediaId);
+        }, MEDIA_REQUEST_STALE_MS);
         return request;
     }
 
