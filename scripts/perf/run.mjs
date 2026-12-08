@@ -114,6 +114,8 @@ function bundleSizes() {
         "/src/journal/GoToNumberDialog.tsx",
         "/src/journal/routine-draft.ts",
         "/src/journal/ops/format.ts",
+        "/src/journal/tracker/SearchPage.tsx",
+        "/src/journal/tracker/ItemRow.tsx",
     ];
     for (const module of sharedModules) {
         const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
@@ -177,6 +179,15 @@ function bundleSizes() {
         if (chunks.length !== 1 || entry.includes(chunks[0].file)) {
             throw new Error(
                 `Expected one async copy of ${module}, found: ${chunks.map(({ file }) => file).join(", ")}`,
+            );
+        }
+    }
+    // Device sheets are shared by the Settings and People flows.
+    for (const module of ["/src/journal/devices-settings.pcss", "/src/journal/new/settings/sheets.pcss"]) {
+        const chunks = cssSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
+        if (chunks.length !== 1 || !/^shared-ui\./.test(chunks[0].file) || entry.includes(chunks[0].file)) {
+            throw new Error(
+                `Expected ${module} only in shared-ui, found: ${chunks.map(({ file }) => file).join(", ")}`,
             );
         }
     }
