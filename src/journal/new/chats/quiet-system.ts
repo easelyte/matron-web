@@ -71,7 +71,7 @@ export function quietNoticeFailure(event: JournalEvent): boolean {
 }
 
 /** Only remove a duplicate when its identity can be established from a visible card. */
-export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[] {
+export function quietTranscript(events: readonly JournalEvent[], quietCoordinator = false): JournalEvent[] {
     const cards = events.filter(
         (e) =>
             e.type === "permission_request" ||
@@ -140,7 +140,7 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
             slowKeys.set(event.seq, key);
         }
     }
-    return events
+    const transcript = events
         .filter((event) => {
             const p = event.payload;
             if (
@@ -260,6 +260,16 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
                 },
             };
         });
+    return quietCoordinator
+        ? transcript.filter(
+              (event) =>
+                  !quietSystemEvent(event) ||
+                  event.type === "permission_request" ||
+                  event.type === "spawn_outcome" ||
+                  event.type === "item" ||
+                  quietNoticeFailure(event),
+          )
+        : transcript;
 }
 
 function slowWarning(event: JournalEvent): { tool: string; duration: string } | undefined {

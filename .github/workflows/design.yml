@@ -183,6 +183,7 @@ jobs:
             - run: pnpm design:composer-type --strict
             # Every non-reader chat row fills the prototype lane at phone and desktop widths.
             - run: pnpm design:chat-lane --strict
+            - run: pnpm design:chat-sent --strict
             - run: pnpm design:steps-card --strict
             # The Projects page, project page and mission page against the prototype's numbers
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off

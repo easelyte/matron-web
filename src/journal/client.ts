@@ -2265,7 +2265,7 @@ export class MatronJournalClient {
         const connection = this.connection;
         const owns = (): boolean => this.sessionGen === gen && this.database === db && this.connection === connection;
         const message: PendingMessage = {
-            localId: crypto.randomUUID(),
+            localId: this.mintLocalId(),
             convoId: conversationId,
             body,
             createdAt: Date.now(),
@@ -2302,9 +2302,23 @@ export class MatronJournalClient {
         return true;
     }
 
+    /** Local ids this page sent. The new look marks only these "Sent"; history carries no status. */
+    private readonly sentLocalIds = new Set<string>();
+
+    private mintLocalId(): string {
+        const id = crypto.randomUUID();
+        this.sentLocalIds.add(id);
+        return id;
+    }
+
+    /** Whether this page sent the message with this local id. */
+    public sentThisSession(localId: string): boolean {
+        return this.sentLocalIds.has(localId);
+    }
+
     private buildPendingAttachment(file: File, convoId: string, caption?: string): PendingMessage {
         return {
-            localId: crypto.randomUUID(),
+            localId: this.mintLocalId(),
             convoId,
             body: "",
             createdAt: Date.now(),
