@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
  * for item rows, the inbox list, the briefing card and the chat's item cards.
  */
 
+import "../legacy-palette.pcss";
 import "../primitives/primitives.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";

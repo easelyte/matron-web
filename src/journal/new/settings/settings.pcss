@@ -509,6 +509,18 @@ Please see LICENSE files in the repository root for full details.
     border-radius: var(--mn-pending-radius-button);
 }
 
+/* The theme-choice buttons carry data-theme themselves, so they must not pick up the
+   old theme's custom properties at button scope. */
+[data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mn_Settings .mj_SettingsSheet_appearance button[aria-pressed="true"] {
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+    color: var(--matron-text-primary);
+}
+
 [data-look="new"].mn_SettingsSheet:focus {
     outline: none;
 }

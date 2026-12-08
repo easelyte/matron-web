@@ -1730,14 +1730,15 @@ export interface SidebarIndex {
  *  - subchat, parent present, running → "nested" iff the parent is a non-archived row whose
  *    resolved placement is "top-level" AND the user has not collapsed that parent; if the parent
  *    is a valid host but collapsed, the child is "hidden" (suppressed from the sidebar, but the
- *    parent still hosts it, so it is counted in `parentsWithChildRows`); otherwise (parent not a
+ *    parent still hosts it, so it is counted in `parentsWithChildRows`); the new look always
+ *    hides a hosted child, including finished helpers, behind the parent row. Otherwise (parent not a
  *    valid host) "top-level".
  */
 export function buildSidebarIndex(
     conversations: Conversation[],
     archivedIds: ReadonlySet<string>,
     collapsedParentIds: ReadonlySet<string> = EMPTY_ID_SET,
-    includeFinished = false,
+    compactSubagents = false,
 ): SidebarIndex {
     const allIds = new Set<string>();
     const byId = new Map<string, Conversation>();
@@ -1767,7 +1768,7 @@ export function buildSidebarIndex(
             placement.set(conversation.id, "top-level"); // orphan / missing parent → recovery
             return "top-level";
         }
-        if (!includeFinished && conversation.session_state !== "running") {
+        if (!compactSubagents && conversation.session_state !== "running") {
             placement.set(conversation.id, "hidden"); // parent present, not running → transient hide
             return "hidden";
         }
@@ -1789,7 +1790,8 @@ export function buildSidebarIndex(
             parentsWithChildRows.add(parent.id);
             // Collapse suppresses the row: "hidden" excludes it from EVERY consumer that reads
             // placement (render/nested-splice, auto-select, unread, badge, mark-all) in lock-step.
-            const result: ChildSidebarPlacement = collapsedParentIds.has(parent.id) ? "hidden" : "nested";
+            const result: ChildSidebarPlacement =
+                compactSubagents || collapsedParentIds.has(parent.id) ? "hidden" : "nested";
             placement.set(conversation.id, result);
             return result;
         }

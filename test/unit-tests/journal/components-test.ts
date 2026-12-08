@@ -4927,7 +4927,7 @@ describe("new chat action menu", () => {
         expect(menuItem(rendered.container, "Move up")).toBeUndefined();
         expect(menuItem(rendered.container, "Move down")).toBeUndefined();
     });
-    it("expands and collapses subagents from the desktop row", async () => {
+    it("opens the parent and subagent pane from the desktop row", async () => {
         await act(async () =>
             internals(client).patch({
                 conversations: [
@@ -4936,12 +4936,12 @@ describe("new chat action menu", () => {
                 ],
             }),
         );
-        const control = button(rendered.container, "Collapse subagents");
-        expect(control.getAttribute("aria-expanded")).toBe("true");
+        const control = rendered.container.querySelector<HTMLButtonElement>(".mn_ChatRow_subs_button")!;
+        expect(control.textContent).toBe("1");
+        expect(rendered.container.querySelectorAll(".mj_ConversationListItem_sub")).toHaveLength(0);
         await act(async () => control.click());
-        expect(client.getSnapshot().collapsedSubagentParentIds.has("c1")).toBe(true);
-        await act(async () => button(rendered.container, "Show subagents").click());
-        expect(client.getSnapshot().collapsedSubagentParentIds.has("c1")).toBe(false);
+        expect(client.getSnapshot().selectedConversationId).toBe("c1");
+        expect(client.getSnapshot().subChatPane?.childId).toBe("c1:sub:child");
     });
 });
 

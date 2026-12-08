@@ -1,0 +1,116 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Compatibility palette for the shared controls, loading frames and dialogs.
+   Their current-look rules still read --mj-* (including gradients and shadows).
+   Rebind those roles at the new look boundary, not at :root, so the old look
+   retains its own palette. New components should use --matron-* directly. */
+[data-look="new"],
+[data-shell="new"] {
+    --mj-color-bg-canvas-default: var(--matron-surface-card);
+    --mj-color-bg-sidebar: var(--matron-surface-sunken);
+    --mj-color-bg-canvas-raised: var(--matron-surface-page);
+    --mj-color-bg-chat-canvas: var(--matron-surface-page);
+    --mj-color-bg-scrim-drag: var(--matron-surface-scrim);
+    --mj-color-bg-subtle-primary: var(--matron-surface-sunken);
+    --mj-color-bg-subtle-secondary: var(--matron-surface-sunken);
+    --mj-color-bg-usage-track: var(--matron-usage-track);
+    --mj-color-border-disabled: var(--matron-line-default);
+    --mj-color-border-interactive-primary: var(--matron-line-default);
+    --mj-color-border-interactive-secondary: var(--matron-line-default);
+    --mj-color-border-subtle: var(--matron-line-default);
+    --mj-color-border-strong: var(--matron-line-default);
+    --mj-color-icon-secondary: var(--matron-text-secondary);
+    --mj-color-icon-tertiary: var(--matron-text-tertiary);
+    --mj-color-text-placeholder: var(--matron-text-tertiary);
+    --mj-color-text-primary: var(--matron-text-primary);
+    --mj-color-text-secondary: var(--matron-text-secondary);
+    --mj-color-text-tertiary: var(--matron-text-tertiary);
+    --mj-scrollbar: var(--matron-line-default);
+    --mj-scrollbar-hover: var(--matron-text-tertiary);
+    --mj-scrim-modal: var(--matron-surface-scrim);
+    --mj-shadow-bubble: var(--matron-shadow-glass);
+    --mj-shadow-sm: var(--matron-shadow-glass);
+    --mj-shadow-lg: var(--matron-shadow-popover);
+    --mj-seg-on: var(--matron-surface-card);
+    --mj-upload-confirm-border: var(--matron-line-default);
+    color: var(--matron-text-primary);
+    scrollbar-color: var(--matron-line-default) transparent;
+}
+
+/* The page behind the app, including the viewport sampled by native chrome. */
+:root:has([data-shell="new"]),
+body:has([data-shell="new"]) {
+    background: var(--matron-surface-page);
+    color: var(--matron-text-primary);
+    scrollbar-color: var(--matron-line-default) transparent;
+}
+
+/* A fixture can keep an individual screen in the current look inside the new shell.
+   Capture the old theme at the document, before the shell rebinds its inherited roles. */
+:root {
+    --mn-current-color-bg-canvas-default: var(--mj-color-bg-canvas-default);
+    --mn-current-color-bg-sidebar: var(--mj-color-bg-sidebar);
+    --mn-current-color-bg-canvas-raised: var(--mj-color-bg-canvas-raised);
+    --mn-current-color-bg-chat-canvas: var(--mj-color-bg-chat-canvas);
+    --mn-current-color-bg-scrim-drag: var(--mj-color-bg-scrim-drag);
+    --mn-current-color-bg-subtle-primary: var(--mj-color-bg-subtle-primary);
+    --mn-current-color-bg-subtle-secondary: var(--mj-color-bg-subtle-secondary);
+    --mn-current-color-bg-usage-track: var(--mj-color-bg-usage-track);
+    --mn-current-color-border-disabled: var(--mj-color-border-disabled);
+    --mn-current-color-border-interactive-primary: var(--mj-color-border-interactive-primary);
+    --mn-current-color-border-interactive-secondary: var(--mj-color-border-interactive-secondary);
+    --mn-current-color-border-subtle: var(--mj-color-border-subtle);
+    --mn-current-color-border-strong: var(--mj-color-border-strong);
+    --mn-current-color-icon-secondary: var(--mj-color-icon-secondary);
+    --mn-current-color-icon-tertiary: var(--mj-color-icon-tertiary);
+    --mn-current-color-text-placeholder: var(--mj-color-text-placeholder);
+    --mn-current-color-text-primary: var(--mj-color-text-primary);
+    --mn-current-color-text-secondary: var(--mj-color-text-secondary);
+    --mn-current-color-text-tertiary: var(--mj-color-text-tertiary);
+    --mn-current-scrollbar: var(--mj-scrollbar);
+    --mn-current-scrollbar-hover: var(--mj-scrollbar-hover);
+    --mn-current-scrim-modal: var(--mj-scrim-modal);
+    --mn-current-shadow-bubble: var(--mj-shadow-bubble);
+    --mn-current-shadow-sm: var(--mj-shadow-sm);
+    --mn-current-shadow-lg: var(--mj-shadow-lg);
+    --mn-current-seg-on: var(--mj-seg-on);
+    --mn-current-upload-confirm-border: var(--mj-upload-confirm-border);
+}
+
+[data-look="current"],
+[data-palette="current"] {
+    --mj-color-bg-canvas-default: var(--mn-current-color-bg-canvas-default);
+    --mj-color-bg-sidebar: var(--mn-current-color-bg-sidebar);
+    --mj-color-bg-canvas-raised: var(--mn-current-color-bg-canvas-raised);
+    --mj-color-bg-chat-canvas: var(--mn-current-color-bg-chat-canvas);
+    --mj-color-bg-scrim-drag: var(--mn-current-color-bg-scrim-drag);
+    --mj-color-bg-subtle-primary: var(--mn-current-color-bg-subtle-primary);
+    --mj-color-bg-subtle-secondary: var(--mn-current-color-bg-subtle-secondary);
+    --mj-color-bg-usage-track: var(--mn-current-color-bg-usage-track);
+    --mj-color-border-disabled: var(--mn-current-color-border-disabled);
+    --mj-color-border-interactive-primary: var(--mn-current-color-border-interactive-primary);
+    --mj-color-border-interactive-secondary: var(--mn-current-color-border-interactive-secondary);
+    --mj-color-border-subtle: var(--mn-current-color-border-subtle);
+    --mj-color-border-strong: var(--mn-current-color-border-strong);
+    --mj-color-icon-secondary: var(--mn-current-color-icon-secondary);
+    --mj-color-icon-tertiary: var(--mn-current-color-icon-tertiary);
+    --mj-color-text-placeholder: var(--mn-current-color-text-placeholder);
+    --mj-color-text-primary: var(--mn-current-color-text-primary);
+    --mj-color-text-secondary: var(--mn-current-color-text-secondary);
+    --mj-color-text-tertiary: var(--mn-current-color-text-tertiary);
+    --mj-scrollbar: var(--mn-current-scrollbar);
+    --mj-scrollbar-hover: var(--mn-current-scrollbar-hover);
+    --mj-scrim-modal: var(--mn-current-scrim-modal);
+    --mj-shadow-bubble: var(--mn-current-shadow-bubble);
+    --mj-shadow-sm: var(--mn-current-shadow-sm);
+    --mj-shadow-lg: var(--mn-current-shadow-lg);
+    --mj-seg-on: var(--mn-current-seg-on);
+    --mj-upload-confirm-border: var(--mn-current-upload-confirm-border);
+    color: var(--mn-current-color-text-primary);
+    scrollbar-color: var(--mn-current-color-border-strong) transparent;
+}

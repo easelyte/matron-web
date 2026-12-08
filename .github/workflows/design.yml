@@ -22,8 +22,34 @@ jobs:
                   node-version: 22
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
-            - run: pnpm exec playwright install --with-deps chromium webkit
+            # Cache the browsers by Playwright version, and retry a stalled download
+            # instead of letting it use up the job's whole time limit.
+            - id: playwright
+              run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+            - uses: actions/cache@v4
+              id: browsers
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
+            - name: Install browsers
+              if: steps.browsers.outputs.cache-hit != 'true'
+              run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
+            # The runner's package mirror is sometimes very slow, so keep the downloaded .deb
+            # files too: on a hit apt installs them without downloading anything.
+            - uses: actions/cache@v4
+              id: debs
+              with:
+                  path: ~/apt-debs
+                  key: playwright-debs-${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ steps.playwright.outputs.version }}
+            - name: Install browser system packages
+              timeout-minutes: 15
+              run: |
+                  printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
+                  if [ -d ~/apt-debs ]; then sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/; fi
+                  pnpm exec playwright install-deps chromium webkit
+                  if [ "${{ steps.debs.outputs.cache-hit }}" != "true" ]; then mkdir -p ~/apt-debs && cp /var/cache/apt/archives/*.deb ~/apt-debs/; fi
             - run: pnpm build:design
+            - run: pnpm design:palette-runtime
             - run: pnpm design:ios-tap
             # Screenshots of each design state at the frame sizes, light and dark, named like the
             # frames of the design commit pinned in design.lock: the current look and the new look.
@@ -104,7 +130,32 @@ jobs:
                   node-version: 22
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
-            - run: pnpm exec playwright install --with-deps chromium webkit
+            # Cache the browsers by Playwright version, and retry a stalled download
+            # instead of letting it use up the job's whole time limit.
+            - id: playwright
+              run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+            - uses: actions/cache@v4
+              id: browsers
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
+            - name: Install browsers
+              if: steps.browsers.outputs.cache-hit != 'true'
+              run: for i in 1 2 3; do timeout 300 pnpm exec playwright install chromium webkit && break; [ "$i" = 3 ] && exit 1; done
+            # The runner's package mirror is sometimes very slow, so keep the downloaded .deb
+            # files too: on a hit apt installs them without downloading anything.
+            - uses: actions/cache@v4
+              id: debs
+              with:
+                  path: ~/apt-debs
+                  key: playwright-debs-${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ steps.playwright.outputs.version }}
+            - name: Install browser system packages
+              timeout-minutes: 15
+              run: |
+                  printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' | sudo tee /etc/apt/apt.conf.d/99ci-retries
+                  if [ -d ~/apt-debs ]; then sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/; fi
+                  pnpm exec playwright install-deps chromium webkit
+                  if [ "${{ steps.debs.outputs.cache-hit }}" != "true" ]; then mkdir -p ~/apt-debs && cp /var/cache/apt/archives/*.deb ~/apt-debs/; fi
             - run: pnpm build:design
             # For you row typography and spacing against the prototype at 1440, 1000 and 390.
             - run: pnpm design:for-you --strict
@@ -112,6 +163,7 @@ jobs:
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
+            - run: pnpm design:sidebar-subagents --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:reply-cards --strict
@@ -134,6 +186,7 @@ jobs:
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off
             # by more than its tolerance fails, except the known differences listed in the script.
             - run: pnpm design:projects-pages --strict
+            - run: pnpm design:all-projects-tiles --strict
             - run: pnpm design:usage-overview
             - run: node scripts/design/confirm-sheets.mjs --strict
             # The new frame's rail measured against the prototype's numbers (design/rail-reference.json):
