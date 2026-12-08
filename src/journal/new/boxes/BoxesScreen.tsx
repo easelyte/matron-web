@@ -38,6 +38,7 @@ import {
 } from "./model";
 import type { UsageHistory as UsageHistoryData } from "./history";
 import { type HistoryRead, UsageOverview } from "./UsageOverview";
+import "../legacy-palette.pcss";
 import "../chats/boxes.pcss";
 import "./boxes.pcss";
 

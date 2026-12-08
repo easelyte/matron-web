@@ -38,6 +38,7 @@ import {
     type SearchTarget,
     type SearchText,
 } from "./model";
+import "../legacy-palette.pcss";
 import "./search.pcss";
 
 /** What the journal has said for the text in the field. */

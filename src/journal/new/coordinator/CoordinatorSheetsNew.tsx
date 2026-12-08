@@ -19,6 +19,7 @@ import { createPortal } from "react-dom";
 
 import { DeviceSheet } from "../../DevicesSettings";
 import { GoToNumberDialog } from "../../GoToNumberDialog";
+import "../legacy-palette.pcss";
 import "./pin-sheets.pcss";
 import type { MatronJournalClient } from "../../client";
 import {

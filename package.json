@@ -64,6 +64,8 @@
         "design:self-test": "node scripts/design/self-test.mjs",
         "perf": "node scripts/perf/run.mjs",
         "conformance": "node scripts/conformance/replay.mjs",
+        "design:no-old-palette": "node scripts/design/no-old-palette.mjs",
+        "design:palette-runtime": "node scripts/design/palette-runtime.mjs",
         "ratchet": "node scripts/design/ratchet.mjs",
         "ratchet:update": "node scripts/design/ratchet.mjs --update",
         "design:check": "node scripts/design/sync.mjs",
@@ -73,6 +75,7 @@
         "design:chat-cards": "node scripts/design/chat-cards.mjs",
         "design:reply-cards": "node scripts/design/reply-cards.mjs",
         "design:system-lines": "node scripts/design/system-lines.mjs",
+        "design:header-baselines": "node scripts/design/header-baselines.mjs",
         "design:sheet-titles": "node scripts/design/sheet-titles.mjs",
         "design:people": "node scripts/design/people.mjs",
         "design:sharing": "node scripts/design/sharing.mjs",
@@ -82,8 +85,10 @@
         "design:errors": "node scripts/design/errors.mjs",
         "design:item-drop": "node scripts/design/item-drop.mjs",
         "design:back-history": "node scripts/design/back-history.mjs",
+        "design:sidebar-subagents": "node scripts/design/sidebar-subagents.mjs",
         "design:subagents": "node scripts/design/subagents.mjs",
-        "design:steps-card": "node scripts/design/steps-card.mjs"
+        "design:steps-card": "node scripts/design/steps-card.mjs",
+        "design:all-projects-tiles": "node scripts/design/all-projects-tiles.mjs"
     },
     "dependencies": {
         "@fontsource/fira-code": "^5.3.0",

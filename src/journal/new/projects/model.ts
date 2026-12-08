@@ -17,6 +17,28 @@ export type ProjectsPage =
 
 export type ProjectsView = "tiles" | "list";
 
+type ViewDestination = "week" | "all";
+const viewKey = (destination: ViewDestination): string => `matron-projects-view.${destination}`;
+
+/** Device-local preferences, independent for the weekly pages and All projects. */
+export function readProjectsView(destination: ViewDestination): ProjectsView {
+    try {
+        const stored = localStorage.getItem(viewKey(destination));
+        if (stored === "tiles" || stored === "list") return stored;
+    } catch {
+        // The view still works when storage is unavailable.
+    }
+    return destination === "week" ? "tiles" : "list";
+}
+
+export function saveProjectsView(destination: ViewDestination, view: ProjectsView): void {
+    try {
+        localStorage.setItem(viewKey(destination), view);
+    } catch {
+        // Keep the in-memory choice for this screen.
+    }
+}
+
 export function samePage(a: ProjectsPage, b: ProjectsPage): boolean {
     return a.kind === b.kind && (a.kind !== "week" || a.week === (b as { week: string }).week);
 }

@@ -62,6 +62,7 @@ import { Card, NeedRow, NeedsYouPill, shortAge } from "../page/parts";
 import type { Feedback } from "../../feedback";
 import { FeedbackToast, PillButton, PopoverMenu, Sheet, type MenuItem } from "../primitives/primitives";
 import { addableMissions, decisionWord, feedDot, fileBadge, missionDot, NEEDS_SHOWN } from "./model";
+import "../legacy-palette.pcss";
 import "./project.pcss";
 
 export interface ProjectScreenProps {
