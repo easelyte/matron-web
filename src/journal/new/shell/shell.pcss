@@ -930,7 +930,8 @@ Please see LICENSE files in the repository root for full details.
     [data-shell="new"] .mj_OpsPane[data-boxes-look="new"] .mn_Boxes_title {
         box-sizing: border-box;
         min-height: var(--matron-height-glass);
-        align-items: center;
+        align-items: baseline;
+        padding-block: calc((var(--matron-height-glass) - var(--matron-type-page) * var(--matron-line-body-ratio)) / 2);
         padding-left: calc(var(--matron-height-glass) + var(--matron-space-5));
     }
 

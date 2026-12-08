@@ -18,7 +18,29 @@ import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./q
 import { SystemCard } from "./SystemCards";
 import { routineNotice } from "../../coordinator-notices";
 import { formatClockTime } from "../../date-format";
-import { systemNotice, type SystemNotice } from "../../system-notice";
+import { isSystemNoticeEvent, systemNotice, type SystemNotice } from "../../system-notice";
+
+import { hasSentReceipt } from "./screen-model";
+
+/** New-look row chrome lives with the lazy skin, not the initial timeline bundle. */
+export function eventRowDecoration(event: JournalEvent, client: MatronJournalClient) {
+    const compactCard =
+        event.type === "permission_request" && ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind));
+    const noticeRow = isSystemNoticeEvent(event) || quietSystemEvent(event) || compactCard;
+    const noticeTime =
+        noticeRow &&
+        !compactCard &&
+        !systemNotice(event) &&
+        !(event.type === "routine" && event.payload.action === "fired" && !quietNoticeFailure(event)) ? (
+            <time className="mj_SystemRow_time">{formatClockTime(event.ts)}</time>
+        ) : null;
+    const receipt =
+        !noticeRow &&
+        hasSentReceipt(event, client.getSnapshot().session?.username, (id) => client.sentThisSession(id)) ? (
+            <span className="mj_SendingLabel">Sent</span>
+        ) : null;
+    return { noticeRow, noticeTime, receipt };
+}
 
 function hasQuietLine(event: JournalEvent): boolean {
     return event.type === "spawn_outcome" || (event.type === "text" && quietSystemEvent(event) && !systemNotice(event));

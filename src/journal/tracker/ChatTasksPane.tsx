@@ -48,7 +48,8 @@ const overlay = (): boolean => window.matchMedia?.(chatOverlayQuery()).matches ?
 
 // The new tasks look's parts, from its chunk (opt-in: fetched only while that look is on). The pane
 // draws them only once useTasksLook says the chunk is here.
-const loadSkin = (): Promise<typeof import("../new/tasks/skin")> => import("../new/tasks/skin");
+const loadSkin = (): Promise<typeof import("../new/tasks/skin")> =>
+    import(/* webpackChunkName: "tasks-skin" */ "../new/tasks/skin");
 const TaskSidebarEmpty = deferred<TaskSidebarEmptyProps>(
     () => loadSkin().then((module) => module.TaskSidebarEmpty),
     () => null,
