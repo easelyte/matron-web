@@ -239,7 +239,10 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
         <div className="mn_BxUsage">
             {groups.map((group) => (
                 <div key={group.account} className="mn_BxAccount">
-                    <div className="mn_BxAccount_label">{group.label}</div>
+                    <div className="mn_BxAccount_label">
+                        {group.label}
+                        {group.reset ? <span className="mn_BxAccount_reset"> · resets {group.reset}</span> : null}
+                    </div>
                     <div className="mn_BxMeters">
                         {group.meters.map((meter) => (
                             <MeterRow
@@ -480,7 +483,9 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
                                         label={meter.label}
                                         name={meter.name}
                                         percent={meter.percent}
-                                        reset={meter.reset}
+                                        // No room beside the key on a phone: the account's
+                                        // reset sits under its first meter.
+                                        reset={meter.reset ?? (i === 0 ? group.reset : undefined)}
                                         stale={group.stale}
                                     />
                                 ) : (
