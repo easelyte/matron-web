@@ -242,12 +242,14 @@ function CommentActions({
     const [approval, setApproval] = useState(false);
     const actions = comment.actions ?? [];
     if (actions.length === 0) return null;
-    if (replaced) return <ReplacedActions />;
+    if (replaced && !comment.retired) return <ReplacedActions />;
+    readOnly ||= !!comment.retired;
     if (comment.multi_select) {
         const chosen = chosenLabels(comment, actions);
         return (
             <MultiSelectActions
                 key={chosen.join("\n")}
+                className={comment.retired ? "mj_TrackerActions_retired" : undefined}
                 actions={actions}
                 chosen={chosen}
                 disabled={disabled || readOnly}
@@ -260,11 +262,11 @@ function CommentActions({
     const gated = actions.filter((label) => needsApprovalKey(item, label, comment));
     return (
         <>
-            {approval && (
+            {approval && !readOnly && (
                 <ApprovalKeySheet title="Approval requested" body={comment.body} onBack={() => setApproval(false)} />
             )}
             <div
-                className={`mj_TrackerActions${readOnly ? " mj_TrackerActions_record" : ""}`}
+                className={`mj_TrackerActions${readOnly ? " mj_TrackerActions_record" : ""}${comment.retired ? " mj_TrackerActions_retired" : ""}`}
                 role="group"
                 aria-label="Quick replies"
             >
@@ -308,7 +310,7 @@ function ItemActions({
     superseded = false,
     onTap,
 }: {
-    item: Pick<TrackerItem, "step_up" | "consent" | "title" | "body">;
+    item: Pick<TrackerItem, "step_up" | "consent" | "title" | "body" | "retired">;
     actions: string[];
     chosen: string | null;
     disabled: boolean;
@@ -321,13 +323,14 @@ function ItemActions({
     const variant = useDetailVariant();
     const [approval, setApproval] = useState(false);
     if (actions.length === 0) return null;
+    readOnly ||= !!item.retired;
     // A button that needs the approval key cannot be answered from this app: it stays visible, so
     // the user sees what is asked, but only the iPhone and Mac apps can sign the tap.
     const gated = actions.filter((label) => needsApprovalKey(item, label));
     const decline = actions.find((label) => !gated.includes(label) && /^(decline|deny|reject|no)$/i.test(label));
     return (
         <>
-            {approval && (
+            {approval && !readOnly && (
                 <ApprovalKeySheet
                     title={item.title}
                     body={item.body}
@@ -343,7 +346,7 @@ function ItemActions({
                 />
             )}
             <div
-                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}${superseded ? " mj_TrackerActions_superseded" : ""}`}
+                className={`mj_TrackerActions mj_TrackerItemActions${readOnly ? " mj_TrackerActions_record" : ""}${superseded ? " mj_TrackerActions_superseded" : ""}${item.retired ? " mj_TrackerActions_retired" : ""}`}
                 role="group"
                 aria-label="Quick replies"
             >
@@ -1978,16 +1981,16 @@ export function ItemDetail({
                     </p>
                 ) : null}
 
-                {isRetired(item.id) ? null : itemReplaced ? (
+                {isRetired(item.id) && !item.retired ? null : itemReplaced && !item.retired ? (
                     <ReplacedActions className="mj_TrackerActions_superseded" />
                 ) : item.multi_select ? (
                     <MultiSelectActions
                         key={`${item.id}\n${chosenLabels(item, offeredActions).join("\n")}`}
-                        className={`mj_TrackerItemActions${isSuperseded(item.id) ? " mj_TrackerActions_superseded" : ""}`}
+                        className={`mj_TrackerItemActions${isSuperseded(item.id) ? " mj_TrackerActions_superseded" : ""}${item.retired ? " mj_TrackerActions_retired" : ""}`}
                         actions={offeredActions}
                         chosen={chosenLabels(item, offeredActions)}
-                        disabled={busy || isRecord(item.id)}
-                        readOnly={isRecord(item.id)}
+                        disabled={busy || isRecord(item.id) || !!item.retired}
+                        readOnly={isRecord(item.id) || !!item.retired}
                         onSend={(selected) => void postSelection(item.id, selected)}
                     />
                 ) : (
@@ -2009,7 +2012,9 @@ export function ItemDetail({
                                 key={comment.id}
                                 client={client}
                                 item={item}
-                                comment={isRetired(comment.id) ? { ...comment, actions: [] } : comment}
+                                comment={
+                                    isRetired(comment.id) && !comment.retired ? { ...comment, actions: [] } : comment
+                                }
                                 author={commentAuthor(comment, conversations, agents)}
                                 onOpenConvo={openConvo}
                                 onTrackerLink={onTrackerLink}
