@@ -149,14 +149,14 @@ export default (_environment, arguments_) => {
             mangleExports: development ? false : "size",
             splitChunks: {
                 cacheGroups: {
-                    // These modules are shared by the deferred current-look sheets and other
-                    // async UIs. They are too small for webpack's default split threshold.
+                    // These modules are shared by deferred sheets, search and task views.
+                    // They are too small for webpack's default split threshold.
                     // Keep the group narrow and off the entry's critical path. The consuming
                     // sheet imports use numeric chunk IDs to avoid extra startup name metadata.
                     sharedAsyncUi: {
                         name: "shared-ui",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|new-session\.ts|ops[\\/]format\.ts)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:PinDialogs\.tsx|GoToNumberDialog\.tsx|routine-draft\.ts|new-session\.ts|ops[\\/]format\.ts|devices-settings\.pcss|new[\\/]settings[\\/]sheets\.pcss|tracker[\\/](?:SearchPage|ItemRow)\.tsx)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,
