@@ -645,9 +645,11 @@ Please see LICENSE files in the repository root for full details.
 }
 
 /* The mission sits in the meta line, as its last item, and truncates when the row is narrow. */
+/* The meta line stays on one line: the mission takes what is left and ends in an ellipsis. */
 [data-look="new"] .mn_ChatRow_mission {
     display: block;
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;

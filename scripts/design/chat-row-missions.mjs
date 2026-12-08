@@ -110,7 +110,7 @@ try {
                     !actual.icon && actual.pseudo?.every((v) => v === "none"),
                 );
                 check(`${label}: 11px regular with 14.3px line height`, actual.type?.join(",") === "11px,400,14.3px");
-                check(`${label}: 2px × 10px wrap gap`, actual.gap === "2px 10px" && actual.wrap === "wrap");
+                check(`${label}: 2px × 10px gap on one line`, actual.gap === "2px 10px" && actual.wrap === "nowrap");
                 check(`${label}: single-line ellipsis`, actual.ellipsis?.join(",") === "hidden,ellipsis,nowrap");
                 check(
                     `${label}: bounded name, long fixture truncates`,
