@@ -9018,7 +9018,9 @@ function Timeline({
                     onClose={() => setSourceEvent(undefined)}
                 />
             )}
-            {viewerMediaId && mediaCorpus.length > 0 && (
+            {/* Media from outside this chat (an item card's image) is not in the corpus: open nothing
+                rather than the chat's first media. */}
+            {viewerMediaId && mediaCorpus.some((item) => item.mediaId === viewerMediaId) && (
                 <MediaViewer
                     client={client}
                     items={mediaCorpus}
