@@ -13,7 +13,7 @@ import { MatronJournalClient, unreadStore } from "../client";
 import { effectiveUnread } from "../conversation-flags";
 import { JournalDatabase } from "../database";
 import type { ClientState, Conversation, JournalControlFrame, JournalEvent, ServerFrame, Session } from "../types";
-import { writeSince } from "../server-archive";
+import { readSince, writeSince } from "../server-archive";
 
 const SESSION: Session = {
     serverUrl: "https://journal.example",
@@ -32,6 +32,8 @@ type Internals = {
     refreshConversations(): Promise<void>;
     countsMark: (id: string) => boolean;
     applyHelloSynced(name: "unread_marks", hello: JournalControlFrame): Promise<void>;
+    sendSynced(name: "unread_marks", conversationId: string, on: boolean): Promise<void>;
+    sessionGen: number;
 };
 
 const readMarker = (seq: number, sender: string): JournalEvent => ({
@@ -237,7 +239,7 @@ describe("unread counts from marked-unread changes", () => {
             seq: 5,
             unread_marks: { changes: [{ convo_id: "x", marked_unread: false, unread_count: 0 }], at: 4 },
         } as unknown as JournalControlFrame);
-        i.state = { ...i.state, session: { ...SESSION } };
+        i.sessionGen += 1; // A new sign-in, as startSession does.
         cursor(5);
         await done;
         expect(x().unread_count).toBe(1);
@@ -249,13 +251,44 @@ describe("unread counts from marked-unread changes", () => {
         const ids = Array.from({ length: 501 }, (_, n) => `c${n}`);
         unreadStore.write(SESSION, new Set(ids));
         i.api.setSynced.mockImplementation(async () => {
-            i.state = { ...i.state, session: { ...SESSION } };
+            i.sessionGen += 1; // A new sign-in, as startSession does.
             return { changes: [] };
         });
         await i.applyHelloSynced("unread_marks", {
             seq: 5,
             unread_marks: { changes: [], at: 4 },
         } as unknown as JournalControlFrame);
+        expect(i.api.setSynced).toHaveBeenCalledTimes(1);
+    });
+
+    it("a sign-out stops a first-sync carry-over while the local data is still being cleared", async () => {
+        const { c, i } = await markedChat();
+        localStorage.clear();
+        unreadStore.write(SESSION, new Set(Array.from({ length: 501 }, (_, n) => `c${n}`)));
+        jest.spyOn(i.database!, "reset").mockReturnValue(new Promise(() => {}));
+        i.api.setSynced.mockImplementation(async () => {
+            void c.logout();
+            return { changes: [] };
+        });
+        await i.applyHelloSynced("unread_marks", {
+            seq: 5,
+            unread_marks: { changes: [], at: 4 },
+        } as unknown as JournalControlFrame);
+        expect(i.api.setSynced).toHaveBeenCalledTimes(1);
+        expect(readSince("unread_marks", SESSION)).toBeUndefined();
+    });
+
+    it("a sign-out stops a queued Mark unread choice while the local data is still being cleared", async () => {
+        const { c, i } = await markedChat();
+        i.onJournal.unread_marks = true;
+        jest.spyOn(i.database!, "reset").mockReturnValue(new Promise(() => {}));
+        let answer!: (value: unknown) => void;
+        i.api.setSynced.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        const sending = i.sendSynced("unread_marks", "y", true);
+        void i.sendSynced("unread_marks", "y", false);
+        void c.logout();
+        answer({ changes: [] });
+        await sending;
         expect(i.api.setSynced).toHaveBeenCalledTimes(1);
     });
 });
