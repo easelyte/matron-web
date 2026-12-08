@@ -32,12 +32,12 @@ const fixtures = [
     [
         "Release notes",
         "Release documentation and verification checklist for the next example package",
-        "Waiting",
+        "Waiting for you",
         "box-e",
     ],
     // Titled by its mission with no topic of its own: the row title already names it.
-    ["Metrics review", null, "Waiting", "box-f"],
-    ["Staging deploy", null, "Waiting", "box-g"],
+    ["Metrics review", null, "Waiting for you", "box-f"],
+    ["Staging deploy", null, "Waiting for you", "box-g"],
 ];
 try {
     for (const width of [1440, 390]) {
@@ -71,6 +71,7 @@ try {
                     visibleText: [...meta.children]
                         .filter((el) => el.getClientRects().length)
                         .map((el) => el.textContent),
+                    stateLabel: meta.firstElementChild.getAttribute("aria-label"),
                     text: mission?.textContent ?? null,
                     title: mission?.getAttribute("title"),
                     shown: Boolean(mr?.width && mr.height),
@@ -85,6 +86,9 @@ try {
                     wrap: getComputedStyle(meta).flexWrap,
                     ellipsis: style && [style.overflow, style.textOverflow, style.whiteSpace],
                     clipped: mission && mission.scrollWidth > mission.clientWidth,
+                    earlierLabelsFit: [...meta.querySelectorAll(".mn_ChatRow_box span, .mn_ChatRow_agent")].every(
+                        (label) => label.scrollWidth <= label.clientWidth,
+                    ),
                     fits: mr && mr.left >= rect.left - 1 && mr.right <= rect.right + 1,
                     metaFits: meta.scrollWidth <= meta.clientWidth + 1,
                 };
@@ -98,7 +102,8 @@ try {
             );
             check(
                 `${label}: visible metadata text`,
-                actual.visibleText.join("|") === [state, box, "Claude", ...(visible ? [name] : [])].join("|"),
+                actual.stateLabel === state &&
+                    actual.visibleText.join("|") === ["", box, "Claude", ...(visible ? [name] : [])].join("|"),
             );
             check(`${label}: no stray text separator`, !actual.separator);
             check(`${label}: no horizontal overflow`, actual.metaFits);
@@ -112,6 +117,7 @@ try {
                 check(`${label}: 11px regular with 14.3px line height`, actual.type?.join(",") === "11px,400,14.3px");
                 check(`${label}: 2px × 10px gap on one line`, actual.gap === "2px 10px" && actual.wrap === "nowrap");
                 check(`${label}: single-line ellipsis`, actual.ellipsis?.join(",") === "hidden,ellipsis,nowrap");
+                check(`${label}: mission yields before box and agent`, actual.earlierLabelsFit);
                 check(
                     `${label}: bounded name, long fixture truncates`,
                     actual.fits && actual.clipped === (title === "Release notes"),

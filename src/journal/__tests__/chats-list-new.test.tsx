@@ -211,11 +211,15 @@ describe("chats list, new look", () => {
         expect(chip("missing")).toBeNull();
         expect(chip("legacy")).toBeNull();
         expect(chip("coord")).toBeNull();
+        const coordDot = row("coord").querySelector(".mn_ChatRow_meta")?.firstElementChild;
+        expect(coordDot?.getAttribute("role")).toBe("img");
+        expect(coordDot?.getAttribute("aria-label")).toBe("Waiting for you");
         expect([...panel().querySelectorAll(".mn_BoxFilter_chip")].map((element) => element.textContent)).toContain(
             "box-b",
         );
         await act(async () => tab("rooms").click());
         expect(chip("room")).toBeNull();
+        expect(row("room").querySelector(".mn_ChatRow_meta")?.firstElementChild?.getAttribute("role")).toBe("img");
         await act(async () => tab("all").click());
         const deletedFilter = [...panel().querySelectorAll<HTMLButtonElement>(".mn_BoxFilter_chip")].find(
             (element) => element.textContent === "cedar",
@@ -310,7 +314,7 @@ describe("chats list, new look", () => {
         const missions = [...panel().querySelectorAll(".mn_ChatRow_mission")];
         expect(missions.map((mission) => mission.textContent)).toEqual(["Release notes"]);
         expect([...missions[0].parentElement!.children].map((part) => part.textContent)).toEqual([
-            "Waiting",
+            "",
             "box-a",
             "Codex",
             "Release notes",
@@ -357,6 +361,7 @@ describe("chats list, new look", () => {
             signedInClient([
                 convo("c1", { session_state: "running", agent_kind: "claude", unread_count: 2 }),
                 convo("c2", { agent_device_id: 2 }),
+                convo("c3", { session_state: "done" }),
             ]),
         );
         await turnOn();
@@ -368,7 +373,18 @@ describe("chats list, new look", () => {
         expect(avatar.textContent).toBe("B");
         expect(avatar.getAttribute("data-box")).toBe(String(boxSlot("box-a")));
         expect(avatar.classList.contains("mn_ChatAvatar_running")).toBe(true);
-        expect(row.querySelector(".mn_ChatRow_meta")?.textContent).toBe("Runningbox-aClaude");
+        expect(row.querySelector(".mn_ChatRow_meta")?.textContent).toBe("box-aClaude");
+        const dots = [...panel().querySelectorAll(".mn_ChatRow_meta > :first-child")];
+        expect(dots.map((dot) => dot.getAttribute("aria-label"))).toEqual(["Running", "Waiting for you", "Done"]);
+        expect(
+            dots.every(
+                (dot) =>
+                    dot.getAttribute("role") === "img" &&
+                    dot.getAttribute("title") === dot.getAttribute("aria-label") &&
+                    !dot.textContent,
+            ),
+        ).toBe(true);
+        expect(dots[1].closest("button")?.getAttribute("aria-label")).toContain("Waiting for you");
         expect(row.querySelector(".mn_ChatRow_preview")?.textContent).toBe("Restarted nginx");
         expect(row.querySelector(".mn_ChatRow_unreadCount")?.textContent).toBe("2");
         expect(row.getAttribute("aria-label")).toContain("Running, on box-a");

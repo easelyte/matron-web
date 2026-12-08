@@ -134,14 +134,14 @@ export function foldPins<T>(
 
 export type RowState = "running" | "waiting" | "done";
 
-/** The state word on a row's meta line, as the rooms surfaces read it. */
+/** The state on a row's meta line, as the rooms surfaces read it. */
 export function rowState(conversation: Pick<Conversation, "session_state">): RowState {
     return roomRunState(conversation.session_state);
 }
 
 export const ROW_STATE_LABELS: Record<RowState, string> = {
     running: "Running",
-    waiting: "Waiting",
+    waiting: "Waiting for you",
     done: "Done",
 };
 

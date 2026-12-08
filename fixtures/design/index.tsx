@@ -1128,7 +1128,12 @@ function mountChats(): void {
             "Fourth chat",
             "Done helpers",
             "Long metadata",
-            "Long metadata helpers",
+            "Long metadata with helpers",
+            "Review workspace",
+            "No preview",
+            "Pinned conversation",
+            "No text",
+            "Documentation implementation compatibility configuration",
         ].map((title, i) => ({
             ...template,
             id: i === 0 ? selected : `sidebar-chat-${i}`,
@@ -1137,29 +1142,50 @@ function mountChats(): void {
             created_at: CHATS_DEMO_NOW - (i + 1) * 60000,
             last_ts: CHATS_DEMO_NOW - (i + 1) * 60000,
             unread_count: i === 0 || i === 1 ? 1 : 0,
-            session_state: i >= 5 ? "running" : "idle",
+            session_state: i === 4 || i === 8 ? "done" : i === 0 || i === 5 || i === 6 || i === 7 ? "running" : "idle",
             agent_device_name: "box-a",
         }));
         const longBox = "box-a-extraordinarily-long-build-and-review-workspace-with-a-very-long-name";
         const longModel = "model-a-extraordinarily-long-experimental-review-model-with-a-very-long-name";
-        for (const row of rows.slice(5)) {
+        for (const row of rows.slice(5, 7)) {
             row.agent_device_id = template.agent_device_id! + 100;
             row.agent_device_name = longBox;
             row.unread_count = 1;
             row.snippet = "Review the notes and check the build results before preparing a detailed release checklist.";
         }
         stub.cachedSessionStatus = (id: string) =>
-            rows.slice(5).some((row) => row.id === id) ? { model: longModel } : undefined;
+            rows.slice(5, 7).some((row) => row.id === id) ? { model: longModel } : undefined;
+        const reviewBox = "box-a-build-and-review-workspace-example-lab";
+        rows[7].agent_device_id = template.agent_device_id! + 101;
+        rows[7].agent_device_name = reviewBox;
+        rows[7].unread_count = 1;
+        rows[7].snippet = "Review the notes and check the build results before preparing a detailed release checklist.";
+        rows[8].snippet = "";
+        rows[10].snippet = "";
+        rows[10].unread_count = 1;
+        rows[11].unread_count = 1;
         state.conversations = rows;
-        state.journalPins = [];
+        state.journalPins = [
+            {
+                convo_id: rows[9].id,
+                label: "Pinned review",
+                emoji: "",
+                position: 0,
+                device_id: null,
+                created_at: CHATS_DEMO_NOW,
+                updated_at: CHATS_DEMO_NOW,
+            },
+        ];
         state.agents = [
             { device_id: template.agent_device_id!, name: "box-a" },
             { device_id: template.agent_device_id! + 100, name: longBox },
+            { device_id: template.agent_device_id! + 101, name: reviewBox },
         ];
         state.agentDevices = state.agentDevices
             ?.filter((agent) => agent.device_id === template.agent_device_id)
             .map((agent) => ({ ...agent, name: "box-a" }));
-        state.inboxItems = [];
+        state.inboxItems = [{ ...taskItems[0], origin_convo_id: rows[0].id }];
+        state.newConversationIds = new Set([rows[4].id]);
         state.events = [];
         state.collapsedSubagentParentIds = new Set();
         if (params.get("sidebarSubagents") !== "plain") {
@@ -1167,6 +1193,11 @@ function mountChats(): void {
                 [rows[0], 10],
                 [rows[4], 2],
                 [rows[6], 1],
+                [rows[7], 3],
+                [rows[8], 4],
+                [rows[9], 5],
+                [rows[10], 6],
+                [rows[11], 7],
             ] as const) {
                 for (let i = 0; i < count; i++) {
                     state.conversations.push({
