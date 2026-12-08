@@ -552,6 +552,45 @@ try {
                         await page.screenshot({ path: path.join(out, `${width}-${theme}-detail-hash.png`) });
                     }
                     if (look === "new") {
+                        // An agent bubble's task checkbox is the item marker: it sits on the
+                        // bullet edge of an ordinary list, inside the clipping box, and a
+                        // wrapped line hangs under the item text.
+                        const t = await prose.evaluate((root) => {
+                            const left = (el) => el.getBoundingClientRect().left;
+                            const bulletLi = root.querySelector("ul:not(.contains-task-list) > li");
+                            const items = [...root.querySelectorAll(".task-list-item")];
+                            let clip = items[0].parentElement;
+                            while (clip && getComputedStyle(clip).overflowX === "visible") clip = clip.parentElement;
+                            const item = items[1];
+                            const extra = document.createTextNode(
+                                " then confirm the build on every phone and tablet in the lab".repeat(3),
+                            );
+                            item.append(extra);
+                            const range = document.createRange();
+                            range.selectNodeContents(extra);
+                            const lines = [...range.getClientRects()];
+                            const box = item.querySelector("input");
+                            const wrap = {
+                                lines: new Set(lines.map((r) => Math.round(r.top))).size,
+                                hang: Math.min(...lines.map((r) => r.left)),
+                                text: box.getBoundingClientRect().right + parseFloat(getComputedStyle(box).marginRight),
+                            };
+                            extra.remove();
+                            return {
+                                bullet: left(bulletLi),
+                                boxes: items.map((li) => left(li.querySelector("input"))),
+                                clip: clip ? left(clip) : -Infinity,
+                                wrap,
+                            };
+                        });
+                        check(
+                            `${name} task box on bullet edge`,
+                            t.boxes.every((x) => Math.abs(x - t.bullet) < 0.5 && x >= t.clip - 0.5),
+                        );
+                        check(
+                            `${name} task wrap hangs under text`,
+                            t.wrap.lines > 1 && Math.abs(t.wrap.hang - t.wrap.text) < 0.5,
+                        );
                         await prose.locator("table").first().scrollIntoViewIfNeeded();
                         await page.screenshot({ path: path.join(out, `${width}-${theme}-tables.png`) });
                         if (width === 390) {
