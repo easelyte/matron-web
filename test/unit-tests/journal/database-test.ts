@@ -337,7 +337,7 @@ describe("JournalDatabase", () => {
         database.close();
     });
 
-    it("preserves the recorder marker on a pending attachment across reopening", async () => {
+    it("preserves explicit file intent and unmarked audio rows across reopening", async () => {
         const database = await JournalDatabase.open("https://journal.example", 1, "alice");
         const recording = {
             localId: "voice-1",
@@ -347,19 +347,23 @@ describe("JournalDatabase", () => {
             kind: "file" as const,
             filename: "voice-note.webm",
             contentType: "audio/webm",
-            voiceNote: true,
             blobRef: "media-1",
             attachState: "sending" as const,
         };
-        const { voiceNote, ...picked } = recording;
-        const audioFile = { ...picked, localId: "audio-1", filename: "music.mp3", contentType: "audio/mpeg" };
+        const audioFile = {
+            ...recording,
+            localId: "audio-1",
+            filename: "music.mp3",
+            contentType: "audio/mpeg",
+            asFile: true,
+        };
         await database.addToOutbox(recording);
         await database.addToOutbox(audioFile);
         database.close();
 
         const reopened = await JournalDatabase.open("https://journal.example", 1, "alice");
         expect(await reopened.outbox("c1")).toEqual(expect.arrayContaining([recording, audioFile]));
-        expect((await reopened.outbox("c1")).find((row) => row.localId === "audio-1")).not.toHaveProperty("voiceNote");
+        expect((await reopened.outbox("c1")).find((row) => row.localId === "voice-1")).not.toHaveProperty("asFile");
         reopened.close();
     });
 
