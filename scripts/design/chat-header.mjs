@@ -761,7 +761,10 @@ for (const theme of ["light", "dark"])
                 below: el.getBoundingClientRect().top >= el.closest(".mj_ChatHeader").getBoundingClientRect().bottom,
                 labels: [...el.querySelectorAll(".mn_UsageDetail_head > b")].map((label) => label.textContent),
             }));
-            for (const [key, want] of Object.entries({ below: true, labels: ["Context", "Week", "Fable"] })) {
+            for (const [key, want] of Object.entries({
+                below: true,
+                labels: ["Context", "Claude Week", "Claude Fable"],
+            })) {
                 checked++;
                 if (!close(popup[key], want))
                     failures.push(
@@ -925,7 +928,11 @@ for (const theme of ["light", "dark"]) {
             labels: [...el.querySelectorAll(".mn_UsageDetail_head > b")].map((label) => label.textContent),
             below: el.getBoundingClientRect().top >= el.closest(".mj_ChatHeader").getBoundingClientRect().bottom,
         }));
-        check(name + " popup", popup, { labels: fullLabels, below: true });
+        // The compact header keeps short labels; the expanded popup names the provider.
+        check(name + " popup", popup, {
+            labels: ["Context", "Claude Week", "Claude Fable", "CPU", "RAM"],
+            below: true,
+        });
         await page.keyboard.press("Escape");
         await page.mouse.move(0, 0);
     }
