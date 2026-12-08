@@ -85,6 +85,16 @@ Please see LICENSE files in the repository root for full details.
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
+[data-look="new"] .mn_Cs_head > .mn_Cs_headPill {
+    margin-block-start: calc((var(--matron-height-control) - var(--matron-height-button)) / 2);
+}
+
+@media (width < 600px) {
+    [data-look="new"] .mn_Cs_head > .mn_Cs_headPill {
+        margin-block-start: 0;
+    }
+}
+
 [data-look="new"] .mn_Cs_foot {
     justify-content: flex-end;
     border-top: var(--matron-border-hair) solid var(--matron-line-default);

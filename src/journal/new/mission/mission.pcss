@@ -64,6 +64,16 @@ Please see LICENSE files in the repository root for full details.
    a meta line (project chip, number, Needs you) and the full-width switch. The frame is the shared
    page header (../page/page.pcss). */
 @container page (min-width: 600px) {
+    [data-look="new"] .mn_MissionHost .mn_PageHead > :is(.mn_PageTitle, .mn_MissionNum, .mn_NeedPill, .mn_StateTag) {
+        align-self: baseline;
+    }
+
+    [data-look="new"] .mn_MissionHost .mn_PageHead > .mn_PageTitle {
+        margin-block-start: calc(
+            (var(--mn-page-head-button) - var(--matron-type-row-title) * var(--mn-page-head-leading)) / 2
+        );
+    }
+
     [data-look="new"] .mn_MissionHost .mn_PageTitle {
         color: var(--matron-text-secondary);
     }
