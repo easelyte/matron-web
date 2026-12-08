@@ -34,7 +34,7 @@ import {
     sampleAgeMs,
     usageLevel,
 } from "../../status";
-import type { SessionStatus } from "../../types";
+import type { BoxStatus, SessionStatus } from "../../types";
 import { reportChunkError } from "../../chunk-error";
 import type { SessionStatusSheetProps } from "./SessionStatusSheet";
 import { CoordinatorIcon } from "../shell/rail-icons";
@@ -428,7 +428,9 @@ function UsageDetailRow({
     meter,
     now,
     onCompact,
+    agent,
 }: {
+    agent?: string;
     meter: UsageMeter;
     now: number;
     onCompact?: () => void;
@@ -445,6 +447,8 @@ function UsageDetailRow({
     ]
         .filter(Boolean)
         .join(" · ");
+    const word = agent === "Codex" ? meter.label.replace(/^Codex · /, "") : (usageWord(meter) ?? meter.label);
+    const label = agent ? `${agent} ${word}` : word;
     const percent = norm === null ? "unknown" : `${Math.round(norm)}%`;
     const value = stale ? `last sampled ${formatSampleAge(sampleAgeMs(meter.sampled_at_ms, now) ?? 0)}` : percent;
     return (
@@ -452,7 +456,7 @@ function UsageDetailRow({
             <div className="mn_UsageDetail_head">
                 <b>
                     {meter.id === "context" && norm !== null && <UsageRing percent={norm} />}
-                    {usageWord(meter) ?? meter.label}
+                    {label}
                 </b>
                 <span className="mn_UsageDetail_value">{detail && !stale ? `${value} \u00b7 ${detail}` : value}</span>
                 {onCompact && meter.id === "context" && (
@@ -465,7 +469,7 @@ function UsageDetailRow({
             <div
                 className="mn_UsageDetail_track"
                 role="progressbar"
-                aria-label={usageWord(meter) ?? meter.label}
+                aria-label={label}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={norm ?? undefined}
@@ -488,7 +492,11 @@ export function UsagePanel({
     onClose,
     account,
     before,
+    boxStatus,
+    agentKind,
 }: {
+    boxStatus?: BoxStatus;
+    agentKind?: string | null;
     meters: UsageMeter[];
     boxName?: string;
     now: number;
@@ -497,20 +505,32 @@ export function UsagePanel({
     account?: string;
     before?: React.ReactNode;
 }): React.ReactElement {
-    const named = meters.filter((meter) => meter.label.trim());
+    // The box report carries both providers' quotas. Keep session context/vitals and
+    // fall back to session limits when the box has not reported that line.
+    const ownAgent = agentKind === "codex" ? "Codex" : "Claude";
+    const boxLines = (boxStatus?.limits?.lines ?? []).map((meter) => ({
+        meter,
+        agent: meter.id.startsWith("codex:") ? "Codex" : "Claude",
+    }));
     const isHost = (meter: UsageMeter): boolean => meter.id === "host_cpu" || meter.id === "host_ram";
+    const limits = meters
+        .filter((meter) => meter.label.trim() && !isHost(meter))
+        .map((meter) => ({
+            meter,
+            agent: meter.id === "context" ? "" : meter.id?.startsWith("codex:") ? "Codex" : ownAgent,
+        }))
+        .filter(({ meter, agent }) => !boxLines.some((line) => line.agent === agent && line.meter.id === meter.id))
+        .concat(boxLines.filter(({ meter }) => meter.label.trim()));
     // Context, then the session and the week, then the per-model weeks.
     const lead = ["context", "session", "week_all"];
     const rank = (meter: UsageMeter): number => {
         const at = lead.indexOf(meter.id ?? "");
         return at < 0 ? lead.length : at;
     };
-    const limits = named
-        .filter((meter) => !isHost(meter))
-        .map((meter, index) => ({ meter, index }))
-        .sort((a, b) => rank(a.meter) - rank(b.meter) || a.index - b.index)
-        .map((entry) => entry.meter);
-    const vitals = named.filter(isHost);
+    limits.sort((a, b) => rank(a.meter) - rank(b.meter));
+    const vitals = meters.filter(isHost);
+    // Name the agent on each meter only when the box reports both; one agent needs no prefix.
+    const both = ["Claude", "Codex"].every((agent) => limits.some((line) => line.agent === agent));
     return (
         <div className="mn_UsagePanel" role="group" aria-label="Usage limits">
             <div className="mn_UsagePanel_grab" aria-hidden="true" />
@@ -523,8 +543,14 @@ export function UsagePanel({
             </div>
             {before}
             <div className="mn_UsagePanel_body">
-                {limits.map((meter, index) => (
-                    <UsageDetailRow key={meter.id ?? index} meter={meter} now={now} onCompact={onCompact} />
+                {limits.map(({ meter, agent }, index) => (
+                    <UsageDetailRow
+                        key={`${agent}:${meter.id ?? index}`}
+                        meter={meter}
+                        now={now}
+                        agent={both ? agent : undefined}
+                        onCompact={onCompact}
+                    />
                 ))}
                 {vitals.length > 0 && (
                     <div className="mn_UsagePanel_vitals">

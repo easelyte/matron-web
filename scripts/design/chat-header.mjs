@@ -761,7 +761,10 @@ for (const theme of ["light", "dark"])
                 below: el.getBoundingClientRect().top >= el.closest(".mj_ChatHeader").getBoundingClientRect().bottom,
                 labels: [...el.querySelectorAll(".mn_UsageDetail_head > b")].map((label) => label.textContent),
             }));
-            for (const [key, want] of Object.entries({ below: true, labels: ["Context", "Week", "Fable"] })) {
+            for (const [key, want] of Object.entries({
+                below: true,
+                labels: ["Context", "Week", "Fable"],
+            })) {
                 checked++;
                 if (!close(popup[key], want))
                     failures.push(
@@ -925,7 +928,11 @@ for (const theme of ["light", "dark"]) {
             labels: [...el.querySelectorAll(".mn_UsageDetail_head > b")].map((label) => label.textContent),
             below: el.getBoundingClientRect().top >= el.closest(".mj_ChatHeader").getBoundingClientRect().bottom,
         }));
-        check(name + " popup", popup, { labels: fullLabels, below: true });
+        // The single-agent box keeps short labels in both the header and popup.
+        check(name + " popup", popup, {
+            labels: ["Context", "Week", "Fable", "CPU", "RAM"],
+            below: true,
+        });
         await page.keyboard.press("Escape");
         await page.mouse.move(0, 0);
     }

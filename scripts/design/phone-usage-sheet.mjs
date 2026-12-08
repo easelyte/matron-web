@@ -27,7 +27,7 @@ try {
                 device: { isMobile: true, hasTouch: true },
                 now: Date.parse("2026-06-10T10:42:00Z"),
                 theme,
-                url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&title=short&theme=${theme}${coordinator ? "&coordinator=1" : ""}`,
+                url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&boxUsage=1&title=short&theme=${theme}${coordinator ? "&coordinator=1" : ""}`,
             });
             try {
                 const avatar = page
@@ -71,7 +71,7 @@ try {
                         .evaluate((el) => el === document.activeElement),
                     "focus enters",
                 );
-                for (const name of ["Context", "Week", "Fable", "CPU", "RAM"]) {
+                for (const name of ["Context", "Claude Week", "Claude Fable", "Codex Weekly", "CPU", "RAM"]) {
                     assert.equal(await dialog.getByRole("progressbar", { name, exact: true }).count(), 1, name);
                 }
                 assert.ok(await dialog.getByText(/resets/i).count(), "reset times");
@@ -119,7 +119,7 @@ try {
             viewport: { width: 1440, height: 860 },
             now: Date.parse("2026-06-10T10:42:00Z"),
             theme,
-            url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&title=short&theme=${theme}`,
+            url: `${base}/?screen=chats&look.chats=new&look.shell=new&status=1&usage=1&boxUsage=1&title=short&theme=${theme}`,
         });
         try {
             const bars = page.getByRole("button", { name: "Usage limits details" });
