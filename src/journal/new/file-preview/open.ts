@@ -29,6 +29,8 @@ export interface FilePreviewRequest {
     open: (opener: HTMLElement) => void;
     /** "Download" when the chip's own action is a download, else Open. */
     openLabel?: string;
+    /** Rich text/table cards have no separate narrow viewer; keep the preview available. */
+    narrow?: boolean;
 }
 
 /** A link to a file on a box: true when the preview took it; else the caller shows its viewer. */

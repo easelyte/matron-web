@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { EmptyState } from "../primitives/EmptyState";
 import { usePersistedSplit } from "../../use-persisted-split";
+import { parseTable } from "./parse-table";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../../client";
@@ -60,35 +61,7 @@ export interface FilePreviewPanelProps {
     onTasks?: () => void;
 }
 
-/** Splits delimited text into rows of cells: quoted cells may hold the delimiter, quotes and line breaks. */
-export function parseTable(text: string, delimiter: string, maxRows: number): string[][] {
-    const rows: string[][] = [];
-    let row: string[] = [];
-    let cell = "";
-    let quoted = false;
-    for (let index = 0; index < text.length && rows.length < maxRows; index += 1) {
-        const char = text[index];
-        if (quoted) {
-            if (char === '"' && text[index + 1] === '"') {
-                cell += '"';
-                index += 1;
-            } else if (char === '"') quoted = false;
-            else cell += char;
-        } else if (char === '"' && cell === "") quoted = true;
-        else if (char === delimiter) {
-            row.push(cell);
-            cell = "";
-        } else if (char === "\n" || char === "\r") {
-            if (char === "\r" && text[index + 1] === "\n") index += 1;
-            row.push(cell);
-            rows.push(row);
-            row = [];
-            cell = "";
-        } else cell += char;
-    }
-    if ((cell !== "" || row.length > 0) && rows.length < maxRows) rows.push([...row, cell]);
-    return rows;
-}
+export { parseTable } from "./parse-table";
 
 /**
  * Builds the panel around the Files viewer's parts, which the app hands over from the first
@@ -235,6 +208,13 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
         useLayoutEffect(() => {
             if (!row || !host) return undefined;
             const measure = (): void => {
+                if (opensDirectly() && request.narrow) {
+                    const width = host.getBoundingClientRect().width;
+                    setPlacement((current) =>
+                        current.mode === "over" && current.width === width ? current : { mode: "over", width },
+                    );
+                    return;
+                }
                 if (opensDirectly()) {
                     onCloseRef.current();
                     return;
@@ -269,7 +249,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 window.removeEventListener("resize", schedule);
                 measureRef.current = () => undefined;
             };
-        }, [row, host, split]);
+        }, [row, host, split, request.narrow]);
 
         // Focus moves to the panel when a file opens there, and back to the chip that opened it on close.
         const openerRef = useRef(opener);
@@ -524,7 +504,7 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
 
     function isTable(filename: string, mime: string): boolean {
         const extension = extensionOf(filename);
-        return extension === "csv" || extension === "tsv" || mime.trim().toLowerCase().startsWith("text/csv");
+        return extension === "csv" || extension === "tsv" || /^text\/(csv|tab-separated-values)\b/i.test(mime.trim());
     }
 
     function TablePreview({ api, path, filename, meta }: RendererProps): React.ReactElement {
@@ -534,7 +514,9 @@ export function makeFilePreviewPanel(parts: PreviewParts): (props: FilePreviewPa
                 {(source) => {
                     const [head, ...body] = parseTable(
                         source,
-                        extensionOf(filename) === "tsv" ? "\t" : ",",
+                        extensionOf(filename) === "tsv" || meta.mime.startsWith("text/tab-separated-values")
+                            ? "\t"
+                            : ",",
                         TABLE_ROWS + 1,
                     );
                     if (!head) return <PreviewStatus variant="empty">This table is empty</PreviewStatus>;

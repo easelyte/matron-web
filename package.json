@@ -47,6 +47,7 @@
         "design:voice-bar": "node scripts/design/voice-bar.mjs",
         "design:chat-activity": "node scripts/design/chat-activity.mjs",
         "design:chat-find-usage": "node scripts/design/chat-find-usage.mjs",
+        "design:file-cards": "node scripts/design/file-cards.mjs",
         "design:file-preview": "node scripts/design/file-preview.mjs",
         "design:preview-narrow": "node scripts/design/preview-narrow.mjs",
         "design:toasts": "node scripts/design/toasts.mjs",

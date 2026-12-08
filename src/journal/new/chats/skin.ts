@@ -21,6 +21,7 @@ import "./chat-surfaces.pcss";
 import "./timeline-parts.pcss";
 import "./media-parts.pcss";
 import "./chat-media.pcss";
+import "./file-card.pcss";
 import "./media-viewer.pcss";
 import "../file-preview/preview-chrome.pcss";
 import "./media-browser.pcss";
@@ -104,3 +105,5 @@ export {
     NotifyOverflowMenu,
     RoomsOverflowMenu,
 } from "./HeaderActions";
+
+export { FileCard } from "./FileCard";
