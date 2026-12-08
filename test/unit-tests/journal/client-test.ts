@@ -4429,6 +4429,41 @@ describe("MatronJournalClient mediaUrl", () => {
         expect(revoke).toHaveBeenCalledWith("blob:2");
     });
 
+    it("falls back to the original when the preview is missing, without marking the blob expired", async () => {
+        const { client, media } = mediaClient();
+        jest.spyOn(URL, "createObjectURL").mockReturnValue("blob:original");
+        media.mockRejectedValueOnce(new JournalApiError("Not found", 404));
+
+        await expect(client.mediaPreviewUrl("m1")).resolves.toBe("blob:original");
+        expect(media.mock.calls).toEqual([["m1", true], ["m1"]]);
+        expect(client.isMediaExpired("m1")).toBe(false);
+    });
+
+    it("marks the blob expired only when the original is gone too", async () => {
+        const { client, media } = mediaClient();
+        media.mockRejectedValue(new JournalApiError("Not found", 404));
+
+        await expect(client.mediaPreviewUrl("m1")).rejects.toThrow("Not found");
+        expect(client.isMediaExpired("m1")).toBe(true);
+    });
+
+    it("starts a fresh fetch once a request has gone unanswered for 20 seconds", async () => {
+        jest.useFakeTimers();
+        try {
+            const { client, media } = mediaClient();
+            jest.spyOn(URL, "createObjectURL").mockReturnValue("blob:late");
+            media.mockReturnValueOnce(new Promise<Blob>(() => undefined));
+            void client.mediaUrl("m1");
+            void client.mediaUrl("m1");
+            expect(media).toHaveBeenCalledTimes(1);
+            jest.advanceTimersByTime(20_000);
+            await expect(client.mediaUrl("m1")).resolves.toBe("blob:late");
+            expect(media).toHaveBeenCalledTimes(2);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it("a failed fetch clears the in-flight slot so a retry can succeed", async () => {
         const { client, media } = mediaClient();
         jest.spyOn(URL, "createObjectURL").mockReturnValue("blob:ok");

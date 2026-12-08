@@ -5,9 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ExpiredFile, ExpiredImage } from "../../expired-media";
-import { isMediaExpiredError } from "../../api";
+import { JournalApiError } from "../../api";
+import { saveBlobUrl } from "../../tracker/ItemAttachments";
+import { PrototypeIcon } from "../prototype-icon";
 import type { MatronJournalClient } from "../../client";
 import type { RowContextMenu } from "../../context-menu";
 import {
@@ -38,17 +40,17 @@ export function autoVideoMaxBytes(): number {
     return isMediaPhone() ? PHONE_AUTO_VIDEO_MAX_BYTES : AUTO_VIDEO_MAX_BYTES;
 }
 
-export function useNear(disabled = false) {
+export function useNear(disabled = false, track = false) {
     const ref = useRef<HTMLDivElement>(null);
     const [near, setNear] = useState(() => typeof IntersectionObserver !== "function");
+    const observe = !disabled && (track || !near);
     useEffect(() => {
-        if (disabled || near || !ref.current) return;
+        if (!observe || !ref.current || typeof IntersectionObserver !== "function") return;
         const observer = new IntersectionObserver(
             (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) {
-                    setNear(true);
-                    observer.disconnect();
-                }
+                const visible = entries.some((entry) => entry.isIntersecting);
+                setNear(visible);
+                if (visible && !track) observer.disconnect();
             },
             {
                 root: ref.current.closest(
@@ -59,41 +61,68 @@ export function useNear(disabled = false) {
         );
         observer.observe(ref.current);
         return () => observer.disconnect();
-    }, [near, disabled]);
+    }, [observe, track]);
     return { ref, near };
 }
 
-function useTileUrl(
-    client: MatronJournalClient,
-    item: MediaItem,
-    enabled: boolean,
-    video = false,
-    onExpired?: (id: string) => void,
-) {
+function useTileUrl(client: MatronJournalClient, item: MediaItem, enabled: boolean, video = false) {
     const [url, setUrl] = useState<string>();
-    const [failed, setFailed] = useState(false);
+    const [reason, setReason] = useState<string>();
+    const [original, setOriginal] = useState(video);
+    const [decodeFailed, setDecodeFailed] = useState(false);
     useEffect(() => {
-        if (!enabled || item.expired) return;
-        if (client.isMediaExpired(item.mediaId)) {
-            onExpired?.(item.mediaId);
+        if (!enabled || url || decodeFailed) return;
+        if (item.expired || client.isMediaExpired(item.mediaId)) {
+            setReason(video ? "Couldn't load" : "Image unavailable");
             return;
         }
         let active = true;
-        (video ? client.mediaUrl(item.mediaId) : client.mediaPreviewUrl(item.mediaId)).then(
+        setReason(undefined);
+        const timer = setTimeout(() => {
+            if (active) setReason("Couldn't load");
+        }, 20_000);
+        let fromOriginal = original;
+        const request = original
+            ? client.mediaUrl(item.mediaId)
+            : client.mediaPreviewUrl(item.mediaId).catch((error: unknown) => {
+                  if (!active) throw error;
+                  if (
+                      (error instanceof JournalApiError && [0, 404, 405].includes(error.status)) ||
+                      error instanceof TypeError
+                  ) {
+                      fromOriginal = true;
+                      return client.mediaUrl(item.mediaId);
+                  }
+                  throw error;
+              });
+        request.then(
             (value) => {
-                if (active) setUrl(value);
-            },
-            (error: unknown) => {
                 if (!active) return;
-                if (isMediaExpiredError(error)) onExpired?.(item.mediaId);
-                setFailed(true);
+                clearTimeout(timer);
+                setReason(undefined);
+                setOriginal(fromOriginal);
+                setUrl(value);
+            },
+            () => {
+                if (!active) return;
+                clearTimeout(timer);
+                setReason(video ? "Couldn't load" : "Image unavailable");
             },
         );
         return () => {
             active = false;
+            clearTimeout(timer);
         };
-    }, [client, item.mediaId, item.expired, enabled, video, onExpired]);
-    return { url, failed };
+    }, [client, item.mediaId, item.expired, enabled, original, url, decodeFailed, video]);
+    const onError = () => {
+        setUrl(undefined);
+        if (!original) setOriginal(true);
+        else {
+            setDecodeFailed(true);
+            setReason(video ? "Can't play here" : "Image unavailable");
+        }
+    };
+    return { url, reason, onError };
 }
 
 /** Journal file blobs may be served as octet-stream. Retype only local bytes for browsers
@@ -125,7 +154,7 @@ function useVideoUrl(url: string | undefined, item: MediaItem): string | undefin
             if (created) URL.revokeObjectURL(created);
         };
     }, [url, type]);
-    return typeof fetch === "function" ? typed : url;
+    return typeof fetch === "function" && type ? typed : url;
 }
 
 export function AttachmentThumb({ client, item }: { client: MatronJournalClient; item: MediaItem }) {
@@ -211,7 +240,6 @@ function MediaTile({
     more,
     hidden,
     findMatch,
-    onExpired,
     onDimensions,
     anchorSeq,
 }: {
@@ -222,26 +250,62 @@ function MediaTile({
     more?: number;
     hidden?: boolean;
     findMatch?: string;
-    onExpired: (id: string) => void;
     onDimensions?: (width: number, height: number) => void;
     anchorSeq?: number;
 }) {
-    const { ref, near } = useNear(hidden);
-    const viewer = useMediaViewer();
     const video = videoEvent(event);
+    const automatic = video && typeof item.size === "number" && item.size >= 0 && item.size <= autoVideoMaxBytes();
+    const [ready, setReady] = useState(false);
+    const { ref, near } = useNear(hidden || ready || (video && !automatic), true);
+    const viewer = useMediaViewer();
     const [playing, setPlaying] = useState(false);
     const [duration, setDuration] = useState<string>();
-    const automatic = video && typeof item.size === "number" && item.size >= 0 && item.size <= autoVideoMaxBytes();
-    const { url, failed } = useTileUrl(
+    const { url, reason, onError } = useTileUrl(
         client,
         item,
         !hidden && (playing || (near && (!video || automatic))),
         video,
-        onExpired,
     );
     const videoUrl = useVideoUrl(video ? url : undefined, item);
-    const label = item.filename || item.caption || (video ? "video" : "Shared image");
+    const label = item.filename || item.caption || (video ? "video" : "image");
     const open = (opener: HTMLElement) => viewer?.openViewer(item.mediaId, opener);
+    const play = (opener: HTMLElement) => {
+        if (reason) open(opener);
+        else {
+            setReady(false);
+            setPlaying(true);
+        }
+    };
+    const failed = () => {
+        setReady(false);
+        setPlaying(false);
+        onError();
+    };
+    useEffect(() => {
+        if (reason) setPlaying(false);
+    }, [reason]);
+    const player = playing && !reason;
+    const face = !ready && (
+        <span className="mn_MediaNoPreview">
+            {video ? (
+                <button
+                    className="mn_MediaPlay"
+                    type="button"
+                    aria-label={`Play ${label}`}
+                    onClick={(e) => play(e.currentTarget)}
+                >
+                    <PrototypeIcon name="play" />
+                </button>
+            ) : (
+                <PrototypeIcon name="image" />
+            )}
+            <span className="mn_MediaNoPreview_name">{label}</span>
+            <span className="mn_MediaNoPreview_reason">
+                {reason ??
+                    (video && !automatic && !playing ? (formatMediaSize(item.size) ?? "Unknown size") : "Loading…")}
+            </span>
+        </span>
+    );
     const handlers = tileHandlers(rowHandlers, event, ref);
     return (
         <div
@@ -254,7 +318,7 @@ function MediaTile({
             onClick={
                 video && !playing && !hidden
                     ? (e) => {
-                          if (!(e.target as Element).closest("button")) setPlaying(true);
+                          if (!(e.target as Element).closest("button")) play(e.currentTarget);
                       }
                     : undefined
             }
@@ -266,49 +330,43 @@ function MediaTile({
                 </button>
             ) : video ? (
                 <>
-                    {videoUrl && (
+                    {videoUrl && url && (
                         <video
-                            key={playing ? "player" : "poster"}
+                            key={player ? "player" : "poster"}
                             src={videoUrl}
-                            preload={playing ? "auto" : "metadata"}
-                            muted={!playing}
-                            controls={playing}
+                            preload={player ? "auto" : "metadata"}
+                            muted={!player}
+                            controls={player}
                             playsInline
-                            autoPlay={playing}
-                            className={playing ? "mn_MediaPlayer" : undefined}
+                            autoPlay={player}
+                            className={`${player ? "mn_MediaPlayer" : ""}${ready ? " mn_MediaReady" : ""}`}
                             onLoadedMetadata={(e) => {
-                                setDuration(durationLabel(e.currentTarget.duration));
-                                if (!playing && e.currentTarget.readyState < 2) e.currentTarget.currentTime = 0;
+                                const v = e.currentTarget;
+                                setDuration(durationLabel(v.duration));
+                                if (!player && Number.isFinite(v.duration) && v.duration > 0)
+                                    v.currentTime = Math.min(0.1, v.duration / 2);
                             }}
-                            onError={() => setPlaying(false)}
+                            onLoadedData={() => setReady(true)}
+                            onSeeked={(e) => setReady(e.currentTarget.readyState >= 2)}
+                            onError={failed}
                         />
                     )}
-                    {!playing && (
+                    {face}
+                    {ready && !player && (
                         <>
                             <button
                                 className="mn_MediaPlay"
                                 type="button"
                                 aria-label={`Play ${label}`}
-                                onClick={() => setPlaying(true)}
+                                onClick={(e) => play(e.currentTarget)}
                             >
-                                ▶
+                                <PrototypeIcon name="play" />
                             </button>
                             <span className="mn_MediaDuration">
                                 {duration ?? formatMediaSize(item.size) ?? "Unknown size"}
                             </span>
                         </>
                     )}
-                    {playing && !videoUrl && (
-                        <span className="mn_MediaStatus">{failed ? "Video failed to load" : "Loading video…"}</span>
-                    )}
-                    <button
-                        className="mn_MediaExpand"
-                        type="button"
-                        aria-label="Open video full screen"
-                        onClick={(e) => open(e.currentTarget)}
-                    >
-                        ↗
-                    </button>
                 </>
             ) : (
                 <button
@@ -317,19 +375,54 @@ function MediaTile({
                     aria-label={`Open image, ${label}`}
                     onClick={(e) => open(e.currentTarget)}
                 >
-                    {url ? (
+                    {url && (
                         <img
                             src={url}
                             alt={label}
+                            className={ready ? "mn_MediaReady" : undefined}
                             onLoad={(e) => {
+                                setReady(true);
                                 if (!item.dims && e.currentTarget.naturalWidth && e.currentTarget.naturalHeight)
                                     onDimensions?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight);
                             }}
+                            onError={failed}
                         />
-                    ) : (
-                        <span className="mn_MediaStatus">{failed ? "Image unavailable" : "Image"}</span>
                     )}
+                    {face}
                 </button>
+            )}
+            {!hidden && (
+                <div
+                    className="mn_MediaActions"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onContextMenu={(e) => e.stopPropagation()}
+                >
+                    <button
+                        className="mn_MediaDownload"
+                        type="button"
+                        aria-label={`Download ${label}`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            void client.mediaUrl(item.mediaId).then(
+                                (value) => saveBlobUrl(value, label),
+                                () => undefined,
+                            );
+                        }}
+                    >
+                        <PrototypeIcon name="download" />
+                    </button>
+                    <button
+                        className="mn_MediaExpand"
+                        type="button"
+                        aria-label={`Open ${label} full screen`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            open(e.currentTarget);
+                        }}
+                    >
+                        <PrototypeIcon name="expand" />
+                    </button>
+                </div>
             )}
             {!!more && (
                 <button
@@ -350,14 +443,12 @@ function MediaCard({
     events,
     rowHandlers,
     findMatches,
-    onExpired,
     anchorSeq,
 }: {
     client: MatronJournalClient;
     events: JournalEvent[];
     rowHandlers?: RowHandlers;
     findMatches?: ReadonlyMap<number, string>;
-    onExpired: (id: string) => void;
     anchorSeq?: number;
 }) {
     const items = buildMediaCorpus(events, true);
@@ -390,7 +481,6 @@ function MediaCard({
                         item={item}
                         rowHandlers={rowHandlers}
                         anchorSeq={anchorSeq}
-                        onExpired={onExpired}
                         onDimensions={single ? (width, height) => setMeasured({ width, height }) : undefined}
                         more={index === 3 ? items.length - 4 : undefined}
                         hidden={index >= 4}
@@ -407,21 +497,17 @@ function MediaCard({
     );
 }
 
-/** If a preview reveals a reaped blob, break the card at that event and restore the
- * existing expired placeholder. A server tombstone is already excluded by the row model. */
-export function ChatMedia(
-    props: Omit<React.ComponentProps<typeof MediaCard>, "onExpired"> & { senderHeader?: React.ReactNode },
-) {
+/** Media already known to be expired uses the existing placeholder. A failure discovered
+ * by a mounted tile stays in that tile, so the user can still see which preview failed. */
+export function ChatMedia(props: React.ComponentProps<typeof MediaCard> & { senderHeader?: React.ReactNode }) {
     const { client, events, rowHandlers, findMatches, senderHeader, anchorSeq } = props;
-    const [expired, setExpired] = useState<ReadonlySet<string>>(new Set());
-    const onExpired = useCallback((id: string) => setExpired((value) => new Set([...value, id])), []);
-    const isExpired = (id: string) => expired.has(id) || client.isMediaExpired(id);
+    const isExpired = (id: string) => client.isMediaExpired(id);
     const runs = mediaRuns(events, isExpired);
-    if (!expired.size && runs.length === 1 && runs[0].length === events.length)
+    if (runs.length === 1 && runs[0].length === events.length)
         return (
             <>
                 {senderHeader}
-                <MediaCard {...props} onExpired={onExpired} />
+                <MediaCard {...props} />
             </>
         );
     const byFirst = new Map(runs.map((run) => [run[0].seq, run]));
@@ -430,7 +516,7 @@ export function ChatMedia(
             {senderHeader}
             {events.map((event) => {
                 const run = byFirst.get(event.seq);
-                if (run) return <MediaCard key={event.seq} {...props} events={run} onExpired={onExpired} />;
+                if (run) return <MediaCard key={event.seq} {...props} events={run} />;
                 if (!isExpired(asString(event.payload.blob_ref))) return null;
                 return (
                     <ExpiredTile

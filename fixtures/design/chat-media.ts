@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import type { JournalEvent } from "../../src/journal/types";
 
-export function chatMediaEvents(now: number, convoId: string): JournalEvent[] {
+export function chatMediaEvents(now: number, convoId: string, cases?: string | null): JournalEvent[] {
     const events: JournalEvent[] = [];
     let ts = now - 40 * 60_000;
     const add = (type: string, payload: Record<string, unknown>) => {
@@ -46,6 +46,27 @@ export function chatMediaEvents(now: number, convoId: string): JournalEvent[] {
     video(1, 1000, "A short clip");
     video(2, 3_000_000);
     image(640, 480, "A clip and a landscape");
+    const failureImage = (id: string, filename: string) =>
+        add("image", {
+            blob_ref: `fixture-${id}`,
+            dims: { width: 640, height: 480 },
+            content_type: "image/png",
+            filename,
+            caption: filename,
+        });
+    failureImage("preview-missing", "Original only.png");
+    failureImage("preview-failed", "Unavailable.png");
+    failureImage("preview-bad-bytes", "Original decodes.png");
+    failureImage("image-bad-bytes", "Undecodable.png");
+    video(3, 1000, "Undecodable clip");
+    video(5, 1000, "Failed download");
+    video(6, 12_400_000, "Large clip");
+    video(4, 1000, "Slow clip");
+    // The strict checks exercise each section separately to keep every row mounted in the
+    // windowed transcript at both viewport sizes. media=1 itself still includes all cases.
+    if (cases === "normal") return events.slice(0, 13);
+    if (cases === "images") return events.slice(13, 17);
+    if (cases === "videos") return events.slice(17);
     return events;
 }
 
@@ -65,6 +86,10 @@ export function chatMediaBlob(id: string): Blob | undefined {
             { type: "image/svg+xml" },
         );
     }
+    if (["fixture-preview-missing", "fixture-preview-bad-bytes"].includes(id))
+        return chatMediaBlob("fixture-landscape-640-480-1");
+    if (id === "fixture-image-bad-bytes" || id === "fixture-clip-3")
+        return new Blob(["Not a media file"], { type: id === "fixture-clip-3" ? "video/webm" : "image/png" });
     if (id.startsWith("fixture-clip-")) {
         // A tiny three-second generated landscape, with no audio or external bytes.
         return new Blob([Uint8Array.from(atob(CLIP), (c) => c.charCodeAt(0))], { type: "video/webm" });

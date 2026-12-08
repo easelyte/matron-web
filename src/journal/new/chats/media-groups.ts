@@ -9,12 +9,14 @@ import type { MatronJournalClient } from "../../client";
 import type { TurnSegment } from "../../turn-assembly";
 import { asString, fileKindFromMime, mediaFileName, type JournalEvent } from "../../types";
 
+// The MIME type wins over the extension: a voice note or an audio upload is often a .webm with
+// an audio/* type, and must stay an audio file.
 export function videoEvent(event: JournalEvent): boolean {
-    return (
-        event.type === "file" &&
-        (fileKindFromMime(asString(event.payload.content_type)) === "video" ||
-            /\.(mp4|webm|mov|m4v|ogv)$/i.test(mediaFileName(event.payload)))
-    );
+    if (event.type !== "file") return false;
+    const kind = fileKindFromMime(asString(event.payload.content_type));
+    if (kind === "video") return true;
+    if (kind === "audio" || asString(event.payload.content_type).toLowerCase().startsWith("audio/")) return false;
+    return /\.(mp4|webm|mov|m4v|ogv)$/i.test(mediaFileName(event.payload));
 }
 
 export function mediaMessage(event: JournalEvent): boolean {
