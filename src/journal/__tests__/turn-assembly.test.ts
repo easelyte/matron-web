@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { assembleTurns, bridgeTextKind, eventToStep, liveTurnOf, threadRows } from "../turn-assembly";
 import { groupRowText, groupTurn, stepsOf } from "../turn-grouping";
+import { quietSystemEvent, systemThreadRows } from "../new/chats/quiet-system";
 import { type JournalEvent } from "../types";
 
 let seq = 0;
@@ -97,7 +98,7 @@ describe("assembleTurns", () => {
         expect(turns[0].answer.map((event) => event.payload.body)).toEqual(["Looking.", "All done: the fix is in."]);
         expect(
             turns[0].segments.map((segment) =>
-                segment.kind === "message" ? segment.event.payload.body : segment.items.map((step) => step.id),
+                segment.kind === "steps" ? segment.items.map((step) => step.id) : segment.event.payload.body,
             ),
         ).toEqual(["Looking.", ["e3"], "All done: the fix is in.", ["e5"]]);
     });
@@ -123,7 +124,7 @@ describe("assembleTurns", () => {
         expect(first.operator?.payload.body).toBe("why is the sheet cryptic?");
         expect(
             first.segments.map((segment) =>
-                segment.kind === "message" ? segment.event.payload.body : segment.items.map((step) => step.id),
+                segment.kind === "steps" ? segment.items.map((step) => step.id) : segment.event.payload.body,
             ),
         ).toEqual([
             "Let me read the sheet component first.",
@@ -164,6 +165,14 @@ describe("assembleTurns", () => {
         expect(turn.errors.map((event) => event.payload.body)).toEqual(["[Session ended (exit 1)]"]);
         expect(turn.answer).toEqual([]);
         expect(threadRows([turn]).map((row) => row.kind)).toEqual(["operator", "turn", "notice"]);
+    });
+
+    it("splits new-look step groups at item markers, without duplicating quiet reply rows", () => {
+        const events = [cmd("ls"), ev("item", { action: "commented" }), cmd("pwd")];
+        const [turn] = assembleTurns(events, quietSystemEvent);
+        expect(turn.segments.map((segment) => segment.kind)).toEqual(["steps", "item", "steps"]);
+        expect(systemThreadRows([turn], true).map((row) => row.kind)).toEqual(["turn"]);
+        expect(assembleTurns(events)[0].segments.map((segment) => segment.kind)).toEqual(["steps"]);
     });
 
     it("keeps an answer to the agent's question inside the same turn", () => {
