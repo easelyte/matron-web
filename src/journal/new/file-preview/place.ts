@@ -5,6 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import type { MatronJournalClient } from "../../client";
+
 /* Where the file preview panel goes, and the words in its header. Loaded with the panel only. */
 
 import { fileKindFromMime } from "../../types";
@@ -227,4 +229,46 @@ export function chipFor(ref: string): HTMLElement | null {
         if (chip.dataset.fileRef === ref) return chip;
     }
     return null;
+}
+
+// Shared with the chat file cards; kept here so the preview and the cards share one chunk.
+/** Splits delimited text into rows of cells: quoted cells may hold the delimiter, quotes and line breaks. */
+export function parseTable(text: string, delimiter: string, maxRows: number): string[][] {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let cell = "";
+    let quoted = false;
+    for (let index = 0; index < text.length && rows.length < maxRows; index += 1) {
+        const char = text[index];
+        if (quoted) {
+            if (char === '"' && text[index + 1] === '"') {
+                cell += '"';
+                index += 1;
+            } else if (char === '"') quoted = false;
+            else cell += char;
+        } else if (char === '"' && cell === "") quoted = true;
+        else if (char === delimiter) {
+            row.push(cell);
+            cell = "";
+        } else if (char === "\n" || char === "\r") {
+            if (char === "\r" && text[index + 1] === "\n") index += 1;
+            row.push(cell);
+            rows.push(row);
+            row = [];
+            cell = "";
+        } else cell += char;
+    }
+    if ((cell !== "" || row.length > 0) && rows.length < maxRows) rows.push([...row, cell]);
+    return rows;
+}
+
+/** Saves an attachment now, through a link of its own. */
+export async function saveAttachment(client: MatronJournalClient, ref: string, name: string): Promise<void> {
+    const link = document.createElement("a");
+    link.href = await client.mediaUrl(ref);
+    link.download = name;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
 }
