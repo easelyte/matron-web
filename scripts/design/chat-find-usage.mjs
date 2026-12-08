@@ -64,8 +64,8 @@ const COLORS = {
 /** Rows in the order the design lists them: name, percent, which fill colour, the Compact link. */
 const ROWS = [
     { name: "Context", pct: 41, fill: "ok", compact: true, value: /^41% · 410k\/1m$/ },
-    { name: "Claude Week", pct: 63, fill: "warn", value: /^63% · resets \S/ },
-    { name: "Claude Fable", pct: 18, fill: "ok", value: /^18% · resets \S/ },
+    { name: "Week", pct: 63, fill: "warn", value: /^63% · resets \S/ },
+    { name: "Fable", pct: 18, fill: "ok", value: /^18% · resets \S/ },
     { name: "CPU", pct: 34, fill: "ok", vitals: true, value: /^34%$/ },
     { name: "RAM", pct: 62, fill: "warn", vitals: true, value: /^62%$/ },
 ];
