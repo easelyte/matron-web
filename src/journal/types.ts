@@ -677,8 +677,8 @@ export interface PendingMessage {
     filename?: string;
     size?: number;
     contentType?: string;
-    /** Set only on attachments produced by the voice recorder. */
-    voiceNote?: boolean;
+    /** Set only on picked audio files; absent for recordings and legacy rows. */
+    asFile?: boolean;
     caption?: string;
     blobRef?: string | null;
     attachState?: "uploading" | "sending" | "error";
