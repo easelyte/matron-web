@@ -315,3 +315,32 @@ describe("the current look's item detail", () => {
         expect(container.querySelector(".mj_TrackerActions_record")).toBeNull();
     });
 });
+
+describe.each(["new", "current"] as const)("persisted retirement in the %s look", (variant) => {
+    it("keeps retired item and comment buttons visible but inert, with a new offer live", async () => {
+        const client = await mount(variant, openQuestion({ retired: true }), [
+            followUp({ id: "old", retired: true }),
+            followUp({ id: "new" }),
+        ]);
+        const groups = container.querySelectorAll(".mj_TrackerActions_retired");
+        expect(groups).toHaveLength(2);
+        for (const group of groups) {
+            const buttons = group.querySelectorAll<HTMLButtonElement>("button");
+            expect(buttons).toHaveLength(2);
+            for (const button of buttons) {
+                expect(button.disabled).toBe(true);
+                await act(async () => button.click());
+            }
+        }
+        expect(client.commentItem).not.toHaveBeenCalled();
+        expect([...container.querySelectorAll<HTMLButtonElement>(".mj_TrackerAction:not(:disabled)")]).toHaveLength(2);
+    });
+
+    it("disables retired multi-select answers", async () => {
+        await mount(variant, openQuestion({ retired: true, multi_select: true }), []);
+        const checks = container.querySelectorAll<HTMLInputElement>(".mj_TrackerActions_retired input");
+        expect(checks).toHaveLength(2);
+        expect([...checks].every((check) => check.disabled)).toBe(true);
+        expect(container.querySelector(".mj_TrackerChecklist_send")).toBeNull();
+    });
+});

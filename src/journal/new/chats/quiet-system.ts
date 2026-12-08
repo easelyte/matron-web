@@ -408,7 +408,10 @@ export function systemThreadRows(turns: readonly Turn[], liveLastTurn: boolean):
     const live = liveLastTurn ? liveTurnOf(turns) : undefined;
     return turns.flatMap((turn) => {
         if (turn === live || turn.items.length || turn.replies.length || !turn.notices.length)
-            return threadRows([turn], { liveLastTurn: turn === live });
+            return threadRows([turn], { liveLastTurn: turn === live }).filter(
+                // Item notices already have an ordered segment inside the agent turn.
+                (row) => row.kind !== "notice" || row.event.type !== "item",
+            );
         return [
             ...(turn.operator ? [{ kind: "operator" as const, event: turn.operator }] : []),
             ...turn.events.map((event) => ({ kind: "notice" as const, event })),

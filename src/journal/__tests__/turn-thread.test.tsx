@@ -206,6 +206,59 @@ describe("Show the work OFF (default)", () => {
         },
     );
 
+    it.each(["commented", "closed"])("keeps %s item replies ahead of later prose and live work", async (action) => {
+        setLook("chats", "new");
+        await loadChatsSkin();
+        const reply = (num: number, markerAction: string) =>
+            ev("item", {
+                num,
+                item_id: `item-${num}`,
+                kind: "question",
+                title: `Question ${num}`,
+                action: markerAction,
+                by: "agent",
+                resolution: markerAction === "closed" ? "answered" : null,
+                comment: { id: `reply-${num}`, body: `Answer ${num}` },
+            });
+        const events = [user("Check the questions"), cmd("cat example.txt"), reply(1, "commented"), reply(2, action)];
+        const instance = client(events, {}, "running");
+        jest.spyOn(instance, "readItem").mockResolvedValue(null);
+        await render(instance);
+
+        const message = say("Continuing with the checks.");
+        await act(async () => {
+            (instance as unknown as { patch(update: Partial<ClientState>): void }).patch({
+                events: [...events, message, cmd("cat first.txt"), cmd("cat second.txt")],
+                activity: { state: "tool", detail: "pnpm test" },
+            });
+        });
+
+        const replies = [...container.querySelectorAll(".mj_ReplyCard")];
+        const cards = [...container.querySelectorAll(".mj_TurnCard")];
+        const prose = container.querySelector(`.mj_TurnBlock[data-event-id="${message.seq}"]`);
+        expect(replies).toHaveLength(2);
+        expect(cards).toHaveLength(2);
+        expect(cards[1].classList.contains("mj_TurnCard_running")).toBe(true);
+        const order = [...container.querySelectorAll(".mj_ReplyCard, .mj_TurnCard, .mj_TurnBlock")].filter(
+            (node) => replies.includes(node) || cards.includes(node) || node === prose,
+        );
+        expect(
+            order.map((node) =>
+                replies.includes(node)
+                    ? node.querySelector(".mj_ReplyCard_head")?.textContent
+                    : node === prose
+                      ? "prose"
+                      : "steps",
+            ),
+        ).toEqual([
+            "steps",
+            expect.stringContaining("Question 1"),
+            expect.stringContaining("Question 2"),
+            "prose",
+            "steps",
+        ]);
+    });
+
     it("gives a turn with no steps no card at all", async () => {
         await render(client([user("hi", 0), say("Hello.", 1)]));
         expect(card()).toBeNull();

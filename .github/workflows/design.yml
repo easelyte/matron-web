@@ -98,6 +98,7 @@ jobs:
             # The new-look chat header against the prototype at each width: baselines, gauge centring,
             # gaps, bar sizes, and a height that settles after a scroll.
             - run: pnpm design:chat-header --strict
+            - run: pnpm design:chat-header-fold --strict
             - run: pnpm design:rich-text
             - run: pnpm design:rich-text-chips --strict
             - run: pnpm design:sheet --look current
@@ -164,6 +165,7 @@ jobs:
             # The Chats list column measured against the prototype's numbers
             # (design/chats-list-reference.json): any measure off by more than its tolerance fails.
             - run: pnpm design:chats-list --strict
+            - run: pnpm design:chat-row-missions --strict
             - run: pnpm design:sidebar-subagents --strict
             - run: pnpm design:item-refs --strict
             - run: pnpm design:chat-cards --strict

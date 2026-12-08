@@ -269,12 +269,51 @@ describe("chats list, new look", () => {
         const missions = panel().querySelectorAll(".mn_ChatRow_mission");
         expect(missions).toHaveLength(1);
         expect(missions[0].textContent).toBe("Example project");
-        expect(missions[0].querySelector("svg")).not.toBeNull();
+        expect(missions[0].querySelector("svg")).toBeNull();
         // In the meta line, as its last item, as the design draws it.
         expect(missions[0].parentElement?.classList.contains("mn_ChatRow_meta")).toBe(true);
         expect(missions[0].nextElementSibling).toBeNull();
         const row = missions[0].closest("button")!;
         expect(row.getAttribute("aria-label")).toContain(", on mission Example project,");
+    });
+
+    it("uses the snapshot's current mission, but never repeats the row title", async () => {
+        await render(
+            signedInClient([
+                convo("c1", { title: "[ab] Release notes", mission_num: 7, agent_kind: "codex" }),
+                convo("c2", { title: "Same title", auto_title: "Same title", mission_num: 8 }),
+                convo("c3", { title: "Plain chat", auto_title: "   ", mission_num: null }),
+                convo("c4", { title: "Another chat", auto_title: "Another chat", mission_num: null }),
+            ]),
+        );
+        await turnOn();
+        const missions = [...panel().querySelectorAll(".mn_ChatRow_mission")];
+        // c1 and c2 are titled by their mission and have no topic of their own: the title already says it.
+        expect(missions.map((mission) => mission.textContent)).toEqual([]);
+        expect(names()).toContain("[ab] Release notes");
+        expect(names()).toContain("Same title");
+    });
+    it("shows the mission under a topic of its own", async () => {
+        await render(
+            signedInClient([
+                convo("c1", {
+                    title: "[ab] Release notes",
+                    auto_title: "Draft the notes",
+                    mission_num: 7,
+                    agent_kind: "codex",
+                }),
+            ]),
+        );
+        await turnOn();
+        const missions = [...panel().querySelectorAll(".mn_ChatRow_mission")];
+        expect(missions.map((mission) => mission.textContent)).toEqual(["Release notes"]);
+        expect([...missions[0].parentElement!.children].map((part) => part.textContent)).toEqual([
+            "Waiting",
+            "box-a",
+            "Codex",
+            "Release notes",
+        ]);
+        expect(missions.every((mission) => mission.classList.contains("mn_ChatRow_mission_link"))).toBe(true);
     });
 
     it("opens the mission from its line, without opening the chat", async () => {

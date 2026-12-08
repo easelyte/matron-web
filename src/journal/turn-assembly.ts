@@ -161,7 +161,7 @@ export function eventToStep(event: JournalEvent, previousTs?: number): Step | nu
     return null;
 }
 
-export type TurnSegment = { kind: "steps"; items: Step[] } | { kind: "message"; event: JournalEvent };
+export type TurnSegment = { kind: "steps"; items: Step[] } | { kind: "message" | "item"; event: JournalEvent };
 
 export interface Turn {
     /** Stable key: the seq of the turn's first event. */
@@ -281,6 +281,9 @@ export function assembleTurns(events: readonly JournalEvent[], quiet?: (event: J
             continue;
         }
         lastTs = event.ts;
+        // In the new look, tracker cards interrupt the ordered work/prose stream. Keep their
+        // break/notice classification too, for the flat rendering of turns without work.
+        if (quiet && event.type === "item") turn.segments.push({ kind: "item", event });
         switch (classified.bucket) {
             case "step": {
                 turn.items.push(classified.step);
