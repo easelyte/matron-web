@@ -2782,3 +2782,16 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
 }
+
+/* A milestone card's title reads like an item card's: body size, medium weight, at most two
+   lines, with the number in the item cards' style. */
+[data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard .mj_TrackerCard_title {
+    font: 500 var(--matron-type-body) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+[data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard .mj_TrackerCard_num {
+    font-weight: 600;
+    color: var(--matron-text-primary);
+}

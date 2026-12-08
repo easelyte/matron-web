@@ -133,6 +133,7 @@ import { type PinDialogTarget } from "./PinDialogs";
 import { SlashPaletteRow } from "./SlashPaletteRow";
 import { dispatchShortcutCommand, shortcutLabel, showSection, useAppShortcuts, useShortcutCommand } from "./shortcuts";
 import { useShellShortcuts, type ShellDestination } from "./new/shell/shell-shortcuts";
+import { usePinSuccessorHint } from "./pin-successor-hint";
 import { pinGlyph, successorHintText } from "./pins";
 import {
     AnthropicMark,
@@ -1742,6 +1743,7 @@ function ConversationListView({
     width: number;
     settingsHost?: HTMLDivElement | null;
 }): React.ReactElement {
+    const [offerPinSuccessor] = usePinSuccessorHint(state.session);
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
     const [currentTab, setTab] = useState<"active" | "favorites" | "archived">("active");
@@ -2407,7 +2409,7 @@ function ConversationListView({
     );
     // "New session on <box> — move pin here?" under a pin the journal has a successor for.
     const renderSuccessorHint = (pin: ConvoPin): React.ReactElement | null =>
-        pin.successor ? (
+        offerPinSuccessor && pin.successor ? (
             <div className="mj_PinSuccessor" role="listitem" key={`${pin.convo_id}:successor`}>
                 <span className="mj_PinSuccessor_text">
                     {successorHintText(pin, state.conversations, state.agents)}

@@ -2380,7 +2380,7 @@ export class MatronJournalClient {
             contentType: file.type || "application/octet-stream",
             blobRef: null,
             attachState: "uploading",
-            ...(voiceNote ? { voiceNote: true } : {}),
+            ...(!voiceNote && file.type.startsWith("audio/") ? { asFile: true } : {}),
             ...(caption ? { caption } : {}),
         };
     }
@@ -2611,7 +2611,7 @@ export class MatronJournalClient {
             content_type: message.contentType,
             size: message.size,
             local_id: message.localId,
-            ...(message.contentType?.startsWith("audio/") && !message.voiceNote ? { as_file: true } : {}),
+            ...(message.asFile === true ? { as_file: true } : {}),
             ...(message.caption ? { caption: message.caption } : {}),
             // Absent for a lone attachment, so its frame is exactly what an older bridge expects.
             ...(message.batch

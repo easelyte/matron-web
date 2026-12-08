@@ -15,6 +15,8 @@ import type { AgentRosterEntry, ClientState, Conversation, ConvoPin, Session } f
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
+const PREFERENCE_KEY = "matron.pinSuccessorHint:https%3A%2F%2Fjournal.example:2";
+
 const SESSION: Session = {
     serverUrl: "https://journal.example",
     token: "t",
@@ -22,7 +24,7 @@ const SESSION: Session = {
     userId: 2,
     username: "alice",
 };
-const AGENTS: AgentRosterEntry[] = [{ device_id: 7, name: "maple", tag_char: null }];
+const AGENTS: AgentRosterEntry[] = [{ device_id: 7, name: "box-a", tag_char: null }];
 
 const convo = (id: string, over: Partial<Conversation> = {}): Conversation => ({
     id,
@@ -125,17 +127,37 @@ describe("journal pins in the sidebar", () => {
         ]);
     });
 
-    it("offers a successor under its pin", async () => {
+    it("hides the successor without changing journal data when disabled", async () => {
         const client = signedInClient({
             conversations: [convo("c1"), convo("c9")],
             journalPins: [pin("c1", 0, { successor: { convo_id: "c9", title: "Chat c9", created_at: 2 } })],
         });
         const accept = jest.spyOn(client, "acceptPinSuccessor").mockResolvedValue();
+        const dismiss = jest.spyOn(client, "dismissPinSuccessor").mockResolvedValue();
+        await render(client);
+        expect(pinnedSection().querySelector(".mj_PinSuccessor")).toBeNull();
+        expect(pinnedSection().textContent).toContain("Desk c1");
+        expect(accept).not.toHaveBeenCalled();
+        expect(dismiss).not.toHaveBeenCalled();
+        expect(client.getSnapshot().journalPins?.[0].successor?.convo_id).toBe("c9");
+    });
+
+    it("offers a successor under its pin when enabled", async () => {
+        localStorage.setItem(PREFERENCE_KEY, "true");
+
+        const client = signedInClient({
+            conversations: [convo("c1"), convo("c9")],
+            journalPins: [pin("c1", 0, { successor: { convo_id: "c9", title: "Chat c9", created_at: 2 } })],
+        });
+        const accept = jest.spyOn(client, "acceptPinSuccessor").mockResolvedValue();
+        const dismiss = jest.spyOn(client, "dismissPinSuccessor").mockResolvedValue();
         await render(client);
         const hint = pinnedSection().querySelector(".mj_PinSuccessor")!;
-        expect(hint.querySelector(".mj_PinSuccessor_text")?.textContent).toBe("New session on maple — move pin here?");
+        expect(hint.querySelector(".mj_PinSuccessor_text")?.textContent).toBe("New session on box-a — move pin here?");
         await act(async () => [...hint.querySelectorAll("button")].find((b) => b.textContent === "Move")!.click());
         expect(accept).toHaveBeenCalledWith(expect.objectContaining({ convo_id: "c1" }));
+        await act(async () => [...hint.querySelectorAll("button")].find((b) => b.textContent === "Dismiss")!.click());
+        expect(dismiss).toHaveBeenCalledWith(expect.objectContaining({ convo_id: "c1" }));
     });
 
     it("leaves an archived pin out of the Active tab's Pinned section", async () => {
@@ -153,6 +175,7 @@ describe("journal pins in the sidebar", () => {
     });
 
     it("keeps an archived pin that is missing or offers a successor, so it can still be managed", async () => {
+        localStorage.setItem(PREFERENCE_KEY, "true");
         await render(
             signedInClient({
                 conversations: [convo("c1"), convo("c9")],
@@ -309,8 +332,8 @@ describe("journal pins in the sidebar", () => {
         await render(
             signedInClient({
                 agents: [
-                    { device_id: 7, name: "maple", tag_char: null },
-                    { device_id: 8, name: "ash", tag_char: null },
+                    { device_id: 7, name: "box-a", tag_char: null },
+                    { device_id: 8, name: "box-b", tag_char: null },
                 ],
                 conversations: [
                     convo("c1"),
@@ -324,13 +347,13 @@ describe("journal pins in the sidebar", () => {
         const sheet = await openMovePinSheet();
         const filter = sheet.querySelector<HTMLElement>('[role="group"][aria-label="Filter by box"]')!;
         const options = (): HTMLButtonElement[] => [...filter.querySelectorAll<HTMLButtonElement>("button")];
-        // The pinned c1 is no candidate, so maple counts one conversation.
-        expect(options().map((button) => button.textContent)).toEqual(["All", "ash 2", "maple 1"]);
+        // The pinned c1 is no candidate, so box-a counts one conversation.
+        expect(options().map((button) => button.textContent)).toEqual(["All", "box-a 1", "box-b 2"]);
         expect(options()[0].getAttribute("aria-pressed")).toBe("true");
         expect(chooserRows(sheet)).toHaveLength(3);
 
-        await act(async () => options()[1].click());
-        expect(options()[1].getAttribute("aria-pressed")).toBe("true");
+        await act(async () => options()[2].click());
+        expect(options()[2].getAttribute("aria-pressed")).toBe("true");
         expect(chooserRows(sheet).map((text) => text.includes("Chat c3") || text.includes("Chat c4"))).toEqual([
             true,
             true,
@@ -347,7 +370,7 @@ describe("journal pins in the sidebar", () => {
         expect(chooserRows(sheet)[0]).toContain("Chat c4");
 
         // Choosing the active box again clears it.
-        await act(async () => options()[1].click());
+        await act(async () => options()[2].click());
         expect(options()[0].getAttribute("aria-pressed")).toBe("true");
         expect(chooserRows(sheet)).toHaveLength(1);
     });
@@ -356,8 +379,8 @@ describe("journal pins in the sidebar", () => {
         await render(
             signedInClient({
                 agents: [
-                    { device_id: 7, name: "maple", tag_char: null },
-                    { device_id: 8, name: "ash", tag_char: null },
+                    { device_id: 7, name: "box-a", tag_char: null },
+                    { device_id: 8, name: "box-b", tag_char: null },
                 ],
                 conversations: [convo("c1", { agent_device_id: 8 }), convo("c2"), convo("c3")],
                 journalPins: [pin("c1", 0)],
