@@ -53,8 +53,8 @@ const MAPPING = [
     ],
     ["chat header", "chats&status=1&title=short", "convos", "tasks", 'button[aria-label^="Tasks and decisions"] svg'],
     ["channels", "channels", "channels", "bell", ".mn_ChList .mn_ChIcon >> nth=0 >> svg"],
+    // The list mission name is plain text (checked by chat-row-missions.mjs); only the header has an icon.
     ["chips", "chats&status=1", "convos", "projects", ".mj_MissionChip_trigger .mj_MissionChip_flag"],
-    ["chips", "chats&list=1", "convos", "projects", ".mn_ChatRow_mission svg"],
     ["list rows", "for-you&state=list&view=list", "foryou", ".k0", ".mn_KindGlyph_question"],
     ["list rows", "for-you&state=list&view=list", "foryou", ".k1", ".mn_KindGlyph_task"],
     ["list rows", "for-you&state=list&view=list", "foryou", ".k2", ".mn_KindGlyph_decision"],

@@ -19,6 +19,7 @@ import {
     liveTurnOf,
 } from "../../turn-assembly";
 import { asString, type JournalEvent } from "../../types";
+import { messageAgentName } from "./screen-model";
 
 const NON_SYSTEM_TYPES = new Set([
     "text",
@@ -71,7 +72,7 @@ export function quietNoticeFailure(event: JournalEvent): boolean {
 }
 
 /** Only remove a duplicate when its identity can be established from a visible card. */
-export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[] {
+export function quietTranscript(events: readonly JournalEvent[], quietCoordinator = false): JournalEvent[] {
     const cards = events.filter(
         (e) =>
             e.type === "permission_request" ||
@@ -140,7 +141,7 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
             slowKeys.set(event.seq, key);
         }
     }
-    return events
+    const transcript = events
         .filter((event) => {
             const p = event.payload;
             if (
@@ -260,6 +261,16 @@ export function quietTranscript(events: readonly JournalEvent[]): JournalEvent[]
                 },
             };
         });
+    return quietCoordinator
+        ? transcript.filter(
+              (event) =>
+                  !quietSystemEvent(event) ||
+                  event.type === "permission_request" ||
+                  event.type === "spawn_outcome" ||
+                  event.type === "item" ||
+                  quietNoticeFailure(event),
+          )
+        : transcript;
 }
 
 function slowWarning(event: JournalEvent): { tool: string; duration: string } | undefined {
@@ -289,7 +300,11 @@ export function groupableSystemEvent(event: JournalEvent): boolean {
 function turnHeaderEvent(turn: Turn): JournalEvent | undefined {
     const first = turn.events[0];
     const message = turn.answer[0];
-    return message && first?.sender !== message.sender ? message : first;
+    return message &&
+        first &&
+        (first.sender !== message.sender || messageAgentName(first) !== messageAgentName(message))
+        ? message
+        : first;
 }
 
 /** Only actual messages advance the author run. Cards may introduce a run before
@@ -315,7 +330,11 @@ export function authorRun() {
         if (isMessage) {
             const previous = intro ?? message;
             const continuation =
-                !own && !!previous && !isOperatorEvent(previous) && sameTimelineSection(previous, event);
+                !own &&
+                !!previous &&
+                !isOperatorEvent(previous) &&
+                sameTimelineSection(previous, event) &&
+                messageAgentName(previous) === messageAgentName(event);
             message = event;
             intro = undefined;
             return own ? fallback : continuation;
@@ -389,7 +408,10 @@ export function systemThreadRows(turns: readonly Turn[], liveLastTurn: boolean):
     const live = liveLastTurn ? liveTurnOf(turns) : undefined;
     return turns.flatMap((turn) => {
         if (turn === live || turn.items.length || turn.replies.length || !turn.notices.length)
-            return threadRows([turn], { liveLastTurn: turn === live });
+            return threadRows([turn], { liveLastTurn: turn === live }).filter(
+                // Item notices already have an ordered segment inside the agent turn.
+                (row) => row.kind !== "notice" || row.event.type !== "item",
+            );
         return [
             ...(turn.operator ? [{ kind: "operator" as const, event: turn.operator }] : []),
             ...turn.events.map((event) => ({ kind: "notice" as const, event })),

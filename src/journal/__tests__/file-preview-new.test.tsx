@@ -23,7 +23,14 @@ import {
     type FilePreviewRequest,
     type FileLinkIntercept,
 } from "../new/file-preview/open";
-import { fileBadge, fileKindLabel, filePreviewRoom, placePreview, previewRoom } from "../new/file-preview/place";
+import {
+    attachmentPreviewMime,
+    fileBadge,
+    fileKindLabel,
+    filePreviewRoom,
+    placePreview,
+    previewRoom,
+} from "../new/file-preview/place";
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
 import { AttachmentChip } from "../tracker/ItemAttachments";
@@ -170,6 +177,15 @@ describe("file preview header words", () => {
         expect(fileKindLabel("blob", "application/octet-stream")).toBe("File");
         expect(fileBadge("chart.png")).toBe("PNG");
         expect(fileBadge("README")).toBe("FILE");
+    });
+
+    it("types an untyped audio or video attachment from its extension, and leaves typed files alone", () => {
+        expect(attachmentPreviewMime("reel.mp4", "application/octet-stream")).toBe("video/mp4");
+        expect(attachmentPreviewMime("clip.MOV", "")).toBe("video/quicktime");
+        expect(attachmentPreviewMime("note.m4a", "application/octet-stream")).toBe("audio/mp4");
+        expect(attachmentPreviewMime("logs.zip", "application/octet-stream")).toBe("application/octet-stream");
+        expect(attachmentPreviewMime("reel.mp4", "application/zip")).toBe("application/zip");
+        expect(attachmentPreviewMime("clip.webm", "video/webm")).toBe("video/webm");
     });
 
     it("reads a table's first rows, quotes and all", () => {
@@ -466,6 +482,52 @@ describe("the file preview panel", () => {
         expect(document.activeElement).toBe(aside.querySelector(".mn_FilePreview_close"));
         await act(async () => aside.querySelector<HTMLButtonElement>(".mn_FilePreview_open")!.click());
         expect(request.open).toHaveBeenCalledTimes(1);
+    });
+
+    it("plays a video attachment stored without a media type, from a copy typed as video", async () => {
+        const created: Blob[] = [];
+        Object.assign(URL, {
+            createObjectURL: jest.fn((blob: Blob) => {
+                created.push(blob);
+                return `blob:typed/${created.length}`;
+            }),
+            revokeObjectURL: jest.fn(),
+        });
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(
+            async () => ({ ok: true, blob: async () => new Blob(["frames"]) }) as unknown as Response,
+        );
+        const client = { mediaUrl: async (id: string) => `blob:test/${id}`, filesApi: () => undefined };
+        const opener = document.createElement("button");
+        document.body.append(opener);
+        await mount(
+            <FilePreviewPanel
+                client={client as unknown as MatronJournalClient}
+                request={{
+                    source: {
+                        kind: "blob",
+                        blobRef: "vid1",
+                        name: "reel.mp4",
+                        mime: "application/octet-stream",
+                        size: 2048,
+                    },
+                    open: jest.fn(),
+                }}
+                opener={opener}
+                onClose={jest.fn()}
+                row={null}
+                host={null}
+                split={false}
+            />,
+        );
+        await act(async () => undefined);
+        const aside = document.querySelector<HTMLElement>("aside.mn_FilePreview")!;
+        expect(aside.querySelector(".mn_FilePreview_kind")!.textContent).toBe("Video · 2 KiB");
+        const video = aside.querySelector("video");
+        expect(video?.getAttribute("src")).toBe("blob:typed/1");
+        expect(created[0].type).toBe("video/mp4");
+        await act(async () => root?.unmount());
+        root = undefined;
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:typed/1");
     });
 
     it("shows the prototype empty state when a PDF cannot be read", async () => {

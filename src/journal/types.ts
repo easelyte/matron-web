@@ -1288,6 +1288,8 @@ export interface TrackerItem {
     /** The item's own one-tap answers (a notice offers "Seen"). Absent on a journal that predates
      *  item actions. */
     actions?: string[];
+    /** This unanswered offer was retired after a typed reply. */
+    retired?: boolean;
     /** The action the user last tapped on the item itself ("Seen" on a notice they have read). */
     chosen_action?: string | null;
     /** The item's `actions` are ticked together and sent as one answer (a list of checkboxes and a
@@ -1328,6 +1330,7 @@ export interface TrackerComment {
     /** One-tap answers this comment offers (an agent's follow-up question). Absent on a journal
      *  that predates comment actions; `[]` on every comment that offers none. */
     actions?: string[];
+    retired?: boolean;
     /** The label of the user's latest tap on this comment's `actions`, null until one. */
     chosen_action?: string | null;
     /** This comment's `actions` are ticked together and sent as one answer, as on an item. */

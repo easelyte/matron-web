@@ -338,6 +338,8 @@ function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void
 }
 
 function stubClient(client: MatronJournalClient): void {
+    // The Sent fixture's first two messages were sent from this page; the rest came from elsewhere.
+    if (params.get("parts") === "sent") client.sentThisSession = (id) => id === "sent-one" || id === "sent-two";
     // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);
@@ -914,7 +916,16 @@ function mountChats(): void {
         // `&title=short`: the open chat's title fits one line at every width.
         conversations: CHATS_DEMO_CONVERSATIONS.map((convo) =>
             convo.id !== CHATS_DEMO_SELECTED
-                ? convo
+                ? params.has("missionRows") && convo.id === "c-e1"
+                    ? {
+                          ...convo,
+                          auto_title: convo.title,
+                          title: "Release documentation and verification checklist for the next example package",
+                          mission_num: 13,
+                      }
+                    : params.has("missionRows") && convo.id === "c-f1"
+                      ? { ...convo, mission_num: 14 }
+                      : convo
                 : {
                       ...convo,
                       ...(params.get("parts") === "steps"
@@ -1479,13 +1490,13 @@ function mountChats(): void {
     if (params.get("parts") === "lane") {
         const reply = state.events.find((event) => event.seq === 2000)!;
         const queue = state.events.find((event) => event.type === "prompt" && event.payload.kind === "queued_release")!;
-        const message = (seq: number, body: string): JournalEvent => ({
+        const message = (seq: number, body: string, model?: string): JournalEvent => ({
             seq,
             ts: CHATS_DEMO_NOW + seq,
             convo_id: selected,
             sender: "agent:alice",
             type: "text",
-            payload: { body, from: "assistant" },
+            payload: { body, from: "assistant", ...(model ? { model } : {}) },
         });
         state.events.push(
             {
@@ -1527,7 +1538,7 @@ function mountChats(): void {
                 sender: "user:alice",
                 payload: { body: "Please review the notes.", from: "user" },
             },
-            message(3100, "alice: Starting the review."),
+            message(3100, "alice: Starting the review.", "claude-fable-5"),
             {
                 ...reply,
                 seq: 3101,
@@ -1556,15 +1567,15 @@ function mountChats(): void {
                 sender: "agent:bob",
                 payload: { command: "Check example", exit_code: 0, snippet: "Passed" },
             },
-            message(3105, "alice: Review complete."),
-            { ...message(3106, "bob: Notes confirmed."), sender: "agent:bob" },
+            message(3105, "alice: Review complete.", "claude-fable-5"),
+            { ...message(3106, "bob: Notes confirmed.", "claude-opus-5-5"), sender: "agent:bob" },
             message(3107, "alice: Thanks for checking."),
             {
                 ...message(3108, "Please record the results."),
                 sender: "user:alice",
                 payload: { body: "Please record the results.", from: "user" },
             },
-            message(3109, "alice: Results recorded."),
+            { ...message(3109, "alice: Results recorded."), sender: "agent:box-a" },
         );
     }
     (client as unknown as { state: ClientState }).state = state;
@@ -1592,6 +1603,42 @@ function mountChats(): void {
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
     const now = CHATS_DEMO_NOW;
+    if (parts === "sent") {
+        const event = (seq: number, sender: string, body: string, localId?: string): JournalEvent => ({
+            seq,
+            convo_id: convoId,
+            ts: now + seq * 1000,
+            sender,
+            type: "text",
+            payload: { body, ...(localId ? { local_id: localId } : {}) },
+        });
+        return {
+            session: { ...SESSION, username: "alice" },
+            events: [
+                event(1, "user:alice", "Earlier imported message"),
+                event(2, "user:alice", "First fixture message", "sent-one"),
+                event(3, "user:alice", "Second fixture message", "sent-two"),
+                event(6, "user:alice", "Sent on an earlier visit", "earlier-visit"),
+                event(4, "agent:bob", "Both messages received", "agent-one"),
+                event(5, "user:bob", "Another reader's message", "other-one"),
+            ],
+            connection: params.has("offline") ? "offline" : "online",
+            pendingMessages: [
+                { localId: "pending-one", convoId, body: "Still on this device", createdAt: now + 6000 },
+                {
+                    localId: "failed-one",
+                    convoId,
+                    kind: "file",
+                    body: "",
+                    filename: "example.txt",
+                    createdAt: now + 7000,
+                    attachState: "error",
+                    errorKind: "send_failed",
+                    canRetry: true,
+                },
+            ],
+        };
+    }
     if (parts === "steps") {
         const working = params.get("steps") === "working";
         const failed = params.get("steps") === "fail";

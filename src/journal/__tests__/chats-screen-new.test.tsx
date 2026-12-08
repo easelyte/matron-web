@@ -16,7 +16,7 @@ import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "..
 import { MatronApp } from "../components";
 import { reloadLooks, setLook } from "../look";
 import { notificationsFor } from "../notifications";
-import { agentName, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
+import { agentName, hasSentReceipt, modelEffortLine, stepsSummary } from "../new/chats/screen-model";
 import type { Step } from "../turn-grouping";
 import type { ClientState, Conversation, JournalEvent, Session } from "../types";
 
@@ -125,6 +125,49 @@ const sendButton = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
 
 describe("new chat screen", () => {
+    it("recognises only the reader's server-confirmed composer echoes from this page", () => {
+        const sent = (id: string): boolean => id === "local-one";
+        const event = { ...EVENTS[0], payload: { body: "Fixture", local_id: "local-one" } };
+        // Sent from another page or an earlier visit: history carries no status.
+        expect(hasSentReceipt({ ...event, payload: { local_id: "earlier" } }, "alice", sent)).toBe(false);
+        expect(hasSentReceipt(event, "alice", sent)).toBe(true);
+        expect(hasSentReceipt({ ...event, type: "image" }, "alice", sent)).toBe(true);
+        expect(hasSentReceipt({ ...event, type: "file" }, "alice", sent)).toBe(true);
+        expect(hasSentReceipt(EVENTS[0], "alice", sent)).toBe(false);
+        expect(hasSentReceipt({ ...event, payload: { local_id: "" } }, "alice", sent)).toBe(false);
+        expect(hasSentReceipt({ ...event, payload: { local_id: 1 } }, "alice", sent)).toBe(false);
+        expect(hasSentReceipt({ ...event, sender: "user:bob" }, "alice", sent)).toBe(false);
+        expect(hasSentReceipt({ ...event, sender: "agent:bob" }, "alice", sent)).toBe(false);
+        expect(hasSentReceipt({ ...event, type: "prompt_reply" }, "alice", sent)).toBe(false);
+        expect(hasSentReceipt(event, undefined, sent)).toBe(false);
+    });
+
+    it("keeps each received send receipt and never marks the outbox as Sent", async () => {
+        await lookOn();
+        const pending = { localId: "local-one", convoId: "c1", body: "First fixture", createdAt: T + 2000 };
+        const client = await render({ pendingMessages: [pending], connection: "offline" });
+        // Both were sent from this page; "earlier" came from another visit.
+        jest.spyOn(client, "sentThisSession").mockImplementation((id) => id === "local-one" || id === "local-two");
+        const labels = () => [...container.querySelectorAll(".mj_SendingLabel")].map((node) => node.textContent);
+        expect(labels()).toEqual(["Queued"]);
+        await act(async () => patchState(client, { connection: "online" }));
+        expect(labels()).toEqual(["Sending…"]);
+        const first = {
+            ...EVENTS[0],
+            seq: 3,
+            ts: T + 2000,
+            payload: { body: pending.body, local_id: pending.localId },
+        };
+        const second = { ...first, seq: 4, ts: T + 3000, payload: { body: "Second fixture", local_id: "local-two" } };
+        await act(async () => patchState(client, { events: [...EVENTS, first], pendingMessages: [] }));
+        expect(labels()).toEqual(["Sent"]);
+        const earlier = { ...first, seq: 5, ts: T + 4000, payload: { body: "Earlier visit", local_id: "earlier" } };
+        await act(async () => patchState(client, { events: [...EVENTS, first, second, earlier] }));
+        expect(labels()).toEqual(["Sent", "Sent"]);
+        await act(async () => setLook("chats", "current"));
+        expect(labels()).toEqual([]);
+    });
+
     it("recalls only locally sent messages and Escape cancels the walk in the new look", async () => {
         const client = await render();
         await lookOn();
@@ -718,6 +761,7 @@ describe("chat screen rules", () => {
     it("names the agent by its model family", () => {
         expect(agentName("claude-opus-4", "agent:claude")).toBe("Opus");
         expect(agentName("claude-sonnet", "agent:claude")).toBe("Sonnet");
+        expect(agentName("claude-fable-5", "agent:box-a")).toBe("Fable");
         expect(agentName("gpt-5-codex", "agent:codex")).toBe("Codex");
         expect(agentName(undefined, "agent:claude")).toBe("Claude");
         expect(modelEffortLine("claude-opus-4", "high")).toBe("Opus · high");
@@ -1058,6 +1102,7 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         await lookOn();
         await settle();
         expect(await openMenu()).toEqual([
+            "Rooms · 1",
             "Media",
             "Usage",
             "Compact context",
@@ -1308,6 +1353,36 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
         await act(async () => patchState(client, { conversations: [{ ...CONVERSATION, session_state: "idle" }] }));
         expect(bar().hasAttribute("data-running")).toBe(false);
+    });
+
+    it("shows historical model names, falls back to the box, and leaves the old look alone", async () => {
+        const events = ["claude-opus-5-5", "claude-fable-5", "gpt-5.6-sol", undefined].flatMap(
+            (model, index) =>
+                [
+                    {
+                        seq: 2 * index + 1,
+                        convo_id: "c1",
+                        ts: T + index * 600_000,
+                        sender: "user:alice",
+                        type: "text",
+                        payload: { body: "Review the notes." },
+                    },
+                    {
+                        seq: 2 * index + 2,
+                        convo_id: "c1",
+                        ts: T + index * 600_000 + 1000,
+                        sender: "agent:box-a",
+                        type: "text",
+                        payload: { body: "Ready.", ...(model ? { model } : {}) },
+                    },
+                ] satisfies JournalEvent[],
+        );
+        await render({ conversations: [{ ...CONVERSATION, last_seq: 8, read_up_to_seq: 8 }], events });
+        const names = () =>
+            [...container.querySelectorAll(".mj_SenderName_displayName")].map((name) => name.textContent);
+        expect(names()).toEqual(["box-a", "box-a", "box-a", "box-a"]);
+        await lookOn();
+        expect(names()).toEqual(["Opus", "Fable", "Codex", "box-a"]);
     });
 
     it("names only the agent's own message by its model; other senders keep their names", async () => {
@@ -1745,7 +1820,7 @@ describe("new chat screen: the activity pill", () => {
         expect(pill!.parentElement!.querySelector(":scope > .mj_StopTurn")).not.toBeNull();
         expect(container.querySelectorAll('[data-spec="chat.activity"]')).toHaveLength(1);
         expect(container.textContent).toContain("Message 3 of the turn.");
-        expect(pill!.textContent).toMatch(/^(Working…|Thinking…|Running)/);
+        expect(pill!.textContent).toMatch(/^(Working|Thinking|Running.*?) · \d+ s$/);
         // The turn's card no longer carries a "Working…" line where the turn began.
         const card = container.querySelector(".mj_TurnCard");
         expect(card).not.toBeNull();

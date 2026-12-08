@@ -222,7 +222,10 @@ function liveAnswers(
     item: TrackerItem,
     thread: readonly TrackerComment[] | null | undefined,
 ): { options?: string[]; replyTo?: string; multiSelect: boolean } {
-    const own = { options: item.multi_select ? undefined : item.actions, multiSelect: item.multi_select === true };
+    const own = {
+        options: item.multi_select || item.retired ? undefined : item.actions,
+        multiSelect: item.multi_select === true,
+    };
     if (thread === undefined) return own;
     if (thread === null) return { multiSelect: false };
     const newest = newestActionSet(item, item.actions ?? [], thread);
