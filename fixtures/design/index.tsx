@@ -338,6 +338,8 @@ function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void
 }
 
 function stubClient(client: MatronJournalClient): void {
+    // The Sent fixture's first two messages were sent from this page; the rest came from elsewhere.
+    if (params.get("parts") === "sent") client.sentThisSession = (id) => id === "sent-one" || id === "sent-two";
     // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);
@@ -1281,7 +1283,7 @@ function mountChats(): void {
             );
         };
     }
-    if (params.has("replyCards") || params.get("parts") === "lane") {
+    if (params.has("itemPanel") || params.has("replyCards") || params.get("parts") === "lane") {
         state.conversations = state.conversations.map((conversation) =>
             conversation.id === selected
                 ? { ...conversation, title: "Example release", session_state: "idle", snippet: "Ready for review" }
@@ -1333,7 +1335,29 @@ function mountChats(): void {
             actions: ["Approve", "Wait"],
             chosen_action: mode === "answered" ? "Approve" : null,
         };
-        client.readItem = async () => ({ item, comments: [comment] });
+        client.readItem = async (num) => {
+            if (!params.has("itemPanel") || num === item.num) return { item, comments: [comment] };
+            const id = `example-item-${num}`;
+            return {
+                item: {
+                    ...item,
+                    id,
+                    num,
+                    title: ITEM_REF_TITLES[num] ?? "Example item",
+                    mission_num: 12,
+                    origin_convo_id: selected,
+                    origin_convo_title: "Example release",
+                },
+                comments: [
+                    {
+                        ...comment,
+                        id: `example-comment-${num}`,
+                        item_id: id,
+                        body: "The example checklist is ready. Shall we proceed?",
+                    },
+                ],
+            };
+        };
         state.events =
             mode === "milestone"
                 ? [
@@ -1409,6 +1433,42 @@ function mountChats(): void {
                             ]
                           : []),
                   ];
+    }
+    if (params.has("itemPanel")) {
+        const reply = state.events[0];
+        state.events = [
+            ...Array.from({ length: 18 }, (_, i): JournalEvent => ({
+                seq: i + 1,
+                ts: CHATS_DEMO_NOW + i,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "Example review note " + (i + 1), from: "assistant" },
+            })),
+            {
+                seq: 19,
+                ts: CHATS_DEMO_NOW + 19,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "file",
+                payload: {
+                    blob_ref: "fixture-wide-timeline.svg",
+                    name: "timeline-wide.svg",
+                    content_type: "image/svg+xml",
+                    size: 5200,
+                },
+            },
+            { ...reply, seq: 20, ts: CHATS_DEMO_NOW + 20 },
+            { ...itemRefsEvent(selected), seq: 21, ts: CHATS_DEMO_NOW + 21 },
+            {
+                seq: 22,
+                ts: CHATS_DEMO_NOW + 22,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "text",
+                payload: { body: "See matron://item/24 for details.", from: "assistant" },
+            },
+        ];
     }
     if (params.get("parts") === "lane") {
         const reply = state.events.find((event) => event.seq === 2000)!;
@@ -1526,6 +1586,42 @@ function mountChats(): void {
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
     const now = CHATS_DEMO_NOW;
+    if (parts === "sent") {
+        const event = (seq: number, sender: string, body: string, localId?: string): JournalEvent => ({
+            seq,
+            convo_id: convoId,
+            ts: now + seq * 1000,
+            sender,
+            type: "text",
+            payload: { body, ...(localId ? { local_id: localId } : {}) },
+        });
+        return {
+            session: { ...SESSION, username: "alice" },
+            events: [
+                event(1, "user:alice", "Earlier imported message"),
+                event(2, "user:alice", "First fixture message", "sent-one"),
+                event(3, "user:alice", "Second fixture message", "sent-two"),
+                event(6, "user:alice", "Sent on an earlier visit", "earlier-visit"),
+                event(4, "agent:bob", "Both messages received", "agent-one"),
+                event(5, "user:bob", "Another reader's message", "other-one"),
+            ],
+            connection: params.has("offline") ? "offline" : "online",
+            pendingMessages: [
+                { localId: "pending-one", convoId, body: "Still on this device", createdAt: now + 6000 },
+                {
+                    localId: "failed-one",
+                    convoId,
+                    kind: "file",
+                    body: "",
+                    filename: "example.txt",
+                    createdAt: now + 7000,
+                    attachState: "error",
+                    errorKind: "send_failed",
+                    canRetry: true,
+                },
+            ],
+        };
+    }
     if (parts === "steps") {
         const working = params.get("steps") === "working";
         const failed = params.get("steps") === "fail";
