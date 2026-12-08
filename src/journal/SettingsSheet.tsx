@@ -962,6 +962,33 @@ export function OldLookSwitch(): React.ReactElement {
     );
 }
 
+/** Read the registered name from the same roster as Devices, whenever Account opens. */
+function AccountDeviceValue({
+    client,
+    deviceId,
+}: {
+    client: MatronJournalClient;
+    deviceId: number;
+}): React.ReactElement {
+    const [name, setName] = useState<string>();
+    useEffect(() => {
+        let active = true;
+        void client.listDevices().then(
+            (devices) => {
+                if (active) setName(devices.find((device) => device.device_id === deviceId)?.name?.trim());
+            },
+            () => {
+                // Older journals may not expose a device roster.
+            },
+        );
+        return () => {
+            active = false;
+        };
+    }, [client, deviceId]);
+
+    return <span title={String(deviceId)}>{name || `Device ${deviceId}`}</span>;
+}
+
 export function SettingsSheet({
     client,
     session,
@@ -1091,7 +1118,10 @@ export function SettingsSheet({
     const accountRows: ReadonlyArray<[string, React.ReactNode]> = [
         ["User", session?.username ?? "Signed out"],
         ["Server", session?.serverUrl ? (fullscreen ? new URL(session.serverUrl).host : session.serverUrl) : "—"],
-        ["Device", session ? session.deviceId : "—"],
+        [
+            "Device",
+            session ? <AccountDeviceValue key={session.deviceId} client={client} deviceId={session.deviceId} /> : "—",
+        ],
         ["Connection", connectionLabel],
     ];
     const securitySettings = (

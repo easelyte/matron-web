@@ -38,7 +38,7 @@ const DEVICES: DeviceDTO[] = [
     {
         device_id: 1,
         kind: "client",
-        name: "Browser",
+        name: "alice-laptop",
         created_at: 1,
         lag: 0,
         last_seen_at: Date.now(),
@@ -179,7 +179,7 @@ describe("Settings rows in each look", () => {
         expect(rows.slice(0, 4).map((row) => row.textContent)).toEqual([
             "Useralice",
             "Serverchat.example",
-            "Device1",
+            "Devicealice-laptop",
             "ConnectionConnected",
         ]);
         await act(async () =>
@@ -362,6 +362,23 @@ describe("Settings rows in each look", () => {
             expect(find('[data-two-factor="on"] .mn_SetValue')!.textContent).toBe("On");
             expect(account.textContent).toContain("alice@example.com");
             expect(account.textContent).toContain("https://chat.example");
+        });
+
+        it.each<[string, DeviceDTO[] | undefined]>([
+            ["unnamed device", [{ ...DEVICES[0], name: undefined }, DEVICES[1]]],
+            ["missing device", [DEVICES[1]]],
+            ["unavailable roster", undefined],
+        ])("falls back to Device <id> for %s", async (_description, devices) => {
+            const client = settingsClient();
+            jest.spyOn(client, "listDevices").mockImplementation(async () => {
+                if (!devices) throw new JournalApiError("Not found", 404);
+                return devices;
+            });
+            await open("new", "account", client);
+            const row = [...section("mj-settings-account").querySelectorAll(".mj_SettingsSheet_row")].find(
+                (row) => row.querySelector("span")?.textContent === "Device",
+            );
+            expect(row?.querySelector(".mn_SetValue")?.textContent).toBe("Device 1");
         });
 
         it("keeps Account and Security apart, with their own labels, in the current look", async () => {

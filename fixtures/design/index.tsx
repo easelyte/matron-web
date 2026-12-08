@@ -623,6 +623,9 @@ function mountChats(): void {
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
     if (params.has("settings-screen")) {
+        stub.listDevices = async () => [
+            { device_id: SESSION.deviceId, kind: "client", name: "alice-laptop", connected: true, is_self: true },
+        ];
         stub.loadSettings = async () => undefined;
         stub.accountEmail = async () => ({ email: "alice@example.com", reset_by_email: true });
         stub.isAdmin = async () => false;

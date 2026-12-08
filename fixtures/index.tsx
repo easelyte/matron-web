@@ -2606,7 +2606,7 @@ let opsMode: OpsFixtureMode | null = null;
         {
             device_id: 1,
             kind: "client",
-            name: "Browser",
+            name: "alice-laptop",
             created_at: now - 9 * DAY_MS,
             lag: 0,
             last_seen_at: now,

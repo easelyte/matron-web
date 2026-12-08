@@ -99,6 +99,10 @@ for (const [width, height] of [
                     es.slice(0, 4).map((e) => e.querySelector("span")?.textContent),
                 );
                 check("account row order", labels.join(",") === "User,Server,Device,Connection");
+                check(
+                    "account device name",
+                    (await rows.nth(2).locator(".mn_SetValue").textContent()) === "alice-laptop",
+                );
                 const geometry = await rows.evaluateAll((es) =>
                     es.slice(0, 4).map((e) => e.getBoundingClientRect().height),
                 );
