@@ -15,14 +15,14 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
     box-shadow: var(--matron-shadow-glass);
 }
-.mn_FileCard > header {
+[data-look="new"] .mn_FileCard > header {
     display: flex;
     align-items: center;
     gap: var(--matron-space-3);
     padding: var(--matron-space-3);
     min-width: 0;
 }
-.mn_FileCardBadge {
+[data-look="new"] .mn_FileCardBadge {
     font-size: var(--matron-type-label);
     font-weight: 700;
     padding: var(--matron-space-3);
@@ -30,53 +30,53 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-surface-sunken);
     color: var(--matron-text-secondary);
 }
-.mn_FileCard[data-group="pdf"] .mn_FileCardBadge {
-    background: #f6e0df;
-    color: #913c36;
+[data-look="new"] .mn_FileCard[data-group="pdf"] .mn_FileCardBadge {
+    background: color-mix(in srgb, var(--matron-status-failed) 15%, var(--matron-surface-card));
+    color: var(--matron-status-failed);
 }
-.mn_FileCard:is([data-group="table"], [data-group="office"]) .mn_FileCardBadge {
-    background: #dcebdc;
-    color: #365e3b;
+[data-look="new"] .mn_FileCard:is([data-group="table"], [data-group="office"]) .mn_FileCardBadge {
+    background: color-mix(in srgb, var(--matron-status-done) 15%, var(--matron-surface-card));
+    color: var(--matron-status-done);
 }
-.mn_FileCard[data-group="archive"] .mn_FileCardBadge {
-    background: #f7e7c4;
-    color: #79531b;
+[data-look="new"] .mn_FileCard[data-group="archive"] .mn_FileCardBadge {
+    background: color-mix(in srgb, var(--matron-kind-question) 15%, var(--matron-surface-card));
+    color: var(--matron-kind-question);
 }
-.mn_FileCard[data-group="text"] .mn_FileCardBadge {
-    background: #e4e2f3;
-    color: #535080;
+[data-look="new"] .mn_FileCard[data-group="text"] .mn_FileCardBadge {
+    background: color-mix(in srgb, var(--matron-kind-decision) 15%, var(--matron-surface-card));
+    color: var(--matron-kind-decision);
 }
-.mn_FileCardInfo {
+[data-look="new"] .mn_FileCardInfo {
     flex: 1;
     min-width: 0;
 }
-.mn_FileCardInfo b {
+[data-look="new"] .mn_FileCardInfo b {
     display: flex;
     font-size: var(--matron-type-body);
     font-weight: 600;
     line-height: 1.35;
     white-space: nowrap;
 }
-.mn_FileCardInfo b span:first-child {
+[data-look="new"] .mn_FileCardInfo b span:first-child {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.mn_FileCardInfo b span:last-child {
+[data-look="new"] .mn_FileCardInfo b span:last-child {
     overflow: hidden;
     flex-shrink: 0;
     max-width: 55%;
 }
-.mn_FileCardInfo small {
+[data-look="new"] .mn_FileCardInfo small {
     display: block;
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
 }
-.mn_FileCardActions {
+[data-look="new"] .mn_FileCardActions {
     display: flex;
     flex: none;
     gap: var(--matron-space-2);
 }
-.mn_FileCardActions button {
+[data-look="new"] .mn_FileCardActions button {
     display: grid;
     place-items: center;
     width: var(--matron-height-control);
@@ -84,18 +84,18 @@ Please see LICENSE files in the repository root for full details.
     padding: 0;
     border: 0;
     border-radius: var(--matron-radius-card);
-    background: rgba(0, 0, 0, 0.65);
-    color: white;
+    background: var(--matron-text-secondary);
+    color: var(--matron-surface-card);
     cursor: pointer;
 }
-.mn_FileCardActions button:is(:hover, :focus-visible) {
-    background: rgba(0, 0, 0, 0.8);
+[data-look="new"] .mn_FileCardActions button:is(:hover, :focus-visible) {
+    background: var(--matron-text-primary);
 }
-.mn_FileCardActions svg {
+[data-look="new"] .mn_FileCardActions svg {
     width: 16px;
     height: 16px;
 }
-.mn_FileCardExcerpt {
+[data-look="new"] .mn_FileCardExcerpt {
     border-top: var(--matron-border-hair) solid var(--matron-line-default);
     background: var(--matron-surface-sunken);
     padding: var(--matron-space-4);
@@ -103,7 +103,7 @@ Please see LICENSE files in the repository root for full details.
     overflow: hidden;
     cursor: pointer;
 }
-.mn_FileCardExcerpt pre {
+[data-look="new"] .mn_FileCardExcerpt pre {
     margin: 0;
     font-family: var(--mj-font-family-mono, monospace);
     font-size: var(--matron-type-meta);
@@ -112,13 +112,13 @@ Please see LICENSE files in the repository root for full details.
     text-overflow: ellipsis;
     white-space: pre;
 }
-.mn_FileCardExcerpt table {
+[data-look="new"] .mn_FileCardExcerpt table {
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
     font-size: var(--matron-type-meta);
 }
-.mn_FileCardExcerpt :is(th, td) {
+[data-look="new"] .mn_FileCardExcerpt :is(th, td) {
     padding: var(--matron-space-3);
     border: var(--matron-border-hair) solid var(--matron-line-default);
     text-align: start;
@@ -126,10 +126,10 @@ Please see LICENSE files in the repository root for full details.
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.mn_FileCardExcerpt th {
+[data-look="new"] .mn_FileCardExcerpt th {
     background: var(--matron-surface-card);
 }
-.mn_FileCardTap {
+[data-look="new"] .mn_FileCardTap {
     display: block;
     min-height: var(--matron-height-glass);
     width: 100%;
@@ -139,39 +139,39 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-accent-fill);
     cursor: pointer;
 }
-.mn_FileCardPaper {
+[data-look="new"] .mn_FileCardPaper {
     margin: auto;
     width: min(100%, 220px);
     height: 290px;
     overflow: hidden;
-    background: white;
+    background: var(--matron-surface-card);
     box-shadow: var(--matron-shadow-glass);
 }
-.mn_FileCardPaper canvas {
+[data-look="new"] .mn_FileCardPaper canvas {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: contain;
 }
-.mn_FileCard[data-group="pdf"] [data-preview-pending] {
+[data-look="new"] .mn_FileCard[data-group="pdf"] [data-preview-pending] {
     min-height: 290px;
 }
-.mn_FileCard[data-group="table"] [data-preview-pending] {
+[data-look="new"] .mn_FileCard[data-group="table"] [data-preview-pending] {
     min-height: 120px;
 }
-.mn_FileCard[data-group="text"] [data-preview-pending] {
+[data-look="new"] .mn_FileCard[data-group="text"] [data-preview-pending] {
     min-height: 100px;
 }
 @media (max-width: 700px), (pointer: coarse) {
-    .mn_FileCardActions button {
+    [data-look="new"] .mn_FileCardActions button {
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
     }
-    .mn_FileCardActions svg {
+    [data-look="new"] .mn_FileCardActions svg {
         width: 20px;
         height: 20px;
     }
-    .mn_FileCardPaper {
+    [data-look="new"] .mn_FileCardPaper {
         width: min(100%, 180px);
         height: 240px;
     }
