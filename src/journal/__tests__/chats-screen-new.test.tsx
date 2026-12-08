@@ -761,6 +761,7 @@ describe("chat screen rules", () => {
     it("names the agent by its model family", () => {
         expect(agentName("claude-opus-4", "agent:claude")).toBe("Opus");
         expect(agentName("claude-sonnet", "agent:claude")).toBe("Sonnet");
+        expect(agentName("claude-fable-5", "agent:box-a")).toBe("Fable");
         expect(agentName("gpt-5-codex", "agent:codex")).toBe("Codex");
         expect(agentName(undefined, "agent:claude")).toBe("Claude");
         expect(modelEffortLine("claude-opus-4", "high")).toBe("Opus · high");
@@ -1351,6 +1352,36 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
 
         await act(async () => patchState(client, { conversations: [{ ...CONVERSATION, session_state: "idle" }] }));
         expect(bar().hasAttribute("data-running")).toBe(false);
+    });
+
+    it("shows historical model names, falls back to the box, and leaves the old look alone", async () => {
+        const events = ["claude-opus-5-5", "claude-fable-5", "gpt-5.6-sol", undefined].flatMap(
+            (model, index) =>
+                [
+                    {
+                        seq: 2 * index + 1,
+                        convo_id: "c1",
+                        ts: T + index * 600_000,
+                        sender: "user:alice",
+                        type: "text",
+                        payload: { body: "Review the notes." },
+                    },
+                    {
+                        seq: 2 * index + 2,
+                        convo_id: "c1",
+                        ts: T + index * 600_000 + 1000,
+                        sender: "agent:box-a",
+                        type: "text",
+                        payload: { body: "Ready.", ...(model ? { model } : {}) },
+                    },
+                ] satisfies JournalEvent[],
+        );
+        await render({ conversations: [{ ...CONVERSATION, last_seq: 8, read_up_to_seq: 8 }], events });
+        const names = () =>
+            [...container.querySelectorAll(".mj_SenderName_displayName")].map((name) => name.textContent);
+        expect(names()).toEqual(["box-a", "box-a", "box-a", "box-a"]);
+        await lookOn();
+        expect(names()).toEqual(["Opus", "Fable", "Codex", "box-a"]);
     });
 
     it("names only the agent's own message by its model; other senders keep their names", async () => {
