@@ -224,6 +224,42 @@ it("an asleep box's detail has no account usage and says why CPU and RAM are emp
     expect(container.textContent).toContain("CPU and RAM show while the box is online");
 });
 
+describe("usage resets", () => {
+    const withLines = (lines: NonNullable<BoxStatus["limits"]>["lines"]) =>
+        boxRow(
+            { ...boxA, status: { ...reportA, limits: { as_of: NOW, lines } } },
+            { ...reportA, limits: { as_of: NOW, lines } },
+            undefined,
+            NOW,
+        );
+
+    it("puts each account's reset on its heading once, and drops a model meter's matching reset", () => {
+        const row = withLines([
+            { id: "week_all", label: "Week (all models)", percent: 44, resets: "Sat 4am" },
+            { id: "week_fable", label: "Week · Fable", percent: 0, resets: "Sat 4am" },
+            { id: "codex:codex:secondary", label: "Codex · Weekly", percent: 0, resets: "Tue 3pm" },
+        ]);
+        expect(row.usage.map((group) => [group.label, group.reset])).toEqual([
+            ["Claude", "Sat 4am"],
+            ["Codex", "Tue 3pm"],
+        ]);
+        expect(row.usage.flatMap((group) => group.meters.map((meter) => meter.reset))).toEqual([
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it("keeps a model meter's reset when it differs from the week's", () => {
+        const row = withLines([
+            { id: "week_all", label: "Week (all models)", percent: 44, resets: "Sat 4am" },
+            { id: "week_fable", label: "Week · Fable", percent: 0, resets: "Mon 9am" },
+        ]);
+        expect(row.usage[0].reset).toBe("Sat 4am");
+        expect(row.usage[0].meters.map((meter) => meter.reset)).toEqual([undefined, "Mon 9am"]);
+    });
+});
+
 describe("wake", () => {
     const button = (name: string): HTMLButtonElement | undefined =>
         [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === name);

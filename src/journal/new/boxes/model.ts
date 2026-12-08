@@ -62,6 +62,11 @@ export interface UsageGroup {
     label: string;
     meters: Meter[];
     /**
+     * When the account's week resets ("Sat 4am"), shown once on the provider heading. A meter
+     * keeps its own reset only when it differs from this one.
+     */
+    reset?: string;
+    /**
      * The group's lines were read longer ago than USAGE_STALE_MS (by this provider's own read
      * time, refreshed with newer readings on the same account): "read 2h ago", and its meters show muted. Absent when fresh.
      */
@@ -226,7 +231,12 @@ function usageGroups(status: BoxStatus | undefined, now: number): UsageGroup[] {
     const codexMeters = meters(codex, "Codex");
     const group = (account: "claude" | "codex", label: string, list: Meter[]): UsageGroup => {
         const stale = usageAge(providerAsOf(status, account), now);
-        return { account, label, meters: list, ...(stale ? { stale } : {}) };
+        // The account-wide week is the "Week" meter (Claude) or the only one (Codex).
+        const reset = (list.find((meter) => meter.label === "Week") ?? list[0])?.reset;
+        const meters = list.map(({ reset: own, ...meter }) =>
+            own && own !== reset ? { ...meter, reset: own } : meter,
+        );
+        return { account, label, meters, ...(reset ? { reset } : {}), ...(stale ? { stale } : {}) };
     };
     if (claudeMeters.length) groups.push(group("claude", "Claude", claudeMeters));
     if (codexMeters.length) groups.push(group("codex", "Codex", codexMeters));
