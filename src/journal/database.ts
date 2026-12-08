@@ -493,9 +493,10 @@ export class JournalDatabase {
                 ...(keepStep ? { last_step: previous.last_step } : {}),
                 parent_convo_id: existingParents.get(row.id) ?? incomingParent ?? null,
                 last_ts: row.last_ts ?? row.created_at,
-                // The journal sends no read point. A synced mark's lone count is taken as the mark's own.
+                // The journal sends no read point: -1 when unknown. A synced mark's lone count is taken
+                // as the mark's own.
                 read_up_to_seq:
-                    row.read_up_to_seq ?? (row.unread_count === (this.marked?.(row.id) ? 1 : 0) ? row.last_seq : 0),
+                    row.read_up_to_seq ?? (row.unread_count === (this.marked?.(row.id) ? 1 : 0) ? row.last_seq : -1),
             } satisfies Conversation);
         }
         const meta = transaction.objectStore("meta");
@@ -655,10 +656,14 @@ export class JournalDatabase {
         const conversation = (await requestResult(store.get(conversationId))) as Conversation | undefined;
         if (conversation) {
             // A synced mark's lone count, with no read point known yet (a snapshot sends none), is
-            // taken as the mark's own, as when a snapshot is installed with the mark known.
-            const lone = !conversation.read_up_to_seq && unreadCount === 1 && this.marked?.(conversationId);
+            // taken as the mark's own, as when a snapshot is installed with the mark known. A chat
+            // that began live knows its read point, even 0. A count of 0 means all of it is read.
+            const lone = conversation.read_up_to_seq < 0 && unreadCount === 1 && this.marked?.(conversationId);
             conversation.unread_count = unreadCount;
-            conversation.read_up_to_seq = Math.max(lone ? conversation.last_seq : conversation.read_up_to_seq, upToSeq);
+            conversation.read_up_to_seq = Math.max(
+                lone || !unreadCount ? conversation.last_seq : conversation.read_up_to_seq,
+                upToSeq,
+            );
             store.put(conversation);
         }
         await transactionDone(transaction);

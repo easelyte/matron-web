@@ -428,7 +428,7 @@ describe("Settings sheet (Mac grouped form)", () => {
                 await openSettings(withApi({ settings: reported(), coordinator: consent(true), patchSettings }));
                 expect(spawnToggle()?.getAttribute("aria-checked")).toBe("false");
                 expect(spawnToggle()?.closest("section")?.textContent).toContain("Coordinator");
-                expect(sheet()!.textContent).toContain("Auto-approve spawns and chat invites");
+                expect(sheet()!.textContent).toContain("Auto-approve spawns and chat invites I ask for");
                 await act(async () => spawnToggle()!.click());
                 expect(patchSettings).toHaveBeenLastCalledWith({ auto_approve_coordinator_spawns: true });
                 expect(spawnToggle()?.getAttribute("aria-checked")).toBe("true");

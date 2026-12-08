@@ -6341,14 +6341,16 @@ export class MatronJournalClient {
     private async sendSynced(name: SyncedSetName, conversationId: string, on: boolean): Promise<void> {
         // Keyed per session too, so a write still in flight from before a sign-in never carries this
         // session's choices.
-        const key = this.sessionGen + name + conversationId;
+        const gen = this.sessionGen;
+        const key = gen + name + conversationId;
         this.wanted.set(key, on);
         if (this.sending.has(key)) return;
         const api = this.api;
         const session = this.state.session;
         if (!api || !session) return;
-        // A choice still queued after a sign-out is not sent through the old session.
-        const owns = (): boolean => this.api === api && this.state.session === session;
+        // A choice still queued after a sign-out (which moves the generation at once, before the
+        // api goes) is not sent through the old session.
+        const owns = (): boolean => this.sessionGen === gen && this.api === api;
         this.sending.add(key);
         try {
             let sent: boolean | undefined;
@@ -6401,8 +6403,10 @@ export class MatronJournalClient {
         // browser-local set; the stored cursor stays for when it syncs again.
         this.onJournal[name] = !!delta;
         if (!delta || !session || !api) return;
-        // Signed out (or in again) meanwhile: nothing more from this hello.
-        const owns = (): boolean => this.api === api && this.state.session === session;
+        // Signed out (or in again) meanwhile: nothing more from this hello. A sign-out moves the
+        // generation at once, before the api goes.
+        const gen = this.sessionGen;
+        const owns = (): boolean => this.sessionGen === gen && this.api === api;
         // Counts as of the hello: right unless replayed messages follow, which count again. Taken
         // only once the set is adopted, with no wait before, so a read sent on connect sees the marks.
         const counts = async (): Promise<void> => {
@@ -6458,7 +6462,8 @@ export class MatronJournalClient {
         for (const change of Array.isArray(changes) ? changes : []) {
             const count = change?.unread_count;
             if (db && typeof change.convo_id === "string" && Number.isInteger(count) && count >= 0) {
-                await db.markLocallyRead(change.convo_id, 0, count);
+                // No read point (-1): an unknown one stays unknown, a known one is kept.
+                await db.markLocallyRead(change.convo_id, -1, count);
                 saved = true;
             }
         }
