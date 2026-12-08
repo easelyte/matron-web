@@ -28,6 +28,7 @@
         "design:fidelity": "node scripts/design/measure.mjs",
         "design:chats-list": "node scripts/design/chats-list.mjs",
         "design:menus": "node scripts/design/menus.mjs",
+        "design:composer-type": "node scripts/design/composer-type.mjs",
         "design:composer-width": "node scripts/design/composer-width.mjs",
         "design:chat-lane": "node scripts/design/chat-lane.mjs",
         "design:projects-pages": "node scripts/design/projects-pages.mjs",
