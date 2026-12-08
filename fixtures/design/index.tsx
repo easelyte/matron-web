@@ -893,7 +893,16 @@ function mountChats(): void {
         // `&title=short`: the open chat's title fits one line at every width.
         conversations: CHATS_DEMO_CONVERSATIONS.map((convo) =>
             convo.id !== CHATS_DEMO_SELECTED
-                ? convo
+                ? params.has("missionRows") && convo.id === "c-e1"
+                    ? {
+                          ...convo,
+                          auto_title: convo.title,
+                          title: "Release documentation and verification checklist for the next example package",
+                          mission_num: 13,
+                      }
+                    : params.has("missionRows") && convo.id === "c-f1"
+                      ? { ...convo, mission_num: 14 }
+                      : convo
                 : {
                       ...convo,
                       ...(params.get("parts") === "steps"
