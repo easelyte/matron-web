@@ -134,7 +134,7 @@ export function allowance(history: UsageHistory | undefined, [from, to]: Dates, 
                 const date = dateMs(isoDay(ms));
                 return date >= first && date <= last;
             };
-            const samples = meter.windows.filter((w) => within(w.resetsAt));
+            const samples = meter.windows.filter((w) => !w.endedEarly && within(w.resetsAt));
             const readings = samples.map((w) => 100 - w.unused);
             uncertain ||=
                 samples.some((w) => (w.lastReadingGapS ?? 0) > 12 * 3600) ||

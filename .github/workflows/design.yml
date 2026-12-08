@@ -198,6 +198,7 @@ jobs:
             - run: pnpm design:all-projects-tiles --strict
             - run: pnpm design:usage-overview
             - run: pnpm design:boxes-resets --strict
+            - run: pnpm design:usage-window --strict
             - run: node scripts/design/confirm-sheets.mjs --strict
             # The new frame's rail measured against the prototype's numbers (design/rail-reference.json):
             # tile sizes and pitch, hairlines, badges, rings, state colours and each glyph's drawing.

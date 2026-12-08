@@ -107,3 +107,5 @@ export {
 } from "./HeaderActions";
 
 export { FileCardEvent, fileCardEvent } from "./FileCard";
+
+export { weeklyForBox } from "../boxes/model";

@@ -23,6 +23,7 @@ export interface SessionStatusSheetProps {
     conversation: Conversation;
     status?: SessionStatus;
     boxStatus?: BoxStatus;
+    boxStatuses?: Record<number, BoxStatus>;
     boxName?: string;
     meters: NonNullable<SessionStatus["limits"]>;
     now: number;
@@ -36,6 +37,7 @@ export function SessionStatusSheet({
     conversation,
     status,
     boxStatus,
+    boxStatuses,
     boxName,
     meters,
     now,
@@ -174,6 +176,8 @@ export function SessionStatusSheet({
                     <UsagePanel
                         meters={meters}
                         boxStatus={boxStatus}
+                        boxStatuses={boxStatuses}
+                        boxId={conversation.agent_device_id ?? -1}
                         agentKind={conversation.agent_kind}
                         boxName={boxName}
                         account={account}

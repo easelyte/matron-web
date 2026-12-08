@@ -355,7 +355,15 @@ export function UsageOverview({
                                         >
                                             {bar.unused !== null && <i style={{ height: 100 - bar.unused + "%" }} />}
                                         </div>
-                                        <small>{bar.current ? "Now" : (bar.axis ?? "\u00a0")}</small>
+                                        <small>
+                                            {bar.current ? "Now" : (bar.axis ?? "\u00a0")}
+                                            {bar.endedEarly && (
+                                                <>
+                                                    <br />
+                                                    Ended early
+                                                </>
+                                            )}
+                                        </small>
                                     </div>
                                 ))}
                             </div>

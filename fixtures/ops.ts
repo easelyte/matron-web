@@ -24,12 +24,13 @@ Please see LICENSE files in the repository root for full details.
  *                and box-c share one), bob's 5-hour window spent (so his roomy week is not Most
  *                spare), and a dated usage history with an unknown week, a missing week, an
  *                uncertain week and a per-model week that is not counted as waste.
+ *   usage-window — two boxes on one account during an early weekly reset, with dated history.
  *   loading    — the snapshot never answers (skeletons).
  *   empty      — no agent boxes at all.
  */
 
 export type OpsFixtureMode =
-    "ok" | "problems" | "old-bridge" | "two-boxes" | "fleet" | "usage-data" | "loading" | "empty";
+    "ok" | "problems" | "old-bridge" | "two-boxes" | "fleet" | "usage-data" | "usage-window" | "loading" | "empty";
 
 const NOW = Date.now();
 const M = 60_000;
@@ -395,9 +396,66 @@ function usageDataHistory(): unknown {
     };
 }
 
+/** A new weekly window on one box, while its peer still reports the old one. */
+const windowLine = (percent: number, reset: number) => ({
+    id: "codex:codex:secondary",
+    label: "Codex · Weekly",
+    percent,
+    resets_at: iso(reset),
+});
+function usageWindowDevices(): unknown[] {
+    return [96, 0].map((percent, i) => ({
+        device_id: i + 1,
+        kind: "agent",
+        connected: true,
+        is_self: false,
+        name: i ? "box-b" : "box-a",
+        status: {
+            reported_at: NOW,
+            codex_account: { id: "acct-1", email: "alice@example.com" },
+            limits: { as_of: NOW - (i ? 2 : 1) * M, lines: [windowLine(percent, NOW + (i ? 7 : 2) * D)] },
+        },
+    }));
+}
+function usageWindowHistory(): unknown {
+    const window = (unused: number, reset: number) => ({
+        resets_at: iso(reset),
+        reset_at: reset,
+        week_start: reset - 7 * D,
+        unused,
+        percent: 100 - unused,
+    });
+    return {
+        weeks: 12,
+        accounts: [
+            {
+                key: "codex:account:acct-1",
+                agent: "codex",
+                email: "alice@example.com",
+                boxes: ["box-a", "box-b"],
+                meters: [
+                    {
+                        id: "codex:codex:secondary",
+                        label: "Codex · Weekly",
+                        primary: true,
+                        counts_as_waste: true,
+                        current: { ...window(100, NOW + 7 * D), as_of: NOW },
+                        windows: [
+                            { ...window(4, NOW + 2 * D), reset_at: NOW, ended_early: true, ended_at: NOW },
+                            window(40, NOW - 5 * D),
+                        ],
+                        average_unused: 40,
+                    },
+                ],
+            },
+        ],
+    };
+}
+
 /** GET /usage/history for the fleet: two Claude logins (one with a Fable week) and a Codex box. */
 export function opsUsageHistory(mode: OpsFixtureMode = "fleet"): unknown {
     if (mode === "usage-data") return usageDataHistory();
+    if (mode === "usage-window") return usageWindowHistory();
     const reset = NOW + 4 * D;
     const series = (unused: Array<number | null>) =>
         unused
@@ -467,6 +525,7 @@ export function opsDevices(mode: OpsFixtureMode): unknown[] {
     if (mode === "empty") return [];
     if (mode === "fleet") return fleetDevices();
     if (mode === "usage-data") return usageDataDevices();
+    if (mode === "usage-window") return usageWindowDevices();
     const bridge = {
         device_id: 1,
         kind: "agent",

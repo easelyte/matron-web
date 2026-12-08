@@ -1362,6 +1362,40 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
         },
     );
 
+    it("reconciles the popover's weekly quota with the active account window, not the newest report", async () => {
+        setPane(500);
+        const now = Date.now();
+        const weekly = (percent: number, days: number) => ({
+            id: "codex:codex:secondary",
+            label: "Codex · Weekly",
+            percent,
+            resets_at: new Date(now + days * 86_400_000).toISOString(),
+        });
+        const box = (percent: number, days: number, age: number) => ({
+            reported_at: now,
+            codex_account: { id: "acct-1" },
+            limits: {
+                as_of: now - age,
+                lines: [
+                    weekly(percent, days),
+                    { id: "codex:codex:primary", label: "Codex · 5-hour", percent: percent ? 12 : 35 },
+                ],
+            },
+        });
+        await render({
+            conversations: [{ ...CONVERSATION, agent_kind: "codex" }],
+            sessionStatus: { ...STATUS, limits: [weekly(96, 2)] },
+            boxStatuses: { 7: box(96, 2, 0), 8: box(0, 7, 60_000) },
+        });
+        await lookOn();
+        await settle();
+        await act(async () => header().querySelector<HTMLButtonElement>('button[aria-label="Usage details"]')!.click());
+        const panel = header().querySelector(".mn_UsagePanel")!;
+        expect(panel.querySelector('[aria-label="Weekly"]')?.getAttribute("aria-valuenow")).toBe("0");
+        expect(panel.querySelector('[aria-label="Codex · 5-hour"]')?.getAttribute("aria-valuenow")).toBe("12");
+        expect(panel.textContent).not.toContain("96%");
+    });
+
     it("keeps Files, Compact and the usage in the header on a wide pane", async () => {
         await render({ sessionStatus: STATUS });
         await lookOn();
