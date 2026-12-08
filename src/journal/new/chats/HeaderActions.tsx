@@ -1,0 +1,170 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+import React from "react";
+import type { MatronJournalClient } from "../../client";
+import type { ClientState } from "../../types";
+import type { ConversationRoom } from "../../conversation-rooms";
+import { NotifyMenuItems, RoomsMenuItems, onMenuKeyDown } from "../../ChatHeaderRooms";
+import { AlarmIcon, BellIcon, BellSlashIcon, CodeBracketsIcon, Icon, MarkReadIcon } from "../../icons";
+
+export function NotificationAction({ silenced, onOpen }: { silenced: boolean; onOpen: () => void }) {
+    return (
+        <button
+            className="mj_ConversationMenu_item"
+            type="button"
+            role="menuitem"
+            aria-haspopup="menu"
+            onClick={onOpen}
+        >
+            {silenced ? <BellSlashIcon /> : <BellIcon />}
+            {silenced ? "Notifications · off" : "Notifications"}
+        </button>
+    );
+}
+
+export function CoordinatorActions({
+    phone,
+    notificationRow,
+    allEvents,
+    onRoutines,
+    onAllEvents,
+}: {
+    phone: boolean;
+    notificationRow: React.ReactNode;
+    allEvents: boolean;
+    onRoutines: () => void;
+    onAllEvents: () => void;
+}) {
+    return (
+        <>
+            <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onRoutines}>
+                <AlarmIcon />
+                Routines
+            </button>
+            <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onAllEvents}>
+                {allEvents ? <MarkReadIcon /> : <CodeBracketsIcon />}
+                {allEvents ? "Hide routine events" : "Show all events"}
+            </button>
+            {!phone && notificationRow}
+        </>
+    );
+}
+
+export function ModelEffortAction({ onOpen }: { onOpen: () => void }) {
+    return (
+        <button className="mj_ConversationMenu_item" type="button" role="menuitem" onClick={onOpen}>
+            <Icon strokeWidth="1.5">
+                <path d="M12 3.5l1.9 5.4 5.4 1.9-5.4 1.9L12 18.1l-1.9-5.4-5.4-1.9 5.4-1.9z" />
+                <path d="M18.5 15.5v4M16.5 17.5h4" />
+            </Icon>
+            Model and effort…
+        </button>
+    );
+}
+
+type RowPosition = { left: number; top: number };
+type PanelRef = React.RefObject<HTMLDivElement | null>;
+type OpenerRef = React.RefObject<HTMLButtonElement | null>;
+
+export function NotifyOverflowMenu({
+    client,
+    id,
+    row,
+    phone,
+    notifyPanelRef,
+    closeNotify,
+    openerRef,
+}: {
+    client: MatronJournalClient;
+    id: string;
+    row?: RowPosition;
+    phone: boolean;
+    notifyPanelRef: PanelRef;
+    closeNotify: () => void;
+    openerRef: OpenerRef;
+}) {
+    return (
+        <div
+            ref={notifyPanelRef}
+            style={
+                row && !phone
+                    ? {
+                          position: "fixed",
+                          right: "auto",
+                          left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
+                          top: Math.max(8, Math.min(row.top, window.innerHeight - 350)),
+                      }
+                    : undefined
+            }
+            className="mj_HeaderMenu mj_NotifyMenu"
+            data-look="new"
+            role="menu"
+            aria-label="Notifications"
+            onKeyDown={(event) => onMenuKeyDown(event, closeNotify, openerRef)}
+        >
+            <NotifyMenuItems
+                client={client}
+                convoId={id}
+                newLook
+                levelLabel="Notifications"
+                onPick={(run) => {
+                    closeNotify();
+                    openerRef.current?.focus();
+                    run();
+                }}
+            />
+        </div>
+    );
+}
+
+export function RoomsOverflowMenu({
+    client,
+    state,
+    rooms,
+    row,
+    roomsPanelRef,
+    closeRooms,
+    openerRef,
+}: {
+    client: MatronJournalClient;
+    state: ClientState;
+    rooms: ConversationRoom[];
+    row?: RowPosition;
+    roomsPanelRef: PanelRef;
+    closeRooms: () => void;
+    openerRef: OpenerRef;
+}) {
+    return (
+        <div
+            ref={roomsPanelRef}
+            style={
+                row
+                    ? {
+                          position: "fixed",
+                          left: Math.max(8, Math.min(row.left, window.innerWidth - 280)),
+                          top: row.top,
+                      }
+                    : undefined
+            }
+            className="mj_HeaderMenu mj_RoomsMenu mn_OverflowRoomsMenu"
+            role="menu"
+            aria-label="Agent chat rooms"
+            onKeyDown={(event) => onMenuKeyDown(event, closeRooms, openerRef)}
+        >
+            <RoomsMenuItems
+                client={client}
+                state={state}
+                rooms={rooms}
+                onPick={(run) => {
+                    closeRooms();
+                    run();
+                }}
+            />
+        </div>
+    );
+}

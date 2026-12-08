@@ -1523,11 +1523,11 @@ export class JournalApi {
         return this.json<NumberLookup>(`/lookup?${params.toString()}`, { signal });
     }
 
-    public async media(mediaId: string): Promise<Blob> {
+    public async media(mediaId: string, preview = false): Promise<Blob> {
         // encodeURIComponent leaves "." and ".." intact, and as a whole path segment those would
         // resolve to a different journal path than /media/<id>. No real media id looks like that.
         if (mediaId === "" || mediaId === "." || mediaId === "..") throw new JournalApiError("Media not found", 404);
-        const response = await this.request(`/media/${encodeURIComponent(mediaId)}`);
+        const response = await this.request(`/media/${encodeURIComponent(mediaId)}${preview ? "/preview" : ""}`);
         return new Blob([response.body], { type: inertMediaType(response.headers.get("content-type")) });
     }
 

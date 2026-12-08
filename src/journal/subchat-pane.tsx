@@ -103,7 +103,7 @@ export function SubChatPane({
     // The pane's own media viewer: images and files of this subagent.
     const [viewerMediaId, setViewerMediaId] = useState<string>();
     const viewerOpener = useRef<HTMLElement | null>(null);
-    const mediaCorpus = useMemo(() => buildMediaCorpus(events ?? []), [events]);
+    const mediaCorpus = useMemo(() => buildMediaCorpus(events ?? [], !!chatsSkin), [events, chatsSkin]);
     const openViewer = useCallback((mediaId: string, opener: HTMLElement | null): void => {
         viewerOpener.current = opener;
         setViewerMediaId(mediaId);

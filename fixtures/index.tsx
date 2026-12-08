@@ -3516,6 +3516,8 @@ if (fixtureParams.get("files") === "1") {
     };
 }
 
+client.mediaPreviewUrl = (id) => client.mediaUrl(id);
+
 const container = document.getElementById("matron");
 if (!container) throw new Error("fixture container missing");
 // ?settings=1: Settings → Coordinator with both approval switches, and (with &lock=1) an approval

@@ -19,6 +19,8 @@ import {
     liveTurnOf,
 } from "../../turn-assembly";
 import { asString, type JournalEvent } from "../../types";
+import type { MatronJournalClient } from "../../client";
+import { groupMediaRows, mediaMessage } from "./media-groups";
 import { messageAgentName } from "./screen-model";
 
 const NON_SYSTEM_TYPES = new Set([
@@ -402,12 +404,27 @@ export function groupSystemRows<
     return result;
 }
 
+/** Compose the new look's two row folds without any work in the entry chunk. */
+export function groupTimelineRows<T extends Parameters<typeof groupSystemRows>[0][number]>(
+    rows: readonly T[],
+    visible: readonly JournalEvent[],
+    original: readonly JournalEvent[],
+    client: MatronJournalClient,
+) {
+    return groupMediaRows(groupSystemRows(rows, visible), original, (id) => client.isMediaExpired(id));
+}
+
 /** Without a work card, render the original order rather than promoting all notices below
  * the agent reply. Work-bearing turns retain their existing expandable work and live state. */
 export function systemThreadRows(turns: readonly Turn[], liveLastTurn: boolean): ThreadRow[] {
     const live = liveLastTurn ? liveTurnOf(turns) : undefined;
     return turns.flatMap((turn) => {
-        if (turn === live || turn.items.length || turn.replies.length || !turn.notices.length)
+        if (
+            turn === live ||
+            turn.items.length ||
+            turn.replies.length ||
+            (!turn.notices.length && !turn.events.some(mediaMessage))
+        )
             return threadRows([turn], { liveLastTurn: turn === live }).filter(
                 // Item notices already have an ordered segment inside the agent turn.
                 (row) => row.kind !== "notice" || row.event.type !== "item",

@@ -61,6 +61,22 @@ describe("buildMediaBrowserEntries", () => {
         ]);
     });
 
+    it("includes images in new-look Files, still newest first, and recognizes a video extension", () => {
+        const events = [
+            event(1, "image", { blob_ref: "image-a" }),
+            event(2, "file", { blob_ref: "video-a", filename: "clip.webm", content_type: "application/unknown" }),
+            event(3, "image", { blob_ref: "image-b" }),
+        ];
+        const entries = buildMediaBrowserEntries(events, true);
+        expect(entries.media.map((item) => item.mediaId)).toEqual(["image-b", "image-a"]);
+        expect(entries.files.map((item) => [item.mediaId, item.kind])).toEqual([
+            ["image-b", "raster"],
+            ["video-a", "video"],
+            ["image-a", "raster"],
+        ]);
+        expect(buildMediaBrowserEntries(events).files.map((item) => item.kind)).toEqual(["download"]);
+    });
+
     it("lists each link once, at its newest sighting, with that message's first line", () => {
         const long = "x".repeat(250);
         const entries = buildMediaBrowserEntries([

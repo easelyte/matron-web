@@ -18,7 +18,7 @@ Please see LICENSE files in the repository root for full details.
 //   - audio   → <audio controls>
 //   - download→ metadata + Download card; HTML and unknown types are NEVER rendered inline
 //
-// All rendering reuses the cached `blob:` object URL from `client.mediaUrl` — no re-fetch, no
+// Full viewer bodies reuse the cached `blob:` object URL from `client.mediaUrl` — no re-fetch, no
 // same-origin navigation to /media/:id, and downloads go through `<a href={blob:} download>`.
 import React, {
     type ComponentProps,
@@ -112,7 +112,7 @@ export function isRenderableInViewer(contentType?: string, filename?: string): b
 }
 
 // The gallery corpus = every image/file event with a blob_ref, in timeline order.
-export function buildMediaCorpus(events: readonly JournalEvent[]): MediaItem[] {
+export function buildMediaCorpus(events: readonly JournalEvent[], newLook = false): MediaItem[] {
     const items: MediaItem[] = [];
     for (const event of events) {
         if (event.type !== "image" && event.type !== "file") continue;
@@ -134,7 +134,10 @@ export function buildMediaCorpus(events: readonly JournalEvent[]): MediaItem[] {
             dims: parseMediaDims(event.payload.dims),
             size,
             expired: event.payload.expired === true,
-            kind: mediaRenderKind(isImageEvent, contentType, filename),
+            kind:
+                newLook && !isImageEvent && VIDEO_EXTENSIONS.has(extensionOf(filename))
+                    ? "video"
+                    : mediaRenderKind(isImageEvent, contentType, filename),
             fileKind: fileKindFromMime(contentType),
         });
     }

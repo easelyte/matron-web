@@ -1,0 +1,234 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+[data-look="new"] .mn_MediaCard {
+    --mn-media-cap: 320px;
+    width: min(100%, calc(var(--mn-media-cap) * 1.5));
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: var(--matron-radius-card);
+    box-sizing: border-box;
+}
+
+@media (max-width: 700px) {
+    [data-look="new"] .mn_MediaCard {
+        --mn-media-cap: 240px;
+    }
+}
+
+[data-look="new"] .mn_MediaCard_captioned {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+    box-shadow: var(--matron-shadow-glass);
+}
+
+[data-look="new"] .mn_MediaCard_single {
+    width: min(100%, var(--mn-media-native), calc(var(--mn-media-cap) * var(--mn-media-ratio)));
+}
+
+[data-look="new"] .mn_MediaCard_single.mn_MediaCard_captioned {
+    width: min(
+        100%,
+        calc(var(--mn-media-native) + 2 * var(--matron-border-hair)),
+        calc(var(--mn-media-cap) * var(--mn-media-ratio) + 2 * var(--matron-border-hair))
+    );
+}
+
+[data-look="new"] .mn_MediaSingle {
+    aspect-ratio: var(--mn-media-ratio);
+}
+
+[data-look="new"] .mn_MediaCaption {
+    padding: var(--matron-space-4) var(--matron-space-5);
+    font-size: var(--matron-type-body);
+    line-height: var(--matron-line-body-ratio);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    color: var(--matron-text-primary);
+}
+
+[data-look="new"] .mn_MediaGrid {
+    display: grid;
+    position: relative;
+    gap: var(--matron-space-2);
+    height: var(--mn-media-cap);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+[data-look="new"] .mn_MediaGrid_2 {
+    height: calc(var(--mn-media-cap) / 2);
+    grid-template-rows: minmax(0, 1fr);
+}
+
+[data-look="new"] .mn_MediaGrid_3 {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+[data-look="new"] .mn_MediaGrid_3 > :first-child {
+    grid-row: span 2;
+}
+
+[data-look="new"] .mn_MediaTile {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--matron-surface-sunken);
+    overflow: hidden;
+}
+
+[data-look="new"] .mn_MediaTile_hidden {
+    position: absolute;
+    width: var(--matron-border-hair);
+    height: var(--matron-border-hair);
+    inset: auto 0 0 auto;
+}
+
+[data-look="new"] .mn_MediaTile_hidden:focus-within,
+[data-look="new"] .mn_MediaTile_hidden.mj_EventTile_focused,
+[data-look="new"] .mn_MediaTile_hidden[data-find-match] {
+    width: auto;
+    height: auto;
+    z-index: 1;
+}
+
+[data-look="new"] .mn_MediaImageButton {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    color: inherit;
+}
+
+[data-look="new"] .mn_MediaTile img,
+[data-look="new"] .mn_MediaTile video,
+[data-look="new"] .mn_MediaThumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+}
+
+[data-look="new"] .mn_MediaTile video.mn_MediaPlayer {
+    object-fit: contain;
+}
+
+[data-look="new"] .mn_MediaMore,
+[data-look="new"] .mn_MediaPlay,
+[data-look="new"] .mn_MediaDuration,
+[data-look="new"] .mn_MediaExpand {
+    position: absolute;
+    /* Media can be any colour: this one fixed scrim provides white-icon contrast. */
+    --mn-media-overlay-scrim: rgba(0, 0, 0, 0.65);
+    color: white;
+    background: var(--mn-media-overlay-scrim);
+    display: grid;
+    place-items: center;
+    line-height: 1;
+    border: 0;
+    padding: 0;
+}
+
+[data-look="new"] .mn_MediaMore {
+    inset: 0;
+    width: 100%;
+    font-size: var(--matron-type-title);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MediaPlay {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    border-radius: 50%;
+    font-size: var(--matron-type-body);
+}
+
+[data-look="new"] button.mn_MediaPlay,
+[data-look="new"] .mn_MediaExpand {
+    cursor: pointer;
+}
+
+[data-look="new"] .mn_MediaDuration {
+    bottom: var(--matron-space-3);
+    right: var(--matron-space-3);
+    padding: var(--matron-space-2) var(--matron-space-3);
+    border-radius: var(--matron-radius-card);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_MediaExpand {
+    top: var(--matron-space-2);
+    right: var(--matron-space-2);
+    width: var(--matron-height-glass);
+    height: var(--matron-height-glass);
+    border-radius: var(--matron-radius-card);
+    font-size: var(--matron-type-title);
+}
+
+[data-look="new"] .mn_MediaStatus {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mn_MediaThumb {
+    position: relative;
+    width: var(--matron-height-field);
+    height: var(--matron-height-field);
+    flex: none;
+    overflow: hidden;
+    border-radius: var(--matron-radius-card);
+    background: var(--matron-surface-sunken);
+}
+
+[data-look="new"] .mn_MediaThumb .mn_MediaPlay {
+    width: var(--matron-space-7);
+    height: var(--matron-space-7);
+    font-size: var(--matron-type-label);
+}
+
+[data-look="new"] .mj_MediaViewer_thumb .mn_MediaThumb {
+    width: 100%;
+    height: 100%;
+}
+
+[data-look="new"] .mj_MediaBrowser_file:has(> .mn_MediaThumb) {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaCard) .mj_EventTile_line {
+    background: transparent;
+    padding: 0;
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"] .mn_MediaCard {
+    margin-inline-start: auto;
+}
+
+[data-look="new"] .mn_MediaTile[data-find-match],
+[data-look="new"] .mn_MediaTile.mj_EventTile_focused {
+    outline: var(--matron-border-hair) solid var(--matron-accent-fill);
+    outline-offset: calc(-1 * var(--matron-border-hair));
+}
+
+[data-look="new"] .mn_MediaTile:has(.mn_MediaPlay) {
+    cursor: pointer;
+}

@@ -759,6 +759,8 @@ export class MatronJournalClient {
     private readonly retiredStreamRefs = new Set<string>();
     private readonly mediaUrls = new Map<string, string>();
     private readonly mediaUrlRequests = new Map<string, Promise<string>>();
+    private readonly mediaPreviewUrls = new Map<string, string>();
+    private readonly mediaPreviewRequests = new Map<string, Promise<string>>();
     // File previews: one FilesApi bound to the current session, built lazily on first use
     // and torn down (blob URLs revoked) on sign-out. Mirrors the mediaUrls ownership model.
     private filesApiInstance?: FilesApi;
@@ -1214,6 +1216,10 @@ export class MatronJournalClient {
         this.boxDefaultsErrorAt = 0;
         for (const url of this.mediaUrls.values()) URL.revokeObjectURL(url);
         this.mediaUrls.clear();
+        this.mediaUrlRequests.clear();
+        for (const url of this.mediaPreviewUrls.values()) URL.revokeObjectURL(url);
+        this.mediaPreviewUrls.clear();
+        this.mediaPreviewRequests.clear();
         this.filesApiInstance?.dispose();
         this.filesApiInstance = undefined;
         this.expiredMedia.clear();
@@ -3019,18 +3025,25 @@ export class MatronJournalClient {
     // same commit) share one in-flight request: without the dedupe map each miss fetched the
     // blob again and the loser's object URL was overwritten in the cache — never revoked, a
     // permanent leak of the whole blob.
-    public mediaUrl(mediaId: string): Promise<string> {
-        const cached = this.mediaUrls.get(mediaId);
+    /** Downscaled image URL, cached separately from the original used by the viewer. */
+    public mediaPreviewUrl(mediaId: string): Promise<string> {
+        return this.mediaUrl(mediaId, true);
+    }
+
+    public mediaUrl(mediaId: string, preview = false): Promise<string> {
+        const urls = preview ? this.mediaPreviewUrls : this.mediaUrls;
+        const requests = preview ? this.mediaPreviewRequests : this.mediaUrlRequests;
+        const cached = urls.get(mediaId);
         if (cached) return Promise.resolve(cached);
         if (this.expiredMedia.has(mediaId)) return Promise.reject(new JournalApiError("Media expired", 404));
-        const inflight = this.mediaUrlRequests.get(mediaId);
+        const inflight = requests.get(mediaId);
         if (inflight) return inflight;
         const api = this.api;
         if (!api) return Promise.reject(new Error("Not signed in"));
         const gen = this.sessionGen;
         const request = (async (): Promise<string> => {
             try {
-                const blob = await api.media(mediaId);
+                const blob = await (preview ? api.media(mediaId, true) : api.media(mediaId));
                 const url = URL.createObjectURL(blob);
                 if (this.sessionGen !== gen) {
                     // Signed out mid-fetch: the teardown that revokes cached URLs already ran,
@@ -3038,16 +3051,16 @@ export class MatronJournalClient {
                     URL.revokeObjectURL(url);
                     throw new Error("Not signed in");
                 }
-                this.mediaUrls.set(mediaId, url);
+                urls.set(mediaId, url);
                 return url;
             } catch (error) {
                 if (isMediaExpiredError(error) && this.sessionGen === gen) this.expiredMedia.add(mediaId);
                 throw error;
             } finally {
-                this.mediaUrlRequests.delete(mediaId);
+                if (this.sessionGen === gen) requests.delete(mediaId);
             }
         })();
-        this.mediaUrlRequests.set(mediaId, request);
+        requests.set(mediaId, request);
         return request;
     }
 
