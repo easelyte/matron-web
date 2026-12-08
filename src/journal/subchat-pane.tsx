@@ -20,7 +20,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { usePersistedSplit } from "./use-persisted-split";
 import { ChatsLookContext } from "./chats-look";
 import { RichTextContext } from "./markdown";
-import { lookAttribute } from "./look";
+import { lookAttribute, useLook } from "./look";
 import type { MatronJournalClient } from "./client";
 import { ChevronLeftIcon, CloseIcon } from "./icons";
 import { buildMediaCorpus, MediaViewer, MediaViewerContext, type MediaViewerContextValue } from "./media-viewer";
@@ -64,6 +64,7 @@ export function SubChatPane({
     transcript: (events: JournalEvent[], client: MatronJournalClient) => SubChatRow[];
 }): React.ReactElement {
     const chatsSkin = useContext(ChatsLookContext);
+    const chatsLook = useLook("chats");
     const covering = paneCoversChat(area, Boolean(chatsSkin));
     const child = conversations.find((conversation) => conversation.id === childId);
     const siblings = useMemo(() => childrenOf(conversations, parentId), [conversations, parentId]);
@@ -216,7 +217,7 @@ export function SubChatPane({
             )}
             {covering && chatsSkin && <chatsSkin.HelperPaneScrim client={client} />}
             <aside
-                {...(chatsSkin ? lookAttribute("new") : {})}
+                {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
                 ref={asideRef}
                 className={`mj_SubChatPane${covering ? " mj_SubChatPane_covering" : ""}`}
                 style={style}

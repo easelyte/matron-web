@@ -21,6 +21,7 @@ Please see LICENSE files in the repository root for full details.
  */
 
 import { PrototypeIcon } from "../new/prototype-icon";
+import { useLook } from "../look";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MatronJournalClient } from "../client";
@@ -81,6 +82,7 @@ export function ChatTasksPane({
     const [creating, setCreating] = useState(false);
     // The new tasks look: the item opened inside the pane, if any (null: the list).
     const newLook = useTasksLook();
+    const tasksLook = useLook("tasks");
     const [openNum, setOpenNum] = useState<number | null>(null);
     const [mode, setMode] = useState<SidebarMode>();
     const cover = newLook && mode === "cover";
@@ -229,7 +231,7 @@ export function ChatTasksPane({
                 ref={paneRef}
                 className="mj_ChatTasks"
                 aria-label="Tasks and decisions"
-                {...(newLook ? { "data-look": "new" } : {})}
+                {...(newLook ? { "data-look": "new" } : tasksLook === "current" ? { "data-palette": "current" } : {})}
                 onKeyDown={(event) => {
                     if (event.key !== "Escape" || event.defaultPrevented) return;
                     if (!coversChat) return;

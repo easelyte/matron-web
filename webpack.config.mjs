@@ -180,13 +180,13 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
-                    // The new look's drawings and primitives are used by most of its lazy screens.
-                    // Without this group every screen's chunk carried its own copy of the full
-                    // drawing set; one shared download is fetched once and cached.
+                    // Share the new look's drawings, primitives and compatibility palette across
+                    // lazy screens. Keep the palette imports at the look boundaries (including
+                    // the skins), but extract the CSS here instead of emitting a copy per screen.
                     newLookShared: {
                         name: "new-look-shared",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/]new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/]primitives\.tsx)$/,
+                        test: /[\\/]src[\\/]journal[\\/]new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/]primitives\.tsx|legacy-palette\.pcss)$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,

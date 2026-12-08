@@ -2538,7 +2538,7 @@ function ConversationListView({
                 ref={listPanelRef}
                 className="mj_ConversationListPanel"
                 aria-label="Room list"
-                {...(chatsOn ? lookAttribute("new") : {})}
+                {...(chatsOn ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
             >
                 <header
                     className="mj_ConversationListHeader"
@@ -10308,12 +10308,13 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     const [feedback, showFeedback] = useState<Feedback>();
     const shellLook = useLook("shell");
     const channelsLook = useLook("channels");
+    const chatsLook = useLook("chats");
     const shellHistory = useShellHistory(client, undefined, shellLook === "new");
     const installedWindow = useInstalledWindow();
     const addressNotFound = shellLook === "new" && shellHistory.unresolved !== null;
     const leftPanel = useLeftPanelResize(
         shellLook === "new",
-        useLook("chats") === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
+        chatsLook === "new" ? CHATS_LIST_DEFAULT_WIDTH : LEFT_PANEL_DEFAULT_WIDTH,
     );
     const [draftReloadTicks, setDraftReloadTicks] = useState<Record<string, number>>({});
     const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
@@ -10702,7 +10703,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 {...(chatsSkin && state.coordinatorConvoId && state.selectedConversationId === state.coordinatorConvoId
                     ? { "data-coordinator": "" }
                     : {})}
-                {...(chatsSkin ? lookAttribute("new") : {})}
+                {...(chatsSkin ? lookAttribute("new") : chatsLook === "current" ? { "data-palette": "current" } : {})}
             >
                 {channelChat ? (
                     <ChannelChatHeader client={client} state={state} />

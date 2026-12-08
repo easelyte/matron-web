@@ -38,6 +38,7 @@ import { type BoxDefaults, type DeviceDTO } from "../../types";
 import { useFocusTrap } from "../../use-focus-trap";
 import { PillButton, PopoverMenu, type MenuCloseReason } from "../primitives/primitives";
 import { canWake, capacityLine, pickerBoxes, stateWord, type PickerBox } from "./model";
+import "../legacy-palette.pcss";
 import "./newsession.pcss";
 
 const BAD_FOLDER = "That folder doesn’t exist on the box.";

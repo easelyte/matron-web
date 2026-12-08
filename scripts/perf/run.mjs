@@ -180,6 +180,21 @@ function bundleSizes() {
             );
         }
     }
+    // The palette is imported at each lazy look boundary, but must be emitted only once.
+    const paletteChunks = files
+        .filter((file) => file.endsWith(".css"))
+        .filter((file) =>
+            JSON.parse(fs.readFileSync(path.join(assets, `${file}.map`), "utf8")).sources.some((source) =>
+                source.endsWith("/src/journal/new/legacy-palette.pcss"),
+            ),
+        );
+    if (
+        paletteChunks.length !== 1 ||
+        !/^new-look-shared\./.test(paletteChunks[0]) ||
+        entry.includes(paletteChunks[0])
+    ) {
+        throw new Error(`Expected legacy-palette.pcss only in new-look-shared, found: ${paletteChunks.join(", ")}`);
+    }
     const sizeOf = (list) =>
         list.reduce(
             (acc, f) => {
