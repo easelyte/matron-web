@@ -787,6 +787,16 @@ try {
                             return tile.querySelectorAll(":scope > .mj_SenderName").length;
                         });
                     });
+                    const names = await page.evaluate(() =>
+                        [3100, 3106, 3109].map(
+                            (id) =>
+                                document
+                                    .querySelector(`[data-event-id="${id}"]`)
+                                    ?.closest(".mj_EventTile")
+                                    ?.querySelector(".mj_SenderName_displayName")?.textContent,
+                        ),
+                    );
+                    check("agent sender models and legacy box fallback", names.join(",") === "Fable,Opus,box-a", names);
                     check(
                         "folded author runs across cards, agent and user",
                         headers.join(",") === "1,0,1,1,1",

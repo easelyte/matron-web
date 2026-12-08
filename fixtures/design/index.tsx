@@ -1469,13 +1469,13 @@ function mountChats(): void {
     if (params.get("parts") === "lane") {
         const reply = state.events.find((event) => event.seq === 2000)!;
         const queue = state.events.find((event) => event.type === "prompt" && event.payload.kind === "queued_release")!;
-        const message = (seq: number, body: string): JournalEvent => ({
+        const message = (seq: number, body: string, model?: string): JournalEvent => ({
             seq,
             ts: CHATS_DEMO_NOW + seq,
             convo_id: selected,
             sender: "agent:alice",
             type: "text",
-            payload: { body, from: "assistant" },
+            payload: { body, from: "assistant", ...(model ? { model } : {}) },
         });
         state.events.push(
             {
@@ -1517,7 +1517,7 @@ function mountChats(): void {
                 sender: "user:alice",
                 payload: { body: "Please review the notes.", from: "user" },
             },
-            message(3100, "alice: Starting the review."),
+            message(3100, "alice: Starting the review.", "claude-fable-5"),
             {
                 ...reply,
                 seq: 3101,
@@ -1546,15 +1546,15 @@ function mountChats(): void {
                 sender: "agent:bob",
                 payload: { command: "Check example", exit_code: 0, snippet: "Passed" },
             },
-            message(3105, "alice: Review complete."),
-            { ...message(3106, "bob: Notes confirmed."), sender: "agent:bob" },
+            message(3105, "alice: Review complete.", "claude-fable-5"),
+            { ...message(3106, "bob: Notes confirmed.", "claude-opus-5-5"), sender: "agent:bob" },
             message(3107, "alice: Thanks for checking."),
             {
                 ...message(3108, "Please record the results."),
                 sender: "user:alice",
                 payload: { body: "Please record the results.", from: "user" },
             },
-            message(3109, "alice: Results recorded."),
+            { ...message(3109, "alice: Results recorded."), sender: "agent:box-a" },
         );
     }
     (client as unknown as { state: ClientState }).state = state;

@@ -19,6 +19,7 @@ import {
     liveTurnOf,
 } from "../../turn-assembly";
 import { asString, type JournalEvent } from "../../types";
+import { messageAgentName } from "./screen-model";
 
 const NON_SYSTEM_TYPES = new Set([
     "text",
@@ -299,7 +300,11 @@ export function groupableSystemEvent(event: JournalEvent): boolean {
 function turnHeaderEvent(turn: Turn): JournalEvent | undefined {
     const first = turn.events[0];
     const message = turn.answer[0];
-    return message && first?.sender !== message.sender ? message : first;
+    return message &&
+        first &&
+        (first.sender !== message.sender || messageAgentName(first) !== messageAgentName(message))
+        ? message
+        : first;
 }
 
 /** Only actual messages advance the author run. Cards may introduce a run before
@@ -325,7 +330,11 @@ export function authorRun() {
         if (isMessage) {
             const previous = intro ?? message;
             const continuation =
-                !own && !!previous && !isOperatorEvent(previous) && sameTimelineSection(previous, event);
+                !own &&
+                !!previous &&
+                !isOperatorEvent(previous) &&
+                sameTimelineSection(previous, event) &&
+                messageAgentName(previous) === messageAgentName(event);
             message = event;
             intro = undefined;
             return own ? fallback : continuation;
