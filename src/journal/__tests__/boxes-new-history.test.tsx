@@ -121,8 +121,8 @@ describe("historyRows", () => {
         ]);
         expect(rows[0].sub).toBe("2 boxes on one login: box-a, box-b");
         expect(rows[2].sub).toBe("box-c");
-        expect(rows.map((r) => r.average)).toEqual([24, 90, 65]);
-        expect(rows.map((r) => r.level)).toEqual(["low", "high", "high"]);
+        expect(rows.map((r) => r.average)).toEqual([null, null, null]);
+        expect(rows.map((r) => r.level)).toEqual(["low", "low", "low"]);
     });
 
     it("pairs weeks by order: newest finished week next to this one, gaps only at the old end", () => {

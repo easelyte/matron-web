@@ -225,6 +225,65 @@ try {
                 errors.push(key + ": " + error.message);
             }
         }
+    // Exercise the dated journal fixture separately from the prototype layout measurements.
+    if (!write) {
+        for (const width of [390, 1440]) {
+            const { page, context } = await openPage(browser, {
+                viewport: { width, height: 844 },
+                now: NOW,
+                theme: "light",
+                url:
+                    base +
+                    "/?screen=for-you&state=list&view=list&ops=usage-data&look.shell=new&look.boxes=new&theme=light&platform=web",
+            });
+            try {
+                if (width === 390) {
+                    await page.getByRole("button", { name: /^More/ }).click();
+                    await page.locator(".mn_ShellMore_row", { hasText: "Boxes" }).first().click();
+                } else await page.getByRole("button", { name: "Boxes", exact: true }).click();
+                await page.getByRole("tab", { name: /^Usage( history)?$/ }).click();
+                const row = page.locator(".mn_UoWeekRow").first();
+                await row.waitFor({ timeout: 3000 });
+                const columns = row.locator(".mn_UoWeekColumn");
+                if ((await columns.count()) !== 13) throw new Error("Expected 12 dated weeks and current week");
+                const gap = columns.nth(4);
+                const uncertain = columns.nth(7);
+                if (
+                    !(await gap.evaluate(
+                        (el) =>
+                            el.getBoundingClientRect().height > 0 &&
+                            getComputedStyle(el).borderTopStyle === "dashed" &&
+                            getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)" &&
+                            !el.querySelector("i") &&
+                            el.getAttribute("aria-label").includes("no reading"),
+                    ))
+                )
+                    throw new Error("Unknown week must be a visible gap in its dated slot");
+                if (
+                    !(await uncertain.evaluate(
+                        (el) =>
+                            getComputedStyle(el).borderTopStyle === "dashed" &&
+                            el.querySelector("i")?.getBoundingClientRect().height > 0 &&
+                            el.getAttribute("aria-label").includes("last reading 14h before reset"),
+                    ))
+                )
+                    throw new Error("Uncertain week must have a dashed reading and accessible label");
+                if (
+                    await row
+                        .locator("header")
+                        .innerText()
+                        .then((t) => !t.includes("Average waste"))
+                )
+                    throw new Error("Missing waste average");
+                await row.scrollIntoViewIfNeeded();
+                await page.screenshot({ path: path.join(out, "weekly-" + width + ".png") });
+            } catch (error) {
+                errors.push("weekly " + width + ": " + error.message);
+            } finally {
+                await context.close();
+            }
+        }
+    }
     if (write) fs.writeFileSync(referenceFile, JSON.stringify(reference, null, 4) + "\n");
     else {
         fs.writeFileSync(path.join(out, "measurements.json"), JSON.stringify(results, null, 4) + "\n");

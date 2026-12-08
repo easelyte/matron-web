@@ -454,8 +454,9 @@ function defaultModelFor(defaults: BoxDefaults | undefined, agent: "claude" | "c
 /** Boxes on one login are one account; without an identity, each box is its own. */
 function accountKey(deviceId: number, status: BoxStatus | undefined, provider: UsageGroup["account"]): string {
     if (provider === "codex") {
-        const id = readCodexAccount(status?.codex_account)?.id;
-        return id ? `codex:account:${id}` : `codex:box:${deviceId}`;
+        const login = readCodexAccount(status?.codex_account);
+        const email = login?.email?.trim().toLowerCase();
+        return login?.id ? `codex:account:${login.id}` : email ? `codex:email:${email}` : `codex:box:${deviceId}`;
     }
     const email = readClaudeAccount(status?.account)?.email.trim().toLowerCase();
     const org = boundedString(status?.account?.org_id, 128);

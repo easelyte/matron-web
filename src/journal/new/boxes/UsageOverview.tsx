@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { UsageHistory } from "./history";
+import { historyRows, type UsageHistory } from "./history";
 import {
     allowance,
     DAY,
@@ -88,6 +88,7 @@ export function UsageOverview({
     const [from, to] = dates;
     const data = useMemo(() => ranked(tokens, group, [from, to]), [tokens, group, from, to]);
     const bins = useMemo(() => allowance(history.data, [from, to], today), [history.data, from, to, today]);
+    const weeks = useMemo(() => (history.data ? historyRows(history.data, today) : []), [history.data, today]);
     const label = dateLabel(from) + (from === to ? "" : " – " + dateLabel(to));
     const incomplete = from < isoDay(today - 6 * DAY) || to > isoDay(today);
     const basis =
@@ -323,6 +324,46 @@ export function UsageOverview({
                     </div>
                 </section>
             </article>
+            {weeks.length > 0 && (
+                <section className="mn_UoWeekly" aria-label="Weekly allowance history">
+                    <header>
+                        <b>Weekly allowance history</b>
+                        <small>Last 12 weeks · unused at reset</small>
+                    </header>
+                    {weeks.map((row) => (
+                        <article key={row.key} className="mn_UoWeekRow">
+                            <header>
+                                <b>{row.title}</b>
+                                {row.average !== null && <small>Average waste {row.average}%</small>}
+                            </header>
+                            <small>{row.sub}</small>
+                            <div className="mn_UoWeekChart">
+                                {row.bars.map((bar) => (
+                                    <div className="mn_UoWeekPeriod" key={bar.key}>
+                                        <div
+                                            className={
+                                                "mn_UoWeekColumn" +
+                                                (bar.unused === null
+                                                    ? " mn_UoUnknown"
+                                                    : bar.uncertain || bar.current
+                                                      ? " mn_UoPartial"
+                                                      : "")
+                                            }
+                                            role="img"
+                                            aria-label={bar.title}
+                                            title={bar.title}
+                                        >
+                                            {bar.unused !== null && <i style={{ height: 100 - bar.unused + "%" }} />}
+                                        </div>
+                                        <small>{bar.current ? "Now" : (bar.axis ?? "\u00a0")}</small>
+                                    </div>
+                                ))}
+                            </div>
+                        </article>
+                    ))}
+                    <small>Dashed: unknown or partial data · filled: used allowance</small>
+                </section>
+            )}
         </div>
     );
 }

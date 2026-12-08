@@ -442,6 +442,21 @@ describe("most spare with per-provider freshness, Codex logins and vetoes", () =
         expect(spare(rowsOf({ 1: codex(70, undefined, NOW - H), 2: codex(10), 3: codex(50) }))).toEqual([2]);
     });
 
+    it("groups Codex email-only logins, but prefers IDs when supplied", () => {
+        const codex = (percent: number, email: string, id?: string): BoxStatus => ({
+            reported_at: NOW,
+            limits: { as_of: NOW, lines: [codexWeek(percent, 4 * D)] },
+            codex_account: { email, id },
+        });
+        const statuses = {
+            1: codex(10, "alice@example.com"),
+            2: codex(10, "ALICE@example.com"),
+            3: codex(50, "bob@example.com"),
+        };
+        expect(spare(rowsOf(statuses))).toEqual([1, 2]);
+        expect(spare(rowsOf({ ...statuses, 2: codex(20, "alice@example.com", "acct-2") }))).toEqual([1]);
+    });
+
     it("never picks an account whose 5-hour window is spent", () => {
         const claude = (percent: number, session: number | null, email: string): BoxStatus => ({
             reported_at: NOW,
@@ -612,6 +627,7 @@ describe("usage history on a week axis", () => {
             current: current(),
             windows: [win(1, 20, true, 14 * 3600), win(2, 30, true, 11 * 3600), win(3, 40, true, (3 * D) / 1000)],
             average_unused: 30,
+            counts_as_waste: true,
         });
         const row = historyRows(h, NOW_H)[0];
         const [w3, w2, w1] = row.bars.slice(9, 12);
@@ -640,8 +656,8 @@ describe("usage history on a week axis", () => {
         expect(rowFor(false)).toMatchObject({ waste: false, average: null, level: "low" });
         expect(rowFor(false).bars[11].unused).toBe(90);
         expect(rowFor(true)).toMatchObject({ waste: true, average: 90, level: "high" });
-        // A journal that does not say: every meter counts, as before.
-        expect(rowFor()).toMatchObject({ waste: true, average: 90, level: "high" });
+        // An older journal still has bars, but no explicit waste designation.
+        expect(rowFor()).toMatchObject({ waste: false, average: null, level: "low" });
     });
 
     it("groups Codex by login: one account for its boxes, named by plan", () => {
@@ -728,7 +744,16 @@ describe("usage history on a week axis", () => {
             expect(container.querySelectorAll(".mn_UoColumn")).toHaveLength(7);
             expect(container.querySelector(".mn_UoPartial")).not.toBeNull();
             expect(container.querySelector(".mn_UoUnknown")).not.toBeNull();
-            expect(container.textContent).not.toContain("Fable");
+            const weekly = container.querySelector(".mn_UoWeekly")!;
+            expect(weekly.textContent).toContain("Fable");
+            expect(weekly.textContent).toContain("Average waste 40%");
+            expect(weekly.textContent).not.toContain("Average waste 95%");
+            const bars = weekly.querySelectorAll(".mn_UoWeekRow:first-of-type .mn_UoWeekColumn");
+            expect(bars).toHaveLength(13);
+            expect(bars[10].classList.contains("mn_UoUnknown")).toBe(true);
+            expect(bars[10].children).toHaveLength(0);
+            expect(bars[11].classList.contains("mn_UoPartial")).toBe(true);
+            expect(bars[11].getAttribute("aria-label")).toContain("last reading 14h before reset");
         });
 
         it("an older journal's history shows only available readings", () => {
@@ -736,6 +761,8 @@ describe("usage history on a week axis", () => {
             act(() => root.render(<UsageOverview history={{ phase: "ok", data: h }} now={NOW_H} onRetry={() => {}} />));
             expect(container.querySelectorAll(".mn_UoColumn")).toHaveLength(7);
             expect(container.textContent).toContain("Partial data");
+            expect(container.querySelector(".mn_UoWeekly")!.textContent).not.toContain("Average waste");
+            expect(container.querySelectorAll(".mn_UoWeekColumn.mn_UoPartial")).toHaveLength(1);
         });
     });
 });
