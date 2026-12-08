@@ -1676,6 +1676,27 @@ function chatsPartsState(parts: string | null, convoId: string): Partial<ClientS
             type,
             payload,
         });
+        if (params.get("steps") === "gap") {
+            // Three agent turns that open with a steps row, a media card and a bubble: the gap
+            // under each sender line must be the same.
+            const later = (e: JournalEvent, minutes: number): JournalEvent => ({ ...e, ts: e.ts + minutes * 60000 });
+            return {
+                events: [
+                    event(1, "text", { body: "Please inspect the example package.", from: "user" }, true),
+                    event(3, "tool_output", { command: "rg sample", exit_code: 0 }),
+                    event(4, "tool_output", { command: "cat example.txt", exit_code: 0 }),
+                    later(
+                        event(5, "image", {
+                            blob_ref: "fixture-landscape-640-480-1",
+                            dims: { width: 640, height: 480 },
+                            content_type: "image/svg+xml",
+                        }),
+                        3,
+                    ),
+                    later(event(6, "text", { body: "The sample inspection is complete.", from: "assistant" }), 6),
+                ],
+            };
+        }
         return {
             events: [
                 event(1, "text", { body: "Please inspect the example package.", from: "user" }, true),
