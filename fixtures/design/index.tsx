@@ -338,6 +338,8 @@ function stubSpawnRequests(client: MatronJournalClient, data: DesignItems): void
 }
 
 function stubClient(client: MatronJournalClient): void {
+    // The Sent fixture's first two messages were sent from this page; the rest came from elsewhere.
+    if (params.get("parts") === "sent") client.sentThisSession = (id) => id === "sent-one" || id === "sent-two";
     // The fixtures carry no file bytes: an image attachment shows a plain stand-in chart, the same
     // on every run, so the detail's preview has something to draw.
     const realMediaUrl = client.mediaUrl.bind(client);
@@ -1450,6 +1452,42 @@ function mountChats(): void {
 
 function chatsPartsState(parts: string | null, convoId: string): Partial<ClientState> {
     const now = CHATS_DEMO_NOW;
+    if (parts === "sent") {
+        const event = (seq: number, sender: string, body: string, localId?: string): JournalEvent => ({
+            seq,
+            convo_id: convoId,
+            ts: now + seq * 1000,
+            sender,
+            type: "text",
+            payload: { body, ...(localId ? { local_id: localId } : {}) },
+        });
+        return {
+            session: { ...SESSION, username: "alice" },
+            events: [
+                event(1, "user:alice", "Earlier imported message"),
+                event(2, "user:alice", "First fixture message", "sent-one"),
+                event(3, "user:alice", "Second fixture message", "sent-two"),
+                event(6, "user:alice", "Sent on an earlier visit", "earlier-visit"),
+                event(4, "agent:bob", "Both messages received", "agent-one"),
+                event(5, "user:bob", "Another reader's message", "other-one"),
+            ],
+            connection: params.has("offline") ? "offline" : "online",
+            pendingMessages: [
+                { localId: "pending-one", convoId, body: "Still on this device", createdAt: now + 6000 },
+                {
+                    localId: "failed-one",
+                    convoId,
+                    kind: "file",
+                    body: "",
+                    filename: "example.txt",
+                    createdAt: now + 7000,
+                    attachState: "error",
+                    errorKind: "send_failed",
+                    canRetry: true,
+                },
+            ],
+        };
+    }
     if (parts === "steps") {
         const working = params.get("steps") === "working";
         const failed = params.get("steps") === "fail";

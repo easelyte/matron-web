@@ -51,6 +51,7 @@
         "design:chat-surfaces": "node scripts/design/chat-surfaces.mjs",
         "design:chat-find": "node scripts/design/chat-find.mjs",
         "design:chat-message-menu": "node scripts/design/chat-message-menu.mjs",
+        "design:chat-sent": "node scripts/design/chat-sent.mjs",
         "design:chat-recall-developer": "node scripts/design/chat-recall-developer.mjs",
         "design:rich-text": "node scripts/design/rich-text.mjs",
         "design:rich-text-chips": "node scripts/design/rich-text-chips.mjs",
