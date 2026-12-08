@@ -3036,7 +3036,7 @@ export class MatronJournalClient {
     // selection. `null ?? prev` would resolve to prev, so the clear needs the explicit === null arm.
     public openTrackerView(
         opts: {
-            view?: "missions" | "inbox" | "memories" | "search";
+            view?: "missions" | "inbox" | "memories" | "search" | "settings";
             itemId?: number | null;
             missionId?: number | null;
             memoryName?: string | null;

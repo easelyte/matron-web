@@ -52,7 +52,7 @@ import type { ClientState } from "../../types";
 import { isInstalledWindow, subscribeInstalledWindow } from "./installed-window";
 
 export type ShellScreen =
-    "coordinator" | "projects" | "for-you" | "chats" | "channels" | "memories" | "search" | "ops" | "more";
+    "coordinator" | "projects" | "for-you" | "chats" | "channels" | "memories" | "search" | "ops" | "settings" | "more";
 export type NumberKind = "item" | "mission" | "project";
 
 /** What an address names. `tab` is the tab inside the screen, when the address carries one. */
@@ -97,6 +97,7 @@ const SCREEN_TITLES: Record<ShellScreen, string> = {
     search: "Search",
     ops: "Boxes",
     more: "More",
+    settings: "Settings",
 };
 
 const SCREENS = new Set<string>(Object.keys(SCREEN_TITLES));
@@ -170,6 +171,7 @@ export function routeFromState(state: RouteState, username: string, tab?: string
     const view = state.trackerView;
     if (view?.open) {
         const kind = view.view ?? "inbox";
+        if (kind === "settings") return screenLocation("settings", tab);
         const screen: ShellScreen =
             kind === "missions"
                 ? "projects"
@@ -373,13 +375,18 @@ export async function applyRoute(
                     if (client.getSnapshot().selectedConversationId) client.clearSelection();
                     return { ok: true };
                 case "for-you":
-                    client.openTrackerView({ view: "inbox", ...CLEAR_SELECTION });
-                    return { ok: true };
                 case "projects":
-                    client.openTrackerView({ view: "missions", ...CLEAR_SELECTION });
-                    return { ok: true };
+                case "settings":
                 case "memories":
-                    client.openTrackerView({ view: "memories", ...CLEAR_SELECTION });
+                    client.openTrackerView({
+                        view:
+                            route.screen === "for-you"
+                                ? "inbox"
+                                : route.screen === "projects"
+                                  ? "missions"
+                                  : route.screen,
+                        ...CLEAR_SELECTION,
+                    });
                     return { ok: true };
                 case "search":
                     client.openSearch();

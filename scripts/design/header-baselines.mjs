@@ -18,6 +18,7 @@ const settings = async (page, group) => {
         await page.getByTestId("shell-tab-bar").getByRole("button", { name: /^More/ }).click();
         await page.locator(".mn_ShellMore_row", { hasText: "Settings" }).click();
     } else await page.locator(".mj_NavRail_settings").click();
+    await page.locator(".mn_SettingsScreen .mn_Settings").waitFor();
     if (group) await page.locator(`.mn_SetNav_item[data-group="${group}"]`).click();
 };
 const navigate = async (page, name) => {
@@ -34,7 +35,7 @@ const cases = [
         head: ".mn_SetHead",
         title: ".mn_SetHead_title",
         sub: ".mn_SetHead_sub",
-        right: ".mn_SetDone",
+        right: ".mn_ShellHistory",
         widths: [1440, 1024],
     },
     {
@@ -234,6 +235,7 @@ try {
                 const { page, context, errors } = await openPage(browser, {
                     viewport: { width, height: 900 },
                     theme,
+                    installed: spec.name === "settings",
                     now: "2026-06-10T10:42:00Z",
                     url: `${base}/?${spec.query}&${looks}&platform=${width < 600 ? "iphone" : "web"}&theme=${theme}`,
                 });
@@ -332,9 +334,9 @@ try {
                     if (result.controls.some(off)) problems.push("button centre");
                     if (errors.length) problems.push(...errors);
                     if (spec.name === "settings") {
-                        // Desktop prototype: relative to the header's left edge, not the window
-                        // (the app uses a sheet). Its Settings page has no Done action; the
-                        // standard .colh button, measured with "Done", is 59 by 28.
+                        // Desktop prototype: relative to the page header, not the window.
+                        // The routed screen has no Done action. Exercise the installed
+                        // window's Back/Forward controls instead.
                         if (
                             result.title.size !== 20 ||
                             result.title.line !== 28 ||
@@ -343,7 +345,7 @@ try {
                             result.head.padding !== "14px 18px 10px"
                         )
                             problems.push("prototype typography/padding");
-                        if (result.controls[0]?.h !== 28 || result.controls[0]?.w !== 59) problems.push("Done box");
+                        if (result.controls[0]?.h !== 28 || result.controls[0]?.w !== 56) problems.push("History box");
                         for (const [edge, expected] of Object.entries({ title: 18, search: 6, label: 182 }))
                             if (Math.abs(result.edges[edge] - expected) > 0.5) problems.push(edge + " edge");
                     }

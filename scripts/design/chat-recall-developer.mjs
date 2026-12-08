@@ -53,7 +53,7 @@ const settings = async (page, phone = false) => {
     } else {
         await page.locator(".mj_NavRail_settings").click();
     }
-    await page.locator(".mn_Settings").waitFor();
+    await page.locator(".mn_SettingsScreen .mn_Settings").waitFor();
 };
 try {
     for (const theme of ["light", "dark"]) {
@@ -94,7 +94,8 @@ try {
             await toggle.click();
             assert.equal(await toggle.getAttribute("aria-checked"), "true");
             await page.screenshot({ path: path.join(out, `settings-${theme}.png`) });
-            await page.getByRole("button", { name: "Done", exact: true }).click();
+            await page.locator('.mj_NavRail [data-nav="conversations"]').click();
+            await page.locator(".mn_SettingsScreen").waitFor({ state: "detached" });
             assert.equal(await cards.count(), 2);
             const first = cards.first();
             const dimensions = await first.locator("summary").evaluate((el) => {
@@ -111,7 +112,8 @@ try {
             await settings(page);
             await page.locator('button[data-group="developer"]').click();
             await toggle.click();
-            await page.getByRole("button", { name: "Done", exact: true }).click();
+            await page.locator('.mj_NavRail [data-nav="conversations"]').click();
+            await page.locator(".mn_SettingsScreen").waitFor({ state: "detached" });
             assert.equal(await cards.count(), 0);
         });
         await check(

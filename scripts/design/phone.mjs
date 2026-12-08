@@ -105,23 +105,23 @@ export const PAGES = {
     },
     settings: {
         params: "screen=for-you&state=list&view=list",
-        go: fromMore("Settings", ".mn_Settings"),
-        wait: ".mn_Settings",
-        tabBar: true,
+        go: fromMore("Settings", ".mn_SettingsScreen .mn_Settings"),
+        wait: ".mn_SettingsScreen .mn_Settings",
+        tabBar: false,
     },
     "settings-group": {
         params: "screen=for-you&state=list&view=list",
         go: async (page) => {
-            await fromMore("Settings", ".mn_Settings")(page);
+            await fromMore("Settings", ".mn_SettingsScreen .mn_Settings")(page);
             await page.locator(".mn_SetNav_item", { hasText: "Appearance" }).click();
         },
-        wait: '.mn_Settings[data-page="group"]',
+        wait: '.mn_SettingsScreen .mn_Settings[data-page="group"]',
         tabBar: false,
     },
     "settings-people": {
         params: "screen=chats&list=1&people-settings=list",
         go: async (page) => {
-            await fromMore("Settings", ".mn_Settings")(page);
+            await fromMore("Settings", ".mn_SettingsScreen .mn_Settings")(page);
             await page.locator('.mn_SetNav_item[data-group="people"]').click();
         },
         wait: ".mn_People_contact",
@@ -849,9 +849,9 @@ async function main() {
                                 caret: "hide",
                             });
                         if (name === "settings") {
-                            await tabBar(tab).getByRole("button", { name: /^More/ }).click();
+                            await tab.locator(".mn_SetScreenBack").click();
                             await tab.locator(".mn_ShellMore").waitFor();
-                            if (await tab.locator(".mn_Settings").isVisible())
+                            if (await tab.locator(".mn_SettingsScreen").isVisible())
                                 found.inset.push("Settings stayed open after tab navigation");
                         }
                         const n = Object.values(found).reduce((s, a) => s + a.length, 0);

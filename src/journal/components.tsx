@@ -417,11 +417,18 @@ import { type ListPlace, useWindowedList } from "./windowing";
 
 import { readSplit, usePersistedSplit } from "./use-persisted-split";
 
-const NAV_VIEW = { search: "search", projects: "missions", decisions: "inbox", memories: "memories" } as const;
-const NAV_KEY_FOR_VIEW: Record<"missions" | "inbox" | "memories" | "search", NavKey> = {
+const NAV_VIEW = {
+    search: "search",
+    projects: "missions",
+    decisions: "inbox",
+    memories: "memories",
+    settings: "settings",
+} as const;
+const NAV_KEY_FOR_VIEW: Record<"missions" | "inbox" | "memories" | "search" | "settings", NavKey | "settings"> = {
     missions: "projects",
     inbox: "decisions",
     memories: "memories",
+    settings: "settings",
     search: "search",
 };
 const LEFT_PANEL_SIZE_KEY = "matron_sidebar_width";
@@ -1517,8 +1524,8 @@ interface ConversationRowProps {
     isSubagent: boolean;
     /** The last subagent row under its parent: the tree connector ends there. */
     isLastSubagent: boolean;
-    /** The row's one-line preview (Developer view: the snippet's words; otherwise the activity). */
-    preview: string;
+    /** Developer view shows the snippet's words instead of the activity. */
+    developerView: boolean;
     /** A journal pin row: the pin's glyph + label lead, the conversation's title goes secondary. */
     pin?: ConvoPin;
     selected: boolean;
@@ -1548,7 +1555,7 @@ const ConversationRow = React.memo(function ConversationRow({
     conversation,
     isSubagent,
     isLastSubagent,
-    preview,
+    developerView,
     pin,
     selected,
     unread,
@@ -1570,6 +1577,10 @@ const ConversationRow = React.memo(function ConversationRow({
     actions,
 }: ConversationRowProps): React.ReactElement {
     const outcomeStatus = isSubagent ? accessibleOutcome(classifyOutcome(conversation)) : undefined;
+    // Preview parsing belongs inside the memoised row, not on every parent render.
+    const preview = developerView
+        ? snippetText(conversation.snippet)
+        : previewLine({ ...conversation, worker: workerKind(conversation) });
     // The new Chats look draws its own row (box avatar, running ring, state line, time on the right).
     const chatsSkin = useContext(ChatsLookContext);
     const name = chatsSkin && coordinator ? "Coordinator" : pin ? pin.label : conversationTitle(conversation);
@@ -1745,10 +1756,12 @@ function ConversationListView({
     client,
     state,
     width,
+    settingsHost,
 }: {
     client: MatronJournalClient;
     state: ClientState;
     width: number;
+    settingsHost?: HTMLDivElement | null;
 }): React.ReactElement {
     const [developerView] = useShowTheWork();
     const [query, setQuery] = useState("");
@@ -1776,7 +1789,8 @@ function ConversationListView({
     // A contact invite sheet opens over Settings or over the chats, and takes that screen's look.
     const settingsLook = useLook("settings");
     const chatsLook = useLook("chats");
-    const inviteSheetLook = accountOpen ? settingsLook : chatsLook;
+    const routedSettings = state.trackerView?.open && state.trackerView.view === "settings";
+    const inviteSheetLook = accountOpen || routedSettings ? settingsLook : chatsLook;
     const [newSessionOpen, setNewSessionOpen] = useState(false);
     const shellLook = useLook("shell");
     // Channels is its own destination only in the new frame with its own look on.
@@ -1811,13 +1825,9 @@ function ConversationListView({
         (conversationId: string, left: number, top: number, opener: HTMLElement) => void
     >(() => undefined);
     const longPressControllerRef = useRef<LongPressController | undefined>(undefined);
-    const childOutcomesRef = useRef(
-        new Map(
-            state.conversations
-                .filter(isSubChat)
-                .map((conversation) => [conversation.id, classifyOutcome(conversation)] as const),
-        ),
-    );
+    // The effect below records the first snapshot without announcing it. No need to
+    // classify every subagent again on each render just to initialise an existing ref.
+    const childOutcomesRef = useRef(new Map<string, OutcomeClassification>());
     const [outcomeAnnouncement, setOutcomeAnnouncement] = useState<string>();
     const [, forceDayTick] = useReducer((n) => n + 1, 0);
 
@@ -1891,11 +1901,19 @@ function ConversationListView({
         if (restoreFocus) conversationMenuOpenerRef.current?.focus();
     }, []);
 
-    // The new frame's ⌘, in the installed window.
-    useShortcutCommand("openSettings", () => {
+    const openSettings = (): void => {
         setNewSessionOpen(false);
-        setAccountOpen(true);
-    });
+        if (settingsLook === "new" && shellLook === "new") {
+            selectNav("settings");
+            moreNavigation?.leaveMore();
+        } else {
+            closeConversationMenu();
+            setAccountOpen(true);
+        }
+    };
+
+    // The new frame's ⌘, in the installed window.
+    useShortcutCommand("openSettings", openSettings);
     // ⌘N and ⇧⌘F (shortcuts.ts). Like the Mac, search-all-chats acts only on Conversations,
     // where its field is.
     useShortcutCommand("newSession", () => {
@@ -2204,7 +2222,7 @@ function ConversationListView({
 
     // Nav rail: which section is current, and the unread total it badges (archived rows excluded;
     // a row marked unread by hand counts once, like its own badge dot).
-    const navActive: NavKey = state.trackerView?.open
+    const navActive: NavKey | "settings" = state.trackerView?.open
         ? NAV_KEY_FOR_VIEW[state.trackerView.view ?? "inbox"]
         : state.opsView?.open
           ? "ops"
@@ -2229,9 +2247,18 @@ function ConversationListView({
     const needsYouTotal = (state.inboxItems ?? []).filter(needsUser).length;
     // The Projects badge: what needs the user across the missions (the Mac's Missions total).
     const projectsNeedsYouTotal = projectsNeedsYou(state.inboxItems, state.missions);
-    const closeSettings = useCallback(() => setAccountOpen(false), []);
+    const closeSettings = (): void => {
+        setAccountOpen(false);
+        if (routedSettings) {
+            if (moreNavigation?.canBack) moreNavigation.back();
+            else {
+                client.closeTrackerView();
+                if (phoneWide) moreNavigation?.openMore();
+            }
+        }
+    };
     const closeCoordinatorSheet = (): void => {
-        if (coordinatorSheet?.fromSettings) setAccountOpen(true);
+        if (coordinatorSheet?.fromSettings && !routedSettings) setAccountOpen(true);
         setCoordinatorSheet(null);
     };
     const coordinatorConversation = state.coordinatorConvoId
@@ -2311,12 +2338,6 @@ function ConversationListView({
     ): React.ReactElement => {
         const selected = state.selectedConversationId === conversation.id;
         const overrideUnread = state.unreadOverrideIds.has(conversation.id) && conversation.unread_count === 0;
-        // Developer view off: the preview never shows a command line or markdown source — a tool
-        // call reads as its activity ("Reading paths.py…"), anything else as one line of prose.
-        // Developer view on keeps the snippet's words, with only the markdown dropped.
-        const preview = developerView
-            ? snippetText(conversation.snippet)
-            : previewLine({ ...conversation, worker: workerKind(conversation) });
         // Items this conversation raised that wait on the user, and the "New" marker on a session
         // that arrived unasked and has not been opened (a room's title, or a child's parent link,
         // can land after the mark).
@@ -2376,7 +2397,7 @@ function ConversationListView({
                 collapsedCount={collapsedSubagentCount}
                 collapsedUnread={collapsedSubagentUnread}
                 isLastSubagent={isLastSubagent}
-                preview={preview}
+                developerView={developerView}
                 agents={chatAgents}
                 coordinator={conversation.id === coordinatorId}
                 actions={rowActions}
@@ -2425,7 +2446,7 @@ function ConversationListView({
         ) : null;
 
     // `fromTabBar`: the phone tab bar, as opposed to the rail.
-    const selectNav = (key: NavKey, fromTabBar = false): void => {
+    const selectNav = (key: NavKey | "settings", fromTabBar = false): void => {
         setAccountOpen(false);
         closeConversationMenu();
         if (key === "conversations") {
@@ -2472,6 +2493,15 @@ function ConversationListView({
         channels: channelsUnreadTotal,
     };
     const Rail = shellLook === "new" ? NewNavRail : NavRail;
+    const settingsPanel = (accountOpen || (routedSettings && !coordinatorSheet && !moreNavigation?.more)) && (
+        <SettingsSheet
+            fullscreen={Boolean(routedSettings && settingsLook === "new")}
+            client={client}
+            setAccountOpen={setAccountOpen}
+            setCoordinatorSheet={setCoordinatorSheet}
+            onClose={closeSettings}
+        />
+    );
     return (
         <div
             className={`mj_Sidebar_outerWrapper ${mainSurfaceOpen(state) ? "mj_Sidebar_mobileHidden" : ""}`}
@@ -2520,8 +2550,8 @@ function ConversationListView({
                 }}
                 connection={state.connection}
                 onSettings={() => {
-                    setNewSessionOpen(false);
-                    setAccountOpen((open) => !open);
+                    if (accountOpen && !routedSettings) setAccountOpen(false);
+                    else openSettings();
                 }}
             />
             {shellLook === "new" && (
@@ -2534,11 +2564,8 @@ function ConversationListView({
                     channels={channelsOn}
                     onCoordinator={openCoordinatorNav}
                     onSelect={(key) => selectNav(key, true)}
-                    onMore={closeSettings}
-                    onSettings={() => {
-                        setNewSessionOpen(false);
-                        setAccountOpen(true);
-                    }}
+                    onMore={() => setAccountOpen(false)}
+                    onSettings={openSettings}
                 />
             )}
             <nav
@@ -2762,34 +2789,7 @@ function ConversationListView({
                     />
                 </div>
             </nav>
-            {accountOpen && (
-                <SettingsSheet
-                    client={client}
-                    session={state.session}
-                    connection={state.connection}
-                    notices={state.userSettingsUnsupported ? undefined : state.userSettings?.notices}
-                    noticesError={state.userSettingsError}
-                    autoArchiveDays={state.userSettingsUnsupported ? undefined : state.userSettings?.auto_archive_days}
-                    autoArchiveError={state.autoArchiveError}
-                    onAutoArchiveChange={(days) => void client.setAutoArchiveDays(days)}
-                    onLoadSettings={() => void client.loadSettings()}
-                    onNoticesChange={(value) => void client.setNoticesSetting(value)}
-                    onChooseCoordinator={() => {
-                        setAccountOpen(false);
-                        setCoordinatorSheet({ kind: "chooser", fromSettings: true });
-                    }}
-                    onOpenRoutines={() => {
-                        setAccountOpen(false);
-                        setCoordinatorSheet({ kind: "routines", fromSettings: true });
-                    }}
-                    onSignOut={() => {
-                        setAccountOpen(false);
-                        void client.signOut();
-                    }}
-                    onClose={closeSettings}
-                    phoneSectionTabs={shellLook === "new" && phoneWide && shellTabBarVisible(state)}
-                />
-            )}
+            {routedSettings ? settingsHost && createPortal(settingsPanel, settingsHost) : settingsPanel}
             {newSessionOpen &&
                 (newSessionLook === "new" ? (
                     <NewSessionSheetNew client={client} onClose={() => setNewSessionOpen(false)} />
@@ -2827,7 +2827,7 @@ function ConversationListView({
                                 return;
                             }
                             setCoordinatorSheet(null);
-                            if (fromSettings) setAccountOpen(true);
+                            if (fromSettings && !routedSettings) setAccountOpen(true);
                         });
                     }}
                 />
@@ -3192,6 +3192,11 @@ const CONVERSATION_LIST_IGNORED_STATE = new Set<keyof ClientState>([
     "chatTasks",
     "focusTarget",
     "chatSearch",
+    // Settings subscribes to its own data only while open.
+    "userSettings",
+    "userSettingsUnsupported",
+    "userSettingsError",
+    "autoArchiveError",
 ]);
 
 export function sameStateExcept(
@@ -3212,6 +3217,7 @@ const ConversationList = React.memo(
     (previous, next) =>
         previous.client === next.client &&
         previous.width === next.width &&
+        previous.settingsHost === next.settingsHost &&
         sameStateExcept(previous.state, next.state, CONVERSATION_LIST_IGNORED_STATE),
 );
 
@@ -10414,7 +10420,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     useEffect(() => {
         if (!hasParent || !parentId) return undefined;
         const onKey = (event: KeyboardEvent): void => {
-            if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (event.key !== "Escape" || event.defaultPrevented || state.trackerView?.view === "settings") return;
             // Any inner overlay still mounted → it owns this press; defer.
             if (
                 document.querySelector(
@@ -10428,7 +10434,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [hasParent, parentId, client]);
+    }, [hasParent, parentId, client, state.trackerView?.view]);
 
     // The new frame binds its own keys (Alt+digit in a browser tab, the full set in the installed
     // window); the current frame keeps today's.
@@ -10521,6 +10527,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
     // The task sidebar under the file preview, in the new tasks look.
     const tasksBeneath = tasksLook && sidePane?.kind === "tasks" && !!state.chatTasks;
     const chatAreaRef = useRef<HTMLDivElement>(null);
+    const [settingsHost, setSettingsHost] = useState<HTMLDivElement | null>(null);
     const chatArea = useChatArea(appContent, chatAreaRef, sidePane?.kind === "subchat");
 
     // Back and Forward in the installed window: one set, in the header of what is on screen.
@@ -10754,7 +10761,12 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
                     <div ref={appContent} className="mj_App">
-                        <ConversationList client={client} state={state} width={leftPanel.width} />
+                        <ConversationList
+                            client={client}
+                            state={state}
+                            width={leftPanel.width}
+                            settingsHost={settingsHost}
+                        />
                         <div
                             className="mj_ResizeHandle mj_ResizeHandle--horizontal"
                             data-id="lp-resizer"
@@ -10770,6 +10782,11 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         >
                             {addressNotFound ? (
                                 <AddressNotFound onHome={() => client.openTrackerView({ view: "inbox" })} />
+                            ) : state.trackerView?.open && state.trackerView.view === "settings" ? (
+                                <div
+                                    ref={setSettingsHost}
+                                    style={{ display: "flex", flex: 1, minWidth: 0, minHeight: 0 }}
+                                />
                             ) : state.trackerView?.open ? (
                                 <TrackerPane client={client} state={state} />
                             ) : state.opsView?.open ? (

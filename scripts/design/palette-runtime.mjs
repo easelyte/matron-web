@@ -147,7 +147,9 @@ const cases = [
         "screen=for-you&state=list&view=list",
         async (page) => {
             await page.locator(".mj_NavRail_settings").click();
-            await page.locator('[role="dialog"][aria-label="Settings"][aria-busy="true"]').waitFor();
+            await page.waitForURL("**/app/settings");
+            await page.locator('[role="status"][aria-label="Settings"][aria-busy="true"]').waitFor();
+            if (await page.locator(".mj_SettingsScrim").count()) throw new Error("Settings loading opened a sheet");
         },
     ],
     [
@@ -155,7 +157,7 @@ const cases = [
         "screen=for-you&state=list&view=list",
         async (page) => {
             await page.locator(".mj_NavRail_settings").click();
-            await page.locator(".mn_Settings").waitFor();
+            await page.locator(".mn_SettingsScreen .mn_Settings").waitFor();
             await page.locator(".mn_SetNav_item", { hasText: "Appearance" }).click();
             await page.locator(".mj_SettingsSheet_appearance").waitFor();
         },
