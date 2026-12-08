@@ -80,7 +80,7 @@ jobs:
             - run: pnpm design:sw-update
             - run: pnpm design:chat-recall-developer --strict
             # The activity pill in the new Chats look: 8px above the bar, level with the jump arrow,
-            # and fixed while the thread scrolls.
+            # fixed while the thread scrolls, and with a visibility-aware elapsed-action clock.
             - run: pnpm design:chat-activity --strict
             - run: pnpm design:voice-bar
             - run: pnpm design:chat-drop
@@ -184,6 +184,7 @@ jobs:
             - run: pnpm design:composer-type --strict
             # Every non-reader chat row fills the prototype lane at phone and desktop widths.
             - run: pnpm design:chat-lane --strict
+            - run: pnpm design:chat-sent --strict
             - run: pnpm design:steps-card --strict
             # The Projects page, project page and mission page against the prototype's numbers
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off

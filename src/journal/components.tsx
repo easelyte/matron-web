@@ -7113,11 +7113,8 @@ function EventRow({
 }): React.ReactElement {
     // A bridge notice row is its own one-line row: no sender header, no grouping, never an own bubble.
     const skin = useContext(ChatsLookContext);
-    const compactCard =
-        skin &&
-        event.type === "permission_request" &&
-        ["agent_chat", "agent_spawn"].includes(asString(event.payload.kind));
-    const noticeRow = isSystemNoticeEvent(event) || skin?.quietSystemEvent(event) || compactCard;
+    const decoration = skin?.eventRowDecoration(event, client);
+    const noticeRow = decoration?.noticeRow ?? isSystemNoticeEvent(event);
     const own = !noticeRow && event.sender.startsWith("user:");
     const liRef = useRef<HTMLLIElement>(null);
     const handlers = rowHandlers(event, () => liRef.current);
@@ -7180,18 +7177,11 @@ function EventRow({
                             isReadOnly={isReadOnly}
                             resolvedAction={resolvedAction}
                         />
-                        {skin &&
-                            noticeRow &&
-                            !compactCard &&
-                            !systemNotice(event) &&
-                            !(
-                                event.type === "routine" &&
-                                event.payload.action === "fired" &&
-                                !skin.quietNoticeFailure(event)
-                            ) && <time className="mj_SystemRow_time">{formatClockTime(event.ts)}</time>}
+                        {decoration?.noticeTime}
                     </div>
                 </div>
             </div>
+            {decoration?.receipt}
         </li>
     );
 }
@@ -8174,19 +8164,10 @@ function Timeline({
         !!state.coordinatorConvoId &&
         state.selectedConversationId === state.coordinatorConvoId &&
         !allCoordinatorEvents;
-    const visibleEvents = useMemo(() => {
-        const events = chatsSkin?.quietTranscript(unfoldedEvents) ?? unfoldedEvents;
-        return quietCoordinator
-            ? events.filter(
-                  (event) =>
-                      !chatsSkin?.quietSystemEvent(event) ||
-                      event.type === "permission_request" ||
-                      event.type === "spawn_outcome" ||
-                      event.type === "item" ||
-                      chatsSkin?.quietNoticeFailure(event),
-              )
-            : events;
-    }, [unfoldedEvents, chatsSkin, quietCoordinator]);
+    const visibleEvents = useMemo(
+        () => chatsSkin?.quietTranscript(unfoldedEvents, quietCoordinator) ?? unfoldedEvents,
+        [unfoldedEvents, chatsSkin, quietCoordinator],
+    );
     // Side labels (ours / theirs) only make sense once another person has written into the room;
     // two of the user's own agents keep their box names. Computed once per event list, not per row.
     const roomWithPerson = useMemo(() => state.events.some((event) => isPersonSender(event.sender)), [state.events]);
@@ -9042,7 +9023,9 @@ function Timeline({
                                         </div>
                                     </div>
                                 </div>
-                                <span className="mj_SendingLabel">Sending…</span>
+                                <span className="mj_SendingLabel">
+                                    {chatsSkin?.pendingMessageLabel(state.connection) ?? "Sending…"}
+                                </span>
                             </li>
                         );
                     })}
