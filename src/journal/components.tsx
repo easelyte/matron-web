@@ -7474,12 +7474,16 @@ function AgentTurnRow({
         );
     };
     const renderSegment = (segment: Turn["segments"][number], index: number): React.ReactNode =>
-        segment.kind === "message"
-            ? block(segment.event)
-            : renderSteps(segment.items, index === lastStepIndex && !appendLive, segment.items[0].id);
-    const visibleMatchSeqs = findMatches
-        ? new Set([...breaks, ...turn.answer, ...turn.errors].map((event) => event.seq))
-        : undefined;
+        segment.kind === "steps"
+            ? renderSteps(segment.items, index === lastStepIndex && !appendLive, segment.items[0].id)
+            : block(segment.event);
+    const blockEvents = [
+        ...breaks,
+        ...turn.answer,
+        ...turn.errors,
+        ...(newLook ? turn.notices.filter((event) => event.type === "item") : []),
+    ];
+    const visibleMatchSeqs = findMatches ? new Set(blockEvents.map((event) => event.seq)) : undefined;
     const hiddenMatches = findMatches
         ? turn.events
               .filter(
@@ -7504,7 +7508,7 @@ function AgentTurnRow({
             className={`mj_EventTile mj_EventTile_lastInSection mj_AgentTurn${helperThread ? " mj_AgentTurn_helper" : ""}${
                 highlightedSeq !== undefined &&
                 turn.events.some((event) => event.seq === highlightedSeq) &&
-                ![...turn.breaks, ...turn.answer, ...turn.errors].some((event) => event.seq === highlightedSeq)
+                !blockEvents.some((event) => event.seq === highlightedSeq)
                     ? " mj_EventRow_searchHighlighted"
                     : ""
             }`}
@@ -7557,7 +7561,7 @@ function AgentTurnRow({
                                 developerView={false}
                             />
                         ))}
-                        {breaks.map(block)}
+                        {breaks.filter((event) => !newLook || event.type !== "item").map(block)}
                         {turn.errors.map((event) => (
                             <TurnBlock
                                 key={event.seq}
