@@ -291,4 +291,19 @@ describe("unread counts from marked-unread changes", () => {
         await sending;
         expect(i.api.setSynced).toHaveBeenCalledTimes(1);
     });
+
+    it("a chat that began live keeps its read point when another device marks it", async () => {
+        const { i } = await markedChat();
+        i.onJournal.unread_marks = true;
+        const z = (): Conversation => i.state.conversations.find((conversation) => conversation.id === "z")!;
+        await i.handleFrame({ ...agentText(6), convo_id: "z" });
+        expect(z().unread_count).toBe(1);
+        await i.handleFrame({
+            kind: "unread_marks",
+            changes: [{ convo_id: "z", marked_unread: true, unread_count: 1 }],
+            at: 3,
+        });
+        await i.handleFrame({ ...agentText(7), convo_id: "z" });
+        expect(z().unread_count).toBe(2);
+    });
 });

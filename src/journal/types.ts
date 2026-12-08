@@ -219,6 +219,7 @@ export interface Conversation {
     /** The agent box that manages this conversation (`GET /snapshot`); null for legacy rows. */
     agent_device_id?: number | null;
     last_ts?: number;
+    /** -1 when unknown: a snapshot row with unread messages, as the journal sends no read point. */
     read_up_to_seq: number;
     /** A room's owner plus joined participant device ids (`/snapshot`, membership `convo_meta`);
      *  absent on a conversation that was never an agent-chat room. */
