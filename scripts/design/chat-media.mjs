@@ -27,7 +27,8 @@ const close = (a, b) => Math.abs(a - b) <= 1;
 const now = Date.parse("2026-06-10T10:42:00Z");
 const portrait = "fixture-landscape-360-600-1";
 const hidden = "fixture-landscape-640-480-10";
-const url = (theme, look) => `${base}/?screen=chats&look.chats=${look}&look.shell=new&media=1&theme=${theme}`;
+const url = (theme, look, cases = "normal") =>
+    `${base}/?screen=chats&look.chats=${look}&look.shell=new&media=1&mediaCases=${cases}&theme=${theme}`;
 const calls = (page) => page.evaluate(() => window.fixtureMediaCalls);
 const imagesLoaded = async (locator) => {
     await locator.scrollIntoViewIfNeeded();
@@ -38,6 +39,185 @@ const imagesLoaded = async (locator) => {
         .evaluate((img) => img.decode());
 };
 const bounds = (loc) => loc.boundingBox();
+
+async function checkTiles(page, name, width, normal = false) {
+    const visibleTiles = page.locator(".mn_MediaTile:not(.mn_MediaTile_hidden)");
+    const painted = (el) => {
+        const visible = (node) =>
+            !!node &&
+            getComputedStyle(node).visibility === "visible" &&
+            getComputedStyle(node).display !== "none" &&
+            node.getBoundingClientRect().width > 0;
+        const img = el.querySelector("img");
+        const video = el.querySelector("video");
+        const face = el.querySelector(".mn_MediaNoPreview");
+        return (
+            (visible(img) && img.naturalWidth > 0) ||
+            (visible(video) && video.readyState >= 2) ||
+            (visible(face) &&
+                visible(face.querySelector("svg")) &&
+                ((el.closest(".mn_MediaGrid") && el.clientWidth < 120) ||
+                    ([...face.querySelectorAll("span")].length === 2 &&
+                        [...face.querySelectorAll("span")].every((span) => visible(span) && span.textContent.trim()))))
+        );
+    };
+    const ids = await visibleTiles.evaluateAll((tiles) => tiles.map((tile) => tile.dataset.mediaEvent));
+    check(name + " all expected visible tiles mounted", ids.length === (normal ? 12 : 4));
+    let narrow = 0;
+    for (const id of ids) {
+        const media = page.locator(`.mn_MediaTile[data-media-event="${id}"]`);
+        await media.scrollIntoViewIfNeeded();
+        check(name + ` tile ${id} never blank`, !!(await media.evaluate(painted)));
+        const metrics = await media.evaluate((el) => {
+            const rect = (node) => node?.getBoundingClientRect().toJSON();
+            const actions = el.querySelector(".mn_MediaActions");
+            const download = actions?.querySelector(".mn_MediaDownload");
+            const expand = actions?.querySelector(".mn_MediaExpand");
+            const topmost = (button) => {
+                if (!button || getComputedStyle(button).opacity === "0") return false;
+                const r = button.getBoundingClientRect();
+                return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button") === button;
+            };
+            return {
+                tile: rect(el),
+                grid: !!el.closest(".mn_MediaGrid"),
+                download: rect(download),
+                expand: rect(expand),
+                order: download?.nextElementSibling === expand,
+                icons: [...(actions?.querySelectorAll("button svg") ?? [])].map(rect),
+                expandTopmost: topmost(expand),
+                downloadTopmost: topmost(download),
+            };
+        });
+        const size = width === 390 ? 44 : 32;
+        const icon = width === 390 ? 20 : 16;
+        const onlyExpand = metrics.grid && metrics.tile.width < 2 * size + 4 + 12 + 16;
+        if (onlyExpand) narrow++;
+        check(
+            name + ` tile ${id} button geometry and order`,
+            !!metrics.expand &&
+                !!metrics.download &&
+                metrics.order &&
+                metrics.expandTopmost &&
+                close(metrics.expand.width, size) &&
+                close(metrics.expand.height, size) &&
+                close(metrics.tile.right - metrics.expand.right, 6) &&
+                close(metrics.expand.top - metrics.tile.top, 6) &&
+                (onlyExpand
+                    ? metrics.download.width === 0
+                    : metrics.downloadTopmost &&
+                      close(metrics.download.width, size) &&
+                      close(metrics.download.height, size) &&
+                      close(metrics.expand.left - metrics.download.right, 4) &&
+                      close(metrics.download.top, metrics.expand.top)) &&
+                metrics.icons.every((r, index) =>
+                    onlyExpand && index === 0 ? r.width === 0 : close(r.width, icon) && close(r.height, icon),
+                ),
+        );
+    }
+    if (normal) check(name + " narrow grid test exercised on phone", width !== 390 || narrow > 0);
+}
+
+async function checkFailures(page, name, cases) {
+    const tile = (seq) => page.locator(`.mn_MediaTile[data-media-event="${seq}"]`);
+    const cards = page.locator(".mn_MediaCard");
+    check(name + " four failure cards", (await cards.count()) === 4);
+    await checkTiles(page, name, page.viewportSize().width);
+    const expected =
+        cases === "images"
+            ? [
+                  [15, "Image unavailable"],
+                  [17, "Image unavailable"],
+              ]
+            : [
+                  [18, "Can't play here"],
+                  [19, "Couldn't load"],
+                  [20, "12.4 MB"],
+              ];
+    for (const [seq, text] of expected) {
+        const media = tile(seq);
+        if (!(await media.count())) {
+            check(name + ` failure ${seq}: ${text}`, false);
+            continue;
+        }
+        await media.scrollIntoViewIfNeeded();
+        const face = media.locator(".mn_MediaNoPreview_reason");
+        try {
+            await page.waitForFunction(
+                ({ seq, text }) =>
+                    document.querySelector(`[data-media-event="${seq}"] .mn_MediaNoPreview_reason`)?.textContent ===
+                    text,
+                { seq, text },
+                { timeout: 1500 },
+            );
+        } catch {}
+        check(name + ` failure ${seq}: ${text}`, (await face.count()) === 1 && (await face.textContent()) === text);
+    }
+    if (cases === "images") {
+        for (const seq of [14, 16]) {
+            const media = tile(seq);
+            if (!(await media.count())) {
+                check(name + ` original fallback ${seq}`, false);
+                continue;
+            }
+            try {
+                await imagesLoaded(media);
+            } catch {}
+            check(
+                name + ` original fallback ${seq}`,
+                await media
+                    .locator("img")
+                    .evaluateAll((imgs) => imgs.length === 1 && imgs.every((img) => img.naturalWidth > 0)),
+            );
+        }
+        return;
+    }
+    const hanging = tile(21);
+    await hanging.scrollIntoViewIfNeeded();
+    let timedOut = false;
+    if (await hanging.locator(".mn_MediaNoPreview_reason").count()) {
+        try {
+            await page.waitForFunction(
+                () =>
+                    document.querySelector('[data-media-event="21"] .mn_MediaNoPreview_reason')?.textContent ===
+                    "Couldn't load",
+                null,
+                { timeout: 22_000 },
+            );
+            timedOut = true;
+        } catch {}
+    }
+    check(name + " hanging request times out", timedOut);
+    const tries = (await calls(page)).full.filter((id) => id === "fixture-clip-4").length;
+    await page.evaluate(() => window.fixtureResumeMedia());
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ ...viewport, height: 480 });
+    await tile(18).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(250);
+    await hanging.scrollIntoViewIfNeeded();
+    try {
+        await hanging.locator("video.mn_MediaReady").waitFor({ timeout: 3000 });
+    } catch {}
+    check(
+        name + " hanging request retries on re-entry",
+        (await calls(page)).full.filter((id) => id === "fixture-clip-4").length > tries &&
+            (await hanging.locator("video").evaluateAll((videos) => videos.some((v) => v.readyState >= 2))),
+    );
+    await page.setViewportSize(viewport);
+    const bad = tile(18);
+    const play = bad.getByRole("button", { name: "Play Clip 3.webm" });
+    await play.click();
+    const viewer = page.locator(".mn_MediaViewer");
+    try {
+        await viewer.waitFor({ timeout: 1500 });
+    } catch {}
+    check(
+        name + " undecodable video opens viewer",
+        (await viewer.count()) === 1 &&
+            (await viewer.getByRole("tab", { name: "Clip 3.webm" }).getAttribute("aria-selected")) === "true",
+    );
+    if (await viewer.count()) await viewer.getByRole("button", { name: "Close", exact: true }).click();
+}
 
 try {
     for (const width of [1440, 390]) {
@@ -74,7 +254,7 @@ try {
                 check(name + " offscreen portrait not downloaded", !startCalls.preview.includes(portrait));
                 const scroller = page.locator(".mj_ChatView_messagePanel");
                 await scroller.hover();
-                await page.mouse.wheel(0, -2000);
+                await scroller.evaluate((el) => (el.scrollTop = 0));
                 await page.waitForFunction(() => document.querySelector(".mj_ChatView_messagePanel").scrollTop < 50);
                 for (const [index, ratio] of [
                     [0, 360 / 600],
@@ -193,12 +373,11 @@ try {
                     null,
                     { timeout: 7000 },
                 );
+                const tileFor = (seq) => page.locator(`.mn_MediaTile[data-media-event="${seq}"]`);
+                await checkTiles(page, name, width, true);
                 for (let i = 0; i < (await cards.count()); i++) {
                     const card = cards.nth(i);
                     await card.scrollIntoViewIfNeeded();
-                    await card.evaluate((el) =>
-                        Promise.all([...el.querySelectorAll("img")].map((img) => img.decode())),
-                    );
                     await card.screenshot({ path: path.join(out, `${width}-${theme}-card${i + 1}.png`) });
                 }
                 const play = video.getByRole("button", { name: "Play Clip 1.webm" });
@@ -220,7 +399,8 @@ try {
                                 v.preload === "metadata" &&
                                 v.muted &&
                                 !v.controls &&
-                                v.currentTime === 0 &&
+                                v.currentTime > 0 &&
+                                v.currentTime <= 0.1 &&
                                 v.readyState >= 2,
                         ),
                 );
@@ -242,7 +422,8 @@ try {
                 if (phone) {
                     check(
                         name + " large clip size label",
-                        (await big.locator(".mn_MediaDuration").textContent()) === "3.0 MB",
+                        (await big.locator(".mn_MediaNoPreview_reason").count()) === 1 &&
+                            (await big.locator(".mn_MediaNoPreview_reason").textContent()) === "3.0 MB",
                     );
                     check(name + " large clip no video before play", (await big.locator("video").count()) === 0);
                 } else {
@@ -255,9 +436,23 @@ try {
                         (await big.locator(".mn_MediaDuration").textContent()) === "0:03",
                     );
                 }
-                const expand = video.getByRole("button", { name: "Open video full screen" });
+                const expand = video.getByRole("button", { name: "Open Clip 1.webm full screen" });
                 check(name + " expand available", await expand.isVisible());
-                await expand.click();
+                const videoDownload = video.getByRole("button", { name: "Download Clip 1.webm" });
+                let videoSaved = false;
+                if (await videoDownload.isVisible()) {
+                    const downloaded = page.waitForEvent("download");
+                    await videoDownload.click();
+                    videoSaved = (await downloaded).suggestedFilename() === "Clip 1.webm";
+                }
+                check(name + " video download saves original name", videoSaved);
+                check(
+                    name + " video download does not play or open row menu",
+                    (await video.locator("video[controls]").count()) === 0 &&
+                        (await page.getByRole("menu").count()) === 0,
+                );
+                // The old expand glyph still opens a viewer, so keep running the remaining checks on main.
+                await video.locator(".mn_MediaExpand").click();
                 const viewer = page.locator(".mn_MediaViewer");
                 await viewer.waitFor();
                 await viewer.locator("video").waitFor();
@@ -268,6 +463,11 @@ try {
                 );
                 await viewer.getByRole("button", { name: "Close", exact: true }).click();
                 await viewer.waitFor({ state: "detached" });
+                check(
+                    name + " expand did not play video or open row menu",
+                    (await video.locator("video[controls]").count()) === 0 &&
+                        (await page.getByRole("menu").count()) === 0,
+                );
                 await play.click();
                 await video.locator("video[controls]").waitFor();
                 const player = await bounds(video.locator("video[controls]"));
@@ -308,8 +508,31 @@ try {
                     !(await calls(page)).full.some((id) => id.startsWith("fixture-landscape")),
                 );
                 await sheet.getByRole("button", { name: "Done" }).click();
-                await scroller.hover();
-                await page.mouse.wheel(0, -450);
+                const imageTile = tileFor(1);
+                const download = imageTile.getByRole("button", { name: "Download Landscape 1.png" });
+                let imageSaved = false;
+                if (await download.count()) {
+                    const downloaded = page.waitForEvent("download");
+                    await download.click();
+                    imageSaved = (await downloaded).suggestedFilename() === "Landscape 1.png";
+                }
+                check(name + " download saves original name", imageSaved);
+                check(
+                    name + " download did not open viewer or row menu",
+                    (await viewer.count()) === 0 && (await page.getByRole("menu").count()) === 0,
+                );
+                const imageExpand = imageTile.getByRole("button", { name: "Open Landscape 1.png full screen" });
+                let selectedImage = false;
+                if (await imageExpand.count()) {
+                    await imageExpand.click();
+                    await viewer.waitFor();
+                    selectedImage =
+                        (await viewer.getByRole("tab", { name: "Landscape 1.png" }).getAttribute("aria-selected")) ===
+                        "true";
+                    await viewer.getByRole("button", { name: "Close", exact: true }).click();
+                    await viewer.waitFor({ state: "detached" });
+                }
+                check(name + " image expand selects item", selectedImage);
                 const overflow = cardFor(6).locator(".mn_MediaMore");
                 await overflow.click();
                 await viewer.waitFor();
@@ -386,6 +609,17 @@ try {
                 check(name + " old: " + error.message, false);
             } finally {
                 await old.context.close();
+            }
+            for (const cases of ["images", "videos"]) {
+                const failure = await openPage(browser, { viewport, theme, now, url: url(theme, "new", cases) });
+                try {
+                    await checkFailures(failure.page, name + " " + cases, cases);
+                    check(name + " " + cases + " no page errors", failure.errors.length === 0);
+                } catch (error) {
+                    check(name + " " + cases + ": " + error.message, false);
+                } finally {
+                    await failure.context.close();
+                }
             }
         }
     }

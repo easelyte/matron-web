@@ -74,7 +74,7 @@ import {
     opsOverviewHistory,
     type OpsFixtureMode,
 } from "../ops";
-import { parseBoxStatus } from "../../src/journal/api";
+import { JournalApiError, parseBoxStatus } from "../../src/journal/api";
 import { parseSessionOptions } from "../../src/journal/new-session-options";
 import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
 import { MatronApp } from "../../src/journal/components";
@@ -346,7 +346,13 @@ function stubClient(client: MatronJournalClient): void {
     const realMediaUrl = client.mediaUrl.bind(client);
     const demoUrls = new Map<string, string>();
     const calls = { preview: [] as string[], full: [] as string[] };
-    Object.assign(window, { fixtureMediaCalls: calls });
+    let resumeMedia = false;
+    Object.assign(window, {
+        fixtureMediaCalls: calls,
+        fixtureResumeMedia: () => {
+            resumeMedia = true;
+        },
+    });
     const fixtureUrl = (blobRef: string, preview = false) => {
         if (!blobRef.startsWith("fixture-")) return realMediaUrl(blobRef, preview);
         // Exercise the same production loading/error paths without timing a real network request.
@@ -354,18 +360,24 @@ function stubClient(client: MatronJournalClient): void {
             if (params.get("preview") === "loading") return new Promise<string>(() => undefined);
             if (params.get("preview") === "error") return Promise.reject(new Error("Couldn't load this file"));
         }
+        if (preview && blobRef === "fixture-preview-missing")
+            return Promise.reject(new JournalApiError("No preview route", 404));
+        if (blobRef === "fixture-preview-failed") return Promise.reject(new JournalApiError("Not found", 404));
+        if (preview && blobRef === "fixture-preview-bad-bytes") {
+            const key = "fixture-image-bad-bytes";
+            if (!demoUrls.has(key)) demoUrls.set(key, URL.createObjectURL(chatMediaBlob(key)!));
+            return Promise.resolve(demoUrls.get(key)!);
+        }
+        if (blobRef === "fixture-clip-4" && !resumeMedia) return new Promise<string>(() => undefined);
+        if (blobRef === "fixture-clip-5") return Promise.reject(new Error("Couldn't load"));
         const bytes = chatMediaBlob(blobRef) ?? demoFile(blobRef);
         if (!bytes) return Promise.resolve(FIXTURE_IMAGE);
         if (!demoUrls.has(blobRef)) demoUrls.set(blobRef, URL.createObjectURL(bytes));
         return Promise.resolve(demoUrls.get(blobRef)!);
     };
-    client.mediaUrl = (id: string) => {
-        calls.full.push(id);
-        return fixtureUrl(id);
-    };
-    client.mediaPreviewUrl = (id: string) => {
-        calls.preview.push(id);
-        return fixtureUrl(id, true);
+    client.mediaUrl = (id: string, preview = false) => {
+        (preview ? calls.preview : calls.full).push(id);
+        return fixtureUrl(id, preview);
     };
     const stub = client as unknown as Record<string, unknown>;
     for (const name of [
@@ -979,7 +991,7 @@ function mountChats(): void {
 
         selectedConversationId: params.has("list") ? undefined : selected,
         events: params.has("media")
-            ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED)
+            ? chatMediaEvents(CHATS_DEMO_NOW, CHATS_DEMO_SELECTED, params.get("mediaCases"))
             : params.has("richText") || params.has("richTextChips") || params.has("scrollStress")
               ? [
                     {

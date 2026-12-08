@@ -82,6 +82,7 @@ Please see LICENSE files in the repository root for full details.
     height: 100%;
     background: var(--matron-surface-sunken);
     overflow: hidden;
+    container-type: inline-size;
 }
 
 [data-look="new"] .mn_MediaTile_hidden {
@@ -127,7 +128,7 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MediaMore,
 [data-look="new"] .mn_MediaPlay,
 [data-look="new"] .mn_MediaDuration,
-[data-look="new"] .mn_MediaExpand {
+[data-look="new"] .mn_MediaActions button {
     position: absolute;
     /* Media can be any colour: this one fixed scrim provides white-icon contrast. */
     --mn-media-overlay-scrim: rgba(0, 0, 0, 0.65);
@@ -155,11 +156,11 @@ Please see LICENSE files in the repository root for full details.
     width: var(--matron-height-glass);
     height: var(--matron-height-glass);
     border-radius: 50%;
-    font-size: var(--matron-type-body);
+    font-size: var(--matron-type-root-title);
 }
 
 [data-look="new"] button.mn_MediaPlay,
-[data-look="new"] .mn_MediaExpand {
+[data-look="new"] .mn_MediaActions button {
     cursor: pointer;
 }
 
@@ -171,20 +172,86 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-label);
 }
 
-[data-look="new"] .mn_MediaExpand {
-    top: var(--matron-space-2);
-    right: var(--matron-space-2);
-    width: var(--matron-height-glass);
-    height: var(--matron-height-glass);
-    border-radius: var(--matron-radius-card);
-    font-size: var(--matron-type-title);
+[data-look="new"] .mn_MediaActions {
+    position: absolute;
+    top: var(--matron-space-3);
+    right: var(--matron-space-3);
+    z-index: 2;
+    display: flex;
+    gap: var(--matron-space-2);
 }
 
-[data-look="new"] .mn_MediaStatus {
-    display: grid;
-    place-items: center;
-    height: 100%;
+[data-look="new"] .mn_MediaActions button {
+    position: static;
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    border-radius: var(--matron-radius-card);
+    font-size: var(--matron-type-bar);
+}
+
+@container (width < 96px) {
+    [data-look="new"] .mn_MediaGrid .mn_MediaDownload {
+        display: none;
+    }
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+    [data-look="new"] .mn_MediaActions button {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        font-size: var(--matron-type-page);
+    }
+
+    @container (width < 120px) {
+        [data-look="new"] .mn_MediaGrid .mn_MediaDownload {
+            display: none;
+        }
+    }
+}
+
+[data-look="new"] .mn_MediaTile img:not(.mn_MediaReady),
+[data-look="new"] .mn_MediaTile video:not(.mn_MediaReady) {
+    visibility: hidden;
+}
+
+[data-look="new"] .mn_MediaNoPreview {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--matron-space-2);
+    padding: var(--matron-space-3);
+    color: var(--matron-text-tertiary);
     font-size: var(--matron-type-label);
+    overflow: hidden;
+}
+
+[data-look="new"] .mn_MediaNoPreview > svg {
+    width: var(--matron-height-control);
+    height: var(--matron-height-control);
+    flex: none;
+}
+
+[data-look="new"] .mn_MediaNoPreview:has(.mn_MediaPlay) {
+    /* Keep play clear of the corner actions even on a short two-up phone tile. */
+    padding-top: calc(var(--matron-height-glass) + 2 * var(--matron-space-7));
+}
+
+[data-look="new"] .mn_MediaNoPreview_name {
+    color: var(--matron-text-primary);
+    font-size: var(--matron-type-body);
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+@container (width < 120px) {
+    [data-look="new"] .mn_MediaGrid .mn_MediaNoPreview span {
+        display: none;
+    }
 }
 
 [data-look="new"] .mn_MediaThumb {
