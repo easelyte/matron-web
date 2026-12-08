@@ -263,7 +263,7 @@ function MediaTile({
         video,
     );
     const videoUrl = useVideoUrl(video ? url : undefined, item);
-    const label = item.filename || (video ? "video" : "image");
+    const label = item.filename || item.caption || (video ? "video" : "image");
     const open = (opener: HTMLElement) => viewer?.openViewer(item.mediaId, opener);
     const play = (opener: HTMLElement) => {
         if (reason) open(opener);
