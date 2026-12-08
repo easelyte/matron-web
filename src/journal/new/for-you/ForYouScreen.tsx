@@ -42,6 +42,7 @@ import {
     type ForYouTab,
 } from "./model";
 import { RichTextContext } from "../../markdown";
+import "../legacy-palette.pcss";
 import "../rich-text.pcss";
 import "../composer-drop.pcss";
 import "./for-you.pcss";

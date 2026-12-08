@@ -32,6 +32,7 @@ import type {
     Project,
     TimelineFinishedPage,
     TimelineListRow,
+    TimelineMedia,
     TimelineStory,
     TimelineWeek,
     TimelineWeekSummary,
@@ -46,6 +47,8 @@ import {
     finishedAgo,
     isPicture,
     movedAgo,
+    readProjectsView,
+    saveProjectsView,
     openFor,
     pageTitle,
     quietFor,
@@ -55,6 +58,7 @@ import {
     type ProjectsPage,
     type ProjectsView,
 } from "./model";
+import "../legacy-palette.pcss";
 import "./projects.pcss";
 
 /** A load: undefined while in flight, "error" when it failed, else the data. */
@@ -80,9 +84,6 @@ export interface ProjectsScreenProps {
     missions: Mission[];
     page: ProjectsPage;
     onPage: (page: ProjectsPage) => void;
-    initialView?: ProjectsView;
-    view?: ProjectsView;
-    onView?: (view: ProjectsView) => void;
     query?: string;
     onQuery?: (query: string) => void;
     openWeeks?: ReadonlySet<string>;
@@ -141,14 +142,13 @@ const ListIcon = (): React.ReactElement => (
 );
 
 function Media({
-    story,
+    media,
     mediaUrl,
 }: {
-    story: TimelineStory;
+    media: TimelineMedia | null;
     mediaUrl?: (blobId: string) => Promise<string>;
 }): React.ReactElement {
     const art = useRef<HTMLSpanElement>(null);
-    const media = story.media;
     const picture = media && isPicture(media.content_type);
     const src = useLazyMediaUrl(art, media && picture ? media.blob_id : null, mediaUrl);
     return (
@@ -176,32 +176,28 @@ function Marks({ story }: { story: TimelineStory }): React.ReactElement | null {
     );
 }
 
-function StoryCard({
-    story,
+/** The same media panel and card body serve week stories and the project directory. */
+function ProjectCard({
+    title,
+    media,
     view,
     mediaUrl,
     onOpen,
+    children,
 }: {
-    story: TimelineStory;
+    title: string;
+    media: TimelineMedia | null;
     view: ProjectsView;
     mediaUrl?: (blobId: string) => Promise<string>;
-    onOpen: (num: number) => void;
+    onOpen: () => void;
+    children: React.ReactNode;
 }): React.ReactElement {
-    const title = story.title?.trim() || story.project.title;
     return (
-        <button
-            type="button"
-            className={view === "tiles" ? "mn_PxCard" : "mn_PxRow"}
-            onClick={() => onOpen(story.project.num)}
-        >
-            <Media story={story} mediaUrl={mediaUrl} />
+        <button type="button" className={view === "tiles" ? "mn_PxCard" : "mn_PxRow"} onClick={onOpen}>
+            <Media media={media} mediaUrl={mediaUrl} />
             <span className="mn_PxCard_body">
                 <span className="mn_PxCard_title">{title}</span>
-                {story.title?.trim() && story.title.trim() !== story.project.title ? (
-                    <span className="mn_PxCard_project">{story.project.title}</span>
-                ) : null}
-                {story.sentence ? <span className="mn_PxCard_text">{snippetText(story.sentence)}</span> : null}
-                <Marks story={story} />
+                {children}
             </span>
         </button>
     );
@@ -247,6 +243,9 @@ function AllProjects({
     missions,
     now,
     header,
+    view,
+    weekPages,
+    mediaUrl,
     query: controlledQuery,
     onQuery,
     onOpenProject,
@@ -257,6 +256,9 @@ function AllProjects({
     missions: Mission[];
     now: number;
     header?: React.ReactNode;
+    view: ProjectsView;
+    weekPages: ProjectsScreenProps["weekPages"];
+    mediaUrl?: ProjectsScreenProps["mediaUrl"];
     query?: string;
     onQuery?: (query: string) => void;
     onOpenProject: (num: number) => void;
@@ -284,6 +286,20 @@ function AllProjects({
     const quiet = loose
         .filter((m) => isQuietMission(m, now))
         .sort((a, b) => missionLastActivity(b) - missionLastActivity(a));
+    // Reuse the most recent available story media; projects without it use the same art
+    // as a week's card without a picture. No extra timeline or blob requests for the list.
+    const mediaByProject = new Map<number, TimelineMedia>();
+    if (view === "tiles") {
+        const loaded = Object.values(weekPages)
+            .filter((week): week is TimelineWeek => !!week && week !== "error")
+            .sort((a, b) => b.start - a.start);
+        for (const week of loaded) {
+            for (const story of week.stories) {
+                if (story.media && !mediaByProject.has(story.project.num))
+                    mediaByProject.set(story.project.num, story.media);
+            }
+        }
+    }
     const projectRow = (project: Project, matched?: string): React.ReactElement => (
         <FlatRow
             key={project.id}
@@ -339,8 +355,30 @@ function AllProjects({
                     <ScreenEmpty icon="projects">No projects yet</ScreenEmpty>
                 )
             ) : null}
-            <div className="mn_PxList">
-                {open.map(({ project, matchedMission }) => projectRow(project, matchedMission))}
+            <div className={view === "tiles" ? "mn_PxGrid mn_PxAllGrid" : "mn_PxList"}>
+                {open.map(({ project, matchedMission }) =>
+                    view === "list" ? (
+                        projectRow(project, matchedMission)
+                    ) : (
+                        <ProjectCard
+                            key={project.id}
+                            title={project.title}
+                            view={view}
+                            media={mediaByProject.get(project.num) ?? null}
+                            mediaUrl={mediaUrl}
+                            onOpen={() => onOpenProject(project.num)}
+                        >
+                            <span className="mn_PxAllMoved">{movedAgo(project.last_activity_at, now)}</span>
+                            {matchedMission ? (
+                                <span className="mn_PxCard_project">Mission: {matchedMission}</span>
+                            ) : null}
+                            <span className="mn_PxMarks">
+                                <NeedsYouPill count={project.needs_you} />
+                                <span className="mn_PxFlat_count">{openMissionCount(project)} open</span>
+                            </span>
+                        </ProjectCard>
+                    ),
+                )}
             </div>
             {active.length > 0 ? (
                 <>
@@ -398,16 +436,20 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
         missions,
         page,
         onPage,
-        initialView = "tiles",
         onOpenProject,
         onOpenMission,
         onNewProject,
         mediaUrl,
         allHeader,
     } = props;
-    const [localView, setLocalView] = useState<ProjectsView>(initialView);
-    const view = props.view ?? localView;
-    const setView = props.view === undefined ? setLocalView : props.onView;
+    const [weekView, setWeekView] = useState(() => readProjectsView("week"));
+    const [allView, setAllView] = useState(() => readProjectsView("all"));
+    const view = page.kind === "all" ? allView : weekView;
+    const setView = (next: ProjectsView): void => {
+        const destination = page.kind === "all" ? "all" : "week";
+        saveProjectsView(destination, next);
+        (destination === "all" ? setAllView : setWeekView)(next);
+    };
     const host = useRef<HTMLDivElement>(null);
     const split = useListSplit(host, "matron-list-width.projects", 234, 180, 480);
     const [measured, setMeasured] = useState<ProjectsLayout>("wide");
@@ -603,7 +645,7 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     role="tab"
                     aria-selected={view === id}
                     className={`mn_Seg_item${view === id ? " mn_Seg_item_on" : ""}`}
-                    onClick={() => setView?.(id)}
+                    onClick={() => setView(id)}
                 >
                     {id === "tiles" ? <TilesIcon /> : <ListIcon />}
                     <span className="mn_PxSeg_label">{id === "tiles" ? "Tiles" : "List"}</span>
@@ -658,13 +700,22 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                     {weekData.lede ? <p className="mn_PxLede">{weekData.lede}</p> : null}
                     <div className={view === "tiles" ? "mn_PxGrid" : "mn_PxList"}>
                         {weekData.stories.map((story) => (
-                            <StoryCard
+                            <ProjectCard
                                 key={story.project.id}
-                                story={story}
+                                title={story.title?.trim() || story.project.title}
+                                media={story.media}
                                 view={view}
                                 mediaUrl={mediaUrl}
-                                onOpen={onOpenProject}
-                            />
+                                onOpen={() => onOpenProject(story.project.num)}
+                            >
+                                {story.title?.trim() && story.title.trim() !== story.project.title ? (
+                                    <span className="mn_PxCard_project">{story.project.title}</span>
+                                ) : null}
+                                {story.sentence ? (
+                                    <span className="mn_PxCard_text">{snippetText(story.sentence)}</span>
+                                ) : null}
+                                <Marks story={story} />
+                            </ProjectCard>
                         ))}
                     </div>
                     {weekData.also.length > 0 ? (
@@ -682,6 +733,9 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                 missions={missions}
                 now={now}
                 header={allHeader}
+                view={allView}
+                weekPages={weekPages}
+                mediaUrl={mediaUrl}
                 query={props.query}
                 onQuery={props.onQuery}
                 onOpenProject={onOpenProject}
@@ -784,10 +838,12 @@ export function ProjectsScreen(props: ProjectsScreenProps): React.ReactElement {
                             </button>
                         ) : null}
                         <header className="mn_PxHead">
-                            {phone ? null : <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>}
+                            {phone && page.kind !== "all" ? null : (
+                                <h1 className="mn_PageTitle">{pageTitle(page, week, now)}</h1>
+                            )}
                             {week ? <span className="mn_PxHead_range">{weekRange(week)}</span> : null}
                             <span className="mn_Spacer" />
-                            {page.kind === "week" ? viewSwitch : null}
+                            {page.kind === "week" || page.kind === "all" ? viewSwitch : null}
                             {stacked && (
                                 <TrackerHeadStacked.Provider value={true}>
                                     <TrackerHeadArrows />

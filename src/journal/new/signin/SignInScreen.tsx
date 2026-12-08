@@ -22,6 +22,7 @@ import { lookAttribute } from "../../look";
 import { SignInStepContext } from "./step-context";
 import { StepTitleContext, stepPresentation } from "./StepPresentation";
 import type { SignInView } from "./types";
+import "../legacy-palette.pcss";
 import "../primitives/primitives.pcss";
 import "./signin-frame.pcss";
 import "./signin.pcss";

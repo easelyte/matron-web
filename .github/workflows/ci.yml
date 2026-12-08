@@ -39,3 +39,5 @@ jobs:
       - run: node scripts/design/sync.mjs
       # No new hard-coded colour or spacing values; the counts may only go down.
       - run: node scripts/design/ratchet.mjs
+      - run: node --test scripts/design/no-old-palette.test.mjs
+      - run: node scripts/design/no-old-palette.mjs
