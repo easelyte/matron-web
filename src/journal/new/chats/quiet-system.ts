@@ -352,12 +352,19 @@ export function groupSystemRows<
             }
         }
         const previous = matchIndex < 0 ? undefined : entries.splice(matchIndex, 1)[0];
-        if (running && !running.description && previous) {
-            const description = slowTool(previous.event)?.description;
-            if (description)
+        if (running && previous && (!running.description || !running.file)) {
+            const prior = slowTool(previous.event);
+            if (prior && ((!running.description && prior.description) || (!running.file && prior.file)))
                 event = {
                     ...event,
-                    payload: { ...event.payload, notice: { ...(event.payload.notice as object), description } },
+                    payload: {
+                        ...event.payload,
+                        notice: {
+                            ...(event.payload.notice as object),
+                            description: running.description || prior.description,
+                            file: running.file || prior.file,
+                        },
+                    },
                 };
         }
         if (event.seq === liveSeq) live = event;

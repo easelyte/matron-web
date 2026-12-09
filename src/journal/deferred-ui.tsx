@@ -42,7 +42,7 @@ type RoutinesSheetProps = ComponentProps<typeof import("./CoordinatorSheets").Ro
 type PinDialogProps = ComponentProps<typeof import("./PinDialogs").PinDialog>;
 type ChatTasksPaneProps = ComponentProps<typeof import("./tracker/ChatTasksPane").ChatTasksPane>;
 type TrackerPaneProps = ComponentProps<typeof import("./tracker/TrackerPane").TrackerPane>;
-type OpsPaneProps = ComponentProps<typeof import("./ops/OpsPane").OpsPane>;
+type BoxesPageProps = ComponentProps<typeof import("./new/boxes/BoxesPage").BoxesPage>;
 type TwoFactorSignInProps = ComponentProps<typeof import("./TwoFactor").TwoFactorSignIn>;
 type ForgotPasswordFormProps = ComponentProps<typeof import("./PasswordReset").ForgotPasswordForm>;
 type ResetPasswordPageProps = ComponentProps<typeof import("./PasswordReset").ResetPasswordPage>;
@@ -360,13 +360,13 @@ export const TrackerPane = deferred<TrackerPaneProps>(
     true,
 );
 
-export const OpsPane = deferred<OpsPaneProps>(
-    () => import("./ops/OpsPane").then((module) => module.OpsPane),
+export const BoxesPage = deferred<BoxesPageProps>(
+    () => import("./new/boxes/BoxesPage").then((module) => module.BoxesPage),
     (props, failed) => {
         const opsTitle = getLook("shell") === "new" ? "Boxes" : "Ops";
         return (
-            <div className="mj_OpsPane" aria-busy={!failed}>
-                <div className="mj_TrackerPane_top mj_OpsPane_top">
+            <div className="mj_BoxesPage" aria-busy={!failed}>
+                <div className="mj_TrackerPane_top mj_BoxesPage_top">
                     <button
                         type="button"
                         className="mj_IconButton mj_TrackerPane_close"

@@ -34,16 +34,10 @@ import {
     spawnConsentRowsIn,
 } from "./coordinator-consent";
 import { channelsDestination, isChannel } from "./channels";
+import { isBoxDevice } from "./devices";
 import { getLook } from "./look";
 import { JournalDatabase } from "./database";
 import { mergeSessionStatus } from "./status";
-import {
-    opsSnapshotReply,
-    sectionStateFromReply,
-    type JournalMetrics,
-    type OpsSection,
-    type OpsSectionState,
-} from "./ops/model";
 import {
     parseRoutine,
     parseRoutineList,
@@ -1245,8 +1239,17 @@ export class MatronJournalClient {
         const response = await this.api?.devices();
         if (!response) throw new Error("Not signed in.");
         this.rememberBoxStatuses(response.devices);
+        const sessionBoxes = new Set(
+            this.state.conversations.flatMap((conversation) =>
+                conversation.agent_device_id != null &&
+                !conversation.id.startsWith("bridge-") &&
+                !isChannel(conversation, this.state.coordinatorConvoId)
+                    ? [conversation.agent_device_id]
+                    : [],
+            ),
+        );
         return response.devices
-            .filter((device) => device.kind === "agent")
+            .filter((device) => isBoxDevice(device, this.state.boxStatuses, sessionBoxes))
             .sort(
                 (left, right) =>
                     Number(right.connected) - Number(left.connected) ||
@@ -3187,9 +3190,8 @@ export class MatronJournalClient {
     }
 
     // ── Ops pane ───────────────────────────────────────────────
-    // Boxes, quotas, host, alerts, timers, usage. Same one-surface-at-a-time rule as the
-    // tracker. Its data is fetched by the pane on open (GET /devices, GET /metrics, and one
-    // `ops_snapshot` agent RPC per section); only live `box_status` reports land in the store.
+    // Boxes and usage share the tracker’s one-surface-at-a-time rule. The page fetches its
+    // own roster and usage; only live `box_status` reports land in the store.
 
     public openOpsView(): void {
         // Open first, close the rest after: Ops outranks the other views in the address, so the
@@ -3227,16 +3229,6 @@ export class MatronJournalClient {
         return conversation ? isChannel(conversation, this.state.coordinatorConvoId) : false;
     }
 
-    /** Journal health for the Ops page; null when the server has no /metrics or it failed. */
-    public async journalMetrics(): Promise<JournalMetrics | null> {
-        if (!this.api) return null;
-        try {
-            return await this.api.metrics();
-        } catch {
-            return null;
-        }
-    }
-
     /** GET /usage/history, unparsed (the Boxes screen parses and caches it). Throws when signed out. */
     public usageHistory(weeks = 12): Promise<unknown> {
         if (!this.api) return Promise.reject(new Error("Not signed in."));
@@ -3246,12 +3238,6 @@ export class MatronJournalClient {
     public usageTokens(days?: number): Promise<unknown> {
         if (!this.api) return Promise.reject(new Error("Not signed in."));
         return this.api.usageTokens(days);
-    }
-
-    /** One Ops snapshot section from a box (`x_ops_snapshot`, else the built-in `ops_snapshot`), mapped onto the page's section state. Read-only. */
-    public async opsSnapshot<S extends OpsSection>(agentDeviceId: number, section: S): Promise<OpsSectionState<S>> {
-        const reply = await opsSnapshotReply((method) => this.agentRpc(agentDeviceId, method, { section }));
-        return sectionStateFromReply(section, reply);
     }
 
     // Deep-link / row-tap entry points: select the row (last-tap-wins) and switch to its view.

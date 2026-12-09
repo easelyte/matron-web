@@ -14,6 +14,7 @@ import {
     groupSystemRows,
     systemThreadRows,
 } from "../new/chats/quiet-system";
+import { runningLabel, slowTool } from "../new/chats/event-labels";
 import { assembleTurns } from "../turn-assembly";
 import type { JournalEvent } from "../types";
 
@@ -261,7 +262,8 @@ test.each([true, false])("slow call reminders fold by call identity (ids: %s)", 
         ...event(seq, "text", {
             notice: {
                 kind: "slow_tool",
-                summary: `Bash ${seq < 3 ? "running" : "STILL running"} (${elapsed})`,
+                summary: `Read ${seq < 3 ? "running" : "STILL running"} (${elapsed})`,
+                ...(seq < 3 ? { file: id + ".js" } : {}),
                 ...(ids ? { tool_use_id: id } : {}),
             },
         }),
@@ -274,7 +276,15 @@ test.each([true, false])("slow call reminders fold by call identity (ids: %s)", 
         slow(4, ids ? 150_000 : 320_000, "2m", "b"),
     ];
     const rows = events.map((event) => ({ key: String(event.seq), kind: "event", event }));
-    expect(groupSystemRows(rows, events)).toMatchObject([{ kind: "systemGroup", events: [{ seq: 3 }, { seq: 4 }] }]);
+    expect(groupSystemRows(rows, events)).toMatchObject([
+        {
+            kind: "systemGroup",
+            events: [
+                { seq: 3, payload: { notice: { file: "a.js" } } },
+                { seq: 4, payload: { notice: { file: "b.js" } } },
+            ],
+        },
+    ]);
 });
 
 test("a lone failed update retains its failure count", () => {
@@ -334,6 +344,42 @@ test("a reminder without a description retains the original call description", (
             live: { seq: 2, payload: { notice: { description: "Running the tests" } } },
         },
     ]);
+});
+
+describe.each([true, false])("slow file reminders (ids: %s)", (ids) => {
+    test.each([
+        ["/example/src/index.js", undefined, undefined, undefined, "Reading index.js"],
+        [undefined, "example\\index.js", undefined, undefined, "Reading index.js"],
+        [undefined, undefined, undefined, undefined, "Reading a file"],
+        ["index.js", "   ", undefined, undefined, "Reading index.js"],
+        ["index.js", "release.md", undefined, undefined, "Reading release.md"],
+        ["/example/src/index.js", undefined, "Reviewing the release", undefined, "Reviewing the release"],
+        ["index.js", undefined, undefined, "Reviewing the release", "Reviewing the release"],
+        [undefined, "index.js", "Reviewing the release", undefined, "Reviewing the release"],
+    ])("fold file %p then %p, description %p then %p", (firstFile, lastFile, firstDesc, lastDesc, label) => {
+        const slow = (seq: number, ts: number, elapsed: string, file?: string, description?: string) => ({
+            ...event(seq, "text", {
+                notice: {
+                    kind: "slow_tool",
+                    summary: `Read still running (${elapsed})`,
+                    ...(ids ? { tool_use_id: "read-a" } : {}),
+                    file,
+                    description,
+                },
+            }),
+            ts,
+        });
+        const events = [slow(1, 45_000, "45s", firstFile, firstDesc), slow(2, 120_000, "2m", lastFile, lastDesc)];
+        const rows = events.map((event) => ({ key: String(event.seq), kind: "event", event }));
+        const result = groupSystemRows(rows, events, true);
+        expect(result).toMatchObject([{ kind: "systemGroup", events: [{ seq: 2 }], live: { seq: 2 } }]);
+        const group = result[0];
+        if (group.kind !== "systemGroup" || !("events" in group)) throw new Error("Expected a system group");
+        expect(runningLabel(group.events[0])).toBe(label + " · 2 min");
+        expect(runningLabel(group.live!)).toBe(label + " · 2 min");
+        // A description can mask the file label, but must not discard its metadata.
+        if (firstDesc || lastDesc) expect(slowTool(group.events[0])?.file).toBe("index.js");
+    });
 });
 
 test("fallback matches within 90 seconds but leaves later same-tool calls distinct", () => {
