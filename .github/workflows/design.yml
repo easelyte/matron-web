@@ -195,6 +195,7 @@ jobs:
             - run: pnpm design:chat-lane --strict
             - run: pnpm design:chat-sent --strict
             - run: pnpm design:steps-card --strict
+            - run: pnpm design:proto-drift
             # The Projects page, project page and mission page against the prototype's numbers
             # (design/projects-pages-reference.json), at four widths in both themes: any measure off
             # by more than its tolerance fails, except the known differences listed in the script.
