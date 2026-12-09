@@ -4747,7 +4747,7 @@ describe("box status", () => {
     it("lists only agent boxes with evidence of vitals or sessions", async () => {
         const client = boxClient([
             { ...AGENT, device_id: 1, kind: "integration", status: STATUS },
-            { ...AGENT, device_id: 2 },
+            { ...AGENT, device_id: 2, connected: false },
             { ...AGENT, device_id: 3, status: STATUS },
             {
                 ...AGENT,
@@ -4755,12 +4755,13 @@ describe("box status", () => {
                 status: { reported_at: REPORTED_AT, vitals: { cpu_pct: 0, ram_pct: 0, sampled_at_ms: REPORTED_AT } },
             },
             { ...AGENT, device_id: 5, kind: "client", status: STATUS },
+            { ...AGENT, device_id: 6, name: "box-new", connected: true },
         ]);
-        expect((await client.listAgents()).map((device) => device.device_id)).toEqual([3, 4]);
+        expect((await client.listAgents()).map((device) => device.device_id)).toEqual([6, 3, 4]);
     });
 
     it("recognizes retained sessions, but not send-only channels or bridge controls", async () => {
-        const client = boxClient([6, 7, 8, 9].map((device_id) => ({ ...AGENT, device_id })));
+        const client = boxClient([6, 7, 8, 9].map((device_id) => ({ ...AGENT, device_id, connected: false })));
         internals(client).state.conversations = [
             { ...CONVERSATIONS[0], id: "fixture-session", kind: null, agent_device_id: 6 },
             { ...CONVERSATIONS[0], id: "fixture-channel", kind: "channel", agent_device_id: 7 },
