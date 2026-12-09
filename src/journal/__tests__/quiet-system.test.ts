@@ -201,7 +201,7 @@ test("fold rendered adjacency, repeated events, latest rename, latest tool and f
     expect(result[1]).toMatchObject({ kind: "event", event: { seq: 9 } });
     const liveRows = rows.slice(0, -2);
     expect(groupSystemRows(liveRows, events.slice(0, -2), true)[0]).toMatchObject({
-        live: "Running a command · 2 min",
+        live: { seq: 7 },
     });
     expect(groupSystemRows([rows[0]], events)[0]).toEqual(expect.objectContaining({ kind: "event" }));
 });
@@ -254,4 +254,97 @@ test("failed count counts occurrences, not just distinct expanded lines", () => 
             events,
         ),
     ).toMatchObject([{ kind: "systemGroup", failed: 2, events: [{ seq: 2, payload: { quietRepeat: 2 } }] }]);
+});
+
+test.each([true, false])("slow call reminders fold by call identity (ids: %s)", (ids) => {
+    const slow = (seq: number, ts: number, elapsed: string, id: string) => ({
+        ...event(seq, "text", {
+            notice: {
+                kind: "slow_tool",
+                summary: `Bash ${seq < 3 ? "running" : "STILL running"} (${elapsed})`,
+                ...(ids ? { tool_use_id: id } : {}),
+            },
+        }),
+        ts,
+    });
+    const events = [
+        slow(1, 60_000, "45s", "a"),
+        slow(2, ids ? 65_000 : 240_000, "45s", "b"),
+        slow(3, 140_000, "2m", "a"),
+        slow(4, ids ? 150_000 : 320_000, "2m", "b"),
+    ];
+    const rows = events.map((event) => ({ key: String(event.seq), kind: "event", event }));
+    expect(groupSystemRows(rows, events)).toMatchObject([{ kind: "systemGroup", events: [{ seq: 3 }, { seq: 4 }] }]);
+});
+
+test("a lone failed update retains its failure count", () => {
+    const e = event(1, "text", { notice: { kind: "error", summary: "Bash failed" } });
+    expect(groupSystemRows([{ key: "1", kind: "event", event: e }], [e])).toMatchObject([
+        { kind: "systemGroup", failed: 1 },
+    ]);
+});
+
+test("reply cards interrupt a run even when styled like a quiet event", () => {
+    const events = [
+        event(1, "memory", { action: "saved" }),
+        event(2, "item", { action: "commented", num: 12 }),
+        event(3, "memory", { action: "saved" }),
+    ];
+    expect(
+        groupSystemRows(
+            events.map((event) => ({ key: String(event.seq), kind: "event", event })),
+            events,
+        ),
+    ).toMatchObject(events.map((event) => ({ kind: "event", event })));
+});
+
+test("live summary is removed on tool completion or when the session stops", () => {
+    const events = [
+        event(1, "text", { notice: { kind: "slow_tool", summary: "Bash running (45s)" } }),
+        event(2, "text", { notice: { kind: "routine", summary: "Routine session-health" } }),
+    ];
+    const rows = events.map((event) => ({ key: String(event.seq), kind: "event", event }));
+    expect(groupSystemRows(rows, events, true)[0]).toMatchObject({ live: { seq: 1 } });
+    expect(groupSystemRows(rows, events, false)[0]).toMatchObject({ live: undefined });
+    expect(groupSystemRows(rows, [...events, event(3, "tool_output", {})], true)[0]).toMatchObject({ live: undefined });
+});
+
+test("a reminder without a description retains the original call description", () => {
+    const events = [
+        event(1, "text", {
+            notice: {
+                kind: "slow_tool",
+                summary: "Bash running · 45s",
+                tool_use_id: "call-a",
+                description: "Running the tests",
+            },
+        }),
+        event(2, "text", { notice: { kind: "slow_tool", summary: "Bash STILL running (2m)", tool_use_id: "call-a" } }),
+    ];
+    expect(
+        groupSystemRows(
+            events.map((event) => ({ key: String(event.seq), kind: "event", event })),
+            events,
+            true,
+        ),
+    ).toMatchObject([
+        {
+            kind: "systemGroup",
+            events: [{ seq: 2, payload: { notice: { description: "Running the tests" } } }],
+            live: { seq: 2, payload: { notice: { description: "Running the tests" } } },
+        },
+    ]);
+});
+
+test("fallback matches within 90 seconds but leaves later same-tool calls distinct", () => {
+    const events = [0, 90_000, 180_001].map((start, i) => ({
+        ...event(i + 1, "text", { notice: { kind: "slow_tool", summary: "Bash running (45s)" } }),
+        ts: start + 45_000,
+    }));
+    expect(
+        groupSystemRows(
+            events.map((event) => ({ key: String(event.seq), kind: "event", event })),
+            events,
+        ),
+    ).toMatchObject([{ kind: "systemGroup", events: [{ seq: 2 }, { seq: 3 }] }]);
 });

@@ -5929,9 +5929,9 @@ function SystemNoticeRow({
                 <span className="mj_SystemNotice_icon" aria-hidden="true">
                     {presentation?.icon ?? notice.icon}
                 </span>
-                <span className="mj_SystemNotice_summary">{summary}</span>
+                <span className="mj_SystemNotice_summary">{presentation?.content ?? summary}</span>
                 <time className="mj_SystemNotice_time" dateTime={new Date(event.ts).toISOString()}>
-                    {formatClockTime(event.ts)}
+                    {presentation?.time ?? formatClockTime(event.ts)}
                 </time>
             </summary>
             <div className="mj_SystemNotice_body mj_Markdown">
@@ -7876,7 +7876,7 @@ type TimelineRow =
     // Show the work OFF: one agent tile per operator turn, and a bridge notice as a one-line row.
     | { key: string; kind: "turn"; turn: Turn; header?: JournalEvent | null }
     | { key: string; kind: "notice"; event: JournalEvent }
-    | { key: string; kind: "systemGroup"; events: JournalEvent[]; live?: string; failed: number; ts: number }
+    | { key: string; kind: "systemGroup"; events: JournalEvent[]; live?: JournalEvent; failed: number; ts: number }
     // Developer view: a helper's card, after the event it started at.
     | { key: string; kind: "helper"; child: Conversation };
 
@@ -8705,6 +8705,18 @@ function Timeline({
     // a stale "Thinking" or a dangling 'running' tool card until the next turn. Gate both
     // on the durable, replayed run-state: only render while the session is actually running; the
     // model reconcile (refreshConversations) prunes any tool card that lingers in the map.
+    const rowProps = {
+        client,
+        answeredPromptReplies,
+        spawnOutcomes,
+        agentChatResolutions,
+        coordinatorDecisions,
+        itemCards,
+        isReadOnly,
+        resolvedAction,
+        inRoom: roomWithPerson,
+        rowHandlers: menu.rowHandlers,
+    };
     const timelineMain = (
         <main className="mj_ChatView_timeline" data-testid="timeline">
             <div className="mj_ScreenReaderOnly" aria-live="polite" aria-atomic="true">
@@ -8744,7 +8756,7 @@ function Timeline({
                             return (
                                 <AgentTurnRow
                                     key={row.key}
-                                    client={client}
+                                    {...rowProps}
                                     turn={row.turn}
                                     header={row.header}
                                     live={
@@ -8757,15 +8769,7 @@ function Timeline({
                                                           : "done",
                                               }
                                     }
-                                    answeredPromptReplies={answeredPromptReplies}
-                                    spawnOutcomes={spawnOutcomes}
-                                    agentChatResolutions={agentChatResolutions}
-                                    coordinatorDecisions={coordinatorDecisions}
-                                    itemCards={itemCards}
-                                    isReadOnly={isReadOnly}
-                                    resolvedAction={resolvedAction}
-                                    rowHandlers={menu.rowHandlers}
-                                    inRoom={roomWithPerson}
+
                                     helpers={turnHelpers.get(row.turn.key)}
                                     helperThread={helperThread}
                                     expandHeadlines={expandedHelperTurns.has(row.turn.key)}
@@ -8802,20 +8806,12 @@ function Timeline({
                                     {row.events.map((event) => (
                                         <MemoEventRow
                                             key={event.seq}
-                                            client={client}
+                                            {...rowProps}
                                             event={event}
-                                            answeredPromptReplies={answeredPromptReplies}
-                                            spawnOutcomes={spawnOutcomes}
-                                            agentChatResolutions={agentChatResolutions}
-                                            coordinatorDecisions={coordinatorDecisions}
-                                            itemCards={itemCards}
-                                            isReadOnly={isReadOnly}
-                                            resolvedAction={resolvedAction}
+
                                             findMatch={findMatches?.get(event.seq)}
                                             continuation={false}
                                             lastInSection
-                                            inRoom={roomWithPerson}
-                                            rowHandlers={menu.rowHandlers}
                                         />
                                     ))}
                                 </chatsSkin.SystemGroup>
@@ -8825,22 +8821,14 @@ function Timeline({
                             return (
                                 <MemoEventRow
                                     key={row.key}
-                                    client={client}
+                                    {...rowProps}
                                     event={row.event}
                                     mediaEvents={row.mediaEvents}
                                     findMatches={findMatches}
-                                    answeredPromptReplies={answeredPromptReplies}
-                                    spawnOutcomes={spawnOutcomes}
-                                    agentChatResolutions={agentChatResolutions}
-                                    coordinatorDecisions={coordinatorDecisions}
-                                    itemCards={itemCards}
-                                    isReadOnly={isReadOnly}
-                                    resolvedAction={resolvedAction}
+
                                     findMatch={findMatches?.get(row.event.seq)}
                                     continuation={row.continuation}
                                     lastInSection={row.lastInSection}
-                                    inRoom={roomWithPerson}
-                                    rowHandlers={menu.rowHandlers}
                                 />
                             );
                         }

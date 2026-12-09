@@ -8,7 +8,8 @@ Please see LICENSE files in the repository root for full details.
 import React, { useState, useRef, useSyncExternalStore } from "react";
 import type { MatronJournalClient } from "../../client";
 import { subagentStatus } from "../../subagent-card";
-import { formatClockTime } from "../../date-format";
+import type { JournalEvent } from "../../types";
+import { eventTime, RunningNotice } from "./QuietLine";
 
 export function SystemCard({
     icon,
@@ -117,7 +118,7 @@ export function SystemGroup({
 }: {
     count: number;
     ts: number;
-    live?: string;
+    live?: JournalEvent;
     failed: number;
     children: React.ReactNode;
     expanded?: boolean;
@@ -128,10 +129,15 @@ export function SystemGroup({
                 <summary data-running={live ? "" : undefined}>
                     <span>
                         {count} {count === 1 ? "update" : "updates"}
-                        {live && ` · ${live}`}
+                        {live && (
+                            <>
+                                {" "}
+                                · <RunningNotice event={live} />
+                            </>
+                        )}
                         {!!failed && <span className="mj_QuietLine_failed"> · {failed} failed</span>}
                     </span>
-                    <time>{formatClockTime(ts)}</time>
+                    <time>{eventTime(ts)}</time>
                 </summary>
                 <ol>{children}</ol>
             </details>

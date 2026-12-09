@@ -968,7 +968,9 @@ function mountChats(): void {
                       ...(params.has("eventRows")
                           ? {
                                 title: "Release checks",
-                                session_state: params.get("eventRows") === "live" ? "running" : "idle",
+                                session_state: ["1", "steps"].includes(params.get("eventRows") || "")
+                                    ? "idle"
+                                    : "running",
                                 ...(params.has("eventRoom")
                                     ? { participants: [11, 12], participant_convos: [selected, "room-bob"] }
                                     : {}),
@@ -1150,14 +1152,78 @@ function mountChats(): void {
             event("permission_request", { description: "Review the release?", request_id: "review-example" }),
             event("text", { body: "⚠️ Could not deliver your message" }),
         ];
-        if (params.get("eventRows") !== "1") {
-            state.events.push(message("I’ll retry the release check."));
-            if (params.get("eventRows") === "live") state.events.push(notice("slow_tool", "Bash still running (2m)"));
-            else state.events.push(notice("error", "Bash failed"));
-            state.events.push(
-                notice("routine", "Routine session-health"),
-                notice("queue", "Delivered 1 queued message"),
-            );
+        const variant = params.get("eventRows");
+        const health = () => notice("routine", "Routine session-health");
+        const queue = () => notice("queue", "Delivered 1 queued message");
+        const fail = () => notice("error", "Bash failed");
+        const slow = (summary: string, id: string, description?: string) =>
+            event("text", { body: summary, notice: { kind: "slow_tool", summary, tool_use_id: id, description } });
+        if (variant === "steps") {
+            seq = 0;
+            state.events = [
+                health(),
+                ...[0, 45, 90, 135].map((seconds, i) => ({
+                    ...event("tool_output", { command: "check " + i, exit_code: 0 }),
+                    ts: CHATS_DEMO_NOW - 180_000 + seconds * 1000,
+                })),
+                queue(),
+            ];
+            state.events.at(-1)!.ts = CHATS_DEMO_NOW;
+        } else if (variant === "failed") {
+            seq = 0;
+            state.events = [
+                message("I’ll retry the release check."),
+                slow("Bash running (2m)", "retry"),
+                health(),
+                queue(),
+                message("The retry is in progress."),
+                health(),
+                fail(),
+                message("I’ll keep going."),
+                fail(),
+                queue(),
+            ];
+        } else if (variant === "live" || variant === "expanded") {
+            seq = 0;
+            const rename = (title: string) => event("mission", { action: "updated", num: 12, title });
+            state.events = [
+                { ...message("Can you check box-b as well?"), sender: "user:alice" },
+                message("I’m checking the release there now."),
+                slow("Bash running (45s)", "tests", "Running the tests"),
+                rename("Draft"),
+                health(),
+                health(),
+                rename("Release review"),
+                slow("Bash STILL running (6m 5s)", "tests", "Running the tests"),
+                notice("steps", "Ran 4 steps · 2 min"),
+            ];
+            if (variant === "expanded")
+                state.events.push(
+                    message("The laptop is ready for the next check."),
+                    event("memory", { action: "saved", name: "Release checklist" }),
+                    message("I’ll keep the checklist handy."),
+                    event("permission_request", { description: "Review the release?", request_id: "review-example" }),
+                    event("text", { body: "⚠️ Could not deliver your message" }),
+                );
+            // The harness can deliver a session completion without remounting the disclosure.
+            window.addEventListener("fixture-event-finished", () => {
+                const next = { ...client.getSnapshot() };
+                next.conversations = next.conversations.map((c) =>
+                    c.id === selected ? { ...c, session_state: "idle" } : c,
+                );
+                const fixture = client as unknown as { state: ClientState; emit(): void };
+                fixture.state = next;
+                fixture.emit();
+            });
+        }
+        if (variant !== "1") {
+            const lastSlow = [...state.events]
+                .reverse()
+                .find((e) => (e.payload.notice as { kind?: string })?.kind === "slow_tool");
+            if (lastSlow) {
+                const offset = CHATS_DEMO_NOW - lastSlow.ts;
+                state.events = state.events.map((e) => ({ ...e, ts: e.ts + offset }));
+            }
         }
         if (params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
     }

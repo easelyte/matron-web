@@ -932,15 +932,13 @@ Please see LICENSE files in the repository root for full details.
 /* All quiet events use one unobtrusive line. The group controls disclosure. */
 [data-look="new"] :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine) {
     display: flex;
-    align-items: center;
-    gap: var(--matron-space-4);
+    align-items: baseline;
+    gap: var(--matron-space-3);
     max-width: 100%;
     border: 0;
     background: transparent;
     color: var(--matron-text-secondary);
-    font-size: var(--matron-type-meta);
-    font-weight: 400;
-    line-height: 1.4;
+    font: 400 var(--matron-type-meta) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_SystemNotice {
@@ -967,9 +965,9 @@ Please see LICENSE files in the repository root for full details.
 
 [data-look="new"] :is(.mj_QuietNotice_text, .mj_QuietLine > span) {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    flex: 1;
+    text-align: start;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_QuietLine .mj_TextButton {
@@ -1945,30 +1943,56 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SystemGroupRow {
     list-style: none;
     min-width: 0;
+    margin-top: var(--matron-space-6);
 }
 
 [data-look="new"] .mj_SystemGroup {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
 [data-look="new"] .mj_SystemGroup > summary {
     cursor: pointer;
     box-sizing: border-box;
-    align-content: center;
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    list-style: none;
     min-height: var(--matron-height-button);
-    padding: var(--matron-space-1) var(--matron-space-4);
+    padding: var(--matron-space-2) var(--matron-space-5);
 }
 
-[data-look="new"] .mj_SystemGroup > summary time {
-    float: right;
+[data-look="new"] .mj_SystemGroup > summary::-webkit-details-marker {
+    display: none;
+}
+
+[data-look="new"] .mj_SystemGroup > summary::before {
+    content: "›";
+    color: var(--matron-text-tertiary);
+    order: -2;
+}
+
+[data-look="new"] .mj_SystemGroup[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+[data-look="new"] .mj_SystemGroup > summary > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_SystemGroup > ol {
     padding: 0;
-    margin: 0;
+    margin: 0 0 0 var(--matron-space-5);
     list-style: none;
+    border-left: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_SystemGroup > ol > .mj_EventTile[data-layout="bubble"] {
+    margin: 0;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .markdown-body {
@@ -1979,18 +2003,20 @@ Please see LICENSE files in the repository root for full details.
     width: 100%;
     box-sizing: border-box;
     margin: 0;
-    padding: var(--matron-space-1) var(--matron-space-4);
-    color: var(--matron-text-secondary);
-}
-
-[data-look="new"] .mj_EventTile_systemNotice .mj_QuietLine_failed {
-    color: var(--matron-status-failed);
+    padding: var(--matron-space-2) var(--matron-space-4);
+    min-height: var(--matron-height-button);
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--matron-space-4);
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice_summary {
+    flex: 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_chevron {
@@ -2004,17 +2030,22 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SystemRow_time {
     position: absolute;
     right: var(--matron-space-4);
-    top: var(--matron-space-1);
+    top: var(--matron-space-2);
     pointer-events: none;
 }
 
 [data-look="new"] :is(.mj_SystemRow_time, .mj_SystemGroup time, .mj_SystemNotice_time) {
     font-size: var(--matron-type-label);
     color: var(--matron-text-tertiary);
+    font-weight: 400;
+    line-height: var(--matron-line-body-ratio);
+    white-space: nowrap;
+    flex: none;
+    padding: 0;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice:has(.mj_SystemRow_time) :is(.mj_TrackerMissionNotice, .mj_QuietLine) {
-    padding-right: calc(var(--matron-space-7) * 4);
+    padding-right: calc(var(--matron-space-7) * 2 + var(--matron-space-4));
 }
 
 [data-look="new"] .mj_SystemCard {
@@ -2571,7 +2602,7 @@ Please see LICENSE files in the repository root for full details.
     margin-top: var(--mn-pending-bubble-pad-y);
 }
 [data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_QueuedReleaseCard) + .mj_EventTile_continuation,
-[data-look="new"] .mj_ChatView_timeline .mj_SystemGroup .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile {
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile:has(.mj_ReplyCard) {
     margin-top: var(--matron-space-4);
 }
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(p, ul, ol) + :is(p, ul, ol) {
@@ -2741,11 +2772,39 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-text-primary);
 }
 
-[data-look="new"] .mj_SystemGroup > summary[data-running] > span::before {
-    content: "• ";
-    color: var(--matron-status-working);
+[data-look="new"] :is(.mj_SystemGroup > summary[data-running], .mj_QuietLine_running > summary)::after {
+    content: "";
+    order: -1;
+    width: var(--matron-space-2);
+    height: var(--matron-space-2);
+    border-radius: 50%;
+    background: var(--matron-status-working);
+    flex: none;
+    align-self: center;
 }
 
-[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary:has(.mj_SystemNotice_icon svg) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+[data-look="new"] .mj_SystemGroup .mj_SystemNotice_summary,
+[data-look="new"]
+    .mj_EventTile_systemNotice
+    .mj_SystemNotice:not(.mj_QuietLine_failed)
+    summary:hover
+    .mj_SystemNotice_summary {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_SystemNotice.mj_QuietLine_failed .mj_SystemNotice_icon {
+    display: inline;
+    color: var(--matron-status-failed);
+    font-size: var(--matron-type-meta);
+    font-weight: 700;
+}
+
+[data-look="new"] .mj_SystemGroup :is(.mj_QuietLine_failed > span, .mj_QuietLine_failed > summary) {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_SystemGroup :is(div.mj_QuietLine_failed, .mj_QuietLine.mj_QuietLine_failed > summary)::before {
+    content: "!";
+    color: var(--matron-status-failed);
+    font-weight: 700;
 }

@@ -8,16 +8,26 @@ Please see LICENSE files in the repository root for full details.
 import React from "react";
 import { MissionNotice, MemoryNotice } from "../../tracker/cards";
 import { coordinatorEventNotice } from "../../coordinator-notices";
-import { FailedIcon } from "../../icons";
 import { type MatronJournalClient } from "../../client";
 import { noticeText } from "../../turn-card";
 import { asString, spawnOutcomeKind, spawnOutcomeSnippet, type JournalEvent } from "../../types";
 import { unanswerableAgentRequestNotice } from "../../agent-chat";
 import { quietNoticeFailure, quietSystemEvent, malformedAgentRequest } from "./quiet-system";
-import { formatClockTime } from "../../date-format";
+import { dateTimeFormat } from "../../date-format";
 import { systemNotice, type SystemNotice } from "../../system-notice";
 
 import { plainNotice, runningLabel } from "./event-labels";
+
+import { useActivityNow } from "./ChatScreen";
+
+export function eventTime(ts: number) {
+    return dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ts);
+}
+
+export function RunningNotice({ event }: { event: JournalEvent }) {
+    const now = useActivityNow();
+    return runningLabel(event, now);
+}
 
 function repeat(event: JournalEvent, text: string): string {
     return text + (event.payload.quietRepeat ? ` ×${event.payload.quietRepeat}` : "");
@@ -34,9 +44,7 @@ export function eventRowDecoration(event: JournalEvent, client: MatronJournalCli
     const notice = systemNotice(event);
     const noticeRow = !!notice || quietSystemEvent(event) || compactCard;
     const noticeTime =
-        noticeRow && !compactCard && !notice ? (
-            <time className="mj_SystemRow_time">{formatClockTime(event.ts)}</time>
-        ) : null;
+        noticeRow && !compactCard && !notice ? <time className="mj_SystemRow_time">{eventTime(event.ts)}</time> : null;
     const receipt =
         !noticeRow &&
         hasSentReceipt(event, client.getSnapshot().session?.username, (id) => client.sentThisSession(id)) ? (
@@ -56,7 +64,6 @@ function quietRow(event: JournalEvent, text: string, detail?: string, open?: () 
             title={text}
             role={failed ? "alert" : undefined}
         >
-            {!detail && failed && <FailedIcon aria-hidden />}
             <Head>{detail ? <span className="mj_SystemNotice_summary">{label}</span> : label}</Head>
             {detail && <div className="mj_SystemNotice_body">{detail}</div>}
             {open && (
@@ -72,8 +79,13 @@ function quietRow(event: JournalEvent, text: string, detail?: string, open?: () 
 export function quietNoticePresentation(event: JournalEvent, notice: SystemNotice) {
     const failed = quietNoticeFailure(event);
     return {
-        className: "mj_SystemNotice" + (failed ? " mj_QuietLine_failed" : ""),
-        icon: failed ? <FailedIcon /> : " ",
+        className:
+            "mj_SystemNotice" +
+            (failed ? " mj_QuietLine_failed" : "") +
+            (event.payload.quietRunning ? " mj_QuietLine_running" : ""),
+        icon: failed ? "!" : " ",
+        content: event.payload.quietRunning ? <RunningNotice event={event} /> : undefined,
+        time: eventTime(event.ts),
         summary: repeat(event, runningLabel(event) ?? plainNotice(notice.summary, notice.kind)),
     };
 }

@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { routineNotice } from "../../coordinator-notices";
 import { parseConsentDecision } from "../../coordinator-consent";
 import { agentChatAskId, parseAgentChatRequest } from "../../agent-chat";
-import { sameTimelineSection, systemNotice } from "../../system-notice";
+import { sameTimelineSection, stampedSession, systemNotice } from "../../system-notice";
 import {
     bridgeTextKind,
     eventToStep,
@@ -21,8 +21,8 @@ import {
 import { asString, spawnOutcomeKind, type JournalEvent } from "../../types";
 import type { MatronJournalClient } from "../../client";
 import { groupMediaRows, mediaMessage } from "./media-groups";
-import { plainDuration, plainNotice, runningLabel, slowTool } from "./event-labels";
-import { formatDuration, stepsOf } from "../../turn-grouping";
+import { plainDuration, plainNotice, slowTool } from "./event-labels";
+import { stepsOf } from "../../turn-grouping";
 import { noticeText } from "../../turn-card";
 import { messageAgentName } from "./screen-model";
 
@@ -62,12 +62,13 @@ export function quietSystemEvent(event: JournalEvent): boolean {
 
 /** A standalone tagged failure has no outcome card to supply its error tone. */
 export function quietNoticeFailure(event: JournalEvent): boolean {
+    const notice = systemNotice(event);
+    const kind = notice?.kind;
+    if (kind === "slow_tool" || kind === "room_message") return false;
     const body = asString(event.payload.body);
     if (bridgeTextKind(body) === "error" || ["error", "failure"].includes(event.type)) return true;
     if (event.type === "routine" && routineNotice(event.payload)?.glyph === "warning") return true;
     if (event.type === "spawn_outcome" && spawnOutcomeKind(event.payload) === "failed") return true;
-    const notice = systemNotice(event);
-    const kind = notice?.kind;
     return (
         kind === "error" ||
         kind === "failure" ||
@@ -142,10 +143,11 @@ export function quietTranscript(events: readonly JournalEvent[], quietCoordinato
  * retries, muted chats, unexpected exits and failed scheduled tasks need no reply. */
 export function needsUser(event: JournalEvent, failed = quietNoticeFailure(event)): boolean {
     if (!failed) return false;
-    const body = noticeText(asString(event.payload.body));
-    const summary = systemNotice(event)?.summary || "";
     const actionable = /try again|start a new session|(?:message|answer) not delivered/i;
-    return actionable.test(plainNotice(body)) || actionable.test(plainNotice(summary));
+    return (
+        actionable.test(plainNotice(noticeText(asString(event.payload.body)))) ||
+        actionable.test(plainNotice(systemNotice(event)?.summary || ""))
+    );
 }
 
 /** A work card can introduce its author, but a card from another source cannot speak for the prose. */
@@ -203,7 +205,7 @@ type SystemGroupRow = {
     key: string;
     kind: "systemGroup";
     events: JournalEvent[];
-    live?: string;
+    live?: JournalEvent;
     failed: number;
     ts: number;
 };
@@ -228,22 +230,22 @@ export function groupSystemRows<
                 liveSeq = event.seq;
                 break;
             }
-            if (isOperatorEvent(event) || event.type === "tool_output" || !quietSystemEvent(event)) break;
+            if (isOperatorEvent(event) || event.type === "tool_output" || event.type === "diff") break;
         }
     }
-    const entries = new Map<string, JournalEvent>();
+    const entries: { event: JournalEvent; key: string; scope: string; id?: string; start?: number }[] = [];
     let first: T | undefined,
         last: T,
         ts = 0,
         failed = 0,
-        live: string | undefined;
+        live: JournalEvent | undefined;
     const flush = () => {
         if (!first) return;
-        const events = [...entries.values()];
-        if (events.length === 1 && !events[0].payload.quietRepeat) {
+        const events = entries.map((e) => e.event);
+        if (events.length === 1 && !events[0].payload.quietRepeat && !slowTool(events[0]) && !failed) {
             result.push(last.event === events[0] ? last : { ...last, event: events[0] });
         } else result.push({ key: first.key + ":group", kind: "systemGroup", events, ts, failed, live });
-        entries.clear();
+        entries.length = 0;
         first = live = undefined;
         ts = failed = 0;
     };
@@ -257,6 +259,7 @@ export function groupSystemRows<
             const steps = stepsOf(turn.items);
             if (
                 steps.length &&
+                !(sessionRunning && turn.events.includes(events.at(-1)!)) &&
                 !turn.answer.length &&
                 !turn.breaks.length &&
                 !turn.replies.length &&
@@ -264,7 +267,13 @@ export function groupSystemRows<
             ) {
                 const last = steps.at(-1)?.source as JournalEvent | undefined;
                 if (last) {
-                    const duration = plainDuration(formatDuration(turn.endTs - turn.startTs)).replace(/ 0 s$/, "");
+                    const failed = steps.filter((step) => step.status === "failed").length;
+                    const duration = plainDuration(
+                        Math.max(
+                            0,
+                            (last.ts - ((steps[0].source as JournalEvent | undefined)?.ts ?? turn.startTs)) / 1000,
+                        ),
+                    );
                     const summary = `Ran ${steps.length} step${steps.length === 1 ? "" : "s"} · ${duration}`;
                     row = {
                         ...row,
@@ -272,7 +281,7 @@ export function groupSystemRows<
                         event: {
                             ...last,
                             type: "text",
-                            payload: { body: summary, notice: { kind: "steps", summary } },
+                            payload: { body: summary, notice: { kind: failed ? "failure" : "steps", summary } },
                         },
                     };
                 }
@@ -293,35 +302,81 @@ export function groupSystemRows<
                 row = { ...row, header: continuation ? null : turnHeaderEvent(row.turn) };
             }
         }
-        const quiet = row.kind === "event" && row.event && quietSystemEvent(row.event);
+        const quiet = row.kind === "event" && row.event && row.event.type !== "item" && quietSystemEvent(row.event);
         const failedEvent = quiet && quietNoticeFailure(row.event!);
         if (!quiet || !row.event || needsUser(row.event, !!failedEvent)) {
             flush();
             result.push(row);
             continue;
         }
-        const event = row.event;
-        if (event.seq === liveSeq) live = runningLabel(event);
+        let event =
+            row.event.seq === liveSeq
+                ? { ...row.event, payload: { ...row.event.payload, quietRunning: true } }
+                : row.event;
         const notice = systemNotice(event);
         const running = slowTool(event);
         const rename = event.type === "mission" && event.payload.action === "updated";
-        const identity = running
-            ? "slow:" + running[1]
-            : rename
-              ? "rename:" + event.payload.num
-              : event.type + ":" + (notice ? notice.kind + ":" + notice.summary : JSON.stringify(event.payload));
-        const key = event.convo_id + ":" + identity;
-        const previous = entries.get(key);
-        entries.delete(key);
-        entries.set(
+        const scope = event.convo_id + (running ? ":" + (stampedSession(event) ?? event.sender) : "");
+        const key =
+            scope +
+            ":" +
+            (running
+                ? "slow:" + running.tool
+                : rename
+                  ? "rename:" + event.payload.num
+                  : event.type +
+                    ":" +
+                    (notice
+                        ? notice.kind + ":" + notice.summary + ":" + asString(event.payload.body)
+                        : JSON.stringify(event.payload)));
+        const id = running?.id;
+        const start = running?.start ?? 0;
+        let matchIndex = -1,
+            distance = 90_001;
+        for (let i = 0; i < entries.length; i++) {
+            const other = entries[i];
+            if (id && other.id === id && other.scope === scope) {
+                matchIndex = i;
+                break;
+            }
+            if (other.key !== key) continue;
+            if (!running) {
+                matchIndex = i;
+                break;
+            }
+            if (id && other.id) continue;
+            const delta = Math.abs(start - other.start!);
+            if (delta < distance) {
+                matchIndex = i;
+                distance = delta;
+            }
+        }
+        const previous = matchIndex < 0 ? undefined : entries.splice(matchIndex, 1)[0];
+        if (running && !running.description && previous) {
+            const description = slowTool(previous.event)?.description;
+            if (description)
+                event = {
+                    ...event,
+                    payload: { ...event.payload, notice: { ...(event.payload.notice as object), description } },
+                };
+        }
+        if (event.seq === liveSeq) live = event;
+        entries.push({
             key,
-            previous && !running && !rename
-                ? {
-                      ...event,
-                      payload: { ...event.payload, quietRepeat: 1 + Number(previous.payload.quietRepeat ?? 1) },
-                  }
-                : event,
-        );
+            scope,
+            start,
+            id: id || previous?.id,
+            event:
+                previous && !running && !rename
+                    ? {
+                          ...event,
+                          payload: {
+                              ...event.payload,
+                              quietRepeat: 1 + Number(previous.event.payload.quietRepeat ?? 1),
+                          },
+                      }
+                    : event,
+        });
         first ??= row;
         last = row;
         ts = Math.max(ts, event.ts);
