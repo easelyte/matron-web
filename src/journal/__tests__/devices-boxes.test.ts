@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { isBoxDevice } from "../devices";
 import type { DeviceDTO } from "../types";
 
-const agent: DeviceDTO = { device_id: 1, kind: "agent", connected: true, is_self: false };
+const agent: DeviceDTO = { device_id: 1, kind: "agent", connected: false, is_self: false };
 const vitals = { reported_at: 1, vitals: { cpu_pct: 0, ram_pct: 0, sampled_at_ms: 1 } };
 
 it("excludes integration devices even when they report activity", () => {
@@ -40,6 +40,11 @@ it("includes agents with vitals or sessions, including live reports and historic
         }),
     ).toBe(true);
     expect(isBoxDevice(agent, undefined, new Set([1]))).toBe(true);
+});
+
+it("includes a connected agent before its first report", () => {
+    expect(isBoxDevice({ ...agent, connected: true })).toBe(true);
+    expect(isBoxDevice({ ...agent, kind: "integration", connected: true })).toBe(false);
 });
 
 it("continues to exclude client devices", () => {

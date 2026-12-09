@@ -527,7 +527,7 @@ export function opsDevices(mode: OpsFixtureMode): unknown[] {
         return [
             first,
             { device_id: 34, kind: "integration", name: "box-c scripts", connected: true, is_self: false },
-            { device_id: 35, kind: "agent", name: "box-d unreported", connected: true, is_self: false },
+            { device_id: 35, kind: "agent", name: "box-d unreported", connected: false, is_self: false },
             ...rest,
         ];
     }

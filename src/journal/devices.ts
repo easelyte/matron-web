@@ -202,7 +202,8 @@ export function deviceLabel(device: Pick<DeviceDTO, "name">): string {
     return device.name?.trim() ? device.name : "Unnamed device";
 }
 
-/** Boxes and box pickers show only agents with evidence of running a box.
+/** Boxes and box pickers show only agents with evidence of running a box: connected now
+ * (a newly enrolled box shows as soon as its bridge connects), vitals, or sessions.
  * The device report has recent activity, not a lifetime session count; the conversation
  * roster supplies evidence of older sessions when available.
  */
@@ -219,6 +220,9 @@ export function isBoxDevice(
             status?.activity?.last_hour.some((entry) => entry.sessions > 0),
         );
     return (
-        hasReport(device.status) || hasReport(live?.[device.device_id]) || Boolean(sessionBoxes?.has(device.device_id))
+        device.connected ||
+        hasReport(device.status) ||
+        hasReport(live?.[device.device_id]) ||
+        Boolean(sessionBoxes?.has(device.device_id))
     );
 }
