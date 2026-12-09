@@ -10525,6 +10525,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
         />
     );
 
+    const subagentStrip = <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />;
+
     const connectionInChat = chatsSkin?.connectionInChat(state, addressNotFound, channelsOn, channelChat);
     const dropAllowed = !chatsSkin || (!shellSteps.phone && !childMode && !channelChat);
     const drop = useFileDrop(
@@ -10560,9 +10562,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                 ) : (
                     <ChatHeader client={client} state={state} collapse={collapse} />
                 )}
-                {/* The new look puts Find in chat right under the header, above the nudge, the
-                    strip and the summary; the current look keeps it under the summary. */}
+                {/* In the new look Find in chat stays first, then the helper strip directly
+                    above the summary. The compact nudge stays below the summary. */}
                 {chatsSkin && findInChat}
+                {chatsSkin && subagentStrip}
                 {chatsSkin && pinnedSummary}
                 {!childMode && (
                     <CompactNudge
@@ -10571,7 +10574,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         send={(command) => client.sendMessage(command, state.selectedConversationId)}
                     />
                 )}
-                <SubagentStrip client={client} state={state} mode={childMode ? "child" : "parent"} />
+                {!chatsSkin && subagentStrip}
                 {!chatsSkin && pinnedSummary}
                 {!chatsSkin && findInChat}
                 {connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
