@@ -1319,6 +1319,38 @@ function mountChats(): void {
             }
         }
     }
+    // Header stack comparisons: vary the helper count without changing the transcript or summary.
+    if (params.has("headerHelpers")) {
+        const parent = state.conversations.find((conversation) => conversation.id === selected)!;
+        const names = [
+            "Review the notes",
+            "Run the tests",
+            "Explore the timers",
+            "Check the build",
+            "Review accessibility",
+            "Verify the layout",
+            "Check the docs",
+            "Review the styles",
+            "Test the release",
+            "Inspect the logs",
+            "Check the fixtures",
+            "Verify the results",
+        ];
+        for (const [index, title] of names.slice(0, Number(params.get("headerHelpers"))).entries()) {
+            state.conversations.push({
+                ...parent,
+                id: `fixture-header-helper-${index}`,
+                title,
+                parent_convo_id: selected,
+                created_at: CHATS_DEMO_NOW - 10_000,
+                last_ts: CHATS_DEMO_NOW - 2_000,
+                session_state: index === 1 ? "running" : "done",
+                session_outcome: index === 1 ? null : index === 2 ? "failed" : "completed",
+            });
+        }
+        stub.cachedSessionStatus = (id: string) =>
+            id.startsWith("fixture-header-helper-") ? { model: "Sonnet" } : undefined;
+    }
     if (params.has("helperCard")) {
         if (params.has("subagents")) localStorage.setItem("matron.showTheWork", "true");
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;

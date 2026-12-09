@@ -201,6 +201,115 @@ try {
             }
         }
     }
+    // The real header stack (not CSS order): helpers precede the summary in the
+    // new look, without reserving a row when absent. The nudge follows the summary.
+    for (const width of [390, 1440]) {
+        for (const theme of ["light", "dark"]) {
+            for (const count of [0, 3, 12]) {
+                const { page, context } = await openPage(browser, {
+                    viewport: { width, height: 900 },
+                    theme,
+                    installed: true,
+                    now: Date.parse("2026-06-10T10:42:00Z"),
+                    url:
+                        base +
+                        `/?screen=chats&look.shell=new&look.chats=new&status=1&usage=1&title=short&headerHelpers=${count}&long=1`,
+                });
+                try {
+                    const body = page.locator(".mj_ChatView_body");
+                    const strip = body.locator(".mj_SubagentStrip");
+                    await body.locator(".mj_PinnedSummary").waitFor();
+                    const stack = await body.evaluate((el) =>
+                        [...el.children]
+                            .filter((child) =>
+                                child.matches(".mj_ChatHeader, .mj_SubagentStrip, .mj_PinnedSummary, .mj_CompactNudge"),
+                            )
+                            .map((child) => {
+                                const rect = child.getBoundingClientRect();
+                                return { name: child.className.split(" ")[0], top: rect.top, bottom: rect.bottom };
+                            }),
+                    );
+                    const expected = [
+                        "mj_ChatHeader",
+                        ...(count ? ["mj_SubagentStrip"] : []),
+                        "mj_PinnedSummary",
+                        "mj_CompactNudge",
+                    ];
+                    const label = `${width} ${theme} ${count} helpers`;
+                    assert.deepEqual(
+                        stack.map((block) => block.name),
+                        expected,
+                        label + " DOM order",
+                    );
+                    assert.equal(await strip.locator(".mj_SubagentPill").count(), count, label + " chip count");
+                    for (let i = 1; i < stack.length; i++) {
+                        assert(stack[i].top >= stack[i - 1].bottom - 0.5, label + " visual order");
+                    }
+                    const summary = body.locator(".mj_PinnedSummary");
+                    const above = count ? strip : body.locator(".mj_ChatHeader");
+                    const gap =
+                        (await summary.boundingBox()).y -
+                        (await above.boundingBox()).y -
+                        (await above.boundingBox()).height;
+                    assert(Math.abs(gap - 8) < 0.5, label + " summary gap");
+                    if (count) {
+                        assert(Math.abs(stack[1].top - stack[0].bottom) < 0.5, label + " strip touches header");
+                    }
+                    if (count === 12) {
+                        const run = strip.locator(".mj_SubagentStrip_run");
+                        const scroll = await run.evaluate((el) => {
+                            el.scrollLeft = el.scrollWidth;
+                            return { left: el.scrollLeft, max: el.scrollWidth - el.clientWidth };
+                        });
+                        assert(scroll.left > 0 && scroll.left === scroll.max, label + " scrolls to end");
+                    }
+                    // Both surfaces stay pinned as the conversation scrolls.
+                    const pinned = expected.map((name) => body.locator("." + name));
+                    const before = await Promise.all(pinned.map((block) => block.boundingBox()));
+                    const panel = body.locator(".mj_ChatView_messagePanel");
+                    await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+                    const scrolled = await panel.evaluate((el) => {
+                        const start = el.scrollTop;
+                        el.scrollTop -= 500;
+                        return start !== el.scrollTop;
+                    });
+                    assert(scrolled, label + " long transcript scrolls");
+                    await page.evaluate(async () => {
+                        for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+                    });
+                    assert.deepEqual(
+                        await Promise.all(pinned.map((block) => block.boundingBox())),
+                        before,
+                        label + " header stack stays pinned",
+                    );
+                    console.log(label + ": header stack checks passed");
+                } finally {
+                    await context.close();
+                }
+            }
+        }
+        const { page, context } = await openPage(browser, {
+            viewport: { width, height: 900 },
+            theme: "light",
+            url: base + "/?screen=chats&look.shell=current&look.chats=current&status=1&usage=1&headerHelpers=3",
+        });
+        try {
+            await page.locator(".mj_PinnedSummary").waitFor();
+            const order = await page
+                .locator(".mj_ChatView_body")
+                .evaluate((el) =>
+                    [...el.children]
+                        .filter((child) =>
+                            child.matches(".mj_ChatHeader, .mj_SubagentStrip, .mj_PinnedSummary, .mj_CompactNudge"),
+                        )
+                        .map((child) => child.className.split(" ")[0]),
+                );
+            assert.deepEqual(order, ["mj_ChatHeader", "mj_CompactNudge", "mj_SubagentStrip", "mj_PinnedSummary"]);
+            console.log(`${width} current look: unchanged header stack`);
+        } finally {
+            await context.close();
+        }
+    }
 } finally {
     await browser.close();
     server.close();
