@@ -63,7 +63,7 @@ import {
     chatsDemoItems,
     chatsDemoTasks,
 } from "./chats-demo";
-import { RICH_TEXT } from "./rich-text";
+import { RICH_TEXT, TASK_LIST } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -1287,6 +1287,17 @@ function mountChats(): void {
                   : state.events;
         stub.refreshConversationTail = async () => false;
     }
+    // The same wrapping task list in agent and user messages.
+    if (params.has("taskBox") && !params.has("replyCards") && !params.has("itemPanel")) {
+        state.events = ["agent:alice", "user:alice"].map((sender, index) => ({
+            seq: index + 1,
+            convo_id: selected,
+            ts: CHATS_DEMO_NOW + index,
+            sender,
+            type: "text",
+            payload: { body: TASK_LIST, from: index ? "user" : "assistant" },
+        }));
+    }
     // A covering sub-chat, with a real child conversation and a local transcript.
     if (params.get("subchat") === "1") {
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
@@ -1302,7 +1313,7 @@ function mountChats(): void {
                           ts: CHATS_DEMO_NOW,
                           sender: "agent:alice",
                           type: "text",
-                          payload: { body: "Review complete." },
+                          payload: { body: params.has("taskBox") ? TASK_LIST : "Review complete." },
                       },
                   ]
                 : state.events;
@@ -1401,6 +1412,7 @@ function mountChats(): void {
         const mode = lane ? "long" : params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
+            ...(params.has("taskBox") ? { body: TASK_LIST } : {}),
             ...(mode === "closed" ? { state: "closed" as const, resolution: "answered" as const, awaiting: null } : {}),
             title:
                 mode === "long"
@@ -1413,14 +1425,15 @@ function mountChats(): void {
             author: "agent" as const,
             device_id: 1,
             kind: "comment" as const,
-            body:
-                mode === "headings"
-                    ? "The example release is ready for review. ".repeat(5) +
-                      "\n\n## What it confirms:\n\n- The checks passed.\n- " +
-                      "The remaining checklist is ready. ".repeat(25)
-                    : mode === "long"
-                      ? "The example release is ready for review. ".repeat(25)
-                      : "The example release is ready. Shall we proceed?",
+            body: params.has("taskBox")
+                ? TASK_LIST
+                : mode === "headings"
+                  ? "The example release is ready for review. ".repeat(5) +
+                    "\n\n## What it confirms:\n\n- The checks passed.\n- " +
+                    "The remaining checklist is ready. ".repeat(25)
+                  : mode === "long"
+                    ? "The example release is ready for review. ".repeat(25)
+                    : "The example release is ready. Shall we proceed?",
             attachments:
                 mode === "images"
                     ? [1, 2, 3].map((i) => ({
@@ -1942,6 +1955,7 @@ function mountMemories(): void {
     const client = new MatronJournalClient();
     stubClient(client);
     const memories = memoriesDemo(now);
+    if (params.has("taskBox")) memories[0].body = TASK_LIST;
     const state: ClientState = {
         ...client.getSnapshot(),
         phase: "signed-in",
@@ -2157,7 +2171,11 @@ async function mountScreen(): Promise<void> {
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
-                    body: params.has("richText") ? RICH_TEXT : (opened?.item.body ?? selectedItem.body),
+                    body: params.has("taskBox")
+                        ? TASK_LIST
+                        : params.has("richText")
+                          ? RICH_TEXT
+                          : (opened?.item.body ?? selectedItem.body),
                     attachments: opened?.item.attachments ?? selectedItem.attachments,
                     comment_count: comments.length || selectedItem.comment_count,
                     last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,

@@ -51,7 +51,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) :is(ul, ol) {
-    padding-inline-start: var(--matron-space-7);
+    --mn-list-padding: var(--matron-space-7);
+    padding-inline-start: var(--mn-list-padding);
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) ul {
@@ -78,18 +79,28 @@ Please see LICENSE files in the repository root for full details.
     margin-block: var(--matron-space-2);
 }
 
+/* Reserve a marker column for the checkbox, independent of the rendered
+   whitespace after the GFM input. All lines start at the same text edge. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .task-list-item {
+    --mn-task-box: var(--matron-space-6);
+    position: relative;
     list-style: none;
-    margin-inline-start: calc(-1 * var(--matron-space-7));
+    margin-inline-start: calc(-1 * var(--mn-list-padding));
+    padding-inline-start: calc(var(--mn-task-box) + var(--matron-space-3));
 }
 
-[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .contains-task-list {
-    padding-inline-start: var(--matron-space-7);
-}
-
-[data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .task-list-item input {
+[data-look="new"]
+    :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body)
+    :is(.task-list-item, .task-list-item > p:first-child)
+    > input[type="checkbox"] {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: calc((1lh - var(--mn-task-box)) / 2);
+    inline-size: var(--mn-task-box);
+    block-size: var(--mn-task-box);
+    line-height: inherit;
     accent-color: var(--matron-accent-fill);
-    margin: 0 var(--matron-space-3) 0 0;
+    margin: 0;
 }
 
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) blockquote {
