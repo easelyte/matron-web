@@ -1,5 +1,5 @@
 {
-    "build_sha256": "d9f04e1250923f7479b91da4c084c8782aa0fe92d30a7c14933bdfb1c62892ac",
+    "build_sha256": "1b1c2cef73b3a6878a19cbf84d7f842506bdc89644bfc51b9d6a1601bbc02c1c",
     "format": 1,
     "screens": {
         "chats": {
@@ -546,6 +546,174 @@
                         "fontWeight": 400,
                         "lineHeight": 18.46,
                         "x": 11
+                    }
+                }
+            }
+        },
+        "event-rows": {
+            "iphone": {
+                "dark": {
+                    "expanded-row": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "fontSize": 12,
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 8, 4, 8]
+                    },
+                    "failed-tail": {
+                        "colour": "rgb(239, 159, 159)",
+                        "fontSize": 12
+                    },
+                    "group-summary": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "fontSize": 12,
+                        "gap": [6, 6],
+                        "height": 44,
+                        "lineHeight": 16.8,
+                        "padding": [4, 10, 4, 10]
+                    }
+                },
+                "light": {
+                    "expanded-row": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "fontSize": 12,
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 8, 4, 8]
+                    },
+                    "failed-tail": {
+                        "colour": "rgb(167, 28, 28)",
+                        "fontSize": 12
+                    },
+                    "group-summary": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "fontSize": 12,
+                        "gap": [6, 6],
+                        "height": 44,
+                        "lineHeight": 16.8,
+                        "padding": [4, 10, 4, 10]
+                    }
+                }
+            },
+            "mac": {
+                "dark": {
+                    "expanded-row": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "fontSize": 12,
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 8, 4, 8]
+                    },
+                    "failed-tail": {
+                        "colour": "rgb(239, 159, 159)",
+                        "fontSize": 12
+                    },
+                    "group-summary": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "fontSize": 12,
+                        "gap": [6, 6],
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 10, 4, 10]
+                    }
+                },
+                "light": {
+                    "expanded-row": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "fontSize": 12,
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 8, 4, 8]
+                    },
+                    "failed-tail": {
+                        "colour": "rgb(167, 28, 28)",
+                        "fontSize": 12
+                    },
+                    "group-summary": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "fontSize": 12,
+                        "gap": [6, 6],
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 10, 4, 10]
+                    }
+                }
+            }
+        },
+        "event-steps": {
+            "iphone": {
+                "dark": {
+                    "steps-only": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "fontSize": 12,
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 8, 4, 8]
+                    }
+                },
+                "light": {
+                    "steps-only": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "fontSize": 12,
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 8, 4, 8]
+                    }
+                }
+            },
+            "mac": {
+                "dark": {
+                    "steps-only": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "fontSize": 12,
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 8, 4, 8]
+                    }
+                },
+                "light": {
+                    "steps-only": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "fontSize": 12,
+                        "height": 28,
+                        "lineHeight": 16.8,
+                        "padding": [4, 8, 4, 8]
                     }
                 }
             }

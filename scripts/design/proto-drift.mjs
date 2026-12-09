@@ -22,6 +22,42 @@ const chat = {
     "text-edge": [".mj_EventTile[data-self=false] .mj_Markdown p", ".mj_Markdown"],
 };
 const screens = {
+    "event-rows": [
+        [
+            "screen=chats&eventRows=failed",
+            {
+                "group-summary": [".mj_SystemGroup > summary", ".mj_SystemGroup"],
+                "expanded-row": [
+                    ".mj_SystemGroup[open] ol .mj_SystemNotice:not(.mj_QuietLine_failed)",
+                    ".mj_SystemGroup[open] ol",
+                ],
+                "failed-tail": [
+                    ".mj_SystemGroup[open] > summary .mj_QuietLine_failed",
+                    ".mj_SystemGroup[open] > summary",
+                ],
+            },
+            async (page) => {
+                await page
+                    .locator(".mj_SystemGroup")
+                    .last()
+                    .evaluate((e) => (e.open = true));
+            },
+        ],
+    ],
+    "event-steps": [
+        [
+            "screen=chats&eventRows=expanded",
+            {
+                "steps-only": [".mj_SystemGroup ol > li:last-child .mj_SystemNotice", ".mj_SystemGroup ol"],
+            },
+            async (page) => {
+                await page
+                    .locator(".mj_SystemGroup")
+                    .first()
+                    .evaluate((e) => (e.open = true));
+            },
+        ],
+    ],
     session: [
         ["screen=chats&parts=lane", chat],
         ["screen=chats&parts=lane", { "list-marker": [".mj_Markdown ul > li:not(.task-list-item)", ".mj_Markdown"] }],
@@ -208,6 +244,10 @@ const screens = {
 const pending = new Set();
 // Compare only content-independent geometry and visually applied styles.
 const properties = {
+    "group-summary": ["height", "fontSize", "lineHeight", "padding", "gap", "colour"],
+    "expanded-row": ["height", "fontSize", "lineHeight", "padding", "colour"],
+    "failed-tail": ["fontSize", "colour"],
+    "steps-only": ["height", "fontSize", "lineHeight", "padding", "colour"],
     lane: ["x", "width", "padding"],
     frame: ["x", "width", "radius", "background"],
     bubble: ["x", "fontSize", "fontWeight", "lineHeight", "radius", "padding", "colour", "background"],
