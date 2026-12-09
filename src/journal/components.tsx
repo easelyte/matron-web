@@ -10625,6 +10625,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
+                    {phoneHomeScreen && <div aria-hidden="true" className="mn_ShellStatusEdge" />}
                     {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                     <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}

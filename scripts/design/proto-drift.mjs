@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { ensureDesign, openPage, serve } from "./lib.mjs";
+import { openPhone, PAGES } from "./phone.mjs";
 
 if (process.argv.length !== 2)
     throw new Error("This check accepts no options; re-export the reference from the prototype.");
@@ -114,6 +115,13 @@ const screens = {
         [
             "screen=chats&list=1&missionRows=1",
             { "chat-status-order": [".mn_ChatRow_meta:has(.mn_ChatRow_mission)", ".mn_ChatRow"] },
+        ],
+        [
+            PAGES.chats.params,
+            {
+                // Exported from the prototype's phone Chats field variant (search=field).
+                "phone-header-search-gap": [".mj_ConversationSearch_field", ".mj_ConversationListHeaderActions"],
+            },
         ],
     ],
     files: [
@@ -248,6 +256,7 @@ const screens = {
 const pending = new Set();
 // Compare only content-independent geometry and visually applied styles.
 const properties = {
+    "phone-header-search-gap": ["verticalGap"],
     "group-summary": ["height", "fontSize", "lineHeight", "padding", "gap", "colour"],
     "expanded-row": ["height", "fontSize", "lineHeight", "padding", "colour"],
     "failed-tail": ["fontSize", "colour"],
@@ -492,6 +501,7 @@ function read({ roles, properties }) {
                     : null,
             countPosition: role === "chat-subagent-count" ? countPosition() : null,
             metaGap: role === "sheet-meta" ? metaGap() : null,
+            verticalGap: n(r.top - b.bottom),
             x: n(r.x - b.x),
             width: n(r.width),
             height: paintedPill ? px(paintedPill.height) : n(r.height),
@@ -628,25 +638,37 @@ try {
                 for (const [index, [query, allRoles, setup]] of groups.entries()) {
                     const roles = Object.fromEntries(
                         Object.entries(allRoles).filter(
-                            ([k]) => platform === "iphone" || !(k.startsWith("sheet-") || k === "phone-tile-rule"),
+                            ([k]) => platform === "iphone" || !(k.startsWith("sheet-") || k.startsWith("phone-")),
                         ),
                     );
                     if (!Object.keys(roles).length) continue;
 
                     let context;
                     try {
+                        // Only this role measures native standalone layout: the
+                        // existing roles use the browser/installed-window reference.
+                        const native = roles["phone-header-search-gap"]
+                            ? await openPhone(browser, base, PAGES.chats, {
+                                  size: { width, height },
+                                  theme,
+                                  standalone: true,
+                                  now: "2026-06-10T10:42:00Z",
+                              })
+                            : null;
                         const {
                             page,
                             context: fixtureContext,
                             errors,
                             blocked,
-                        } = await openPage(browser, {
-                            viewport: { width, height },
-                            theme,
-                            installed: true,
-                            now: Date.parse("2026-06-10T10:42:00Z"),
-                            url: `${base}/?${query}&platform=${platform === "iphone" ? "iphone" : "web"}&theme=${theme}&look.shell=new&look.chats=new&look.projects=new&look.boxes=new&look.files=new&look.mission=new`,
-                        });
+                        } = native
+                            ? { page: native.tab, context: native.context, errors: native.errors, blocked: [] }
+                            : await openPage(browser, {
+                                  viewport: { width, height },
+                                  theme,
+                                  installed: true,
+                                  now: Date.parse("2026-06-10T10:42:00Z"),
+                                  url: `${base}/?${query}&platform=${platform === "iphone" ? "iphone" : "web"}&theme=${theme}&look.shell=new&look.chats=new&look.projects=new&look.boxes=new&look.files=new&look.mission=new`,
+                              });
                         context = fixtureContext;
                         if (setup) await setup(page, width === 390);
                         await page.evaluate(() => document.fonts.ready);
