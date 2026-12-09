@@ -19,6 +19,7 @@ pnpm design:shell          # the new app frame at each width step: .design-out/s
 pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
 pnpm design:phone-scroll --webkit # installed phone root and vertical scroll ranges at 390 and 375
 pnpm design:ios-tap        # WebKit + iPhone touch profile; install WebKit with Playwright first
+pnpm design:header-sharp   # installed phone headers: glass behind unfiltered title and glyphs
 pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
 pnpm design:chat-lane --strict # full-width lane, prose measure and narrow-layout regression
 pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any

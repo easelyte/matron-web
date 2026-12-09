@@ -193,7 +193,9 @@ Please see LICENSE files in the repository root for full details.
     background: transparent;
     border: 0;
     box-shadow: none;
-    backdrop-filter: none;
+}
+[data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerMenu_button::before {
+    content: none;
 }
 [data-look="new"].mn_ItemPreview[data-mode="sheet"] .mj_TrackerItemHead_ago {
     display: inline;

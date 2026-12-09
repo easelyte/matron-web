@@ -63,6 +63,43 @@
     }
 }
 
+/* Header controls keep their border in layout, but the glass paint is an
+   empty layer behind the glyphs. No filtered element wraps the foreground. */
+[data-look="new"] .mn_Glass_header {
+    position: relative;
+    z-index: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+[data-look="new"] .mn_Glass_header::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--matron-border-hair));
+    z-index: -1;
+    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
+    box-shadow:
+        inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+        inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-glow),
+        var(--matron-shadow-glass);
+    -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    pointer-events: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-look="new"] .mn_Glass_header::before {
+        background: var(--matron-surface-raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
 /* ---------- Toast ---------- */
 
 [data-look="new"].mn_ToastRegion {
