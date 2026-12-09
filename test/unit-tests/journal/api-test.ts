@@ -1416,3 +1416,54 @@ describe("JournalApi sharing", () => {
         if (body !== undefined) expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(body);
     });
 });
+
+describe("JournalApi subject sharing", () => {
+    beforeEach(() => {
+        globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+        fetchMock.mockReset();
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+    });
+    it("uses the journal target roster rather than treating every snapshot row as shareable", async () => {
+        const api = new JournalApi("https://example.test", "token");
+        fetchMock.mockResolvedValue(
+            jsonResponse({
+                agents: [{ device_id: 7 }],
+                conversations: [
+                    { id: "normal", agent_device_id: 7 },
+                    { id: "agentless", agent_device_id: null },
+                    { id: "removed-box", agent_device_id: 8 },
+                    { id: "channel", agent_device_id: 7, kind: "channel" },
+                ],
+            }),
+        );
+        await expect(api.sessionShareCandidates()).resolves.toEqual(["normal"]);
+        expect(String(fetchMock.mock.calls[0][0])).toBe("https://example.test/roster");
+    });
+
+    it("lists active contacts and mission grants, then reads 201 raise and 200 lower responses", async () => {
+        const base = "https://example.test";
+        const api = new JournalApi(base, "token");
+        const row = { id: "gr_alice", state: "active", level: "read" };
+        const raised = { ...row, pending_level: "contribute", pending_state: "pending" };
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse({ contacts: [] }))
+            .mockResolvedValueOnce(jsonResponse({ grants: [row] }))
+            .mockResolvedValueOnce(jsonResponse({ grant: raised, pending: "peer" }, 201))
+            .mockResolvedValueOnce(jsonResponse({ grant: row }, 200))
+            .mockResolvedValueOnce(jsonResponse({ grant: { ...row, state: "revoked" } }));
+        await expect(api.contacts(undefined, "active")).resolves.toEqual([]);
+        await expect(api.subjectShares("mission", "fixture")).resolves.toEqual([row]);
+        await expect(api.changeMissionShare("fixture", "gr_alice", "contribute")).resolves.toEqual(raised);
+        await expect(api.changeMissionShare("fixture", "gr_alice", "read")).resolves.toEqual(row);
+        await api.removeMissionShare("fixture", "gr_alice");
+        expect(fetchMock.mock.calls.map(([url, options]) => [String(url), options.method])).toEqual([
+            [base + "/contacts?state=active", "GET"],
+            [base + "/missions/fixture/shares", "GET"],
+            [base + "/missions/fixture/shares/gr_alice", "PATCH"],
+            [base + "/missions/fixture/shares/gr_alice", "PATCH"],
+            [base + "/missions/fixture/shares/gr_alice", "DELETE"],
+        ]);
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ level: "contribute" });
+        expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ level: "read" });
+    });
+});

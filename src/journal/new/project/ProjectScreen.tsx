@@ -66,6 +66,7 @@ import "../legacy-palette.pcss";
 import "./project.pcss";
 
 export interface ProjectScreenProps {
+    sharedWith?: React.ReactNode;
     detail: ProjectDetail;
     retryStatus?: () => void;
     now: number;
@@ -781,6 +782,7 @@ export function ProjectScreen(props: ProjectScreenProps): React.ReactElement {
                     <div className="mn_Col">
                         {missionsCard}
                         {filesCard}
+                        {props.sharedWith}
                         {folds}
                     </div>
                 </div>
