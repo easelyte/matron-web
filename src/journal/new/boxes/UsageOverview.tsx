@@ -238,26 +238,29 @@ export function UsageOverview({
                     )}
                     <div
                         className="mn_UoChart"
-                        title="Mean weekly allowance used, at reset or latest current reading. Unknown days have no reading. Accounts weighted equally."
+                        title="Mean headline weekly allowance used across accounts, using the latest observation per UTC day. Carried values are last known within the same window; no reading means unknown. Accounts weighted equally."
                     >
                         {bins.map((b) => (
                             <div className="mn_UoPeriod" key={b.day}>
                                 <div
                                     className={
                                         "mn_UoColumn" +
-                                        (b.used === null ? " mn_UoUnknown" : b.partial ? " mn_UoPartial" : "")
+                                        (b.used === null ? " mn_UoUnknown" : b.partial ? " mn_UoPartial" : "") +
+                                        (b.carried ? " mn_UoCarried" : "")
                                     }
                                     role="img"
                                     aria-label={
                                         dateLabel(b.day) +
+                                        (b.day === b.end ? "" : " – " + dateLabel(b.end)) +
                                         ": " +
                                         (b.used === null
-                                            ? "Unknown"
+                                            ? "No reading"
                                             : b.used +
                                               "% used, " +
                                               (100 - b.used) +
                                               "% unused" +
-                                              (b.partial ? ", partial data" : ""))
+                                              (b.partial ? ", partial data" : "") +
+                                              (b.carried ? ", carried from earlier reading" : ""))
                                     }
                                 >
                                     {b.used !== null && <i style={{ height: b.used + "%" }} />}
@@ -282,8 +285,14 @@ export function UsageOverview({
                         </span>
                         <span>
                             <i className="mn_UoUnknown" />
-                            Unknown
+                            No reading (—)
                         </span>
+                        {bins.some((b) => b.carried) && (
+                            <span>
+                                <i className="mn_UoUsed mn_UoCarried" />
+                                Carried
+                            </span>
+                        )}
                     </div>
                 </section>
                 <section className="mn_UoBreak">

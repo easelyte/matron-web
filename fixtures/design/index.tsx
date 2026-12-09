@@ -66,7 +66,14 @@ import {
 } from "./chats-demo";
 import { RICH_TEXT, TASK_LIST } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
-import { opsDevices, opsUsageHistory, opsUsageTokens, opsOverviewHistory, type OpsFixtureMode } from "../ops";
+import {
+    opsDevices,
+    opsUsageHistory,
+    opsUsageTokens,
+    opsOverviewHistory,
+    opsGapHistory,
+    type OpsFixtureMode,
+} from "../ops";
 import { JournalApiError, parseBoxStatus } from "../../src/journal/api";
 import { parseSessionOptions } from "../../src/journal/new-session-options";
 import { MatronApp } from "../../src/journal/components";
@@ -410,7 +417,11 @@ function stubClient(client: MatronJournalClient): void {
                           isBoxDevice(device as unknown as import("../../src/journal/types").DeviceDTO),
                       );
         stub.usageHistory = async () =>
-            params.get("usageOverview") === "1" ? opsOverviewHistory() : opsUsageHistory(opsMode);
+            params.get("usageGaps") === "1"
+                ? opsGapHistory()
+                : params.get("usageOverview") === "1"
+                  ? opsOverviewHistory()
+                  : opsUsageHistory(opsMode);
         stub.usageTokens = async () => opsUsageTokens();
         stub.probeAgent = async () => "booting";
     } else {
