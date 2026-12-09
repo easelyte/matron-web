@@ -8,6 +8,8 @@ Please see LICENSE files in the repository root for full details.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BoxesScreen } from "../new/boxes/BoxesScreen";
+import { parseUsageHistory } from "../new/boxes/history";
+import { allowance } from "../new/boxes/usage-overview";
 
 const NOW = Date.parse("2026-12-06T20:00:00Z");
 const day = (model: string, date: string, account: string, machine: string) => ({
@@ -107,7 +109,6 @@ it("does not invent costs or account attribution from old machine/day aggregate 
 });
 
 it("dates a stale current allowance reading at its actual sample date, not today", async () => {
-    const { parseUsageHistory } = await import("../new/boxes/history");
     const h = parseUsageHistory({
         accounts: [
             {
@@ -132,7 +133,12 @@ it("dates a stale current allowance reading at its actual sample date, not today
     );
     const bars = [...container.querySelectorAll(".mn_UoColumn")];
     expect(bars[4].getAttribute("aria-label")).toBe("Dec 4: 20% used, 80% unused, partial data");
-    expect(bars[6].getAttribute("aria-label")).toBe("Dec 6: Unknown");
+    expect(bars[6].getAttribute("aria-label")).toBe(
+        "Dec 6: 20% used, 80% unused, partial data, carried from earlier reading",
+    );
+    expect(bars[6].classList.contains("mn_UoCarried")).toBe(true);
+    expect(bars[3].getAttribute("aria-label")).toBe("Dec 3: No reading");
+    expect(container.querySelector(".mn_UoLegend")!.textContent).toContain("No reading (—)");
 });
 
 it("keeps same-named accounts from different providers separate and accepts explicit cache count aliases", async () => {
@@ -156,4 +162,85 @@ it("keeps same-named accounts from different providers separate and accepts expl
     const result = ranked(data, "account", ["2026-12-06", "2026-12-06"]);
     expect(result.rows.map((r) => r.name)).toEqual(["Claude · same", "Codex · same"]);
     expect(result.cost).toBeCloseTo(29.2 + 2.525);
+});
+
+const at = (date: string) => Date.parse(date);
+const sample = (date: string, percent: number) => ({ hour: at(date), percent });
+const week = (reset: string, percent: number, asOf: string, daily_samples: ReturnType<typeof sample>[] = []) => ({
+    resets_at: reset,
+    unused: 100 - percent,
+    last_at: at(asOf),
+    as_of: at(asOf),
+    daily_samples,
+});
+const account = (agent: "claude" | "codex", meters: unknown[]) => ({ key: agent, agent, meters });
+const meter = (id: string, current: unknown, windows: unknown[] = [], counts_as_waste = true, primary = true) => ({
+    id,
+    primary,
+    counts_as_waste,
+    current,
+    windows,
+});
+const binsFor = (accounts: unknown[], now = NOW) =>
+    allowance(parseUsageHistory({ accounts })!, ["2026-11-30", "2026-12-06"], now);
+
+it("plots observed UTC days and carries a missing day only after a reading in the same window", () => {
+    const current = week("2026-12-08T00:00:00Z", 72, "2026-12-06T19:00:00Z", [
+        sample("2026-12-01T23:00:00Z", 10),
+        sample("2026-12-03T00:00:00+01:00", 25), // Dec 2 UTC
+        sample("2026-12-04T12:00:00Z", 53),
+        sample("2026-12-05T12:00:00Z", 65),
+        sample("2026-12-06T19:00:00Z", 72),
+    ]);
+    const bins = binsFor([account("claude", [meter("week_all", current)])]);
+    expect(bins.map((b) => b.used)).toEqual([null, 10, 25, 25, 53, 65, 72]);
+    expect(bins.map((b) => b.carried)).toEqual([false, false, false, true, false, false, false]);
+    expect(bins[3].partial).toBe(true);
+});
+
+it("retains days before an early reset, takes the new zero on reset day, and never carries the old 96% into the new week", () => {
+    const early = {
+        ...week("2026-12-05T18:00:00Z", 96, "2026-12-03T17:00:00Z", [
+            sample("2026-11-30T19:00:00Z", 44),
+            sample("2026-12-02T19:00:00Z", 84),
+            sample("2026-12-03T17:00:00Z", 96),
+        ]),
+        week_start: at("2026-11-28T18:00:00Z"),
+        ended_early: true,
+        ended_at: at("2026-12-03T18:00:00Z"),
+        reset_at: at("2026-12-05T18:00:00Z"), // tolerate an older/mixed response with scheduled reset here
+    };
+    const current = week("2026-12-10T18:00:00Z", 15, "2026-12-06T19:00:00Z", [
+        sample("2026-12-03T18:00:00Z", 0),
+        sample("2026-12-05T12:00:00Z", 8),
+        sample("2026-12-06T19:00:00Z", 15),
+    ]);
+    const bins = binsFor([account("codex", [meter("codex:codex:secondary", current, [early])])]);
+    expect(bins.map((b) => b.used)).toEqual([44, 44, 84, 0, 0, 8, 15]);
+    expect(bins.map((b) => b.carried)).toEqual([false, true, false, false, true, false, false]);
+});
+
+it("uses last_at for completed snapshots and a cached expired current only inside its window", () => {
+    const finished = week("2026-12-02T12:00:00Z", 90, "2026-11-30T15:00:00Z");
+    const current = week("2026-12-05T12:00:00Z", 32, "2026-12-04T14:00:00Z");
+    const bins = binsFor([account("codex", [meter("codex:codex:primary", current, [finished])])]);
+    // The reset dates intentionally overlap. Retain the older actual observation, but do not carry it into a newer window.
+    expect(bins.map((b) => b.used)).toEqual([90, null, null, null, 32, 32, null]);
+    const old = binsFor([account("codex", [meter("codex:codex:primary", null, [finished])])]);
+    expect(old.map((b) => b.used)).toEqual([90, 90, 90, null, null, null, null]);
+});
+
+it("includes Codex even with a model-only headline, and counts each account once irrespective of waste labels", () => {
+    const current = (used: number) => week("2026-12-09T12:00:00Z", used, "2026-12-06T18:00:00Z");
+    const claude = account("claude", [
+        meter("week_all", current(80)),
+        meter("week_fable", current(100), [], false, false),
+    ]);
+    const modelOnly = account("codex", [meter("codex:model:secondary", current(20), [], false)]);
+    expect(binsFor([claude, modelOnly]).at(-1)?.used).toBe(50);
+    const main = account("codex", [
+        meter("codex:model:secondary", current(95), [], false),
+        meter("codex:codex:primary", current(40), [], true, false),
+    ]);
+    expect(binsFor([claude, main]).at(-1)?.used).toBe(60);
 });

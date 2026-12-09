@@ -691,9 +691,9 @@ describe("usage history on a week axis", () => {
             endedEarly: true,
         });
         expect(barsLabel(row)).toContain("Ended early");
-        // The allowance comparison contains the normal finished and current readings, not the 96% early-end reading.
+        // A reset day takes the new window’s latest reading, rather than averaging old and new allowances.
         const [sample] = allowance(h, [isoDay(end), isoDay(end)], NOW_H);
-        expect(sample.used).toBe(30);
+        expect(sample.used).toBe(0);
     });
 
     it("validates early-end metadata and uses ended_at if reset_at is absent", () => {

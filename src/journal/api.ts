@@ -1197,7 +1197,7 @@ export class JournalApi {
      * 404 on a journal without it.
      */
     public usageHistory(weeks: number): Promise<unknown> {
-        return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}`);
+        return this.json<unknown>(`/usage/history?weeks=${encodeURIComponent(String(weeks))}&daily=1`);
     }
 
     /** GET /usage/tokens; `days` widens the detailed per-account rows (journals without it ignore it). */
