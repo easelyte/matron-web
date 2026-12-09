@@ -50,6 +50,19 @@ export function chatMediaEvents(now: number, convoId: string, cases?: string | n
             caption,
         });
     };
+    if (cases?.startsWith("aspect-")) {
+        const sender = cases.endsWith("user") ? "user:alice" : "agent:alice";
+        for (const [width, height] of [
+            [120, 1600],
+            [2400, 200],
+            [16, 16],
+            [40, 24],
+        ]) {
+            image(width, height, "A readable caption for this image.");
+            events.at(-1)!.sender = sender;
+        }
+        return events;
+    }
     const video = (id: number, size: number, caption?: string) =>
         add("file", {
             blob_ref: `fixture-clip-${id}`,

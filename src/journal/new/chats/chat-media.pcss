@@ -279,3 +279,60 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_MediaTile:has(.mn_MediaPlay) {
     cursor: pointer;
 }
+
+/* Captions belong to the text lane, not to the intrinsic image width. */
+[data-look="new"] .mn_MediaCard_image {
+    --mn-image-width: min(var(--mn-media-native), calc(var(--mn-media-cap) * var(--mn-media-ratio)));
+    width: min(100%, max(44px, var(--mn-image-width)));
+    min-width: 44px;
+}
+
+[data-look="new"] .mn_MediaCard_image.mn_MediaCard_captioned {
+    width: 100%;
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaCard_image.mn_MediaCard_captioned) .mj_EventTile_line {
+    width: var(--mn-pending-bubble-max);
+}
+
+[data-look="new"] .mn_MediaCard_image .mn_MediaSingle {
+    width: min(100%, max(44px, var(--mn-image-width)));
+}
+
+[data-look="new"] .mn_MediaCard_image .mn_MediaImageButton {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    min-height: 44px;
+}
+
+[data-look="new"] .mn_MediaCard_image .mn_MediaTile img {
+    width: min(100%, var(--mn-image-width));
+    height: auto;
+    aspect-ratio: var(--mn-media-ratio);
+    max-height: min(var(--mn-media-cap), var(--mn-media-height));
+    object-fit: contain;
+}
+
+/* Very small targets already open the viewer directly; overlays would obscure the image. */
+@container (width < 96px) {
+    [data-look="new"] .mn_MediaCard_image .mn_MediaActions {
+        display: none;
+    }
+}
+
+[data-look="new"]
+    .mj_EventTile[data-self="true"]:has(.mn_MediaCard_image.mn_MediaCard_captioned)
+    .mj_EventTile_content {
+    width: 100%;
+}
+
+[data-look="new"] .mj_EventTile[data-self="true"]:has(.mn_MediaCard_image) .mj_EventTile_content {
+    min-width: 46px; /* Includes the legacy content wrapper’s one-pixel padding. */
+}
+
+[data-look="new"] .mn_MediaCard_image .mn_MediaSingle {
+    aspect-ratio: var(--mn-media-ratio);
+    min-height: 44px;
+    max-height: var(--mn-media-cap);
+}

@@ -386,12 +386,13 @@ function MediaCard({
                 className={
                     audio
                         ? "mn_AudioCard mn_MediaCard_captioned"
-                        : `mn_MediaCard${caption ? " mn_MediaCard_captioned" : ""}${single ? " mn_MediaCard_single" : ""}`
+                        : `mn_MediaCard${caption ? " mn_MediaCard_captioned" : ""}${single ? " mn_MediaCard_single" : ""}${single && !videoEvent(events[0]) ? " mn_MediaCard_image" : ""}`
                 }
                 style={
                     !audio && single
                         ? ({
                               "--mn-media-ratio": ratio,
+                              "--mn-media-height": dims ? `${dims.height}px` : "100%",
                               "--mn-media-native": dims && !videoEvent(events[0]) ? `${dims.width}px` : "100%",
                           } as React.CSSProperties)
                         : undefined

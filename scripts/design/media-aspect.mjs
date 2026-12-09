@@ -1,0 +1,82 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+/* Extreme image geometry in real chat bubbles. */
+import { chromium } from "@playwright/test";
+import fs from "node:fs";
+import { serve, openPage, OUT } from "./lib.mjs";
+
+const { server, base } = await serve();
+const browser = await chromium.launch();
+let failures = 0;
+const out = OUT + "/media-aspect";
+fs.mkdirSync(out, { recursive: true });
+try {
+    for (const width of [390, 1440]) {
+        for (const role of ["user", "agent"]) {
+            for (const look of ["new", "current"]) {
+                const { page, context } = await openPage(browser, {
+                    viewport: { width, height: 1000 },
+                    theme: "light",
+                    now: Date.parse("2026-06-10T10:42:00Z"),
+                    url:
+                        base +
+                        "/?screen=chats&look.chats=" +
+                        look +
+                        "&look.shell=new&media=1&mediaCases=aspect-" +
+                        role +
+                        "&theme=light",
+                });
+                try {
+                    const cards = page.locator(look === "new" ? ".mn_MediaCard" : ".mj_Image");
+                    await cards.first().waitFor();
+                    for (let i = 0; i < 4; i++) {
+                        const card = cards.nth(i);
+                        await card.scrollIntoViewIfNeeded();
+                        const img = card.locator("img");
+                        await img.waitFor();
+                        await img.evaluate((el) => el.decode());
+                        const m = await card.evaluate((el) => {
+                            const img = el.querySelector("img"),
+                                cap = el.querySelector(".mn_MediaCaption,figcaption");
+                            const rect = (e) => e.getBoundingClientRect().toJSON();
+                            return {
+                                img: rect(img),
+                                cap: rect(cap),
+                                card: rect(el),
+                                native: [img.naturalWidth, img.naturalHeight],
+                                tap: rect(el.querySelector(".mn_MediaImageButton, .mj_ImageFrame")),
+                            };
+                        });
+                        const ok =
+                            m.cap.width >=
+                                (look === "current" && role === "user" && width === 390
+                                    ? 160
+                                    : Math.min(240, width * 0.6)) &&
+                            m.img.height <= (width === 390 ? 240 : 320) + 1 &&
+                            m.img.width <= m.native[0] * 2 + 1 &&
+                            m.img.height <= m.native[1] * 2 + 1 &&
+                            Math.abs(m.img.x - m.cap.x) < 3 &&
+                            (width !== 390 || Math.min(m.tap.width, m.tap.height) >= 43.9);
+                        console.log(width, role, look, i, ok ? "PASS" : "FAIL", m.cap.width, m.img.width, m.img.height);
+                        if (!ok) failures++;
+                        await card.screenshot({ path: out + "/" + width + "-" + role + "-" + look + "-" + i + ".png" });
+                    }
+                } catch (e) {
+                    console.error(e);
+                    failures++;
+                } finally {
+                    await context.close();
+                }
+            }
+        }
+    }
+} finally {
+    await browser.close();
+    server.close();
+}
+process.exitCode = failures ? 1 : 0;

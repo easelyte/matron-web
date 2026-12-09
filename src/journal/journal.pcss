@@ -7012,3 +7012,56 @@ li.mj_EventTile[data-layout="bubble"].mj_EventTile_systemNotice {
     font-size: 12px;
     opacity: 0.7;
 }
+
+/* Chat captions have their own lane, independently of the image's aspect ratio. */
+.mj_ChatView_timeline .mj_Image {
+    --mj-chat-image-cap: 320px;
+}
+
+@media (max-width: 700px) {
+    .mj_ChatView_timeline .mj_Image {
+        --mj-chat-image-cap: 240px;
+    }
+}
+
+.mj_ChatView_timeline .mj_Image:has(figcaption) {
+    width: min(560px, 100%);
+}
+
+.mj_ChatView_timeline .mj_ImageFrame {
+    max-height: var(--mj-chat-image-cap);
+    max-width: 100%;
+}
+
+.mj_ChatView_timeline .mj_ImageFrame_sized {
+    width: min(100%, max(44px, var(--mj-chat-image-width))) !important;
+}
+
+.mj_ChatView_timeline .mj_Image img {
+    width: min(100%, var(--mj-chat-image-width, 100%));
+    height: auto;
+    max-height: var(--mj-chat-image-cap);
+    object-fit: contain;
+    object-position: top left;
+}
+
+.mj_ChatView_timeline .mj_EventTile[data-self="true"]:has(.mj_Image figcaption) .mj_EventTile_line {
+    width: var(--EventTile-bubble-max-width);
+}
+
+.mj_ChatView_timeline .mj_EventTile[data-self="true"]:has(.mj_Image figcaption) .mj_EventTile_content {
+    width: 100%;
+}
+
+.mj_ChatView_timeline .mj_Image figcaption {
+    overflow-wrap: anywhere;
+}
+
+.mj_ChatView_timeline .mj_ImageFrame {
+    min-height: 44px;
+    min-width: 44px;
+}
+
+.mj_ChatView_timeline .mj_ImageFrame:not(.mj_ImageFrame_sized) img {
+    width: auto;
+}

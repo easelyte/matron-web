@@ -6297,29 +6297,36 @@ function AuthenticatedMedia({
         // Emit the JS-authoritative height cap as a CSS custom property so the pcss frame rules
         // (`.mj_ImageFrame_sized`, `.mj_Image img`) consume it via var() and cannot drift from the
         // JS constant. Set on the always-present figure so it cascades to both sized and fluid cases.
-        const figureStyle = { "--mj-image-frame-max-height": `${IMAGE_FRAME_MAX_HEIGHT_PX}px` } as React.CSSProperties;
+        const figureStyle = {
+            "--mj-image-frame-max-height": `${IMAGE_FRAME_MAX_HEIGHT_PX}px`,
+            "--mj-chat-image-width": dims
+                ? `min(${dims.width}px, calc(var(--mj-chat-image-cap) * ${dims.width / dims.height}))`
+                : undefined,
+        } as React.CSSProperties;
         return (
             <figure className="mj_Image" style={figureStyle}>
-                <div className={`mj_ImageFrame${dims ? " mj_ImageFrame_sized" : ""}`} style={frameStyle}>
+                <div
+                    className={`mj_ImageFrame${dims ? " mj_ImageFrame_sized" : ""}${viewer && url ? " mj_Image_zoomable" : ""}`}
+                    style={frameStyle}
+                    role={viewer && url ? "button" : undefined}
+                    tabIndex={viewer && url ? 0 : undefined}
+                    aria-label={viewer && url ? `Open image${caption ? `, ${caption}` : ""}` : undefined}
+                    onClick={viewer && url ? (event) => viewer.openViewer(mediaId, event.currentTarget) : undefined}
+                    onKeyDown={
+                        viewer && url
+                            ? (event) => {
+                                  if (event.key === "Enter" || event.key === " ") {
+                                      event.preventDefault();
+                                      viewer.openViewer(mediaId, event.currentTarget);
+                                  }
+                              }
+                            : undefined
+                    }
+                >
                     {url ? (
                         <img
                             src={url}
                             alt={caption || "Shared image"}
-                            className={viewer ? "mj_Image_zoomable" : undefined}
-                            role={viewer ? "button" : undefined}
-                            tabIndex={viewer ? 0 : undefined}
-                            aria-label={viewer ? `Open image${caption ? `, ${caption}` : ""}` : undefined}
-                            onClick={viewer ? (event) => viewer.openViewer(mediaId, event.currentTarget) : undefined}
-                            onKeyDown={
-                                viewer
-                                    ? (event) => {
-                                          if (event.key === "Enter" || event.key === " ") {
-                                              event.preventDefault();
-                                              viewer.openViewer(mediaId, event.currentTarget);
-                                          }
-                                      }
-                                    : undefined
-                            }
                             onError={() => setError("Image failed to load")}
                         />
                     ) : (

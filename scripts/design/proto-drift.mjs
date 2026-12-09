@@ -148,7 +148,11 @@ const screens = {
     media: [
         [
             "screen=chats&media=1&mediaCases=normal",
-            { "phone-tile-rule": [".mn_MediaGrid .mn_MediaTile", ".mn_MediaGrid"] },
+            {
+                "phone-tile-rule": [".mn_MediaGrid .mn_MediaTile", ".mn_MediaGrid"],
+                "caption-width": [".mn_MediaCard .mn_MediaCaption", ".mn_MediaCard"],
+                "media-box": [".mn_MediaCard_image .mn_MediaSingle", ".mn_MediaCard"],
+            },
         ],
     ],
     milestone: [
@@ -301,6 +305,8 @@ const properties = {
     "file-csv-cell": ["fontSize", "padding", "border", "sampleLimit"],
     "file-badge-card": ["radius", "background", "badgeOnly"],
     "file-badge": ["fontSize", "fontWeight", "radius", "padding", "colour", "background"],
+    "caption-width": ["width"],
+    "media-box": ["width", "height"],
     "phone-tile-rule": ["tileThreshold"],
     "milestone-title": ["fontSize", "fontWeight", "lineHeight", "clamp"],
     "milestone-number": ["fontWeight", "colour"],
