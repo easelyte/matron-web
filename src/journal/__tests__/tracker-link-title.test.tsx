@@ -245,6 +245,12 @@ describe("inline item references", () => {
         expect(view.querySelector(".mn_ItemRef_run")).toBeNull();
     });
 
+    it("labels an untyped item URI as a mission when lookup resolves it", async () => {
+        const info = jest.fn().mockResolvedValue(found("mission", "Release readiness"));
+        const view = await render("[#12](matron://item/12)", info, true);
+        expect(view.querySelector("a")?.textContent).toBe("Mission #12 Release readiness");
+    });
+
     it("keeps punctuation with the new mission and conversation chips", async () => {
         const info = jest.fn().mockResolvedValue(found("mission", "Release readiness"));
         const view = await render("([Release](matron://mission/12)) and [Daily desk](matron://convo/c2).", info, true);

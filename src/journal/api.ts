@@ -162,6 +162,14 @@ export class JournalApiError extends Error {
     }
 }
 
+/** An invalid, missing or inaccessible tracker reference is not a transport failure. */
+export function isTrackerNotFound(error: unknown): boolean {
+    return (
+        error instanceof JournalApiError &&
+        ((error.status === 404 && error.code === "not_found") || (error.status === 403 && error.code === "forbidden"))
+    );
+}
+
 /**
  * Whether a media fetch failed because the blob is gone for good: the server's media reaper
  * deletes old blobs, and a 404 for a blob id is permanent (ids are never reused).
@@ -1110,8 +1118,10 @@ export class JournalApi {
     }
 
     /** GET /items/:id — the item plus its comment thread (status rows carry `meta.from`/`meta.to`). */
-    public item(id: string | number): Promise<{ item: TrackerItem; comments: TrackerComment[] }> {
-        return this.json<{ item: TrackerItem; comments: TrackerComment[] }>(`/items/${encodeTrackerId(id)}`);
+    public item(id: string | number, signal?: AbortSignal): Promise<{ item: TrackerItem; comments: TrackerComment[] }> {
+        return this.json<{ item: TrackerItem; comments: TrackerComment[] }>(`/items/${encodeTrackerId(id)}`, {
+            signal,
+        });
     }
 
     /** POST /items — file a new item from the user into a conversation. */

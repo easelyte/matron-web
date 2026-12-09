@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { trackerItem } from "../../../src/journal/__tests__/tracker-fixtures";
 import { JournalApiError } from "../../../src/journal/api";
 import { MatronJournalClient } from "../../../src/journal/client";
 import { othersLinkMessage, parseOwnTrackerUrl, parseTrackerLinkPath } from "../../../src/journal/link-path";
@@ -26,6 +27,7 @@ function clientAt(path: string, lookup: jest.Mock, username = "alice"): MatronJo
         session: { serverUrl: "https://journal.example", token: "t", deviceId: 1, userId: 1, username },
     };
     inner.api = { lookup };
+    jest.spyOn(client, "readItem").mockRejectedValue(new JournalApiError("not_found", 404, "not_found"));
     return client;
 }
 
@@ -66,26 +68,38 @@ describe("MatronJournalClient.openPathLink", () => {
         await client.openPathLink();
 
         expect(lookup).toHaveBeenCalledTimes(1);
-        expect(lookup).toHaveBeenCalledWith("alice", 412, undefined);
+        expect(lookup).toHaveBeenCalledWith("alice", 412, expect.any(AbortSignal));
         expect(open).toHaveBeenCalledWith(hit, 412);
         expect(client.getSnapshot().controlError).toBeUndefined();
     });
 
-    it("matches the user name without regard to case", async () => {
+    it("treats a case-distinct owner as foreign", async () => {
         const lookup = jest.fn().mockResolvedValue({ kind: "item", id: "it_1", num: 5 });
         const client = clientAt("/u/Alice/5", lookup);
         jest.spyOn(client, "openNumberHit").mockReturnValue(true);
         await client.openPathLink();
-        expect(lookup).toHaveBeenCalledWith("alice", 5, undefined);
+        expect(lookup).toHaveBeenCalledWith("Alice", 5, expect.any(AbortSignal));
+        expect(client.getSnapshot().trackerView).toBeUndefined();
+        expect(client.readItem).not.toHaveBeenCalled();
     });
 
-    it("says another user's link can't be shown here, without looking it up", async () => {
-        const lookup = jest.fn();
+    it("looks up another user's number under that owner and never opens it as our own", async () => {
+        const lookup = jest.fn().mockResolvedValue({ kind: "item", id: "foreign", num: 5 });
         const client = clientAt("/u/bob/5", lookup);
         await client.openPathLink();
-        expect(lookup).not.toHaveBeenCalled();
+        expect(lookup).toHaveBeenCalledWith("bob", 5, expect.any(AbortSignal));
+        expect(client.getSnapshot().trackerView).toBeUndefined();
         expect(client.getSnapshot().controlError).toBe(othersLinkMessage({ user: "bob", num: 5 }));
         expect(othersLinkMessage({ user: "bob", num: 5 })).toMatch(/^#5 is on bob's tracker\./);
+    });
+
+    it("says Not found for an inaccessible foreign number, rather than looking up our number", async () => {
+        const lookup = jest.fn().mockRejectedValue(new JournalApiError("not_found", 404, "not_found"));
+        const client = clientAt("/journal/u/bob/5", lookup);
+        await client.openPathLink();
+        expect(lookup).toHaveBeenCalledWith("bob", 5, expect.any(AbortSignal));
+        expect(client.getSnapshot().trackerView).toBeUndefined();
+        expect(client.getSnapshot().controlError).toContain("Not found");
     });
 
     it("does nothing on a page that is not a link", async () => {
@@ -95,17 +109,20 @@ describe("MatronJournalClient.openPathLink", () => {
     });
 
     it("says so when the number names nothing, or the journal can't be asked", async () => {
-        const none = clientAt("/u/alice/9", jest.fn().mockRejectedValue(new JournalApiError("not_found", 404)));
+        const none = clientAt(
+            "/u/alice/9",
+            jest.fn().mockRejectedValue(new JournalApiError("not_found", 404, "not_found")),
+        );
         await none.openPathLink();
-        expect(none.getSnapshot().controlError).toBe("Nothing numbered #9 is visible to you.");
+        expect(none.getSnapshot().controlError).toBe("Not found: #9 isn't an item, mission or project you can see.");
 
         const failed = clientAt("/u/alice/9", jest.fn().mockRejectedValue(new Error("offline")));
         await failed.openPathLink();
-        expect(failed.getSnapshot().controlError).toBe("Couldn't open #9.");
+        expect(failed.getSnapshot().controlError).toBe("Couldn't open #9. Check your connection and try again.");
     });
 
     it("waits for a session before it uses the link", async () => {
-        const lookup = jest.fn().mockResolvedValue({ kind: "item", id: "it_1", num: 5 });
+        const lookup = jest.fn().mockResolvedValue({ kind: "mission", id: "ms_1", num: 5 });
         const client = clientAt("/u/alice/5", lookup);
         const inner = client as unknown as Internals;
         const session = inner.state.session;
@@ -139,23 +156,21 @@ describe("parseOwnTrackerUrl", () => {
 
 describe("MatronJournalClient.openTrackerLink with an https link", () => {
     it("opens the signed-in user's own number in-app", async () => {
-        const hit = { kind: "item", id: "it_1", num: 412 };
-        const lookup = jest.fn().mockResolvedValue(hit);
+        const lookup = jest.fn().mockRejectedValue(new JournalApiError("Unavailable", 503));
         const client = clientAt("/", lookup);
-        const open = jest.spyOn(client, "openNumberHit").mockReturnValue(true);
-
+        jest.mocked(client.readItem).mockResolvedValue({ item: trackerItem({ num: 412 }), comments: [] });
         client.openTrackerLink("link", `${window.location.origin}/u/alice/412`);
         await new Promise((resolve) => setTimeout(resolve, 0));
-
-        expect(lookup).toHaveBeenCalledWith("alice", 412, undefined);
-        expect(open).toHaveBeenCalledWith(hit, 412);
+        expect(client.readItem).toHaveBeenCalledWith(412, expect.any(AbortSignal));
+        expect(lookup).not.toHaveBeenCalled();
+        expect(client.getSnapshot().trackerView?.selectedItemId).toBe(412);
     });
 
     it("opens another user's link as a web page", () => {
         const lookup = jest.fn();
         const client = clientAt("/", lookup);
         const windowOpen = jest.spyOn(window, "open").mockReturnValue(null);
-        const url = `${window.location.origin}/u/bob/412`;
+        const url = `${window.location.origin}/u/Alice/412`;
 
         client.openTrackerLink("link", url);
 

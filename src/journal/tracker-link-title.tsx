@@ -213,10 +213,10 @@ export function TrackerLinkTarget({
 
     const kind = inlineMission
         ? "mission"
-        : inlineItem
-          ? "item"
-          : autoItem && outcome?.status === "found"
-            ? outcome.hit.kind
+        : (inlineItem || autoItem) && outcome?.status === "found"
+          ? outcome.hit.kind
+          : inlineItem
+            ? "item"
             : undefined;
     if (ItemRef && (kind === "item" || kind === "mission")) {
         const title = outcome?.status === "found" ? outcome.hit.title : undefined;
