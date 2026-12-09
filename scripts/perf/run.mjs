@@ -19,6 +19,7 @@ Please see LICENSE files in the repository root for full details.
  *   --only=a,b            run only these scenarios (bundle, cold, warm, switch, long, tracker,
  *                         stream, soak)
  *   --runs=N              repeat each timed scenario N times and report the median (default 3)
+ *   --warm-runs=N         warm reloads to take the median of (default the larger of --runs and 9)
  *   --cpu=N               CPU throttling factor, as in DevTools (default 1)
  *   --latency=MS          add this much round-trip latency to every HTTP request, as a remote
  *                         journal would (default 0)
@@ -51,6 +52,9 @@ const ROOT = process.cwd();
 const WEBAPP = path.join(ROOT, "webapp");
 const SCALE = args.scale ?? "full";
 const RUNS = Number(args.runs ?? 3);
+// A warm reload takes well under a second, so it can afford more runs: one CI runner's noise
+// swings a single reload by 100ms or more, and a median of three still trips the budget.
+const WARM_RUNS = Number(args["warm-runs"] ?? Math.max(RUNS, 9));
 const CPU = Number(args.cpu ?? 1);
 const LATENCY = Number(args.latency ?? 0);
 const PROFILE = args.profile ? path.resolve(String(args.profile)) : null;
@@ -459,8 +463,12 @@ async function warmLoad(browser, env) {
     const { context, page } = await newPage(browser);
     await openApp(page, env);
     await quiet(page, 1500);
+    // One discarded reload first: the first one after the cold open still warms the caches.
+    await page.reload();
+    await settled(page, (sel) => document.querySelectorAll(sel).length > 0, ROWS);
+    await quiet(page);
     const runs = [];
-    for (let i = 0; i < RUNS; i++) {
+    for (let i = 0; i < WARM_RUNS; i++) {
         const cdp = await context.newCDPSession(page);
         await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
         const t0 = Date.now();
