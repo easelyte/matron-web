@@ -245,7 +245,7 @@ export function MemoriesScreen({
                             <PlusIcon />
                             New memory
                         </button>
-                        <span className="mn_MemBarCapsule mn_Glass mn_Glass_capsule">
+                        <span className="mn_MemBarCapsule mn_Glass mn_Glass_capsule mn_Glass_header">
                             <button
                                 type="button"
                                 className="mn_MemBarCapsule_button"
@@ -539,7 +539,11 @@ function BackBar({
 }): React.ReactElement {
     return (
         <div className="mn_MemBar">
-            <DetailBack className="mn_MemBar_back mn_Glass mn_Glass_capsule" aria-label={backLabel} onClick={onBack}>
+            <DetailBack
+                className="mn_MemBar_back mn_Glass mn_Glass_capsule mn_Glass_header"
+                aria-label={backLabel}
+                onClick={onBack}
+            >
                 <ChevronLeftIcon />
             </DetailBack>
             <span className="mn_MemBar_title">{title}</span>
@@ -577,7 +581,7 @@ function MemoryView({
     return (
         <article className="mn_MemView" data-name={memory.name}>
             <BackBar title="Memory" backLabel="Back to Memories" onBack={onClose}>
-                <span className="mn_MemBarCapsule mn_MemBar_actions mn_Glass mn_Glass_capsule">
+                <span className="mn_MemBarCapsule mn_MemBar_actions mn_Glass mn_Glass_capsule mn_Glass_header">
                     <button type="button" className="mn_MemBarCapsule_button" aria-label="Edit" onClick={onEdit}>
                         <ComposeIcon />
                     </button>

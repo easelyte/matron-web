@@ -607,14 +607,27 @@ Please see LICENSE files in the repository root for full details.
     width: var(--matron-height-glass);
     height: var(--matron-height-glass);
     box-sizing: border-box;
-    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    border: var(--matron-border-hair) solid transparent;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-projects-glass-tint), transparent);
     color: var(--matron-text-primary);
     font-size: var(--matron-type-row-title);
+    position: relative;
+    z-index: 0;
+    background: transparent;
+}
+
+[data-look="new"] .mn_PxBar .mn_PxBar_back::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--matron-border-hair));
+    z-index: -1;
+    border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--matron-surface-card) var(--mn-projects-glass-tint), transparent);
     box-shadow: var(--matron-shadow-glass);
     -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
     backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+    pointer-events: none;
 }
 
 [data-look="new"] .mn_PxBar .mn_PxBar_back svg {
@@ -623,6 +636,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_PxBar .mn_PxBar_title {
+    position: relative;
+    z-index: 1;
     flex: none;
     min-width: 0;
     margin: 0;

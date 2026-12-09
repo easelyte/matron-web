@@ -335,7 +335,7 @@ export function ForYouScreen({
                         <CountBadge count={counts["needs-you"] ?? 0} label={`${counts["needs-you"] ?? 0} need you`} />
                         <button
                             type="button"
-                            className="mn_FySearchToggle mn_Glass mn_Glass_capsule"
+                            className="mn_FySearchToggle mn_Glass mn_Glass_capsule mn_Glass_header"
                             aria-label="Search For you"
                             aria-expanded={searchOpen}
                             onClick={() => {

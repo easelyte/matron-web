@@ -1421,15 +1421,17 @@ Please see LICENSE files in the repository root for full details.
     }
 
     [data-look="new"] .mj_ChatHeader .mj_BackButton {
-        position: static;
+        position: relative;
+        z-index: 1;
         width: var(--matron-height-glass);
         height: var(--matron-height-glass);
         border-radius: 50%;
         color: var(--matron-text-primary);
     }
 
-    /* Back and the controls are glass, like the message bar. */
-    [data-look="new"] .mj_ChatHeader .mj_BackButton,
+    /* Glass belongs to an empty background layer, not to the button or its
+       glyph: WebKit can rasterize the contents of backdrop-filter layers. */
+    [data-look="new"] .mj_ChatHeader .mj_BackButton::before,
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
         box-shadow:
@@ -1447,6 +1449,7 @@ Please see LICENSE files in the repository root for full details.
         z-index: 4;
     }
 
+    [data-look="new"] .mj_ChatHeader .mj_BackButton::before,
     [data-look="new"] .mj_ChatHeader .mj_HeaderControls::before {
         content: "";
         position: absolute;
@@ -1464,9 +1467,11 @@ Please see LICENSE files in the repository root for full details.
         display: none;
     }
 
-    /* Whole-pixel line boxes keep the title baseline and centred block aligned
-       beside the composited glass controls, including a two-line title. */
+    /* Paint the title above the adjacent glass backgrounds without promoting
+       it with a transform or changing the whole-pixel line boxes. */
     [data-look="new"] .mj_ChatHeader .mj_ChatHeader_heading {
+        position: relative;
+        z-index: 1;
         font-size: var(--matron-type-bar);
         line-height: var(--mn-pending-head-phone-title-lh);
     }

@@ -85,6 +85,7 @@
         "design:chat-cards": "node scripts/design/chat-cards.mjs",
         "design:reply-cards": "node scripts/design/reply-cards.mjs",
         "design:system-lines": "node scripts/design/system-lines.mjs",
+        "design:header-sharp": "node scripts/design/header-sharp.mjs",
         "design:header-baselines": "node scripts/design/header-baselines.mjs",
         "design:sheet-titles": "node scripts/design/sheet-titles.mjs",
         "design:people": "node scripts/design/people.mjs",

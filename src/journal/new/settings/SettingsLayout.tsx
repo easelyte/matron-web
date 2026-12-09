@@ -190,7 +190,7 @@ export function SettingsLayout({
             <header className="mn_SetHead">
                 {fullscreen && (
                     <DetailBack
-                        className="mn_SetBack mn_SetScreenBack mn_Glass mn_Glass_capsule"
+                        className="mn_SetBack mn_SetScreenBack mn_Glass mn_Glass_capsule mn_Glass_header"
                         onClick={opened || searching ? back : onClose}
                         aria-label={opened || searching ? "Back to Settings" : "Back to More"}
                     >
