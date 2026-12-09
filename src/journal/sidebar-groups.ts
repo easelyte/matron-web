@@ -43,8 +43,17 @@ export interface DayGroup {
 /** Buckets consecutive rows by their day label, keeping the incoming order inside each group. */
 export function groupByDay(rows: Conversation[], now: number = Date.now(), locale?: string): DayGroup[] {
     const groups: DayGroup[] = [];
+    // Most rows fall on the same handful of days. Format each calendar day just once,
+    // rather than formatting hundreds of identical weekday/date strings on every render.
+    const labels = new Map<number, string>();
     for (const row of rows) {
-        const label = dayLabel(row.last_ts ?? row.created_at, now, locale);
+        const timestamp = row.last_ts ?? row.created_at;
+        const day = startOfDay(timestamp);
+        let label = labels.get(day);
+        if (label === undefined) {
+            label = dayLabel(timestamp, now, locale);
+            labels.set(day, label);
+        }
         const last = groups[groups.length - 1];
         if (last && last.label === label) last.rows.push(row);
         else groups.push({ label, rows: [row] });

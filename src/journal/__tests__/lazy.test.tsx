@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { act, Component, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { ChatTasksFrame, SettingsSheet, SheetFrame, TrackerFrame } from "../deferred-ui";
+import { BoxesPage, ChatTasksFrame, SettingsSheet, SheetFrame, TrackerFrame } from "../deferred-ui";
 import { setLook } from "../look";
 import { ChunkUpdatePrompt } from "../update-check";
 import { deferred, preloadDeferredUi } from "../lazy";
@@ -192,6 +192,7 @@ describe("deferred components", () => {
         expect(optIn).not.toHaveBeenCalled();
         // The full-screen Settings code must not compete with the signed-in list.
         expect(SettingsSheet.status()).toBe("idle");
+        expect(BoxesPage.status()).toBe("idle");
         cancel();
         jest.useRealTimers();
     });

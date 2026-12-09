@@ -120,6 +120,7 @@ import {
     PinDialog,
     GoToNumberDialog,
     CommandPalette,
+    preloadSignedInSkins,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
 import { JumpToBottom } from "./jump-to-bottom";
@@ -389,14 +390,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import {
-    CHAT_PANE_NARROW_PX,
-    CHATS_FIELD_MAX_PX,
-    ChatsLookContext,
-    loadChatsSkin,
-    useChatsLook,
-    type ChatsSkin,
-} from "./chats-look";
+import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, type ChatsSkin } from "./chats-look";
 import { boxInitial, boxSlot, isRoomConversation, type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -539,14 +533,6 @@ export function formatDayDivider(timestamp: number, now: number = Date.now()): s
 }
 
 export const formatBytes = formatMediaSize;
-
-/** Start only the skins needed by the first signed-in screen, independently of the login request. */
-function preloadSignedInSkins(): Promise<unknown> {
-    return Promise.allSettled([
-        ...(getLook("chats") === "new" ? [loadChatsSkin()] : []),
-        ...(getLook("tasks") === "new" ? [useTasksLook.preload()] : []),
-    ]);
-}
 
 function LoginScreen({
     client,
@@ -1492,7 +1478,6 @@ export interface ConversationRowActions {
     pointerMove(event: React.PointerEvent): void;
     pointerUp(event: React.PointerEvent): void;
     pointerCancel(event: React.PointerEvent): void;
-    menuTrigger(conversationId: string, element: HTMLButtonElement | null): void;
     menuButton(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
     /** The new Chats look's mission line: opens the conversation's mission. */
     openMission(num: number): void;
@@ -1717,7 +1702,6 @@ const ConversationRow = React.memo(function ConversationRow({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Conversation options"
-                ref={(element) => actions.menuTrigger(conversation.id, element)}
                 onClick={(event) => actions.menuButton(conversation.id, event)}
             >
                 <KebabIcon />
@@ -1797,7 +1781,6 @@ function ConversationListView({
     // Pending rAF id for the post-menu-action focus restore; cancelled before re-scheduling
     // and on unmount so a stale callback can never steal focus (see restoreFocusAfterMenuAction).
     const restoreFocusFrameRef = useRef<number | undefined>(undefined);
-    const menuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
     const longPressTargetRef = useRef<{ conversationId: string; row: HTMLButtonElement } | undefined>(undefined);
     const longPressFiredRef = useRef(false);
     const longPressScrollCleanupRef = useRef<() => void>(() => undefined);
@@ -2004,7 +1987,23 @@ function ConversationListView({
     // memoised list re-renders (inboxItems is not in CONVERSATION_LIST_IGNORED_STATE) and the
     // counts are rebuilt only then, not on every row render.
     const needsYouCounts = useMemo(() => needsYouByConversation(state.inboxItems), [state.inboxItems]);
-    const chatNeedsYouCounts = chatsSkin?.sidebarNeedsYou(needsYouCounts, childIndex) ?? needsYouCounts;
+    const chatNeedsYouCounts = useMemo(
+        () => chatsSkin?.sidebarNeedsYou(needsYouCounts, childIndex) ?? needsYouCounts,
+        [chatsSkin, needsYouCounts, childIndex],
+    );
+    // Only parents with helpers need a summary. Reuse those summaries across list updates
+    // (selection, connection state, etc.) that cannot change a helper's badges.
+    const subagentSummaries = useMemo(
+        () =>
+            chatsSkin &&
+            new Map(
+                Array.from(childIndex, ([id, children]) => [
+                    id,
+                    chatsSkin.sidebarSubagentSummary(children, state.unreadOverrideIds, needsYouCounts),
+                ]),
+            ),
+        [chatsSkin, childIndex, state.unreadOverrideIds, needsYouCounts],
+    );
     const childRowsOf = (parentId: string): Conversation[] => childIndex.get(parentId) ?? [];
     const isTopLevelRow = (conversation: Conversation): boolean => rendersAsTopLevelRow(conversation, sidebarIndex);
     // With Channels on, channels live there alone: every part of Chats (rows, pins, tabs, counts,
@@ -2149,7 +2148,12 @@ function ConversationListView({
                 event.preventDefault();
                 const keyboardTriggered = event.clientX === 0 && event.clientY === 0;
                 if (keyboardTriggered) {
-                    const trigger = menuTriggerRefs.current.get(conversationId);
+                    // The trigger is a sibling of this row. Find it only for a keyboard menu
+                    // instead of retaining a DOM ref and callback for every row in the list.
+                    const trigger =
+                        event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(
+                            ".mj_ConversationMenu_trigger",
+                        );
                     openAtElement(conversationId, trigger ?? event.currentTarget, event.currentTarget);
                     return;
                 }
@@ -2177,10 +2181,6 @@ function ConversationListView({
             },
             pointerCancel(event) {
                 if (event.pointerType === "touch") cancelLongPress();
-            },
-            menuTrigger(conversationId, element) {
-                if (element) menuTriggerRefs.current.set(conversationId, element);
-                else menuTriggerRefs.current.delete(conversationId);
             },
             menuButton(conversationId, event) {
                 event.stopPropagation();
@@ -2341,20 +2341,15 @@ function ConversationListView({
                           !journalPinnedIds.has(child.id) &&
                           child.session_state === "running",
                   )
-                : [];
-        const subagents = chatsSkin?.sidebarSubagentSummary(
-            childRowsOf(conversation.id),
-            state.unreadOverrideIds,
-            needsYouCounts,
-        );
-        const collapsedSubagentCount = collapsedSubagentChildren.length;
+                : undefined;
+        const subagents = subagentSummaries?.get(conversation.id);
+        const collapsedSubagentCount = collapsedSubagentChildren?.length ?? 0;
         // Collapse removes each hidden child's own inline row + unread badge. If any hidden child
         // is still unread, the chip must carry that signal — otherwise a streaming child's unread
         // surfaces nowhere (the aggregate badge already excludes nested children, and the strip
         // pills never show unread). Measured over the SAME set the count derives from.
-        const collapsedSubagentUnread = collapsedSubagentChildren.some((child) =>
-            effectiveUnread(child, state.unreadOverrideIds),
-        );
+        const collapsedSubagentUnread =
+            collapsedSubagentChildren?.some((child) => effectiveUnread(child, state.unreadOverrideIds)) ?? false;
         return (
             <ConversationRow
                 key={conversation.id}
@@ -3167,6 +3162,19 @@ const CONVERSATION_LIST_IGNORED_STATE = new Set<keyof ClientState>([
     "chatTasks",
     "focusTarget",
     "chatSearch",
+    // Header chips and tracker details update independently of the list. Keep the view,
+    // missions and inboxItems observable: those drive navigation and its badges.
+    "conversationMissions",
+    "trackerLoading",
+    "trackerItem",
+    "trackerItemRevision",
+    "trackerMission",
+    "trackerProject",
+    "trackerProjectFeedLoading",
+    "trackerError",
+    "itemLoadError",
+    "missionLoadError",
+    "projectLoadError",
     // Settings subscribes to its own data only while open.
     "userSettings",
     "userSettingsUnsupported",
