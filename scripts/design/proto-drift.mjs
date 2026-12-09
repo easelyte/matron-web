@@ -87,6 +87,8 @@ const screens = {
             "screen=chats&subagents=1&helperCard=1&usage=1",
             {
                 "header-strip": [".mj_SubagentStrip", ".mj_ChatView_wrapper"],
+                "provider-mark": [".mj_SubagentStrip .mn_HelperProvider > svg", ".mn_HelperProvider"],
+                "provider-badge": [".mj_SubagentStrip .mn_HelperProvider .mn_HelperGlyph", ".mn_HelperProvider"],
             },
             async (page) => await page.locator(".mj_SubagentStrip").waitFor(),
         ],
@@ -208,6 +210,8 @@ const screens = {
                 pane: [".mj_SubChatPane", "body"],
                 title: [".mj_SubChatPane_titleText", ".mj_SubChatPane"],
                 switch: [".mn_HelperSwitch .mj_SubagentPill[aria-current=true]", ".mj_SubChatPane"],
+                "provider-mark": [".mn_HelperSwitch .mn_HelperProvider > svg", ".mn_HelperProvider"],
+                "provider-badge": [".mn_HelperSwitch .mn_HelperProvider .mn_HelperGlyph", ".mn_HelperProvider"],
                 close: [".mj_SubChatPane_close svg", ".mj_SubChatPane"],
             },
             async (page) => {
@@ -276,6 +280,8 @@ const properties = {
     "model-row": ["x", "height", "padding", "gap"],
     pane: ["x", "width", "radius", "padding", "background"],
     title: ["x", "fontSize", "fontWeight", "lineHeight", "colour"],
+    "provider-mark": ["width", "height", "colour"],
+    "provider-badge": ["x", "width", "height", "background"],
     switch: ["height", "radius", "padding", "gap", "fontSize", "fontWeight", "lineHeight", "colour", "background"],
     close: ["x", "width", "height", "colour"],
     panel: ["x", "width", "radius", "padding", "background"],
@@ -592,25 +598,7 @@ function equal(key, actual, expected) {
 
 // Known open drift: match both sides of the recorded difference, never blanket-ignore a role.
 // A subsequent change to either value beyond the check tolerance is still a failure.
-const knownDrift = {
-    // The scrolling run must contain the full 44px button, or its hit area is
-    // clipped. The strip is consequently 44px plus its hairline, rather than
-    // the prototype's 25px pill plus 10px of padding. Keep checking the rest of
-    // the strip geometry and all of the painted switch metrics against the prototype.
-    "session/header-strip/height": {
-        reason: "Phone strip reserves the full 44px chip touch targets plus the hairline.",
-        values: { iphone: [35, 45] },
-    },
-    "session/header-strip/padding": {
-        reason: "Phone strip replaces vertical padding with the in-flow chip touch targets.",
-        values: {
-            iphone: [
-                [6, 10, 4, 10],
-                [0, 10, 0, 10],
-            ],
-        },
-    },
-};
+const knownDrift = {};
 
 function knownReason(screen, platform, theme, role, property, got, want) {
     const entry = knownDrift[`${screen}/${role}/${property}`];
