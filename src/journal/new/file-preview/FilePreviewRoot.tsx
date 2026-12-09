@@ -63,7 +63,7 @@ const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*
 
 type Open =
     | { request: FilePreviewRequest; opener: HTMLElement }
-    | { num: number; opener: HTMLElement; ticket: number; ownsLink: () => boolean };
+    | { num: number; opener: HTMLElement; ticket: number; signal: AbortSignal };
 
 export function FilePreviewRoot({
     client,
@@ -81,17 +81,27 @@ export function FilePreviewRoot({
     const Panel = useMemo(() => makeFilePreviewPanel(parts), [parts]);
     const [open, setOpen] = useState<Open>();
     const ticket = useRef(0);
-    const close = useCallback(() => {
-        ticket.current++;
-        setOpen(undefined);
+    const itemIntent = useRef<AbortController | undefined>(undefined);
+    const releaseItem = useCallback(() => {
+        const intent = itemIntent.current;
+        itemIntent.current = undefined;
+        intent?.abort();
     }, []);
+    const close = useCallback(() => {
+        releaseItem();
+        setOpen(undefined);
+    }, [releaseItem]);
+    useEffect(() => releaseItem, [releaseItem]);
     const closeOthersRef = useRef(closeOthers);
     closeOthersRef.current = closeOthers;
-    const show = useCallback((request: FilePreviewRequest, opener: HTMLElement) => {
-        ticket.current++;
-        closeOthersRef.current();
-        setOpen({ request, opener });
-    }, []);
+    const show = useCallback(
+        (request: FilePreviewRequest, opener: HTMLElement) => {
+            releaseItem();
+            closeOthersRef.current();
+            setOpen({ request, opener });
+        },
+        [releaseItem],
+    );
 
     const tasksRef = useRef(tasks);
     tasksRef.current = tasks;
@@ -195,8 +205,17 @@ export function FilePreviewRoot({
                 }
                 closeOthersRef.current();
                 const key = ++ticket.current;
-                const owns = client.beginLinkedNumber();
-                setOpen({ num, opener: anchor, ticket: key, ownsLink: () => ticket.current === key && owns() });
+                const intent = client.beginLinkedNumber();
+                itemIntent.current = intent;
+                intent.signal.addEventListener(
+                    "abort",
+                    () => {
+                        // Even a navigation to the same chat revokes this preview's lifetime.
+                        if (itemIntent.current === intent) close();
+                    },
+                    { once: true },
+                );
+                setOpen({ num, opener: anchor, ticket: key, signal: intent.signal });
             };
             if (link.kind === "item") {
                 event.preventDefault();
@@ -266,7 +285,7 @@ export function FilePreviewRoot({
                 key={open.ticket}
                 client={client}
                 num={open.num}
-                ownsLink={open.ownsLink}
+                signal={open.signal}
                 opener={open.opener}
                 row={row.current}
                 host={host.current}

@@ -68,7 +68,7 @@ describe("MatronJournalClient.openPathLink", () => {
         await client.openPathLink();
 
         expect(lookup).toHaveBeenCalledTimes(1);
-        expect(lookup).toHaveBeenCalledWith("alice", 412, undefined);
+        expect(lookup).toHaveBeenCalledWith("alice", 412, expect.any(AbortSignal));
         expect(open).toHaveBeenCalledWith(hit, 412);
         expect(client.getSnapshot().controlError).toBeUndefined();
     });
@@ -78,7 +78,7 @@ describe("MatronJournalClient.openPathLink", () => {
         const client = clientAt("/u/Alice/5", lookup);
         jest.spyOn(client, "openNumberHit").mockReturnValue(true);
         await client.openPathLink();
-        expect(lookup).toHaveBeenCalledWith("Alice", 5, undefined);
+        expect(lookup).toHaveBeenCalledWith("Alice", 5, expect.any(AbortSignal));
         expect(client.getSnapshot().trackerView).toBeUndefined();
         expect(client.readItem).not.toHaveBeenCalled();
     });
@@ -87,7 +87,7 @@ describe("MatronJournalClient.openPathLink", () => {
         const lookup = jest.fn().mockResolvedValue({ kind: "item", id: "foreign", num: 5 });
         const client = clientAt("/u/bob/5", lookup);
         await client.openPathLink();
-        expect(lookup).toHaveBeenCalledWith("bob", 5, undefined);
+        expect(lookup).toHaveBeenCalledWith("bob", 5, expect.any(AbortSignal));
         expect(client.getSnapshot().trackerView).toBeUndefined();
         expect(client.getSnapshot().controlError).toBe(othersLinkMessage({ user: "bob", num: 5 }));
         expect(othersLinkMessage({ user: "bob", num: 5 })).toMatch(/^#5 is on bob's tracker\./);
@@ -97,7 +97,7 @@ describe("MatronJournalClient.openPathLink", () => {
         const lookup = jest.fn().mockRejectedValue(new JournalApiError("not_found", 404, "not_found"));
         const client = clientAt("/journal/u/bob/5", lookup);
         await client.openPathLink();
-        expect(lookup).toHaveBeenCalledWith("bob", 5, undefined);
+        expect(lookup).toHaveBeenCalledWith("bob", 5, expect.any(AbortSignal));
         expect(client.getSnapshot().trackerView).toBeUndefined();
         expect(client.getSnapshot().controlError).toContain("Not found");
     });
@@ -161,7 +161,7 @@ describe("MatronJournalClient.openTrackerLink with an https link", () => {
         jest.mocked(client.readItem).mockResolvedValue({ item: trackerItem({ num: 412 }), comments: [] });
         client.openTrackerLink("link", `${window.location.origin}/u/alice/412`);
         await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(client.readItem).toHaveBeenCalledWith(412);
+        expect(client.readItem).toHaveBeenCalledWith(412, expect.any(AbortSignal));
         expect(lookup).not.toHaveBeenCalled();
         expect(client.getSnapshot().trackerView?.selectedItemId).toBe(412);
     });

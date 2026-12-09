@@ -36,7 +36,7 @@ export function ItemPreviewPanel({
     row,
     host,
     onClose,
-    ownsLink,
+    signal,
 }: {
     client: MatronJournalClient;
     num: number;
@@ -44,7 +44,7 @@ export function ItemPreviewPanel({
     row: HTMLElement | null;
     host: HTMLElement | null;
     onClose: () => void;
-    ownsLink?: () => boolean;
+    signal?: AbortSignal;
 }): React.ReactElement {
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [record, setRecord] = useState<NonNullable<ClientState["trackerItem"]>>();
@@ -60,9 +60,9 @@ export function ItemPreviewPanel({
     useEffect(() => {
         let live = true;
         const session = client.sessionGeneration;
-        const current = (): boolean => live && client.sessionGeneration === session && (ownsLink?.() ?? true);
+        const current = (): boolean => live && client.sessionGeneration === session && !signal?.aborted;
         const load = async (): Promise<void> => {
-            const outcome = await client.resolveLinkedItem(num, current);
+            const outcome = await client.resolveLinkedItem(num, current, signal);
             if (!current()) return;
             if (outcome.status === "item") {
                 setRecord(outcome.detail);
@@ -80,7 +80,7 @@ export function ItemPreviewPanel({
         return () => {
             live = false;
         };
-    }, [client, num, revision, attempt, onClose, ownsLink]);
+    }, [client, num, revision, attempt, onClose, signal]);
     useLayoutEffect(() => {
         if (!row || !host) return;
         const measure = (): void => {

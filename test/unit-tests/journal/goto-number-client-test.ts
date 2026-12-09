@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from "node:util";
 
+import { trackerItem } from "../../../src/journal/__tests__/tracker-fixtures";
 import { JournalApi, JournalApiError } from "../../../src/journal/api";
 import { MatronJournalClient, NUMBER_LOOKUP_TIMEOUT_MS } from "../../../src/journal/client";
 import type { ClientState } from "../../../src/journal/types";
@@ -84,7 +85,7 @@ describe("MatronJournalClient go to number", () => {
 
         const outcome = await client.lookupNumber(412);
 
-        expect(lookup).toHaveBeenCalledWith("alice", 412, undefined);
+        expect(lookup).toHaveBeenCalledWith("alice", 412, expect.any(AbortSignal));
         expect(outcome).toEqual({
             status: "found",
             hit: { kind: "milestone", id: "ml_1", num: 412, title: "First draft", mission: { id: "ms_1", num: 7 } },
@@ -127,6 +128,56 @@ describe("MatronJournalClient go to number", () => {
             jest.advanceTimersByTime(NUMBER_LOOKUP_TIMEOUT_MS);
             expect(await outcome).toEqual({ status: "failed" });
         } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it.each(["fetch", "bridge"])("bounds a stalled first item read and permits retry over %s", async (transport) => {
+        jest.useFakeTimers();
+        const oldFetch = globalThis.fetch;
+        const win = window as Window & { electron?: unknown };
+        const oldElectron = win.electron;
+        globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+        const detail = { item: trackerItem({ num: 7, title: "Recovered" }), comments: [] };
+        const body = new NodeTextEncoder().encode(JSON.stringify(detail)).buffer;
+        let finish!: (value: unknown) => void;
+        const response = { status: 200, headers: {}, body, arrayBuffer: async () => body };
+        const request = jest
+            .fn()
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+            )
+            .mockResolvedValue(response);
+        try {
+            if (transport === "bridge") win.electron = { journalRequest: request, send: jest.fn() };
+            else {
+                delete win.electron;
+                globalThis.fetch = request;
+            }
+            const client = makeClient(jest.fn());
+            (client as unknown as { api: JournalApi }).api = new JournalApi("https://journal.example", "token");
+            const stalled = client.openLinkedNumber(7);
+            await jest.advanceTimersByTimeAsync(NUMBER_LOOKUP_TIMEOUT_MS);
+            expect(await stalled).toBe("failed");
+            expect(client.getSnapshot().controlError).toContain("Check your connection");
+            expect(client.getSnapshot().trackerView).toBeUndefined();
+            expect(request).toHaveBeenCalledTimes(1); // A timeout is not an item 404.
+            if (transport === "fetch") expect(request.mock.calls[0][1].signal.aborted).toBe(true);
+            expect(await client.openLinkedNumber(7)).toBe("opened");
+            expect(client.getSnapshot().trackerItem?.item.title).toBe("Recovered");
+            const oldBody = new NodeTextEncoder().encode(
+                JSON.stringify({ ...detail, item: { ...detail.item, title: "Obsolete" } }),
+            ).buffer;
+            finish({ ...response, body: oldBody, arrayBuffer: async () => oldBody });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(request).toHaveBeenCalledTimes(2);
+            expect(client.getSnapshot().trackerItem?.item.title).toBe("Recovered");
+        } finally {
+            globalThis.fetch = oldFetch;
+            if (oldElectron === undefined) delete win.electron;
+            else win.electron = oldElectron;
             jest.useRealTimers();
         }
     });

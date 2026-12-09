@@ -36,7 +36,7 @@ import {
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
 import { AttachmentChip } from "../tracker/ItemAttachments";
-import type { NumberLookupOutcome, TrackerAttachment } from "../types";
+import type { ClientState, NumberLookupOutcome, TrackerAttachment } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
@@ -890,8 +890,8 @@ describe("chat item previews", () => {
         expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #21");
         expect(lookup).not.toHaveBeenCalled();
         await click(22);
-        expect(read).toHaveBeenCalledWith(22);
-        expect(lookup).toHaveBeenCalledWith(22);
+        expect(read).toHaveBeenCalledWith(22, expect.any(AbortSignal));
+        expect(lookup).toHaveBeenCalledWith(22, expect.any(AbortSignal));
         expect(navigate).not.toHaveBeenCalledWith("link", url(22));
         expect(view.querySelector(".mn_ItemPreview")).toBeNull();
         expect(mission).toHaveBeenCalledWith(22);
@@ -936,7 +936,7 @@ describe("chat item previews", () => {
             </div>,
         );
         await act(async () => view.querySelector<HTMLAnchorElement>('a[href="matron://item/21"]')!.click());
-        expect(lookup).toHaveBeenCalledWith(21);
+        expect(lookup).toHaveBeenCalledWith(21, expect.any(AbortSignal));
         if (later === "retap")
             await act(async () => view.querySelector<HTMLAnchorElement>('a[href="matron://item/22"]')!.click());
         else if (later === "row") await act(async () => client.openTrackerMission(99));
@@ -945,6 +945,60 @@ describe("chat item previews", () => {
         expect(client.getSnapshot().trackerView?.selectedMissionId).toBe(later === "row" ? 99 : undefined);
         if (later === "retap") expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("New item");
         if (later === "close") expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+    });
+
+    it.each(["pending", "loaded", "failed"])("closes a %s item preview on a same-chat rail tap", async (phase) => {
+        windowWide(1440);
+        const client = new MatronJournalClient();
+        (client as unknown as { state: ClientState }).state = {
+            ...client.getSnapshot(),
+            selectedConversationId: "chat",
+        };
+        const detail = { item: trackerItem({ num: 21, title: "Loaded item" }), comments: [] };
+        let finish!: (value: typeof detail) => void;
+        const read = jest.spyOn(client, "readItem");
+        if (phase === "pending")
+            read.mockReturnValueOnce(
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+            );
+        else if (phase === "failed") read.mockRejectedValueOnce(new Error("offline"));
+        else read.mockResolvedValueOnce(detail);
+        read.mockResolvedValue(detail);
+        const row = React.createRef<HTMLDivElement>();
+        const host = React.createRef<HTMLDivElement>();
+        const view = await mount(
+            <div ref={row}>
+                <div ref={host}>
+                    <a href="matron://item/21">Item</a>
+                </div>
+                <FilePreviewRoot
+                    client={client}
+                    row={row}
+                    host={host}
+                    split={false}
+                    intercept={{ current: undefined }}
+                    items
+                    othersOpen={false}
+                    closeOthers={() => undefined}
+                    viewKey="chat"
+                />
+            </div>,
+        );
+        const click = () => act(async () => view.querySelector<HTMLAnchorElement>("a")!.click());
+        await click();
+        const preview = () => view.querySelector(".mn_ItemPreview");
+        expect(preview()?.textContent).toContain(
+            phase === "pending" ? "Loading" : phase === "loaded" ? "Loaded item" : "Check your connection",
+        );
+        await act(async () => client.showChats(false));
+        expect(client.getSnapshot().selectedConversationId).toBe("chat");
+        expect(preview()).toBeNull();
+        if (phase === "pending") await act(async () => finish(detail));
+        expect(preview()).toBeNull();
+        await click();
+        expect(preview()?.textContent).toContain("Loaded item");
     });
 
     it("opens a generic mission link, renders missing numbers, and retries real item reads", async () => {
@@ -994,11 +1048,11 @@ describe("chat item previews", () => {
             expect.objectContaining({ view: "missions", selectedMissionId: 23 }),
         );
         expect(view.querySelector(".mn_ItemPreview")).toBeNull();
-        expect(read).toHaveBeenCalledWith(23);
+        expect(read).toHaveBeenCalledWith(23, expect.any(AbortSignal));
         await click(24);
         expect(text()).toContain("Not found");
         expect(text()).not.toContain("Check your connection");
-        expect(read).toHaveBeenCalledWith(24);
+        expect(read).toHaveBeenCalledWith(24, expect.any(AbortSignal));
         await click(21);
         expect(text()).toContain("Check your connection");
         await act(async () => view.querySelector<HTMLButtonElement>(".mn_ErrorButton")!.click());
@@ -1009,6 +1063,10 @@ describe("chat item previews", () => {
         await click(21);
         expect(text()).toContain("Item recovered");
         expect(read).toHaveBeenCalledTimes(6);
-        expect(lookup.mock.calls).toEqual([[23], [24], [21]]);
+        expect(lookup.mock.calls).toEqual([
+            [23, expect.any(AbortSignal)],
+            [24, expect.any(AbortSignal)],
+            [21, expect.any(AbortSignal)],
+        ]);
     });
 });

@@ -480,12 +480,67 @@ describe("ShellHistory", () => {
         const stop = history.start();
         await settle();
         client.showChats(true);
+        // The abandoned URL must be gone before the transport settles.
+        await settle();
+        expect(window.location.pathname).toBe("/app/chats");
+        expect(history.getSnapshot().unresolved).toBeNull();
         finish({ item: trackerItem({ num: 12 }), comments: [] });
         await settle();
         expect(window.location.pathname).toBe("/app/chats");
         expect(history.getSnapshot().unresolved).toBeNull();
         stop();
     });
+
+    it.each(["back", "forward"] as const)(
+        "does not write a cancellation step before %s popstate",
+        async (direction) => {
+            goTo("/u/alice/12", { shellIndex: 1 });
+            window.sessionStorage.setItem("matron.shell.historyMax", "2");
+            const client = new MatronJournalClient();
+            (client as unknown as { state: ClientState }).state = {
+                ...client.getSnapshot(),
+                phase: "signed-in",
+                session: new FakeClient().state.session,
+            };
+            let finish!: (detail: NonNullable<ClientState["trackerItem"]>) => void;
+            jest.spyOn(client, "readItem").mockImplementation(
+                () =>
+                    new Promise((resolve) => {
+                        finish = resolve;
+                    }),
+            );
+            const history = new ShellHistory(client);
+            const stop = history.start();
+            await settle();
+            // The browser's popstate is asynchronous. The canceled read and an unrelated
+            // client update must not push or replace the current entry while waiting for it.
+            const traversal = jest.spyOn(window.history, direction).mockImplementation(() => undefined);
+            try {
+                history[direction]();
+                expect(traversal).toHaveBeenCalledTimes(1);
+                await settle();
+                client.openGoToNumber();
+                await settle();
+                expect(window.location.pathname).toBe("/u/alice/12");
+                expect(window.history.state.shellIndex).toBe(1);
+                const index = direction === "back" ? 0 : 2;
+                popTo("/app/chats", { shellIndex: index });
+                await settle();
+                finish({ item: trackerItem({ num: 12 }), comments: [] });
+                await settle();
+                expect(window.location.pathname).toBe("/app/chats");
+                expect(window.history.state.shellIndex).toBe(index);
+                expect(history.getSnapshot()).toMatchObject({
+                    unresolved: null,
+                    canBack: index > 0,
+                    canForward: index < 2,
+                });
+            } finally {
+                traversal.mockRestore();
+                stop();
+            }
+        },
+    );
 
     it("keeps a failed direct lookup distinct from a missing number", async () => {
         goTo("/u/alice/12");

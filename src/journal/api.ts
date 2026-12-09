@@ -1118,8 +1118,10 @@ export class JournalApi {
     }
 
     /** GET /items/:id — the item plus its comment thread (status rows carry `meta.from`/`meta.to`). */
-    public item(id: string | number): Promise<{ item: TrackerItem; comments: TrackerComment[] }> {
-        return this.json<{ item: TrackerItem; comments: TrackerComment[] }>(`/items/${encodeTrackerId(id)}`);
+    public item(id: string | number, signal?: AbortSignal): Promise<{ item: TrackerItem; comments: TrackerComment[] }> {
+        return this.json<{ item: TrackerItem; comments: TrackerComment[] }>(`/items/${encodeTrackerId(id)}`, {
+            signal,
+        });
     }
 
     /** POST /items — file a new item from the user into a conversation. */

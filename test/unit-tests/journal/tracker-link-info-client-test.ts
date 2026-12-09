@@ -36,10 +36,10 @@ describe("MatronJournalClient.trackerLinkInfo", () => {
             status: "found",
             hit: { kind: "item", id: "it_1", num: 12, title: "Ship it" },
         });
-        expect(lookup).toHaveBeenLastCalledWith("alice", 12, undefined);
+        expect(lookup).toHaveBeenLastCalledWith("alice", 12, expect.any(AbortSignal));
 
         await client.trackerLinkInfo("bob", 3);
-        expect(lookup).toHaveBeenLastCalledWith("bob", 3, undefined);
+        expect(lookup).toHaveBeenLastCalledWith("bob", 3, expect.any(AbortSignal));
     });
 
     it("asks the journal once for many links to the same number", async () => {
@@ -151,6 +151,47 @@ describe("MatronJournalClient.trackerLinkInfo", () => {
         }
     });
 
+    it.each(["refresh first", "link first"])("keeps the newer same-item refresh when %s completes", async (order) => {
+        const client = makeClient(jest.fn());
+        const record = (title: string) => ({ item: trackerItem({ num: 12, title }), comments: [] });
+        let finishLink!: (detail: ReturnType<typeof record>) => void;
+        let finishRefresh!: (detail: ReturnType<typeof record>) => void;
+        const item = jest
+            .fn()
+            .mockResolvedValueOnce(record("Initial"))
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    finishLink = resolve;
+                }),
+            )
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    finishRefresh = resolve;
+                }),
+            );
+        (client as unknown as { api: { item: jest.Mock } }).api = { item };
+        client.openTrackerItem(12);
+        await client.loadItem(12);
+        const link = client.openLinkedNumber(12);
+        const refresh = client.loadItem(12);
+        if (order === "refresh first") {
+            finishRefresh(record("New marker revision"));
+            await refresh;
+        }
+        finishLink(record("Old response"));
+        expect(await link).toBe("opened");
+        expect(client.getSnapshot().trackerItem?.item.title).toBe(
+            order === "refresh first" ? "New marker revision" : "Initial",
+        );
+        if (order === "link first") {
+            expect(client.getSnapshot().trackerLoading).toBe(true);
+            finishRefresh(record("New marker revision"));
+            await refresh;
+        }
+        expect(client.getSnapshot().trackerItem?.item.title).toBe("New marker revision");
+        expect(item).toHaveBeenCalledTimes(3);
+    });
+
     it("keeps 5xx and timeouts retryable after the item 404", async () => {
         jest.useFakeTimers();
         try {
@@ -163,8 +204,7 @@ describe("MatronJournalClient.trackerLinkInfo", () => {
             expect(await client.openLinkedNumber(7)).toBe("server");
             expect(client.getSnapshot().controlError).toContain("Try again.");
             const pending = client.openLinkedNumber(7);
-            await Promise.resolve();
-            jest.advanceTimersByTime(NUMBER_LOOKUP_TIMEOUT_MS);
+            await jest.advanceTimersByTimeAsync(NUMBER_LOOKUP_TIMEOUT_MS);
             expect(await pending).toBe("failed");
             expect(client.getSnapshot().controlError).toContain("Check your connection");
         } finally {

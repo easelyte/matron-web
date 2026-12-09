@@ -694,6 +694,27 @@ function abortPromise(signal: AbortSignal): Promise<never> {
     });
 }
 
+/** A number read must settle even on a bridge that ignores abort. */
+async function numberReadWithin<T>(read: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) throw new Error("Number read interrupted");
+    const controller = new AbortController();
+    let cancel!: () => void;
+    const interrupted = new Promise<never>((_resolve, reject) => {
+        cancel = () => {
+            reject(new Error("Number read interrupted"));
+            controller.abort();
+        };
+    });
+    const timer = setTimeout(cancel, NUMBER_LOOKUP_TIMEOUT_MS);
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+        return await Promise.race([read(controller.signal), interrupted]);
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", cancel);
+    }
+}
+
 /** A recorded voice note as a file: `voice-note.<ext>`, the extension following the recorder's mime. */
 export function voiceNoteFile(blob: Blob): File {
     const type = blob.type || "audio/webm";
@@ -741,7 +762,7 @@ export class MatronJournalClient {
     private readonly liveListeners = new Set<LiveListener>();
     private api?: JournalApi;
     private readonly trackerItemRevisions = new Map<number, number>();
-    private linkedNumberGen = 0;
+    private linkedNumber?: AbortController;
     // What tracker links point at, per session generation (trackerLinkInfo).
     private readonly trackerLinkCache = new Map<string, { outcome: Promise<NumberLookupOutcome>; until: number }>();
     // Monotonic guard so only the latest message-search request writes its results — an earlier
@@ -1187,6 +1208,7 @@ export class MatronJournalClient {
 
     public async logout(message?: string): Promise<void> {
         this.sessionGen += 1;
+        this.cancelLinkedNumber();
         this.trackerItemRevisions.clear();
         this.trackerLinkCache.clear();
         for (const controller of this.inFlightUploads.values()) controller.abort();
@@ -3649,16 +3671,10 @@ export class MatronJournalClient {
         const api = this.api;
         const user = owner ?? this.state.session?.username;
         if (!api || !user || !Number.isSafeInteger(num) || num <= 0) return { status: "failed" };
-        // Bounded like searchMessages: a transport that ignores the abort signal must not leave
-        // the field waiting for ever.
-        const call = api.lookup(user, num, signal);
-        void call.catch(() => undefined);
-        let timer: ReturnType<typeof setTimeout>;
-        const timeout = new Promise<never>((_resolve, reject) => {
-            timer = setTimeout(() => reject(new Error("timeout")), NUMBER_LOOKUP_TIMEOUT_MS);
-        });
         try {
-            const hit = sanitizeNumberLookup(await Promise.race([call, timeout]));
+            const hit = sanitizeNumberLookup(
+                await numberReadWithin((request) => api.lookup(user, num, request), signal),
+            );
             return hit ? { status: "found", hit } : { status: "failed", server: true };
         } catch (error) {
             if (error instanceof JournalApiError && error.status === 404 && error.code === "not_found")
@@ -3666,8 +3682,6 @@ export class MatronJournalClient {
             return error instanceof JournalApiError && error.status !== 0
                 ? { status: "failed", server: true }
                 : { status: "failed" };
-        } finally {
-            clearTimeout(timer!);
         }
     }
 
@@ -5107,8 +5121,8 @@ export class MatronJournalClient {
     }
 
     /** One item and its thread, for a view that keeps its own copy (the chat's task sidebar). */
-    public async readItem(num: number): Promise<NonNullable<ClientState["trackerItem"]> | null> {
-        return this.api ? this.api.item(num) : null;
+    public async readItem(num: number, signal?: AbortSignal): Promise<NonNullable<ClientState["trackerItem"]> | null> {
+        return this.api ? this.api.item(num, signal) : null;
     }
 
     public async loadMission(id: number | string): Promise<void> {
@@ -6127,6 +6141,7 @@ export class MatronJournalClient {
 
     private async startSession(session: Session): Promise<void> {
         this.sessionGen += 1;
+        this.cancelLinkedNumber();
         this.trackerItemRevisions.clear();
         this.trackerLinkCache.clear();
         this.pinImportStarted = false;
@@ -6380,9 +6395,9 @@ export class MatronJournalClient {
         if (link.user !== user) {
             // The web tracker's detail actions are own-number based. Resolve under the linked
             // owner, but never open a foreign hit as one of our own rows.
-            const owns = this.beginLinkedNumber();
-            const outcome = await this.lookupNumber(link.num, undefined, link.user);
-            if (!owns() || !current()) return;
+            const { signal } = this.beginLinkedNumber();
+            const outcome = await this.lookupNumber(link.num, signal, link.user);
+            if (signal.aborted || !current()) return;
             this.patch({
                 controlError: outcome.status === "found" ? othersLinkMessage(link) : numberLinkError(link.num, outcome),
             });
@@ -6397,27 +6412,29 @@ export class MatronJournalClient {
 
     /** Any newer navigation intent supersedes a pending generic link, even to the same view. */
     public cancelLinkedNumber(): void {
-        this.linkedNumberGen++;
+        const intent = this.linkedNumber;
+        this.linkedNumber = undefined;
+        intent?.abort();
     }
 
-    public beginLinkedNumber(): () => boolean {
-        const ticket = ++this.linkedNumberGen;
-        const session = this.sessionGeneration;
-        return () => this.linkedNumberGen === ticket && this.sessionGeneration === session;
+    public beginLinkedNumber(): AbortController {
+        this.cancelLinkedNumber();
+        return (this.linkedNumber = new AbortController());
     }
 
     /** The item endpoint is the fast path. Only a 404 asks which other kind owns the number. */
     public async resolveLinkedItem(
         num: number,
         current = (): boolean => true,
+        signal?: AbortSignal,
     ): Promise<NumberLookupOutcome | { status: "item"; detail: NonNullable<ClientState["trackerItem"]> }> {
         try {
-            const detail = await this.readItem(num);
+            const detail = await numberReadWithin((request) => this.readItem(num, request), signal);
             return detail?.item.num === num ? { status: "item", detail } : { status: "failed", server: true };
         } catch (error) {
             if (error instanceof JournalApiError && error.status === 404) {
-                if (!current()) return { status: "failed" };
-                const outcome = await this.lookupNumber(num);
+                if (!current() || signal?.aborted) return { status: "failed" };
+                const outcome = await this.lookupNumber(num, signal);
                 // A failed item read contradicted by lookup is retryable, not missing.
                 return outcome.status === "found" && outcome.hit.kind === "item"
                     ? { status: "failed", server: true }
@@ -6436,18 +6453,31 @@ export class MatronJournalClient {
         current = (): boolean => true,
         opened?: () => void,
     ): Promise<NumberLinkOpenOutcome | undefined> {
-        const owns = this.beginLinkedNumber();
-        const outcome = await this.resolveLinkedItem(num, () => owns() && current());
-        if (!owns() || !current()) return;
+        const { signal } = this.beginLinkedNumber();
+        const itemGen = this.trackerItemGen;
+        const revision = this.trackerItemRevision(num);
+        const outcome = await this.resolveLinkedItem(num, current, signal);
+        if (signal.aborted || !current()) return;
         if (outcome.status === "item") {
+            const sameItem = this.state.trackerView?.selectedItemId === num;
+            const newerLoad = sameItem && this.trackerItemGen !== itemGen;
             this.openTrackerItem(num);
-            this.trackerItemGen++;
-            this.patch({
-                trackerItem: outcome.detail,
-                trackerLoading: false,
-                itemLoadError: undefined,
-                trackerError: undefined,
-            });
+            // A selected-item refresh that started after the link owns the detail, even if
+            // still in flight. A marker without a refresh also makes the preload stale.
+            if (!newerLoad) {
+                if (revision !== this.trackerItemRevision(num)) {
+                    // A changed selection loads through TrackerPane's selection effect.
+                    if (sameItem) void this.loadItem(num);
+                } else {
+                    this.trackerItemGen++;
+                    this.patch({
+                        trackerItem: outcome.detail,
+                        trackerLoading: false,
+                        itemLoadError: undefined,
+                        trackerError: undefined,
+                    });
+                }
+            }
             opened?.();
             return "opened";
         }

@@ -579,6 +579,9 @@ export class ShellHistory {
 
     public readonly back = (): void => {
         if (this.snapshot.canBack) {
+            // Traversal itself supplies the next address. Do not push a cancellation step
+            // while waiting for the browser's asynchronous popstate.
+            this.applySeq += 1;
             this.client.cancelLinkedNumber();
             this.win.history.back();
         }
@@ -586,6 +589,9 @@ export class ShellHistory {
 
     public readonly forward = (): void => {
         if (this.snapshot.canForward) {
+            // Traversal itself supplies the next address. Do not push a cancellation step
+            // while waiting for the browser's asynchronous popstate.
+            this.applySeq += 1;
             this.client.cancelLinkedNumber();
             this.win.history.forward();
         }
@@ -729,7 +735,8 @@ export class ShellHistory {
         this.pending = { seq, route, target: routeTarget(route, user), mark: navMark(state) };
         this.failedMark = null;
         this.setSnapshot(null, route.tab);
-        const current = (): boolean => this.gen === gen && this.pending?.seq === seq && this.username() === user;
+        const current = (): boolean =>
+            this.gen === gen && this.applySeq === seq && this.pending?.seq === seq && this.username() === user;
         // The resolver calls this in the same task as its setters, before checkPending
         // can mistake a canonical redirect for a new user navigation.
         const opened = (): void => {
@@ -860,7 +867,7 @@ export class ShellHistory {
         this.checkQueued = false;
         const pending = this.pending;
         const user = this.username();
-        if (!pending || this.phase !== "live" || !user) return;
+        if (!pending || pending.seq !== this.applySeq || this.phase !== "live" || !user) return;
         const state = this.client.getSnapshot();
         const next = routeFromState(state, user, this.tab);
         if (sameMark(pending.mark, navMark(state))) return;
