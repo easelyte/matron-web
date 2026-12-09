@@ -17,6 +17,28 @@ Please see LICENSE files in the repository root for full details.
         env(safe-area-inset-left, 0);
 }
 
+/* Native iOS scroll-edge colour extension (LocalFrameView::fixedContainerEdges).
+   The top-centre hit test ignores pointer-events and uses the computed colour
+   of a viewport-constrained box over 10px tall. A full-screen sheet or even a
+   bottom sheet's translucent scrim can otherwise win that hit. Keep this
+   sample in the document layer, outside the shell and above all app portals;
+   load its CSS with the app, not with a particular lazy screen or tab bar.
+   Clip the empty box's paint to text: it supplies the colour without painting
+   over the safe-area band, header controls or modal scrims (also at inset 0).
+   The reserved band is still painted by the active surface. */
+@media (max-width: 599px) {
+    .mn_ShellStatusEdge[data-look="new"] {
+        position: fixed;
+        inset: 0 0 auto;
+        height: max(var(--matron-space-6), env(safe-area-inset-top, 0px));
+        z-index: 2147483647;
+        pointer-events: none;
+        background-color: var(--matron-surface-page);
+        -webkit-background-clip: text;
+        background-clip: text;
+    }
+}
+
 /* Phones: the bottom inset is NOT padded here. The surface that owns the bottom edge (the composer inside a chat) pads itself by it once, so its own
    background runs under the home indicator instead of a bare band of frame colour, and the inset
    is not stacked on top of that surface's own padding. A screen with neither keeps the frame pad. */

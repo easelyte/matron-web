@@ -680,6 +680,33 @@ function mountMission(screen: "mission" | "project" | "projects"): void {
         tracker.trackerView = { open: true, view: "missions", selectedMissionId: detail.mission.num };
         tracker.trackerMission = detail;
     }
+    // Open an actual mission item through the live navigation path.
+    if (params.has("edge-nav"))
+        client.loadItem = async (num) => {
+            const ref = detail.items.find((item) => item.num === Number(num));
+            if (!ref) return;
+            const item: TrackerItem = {
+                ...ref,
+                resolution: null,
+                rank: 0,
+                body: "Review the proposed changes.",
+                labels: [],
+                links: [],
+                supersedes: null,
+                created_by: "agent",
+                created_at: ref.updated_at,
+                closed_at: null,
+                mission_id: detail.mission.id,
+                mission_num: detail.mission.num,
+                comment_count: 0,
+                last_comment_at: null,
+                attachments: [],
+                has_image: false,
+            };
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                trackerItem: { item, comments: [] },
+            });
+        };
     (client as unknown as { state: ClientState }).state = state;
     const container = document.getElementById("matron");
     if (!container) throw new Error("design container missing");
@@ -2272,6 +2299,14 @@ async function mountScreen(): Promise<void> {
             return item ? { item, comments: [] } : null;
         };
     }
+    if (params.has("edge-nav"))
+        client.loadItem = async (num) => {
+            const item = byNum.get(Number(num));
+            if (item)
+                (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                    trackerItem: { item, comments: [] },
+                });
+        };
     // The current look shows the list or one item, never both: only its detail states open one.
     // The new look shows the selected item beside the list on Mac and web, as the frames do, where
     // the two fit side by side (SH-15: from 760 wide); narrower, the list alone, as on iPhone.
@@ -2385,6 +2420,7 @@ async function mountScreen(): Promise<void> {
                     ...selectedItem,
                     body: opening ? body : "Initial context.",
                     actions: opening ? actions : [],
+                    ...(params.has("approval-edge") ? { step_up: true } : {}),
                     attachments: [],
                 },
                 comments: opening

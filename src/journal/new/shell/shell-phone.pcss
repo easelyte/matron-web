@@ -133,6 +133,13 @@ Please see LICENSE files in the repository root for full details.
         padding-inline: var(--matron-space-7);
     }
 
+    /* The prototype's field variant (.gsearch) puts 12px between the
+       glass actions and the search field. Keep the title row's top inset
+       independent of this gap, including when For you opens its search. */
+    [data-phone-home-screen] [data-look="new"] :is(.mj_ConversationSearch, .mn_FySearch[data-open]) {
+        padding-top: var(--matron-space-6);
+    }
+
     [data-phone-home-screen] [data-look="new"] .mn_MemBarCapsule {
         box-sizing: border-box;
     }
