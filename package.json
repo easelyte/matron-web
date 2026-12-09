@@ -96,6 +96,7 @@
         "design:item-drop": "node scripts/design/item-drop.mjs",
         "design:back-history": "node scripts/design/back-history.mjs",
         "design:sidebar-subagents": "node scripts/design/sidebar-subagents.mjs",
+        "design:chat-row-status": "node scripts/design/chat-row-status.mjs",
         "design:subagents": "node scripts/design/subagents.mjs",
         "design:steps-card": "node scripts/design/steps-card.mjs",
         "design:item-panel": "node scripts/design/item-panel.mjs",

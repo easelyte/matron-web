@@ -55,7 +55,7 @@ try {
                     "equal row height",
                 );
                 check(Math.abs(next.y - plain.y) <= 1, "next row position");
-                for (const name of ["Long metadata", "Long metadata helpers"]) {
+                for (const name of ["Long metadata", "Long metadata with helpers"]) {
                     const longRow = row(name);
                     check(
                         Math.abs((await longRow.boundingBox()).height - next.height) <= 1,
@@ -86,7 +86,10 @@ try {
                             ellipsis:
                                 getComputedStyle(label).textOverflow === "ellipsis" &&
                                 label.scrollWidth > label.clientWidth,
-                            statusVisible: visible(meta.querySelector(".mn_ChatRow_state"), bounds),
+                            statusVisible:
+                                meta.firstElementChild.getAttribute("role") === "img" &&
+                                visible(meta.querySelector(".mn_ChatRow_state"), bounds),
+                            agentGone: meta.querySelector(".mn_ChatRow_agent").clientWidth <= 1,
                             badgesVisible:
                                 !!badges &&
                                 [...badges.children].every((child) => visible(child, el.getBoundingClientRect())) &&
@@ -94,14 +97,14 @@ try {
                         };
                     });
                     check(metrics.oneLine, name + ": single meta line");
-                    check(metrics.ellipsis, name + ": box ellipsis");
+                    check(metrics.ellipsis && metrics.agentGone, name + ": box ellipsis only after agent gives way");
                     check(metrics.statusVisible && metrics.badgesVisible, name + ": status and badges visible");
                     check(
                         (await longRow.locator(".mn_ChatRow_unreadCount").count()) === 1 &&
                             (await longRow
                                 .locator("..")
                                 .getByRole("button", { name: "1 subagent, 0 running" })
-                                .count()) === (name === "Long metadata helpers" ? 1 : 0),
+                                .count()) === (name === "Long metadata with helpers" ? 1 : 0),
                         name + ": expected badges",
                     );
                 }
@@ -155,7 +158,6 @@ try {
                             font: [style.fontSize, style.fontWeight],
                             gap: count.left - rect.right,
                             inset: el.getBoundingClientRect().right - count.right,
-                            glyphLeft: rect.left,
                             glyph: [...svg.children].map((node) =>
                                 node.tagName === "circle"
                                     ? ["circle", ...["cx", "cy", "r"].map((key) => node.getAttribute(key))]
@@ -178,24 +180,19 @@ try {
                     check(metrics.font.join(" ") === "11px 400", "regular 11px count");
                     check(near(metrics.gap, 2), "2px icon/count gap");
                     check(near(metrics.inset, 6), "6px end inset");
-                    const unread = await parent.locator(".mn_ChatRow_unreadCount").boundingBox();
                     const time = await parent.locator(".mn_ChatRow_time").boundingBox();
-                    check(near(b.x - unread.x - unread.width, 4), "4px unread/button gap");
-                    check(
-                        near(metrics.glyphLeft - unread.x - unread.width, width === 390 ? 16.6 : 10),
-                        "visible unread/glyph gap",
-                    );
                     check(near(b.x + b.width, time.x + time.width), "button aligned to time");
                     check(
-                        near((await parent.boundingBox()).height, width === 390 ? 76.89 : 74.28),
+                        near((await parent.boundingBox()).height, width === 390 ? 75.89 : 73.28),
                         "drawing row height",
                     );
                     if (width === 390) check(near(b.width, 44), "44px reserved phone width");
                     const badges = await parent.locator(".mn_ChatRow_badges").boundingBox();
+                    const preview = await parent.locator(".mn_ChatRow_preview").boundingBox();
                     check(
                         Math.abs(b.x + b.width - badges.x - badges.width) <= 1 &&
-                            Math.abs(b.y + b.height / 2 - badges.y - badges.height / 2) <= 1,
-                        "right end of badge line",
+                            Math.abs(b.y + b.height / 2 - preview.y - preview.height / 2) <= 1,
+                        "right end of preview line",
                     );
                     if (width === 390)
                         check(
@@ -203,11 +200,12 @@ try {
                                 const s = getComputedStyle(el, "::after");
                                 const r = el.getBoundingClientRect();
                                 const hit = (x, y) => el.contains(document.elementFromPoint(x, y));
+                                const bottom = r.bottom - parseFloat(s.bottom);
                                 return (
                                     parseFloat(s.width) >= 44 &&
                                     parseFloat(s.height) >= 44 &&
-                                    hit(r.right - 43, r.y + r.height / 2 - 21) &&
-                                    hit(r.right - 1, r.y + r.height / 2 + 21)
+                                    hit(r.right - 43, bottom - 43) &&
+                                    hit(r.right - 1, bottom - 1)
                                 );
                             }),
                             "44px hit target",
@@ -237,7 +235,7 @@ try {
                         "opens running helper sheet by click/tap and keyboard",
                     );
                 } else {
-                    check(false, "right end of badge line");
+                    check(false, "right end of preview line");
                     if (width === 390) check(false, "44px hit target");
                     check(false, "opens running helper sheet");
                     check(false, "running first");

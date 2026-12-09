@@ -43,7 +43,6 @@ Please see LICENSE files in the repository root for full details.
     --mn-pending-weight-semibold: 600;
     --mn-pending-weight-bold: 700;
     --mn-pending-dot: 6px;
-    --mn-pending-box-dot: 7px;
     --mn-pending-title-tracking: -0.3px;
     --mn-pending-title-tracking-large: -0.56px;
     --mn-pending-button-line-tint: 18%;
@@ -293,9 +292,29 @@ Please see LICENSE files in the repository root for full details.
 
 /* ---------- Row ---------- */
 
+/* Share the horizontal tracks with the sibling control, so the text and the side
+   can occupy their usual columns even when the count sits on the last line.
+   Reserve a full label em per digit (a conservative bound on the count's width). */
+[data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow) {
+    display: grid;
+    grid-template-columns:
+        calc(var(--mn-pending-avatar) + var(--mn-pending-row-margin-x) + var(--matron-space-6))
+        minmax(0, 1fr) auto;
+    column-gap: var(--mn-pending-row-gap);
+    --mn-subs-width: max(
+        var(--mn-subs-min, 0px),
+        calc(
+            var(--matron-type-meta) + var(--matron-space-1) + 2 * var(--matron-space-3) + var(--mn-subs-digits, 1) *
+                var(--matron-type-label)
+        )
+    );
+}
+
 [data-look="new"] .mn_ChatRow {
     display: grid;
-    grid-template-columns: var(--mn-pending-avatar) minmax(0, 1fr) auto;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-template-columns: subgrid;
     align-items: start;
     gap: var(--mn-pending-row-gap);
     width: calc(100% - 2 * var(--mn-pending-row-margin-x));
@@ -381,19 +400,24 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatRow_text {
-    display: flex;
+    display: grid;
+    grid-column: 2 / -1;
+    grid-row: 1;
+    grid-template-columns: subgrid;
+    row-gap: 0;
     min-width: 0;
-    flex-direction: column;
 }
 
 /* Only the title is bold. */
 [data-look="new"] .mn_ChatRow_title {
+    grid-column: 1;
     overflow-wrap: anywhere;
     font-weight: var(--mn-pending-weight-semibold);
     line-height: 1.3;
 }
 
 [data-look="new"] .mn_ChatRow_meta {
+    grid-column: 1;
     display: flex;
     overflow: hidden;
     min-width: 0;
@@ -402,47 +426,58 @@ Please see LICENSE files in the repository root for full details.
     gap: var(--matron-space-1) var(--matron-space-5);
     white-space: nowrap;
     margin-top: var(--matron-space-1);
+    min-height: calc(var(--matron-type-meta) * 1.3);
     color: var(--matron-text-tertiary);
     font-size: var(--matron-type-meta);
     line-height: 1.3;
 }
 
-/* Status and the short backend label stay intact; the free-text labels yield space. */
-[data-look="new"] .mn_ChatRow_state,
-[data-look="new"] .mn_ChatRow_agent {
+/* Keep the state and box ahead of the backend and mission. Allow an exceptionally
+   long box to take the whole available line, leaving only the inter-item gaps. */
+[data-look="new"] .mn_ChatRow_state {
     flex: none;
+    width: var(--mn-pending-dot);
+    height: var(--mn-pending-dot);
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--matron-text-tertiary);
 }
 
 [data-look="new"] .mn_ChatRow_state_running {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--matron-space-2);
-    color: var(--matron-status-working);
+    background: var(--matron-status-working);
 }
 
-[data-look="new"] .mn_ChatRow_state_running::before {
-    width: var(--mn-pending-dot);
-    height: var(--mn-pending-dot);
-    border-radius: 50%;
-    background: currentColor;
-    content: "";
+[data-look="new"] .mn_ChatRow_state_waiting {
+    border: var(--matron-border-hair) solid var(--matron-text-secondary);
+    background: transparent;
 }
 
 [data-look="new"] .mn_ChatRow_box {
     display: inline-flex;
-    align-items: center;
-    gap: var(--matron-space-2);
+    flex: none;
     min-width: 0;
+    max-width: calc(100% - var(--mn-pending-dot) - var(--mn-meta-gaps, 1) * var(--matron-space-5));
     font-weight: var(--mn-pending-weight-medium);
 }
 
-[data-look="new"] .mn_ChatRow_box::before {
-    flex: none;
-    width: var(--mn-pending-box-dot);
-    height: var(--mn-pending-box-dot);
-    border-radius: 50%;
-    background: var(--mn-box, var(--matron-text-tertiary));
-    content: "";
+[data-look="new"] .mn_ChatRow_meta:has(.mn_ChatRow_agent) {
+    --mn-meta-gaps: 2;
+}
+
+@media (min-width: 701px) {
+    [data-look="new"] .mn_ChatRow_meta:has(.mn_ChatRow_mission) {
+        --mn-meta-gaps: 2;
+    }
+
+    [data-look="new"] .mn_ChatRow_meta:has(.mn_ChatRow_mission):has(.mn_ChatRow_agent) {
+        --mn-meta-gaps: 3;
+    }
+}
+
+[data-look="new"] .mn_ChatRow_agent {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 [data-look="new"] .mn_ChatRow_box span {
@@ -452,6 +487,7 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatRow_preview {
+    grid-column: 1;
     overflow: hidden;
     margin-top: var(--matron-space-1);
     color: var(--matron-text-tertiary);
@@ -465,6 +501,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mn_ChatRow_side {
+    grid-column: 3;
+    grid-row: 1;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -529,7 +567,33 @@ Please see LICENSE files in the repository root for full details.
     background: var(--matron-accent-fill);
 }
 
-/* A sibling button overlays its reserved slot in the badges line, not the row button. */
+/* The sibling button overlays the last line. Only that line reserves its width. */
+[data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow_subs_button) .mn_ChatRow_preview {
+    grid-column: 1 / -1;
+}
+
+[data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow_subs_button) .mn_ChatRow_preview,
+[data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow_subs_noPreview) .mn_ChatRow_meta {
+    padding-inline-end: calc(var(--mn-subs-width) + var(--matron-space-2));
+}
+
+/* When the side is taller than a short, preview-less text stack, align its last line
+   to the bottom too, without adding height to the row. */
+[data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow_subs_noPreview) .mn_ChatRow_text {
+    align-self: stretch;
+    grid-template-rows: auto 1fr;
+}
+
+[data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow_subs_noPreview) .mn_ChatRow_meta {
+    align-self: end;
+}
+
+[data-look="new"]
+    .mj_ConversationListItem_wrapper:has(> .mn_ChatRow_subs_noPreview:not(.mn_ChatRow_subs_besideBadges))
+    .mn_ChatRow_meta {
+    grid-column: 1 / -1;
+}
+
 [data-look="new"] .mn_ChatRow_subs {
     display: inline-flex;
     align-items: center;
@@ -547,26 +611,37 @@ Please see LICENSE files in the repository root for full details.
     width: var(--matron-type-meta);
     height: var(--matron-type-meta);
 }
-[data-look="new"] .mn_ChatRow_subs_placeholder {
-    visibility: hidden;
-}
-[data-look="new"] .mn_ChatRow_subs_placeholder::before {
-    content: "";
-    width: var(--matron-type-meta);
-}
 [data-look="new"] .mn_ChatRow_subs_button {
     position: absolute;
+    grid-column: 3 / 4;
+    grid-row: 1 / 2;
     right: calc(var(--mn-pending-row-margin-x) + var(--matron-space-6));
-    top: calc(var(--matron-space-5) + var(--matron-type-label) * var(--matron-line-body-ratio) + var(--matron-space-2));
+    bottom: calc(var(--matron-space-5) + var(--matron-type-meta) * var(--matron-line-body-ratio) / 2);
+    transform: translateY(50%);
     background: transparent;
     border: 0;
     padding-block: 0;
     cursor: pointer;
 }
+
+[data-look="new"] .mn_ChatRow_subs_noPreview {
+    bottom: calc(var(--matron-space-5) + var(--matron-type-meta) * 1.3 / 2);
+}
+
+/* With no preview and real badges on the last line, use the text column's right edge
+   rather than cover the badges. */
+[data-look="new"] .mn_ChatRow_subs_besideBadges {
+    grid-column: 2 / 3;
+    right: 0;
+}
+
 [data-look="new"] .mn_ChatRow_subs_running {
     color: var(--matron-status-working);
 }
 @media (max-width: 700px) {
+    [data-look="new"] .mj_ConversationListItem_wrapper:has(> .mn_ChatRow) {
+        --mn-subs-min: var(--matron-height-glass);
+    }
     [data-look="new"] .mn_ChatRow_subs {
         min-width: var(--matron-height-glass);
     }
@@ -576,8 +651,8 @@ Please see LICENSE files in the repository root for full details.
         width: max(100%, var(--matron-height-glass));
         height: var(--matron-height-glass);
         right: 0;
-        top: 50%;
-        transform: translateY(-50%);
+        /* Keep the full hit target inside the row, even on its last line. */
+        bottom: calc(-1 * var(--matron-space-4));
     }
 }
 
@@ -648,7 +723,7 @@ Please see LICENSE files in the repository root for full details.
 /* The meta line stays on one line: the mission takes what is left and ends in an ellipsis. */
 [data-look="new"] .mn_ChatRow_mission {
     display: block;
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;

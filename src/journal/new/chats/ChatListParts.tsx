@@ -109,8 +109,18 @@ export function ChatRow({
     // A chat titled by its mission and no topic of its own would show the name twice.
     const missionTitle = missionNum || retitled ? splitTitle(conversation.title.trim()).title.trim() : "";
     const missionName = missionTitle && missionTitle !== splitTitle(rowTitle.trim()).title.trim() ? missionTitle : "";
+    const hasPreview = Boolean(pin || preview);
+    const hasBadges = isNew || needsYou > 0 || unreadCount > 0 || overrideUnread;
     return (
-        <div className="mj_ConversationListItem_wrapper" role="listitem">
+        <div
+            className="mj_ConversationListItem_wrapper"
+            role="listitem"
+            style={
+                subagentCount > 0
+                    ? ({ "--mn-subs-digits": String(subagentCount).length } as React.CSSProperties)
+                    : undefined
+            }
+        >
             <button
                 className={`mj_ConversationListItem mn_ChatRow${selected ? " mj_ConversationListItem_selected" : ""}`}
                 type="button"
@@ -148,7 +158,12 @@ export function ChatRow({
                         {rowTitle}
                     </span>
                     <span className="mn_ChatRow_meta">
-                        <span className={`mn_ChatRow_state mn_ChatRow_state_${state}`}>{ROW_STATE_LABELS[state]}</span>
+                        <span
+                            className={`mn_ChatRow_state mn_ChatRow_state_${state}`}
+                            role="img"
+                            aria-label={ROW_STATE_LABELS[state]}
+                            title={ROW_STATE_LABELS[state]}
+                        />
                         {boxName && (
                             <span className="mn_ChatRow_box" data-box={boxSlot(boxName)}>
                                 <span>{boxName}</span>
@@ -175,7 +190,7 @@ export function ChatRow({
                             </span>
                         )}
                     </span>
-                    {(pin || preview) && (
+                    {hasPreview && (
                         <span
                             className="mn_ChatRow_preview"
                             title={pin ? displayTitle(conversation) : snippetText(preview)}
@@ -198,7 +213,7 @@ export function ChatRow({
                     >
                         {relative ? age : timestamp}
                     </span>
-                    {(isNew || needsYou > 0 || unreadCount > 0 || overrideUnread || subagentCount > 0) && (
+                    {hasBadges && (
                         <span className="mn_ChatRow_badges">
                             {isNew && (
                                 <span className="mn_ChatRow_new" aria-hidden="true">
@@ -217,11 +232,6 @@ export function ChatRow({
                             ) : overrideUnread ? (
                                 <span className="mn_ChatRow_unreadDot" aria-hidden="true" />
                             ) : null}
-                            {subagentCount > 0 && (
-                                <span className="mn_ChatRow_subs mn_ChatRow_subs_placeholder" aria-hidden="true">
-                                    {subagentCount}
-                                </span>
-                            )}
                         </span>
                     )}
                 </span>
@@ -229,7 +239,10 @@ export function ChatRow({
             {subagentCount > 0 && (
                 <button
                     className={
-                        "mn_ChatRow_subs mn_ChatRow_subs_button" + (runningSubagents ? " mn_ChatRow_subs_running" : "")
+                        "mn_ChatRow_subs mn_ChatRow_subs_button" +
+                        (runningSubagents ? " mn_ChatRow_subs_running" : "") +
+                        (!hasPreview ? " mn_ChatRow_subs_noPreview" : "") +
+                        (!hasPreview && hasBadges ? " mn_ChatRow_subs_besideBadges" : "")
                     }
                     type="button"
                     aria-label={
