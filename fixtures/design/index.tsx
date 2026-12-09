@@ -898,6 +898,8 @@ function mountChats(): void {
     }
     // Go to number (Ctrl+J) answers the same titles; a number with none says nothing carries it.
     stub.lookupNumber = async (num: number) => {
+        if ((params.has("coordinatorIdentity") || params.has("itemLinkAny")) && num === 12)
+            return { status: "found", hit: { kind: "mission", id: "mission_12", num, title: "Release readiness" } };
         const title = ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
@@ -1825,7 +1827,9 @@ function mountChats(): void {
                 },
             },
         ];
-        client.readItem = async () => null;
+        client.readItem = async () => {
+            throw new JournalApiError("Not found", 404, "not_found");
+        };
         client.loadMission = async (num) => {
             if (Number(num) !== 12) return;
             (client as unknown as { patch(p: Partial<ClientState>): void }).patch({

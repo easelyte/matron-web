@@ -36,7 +36,7 @@ import {
 import { FilePreviewRoot } from "../new/file-preview/FilePreviewRoot";
 import { splitMinimum, SPLIT_DETAIL_MIN } from "../new/shell/split";
 import { AttachmentChip } from "../tracker/ItemAttachments";
-import type { TrackerAttachment } from "../types";
+import type { NumberLookupOutcome, TrackerAttachment } from "../types";
 
 jest.mock("../../../res/matron-logo-simple.svg", () => "matron-logo.svg");
 
@@ -746,10 +746,7 @@ describe("chat item previews", () => {
     it.each([1440, 1050, 390])("routes chat item links at %ipx, swaps and closes", async (width) => {
         windowWide(width);
         const client = new MatronJournalClient();
-        jest.spyOn(client, "trackerLinkInfo").mockImplementation(async (_owner, num) => ({
-            status: "found",
-            hit: { kind: "item", id: `item_${num}`, num },
-        }));
+        const lookup = jest.spyOn(client, "lookupNumber");
         jest.spyOn(client, "readItem").mockImplementation(async (num) => ({
             item: trackerItem({ num, title: `Item #${num}` }),
             comments: [],
@@ -819,6 +816,7 @@ describe("chat item previews", () => {
         await click("item/21");
         await act(async () => view.querySelector<HTMLButtonElement>('[aria-label="Open in For you"]')!.click());
         expect(openItem).toHaveBeenCalledWith(21);
+        expect(lookup).not.toHaveBeenCalled();
     });
     it("resolves own-number HTTPS links into the matching view, and leaves the current look alone", async () => {
         windowWide(1440);
@@ -827,23 +825,19 @@ describe("chat item previews", () => {
             ...client.getSnapshot(),
             session: { serverUrl: "https://example.com", token: "fixture", deviceId: 1, userId: 1, username: "alice" },
         });
-        jest.spyOn(client, "readItem").mockImplementation(async (num) => ({
-            item: trackerItem({ num, title: `Item #${num}` }),
-            comments: [],
-        }));
-        jest.spyOn(client, "trackerLinkInfo").mockImplementation(async (_user, num) => ({
-            status: "found",
-            hit:
-                num === 21
-                    ? { kind: "item", id: "example-item", num, title: "Example item" }
-                    : { kind: "mission", id: "example-mission", num, title: "Example mission" },
-        }));
+        const read = jest.spyOn(client, "readItem").mockImplementation(async (num) => {
+            if (num === 22) throw new JournalApiError("not_found", 404, "not_found");
+            return { item: trackerItem({ num, title: `Item #${num}` }), comments: [] };
+        });
+        const lookup = jest
+            .spyOn(client, "lookupNumber")
+            .mockResolvedValue({ status: "found", hit: { kind: "mission", id: "example-mission", num: 22 } });
         const navigate = jest.spyOn(client, "openTrackerLink").mockImplementation(() => undefined);
         const mission = jest.spyOn(client, "openTrackerMission");
         const row = React.createRef<HTMLDivElement>();
         const host = React.createRef<HTMLDivElement>();
         const intercept = { current: undefined };
-        const url = (num: number) => `${window.location.origin}/journal/u/alice/${num}`;
+        const url = (num: number, owner = "alice") => `${window.location.origin}/journal/u/${owner}/${num}`;
         const scene = (items: boolean) => (
             <div ref={row}>
                 <div ref={host}>
@@ -860,6 +854,16 @@ describe("chat item previews", () => {
                             #{num}
                         </a>
                     ))}
+                    <a
+                        className="mj_TrackerLink"
+                        href={url(21, "Alice")}
+                        onClick={(e) => {
+                            e.preventDefault();
+                            client.openTrackerLink("link", url(21, "Alice"));
+                        }}
+                    >
+                        Foreign #21
+                    </a>
                 </div>
                 <FilePreviewRoot
                     client={client}
@@ -884,24 +888,79 @@ describe("chat item previews", () => {
         await act(async () => root!.render(scene(true)));
         await click(21);
         expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("Item #21");
+        expect(lookup).not.toHaveBeenCalled();
         await click(22);
+        expect(read).toHaveBeenCalledWith(22);
+        expect(lookup).toHaveBeenCalledWith(22);
         expect(navigate).not.toHaveBeenCalledWith("link", url(22));
         expect(view.querySelector(".mn_ItemPreview")).toBeNull();
         expect(mission).toHaveBeenCalledWith(22);
+        read.mockClear();
+        await act(async () => view.querySelector<HTMLAnchorElement>(`a[href="${url(21, "Alice")}"]`)!.click());
+        expect(navigate).toHaveBeenCalledWith("link", url(21, "Alice"));
+        expect(read).not.toHaveBeenCalled();
+        expect(view.querySelector(".mn_ItemPreview")).toBeNull();
     });
+    it.each(["retap", "row", "close"])("ignores an obsolete preview redirect after %s", async (later) => {
+        windowWide(1440);
+        const client = new MatronJournalClient();
+        jest.spyOn(client, "readItem")
+            .mockRejectedValueOnce(new JournalApiError("not_found", 404, "not_found"))
+            .mockResolvedValue({ item: trackerItem({ num: 22, title: "New item" }), comments: [] });
+        let finish!: (outcome: NumberLookupOutcome) => void;
+        const lookup = jest.spyOn(client, "lookupNumber").mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        const row = React.createRef<HTMLDivElement>();
+        const host = React.createRef<HTMLDivElement>();
+        const view = await mount(
+            <div ref={row}>
+                <div ref={host}>
+                    <a href="matron://item/21">Slow</a>
+                    <a href="matron://item/22">New</a>
+                </div>
+                <FilePreviewRoot
+                    client={client}
+                    row={row}
+                    host={host}
+                    split={false}
+                    intercept={{ current: undefined }}
+                    items
+                    othersOpen={false}
+                    closeOthers={() => undefined}
+                    viewKey="chat"
+                />
+            </div>,
+        );
+        await act(async () => view.querySelector<HTMLAnchorElement>('a[href="matron://item/21"]')!.click());
+        expect(lookup).toHaveBeenCalledWith(21);
+        if (later === "retap")
+            await act(async () => view.querySelector<HTMLAnchorElement>('a[href="matron://item/22"]')!.click());
+        else if (later === "row") await act(async () => client.openTrackerMission(99));
+        else await act(async () => view.querySelector<HTMLButtonElement>('[aria-label="Close item preview"]')!.click());
+        await act(async () => finish({ status: "found", hit: { kind: "mission", id: "old", num: 21 } }));
+        expect(client.getSnapshot().trackerView?.selectedMissionId).toBe(later === "row" ? 99 : undefined);
+        if (later === "retap") expect(view.querySelector(".mn_ItemPreview")?.textContent).toContain("New item");
+        if (later === "close") expect(view.querySelector(".mn_ItemPreview")).toBeNull();
+    });
+
     it("opens a generic mission link, renders missing numbers, and retries real item reads", async () => {
         windowWide(390);
         const client = new MatronJournalClient();
-        const lookup = jest.spyOn(client, "trackerLinkInfo").mockImplementation(async (_owner, num) => {
+        const lookup = jest.spyOn(client, "lookupNumber").mockImplementation(async (num) => {
             if (num === 23) return { status: "found", hit: { kind: "mission", id: "m23", num } };
-            if (num === 24) return { status: "none" };
-            return { status: "found", hit: { kind: "item", id: "it21", num } };
+            return { status: "none" };
         });
         const read = jest
             .spyOn(client, "readItem")
+            .mockRejectedValueOnce(new JournalApiError("not_found", 404, "not_found"))
+            .mockRejectedValueOnce(new JournalApiError("not_found", 404, "not_found"))
             .mockRejectedValueOnce(new JournalApiError("offline", 0))
             .mockResolvedValueOnce({ item: trackerItem({ num: 21, title: "An item" }), comments: [] })
-            .mockRejectedValueOnce(new JournalApiError("not_found", 404))
+            .mockRejectedValueOnce(new JournalApiError("not_found", 404, "not_found"))
             .mockResolvedValueOnce({ item: trackerItem({ num: 21, title: "Item recovered" }), comments: [] });
         const row = React.createRef<HTMLDivElement>();
         const host = React.createRef<HTMLDivElement>();
@@ -935,11 +994,11 @@ describe("chat item previews", () => {
             expect.objectContaining({ view: "missions", selectedMissionId: 23 }),
         );
         expect(view.querySelector(".mn_ItemPreview")).toBeNull();
-        expect(read).not.toHaveBeenCalled();
+        expect(read).toHaveBeenCalledWith(23);
         await click(24);
         expect(text()).toContain("Not found");
         expect(text()).not.toContain("Check your connection");
-        expect(read).not.toHaveBeenCalled();
+        expect(read).toHaveBeenCalledWith(24);
         await click(21);
         expect(text()).toContain("Check your connection");
         await act(async () => view.querySelector<HTMLButtonElement>(".mn_ErrorButton")!.click());
@@ -949,7 +1008,7 @@ describe("chat item previews", () => {
         expect(text()).not.toContain("Check your connection");
         await click(21);
         expect(text()).toContain("Item recovered");
-        expect(read).toHaveBeenCalledTimes(4);
-        expect(lookup).toHaveBeenCalledWith(null, 23, true);
+        expect(read).toHaveBeenCalledTimes(6);
+        expect(lookup.mock.calls).toEqual([[23], [24], [21]]);
     });
 });

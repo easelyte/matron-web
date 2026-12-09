@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { trackerItem } from "../../../src/journal/__tests__/tracker-fixtures";
 import { JournalApiError } from "../../../src/journal/api";
 import { MatronJournalClient, NUMBER_LOOKUP_TIMEOUT_MS } from "../../../src/journal/client";
 import type { ClientState } from "../../../src/journal/types";
@@ -74,16 +75,14 @@ describe("MatronJournalClient.trackerLinkInfo", () => {
         expect(lookup).not.toHaveBeenCalled();
     });
     it.each([
-        ["item", "selectedItemId", 7],
         ["mission", "selectedMissionId", 7],
         ["milestone", "selectedMissionId", 3],
         ["project", "selectedProjectId", 7],
-    ])("opens an untyped link to a %s using the lookup", async (kind, field, num) => {
+    ])("opens an untyped link to a %s after an item 404", async (kind, field, num) => {
         const lookup = jest.fn().mockResolvedValue({ kind, id: "row", num: 7, mission: { id: "parent", num: 3 } });
         const client = makeClient(lookup);
-        await client.trackerLinkInfo(null, 7);
-        client.openTrackerLink("item", 7);
-        await Promise.resolve();
+        jest.spyOn(client, "readItem").mockRejectedValue(new JournalApiError("not_found", 404, "not_found"));
+        await client.openLinkedNumber(7);
         expect(client.getSnapshot().trackerView).toEqual(expect.objectContaining({ [field]: num }));
         expect(lookup).toHaveBeenCalledTimes(1);
     });
@@ -101,40 +100,119 @@ describe("MatronJournalClient.trackerLinkInfo", () => {
                 )
                 .mockResolvedValue({ kind: "item", id: "item_7", num: 7 });
             const client = makeClient(lookup);
-            const first = client.trackerLinkInfo(null, 7, true);
+            const first = client.trackerLinkInfo(null, 7);
             jest.advanceTimersByTime(NUMBER_LOOKUP_TIMEOUT_MS);
             expect(await first).toEqual({ status: "failed" });
             const found = { status: "found", hit: { kind: "item", id: "item_7", num: 7 } };
-            expect(await client.trackerLinkInfo(null, 7, true)).toEqual(found);
+            expect(await client.trackerLinkInfo(null, 7)).toEqual(found);
             finish({ kind: "item", id: "old", num: 7 });
-            expect(await client.trackerLinkInfo(null, 7, true)).toEqual(found);
+            expect(await client.trackerLinkInfo(null, 7)).toEqual(found);
             expect(lookup).toHaveBeenCalledTimes(2);
         } finally {
             jest.useRealTimers();
         }
     });
 
-    it("reuses resolved kinds after title expiry, without sharing another user's number", async () => {
+    it("keeps case-distinct owners separate and refreshes expired titles", async () => {
         const lookup = jest
             .fn()
-            .mockImplementation(async (user) => ({ kind: user === "bob" ? "mission" : "item", id: user, num: 7 }));
+            .mockImplementation(async (user) => ({ kind: user === "Alice" ? "mission" : "item", id: user, num: 7 }));
         const client = makeClient(lookup);
         const clock = jest.spyOn(Date, "now").mockReturnValue(0);
         try {
-            await client.trackerLinkInfo("Alice", 7);
-            await client.trackerLinkInfo("bob", 7);
+            expect(await client.trackerLinkInfo(null, 7)).toMatchObject({ hit: { kind: "item", id: "alice" } });
+            expect(await client.trackerLinkInfo("Alice", 7)).toMatchObject({ hit: { kind: "mission", id: "Alice" } });
             clock.mockReturnValue(600_000);
-            expect(await client.trackerLinkInfo(null, 7, true)).toEqual({
-                status: "found",
-                hit: { kind: "item", id: "alice", num: 7 },
-            });
-            expect(await client.trackerLinkInfo("bob", 7, true)).toEqual({
-                status: "found",
-                hit: { kind: "mission", id: "bob", num: 7 },
-            });
-            expect(lookup).toHaveBeenCalledTimes(2);
+            await client.trackerLinkInfo(null, 7);
+            expect(lookup).toHaveBeenCalledTimes(3);
         } finally {
             clock.mockRestore();
         }
+    });
+
+    it("never gates ordinary item reads on a cold or in-flight title lookup", async () => {
+        const lookup = jest.fn().mockReturnValue(new Promise(() => undefined));
+        const client = makeClient(lookup);
+        const read = jest.spyOn(client, "readItem").mockResolvedValue({ item: trackerItem({ num: 7 }), comments: [] });
+        await client.openLinkedNumber(7);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(lookup).not.toHaveBeenCalled();
+        jest.useFakeTimers();
+        try {
+            const title = client.trackerLinkInfo(null, 7);
+            await client.openLinkedNumber(7);
+            expect(read).toHaveBeenCalledTimes(2);
+            expect(lookup).toHaveBeenCalledTimes(1);
+            expect(client.getSnapshot().trackerView?.selectedItemId).toBe(7);
+            jest.advanceTimersByTime(NUMBER_LOOKUP_TIMEOUT_MS);
+            await title;
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("keeps 5xx and timeouts retryable after the item 404", async () => {
+        jest.useFakeTimers();
+        try {
+            const lookup = jest
+                .fn()
+                .mockRejectedValueOnce(new JournalApiError("Unavailable", 503))
+                .mockReturnValueOnce(new Promise(() => undefined));
+            const client = makeClient(lookup);
+            jest.spyOn(client, "readItem").mockRejectedValue(new JournalApiError("not_found", 404, "not_found"));
+            expect(await client.openLinkedNumber(7)).toBe("server");
+            expect(client.getSnapshot().controlError).toContain("Try again.");
+            const pending = client.openLinkedNumber(7);
+            await Promise.resolve();
+            jest.advanceTimersByTime(NUMBER_LOOKUP_TIMEOUT_MS);
+            expect(await pending).toBe("failed");
+            expect(client.getSnapshot().controlError).toContain("Check your connection");
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("uses fresh redirect targets even with a warm cached title", async () => {
+        const lookup = jest
+            .fn()
+            .mockResolvedValueOnce({ kind: "project", id: "old", num: 7 })
+            .mockResolvedValueOnce({ kind: "project", id: "old", num: 7 })
+            .mockResolvedValueOnce({ kind: "project", id: "survivor", num: 20 });
+        const client = makeClient(lookup);
+        jest.spyOn(client, "readItem").mockRejectedValue(new JournalApiError("not_found", 404, "not_found"));
+        await client.trackerLinkInfo(null, 7);
+        await client.openLinkedNumber(7);
+        expect(client.getSnapshot().trackerView?.selectedProjectId).toBe(7);
+        await client.openLinkedNumber(7);
+        expect(client.getSnapshot().trackerView?.selectedProjectId).toBe(20);
+        expect(lookup).toHaveBeenCalledTimes(3);
+    });
+
+    it.each(["row", "tab", "dismiss", "second link"])("drops a slow earlier link after a later %s", async (later) => {
+        let finish!: (hit: unknown) => void;
+        let started!: () => void;
+        const requested = new Promise<void>((resolve) => {
+            started = resolve;
+        });
+        const lookup = jest.fn().mockImplementation(() => {
+            started();
+            return new Promise((resolve) => {
+                finish = resolve;
+            });
+        });
+        const client = makeClient(lookup);
+        jest.spyOn(client, "readItem")
+            .mockRejectedValueOnce(new JournalApiError("not_found", 404, "not_found"))
+            .mockResolvedValue({ item: trackerItem({ num: 99 }), comments: [] });
+        const slow = client.openLinkedNumber(7);
+        await requested;
+        if (later === "row") client.openTrackerMission(99);
+        else if (later === "tab") client.openTrackerView({ view: "memories" });
+        else if (later === "dismiss") client.closeTrackerView();
+        else await client.openLinkedNumber(99);
+        const selected = client.getSnapshot().trackerView;
+        finish({ kind: "mission", id: "old", num: 7 });
+        expect(await slow).toBeUndefined();
+        expect(client.getSnapshot().trackerView).toBe(selected);
     });
 });

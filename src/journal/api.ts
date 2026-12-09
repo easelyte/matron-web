@@ -164,7 +164,10 @@ export class JournalApiError extends Error {
 
 /** An invalid, missing or inaccessible tracker reference is not a transport failure. */
 export function isTrackerNotFound(error: unknown): boolean {
-    return error instanceof JournalApiError && [400, 403, 404].includes(error.status);
+    return (
+        error instanceof JournalApiError &&
+        ((error.status === 404 && error.code === "not_found") || (error.status === 403 && error.code === "forbidden"))
+    );
 }
 
 /**

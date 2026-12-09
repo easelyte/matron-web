@@ -249,7 +249,7 @@ export function parseRoute(path: string, username: string): Route | null {
 
     const link = parseTrackerLinkPath(pathname);
     if (link) {
-        const own = Boolean(username) && link.user.toLowerCase() === username.toLowerCase();
+        const own = Boolean(username) && link.user === username;
         return { kind: "number", user: link.user, num: link.num, own, ...extra };
     }
     const match = /(?:^|\/)app\/(.*)$/.exec(pathname);
@@ -301,8 +301,8 @@ export type ShellClient = Pick<
     | "openTrackerMemory"
     | "openSearch"
     | "openCoordinator"
-    | "trackerLinkInfo"
-    | "openNumberHit"
+    | "openLinkedNumber"
+    | "cancelLinkedNumber"
     | "openPathLink"
     | "hasPendingPathLink"
 >;
@@ -313,7 +313,7 @@ export type ShellClient = Pick<
  * `failed` is a transport failure, `server` is a refused or malformed lookup.
  */
 export type ApplyFailure = "others" | "none" | "failed" | "server";
-export type ApplyResult = { ok: true } | { ok: false; reason: ApplyFailure };
+export type ApplyResult = { ok: true } | { ok: false; reason: ApplyFailure | "superseded" };
 
 const CLEAR_SELECTION = { itemId: null, missionId: null, projectId: null, memoryName: null } as const;
 
@@ -327,6 +327,7 @@ export async function applyRoute(
     route: Route,
     client: ShellClient,
     current: () => boolean = () => true,
+    opened?: () => void,
 ): Promise<ApplyResult> {
     switch (route.kind) {
         case "chat": {
@@ -352,15 +353,8 @@ export async function applyRoute(
             else if (route.numberKind === "mission") client.openTrackerMission(route.num);
             else if (route.numberKind === "project") client.openTrackerProject(route.num);
             else {
-                const outcome = await client.trackerLinkInfo(null, route.num, true);
-                // The user went elsewhere during the lookup: the answer must not take them back.
-                if (!current()) return { ok: false, reason: "failed" };
-                if (outcome.status !== "found")
-                    return {
-                        ok: false,
-                        reason: outcome.status === "failed" && outcome.server ? "server" : outcome.status,
-                    };
-                if (!client.openNumberHit(outcome.hit, route.num)) return { ok: false, reason: "none" };
+                const result = await client.openLinkedNumber(route.num, current, opened);
+                return result === "opened" ? { ok: true } : { ok: false, reason: result ?? "superseded" };
             }
             return { ok: true };
         }
@@ -584,16 +578,23 @@ export class ShellHistory {
     public readonly getSnapshot = (): ShellHistorySnapshot => this.snapshot;
 
     public readonly back = (): void => {
-        if (this.snapshot.canBack) this.win.history.back();
+        if (this.snapshot.canBack) {
+            this.client.cancelLinkedNumber();
+            this.win.history.back();
+        }
     };
 
     public readonly forward = (): void => {
-        if (this.snapshot.canForward) this.win.history.forward();
+        if (this.snapshot.canForward) {
+            this.client.cancelLinkedNumber();
+            this.win.history.forward();
+        }
     };
 
     /** More is a shell destination, with its own history entry, but no journal client view. */
     public readonly openMore = (): void => {
         if (this.moreBase !== undefined || !this.username()) return;
+        this.client.cancelLinkedNumber();
         const base = routeFromState(this.client.getSnapshot(), this.username(), this.tab);
         this.pending = null;
         this.applySeq += 1;
@@ -729,10 +730,17 @@ export class ShellHistory {
         this.failedMark = null;
         this.setSnapshot(null, route.tab);
         const current = (): boolean => this.gen === gen && this.pending?.seq === seq && this.username() === user;
+        // The resolver calls this in the same task as its setters, before checkPending
+        // can mistake a canonical redirect for a new user navigation.
+        const opened = (): void => {
+            if (current() && this.pending) {
+                this.pending.target = pathOnly(routeFromState(this.client.getSnapshot(), user, this.tab).path);
+            }
+        };
         const opening =
             loaded && route.kind === "number" && this.client.hasPendingPathLink()
-                ? this.openLoadedLink(current)
-                : this.applyWhenListed(route, current);
+                ? this.openLoadedLink(current, opened)
+                : this.applyWhenListed(route, current, opened);
         void opening
             .catch((): ApplyResult => ({ ok: false, reason: "failed" }))
             .then((result) => {
@@ -743,12 +751,12 @@ export class ShellHistory {
     }
 
     /** applyRoute, after waiting for a chat the stored list may not have yet (CHAT_WAIT_MS). */
-    private async applyWhenListed(route: Route, current: () => boolean): Promise<ApplyResult> {
+    private async applyWhenListed(route: Route, current: () => boolean, opened: () => void): Promise<ApplyResult> {
         if (route.kind === "chat" || route.kind === "channel") {
             await this.chatListed(route.conversationId, current);
             if (!current()) return { ok: false, reason: "failed" };
         }
-        return applyRoute(route, this.client, current);
+        return applyRoute(route, this.client, current, opened);
     }
 
     private chatListed(id: string, current: () => boolean): Promise<void> {
@@ -769,12 +777,13 @@ export class ShellHistory {
     }
 
     /** A loaded `/u/` address the client has not opened yet: its openPathLink opens it. */
-    private async openLoadedLink(current: () => boolean): Promise<ApplyResult> {
-        const result = await this.client.openPathLink(current);
-        return result === "opened" ? { ok: true } : { ok: false, reason: result ?? "failed" };
+    private async openLoadedLink(current: () => boolean, opened: () => void): Promise<ApplyResult> {
+        const result = await this.client.openPathLink(current, opened);
+        return result === "opened" ? { ok: true } : { ok: false, reason: result ?? "superseded" };
     }
 
     private readonly onPopState = (event: PopStateEvent): void => {
+        this.client.cancelLinkedNumber();
         const entry = entryState(event.state);
         if (entry) this.index = entry.shellIndex;
         this.max = Math.max(this.max, this.index);
@@ -824,6 +833,12 @@ export class ShellHistory {
             this.sync(route.tab);
             return;
         }
+        if (result.reason === "superseded") {
+            // A newer navigation can choose the screen already behind the pending address,
+            // leaving navMark unchanged. It is still a move, not a failed link.
+            this.step(routeFromState(this.client.getSnapshot(), this.username(), this.tab), route.tab);
+            return;
+        }
         // The address stays, so the not-found page can show it; the next move pushes past it.
         const state = this.client.getSnapshot();
         this.shown = routeFromState(state, this.username(), this.tab);
@@ -848,6 +863,7 @@ export class ShellHistory {
         if (!pending || this.phase !== "live" || !user) return;
         const state = this.client.getSnapshot();
         const next = routeFromState(state, user, this.tab);
+        if (sameMark(pending.mark, navMark(state))) return;
         if (pathOnly(next.path) === pending.target) {
             this.pending = null;
             this.applySeq += 1;
@@ -855,7 +871,6 @@ export class ShellHistory {
             this.sync(pending.route.tab);
             return;
         }
-        if (sameMark(pending.mark, navMark(state))) return;
         this.pending = null;
         this.applySeq += 1;
         this.step(next, this.snapshot.addressTab);

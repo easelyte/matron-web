@@ -47,6 +47,27 @@ describe("JournalApi.lookup", () => {
         expect(fetchMock.mock.calls[0][1].headers).toEqual(expect.objectContaining({ Authorization: "Bearer token" }));
         expect(hit).toEqual({ kind: "item", id: "it_1" });
     });
+    it.each([400, 403, 404, 503])("treats non-JSON gateway HTTP %i as retryable", async (status) => {
+        globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+        const encoded = new NodeTextEncoder().encode("<html>Gateway response</html>");
+        const fetchMock = jest.fn().mockResolvedValue({
+            status,
+            headers: new Headers({ "Content-Type": "text/html" }),
+            arrayBuffer: async () => encoded.buffer,
+        });
+        const oldFetch = globalThis.fetch;
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        try {
+            const client = makeClient(jest.fn());
+            (client as unknown as { api: JournalApi }).api = new JournalApi("https://journal.example", "token");
+            expect(await client.lookupNumber(7)).toEqual({ status: "failed", server: true });
+            expect(await client.resolveLinkedItem(7)).toEqual({ status: "failed", server: true });
+            // The item read only falls back on 404.
+            expect(fetchMock).toHaveBeenCalledTimes(status === 404 ? 3 : 2);
+        } finally {
+            globalThis.fetch = oldFetch;
+        }
+    });
 });
 
 describe("MatronJournalClient go to number", () => {
@@ -75,8 +96,8 @@ describe("MatronJournalClient go to number", () => {
         expect(await client.lookupNumber(9)).toEqual({ status: "found", hit: { kind: "project", id: "pj_1" } });
     });
 
-    it("400, 403 and 404 are none; transport and server failures are distinct", async () => {
-        const notFound = makeClient(jest.fn().mockRejectedValue(new JournalApiError("not_found", 404)));
+    it("only journal not_found is none; transport and server failures are distinct", async () => {
+        const notFound = makeClient(jest.fn().mockRejectedValue(new JournalApiError("not_found", 404, "not_found")));
         expect(await notFound.lookupNumber(412)).toEqual({ status: "none" });
 
         const down = makeClient(jest.fn().mockRejectedValue(new JournalApiError("timeout", 0)));
@@ -84,9 +105,9 @@ describe("MatronJournalClient go to number", () => {
 
         const odd = makeClient(jest.fn().mockResolvedValue({ kind: "memory", id: "x" }));
         expect(await odd.lookupNumber(412)).toEqual({ status: "failed", server: true });
-        for (const status of [400, 403]) {
+        for (const status of [400, 403, 404]) {
             const missing = makeClient(jest.fn().mockRejectedValue(new JournalApiError("refused", status)));
-            expect(await missing.lookupNumber(412)).toEqual({ status: "none" });
+            expect(await missing.lookupNumber(412)).toEqual({ status: "failed", server: true });
         }
         const server = makeClient(jest.fn().mockRejectedValue(new JournalApiError("error", 500)));
         expect(await server.lookupNumber(412)).toEqual({ status: "failed", server: true });

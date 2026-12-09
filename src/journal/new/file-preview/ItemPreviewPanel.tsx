@@ -9,7 +9,6 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalSto
 import type { MatronJournalClient } from "../../client";
 import { CloseIcon } from "../../icons";
 import { InboxTrayIcon } from "../shell/rail-icons";
-import { JournalApiError, isTrackerNotFound } from "../../api";
 import { ErrorView } from "../../error-view";
 import { ItemDetail } from "../../tracker/ItemDetail";
 import { DetailVariantContext } from "../../tracker/detail-variant";
@@ -37,6 +36,7 @@ export function ItemPreviewPanel({
     row,
     host,
     onClose,
+    ownsLink,
 }: {
     client: MatronJournalClient;
     num: number;
@@ -44,6 +44,7 @@ export function ItemPreviewPanel({
     row: HTMLElement | null;
     host: HTMLElement | null;
     onClose: () => void;
+    ownsLink?: () => boolean;
 }): React.ReactElement {
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [record, setRecord] = useState<NonNullable<ClientState["trackerItem"]>>();
@@ -59,45 +60,27 @@ export function ItemPreviewPanel({
     useEffect(() => {
         let live = true;
         const session = client.sessionGeneration;
-        const current = (): boolean => live && client.sessionGeneration === session;
+        const current = (): boolean => live && client.sessionGeneration === session && (ownsLink?.() ?? true);
         const load = async (): Promise<void> => {
-            try {
-                const outcome = await client.trackerLinkInfo(null, num, true);
-                if (!current()) return;
-                if (outcome.status === "none") {
-                    setRecord(undefined);
-                    setFailure("none");
-                    return;
-                }
-                if (outcome.status === "failed") {
-                    setFailure(outcome.server ? "server" : "network");
-                    return;
-                }
-                if (outcome.hit.kind !== "item") {
-                    if (client.openNumberHit(outcome.hit, num)) onClose();
-                    else setFailure("none");
-                    return;
-                }
-                const detail = await client.readItem(outcome.hit.num ?? num);
-                if (!current()) return;
-                if (detail?.item.num === num) {
-                    setRecord(detail);
-                    setFailure(undefined);
-                } else setFailure(detail ? "none" : "network");
-            } catch (error) {
-                if (!current()) return;
-                if (isTrackerNotFound(error)) {
-                    client.forgetTrackerLink(num);
-                    setRecord(undefined);
-                    setFailure("none");
-                } else setFailure(error instanceof JournalApiError && error.status !== 0 ? "server" : "network");
+            const outcome = await client.resolveLinkedItem(num, current);
+            if (!current()) return;
+            if (outcome.status === "item") {
+                setRecord(outcome.detail);
+                setFailure(undefined);
+            } else if (outcome.status === "failed") {
+                setFailure(outcome.server ? "server" : "network");
+            } else if (outcome.status === "found" && client.openNumberHit(outcome.hit, num)) {
+                onClose();
+            } else {
+                setRecord(undefined);
+                setFailure("none");
             }
         };
         void load();
         return () => {
             live = false;
         };
-    }, [client, num, revision, attempt, onClose]);
+    }, [client, num, revision, attempt, onClose, ownsLink]);
     useLayoutEffect(() => {
         if (!row || !host) return;
         const measure = (): void => {

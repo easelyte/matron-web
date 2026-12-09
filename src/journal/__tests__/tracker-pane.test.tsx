@@ -8,7 +8,8 @@ Please see LICENSE files in the repository root for full details.
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import type { MatronJournalClient } from "../client";
+import { MatronJournalClient } from "../client";
+import { JournalApiError } from "../api";
 import type { ClientState } from "../types";
 import { TrackerPane } from "../tracker/TrackerPane";
 import {
@@ -129,6 +130,34 @@ describe("TrackerPane selection/detail matching (F1)", () => {
         expect(container.textContent).toContain("Not found");
         expect(container.textContent).not.toContain("Check your connection");
         expect(container.querySelector(".mj_TrackerComposer")).toBeNull();
+    });
+
+    it("keeps a stale detail retryable after a gateway rejection and avoids re-reading a preloaded item", async () => {
+        const client = new MatronJournalClient();
+        const detail = { item: trackerItem({ num: 7 }), comments: [] };
+        const item = jest
+            .fn()
+            .mockResolvedValueOnce(detail)
+            .mockRejectedValueOnce(new JournalApiError("Gateway refused", 403))
+            .mockResolvedValueOnce(detail);
+        (client as unknown as { api: unknown }).api = { item };
+        jest.spyOn(client, "loadMissions").mockResolvedValue();
+        jest.spyOn(client, "loadInbox").mockResolvedValue();
+        jest.spyOn(client, "loadProjects").mockResolvedValue();
+        jest.spyOn(client, "loadBriefing").mockResolvedValue();
+        await client.openLinkedNumber(7);
+        const { container, root } = await mount(<TrackerPane client={client} state={client.getSnapshot()} />);
+        expect(item).toHaveBeenCalledTimes(1);
+        await client.loadItem(7);
+        expect(client.getSnapshot().itemLoadError).toMatchObject({ server: true });
+        expect(client.getSnapshot().itemLoadError?.notFound).toBeUndefined();
+        await act(async () => root.render(<TrackerPane client={client} state={client.getSnapshot()} />));
+        expect(container.textContent).not.toContain("Not found");
+        expect(container.querySelector(".mj_TrackerComposer")).not.toBeNull();
+        await act(async () => container.querySelector<HTMLButtonElement>(".mj_TrackerStaleNotice button")!.click());
+        expect(item).toHaveBeenCalledTimes(3);
+        expect(client.getSnapshot().itemLoadError).toBeUndefined();
+        await act(async () => root.unmount());
     });
 
     it("does NOT render a cached mission detail whose num differs from the current selection", async () => {

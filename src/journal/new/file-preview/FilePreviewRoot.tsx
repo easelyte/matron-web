@@ -61,7 +61,9 @@ export interface FilePreviewRootProps {
 /** Where a chip is not part of the view beside the panel. */
 const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*="scrim"], [class*="Scrim"]';
 
-type Open = { request: FilePreviewRequest; opener: HTMLElement } | { num: number; opener: HTMLElement; ticket: number };
+type Open =
+    | { request: FilePreviewRequest; opener: HTMLElement }
+    | { num: number; opener: HTMLElement; ticket: number; ownsLink: () => boolean };
 
 export function FilePreviewRoot({
     client,
@@ -80,11 +82,13 @@ export function FilePreviewRoot({
     const [open, setOpen] = useState<Open>();
     const ticket = useRef(0);
     const close = useCallback(() => {
+        ticket.current++;
         setOpen(undefined);
     }, []);
     const closeOthersRef = useRef(closeOthers);
     closeOthersRef.current = closeOthers;
     const show = useCallback((request: FilePreviewRequest, opener: HTMLElement) => {
+        ticket.current++;
         closeOthersRef.current();
         setOpen({ request, opener });
     }, []);
@@ -190,7 +194,9 @@ export function FilePreviewRoot({
                     host.current?.querySelector(".mj_ChatView_messagePanel")?.dispatchEvent(new Event("item-preview"));
                 }
                 closeOthersRef.current();
-                setOpen({ num, opener: anchor, ticket: ++ticket.current });
+                const key = ++ticket.current;
+                const owns = client.beginLinkedNumber();
+                setOpen({ num, opener: anchor, ticket: key, ownsLink: () => ticket.current === key && owns() });
             };
             if (link.kind === "item") {
                 event.preventDefault();
@@ -198,7 +204,10 @@ export function FilePreviewRoot({
                 showItem(Number(link.target));
             } else if (link.kind === "link" && anchor.classList.contains("mj_TrackerLink")) {
                 const own = parseOwnTrackerUrl(String(link.target));
-                if (!own || own.user.toLowerCase() !== client.getSnapshot().session?.username.toLowerCase()) return;
+                if (!own || own.user !== client.getSnapshot().session?.username) {
+                    close();
+                    return;
+                }
                 event.preventDefault();
                 event.stopPropagation();
                 showItem(own.num);
@@ -257,6 +266,7 @@ export function FilePreviewRoot({
                 key={open.ticket}
                 client={client}
                 num={open.num}
+                ownsLink={open.ownsLink}
                 opener={open.opener}
                 row={row.current}
                 host={host.current}

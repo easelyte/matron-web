@@ -101,7 +101,9 @@ export function TrackerPane({
     }, [client, memoriesView]);
 
     useEffect(() => {
-        if (selectedItemId != null) void client.loadItem(selectedItemId);
+        // A generic link has already read its item before selecting it.
+        if (selectedItemId != null && state.trackerItem?.item.num !== selectedItemId)
+            void client.loadItem(selectedItemId);
     }, [client, selectedItemId]);
 
     useEffect(() => {

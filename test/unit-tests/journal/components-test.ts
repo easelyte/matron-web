@@ -1522,6 +1522,11 @@ describe("message model DOM contracts", () => {
             status: "found",
             hit: { kind: "mission", id: "m12", num: 12, title: "Release" },
         });
+        jest.spyOn(client, "readItem").mockRejectedValue(new JournalApiError("not_found", 404, "not_found"));
+        jest.spyOn(client, "lookupNumber").mockResolvedValue({
+            status: "found",
+            hit: { kind: "mission", id: "m12", num: 12 },
+        });
         const open = jest.spyOn(client, "openTrackerLink").mockImplementation(() => undefined);
         const missionOpen = jest.spyOn(client, "openTrackerMission").mockImplementation(() => undefined);
         try {
