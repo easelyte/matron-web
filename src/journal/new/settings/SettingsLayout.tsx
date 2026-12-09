@@ -179,7 +179,8 @@ export function SettingsLayout({
             ))}
         </ul>
     );
-    const peoplePage = current?.key === "people" && (opened || searching);
+    // Routed phone groups share the same title and glass Back, including People.
+    const peoplePage = !(fullscreen && phone) && current?.key === "people" && (opened || searching);
     return (
         <div
             className="mn_Settings"
