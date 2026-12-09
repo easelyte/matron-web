@@ -66,6 +66,64 @@ const screens = {
                 row: [".mn_ChatRow:not(.mj_ConversationListItem_selected)", ".mj_ConversationList"],
                 "row-title": [".mn_ChatRow:not(.mj_ConversationListItem_selected) .mn_ChatRow_title", ".mn_ChatRow"],
                 "subagent-icon": [".mn_ChatRow_subs_running svg", ".mn_ChatRow_subs_running"],
+                "chat-state-dot": [".mn_ChatRow_state_running", ".mn_ChatRow_meta"],
+                "chat-waiting-dot": [".mn_ChatRow_state_waiting", ".mn_ChatRow_meta"],
+                "chat-done-dot": [".mn_ChatRow_state_done", ".mn_ChatRow_meta"],
+                "chat-box": [".mn_ChatRow_box", ".mn_ChatRow_meta"],
+                "chat-subagent-count": [".mn_ChatRow_subs_running", ".mj_ConversationListItem_wrapper"],
+            },
+        ],
+        [
+            "screen=chats&list=1&missionRows=1",
+            { "chat-status-order": [".mn_ChatRow_meta:has(.mn_ChatRow_mission)", ".mn_ChatRow"] },
+        ],
+    ],
+    files: [
+        [
+            "screen=chats&parts=filecards",
+            {
+                "file-card": [".mn_FileCard[data-group=table]", ".mn_FileCard"],
+                "file-header": [".mn_FileCard[data-group=table] header", ".mn_FileCard"],
+                "file-inline-button": [".mn_FileCard[data-group=table] .mn_MediaActions button", ".mn_FileCard"],
+                "file-excerpt": [".mn_FileCard[data-group=text] pre", ".mn_FileCard"],
+                "file-csv-cell": [".mn_FileCard[data-group=table] td", ".mn_FileCard"],
+                "file-badge-card": [".mn_FileCard[data-group=office]", ".mn_FileCard"],
+                "file-badge": [".mn_FileCard[data-group=office] .mn_FileCardBadge", ".mn_FileCard"],
+            },
+            async (page) => {
+                for (const group of ["table", "text"]) {
+                    const card = page.locator(".mn_FileCard[data-group=" + group + "]").first();
+                    await card.scrollIntoViewIfNeeded();
+                    await card.locator(group === "table" ? "table" : "pre").waitFor();
+                }
+            },
+        ],
+    ],
+    media: [
+        [
+            "screen=chats&media=1&mediaCases=normal",
+            { "phone-tile-rule": [".mn_MediaGrid .mn_MediaTile", ".mn_MediaGrid"] },
+        ],
+    ],
+    milestone: [
+        [
+            "screen=chats&replyCards=milestone",
+            {
+                "milestone-title": ["button.mj_TrackerCard .mj_TrackerCard_title", "button.mj_TrackerCard"],
+                "milestone-number": ["button.mj_TrackerCard .mj_TrackerCard_num", "button.mj_TrackerCard"],
+            },
+        ],
+    ],
+    "usage-now": [
+        [
+            "screen=for-you&state=list&view=list&ops=fleet",
+            { "usage-reset": [".mn_BxAccount_reset,.mn_BxCellMeter .mn_BxMeters_note", "body"] },
+            async (page, phone) => {
+                if (phone) {
+                    await page.getByRole("button", { name: /^More/ }).click();
+                    await page.locator(".mn_ShellMore_row", { hasText: "Boxes" }).first().click();
+                } else await page.getByRole("button", { name: "Boxes", exact: true }).click();
+                await page.locator(".mn_BxAccount_reset,.mn_BxCellMeter .mn_BxMeters_note").first().waitFor();
             },
         ],
     ],
@@ -128,6 +186,13 @@ const screens = {
             {
                 panel: [".mn_ItemPreview", "body"],
                 title: [".mn_ItemPreview .mn_FilePreview_name", ".mn_ItemPreview"],
+                "sheet-title": [".mn_ItemPreview .mn_FilePreview_name", ".mn_ItemPreview"],
+                "sheet-meta": [".mn_ItemPreview .mj_TrackerStatusPill", ".mn_ItemPreview"],
+                "sheet-label": [".mn_ItemPreview .mj_TrackerFields dt", ".mn_ItemPreview"],
+                "sheet-value": [".mn_ItemPreview .mj_TrackerFields dd", ".mn_ItemPreview"],
+                "sheet-body": [".mn_ItemPreview .mj_TrackerProse", ".mn_ItemPreview"],
+                "sheet-composer": [".mn_ItemPreview .mj_TrackerComposer_input", ".mn_ItemPreview"],
+                "sheet-placeholder": [".mn_ItemPreview .mj_TrackerComposer_input", ".mn_ItemPreview"],
             },
             async (page) => {
                 const link = page.locator("a[href^='matron://item/']").first();
@@ -174,6 +239,30 @@ const properties = {
     switch: ["height", "radius", "padding", "gap", "fontSize", "fontWeight", "lineHeight", "colour", "background"],
     close: ["x", "width", "height", "colour"],
     panel: ["x", "width", "radius", "padding", "background"],
+    "file-card": ["radius", "background"],
+    "file-header": ["padding", "gap"],
+    "file-inline-button": ["width", "height", "radius", "border", "directBackground", "colour"],
+    "file-excerpt": ["fontSize", "lineHeight", "excerptLimit"],
+    "file-csv-cell": ["fontSize", "padding", "border", "sampleLimit"],
+    "file-badge-card": ["radius", "background", "badgeOnly"],
+    "file-badge": ["fontSize", "fontWeight", "radius", "padding", "colour", "background"],
+    "phone-tile-rule": ["tileThreshold"],
+    "milestone-title": ["fontSize", "fontWeight", "lineHeight", "clamp"],
+    "milestone-number": ["fontWeight", "colour"],
+    "usage-reset": ["fontSize", "fontWeight", "textTransform", "colour"],
+    "chat-state-dot": ["width", "height", "radius", "background", "accessible"],
+    "chat-waiting-dot": ["width", "height", "radius", "border", "accessible"],
+    "chat-done-dot": ["width", "height", "radius", "background", "accessible"],
+    "chat-status-order": ["statusOrder"],
+    "chat-box": ["flexShrink"],
+    "chat-subagent-count": ["height", "fontSize", "fontWeight", "padding", "countPosition"],
+    "sheet-title": ["fontSize", "fontWeight", "lineHeight", "clamp"],
+    "sheet-meta": ["fontSize", "metaGap"],
+    "sheet-label": ["fontSize", "textTransform"],
+    "sheet-value": ["fontSize", "lineHeight"],
+    "sheet-body": ["fontSize", "lineHeight"],
+    "sheet-composer": ["fontSize"],
+    "sheet-placeholder": ["fontSize", "colour"],
 };
 function read({ roles, properties }) {
     const visible = (s) =>
@@ -254,7 +343,10 @@ function read({ roles, properties }) {
         }
         let r = e.getBoundingClientRect();
         const b = c.getBoundingClientRect(),
-            s = getComputedStyle(e, role === "list-marker" ? "::before" : null);
+            s = getComputedStyle(
+                e,
+                role === "list-marker" ? "::before" : role === "sheet-placeholder" ? "::placeholder" : null,
+            );
         if (role === "lane") {
             const left = parseFloat(s.paddingLeft),
                 right = parseFloat(s.paddingRight);
@@ -280,7 +372,67 @@ function read({ roles, properties }) {
             role === "summary-pill" && e.closest(".mj_PinnedSummary")
                 ? getComputedStyle(e.closest(".mj_PinnedSummary"))
                 : s;
+        const tileThreshold = () => {
+            const old = e.style.width,
+                d = e.querySelector(".mn_MediaDownload");
+            const out = [199, 200].map((w) => {
+                e.style.width = w + "px";
+                return getComputedStyle(d).display !== "none";
+            });
+            e.style.width = old;
+            return out;
+        };
+        const countPosition = () => {
+            const row = c.querySelector(".mn_ChatRow"),
+                b = (
+                    row.querySelector(".mn_ChatRow_badges") || row.querySelector(".mn_ChatRow_side")
+                ).getBoundingClientRect(),
+                l = (
+                    row.querySelector(".mn_ChatRow_preview") || row.querySelector(".mn_ChatRow_meta")
+                ).getBoundingClientRect();
+            return [n(r.right - b.right), n((r.top + r.bottom - l.top - l.bottom) / 2)];
+        };
+        const metaGap = () => {
+            const title = c.querySelector(".mn_FilePreview_name").getBoundingClientRect(),
+                pill = e.getBoundingClientRect();
+            return n(pill.top - title.bottom);
+        };
         output[role] = {
+            excerptLimit: role === "file-excerpt" ? e.textContent.split("\n").length <= 5 : null,
+            sampleLimit:
+                role === "file-csv-cell"
+                    ? [...e.closest("table").rows].length <= 4 &&
+                      [...e.closest("table").rows].every((r) => r.cells.length <= 4)
+                    : null,
+            badgeOnly:
+                role === "file-badge-card"
+                    ? e.querySelectorAll("button").length === 1 &&
+                      !!e.querySelector(".mn_MediaDownload") &&
+                      !e.querySelector(".mn_FileCardExcerpt")
+                    : null,
+            clamp: s.webkitLineClamp,
+            flexShrink: Number(s.flexShrink),
+            textTransform: s.textTransform,
+            border: [px(s.borderTopWidth), s.borderTopStyle],
+            directBackground: colour(s.backgroundColor),
+            accessible: [e.getAttribute("role"), e.getAttribute("aria-label"), e.title],
+            tileThreshold: role === "phone-tile-rule" ? tileThreshold() : null,
+            statusOrder:
+                role === "chat-status-order"
+                    ? [...e.children].map((x) =>
+                          x.classList.contains("mn_ChatRow_state")
+                              ? "state"
+                              : x.classList.contains("mn_ChatRow_box")
+                                ? "box"
+                                : x.classList.contains("mn_ChatRow_agent")
+                                  ? "agent"
+                                  : x.classList.contains("mn_ChatRow_mission")
+                                    ? "mission"
+                                    : "other",
+                      )
+                    : null,
+            countPosition: role === "chat-subagent-count" ? countPosition() : null,
+            metaGap: role === "sheet-meta" ? metaGap() : null,
             x: n(r.x - b.x),
             width: n(r.width),
             height: n(r.height),
@@ -387,94 +539,7 @@ function equal(key, actual, expected) {
 
 // Known open drift: match both sides of the recorded difference, never blanket-ignore a role.
 // A subsequent change to either value beyond the check tolerance is still a failure.
-const knownDrift = {
-    "session/lane/padding": {
-        reason: "Align the prototype timeline top and composer-clearance padding to the shipped lane.",
-        values: {
-            mac: [
-                [10, 31.5, 76, 31.5],
-                [0, 31.5, 80, 31.5],
-            ],
-            iphone: [
-                [12, 14, 84, 14],
-                [0, 14, 80, 14],
-            ],
-        },
-    },
-    "session/summary-pill/x": {
-        reason: "Align the prototype pinned summary horizontal inset to the shipped layout.",
-        values: {
-            mac: [17, 32.5],
-            iphone: [17, 11],
-        },
-    },
-    "session/summary-pill/width": {
-        reason: "Align the prototype pinned summary width to the shipped layout.",
-        values: {
-            mac: [889, 858],
-            iphone: [356, 368],
-        },
-    },
-    "session/header/gap": {
-        reason: "Align the prototype phone header column gap to the shipped header.",
-        values: {
-            iphone: [4, 8],
-        },
-    },
-    "coordinator/lane/padding": {
-        reason: "Align the prototype Coordinator timeline top and composer-clearance padding to the shipped lane.",
-        values: {
-            mac: [
-                [10, 149.38, 76, 149.38],
-                [0, 149.375, 80, 149.38],
-            ],
-            iphone: [
-                [12, 14, 84, 14],
-                [0, 14, 80, 14],
-            ],
-        },
-    },
-    "subagent/title/x": {
-        reason: "Align the prototype desktop helper title inset to the shipped header.",
-        values: {
-            mac: [15, 13],
-        },
-    },
-    "subagent/title/lineHeight": {
-        reason: "Align the prototype helper title line height to the shipped header.",
-        values: {
-            mac: [18.2, 24],
-            iphone: [26, 24],
-        },
-    },
-    "subagent/close/x": {
-        reason: "Align the prototype desktop close glyph placement to the shipped header.",
-        values: {
-            mac: [346, 342],
-        },
-    },
-    "subagent/close/width": {
-        reason: "Increase the prototype helper close glyph width to the shipped 20px.",
-        values: {
-            mac: [14, 20],
-            iphone: [14, 20],
-        },
-    },
-    "subagent/close/height": {
-        reason: "Increase the prototype helper close glyph height to the shipped 20px.",
-        values: {
-            mac: [14, 20],
-            iphone: [14, 20],
-        },
-    },
-    "subagent/switch/background": {
-        reason: "Match the prototype selected helper pill dark tint to the shipped tint.",
-        values: {
-            "mac/dark": ["rgb(36, 53, 66)", "rgb(45.2, 64.6, 82.3)"],
-            "iphone/dark": ["rgb(36, 53, 66)", "rgb(45.2, 64.6, 82.3)"],
-        },
-    },
-};
+const knownDrift = {};
 
 function knownReason(screen, platform, theme, role, property, got, want) {
     const entry = knownDrift[`${screen}/${role}/${property}`];
@@ -501,7 +566,14 @@ try {
                 const expected = reference.screens[screen]?.[platform]?.[theme];
                 const label = `${screen}/${platform}/${theme}`;
                 if (!expected) throw new Error("Missing reference: " + label);
-                for (const [index, [query, roles, setup]] of groups.entries()) {
+                for (const [index, [query, allRoles, setup]] of groups.entries()) {
+                    const roles = Object.fromEntries(
+                        Object.entries(allRoles).filter(
+                            ([k]) => platform === "iphone" || !(k.startsWith("sheet-") || k === "phone-tile-rule"),
+                        ),
+                    );
+                    if (!Object.keys(roles).length) continue;
+
                     let context;
                     try {
                         const {
