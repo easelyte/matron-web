@@ -148,6 +148,9 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"]
         :is(.mn_FyHeader_title, .mj_ConversationListTitle, .mn_MemHeader_title, .mn_Search_title, .mn_ShellMore_title) {
         line-height: var(--matron-height-glass);
+        /* Keep title ink above adjacent glass, not in a filtered/translated layer. */
+        position: relative;
+        z-index: 1;
     }
 
     [data-look="new"] :is(.mn_MemHeader_count, .mn_Boxes_count, .mn_FyTab_count) {

@@ -51,6 +51,7 @@ jobs:
             - run: pnpm build:design
             - run: pnpm design:palette-runtime
             - run: pnpm design:ios-tap
+            - run: pnpm design:header-sharp
             # Screenshots of each design state at the frame sizes, light and dark, named like the
             # frames of the design commit pinned in design.lock: the current look and the new look.
             - run: pnpm design:shoot --look current

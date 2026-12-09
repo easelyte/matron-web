@@ -816,12 +816,24 @@ Please see LICENSE files in the repository root for full details.
         box-sizing: border-box;
         align-items: center;
         gap: 0;
-        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        position: relative;
+        z-index: 0;
+        border: var(--matron-border-hair) solid transparent;
         border-radius: var(--matron-radius-glass);
+    }
+
+    [data-shell="new"] .mj_ConversationListHeaderActions::before {
+        content: "";
+        position: absolute;
+        inset: calc(-1 * var(--matron-border-hair));
+        z-index: -1;
+        border: var(--matron-border-hair) solid var(--matron-glass-rim-line);
+        border-radius: inherit;
         background: color-mix(in srgb, var(--matron-surface-card) var(--mn-shell-glass-tint), transparent);
         box-shadow: var(--matron-shadow-glass);
         -webkit-backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
         backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
+        pointer-events: none;
     }
 
     [data-shell="new"] .mj_ConversationListHeaderActions > .mj_IconButton {

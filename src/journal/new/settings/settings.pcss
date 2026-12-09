@@ -975,12 +975,25 @@ Please see LICENSE files in the repository root for full details.
         min-height: calc(var(--matron-height-field) + 2 * var(--matron-space-3));
     }
 
+    [data-look="new"].mn_SettingsScreen .mn_SetHead_title {
+        position: relative;
+        z-index: 1;
+    }
+
     [data-look="new"].mn_SettingsScreen .mn_SetScreenBack {
         display: inline-flex;
         align-self: center;
         min-width: var(--matron-height-glass);
         min-height: var(--matron-height-glass);
         color: var(--matron-text-primary);
+    }
+
+    /* Settings' Back had a transparent, borderless glass circle (the
+       shared Back rule wins over the glass tint/rim). Preserve that paint. */
+    [data-look="new"].mn_SettingsScreen .mn_SetScreenBack::before {
+        inset: 0;
+        border: 0;
+        background: transparent;
     }
 
     [data-look="new"].mn_SettingsScreen .mn_SetScreenBack svg {
