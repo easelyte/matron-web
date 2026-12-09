@@ -61,7 +61,9 @@ export interface FilePreviewRootProps {
 /** Where a chip is not part of the view beside the panel. */
 const OUTSIDE_THE_VIEW = '[role="dialog"], [aria-modal="true"], [inert], [class*="scrim"], [class*="Scrim"]';
 
-type Open = { request: FilePreviewRequest; opener: HTMLElement } | { num: number; opener: HTMLElement };
+type Open =
+    | { request: FilePreviewRequest; opener: HTMLElement }
+    | { num: number; opener: HTMLElement; ticket: number; signal: AbortSignal };
 
 export function FilePreviewRoot({
     client,
@@ -78,18 +80,28 @@ export function FilePreviewRoot({
 }: FilePreviewRootProps): React.ReactElement | null {
     const Panel = useMemo(() => makeFilePreviewPanel(parts), [parts]);
     const [open, setOpen] = useState<Open>();
-    const generation = useRef(0);
-    const close = useCallback(() => {
-        generation.current++;
-        setOpen(undefined);
+    const ticket = useRef(0);
+    const itemIntent = useRef<AbortController | undefined>(undefined);
+    const releaseItem = useCallback(() => {
+        const intent = itemIntent.current;
+        itemIntent.current = undefined;
+        intent?.abort();
     }, []);
+    const close = useCallback(() => {
+        releaseItem();
+        setOpen(undefined);
+    }, [releaseItem]);
+    useEffect(() => releaseItem, [releaseItem]);
     const closeOthersRef = useRef(closeOthers);
     closeOthersRef.current = closeOthers;
-    const show = useCallback((request: FilePreviewRequest, opener: HTMLElement) => {
-        generation.current++;
-        closeOthersRef.current();
-        setOpen({ request, opener });
-    }, []);
+    const show = useCallback(
+        (request: FilePreviewRequest, opener: HTMLElement) => {
+            releaseItem();
+            closeOthersRef.current();
+            setOpen({ request, opener });
+        },
+        [releaseItem],
+    );
 
     const tasksRef = useRef(tasks);
     tasksRef.current = tasks;
@@ -169,8 +181,8 @@ export function FilePreviewRoot({
         };
     }, [intercept, show]);
 
-    // Chat tracker anchors share the file preview slot. Resolve own-number links before
-    // choosing the panel, since projects, missions and milestones share the number space.
+    // Chat tracker anchors share the file preview slot. The panel resolves the number and
+    // hands non-items off to their pages, since all four kinds share the number space.
     useEffect(() => {
         if (!items) return;
         const onClick = (event: MouseEvent): void => {
@@ -192,32 +204,39 @@ export function FilePreviewRoot({
                     host.current?.querySelector(".mj_ChatView_messagePanel")?.dispatchEvent(new Event("item-preview"));
                 }
                 closeOthersRef.current();
-                setOpen({ num, opener: anchor });
+                const key = ++ticket.current;
+                const intent = client.beginLinkedNumber();
+                itemIntent.current = intent;
+                intent.signal.addEventListener(
+                    "abort",
+                    () => {
+                        // Even a navigation to the same chat revokes this preview's lifetime.
+                        if (itemIntent.current === intent) close();
+                    },
+                    { once: true },
+                );
+                setOpen({ num, opener: anchor, ticket: key, signal: intent.signal });
             };
             if (link.kind === "item") {
                 event.preventDefault();
                 event.stopPropagation();
-                generation.current++;
                 showItem(Number(link.target));
             } else if (link.kind === "link" && anchor.classList.contains("mj_TrackerLink")) {
                 const own = parseOwnTrackerUrl(String(link.target));
-                if (!own || own.user.toLowerCase() !== client.getSnapshot().session?.username.toLowerCase()) return;
+                if (!own || own.user !== client.getSnapshot().session?.username) {
+                    close();
+                    return;
+                }
                 event.preventDefault();
                 event.stopPropagation();
-                const ticket = ++generation.current;
-                void client.trackerLinkInfo(own.user, own.num).then((outcome) => {
-                    if (ticket !== generation.current) return;
-                    if (outcome.status === "found" && outcome.hit.kind === "item") showItem(outcome.hit.num ?? own.num);
-                    else client.openTrackerLink("link", link.target);
-                });
-            } else generation.current++;
+                showItem(own.num);
+            } else close();
         };
         document.addEventListener("click", onClick, true);
         return () => {
-            generation.current++;
             document.removeEventListener("click", onClick, true);
         };
-    }, [client, host, items, viewKey]);
+    }, [client, host, items, viewKey, close]);
 
     useEffect(() => {
         if (open && "num" in open && !items) close();
@@ -263,9 +282,10 @@ export function FilePreviewRoot({
     if ("num" in open)
         return (
             <ItemPreviewPanel
-                key={open.num}
+                key={open.ticket}
                 client={client}
                 num={open.num}
+                signal={open.signal}
                 opener={open.opener}
                 row={row.current}
                 host={host.current}

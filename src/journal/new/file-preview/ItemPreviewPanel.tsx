@@ -36,6 +36,7 @@ export function ItemPreviewPanel({
     row,
     host,
     onClose,
+    signal,
 }: {
     client: MatronJournalClient;
     num: number;
@@ -43,10 +44,11 @@ export function ItemPreviewPanel({
     row: HTMLElement | null;
     host: HTMLElement | null;
     onClose: () => void;
+    signal?: AbortSignal;
 }): React.ReactElement {
     const revision = useSyncExternalStore(client.subscribe, () => client.trackerItemRevision(num));
     const [record, setRecord] = useState<NonNullable<ClientState["trackerItem"]>>();
-    const [failed, setFailed] = useState(false);
+    const [failure, setFailure] = useState<"none" | "network" | "server">();
     const [attempt, setAttempt] = useState(0);
     const [placement, setPlacement] = useState<{ mode: "sheet" | "over" | "squeeze"; width: number }>({
         mode: "over",
@@ -57,20 +59,28 @@ export function ItemPreviewPanel({
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         let live = true;
-        void client.readItem(num).then(
-            (detail) => {
-                if (!live) return;
-                if (detail?.item.num === num) setRecord(detail);
-                setFailed(detail?.item.num !== num);
-            },
-            () => {
-                if (live) setFailed(true);
-            },
-        );
+        const session = client.sessionGeneration;
+        const current = (): boolean => live && client.sessionGeneration === session && !signal?.aborted;
+        const load = async (): Promise<void> => {
+            const outcome = await client.resolveLinkedItem(num, current, signal);
+            if (!current()) return;
+            if (outcome.status === "item") {
+                setRecord(outcome.detail);
+                setFailure(undefined);
+            } else if (outcome.status === "failed") {
+                setFailure(outcome.server ? "server" : "network");
+            } else if (outcome.status === "found" && client.openNumberHit(outcome.hit, num)) {
+                onClose();
+            } else {
+                setRecord(undefined);
+                setFailure("none");
+            }
+        };
+        void load();
         return () => {
             live = false;
         };
-    }, [client, num, revision, attempt]);
+    }, [client, num, revision, attempt, onClose, signal]);
     useLayoutEffect(() => {
         if (!row || !host) return;
         const measure = (): void => {
@@ -166,18 +176,20 @@ export function ItemPreviewPanel({
                             {title}
                         </span>
                     </span>
-                    <button
-                        type="button"
-                        className="mn_FilePreview_open"
-                        aria-label="Open in For you"
-                        onClick={() => {
-                            onClose();
-                            client.openTrackerItem(num);
-                        }}
-                    >
-                        <span>Open in For you ↗</span>
-                        <InboxTrayIcon aria-hidden="true" />
-                    </button>
+                    {record && (
+                        <button
+                            type="button"
+                            className="mn_FilePreview_open"
+                            aria-label="Open in For you"
+                            onClick={() => {
+                                onClose();
+                                client.openTrackerItem(num);
+                            }}
+                        >
+                            <span>Open in For you ↗</span>
+                            <InboxTrayIcon aria-hidden="true" />
+                        </button>
+                    )}
                     <button
                         ref={close}
                         type="button"
@@ -193,7 +205,7 @@ export function ItemPreviewPanel({
                         <section className="mn_FyDetail" aria-label="Item">
                             <DetailVariantContext.Provider value="new">
                                 <RichTextContext.Provider value>
-                                    {failed && (
+                                    {failure && (
                                         <div className="mj_TrackerStaleNotice" role="status">
                                             Couldn't refresh this item.{" "}
                                             <button
@@ -215,8 +227,15 @@ export function ItemPreviewPanel({
                                 </RichTextContext.Provider>
                             </DetailVariantContext.Provider>
                         </section>
-                    ) : failed ? (
-                        <ErrorView retry={() => setAttempt((n) => n + 1)} />
+                    ) : failure === "none" ? (
+                        <div className="mn_ErrorInline" data-look="new">
+                            <div className="mn_ErrorContent" role="alert">
+                                <strong>Not found</strong>
+                                <span>#{num} isn't an item, mission or project you can see.</span>
+                            </div>
+                        </div>
+                    ) : failure ? (
+                        <ErrorView connection={failure === "network"} retry={() => setAttempt((n) => n + 1)} />
                     ) : (
                         <div role="status">Loading…</div>
                     )}
