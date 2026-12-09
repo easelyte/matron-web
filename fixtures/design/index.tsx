@@ -376,7 +376,14 @@ function stubClient(client: MatronJournalClient): void {
     let sessions: SessionShare[] = [];
     client.listSubjectShares = async (kind) => grants.filter((row) => row.subject_kind === kind);
     client.listSessionShares = async () => sessions;
-    client.sessionShareCandidates = async () => client.getSnapshot().conversations.map((c) => c.id);
+    client.sessionShareCandidates = async () => {
+        if (params.has("defer-share-roster")) {
+            await new Promise<void>((resolve) =>
+                window.addEventListener("fixture-share-roster", () => resolve(), { once: true }),
+            );
+        }
+        return client.getSnapshot().conversations.map((c) => c.id);
+    };
     if (params.has("share-fixture")) {
         client.listContacts = async () => contacts;
         client.shareSubject = async (kind, _id, body) => {

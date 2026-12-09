@@ -3959,12 +3959,6 @@ function HeaderOverflowMenu({
             () => setStatusRequested(false),
         );
     };
-    useLayoutEffect(() => {
-        if (!row || !open || !panelRef.current) return;
-        const rect = panelRef.current.getBoundingClientRect();
-        panelRef.current.style.left = Math.max(8, Math.min(row.left, window.innerWidth - rect.width - 8)) + "px";
-        panelRef.current.style.top = Math.max(8, Math.min(row.top, window.innerHeight - rect.height - 8)) + "px";
-    }, [row, open, targetStatus]);
 
     const id = conversation.id;
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
@@ -4003,6 +3997,12 @@ function HeaderOverflowMenu({
             current = false;
         };
     }, [client, id, open, shareCandidate]);
+    useLayoutEffect(() => {
+        if (!row || !open || !panelRef.current) return;
+        const rect = panelRef.current.getBoundingClientRect();
+        panelRef.current.style.left = Math.max(8, Math.min(row.left, window.innerWidth - rect.width - 8)) + "px";
+        panelRef.current.style.top = Math.max(8, Math.min(row.top, window.innerHeight - rect.height - 8)) + "px";
+    }, [row, open, targetStatus, shareEligible]);
 
     const [allEvents, setAllEvents] = useCoordinatorEvents();
     useEffect(() => {

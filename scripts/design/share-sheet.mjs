@@ -294,6 +294,105 @@ try {
                     await context.close();
                 }
             }
+    // Delay the roster until after placement. Use a real row and pointer near the
+    // bottom, where adding two actions used to put Archive below the viewport.
+    for (const width of [1440, 390]) {
+        const { context, page, errors } = await openPage(browser, {
+            viewport: { width, height: 900 },
+            theme: "light",
+            now: Date.parse("2026-06-10T10:42:00Z"),
+            url: `${base}/?screen=chats&look.shell=new&look.chats=new&list=1&share-fixture=empty&defer-share-roster=1`,
+        });
+        page.setDefaultTimeout(8000);
+        const key = `delayed-roster-${width}`;
+        try {
+            const row = page
+                .locator(".mn_ChatRow")
+                .filter({ hasText: width === 390 ? "Invoice export" : "Flaky test hunt" });
+            const rect = await row.boundingBox();
+            // On the phone the row is partially clipped by the bottom tab bar.
+            const point = { x: rect.x + rect.width / 2, y: rect.y + (width === 390 ? 22 : rect.height / 2) };
+            assert.equal(
+                await row.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), point),
+                true,
+            );
+            assert.ok(point.y > 800 && point.y < 900, "row must be near the bottom of the viewport");
+            await page.mouse.click(point.x, point.y, { button: "right" });
+            const menu = page.locator(".mj_ConversationMenu");
+            const archive = menu.getByRole("menuitem", { name: "Archive", exact: true });
+            await archive.waitFor();
+            assert.equal(await menu.getByRole("menuitem", { name: "Share", exact: true }).count(), 0);
+            await archive.focus();
+            await page.evaluate(() => window.dispatchEvent(new Event("fixture-share-roster")));
+            await menu.getByRole("menuitem", { name: "Shared with", exact: true }).waitFor();
+            assert.equal(await archive.evaluate((el) => el === document.activeElement), true, "focus must not jump");
+            const bounds = await menu.boundingBox();
+            assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 900, JSON.stringify(bounds));
+            const hit = await archive.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            });
+            assert.equal(hit, true, "Archive must be pointer-reachable without scrolling");
+            const a = await archive.boundingBox();
+            await page.mouse.click(a.x + a.width / 2, a.y + a.height / 2);
+            await menu.waitFor({ state: "hidden" });
+            assert.deepEqual(errors, []);
+            console.log("PASS", key);
+        } catch (e) {
+            failures.push(`${key}: ${e.message}`);
+            console.error("FAIL", failures.at(-1));
+        } finally {
+            await context.close();
+        }
+    }
+
+    // The info sheet remounts after the picker and removal confirmation.
+    const { context, page, errors } = await openPage(browser, {
+        viewport: { width: 1440, height: 900 },
+        theme: "light",
+        now: Date.parse("2026-06-10T10:42:00Z"),
+        url: `${base}/?screen=chats&look.shell=new&look.chats=new&share-fixture=empty`,
+    });
+    page.setDefaultTimeout(8000);
+    try {
+        await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Share", exact: true }).click();
+        await page.locator(".mn_SharePerson").first().click();
+        await page.locator(".mn_SharePrimary").click();
+        const info = page.getByRole("dialog", { name: "Session info" });
+        const share = info.getByRole("button", { name: "Share", exact: true });
+        const more = info.getByRole("button", { name: "More for alice" });
+        await share.focus();
+        await page.keyboard.press("Enter");
+        await page.getByRole("dialog", { name: "Share session" }).waitFor();
+        await page.keyboard.press("Escape");
+        await info.waitFor();
+        assert.equal(await share.evaluate((el) => el === document.activeElement), true);
+        async function removeMenu() {
+            await more.focus();
+            await page.keyboard.press("Enter");
+            await page.getByRole("menuitem", { name: "Remove", exact: true }).waitFor();
+            await page.keyboard.press("Enter");
+            await page.getByRole("dialog", { name: "Stop sharing with alice?" }).waitFor();
+        }
+        await removeMenu();
+        await page.getByRole("button", { name: "Cancel", exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await info.waitFor();
+        assert.equal(await more.evaluate((el) => el === document.activeElement), true);
+        await removeMenu();
+        await page.getByRole("button", { name: "Stop sharing", exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await info.getByText("Not shared", { exact: true }).waitFor();
+        assert.equal(await share.evaluate((el) => el === document.activeElement), true);
+        assert.deepEqual(errors, []);
+        console.log("PASS session-info-return-focus");
+    } catch (e) {
+        failures.push(`session-info-return-focus: ${e.message}`);
+        console.error("FAIL", failures.at(-1));
+    } finally {
+        await context.close();
+    }
 } finally {
     await browser.close();
     server.close();

@@ -426,3 +426,122 @@ it("can decline an ownership raise still awaiting the owner's approval without r
     expect(container.textContent).toContain("Viewer · Active");
     expect(container.textContent).not.toContain("Ownership transfer");
 });
+
+it.each([true, false])("reconciles a pending mission withdrawal with live acceptance (cancel: %s)", async (cancel) => {
+    list.mockResolvedValue([{ ...grant, state: "pending" }]);
+    const remove = jest.spyOn(client, "removeMissionShare").mockResolvedValue();
+    await render();
+    await more();
+    await click("Withdraw request");
+    expect(document.body.textContent).toContain("If already accepted, it ends their access.");
+    const live = deferred<Grant[]>();
+    list.mockReturnValueOnce(live.promise);
+    await act(async () => receive({ kind: "people", event: "changed" }));
+    expect(button("Withdraw request").disabled).toBe(true);
+    await act(async () => live.resolve([grant]));
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain("Stop sharing with alice?");
+    expect(document.body.textContent).toContain("They lose access now.");
+    expect(button("Withdraw request")).toBeUndefined();
+    if (cancel) {
+        await click("Cancel");
+        expect(remove).not.toHaveBeenCalled();
+        expect(container.textContent).toContain("Viewer · Active");
+    } else {
+        list.mockResolvedValue([]);
+        await click("Stop sharing");
+        expect(remove).toHaveBeenCalledWith("fixture", grant.id);
+        expect(container.textContent).toContain("Not shared");
+    }
+});
+
+it("does not confirm a transfer which disappeared during a live refresh", async () => {
+    list.mockResolvedValue([{ ...grant, level: "owner", state: "pending" }]);
+    const revoke = jest.spyOn(client, "revokeGrant").mockResolvedValue();
+    await render();
+    await more();
+    await click("Withdraw request");
+    expect(document.body.textContent).toContain("A completed handover cannot be undone.");
+    list.mockResolvedValue([]);
+    await act(async () => receive({ kind: "people", event: "changed" }));
+    expect(document.body.textContent).toContain("This recipient is no longer in the sharing list.");
+    expect(button("Withdraw request").disabled).toBe(true);
+    await click("Withdraw request");
+    expect(revoke).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+    "keeps a successful transfer busy until the superseding live list settles (older first: %s)",
+    async (olderFirst) => {
+        const pending: Grant = {
+            ...grant,
+            level: "owner",
+            state: "pending",
+            contact_id: "ct_bob",
+            grantee: { name: "bob", address: "bob" },
+        };
+        const postList = deferred<Grant[]>();
+        const liveList = deferred<Grant[]>();
+        list.mockResolvedValue([]);
+        const send = jest.spyOn(client, "shareSubject").mockImplementation(async () => {
+            list.mockReturnValueOnce(postList.promise).mockReturnValueOnce(liveList.promise);
+            return pending;
+        });
+        await render();
+        await click("Share");
+        await click("Transfer ownership");
+        await act(async () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!.click());
+        const brief = document.querySelector<HTMLTextAreaElement>("textarea")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+                brief,
+                "Example handover",
+            );
+            brief.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const submit = document.querySelector<HTMLButtonElement>(".mn_SharePrimary")!;
+        await act(async () => submit.click());
+        await act(async () => receive({ kind: "people", event: "changed" }));
+        if (olderFirst) await act(async () => postList.resolve([]));
+        expect(container.textContent).toContain("Updating sharing…");
+        expect(container.textContent).not.toContain("Not shared");
+        expect(container.textContent).not.toContain("Request sent");
+        expect(container.querySelector<HTMLButtonElement>(".mn_ShareButton")!.disabled).toBe(true);
+        expect(submit.isConnected).toBe(true);
+        expect(submit.disabled).toBe(true);
+        await act(async () => submit.click());
+        expect(send).toHaveBeenCalledTimes(1);
+        await act(async () => liveList.resolve([pending]));
+        expect(document.querySelector("[role=dialog]")).toBeNull();
+        if (!olderFirst) await act(async () => postList.resolve([]));
+        expect(container.textContent).toContain("Ownership transfer · Pending");
+        expect(container.textContent).toContain("Request sent");
+        list.mockResolvedValue([pending]);
+        await click("Share");
+        await click("Transfer ownership");
+        expect(document.querySelector(".mn_SharePerson")).toBeNull();
+        expect(document.querySelector<HTMLButtonElement>(".mn_SharePrimary")!.disabled).toBe(true);
+    },
+);
+
+it("blocks stale list actions during a live read and after its failure", async () => {
+    const pending = deferred<Grant[]>();
+    await render();
+    await more();
+    list.mockReturnValueOnce(pending.promise);
+    await act(async () => receive({ kind: "people", event: "changed" }));
+    expect(document.querySelector("[role=menu]")).toBeNull();
+    expect(container.textContent).toContain("Updating sharing…");
+    expect(button("Share").disabled).toBe(true);
+    await act(async () => pending.resolve([grant]));
+    await click("Share");
+    await act(async () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!.click());
+    const submit = document.querySelector<HTMLButtonElement>(".mn_SharePrimary")!;
+    expect(submit.disabled).toBe(false);
+    list.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => receive({ kind: "people", event: "changed" }));
+    expect(submit.disabled).toBe(true);
+    expect(document.body.textContent).toContain("Unable to load sharing");
+    const retry = document.querySelector<HTMLButtonElement>("[role=dialog] [role=alert] button")!;
+    await act(async () => retry.click());
+    expect(submit.disabled).toBe(false);
+});

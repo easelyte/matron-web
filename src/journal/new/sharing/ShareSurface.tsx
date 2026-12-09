@@ -130,6 +130,7 @@ function ShareRow({
                 type="button"
                 className="mn_ShareIcon"
                 ref={trigger}
+                data-share-id={row.id}
                 disabled={busy}
                 aria-label={`More for ${row.name}`}
                 aria-haspopup="menu"
@@ -191,7 +192,8 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     const [search, setSearch] = useState("");
     const [level, setLevel] = useState<Level>("read");
     const [brief, setBrief] = useState("");
-    const [removing, setRemoving] = useState<Row>();
+    const [removingId, setRemoving] = useState<string>();
+    const removing = rows.find((r) => r.id === removingId);
     const [reshare, setReshare] = useState<Row>();
     const [error, setError] = useState("");
     const [loadError, setLoadError] = useState("");
@@ -199,22 +201,45 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     const [sent, setSent] = useState(false);
     const seq = useRef(0);
     const contactSeq = useRef(0);
+    const listSettled = useRef<{ promise: Promise<void>; resolve: () => void } | undefined>(undefined);
+    const listRef = useRef<HTMLElement>(null);
+    const shareButton = useRef<HTMLButtonElement>(null);
+    const returnFocus = useRef<string | null>(null);
     const picker = mode === "pick" || mode === "transfer";
-    const refresh = useCallback(async () => {
+    const refresh = useCallback(() => {
         const n = ++seq.current;
-        try {
-            const next =
-                kind === "session"
-                    ? (await client.listSessionShares(id)).map(sessionRow)
-                    : (await client.listSubjectShares(kind, id)).map(grantRow).filter((r): r is Row => r !== null);
-            if (n === seq.current) {
-                setRows(next);
-                setLoaded(true);
-                setLoadError("");
-            }
-        } catch {
-            if (n === seq.current) setLoadError("Unable to load sharing. Try again.");
+        setLoaded(false);
+        setLoadError("");
+        // All overlapping reads settle together, when the newest generation
+        // finishes. A discarded response cannot complete write reconciliation.
+        if (!listSettled.current) {
+            let resolve!: () => void;
+            const promise = new Promise<void>((done) => {
+                resolve = done;
+            });
+            listSettled.current = { promise, resolve };
         }
+        const settled = listSettled.current;
+        void (async () => {
+            try {
+                const next =
+                    kind === "session"
+                        ? (await client.listSessionShares(id)).map(sessionRow)
+                        : (await client.listSubjectShares(kind, id)).map(grantRow).filter((r): r is Row => r !== null);
+                if (n === seq.current) {
+                    setRows(next);
+                    setLoaded(true);
+                }
+            } catch {
+                if (n === seq.current) setLoadError("Unable to load sharing. Try again.");
+            } finally {
+                if (n === seq.current) {
+                    listSettled.current = undefined;
+                    settled.resolve();
+                }
+            }
+        })();
+        return settled.promise;
     }, [client, kind, id]);
     const refreshContacts = useCallback(async () => {
         const n = ++contactSeq.current;
@@ -240,6 +265,8 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
         return () => {
             stop();
             seq.current++;
+            listSettled.current?.resolve();
+            listSettled.current = undefined;
         };
     }, [client, refresh]);
     useEffect(() => {
@@ -255,7 +282,16 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
             contactSeq.current++;
         };
     }, [client, picker, refreshContacts]);
+    useEffect(() => {
+        if (mode !== "info" || busy || !loaded || returnFocus.current === null) return;
+        const target = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-share-id]") || [])].find(
+            (b) => b.dataset.shareId === returnFocus.current,
+        );
+        (target || shareButton.current)?.focus();
+        returnFocus.current = null;
+    }, [mode, loaded, busy]);
     const open = (): void => {
+        if (mode === "info") returnFocus.current = "";
         setContactsLoaded(false);
         setContactError("");
         setContacts([]);
@@ -354,14 +390,21 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     const remove = (row: Row): void => {
         setError("");
         setReshare(undefined);
-        setRemoving(row);
+        if (kind === "session") returnFocus.current = row.id;
+        setRemoving(row.id);
         setMode("remove");
     };
     const list = (
-        <section className="mn_SharedList" aria-label="Shared with">
+        <section ref={listRef} className="mn_SharedList" aria-label="Shared with">
             <header>
                 <h4 aria-label="Shared with">Shared with</h4>
-                <button type="button" className="mn_ShareButton" onClick={open}>
+                <button
+                    ref={shareButton}
+                    type="button"
+                    className="mn_ShareButton"
+                    disabled={busy || (!loaded && !loadError)}
+                    onClick={open}
+                >
                     {kind === "project" ? "Transfer ownership" : "Share"}
                 </button>
             </header>
@@ -373,7 +416,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                     </button>
                 </p>
             ) : !loaded ? (
-                <p role="status">Loading…</p>
+                <p role="status">Updating sharing…</p>
             ) : rows.length === 0 ? (
                 <p>Not shared</p>
             ) : (
@@ -405,7 +448,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                     />
                 ))
             )}
-            {reshare && rows.some((r) => r.id === reshare.id) && (
+            {loaded && !loadError && !busy && reshare && rows.some((r) => r.id === reshare.id) && (
                 <p role="status" className="mn_ShareReshare">
                     To make them a Viewer, remove them and share again as Viewer.{" "}
                     <button type="button" className="mn_ShareButton mn_ShareDanger" onClick={() => remove(reshare)}>
@@ -517,6 +560,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                             ))}
                         </div>
                     )}
+                    {!loaded && !loadError && <p role="status">Updating sharing…</p>}
                     {(contactError || loadError) && (
                         <p role="alert">
                             {contactError || loadError}{" "}
@@ -539,12 +583,14 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                     {error && <p role="alert">{error}</p>}
                 </Modal>
             )}
-            {mode === "remove" && removing && (
+            {mode === "remove" && (
                 <Modal
                     title={
-                        removing.state === "active"
-                            ? `Stop sharing with ${removing.name}?`
-                            : `Withdraw request to ${removing.name}?`
+                        !removing
+                            ? "Sharing changed"
+                            : removing.state === "active"
+                              ? `Stop sharing with ${removing.name}?`
+                              : `Withdraw request to ${removing.name}?`
                     }
                     close={backToList}
                     busy={busy}
@@ -555,8 +601,9 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                             </button>
                             <button
                                 className="mn_ShareButton mn_ShareDanger"
-                                disabled={busy}
+                                disabled={busy || !loaded || !removing}
                                 onClick={() =>
+                                    removing &&
                                     void perform(async () => {
                                         if (kind === "session") await client.unshareSession(removing.id);
                                         else if (
@@ -571,22 +618,32 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                                     })
                                 }
                             >
-                                {removing.state === "active" ? "Stop sharing" : "Withdraw request"}
+                                {removing?.state === "active" ? "Stop sharing" : "Withdraw request"}
                             </button>
                         </>
                     }
                 >
                     <p>
-                        {removing.state !== "active"
-                            ? kind === "session"
-                                ? "This cancels the outstanding request. If already approved, it stops new requests; existing rooms are unaffected."
-                                : "This cancels the outstanding request."
-                            : kind === "session"
-                              ? "They can no longer make new requests to this session. Existing rooms are unaffected."
-                              : removing.requested
-                                ? "This ends their current access and cancels the outstanding request. Sharing again needs their accept."
-                                : "They lose access now. Sharing again needs their accept."}
+                        {!removing
+                            ? "This recipient is no longer in the sharing list."
+                            : removing.state !== "active"
+                              ? kind === "session"
+                                  ? "This cancels the outstanding request. If already approved, it stops new requests; existing rooms are unaffected."
+                                  : removing.level === "owner"
+                                    ? "This cancels the outstanding request. A completed handover cannot be undone."
+                                    : "This cancels the outstanding request. If already accepted, it ends their access."
+                              : kind === "session"
+                                ? "They can no longer make new requests to this session. Existing rooms are unaffected."
+                                : removing.requested
+                                  ? "This ends their current access and cancels the outstanding request. Sharing again needs their accept."
+                                  : "They lose access now. Sharing again needs their accept."}
                     </p>
+                    {!loaded && !loadError && <p role="status">Updating sharing…</p>}
+                    {loadError && (
+                        <p role="alert">
+                            {loadError} <button onClick={() => void refresh()}>Retry</button>
+                        </p>
+                    )}
                     {error && <p role="alert">{error}</p>}
                 </Modal>
             )}
