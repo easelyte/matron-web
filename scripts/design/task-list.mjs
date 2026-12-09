@@ -96,7 +96,7 @@ try {
                 const near = (a, b) => Math.abs(a - b) <= 0.5;
                 if (metrics.length !== 3 || !metrics.every((m) => near(m.box, m.left) && m.inside))
                     failures.push(name + " box edge/containment");
-                if (!metrics.every((m) => m.size.every((d) => near(d, 12)) && near(m.gap, 6)))
+                if (!metrics.every((m) => m.size.every((d) => near(d, 13)) && near(m.gap, 10)))
                     failures.push(name + " box size/gap");
                 if (
                     !metrics.some((m) => m.starts.length > 1) ||

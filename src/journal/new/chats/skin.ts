@@ -29,18 +29,26 @@ import "./composer-parts.pcss";
 import "../people/people-card.pcss";
 
 export { AttachGlyph } from "../composer-glyphs";
-export * from "./model";
-export * from "./screen-model";
+export {
+    isRoomConversation,
+    filterBoxes,
+    chatTabCounts,
+    chatAgentRoster,
+    filterChatTab,
+    foldChatPins,
+    attachmentSize,
+    sidebarSubagentSummary,
+    sidebarNeedsYou,
+} from "./model";
+export { pendingMessageLabel, messageAgentName, streamAgentName } from "./screen-model";
 export {
     ActivityText,
-    activityElapsed,
     ChatAvatar,
     PhoneStatusAvatar,
     ChatHeaderMeta,
     CompactGlyph,
     FilesGlyph,
     findGlyphs,
-    GaugeGlyph,
     JumpGlyph,
     PlayGlyph,
     HeaderSearchButton,
@@ -56,14 +64,13 @@ export {
     UsagePanel,
     UsageGaugeButton,
     TasksGlyph,
-    splitFolderPath,
     usageWord,
 } from "./ChatScreen";
 export { ChatListEmpty, ChatListFilters, ChatRow, MorePinsButton, NewChatLabel } from "./ChatListParts";
 export { ConnectionToast, connectionInChat } from "./ConnectionToast";
 export { UpdateToast } from "./UpdateToast";
 export { ItemEmbedRow, itemEmbedClass } from "./ItemEmbedRow";
-export { askCardClass, consentDecisions, spawnDenyLabel, spawnHeader } from "./AskCards";
+export { askCardClass, consentDecisions, spawnDenyLabel } from "./AskCards";
 export { BrowserRestartSheet } from "./BrowserRestartSheet";
 export { MediaViewerFrameNew } from "./MediaViewerFrameNew";
 
@@ -76,19 +83,13 @@ export { SummaryBody, summaryBlocks } from "./SummaryBody";
 export { withBlockedLinks } from "./markdown-parts";
 export { VoicePlayer } from "./VoicePlayer";
 export { NewVoiceRecordingBar } from "./NewVoiceRecordingBar";
-export {
-    groupSystemRows,
-    groupTimelineRows,
-    groupableSystemEvent,
-    systemThreadRows,
-    quietNoticeFailure,
-} from "./quiet-system";
+export { groupTimelineRows, systemThreadRows } from "./quiet-system";
 export { SystemCard, SystemGroup, SpawnSystemCard } from "./SystemCards";
 
 export { EmptyState } from "../primitives/EmptyState";
 
 export { ReplyCard } from "./ReplyCard";
-export { HelperChip, HelperGlyph, HelperLabel, HelperMeta, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
+export { HelperChip, HelperLabel, HelperPaneHeader, HelperPaneScrim } from "./Subagents";
 export { StepsCard } from "./StepsBody";
 
 export { ChatMedia, AttachmentThumb, AttachmentRow } from "./ChatMedia";
