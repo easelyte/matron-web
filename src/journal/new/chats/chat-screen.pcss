@@ -929,25 +929,16 @@ Please see LICENSE files in the repository root for full details.
     line-height: var(--matron-line-body-ratio);
 }
 
-/* Quiet system notes share the prototype's small sunken row. */
-[data-look="new"] .mj_SystemNotice,
-[data-look="new"] .mj_TrackerMissionNotice,
-[data-look="new"] .mj_QuietLine {
+/* All quiet events use one unobtrusive line. The group controls disclosure. */
+[data-look="new"] :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine) {
     display: flex;
-    align-items: center;
-    align-self: center;
-    gap: calc(var(--matron-space-5) / 2);
-    width: fit-content;
+    align-items: baseline;
+    gap: var(--matron-space-3);
     max-width: 100%;
-    margin: 0 auto;
-    padding: var(--matron-border-hair) var(--matron-space-5);
     border: 0;
-    border-radius: var(--matron-radius-row);
-    background: var(--matron-surface-sunken);
-    color: var(--matron-text-tertiary);
-    font-size: var(--matron-type-label);
-    font-weight: 400;
-    line-height: 1.4;
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font: 400 var(--matron-type-meta) / var(--matron-line-body-ratio) var(--mj-font-family-ui);
 }
 
 [data-look="new"] .mj_SystemNotice {
@@ -955,21 +946,16 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_SystemNotice summary {
-    gap: calc(var(--matron-space-5) / 2);
     padding: 0;
 }
 
-[data-look="new"] .mj_SystemNotice:not([open]) :is(.mj_SystemNotice_chevron, .mj_SystemNotice_time) {
+[data-look="new"] :is(.mj_TrackerMissionNotice_flag, .mj_SystemNotice_icon:not(:has(svg))) {
     display: none;
 }
 
-[data-look="new"] :is(.mj_SystemNotice_icon, .mj_TrackerMissionNotice_flag, .mj_CoordinatorNotice_glyph) {
-    font-size: 11px;
-}
-
 [data-look="new"] :is(.mj_QuietLine, .mj_TrackerMissionNotice, .mj_SystemNotice_icon) svg {
-    width: 11px;
-    height: 11px;
+    width: var(--matron-type-label);
+    height: var(--matron-type-label);
     flex: none;
 }
 
@@ -977,16 +963,11 @@ Please see LICENSE files in the repository root for full details.
     color: var(--matron-status-failed);
 }
 
-[data-look="new"] .mj_CoordinatorNotice_twoLines .mj_CoordinatorNotice_text {
-    display: block;
-    white-space: nowrap;
-}
-
 [data-look="new"] :is(.mj_QuietNotice_text, .mj_QuietLine > span) {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    flex: 1;
+    text-align: start;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_QuietLine .mj_TextButton {
@@ -1280,12 +1261,24 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_Composer_wrapper {
+    z-index: 0;
     width: var(--mn-bar-width);
     box-sizing: border-box;
     margin: 0 auto var(--mn-pending-cap-gap);
     padding: var(--matron-space-4) var(--matron-space-5);
     border: 0;
     border-radius: var(--mn-pending-bar-radius);
+}
+
+/* Like the header controls, keep the foreground out of the backdrop-filter layer.
+   In iOS WebKit a resizing glass layer can leave stale paint behind editable text. */
+[data-look="new"] .mj_Composer_wrapper::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
     background: color-mix(in srgb, var(--matron-surface-card) var(--mn-glass-tint), transparent);
     box-shadow:
         inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
@@ -1295,8 +1288,16 @@ Please see LICENSE files in the repository root for full details.
     backdrop-filter: blur(var(--matron-glass-blur)) saturate(var(--matron-glass-saturation-ratio));
 }
 
+/* Turn off live blur before the textarea starts growing, without animating the
+   surface. Restore glass on blur, even when the bar still holds a draft. */
+[data-look="new"] .mj_Composer_wrapper:where(:has(.mj_ComposerInput_input:focus))::before {
+    background: var(--matron-surface-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
 @media (prefers-reduced-transparency: reduce) {
-    [data-look="new"] .mj_Composer_wrapper {
+    [data-look="new"] .mj_Composer_wrapper::before {
         background: var(--matron-surface-raised);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
@@ -1917,10 +1918,7 @@ Please see LICENSE files in the repository root for full details.
     font-size: var(--matron-type-meta);
     line-height: var(--matron-line-meta);
 }
-[data-look="new"] .mj_CoordinatorNotice_text {
-    font-size: var(--matron-type-label);
-    line-height: var(--matron-line-body-ratio);
-}
+
 @media (max-width: 599px) {
     [data-look="new"].mj_ChatView_body .mj_ComposerInput textarea.mj_ComposerInput_input::placeholder {
         line-height: inherit;
@@ -1970,30 +1968,56 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SystemGroupRow {
     list-style: none;
     min-width: 0;
+    margin-top: var(--matron-space-6);
 }
 
 [data-look="new"] .mj_SystemGroup {
     color: var(--matron-text-secondary);
     font-size: var(--matron-type-meta);
+    line-height: var(--matron-line-body-ratio);
     border-bottom: var(--matron-border-hair) solid var(--matron-line-default);
 }
 
 [data-look="new"] .mj_SystemGroup > summary {
     cursor: pointer;
     box-sizing: border-box;
-    align-content: center;
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    list-style: none;
     min-height: var(--matron-height-button);
-    padding: var(--matron-space-1) var(--matron-space-4);
+    padding: var(--matron-space-2) var(--matron-space-5);
 }
 
-[data-look="new"] .mj_SystemGroup > summary time {
-    float: right;
+[data-look="new"] .mj_SystemGroup > summary::-webkit-details-marker {
+    display: none;
+}
+
+[data-look="new"] .mj_SystemGroup > summary::before {
+    content: "›";
+    color: var(--matron-text-tertiary);
+    order: -2;
+}
+
+[data-look="new"] .mj_SystemGroup[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+[data-look="new"] .mj_SystemGroup > summary > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_SystemGroup > ol {
     padding: 0;
-    margin: 0;
+    margin: 0 0 0 var(--matron-space-5);
     list-style: none;
+    border-left: var(--matron-border-hair) solid var(--matron-line-default);
+}
+
+[data-look="new"] .mj_SystemGroup > ol > .mj_EventTile[data-layout="bubble"] {
+    margin: 0;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .markdown-body {
@@ -2003,23 +2027,21 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_EventTile_systemNotice :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine) {
     width: 100%;
     box-sizing: border-box;
-    background: transparent;
-    border-radius: 0;
     margin: 0;
-    padding: var(--matron-space-1) var(--matron-space-4);
-    gap: var(--matron-space-4);
-    font-size: var(--matron-type-meta);
-    color: var(--matron-text-secondary);
-}
-
-[data-look="new"] .mj_EventTile_systemNotice .mj_QuietLine_failed {
-    color: var(--matron-status-failed);
+    padding: var(--matron-space-2) var(--matron-space-4);
+    min-height: var(--matron-height-button);
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: var(--matron-space-4);
+    display: flex;
+    align-items: baseline;
+    gap: var(--matron-space-3);
+}
+
+[data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice_summary {
+    flex: 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_chevron {
@@ -2033,32 +2055,28 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_SystemRow_time {
     position: absolute;
     right: var(--matron-space-4);
-    top: var(--matron-space-1);
+    top: var(--matron-space-2);
     pointer-events: none;
 }
 
 [data-look="new"] :is(.mj_SystemRow_time, .mj_SystemGroup time, .mj_SystemNotice_time) {
     font-size: var(--matron-type-label);
     color: var(--matron-text-tertiary);
+    font-weight: 400;
+    line-height: var(--matron-line-body-ratio);
+    white-space: nowrap;
+    flex: none;
+    padding: 0;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice:has(.mj_SystemRow_time) :is(.mj_TrackerMissionNotice, .mj_QuietLine) {
-    padding-right: calc(var(--matron-space-7) * 4);
-}
-
-/* Standalone Coordinator notices share the existing system-card surface, while
-   retaining their native disclosure, navigation and notice semantics. */
-[data-look="new"] .mj_SystemCard,
-[data-look="new"][data-coordinator]
-    .mj_EventTile_systemNotice
-    :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
-[data-look="new"][data-coordinator] .mj_ChatView_messageList > .mj_SystemNotice {
-    border: var(--matron-border-hair) solid var(--matron-line-default);
-    background: var(--matron-surface-card);
-    border-radius: var(--matron-radius-card);
+    padding-right: calc(var(--matron-space-7) * 2 + var(--matron-space-4));
 }
 
 [data-look="new"] .mj_SystemCard {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    background: var(--matron-surface-card);
+    border-radius: var(--matron-radius-card);
     padding: var(--matron-space-4) var(--matron-space-6);
     color: var(--matron-text-primary);
     min-width: 0;
@@ -2205,28 +2223,6 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mn_CoordinatorAvatar .mn_CoordinatorGlyph_eye {
     fill: var(--matron-surface-selected);
 }
-[data-look="new"][data-coordinator]
-    .mj_EventTile_systemNotice
-    :is(.mj_SystemNotice, .mj_TrackerMissionNotice, .mj_QuietLine),
-[data-look="new"][data-coordinator] .mj_ChatView_messageList > .mj_SystemNotice {
-    padding-block: var(--matron-space-4);
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice_summary {
-    font-weight: 600;
-    color: var(--matron-text-primary);
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice summary:has(.mj_SystemNotice_chevron) {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-}
-[data-look="new"][data-coordinator] .mj_EventTile_systemNotice .mj_SystemNotice summary .mj_SystemNotice_chevron {
-    display: inline;
-}
-[data-look="new"][data-coordinator] .mj_SystemRow_time {
-    top: var(--matron-space-4);
-}
-
 [data-look="new"] .mj_SubagentCard {
     --mj-color-text-primary: var(--matron-text-primary);
     --mj-color-text-secondary: var(--matron-text-secondary);
@@ -2291,7 +2287,8 @@ Please see LICENSE files in the repository root for full details.
 }
 
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) {
-    padding-inline-start: 0;
+    --mn-list-padding: 0;
+    padding-inline-start: var(--mn-list-padding);
 }
 
 /* A 10px marker column and 4px gap, also for nested lists. Retain the native
@@ -2337,27 +2334,6 @@ Please see LICENSE files in the repository root for full details.
     content: counter(list-item) "." / "";
     font-size: var(--matron-type-label);
     line-height: 1lh;
-}
-
-/* A task checkbox is its own marker: it sits on the bullet edge, and wrapped
-   lines hang under the item text, not under the box. */
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown :is(ul, ol) > li.task-list-item {
-    --mn-task-box: 13px;
-    --mn-task-indent: calc(var(--mn-task-box) + var(--matron-space-3));
-    margin-inline-start: 0;
-    padding-inline-start: var(--mn-task-indent);
-    text-indent: calc(-1 * var(--mn-task-indent));
-}
-
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown li.task-list-item > input[type="checkbox"] {
-    inline-size: var(--mn-task-box);
-    block-size: var(--mn-task-box);
-    margin: 0 var(--matron-space-3) 0 0;
-}
-
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown li.task-list-item > :not(p:first-child, input),
-[data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown li.task-list-item :is(ul, ol, blockquote, pre, table) {
-    text-indent: 0;
 }
 
 [data-look="new"] .mj_EventTile_systemNotice .mj_SystemNotice[data-notice-kind="room_message"] {
@@ -2631,7 +2607,7 @@ Please see LICENSE files in the repository root for full details.
     margin-top: var(--mn-pending-bubble-pad-y);
 }
 [data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_QueuedReleaseCard) + .mj_EventTile_continuation,
-[data-look="new"] .mj_ChatView_timeline .mj_SystemGroup .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile {
+[data-look="new"] .mj_ChatView_timeline .mj_EventTile:has(.mj_ReplyCard) + .mj_EventTile:has(.mj_ReplyCard) {
     margin-top: var(--matron-space-4);
 }
 [data-look="new"] .mj_EventTile[data-self="false"] .mj_Markdown > :is(p, ul, ol) + :is(p, ul, ol) {
@@ -2799,4 +2775,41 @@ Please see LICENSE files in the repository root for full details.
 [data-look="new"] .mj_ChatView_timeline button.mj_TrackerCard .mj_TrackerCard_num {
     font-weight: 600;
     color: var(--matron-text-primary);
+}
+
+[data-look="new"] :is(.mj_SystemGroup > summary[data-running], .mj_QuietLine_running > summary)::after {
+    content: "";
+    order: -1;
+    width: var(--matron-space-2);
+    height: var(--matron-space-2);
+    border-radius: 50%;
+    background: var(--matron-status-working);
+    flex: none;
+    align-self: center;
+}
+
+[data-look="new"] .mj_SystemGroup .mj_SystemNotice_summary,
+[data-look="new"]
+    .mj_EventTile_systemNotice
+    .mj_SystemNotice:not(.mj_QuietLine_failed)
+    summary:hover
+    .mj_SystemNotice_summary {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_SystemNotice.mj_QuietLine_failed .mj_SystemNotice_icon {
+    display: inline;
+    color: var(--matron-status-failed);
+    font-size: var(--matron-type-meta);
+    font-weight: 700;
+}
+
+[data-look="new"] .mj_SystemGroup :is(.mj_QuietLine_failed > span, .mj_QuietLine_failed > summary) {
+    color: var(--matron-text-secondary);
+}
+
+[data-look="new"] .mj_SystemGroup :is(div.mj_QuietLine_failed, .mj_QuietLine.mj_QuietLine_failed > summary)::before {
+    content: "!";
+    color: var(--matron-status-failed);
+    font-weight: 700;
 }

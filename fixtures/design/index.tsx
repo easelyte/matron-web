@@ -63,7 +63,7 @@ import {
     chatsDemoItems,
     chatsDemoTasks,
 } from "./chats-demo";
-import { RICH_TEXT } from "./rich-text";
+import { RICH_TEXT, TASK_LIST } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
 import {
     opsDevices,
@@ -965,6 +965,17 @@ function mountChats(): void {
                           : {}),
                       ...(params.has("media") ? { title: "Landscapes", session_state: "idle" as const } : {}),
                       ...(params.has("systemDay") ? { title: "Coordinator", session_state: "idle" as const } : {}),
+                      ...(params.has("eventRows")
+                          ? {
+                                title: "Release checks",
+                                session_state: ["1", "steps"].includes(params.get("eventRows") || "")
+                                    ? "idle"
+                                    : "running",
+                                ...(params.has("eventRoom")
+                                    ? { participants: [11, 12], participant_convos: [selected, "room-bob"] }
+                                    : {}),
+                            }
+                          : {}),
                       ...(params.get("title") === "short" ? { title: "🐣 [3b] Release desk" } : {}),
                       ...(params.has("richTextChips")
                           ? {
@@ -1119,6 +1130,103 @@ function mountChats(): void {
               }
             : {}),
     };
+    if (params.has("eventRows")) {
+        let seq = 0;
+        const event = (type: string, payload: JournalEvent["payload"]): JournalEvent => ({
+            seq: ++seq,
+            ts: CHATS_DEMO_NOW - (20 - seq) * 60_000,
+            convo_id: selected,
+            sender: "agent:alice",
+            type,
+            payload,
+        });
+        const message = (body: string) => event("text", { body, from: "assistant" });
+        const notice = (kind: string, summary: string) => event("text", { body: summary, notice: { kind, summary } });
+        state.events = [
+            message("I’ll run the release checks on box-a."),
+            notice("handoff", "Idle 51 min — asked this session to refresh…"),
+            notice("compact", "Compacted — context now 3.7k/1m"),
+            notice("queue", "Delivered 1 queued message"),
+            message("The checks are back. I’ll review the results next."),
+            event("memory", { action: "saved", name: "Release checklist" }),
+            event("permission_request", { description: "Review the release?", request_id: "review-example" }),
+            event("text", { body: "⚠️ Could not deliver your message" }),
+        ];
+        const variant = params.get("eventRows");
+        const health = () => notice("routine", "Routine session-health");
+        const queue = () => notice("queue", "Delivered 1 queued message");
+        const fail = () => notice("error", "Bash failed");
+        const slow = (summary: string, id: string, description?: string) =>
+            event("text", { body: summary, notice: { kind: "slow_tool", summary, tool_use_id: id, description } });
+        if (variant === "steps") {
+            seq = 0;
+            state.events = [
+                health(),
+                ...[0, 45, 90, 135].map((seconds, i) => ({
+                    ...event("tool_output", { command: "check " + i, exit_code: 0 }),
+                    ts: CHATS_DEMO_NOW - 180_000 + seconds * 1000,
+                })),
+                queue(),
+            ];
+            state.events.at(-1)!.ts = CHATS_DEMO_NOW;
+        } else if (variant === "failed") {
+            seq = 0;
+            state.events = [
+                message("I’ll retry the release check."),
+                slow("Bash running (2m)", "retry"),
+                health(),
+                queue(),
+                message("The retry is in progress."),
+                health(),
+                fail(),
+                message("I’ll keep going."),
+                fail(),
+                queue(),
+            ];
+        } else if (variant === "live" || variant === "expanded") {
+            seq = 0;
+            const rename = (title: string) => event("mission", { action: "updated", num: 12, title });
+            state.events = [
+                { ...message("Can you check box-b as well?"), sender: "user:alice" },
+                message("I’m checking the release there now."),
+                slow("Bash running (45s)", "tests", "Running the tests"),
+                rename("Draft"),
+                health(),
+                health(),
+                rename("Release review"),
+                slow("Bash STILL running (6m 5s)", "tests", "Running the tests"),
+                notice("steps", "Ran 4 steps · 2 min"),
+            ];
+            if (variant === "expanded")
+                state.events.push(
+                    message("The laptop is ready for the next check."),
+                    event("memory", { action: "saved", name: "Release checklist" }),
+                    message("I’ll keep the checklist handy."),
+                    event("permission_request", { description: "Review the release?", request_id: "review-example" }),
+                    event("text", { body: "⚠️ Could not deliver your message" }),
+                );
+            // The harness can deliver a session completion without remounting the disclosure.
+            window.addEventListener("fixture-event-finished", () => {
+                const next = { ...client.getSnapshot() };
+                next.conversations = next.conversations.map((c) =>
+                    c.id === selected ? { ...c, session_state: "idle" } : c,
+                );
+                const fixture = client as unknown as { state: ClientState; emit(): void };
+                fixture.state = next;
+                fixture.emit();
+            });
+        }
+        if (variant !== "1") {
+            const lastSlow = [...state.events]
+                .reverse()
+                .find((e) => (e.payload.notice as { kind?: string })?.kind === "slow_tool");
+            if (lastSlow) {
+                const offset = CHATS_DEMO_NOW - lastSlow.ts;
+                state.events = state.events.map((e) => ({ ...e, ts: e.ts + offset }));
+            }
+        }
+        if (params.has("eventWork")) localStorage.setItem("matron.showTheWork", "true");
+    }
     if (params.has("sidebarSubagents")) {
         const template = state.conversations.find((conversation) => conversation.id === selected)!;
         const rows = [
@@ -1287,6 +1395,17 @@ function mountChats(): void {
                   : state.events;
         stub.refreshConversationTail = async () => false;
     }
+    // The same wrapping task list in agent and user messages.
+    if (params.has("taskBox") && !params.has("replyCards") && !params.has("itemPanel")) {
+        state.events = ["agent:alice", "user:alice"].map((sender, index) => ({
+            seq: index + 1,
+            convo_id: selected,
+            ts: CHATS_DEMO_NOW + index,
+            sender,
+            type: "text",
+            payload: { body: TASK_LIST, from: index ? "user" : "assistant" },
+        }));
+    }
     // A covering sub-chat, with a real child conversation and a local transcript.
     if (params.get("subchat") === "1") {
         const parent = state.conversations.find((conversation) => conversation.id === selected)!;
@@ -1302,7 +1421,7 @@ function mountChats(): void {
                           ts: CHATS_DEMO_NOW,
                           sender: "agent:alice",
                           type: "text",
-                          payload: { body: "Review complete." },
+                          payload: { body: params.has("taskBox") ? TASK_LIST : "Review complete." },
                       },
                   ]
                 : state.events;
@@ -1401,6 +1520,7 @@ function mountChats(): void {
         const mode = lane ? "long" : params.get("replyCards");
         const item = {
             ...chatsDemoItems()[0],
+            ...(params.has("taskBox") ? { body: TASK_LIST } : {}),
             ...(mode === "closed" ? { state: "closed" as const, resolution: "answered" as const, awaiting: null } : {}),
             title:
                 mode === "long"
@@ -1413,14 +1533,15 @@ function mountChats(): void {
             author: "agent" as const,
             device_id: 1,
             kind: "comment" as const,
-            body:
-                mode === "headings"
-                    ? "The example release is ready for review. ".repeat(5) +
-                      "\n\n## What it confirms:\n\n- The checks passed.\n- " +
-                      "The remaining checklist is ready. ".repeat(25)
-                    : mode === "long"
-                      ? "The example release is ready for review. ".repeat(25)
-                      : "The example release is ready. Shall we proceed?",
+            body: params.has("taskBox")
+                ? TASK_LIST
+                : mode === "headings"
+                  ? "The example release is ready for review. ".repeat(5) +
+                    "\n\n## What it confirms:\n\n- The checks passed.\n- " +
+                    "The remaining checklist is ready. ".repeat(25)
+                  : mode === "long"
+                    ? "The example release is ready for review. ".repeat(25)
+                    : "The example release is ready. Shall we proceed?",
             attachments:
                 mode === "images"
                     ? [1, 2, 3].map((i) => ({
@@ -1942,6 +2063,7 @@ function mountMemories(): void {
     const client = new MatronJournalClient();
     stubClient(client);
     const memories = memoriesDemo(now);
+    if (params.has("taskBox")) memories[0].body = TASK_LIST;
     const state: ClientState = {
         ...client.getSnapshot(),
         phase: "signed-in",
@@ -2157,7 +2279,11 @@ async function mountScreen(): Promise<void> {
             tracker.trackerItem = {
                 item: {
                     ...selectedItem,
-                    body: params.has("richText") ? RICH_TEXT : (opened?.item.body ?? selectedItem.body),
+                    body: params.has("taskBox")
+                        ? TASK_LIST
+                        : params.has("richText")
+                          ? RICH_TEXT
+                          : (opened?.item.body ?? selectedItem.body),
                     attachments: opened?.item.attachments ?? selectedItem.attachments,
                     comment_count: comments.length || selectedItem.comment_count,
                     last_comment_at: opened?.item.last_comment_at ?? selectedItem.last_comment_at,

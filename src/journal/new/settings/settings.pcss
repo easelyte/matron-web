@@ -861,8 +861,8 @@ Please see LICENSE files in the repository root for full details.
     text-align: end;
 }
 
-/* People is a pushed page in the phone layout, with its own back header.
-   The wide Settings pane and all other groups keep the shared layout. */
+/* The non-routed narrow layout keeps its People-specific header.
+   On the routed phone screen People uses the shared Settings header. */
 [data-look="new"] .mn_SetPeopleHead {
     display: none;
 }
@@ -1051,7 +1051,20 @@ Please see LICENSE files in the repository root for full details.
 
     [data-look="new"].mn_SettingsScreen :is(.mn_SetInlineAccount, .mn_SetInlineChats) .mj_SettingsSheet_row {
         min-height: calc(var(--matron-height-glass) + var(--matron-space-3));
+    }
+}
+
+/* The inline Account and New chats scale also applies to pushed groups, Developer,
+   navigation and search results on phones. Keep the wide pane's desktop scale,
+   even when a desktop window has a narrow Settings container. */
+@media (max-width: 599.9px) {
+    [data-look="new"] .mn_Settings .mj_SettingsSheet_row,
+    [data-look="new"] .mn_Settings :is(.mn_SetNav_item, .mn_SetResult, .mn_SetSignOut) {
         font-size: var(--matron-type-bar);
         line-height: var(--matron-line-body-ratio);
+    }
+
+    [data-look="new"] .mn_Settings .mn_SetResult {
+        min-height: var(--matron-height-glass);
     }
 }

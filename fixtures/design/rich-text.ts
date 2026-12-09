@@ -65,3 +65,10 @@ The application icon:
 | Web | 42 | Pass | Pending | Pass | Light | Retest | Pending |
 
 The matrix scrolls without moving the conversation.`;
+
+// A compact specimen with a task that wraps even in the desktop message lane.
+export const TASK_LIST = `Verification checklist
+
+- [x] Package built
+- [ ] Confirm the release notes, review the checklist, verify the build on each supported device, record the results, and share the summary with the team before the final review.
+- [ ] Record the outcome`;

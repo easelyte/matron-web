@@ -12,11 +12,12 @@ const prefix = process.argv.find((arg) => arg.startsWith("--prefix="))?.slice(9)
 const { base, server } = await serve();
 let count = 0;
 const failures = [];
-for (const [width, height] of [
-    [1440, 900],
-    [390, 844],
+for (const [width, height, engine] of [
+    [1440, 900, chromium],
+    [390, 844, chromium],
+    [390, 844, webkit],
 ]) {
-    const browser = await (width === 390 ? webkit : chromium).launch();
+    const browser = await engine.launch();
     try {
         for (const theme of ["light", "dark"]) {
             const { context, page } = await openPage(browser, {
@@ -27,7 +28,7 @@ for (const [width, height] of [
             });
             const check = (name, ok) => {
                 count++;
-                if (!ok) failures.push(`${width} ${theme}: ${name}`);
+                if (!ok) failures.push(`${engine.name()} ${width} ${theme}: ${name}`);
             };
             try {
                 if (width === 390) {
@@ -141,6 +142,79 @@ for (const [width, height] of [
                         "44 px model target, no iOS zoom",
                         !!modelTarget && modelTarget.height >= 44 && modelTarget.font >= 16,
                     );
+                }
+                // Measure the actual rows rather than a CSS declaration; pushed groups and
+                // the inline Developer control must use the same scale as Account/New chats.
+                const checkRows = async (name, locator) => {
+                    const metrics = await locator.evaluateAll((es) =>
+                        es
+                            .filter((e) => e.getBoundingClientRect().height > 0)
+                            .map((e) => ({
+                                font: getComputedStyle(e).fontSize,
+                                height: e.getBoundingClientRect().height,
+                            })),
+                    );
+                    check(
+                        `${name} row scale: ${JSON.stringify(metrics)}`,
+                        metrics.length > 0 &&
+                            metrics.every(
+                                (m) =>
+                                    m.font === (width === 390 ? "16px" : "13px") &&
+                                    m.height >= (width === 390 ? 44 : 40),
+                            ),
+                    );
+                };
+                const paneRows = page.locator(".mn_SetGroup .mj_SettingsSheet_row");
+                const back = page.locator(".mn_SetScreenBack");
+                if (width === 390) {
+                    await checkRows("Account", page.locator(".mn_SetInlineAccount .mj_SettingsSheet_row"));
+                    await checkRows("New chats", page.locator(".mn_SetInlineChats .mj_SettingsSheet_row"));
+                    await checkRows("Developer (inline)", page.locator(".mn_SetPhoneDeveloper .mj_SettingsSheet_row"));
+                    await checkRows("navigation", page.locator(".mn_SetNav_item"));
+                    await checkRows("Sign out", page.locator(".mn_SetSignOut"));
+                }
+                for (const group of ["coordinator", "appearance", "notifications", "devices"]) {
+                    await page.locator(`.mn_SetNav_item[data-group="${group}"]`).click();
+                    await paneRows.first().waitFor();
+                    await checkRows(group, paneRows);
+                    if (width === 390) await back.click();
+                }
+                if (width === 390) {
+                    const search = page.getByRole("searchbox", { name: "Search settings" });
+                    await search.fill("default");
+                    await page.locator(".mn_SetResult").first().waitFor();
+                    await checkRows("search results", page.locator(".mn_SetResult"));
+                    await search.fill("developer");
+                    await page.locator('.mn_SetGroup[data-group="developer"] .mj_SettingsSheet_row').waitFor();
+                    await checkRows("Developer (search)", paneRows);
+                    await back.click();
+                } else {
+                    await page.locator('.mn_SetNav_item[data-group="developer"]').click();
+                    await checkRows("Developer", paneRows);
+                }
+                await page.locator('.mn_SetNav_item[data-group="people"]').click();
+                const title = page.locator(".mn_SetHead_title");
+                check(
+                    "People uses the shared Settings header",
+                    (await title.textContent()) === (width === 390 ? "People" : "Settings"),
+                );
+                if (width === 390) {
+                    const titleBox = await title.boundingBox();
+                    const backBox = await back.boundingBox();
+                    check("People 20px title", (await title.evaluate((e) => getComputedStyle(e).fontSize)) === "20px");
+                    check(
+                        "People glass Back",
+                        (await back.evaluate(
+                            (e) =>
+                                e.classList.contains("mn_Glass") && e.getAttribute("aria-label") === "Back to Settings",
+                        )) &&
+                            backBox.width >= 44 &&
+                            backBox.height >= 44,
+                    );
+                    check("People title beside Back", titleBox.x >= backBox.x + backBox.width && titleBox.x < 80);
+                    check("No old People header", (await page.locator(".mn_SetPeopleHead").count()) === 0);
+                    await back.click();
+                    check("People Back returns to Settings", await page.locator(".mn_SetInlineAccount").isVisible());
                 }
                 if (full) {
                     if (width === 1440) await page.keyboard.press("Escape");

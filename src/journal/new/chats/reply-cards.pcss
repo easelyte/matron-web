@@ -139,7 +139,7 @@
     align-self: flex-start;
     margin: calc(-1 * var(--matron-space-2)) var(--reply-pad) var(--matron-space-4);
 }
-[data-look="new"] .mj_ReplyCard input {
+[data-look="new"] .mj_ReplyCard_form input {
     flex: 1;
     min-width: 0;
     box-sizing: border-box;
@@ -165,7 +165,7 @@
     [data-look="new"] .mj_PromptCard.mj_ReplyCard {
         width: 100%;
     }
-    [data-look="new"] .mj_ReplyCard input {
+    [data-look="new"] .mj_ReplyCard_form input {
         height: var(--reply-hit);
     }
     [data-look="new"] .mj_ReplyCard_actions > button,
@@ -206,14 +206,14 @@
 }
 [data-look="new"]
     .mj_ReplyCard_body:not(.mj_ReplyCard_expanded)
-    .mj_TrackerProse
+    .mj_TrackerProse:not(:has(.task-list-item))
     :is(h1, h2, h3, h4, h5, h6, p, ul, ol, li) {
     margin: 0;
     padding: 0;
 }
 [data-look="new"]
     .mj_ReplyCard_body:not(.mj_ReplyCard_expanded)
-    .mj_TrackerProse:has(> :is(h1, h2, h3, h4, h5, h6, ul, ol))
+    .mj_TrackerProse:has(> :is(h1, h2, h3, h4, h5, h6, ul, ol)):not(:has(.task-list-item))
     :is(h1, h2, h3, h4, h5, h6, p, ul, ol, li) {
     display: inline;
     font-size: inherit;
@@ -222,17 +222,20 @@
 [data-look="new"] .mj_ReplyCard_body:not(.mj_ReplyCard_expanded) .mj_TrackerProse :is(h1, h2, h3, h4, h5, h6) {
     font-weight: 600;
 }
-[data-look="new"] .mj_ReplyCard_body:not(.mj_ReplyCard_expanded) .mj_TrackerProse li::before {
+[data-look="new"]
+    .mj_ReplyCard_body:not(.mj_ReplyCard_expanded)
+    .mj_TrackerProse:not(:has(.task-list-item))
+    li::before {
     content: " · ";
 }
 
 /* Like the message bar, only a phone viewport needs 16px text to avoid focus zoom. */
 @media (max-width: 599px) {
-    [data-look="new"] .mj_ReplyCard input {
+    [data-look="new"] .mj_ReplyCard_form input {
         font-size: var(--matron-type-bar);
         line-height: var(--reply-field-line-phone);
     }
-    [data-look="new"] .mj_ReplyCard input:where([data-phone-home-screen] *) {
+    [data-look="new"] .mj_ReplyCard_form input:where([data-phone-home-screen] *) {
         line-height: var(--reply-field-line-installed);
     }
 }

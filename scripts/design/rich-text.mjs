@@ -569,11 +569,16 @@ try {
                             const range = document.createRange();
                             range.selectNodeContents(extra);
                             const lines = [...range.getClientRects()];
-                            const box = item.querySelector("input");
+                            const firstText = [...item.childNodes].find(
+                                (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
+                            );
+                            const first = document.createRange();
+                            first.setStart(firstText, firstText.textContent.search(/\S/));
+                            first.setEnd(firstText, firstText.length);
                             const wrap = {
                                 lines: new Set(lines.map((r) => Math.round(r.top))).size,
                                 hang: Math.min(...lines.map((r) => r.left)),
-                                text: box.getBoundingClientRect().right + parseFloat(getComputedStyle(box).marginRight),
+                                text: first.getClientRects()[0].left,
                             };
                             extra.remove();
                             return {

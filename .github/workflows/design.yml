@@ -103,6 +103,7 @@ jobs:
             - run: pnpm design:chat-header --strict
             - run: pnpm design:chat-header-fold --strict
             - run: pnpm design:rich-text
+            - run: pnpm design:task-list
             - run: pnpm design:rich-text-chips --strict
             - run: pnpm design:chat-media --strict
             - run: pnpm design:chat-sender-gap --strict
@@ -178,6 +179,7 @@ jobs:
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:reply-cards --strict
             - run: pnpm design:system-lines
+            - run: pnpm design:event-rows --strict
             - run: pnpm design:menus --strict
             - run: node scripts/design/tasks-empty.mjs --strict
             - run: pnpm design:empty-states --strict
