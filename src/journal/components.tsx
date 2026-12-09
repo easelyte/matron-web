@@ -10732,7 +10732,10 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                         <FeedbackContext.Provider value={showFeedback}>
                             {app}
                             {phoneHomeScreen &&
-                                createPortal(<div aria-hidden="true" className="mn_ShellStatusEdge" />, document.body)}
+                                createPortal(
+                                    <div aria-hidden="true" className="mn_ShellStatusEdge" data-look="new" />,
+                                    document.body,
+                                )}
                             {chatsSkin ? (
                                 <chatsSkin.FeedbackHost
                                     client={client}

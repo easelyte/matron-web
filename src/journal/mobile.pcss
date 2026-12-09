@@ -27,7 +27,7 @@ Please see LICENSE files in the repository root for full details.
    over the safe-area band, header controls or modal scrims (also at inset 0).
    The reserved band is still painted by the active surface. */
 @media (max-width: 599px) {
-    .mn_ShellStatusEdge {
+    .mn_ShellStatusEdge[data-look="new"] {
         position: fixed;
         inset: 0 0 auto;
         height: max(var(--matron-space-6), env(safe-area-inset-top, 0px));
