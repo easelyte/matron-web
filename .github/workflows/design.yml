@@ -102,6 +102,7 @@ jobs:
             - run: pnpm design:chat-header --strict
             - run: pnpm design:chat-header-fold --strict
             - run: pnpm design:rich-text
+            - run: pnpm design:task-list
             - run: pnpm design:rich-text-chips --strict
             - run: pnpm design:chat-media --strict
             - run: pnpm design:chat-sender-gap --strict
