@@ -118,6 +118,20 @@ describe("the new frame's tab bar chunk", () => {
         expect(container.querySelector(".mn_CoordinatorGlyph")).toBeNull();
     });
 
+    it("mounts the installed status sample even when the tab bar chunk fails", async () => {
+        const original = Object.getOwnPropertyDescriptor(navigator, "standalone");
+        Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+        try {
+            setLook("shell", "new");
+            await act(async () => root.render(<MatronApp client={signedInClient()} />));
+            expect(wrapper().dataset.tabbar).toBe("failed");
+            expect(document.querySelector(".mn_ShellStatusEdge")?.parentElement).toBe(document.body);
+        } finally {
+            if (original) Object.defineProperty(navigator, "standalone", original);
+            else Reflect.deleteProperty(navigator, "standalone");
+        }
+    });
+
     it("is fetched again when the browser comes back online, and the tab bar returns", async () => {
         setLook("shell", "new");
         await act(async () => root.render(<MatronApp client={signedInClient()} />));

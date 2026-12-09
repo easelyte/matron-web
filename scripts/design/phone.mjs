@@ -716,7 +716,7 @@ export async function openPhone(
     browser,
     base,
     page,
-    { size, theme, now, standalone = false, insets = INSETS, device },
+    { size, theme, now, standalone = false, insets = INSETS, device, timeout },
 ) {
     const isWebKit = browser.browserType().name() === "webkit";
     const context = await browser.newContext({
@@ -732,6 +732,7 @@ export async function openPhone(
         serviceWorkers: "block",
     });
     if (standalone) await context.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+    if (timeout) context.setDefaultTimeout(timeout);
     const tab = await context.newPage();
     const host = new URL(base).host;
     const errors = [];
@@ -774,14 +775,19 @@ export async function openPhone(
         const cdp = await context.newCDPSession(tab);
         await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
     }
-    if (now) await tab.clock.setFixedTime(new Date(now));
-    await tab.goto(`${base}/?${page.params}&theme=${theme}&platform=web&${LOOKS}`);
-    await tab.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 30_000 });
-    await tab.evaluate(() => document.fonts.ready);
-    if (page.go) await page.go(tab);
-    await tab.locator(page.wait).first().waitFor();
-    await settle(tab);
-    return { context, tab, errors };
+    try {
+        if (now) await tab.clock.setFixedTime(new Date(now));
+        await tab.goto(`${base}/?${page.params}&theme=${theme}&platform=web&${LOOKS}`);
+        await tab.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 30_000 });
+        await tab.evaluate(() => document.fonts.ready);
+        if (page.go) await page.go(tab);
+        await tab.locator(page.wait).first().waitFor();
+        await settle(tab);
+        return { context, tab, errors };
+    } catch (error) {
+        await context.close();
+        throw error;
+    }
 }
 
 async function main() {

@@ -144,6 +144,7 @@ describe("the app frame look switch", () => {
         setLook("shell", "new");
         await render(signedInClient([convo("c1")]));
         expect(wrapper().dataset.shell).toBe("new");
+        expect(document.body.querySelector(".mn_ShellStatusEdge")).toBeNull();
         expect(wrapper().dataset.tabbar).toBe("on");
         expect(container.querySelector('[data-testid="nav-rail"] button[data-nav="conversations"]')!.textContent).toBe(
             "Chats",
@@ -155,6 +156,32 @@ describe("the app frame look switch", () => {
             "more",
         ]);
         expect(tab("chats").getAttribute("aria-current")).toBe("page");
+    });
+
+    it("keeps the installed status-edge sample outside the shell across navigation", async () => {
+        const original = Object.getOwnPropertyDescriptor(navigator, "standalone");
+        Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+        try {
+            setLook("shell", "new");
+            const client = signedInClient([convo("c1")]);
+            await render(client);
+            const edge = document.body.querySelector(".mn_ShellStatusEdge");
+            expect(edge?.parentElement).toBe(document.body);
+            expect(edge?.getAttribute("aria-hidden")).toBe("true");
+            expect(wrapper().querySelector(".mn_ShellStatusEdge")).toBeNull();
+            await act(async () => {
+                (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                    selectedConversationId: "c1",
+                });
+            });
+            expect(wrapper().dataset.tabbar).toBeUndefined();
+            expect(document.body.querySelector(".mn_ShellStatusEdge")).toBe(edge);
+            await act(async () => root.render(null));
+            expect(document.body.querySelector(".mn_ShellStatusEdge")).toBeNull();
+        } finally {
+            if (original) Object.defineProperty(navigator, "standalone", original);
+            else Reflect.deleteProperty(navigator, "standalone");
+        }
     });
 
     it("hides the tab bar on an open chat and shows it on the list", async () => {

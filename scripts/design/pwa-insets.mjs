@@ -23,7 +23,7 @@ assert.match(entry, /viewport-fit=cover/);
 // the top env inset is zero, while the bottom 34px remains inside the page.
 const screenHeight = 852;
 const statusHeight = 54;
-const shots = process.argv[2];
+const shots = process.argv.slice(2).find((arg) => !arg.startsWith("--"));
 if (shots) fs.mkdirSync(shots, { recursive: true });
 ensureDesign();
 const { server, base } = await serve();
@@ -93,6 +93,8 @@ try {
                 const title = rect(titleNode);
                 const search = rect(box(".mn_ShellSearch"));
                 const frame = document.querySelector(".mj_App_wrapper");
+                const edge = box(".mn_ShellStatusEdge");
+                const edgeStyle = edge && getComputedStyle(edge);
                 const css = field && getComputedStyle(field);
                 const placeholder = field && getComputedStyle(field, "::placeholder");
                 return {
@@ -109,7 +111,8 @@ try {
                     composerBottom: composer && innerHeight - composer.bottom,
                     titleTop: title?.top,
                     titleLineHeight: titleNode && getComputedStyle(titleNode).lineHeight,
-                    titleTextLineHeight: titleNode?.querySelector(".mj_ChatHeader_truncated") &&
+                    titleTextLineHeight:
+                        titleNode?.querySelector(".mj_ChatHeader_truncated") &&
                         getComputedStyle(titleNode.querySelector(".mj_ChatHeader_truncated")).lineHeight,
                     headerHeight: rect(box(".mj_ChatHeader"))?.height,
                     titleVisible:
@@ -117,6 +120,14 @@ try {
                         [title.top + 1, title.bottom - 1].every((y) =>
                             titleNode.contains(document.elementFromPoint(title.left + title.width / 2, y)),
                         ),
+                    statusEdge: edge && {
+                        top: rect(edge).top,
+                        width: rect(edge).width,
+                        height: rect(edge).height,
+                        position: edgeStyle.position,
+                        color: edgeStyle.backgroundColor,
+                        clip: edgeStyle.backgroundClip,
+                    },
                     frameTop: rect(frame)?.top,
                     framePadding: getComputedStyle(frame).paddingTop,
                     documentBand: getComputedStyle(document.documentElement).backgroundColor,
@@ -155,7 +166,13 @@ try {
                 check(() => assert.equal(facts.bottom, 18, "tab bottom"));
                 check(() => assert.equal(facts.searchBottom, 18, "search bottom"));
                 check(() => assert.equal(facts.tabHeight, 62, "tab height"));
-                check(() => assert.match(facts.tabColor, /\/ 0\.\d+\)|rgba\(/, "tab bar is translucent glass, not a flat strip"));
+                check(() =>
+                    assert.match(
+                        facts.tabColor,
+                        /\/ 0\.\d+\)|rgba\(/,
+                        "tab bar is translucent glass, not a flat strip",
+                    ),
+                );
             } else {
                 check(() => assert.equal(facts.tabHeight, undefined, "tabs hidden on chat"));
                 check(() => assert.equal(facts.searchBottom, undefined, "search hidden on chat"));
@@ -167,7 +184,13 @@ try {
                 check(() => assert.equal(facts.titleLineHeight, "18px", "whole-pixel title line"));
                 check(() => assert.equal(facts.titleTextLineHeight, facts.titleLineHeight, "text inherits line box"));
                 check(() => assert.ok(Number.isInteger(facts.headerHeight), "whole-pixel header height"));
-                check(() => assert.equal(facts.composerBottom, 16, "message bar as far above the bottom edge as in from the sides"));
+                check(() =>
+                    assert.equal(
+                        facts.composerBottom,
+                        16,
+                        "message bar as far above the bottom edge as in from the sides",
+                    ),
+                );
                 check(() => assert.equal(facts.composerHeight, 60, "composer height"));
                 check(() => assert.equal(facts.fieldHeight, 44, "field height"));
                 check(() => assert.equal(facts.composerPaddingTop, "8px"));
@@ -191,6 +214,21 @@ try {
             check(() => assert.equal(facts.documentBand, facts.band));
             check(() => assert.equal(facts.theme, color));
             check(() => assert.equal(facts.framePadding, "0px"));
+            // A zero env() inset still needs a nonempty native top-edge colour sample.
+            check(() =>
+                assert.deepEqual(
+                    facts.statusEdge,
+                    {
+                        top: 0,
+                        width: 393,
+                        height: 12,
+                        position: "fixed",
+                        color: rgb,
+                        clip: "text",
+                    },
+                    "native top-edge sample with browser-owned status band",
+                ),
+            );
             if (name !== "chats") {
                 await page.evaluate(() => {
                     const viewport = window.visualViewport;

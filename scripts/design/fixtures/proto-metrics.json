@@ -45,6 +45,9 @@
                         "radius": ["50%", "50%", "50%", "50%"],
                         "width": 6
                     },
+                    "phone-header-search-gap": {
+                        "verticalGap": 12
+                    },
                     "row": {
                         "background": {
                             "rgb": "rgb(20, 26, 36)",
@@ -116,6 +119,9 @@
                         "height": 6,
                         "radius": ["50%", "50%", "50%", "50%"],
                         "width": 6
+                    },
+                    "phone-header-search-gap": {
+                        "verticalGap": 12
                     },
                     "row": {
                         "background": {
