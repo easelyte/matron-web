@@ -124,26 +124,6 @@ Please see LICENSE files in the repository root for full details.
         --mn-phone-tab-bottom: min(18px, env(safe-area-inset-bottom, 0px));
     }
 
-    /* iOS's native scroll-edge blur can extend below the status bar. WebKit
-       samples the top-centre of a full-width fixed/sticky box for its solid
-       colour extension (LocalFrameView::fixedContainerEdges). The normal-flow
-       frame background alone does not qualify. The sampler's fast path reads
-       background-color for boxes over 10px tall, including when the native
-       status band is outside the viewport (env top = 0). Clip the empty box's
-       paint to text so it never covers header ink or controls; the frame
-       already paints the actual safe-area band. No filter or promotion of
-       foreground content is needed. */
-    .mn_ShellStatusEdge {
-        position: fixed;
-        inset: 0 0 auto;
-        height: max(var(--matron-space-6), env(safe-area-inset-top, 0px));
-        z-index: 1;
-        pointer-events: none;
-        background-color: var(--matron-surface-page);
-        -webkit-background-clip: text;
-        background-clip: text;
-    }
-
     /* Installed root headers share the prototype's 8 + 44px row, measured
        from the end of the system status band, not from the screen edge. */
     [data-phone-home-screen]

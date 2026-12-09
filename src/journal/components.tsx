@@ -10625,7 +10625,6 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     data-chat-list={shellLook === "new" && !shellChatListShown(state) ? "hidden" : undefined}
                     data-tasks={tasksLook ? "new" : undefined}
                 >
-                    {phoneHomeScreen && <div aria-hidden="true" className="mn_ShellStatusEdge" />}
                     {!connectionInChat && <ConnectionBanner client={client} state={state} skin={chatsSkin} />}
                     <UpdatePrompt skin={chatsSkin} />
                     {newShell && shortcutSheetOpen && <ShortcutSheet onClose={() => setShortcutSheetOpen(false)} />}
@@ -10732,6 +10731,8 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                     <ChatsLookContext.Provider value={chatsSkin}>
                         <FeedbackContext.Provider value={showFeedback}>
                             {app}
+                            {phoneHomeScreen &&
+                                createPortal(<div aria-hidden="true" className="mn_ShellStatusEdge" />, document.body)}
                             {chatsSkin ? (
                                 <chatsSkin.FeedbackHost
                                     client={client}

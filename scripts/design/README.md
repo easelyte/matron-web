@@ -19,7 +19,7 @@ pnpm design:shell          # the new app frame at each width step: .design-out/s
 pnpm design:phone          # the new frame's screens at iPhone sizes: overflow, taps, insets, dark
 pnpm design:phone-scroll --webkit # installed phone root and vertical scroll ranges at 390 and 375
 pnpm design:ios-tap        # WebKit + iPhone touch profile; install WebKit with Playwright first
-pnpm design:header-sharp   # installed phone headers: glass behind unfiltered title and glyphs
+pnpm design:header-sharp   # installed phone headers, including native status-edge selection across sheets and portals
 pnpm design:composer-width # the message bar = its chat column less the prototype's gutters, six widths, five views
 pnpm design:chat-lane --strict # full-width lane, prose measure and narrow-layout regression
 pnpm design:rail           # the new frame's rail vs the prototype's numbers; --strict fails on any
@@ -27,6 +27,13 @@ pnpm design:icons         # every mapped icon on the new look's screens vs the p
 pnpm design:pwa            # after pnpm build: installable manifest, no API or journal caching
 pnpm design:self-test      # every check must fail on a value made wrong on purpose
 ```
+
+- **Header sharpness.** The WebKit iPhone profiles exercise both phone sizes and themes with
+  the installed safe-area insets, plus zero top inset for item detail routes. The status-edge
+  check probes the top-centre hit even through pointer-transparent layers, so a mounted but
+  covered colour sample fails. Use `--only name,name` to focus on surfaces and `--zero-top`
+  to use browser-owned status chrome for the entire selected matrix. The harness checks the
+  CSS/DOM prerequisite, not the native iOS compositor itself.
 
 - **iOS taps.** `design:ios-tap` uses Playwright WebKit's iPhone 13 device profile and
   touch taps (not mouse clicks). It checks navigation and opening actions on the new-look

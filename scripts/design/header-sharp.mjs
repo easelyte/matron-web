@@ -13,9 +13,10 @@ Please see LICENSE files in the repository root for full details.
 import assert from "node:assert/strict";
 import { chromium, devices, webkit } from "@playwright/test";
 import { ensureDesign, serve } from "./lib.mjs";
-import { openPhone, PAGES, SIZES, INSETS } from "./phone.mjs";
+import { openPhone, SIZES, INSETS } from "./phone.mjs";
+import { EDGE_PAGES, checkStatusEdge } from "./header-edge.mjs";
 
-const cases = [
+const titles = [
     ["chat", ".mj_ChatHeader_heading", [".mj_ChatHeader .mj_BackButton", ".mj_HeaderControls"]],
     ["coordinator", ".mj_ChatHeader_heading", [".mj_HeaderControls"]],
     ["chats", ".mj_ConversationListTitle", [".mj_ConversationListHeaderActions"]],
@@ -30,38 +31,73 @@ const cases = [
     ["project", ".mn_PageTitle", [".mn_PageHead .mn_Back", ".mn_PageHead > .mn_IconButton"]],
     ["mission", ".mn_PageTitle", [".mn_PageHead .mn_Back", ".mn_PageHead > .mn_IconButton"]],
     ["viewer-wide", ".mj_MediaViewer_name", [".mj_MediaViewer_download", ".mj_MediaViewer_close"]],
+    ["for-you-item-opened", ".mj_TrackerItemHead_kind", [".mj_TrackerBack", ".mj_TrackerMenu_button"]],
+    ["task", ".mj_TrackerItemHead_kind", [".mj_TrackerMenu_button"]],
+    ["mission-item", ".mj_TrackerItemHead_kind", [".mj_TrackerBack", ".mj_TrackerMenu_button"]],
+    ["project-item", ".mj_TrackerItemHead_kind", [".mj_TrackerBack", ".mj_TrackerMenu_button"]],
 ];
 
 ensureDesign();
 const { server, base } = await serve();
 const browser = await (process.argv.includes("--chromium") ? chromium : webkit).launch();
 const failures = [];
-const roots = new Set(["chats", "chat", "coordinator", "for-you", "tasks", "projects", "more"]);
+const overlapTitles = new Set([
+    "chats",
+    "chat",
+    "coordinator",
+    "for-you",
+    "tasks",
+    "projects",
+    "more",
+    "for-you-item",
+    "for-you-item-opened",
+    "task",
+    "mission-item",
+    "project-item",
+]);
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1].split(",") : null;
-try {
-    for (const [name, title, pills] of cases) {
+// Each context is isolated (theme, fixture and insets). Keep the wider
+// matrix practical in the design CI job with a small bounded pool.
+const queue = Object.entries(EDGE_PAGES);
+let checked = 0;
+async function worker() {
+    for (;;) {
+        const next = queue.shift();
+        if (!next) return;
+        const [name, fixture] = next;
+        const [, title, pills = []] = titles.find(([key]) => key === name) || [];
         if (only && !only.includes(name)) continue;
-        const runs = (roots.has(name) ? SIZES : [SIZES[0]]).flatMap((size) =>
-            ["light", "dark"].map((theme) => ({ size, theme })),
+        const topInsets = process.argv.includes("--zero-top")
+            ? [0]
+            : ["for-you-item", "for-you-item-opened", "task", "mission-item", "project-item"].includes(name)
+              ? [INSETS.top, 0]
+              : [INSETS.top];
+        const runs = SIZES.flatMap((size) =>
+            ["light", "dark"].flatMap((theme) => topInsets.map((top) => ({ size, theme, top }))),
         );
-        for (const { size, theme } of runs) {
-            const key = `${name} ${size.width} ${theme}`;
+        for (const { size, theme, top } of runs) {
+            const key = `${name} ${size.width} ${theme}${top === 0 ? " top=0" : ""}`;
             let context;
+            checked++;
             try {
-                const opened = await openPhone(browser, base, PAGES[name], {
+                const opened = await openPhone(browser, base, fixture, {
                     size,
-                    insets: INSETS,
+                    insets: { ...INSETS, top },
                     device: devices["iPhone 13"],
                     standalone: true,
                     theme,
                     now: "2026-06-10T10:42:00Z",
+                    timeout: 12000,
                 });
                 ({ context } = opened);
                 const { tab, errors } = opened;
                 assert.equal(await tab.locator(".mj_App_wrapper").getAttribute("data-phone-home-screen"), "");
+                const edge = await checkStatusEdge(tab);
+                console.log(`${key}: sample ${edge.winner}, page ${edge.expected}`);
                 const problems = await tab.evaluate(
                     ({ title, pills, nativeEdge }) => {
                         const issues = [];
+                        if (!title) return issues;
                         const filtered = (css) =>
                             [css.backdropFilter, css.webkitBackdropFilter].some((v) => v && v !== "none");
                         const visible = (el) => {
@@ -207,41 +243,6 @@ try {
                             }
                         };
 
-                        // The iOS blur is native, not a DOM element. Check the
-                        // prerequisite for WebKit's top colour extension: a
-                        // viewport-constrained, full-width, >10px solid sample.
-                        // The app's empty edge uses background-clip:text to
-                        // supply colour without painting over any glyph.
-                        if (nativeEdge) {
-                            const edge = document.querySelector(".mn_ShellStatusEdge");
-                            const css = edge && getComputedStyle(edge);
-                            const r = edge?.getBoundingClientRect();
-                            const frame = document.querySelector(".mj_App_wrapper");
-                            if (
-                                !edge ||
-                                css.position !== "fixed" ||
-                                r.top !== 0 ||
-                                r.left !== 0 ||
-                                r.right !== innerWidth ||
-                                r.height <= 10 ||
-                                css.backgroundColor !== getComputedStyle(frame).backgroundColor ||
-                                css.backgroundClip !== "text" ||
-                                effect(css) ||
-                                promoted(css) ||
-                                css.pointerEvents !== "none" ||
-                                edge.textContent !== ""
-                            )
-                                issues.push("missing sharp native status edge colour sample");
-                            else {
-                                // WebKit's first fixed-edge hit test ignores pointer-events.
-                                // Temporarily enable hit testing on our noninteractive sample
-                                // to verify it is the top-centre surface in the rendered page.
-                                edge.style.pointerEvents = "auto";
-                                const hit = document.elementFromPoint(innerWidth / 2, 4);
-                                edge.style.removeProperty("pointer-events");
-                                if (hit !== edge) issues.push("native status edge sample covered at top centre");
-                            }
-                        }
                         const check = (selector, glass) => {
                             const elements = [...document.querySelectorAll(selector)].filter(visible);
                             if (!elements.length) issues.push(`missing ${selector}`);
@@ -284,12 +285,16 @@ try {
                             }
                         };
                         check(title, false);
+                        if (title === ".mj_TrackerItemHead_kind") {
+                            check(".mj_TrackerDetail_head .mj_TrackerStatusPill", false);
+                            check(".mj_TrackerDetail_head .mj_TrackerItemHead_age", false);
+                        }
                         pills.forEach((selector) => check(selector, true));
                         return issues;
                     },
-                    { title, pills, nativeEdge: roots.has(name) },
+                    { title, pills, nativeEdge: overlapTitles.has(name) },
                 );
-                assert.deepEqual([...problems, ...errors], []);
+                assert.deepEqual([...edge.problems, ...problems, ...errors], []);
                 if (name === "chats" || name === "for-you") {
                     if (name === "for-you") await tab.getByRole("button", { name: "Search For you" }).click();
                     const gap = await tab.evaluate((name) => {
@@ -307,15 +312,20 @@ try {
                 console.log(`${key}: PASS`);
             } catch (error) {
                 failures.push(`${key}: ${error.message}`);
+                console.error(`${key}: FAIL — ${error.message}`);
             } finally {
                 await context?.close();
             }
         }
     }
+}
+try {
+    await Promise.all(Array.from({ length: 3 }, () => worker()));
 } finally {
     await browser.close();
     server.close();
 }
+console.log(`Header sharpness: ${checked - failures.length}/${checked} cases passed.`);
 if (failures.length) {
     console.error(failures.join("\n"));
     process.exitCode = 1;
