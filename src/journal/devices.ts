@@ -12,7 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * refuse or warn before a round trip.
  */
 
-import type { DeviceDTO } from "./types";
+import type { BoxStatus, DeviceDTO } from "./types";
 
 /** The journal's cap on a device name (after trimming). */
 export const DEVICE_NAME_MAX = 40;
@@ -200,4 +200,25 @@ export function deviceCaption(device: DeviceDTO, now = Date.now()): string {
 
 export function deviceLabel(device: Pick<DeviceDTO, "name">): string {
     return device.name?.trim() ? device.name : "Unnamed device";
+}
+
+/** Boxes and box pickers show only agents with evidence of running a box.
+ * The device report has recent activity, not a lifetime session count; the conversation
+ * roster supplies evidence of older sessions when available.
+ */
+export function isBoxDevice(
+    device: DeviceDTO,
+    live?: Record<number, BoxStatus>,
+    sessionBoxes?: ReadonlySet<number>,
+): boolean {
+    if (device.kind !== "agent") return false;
+    const hasReport = (status: BoxStatus | undefined): boolean =>
+        Boolean(
+            status?.vitals ||
+            (status?.activity?.live_sessions ?? 0) > 0 ||
+            status?.activity?.last_hour.some((entry) => entry.sessions > 0),
+        );
+    return (
+        hasReport(device.status) || hasReport(live?.[device.device_id]) || Boolean(sessionBoxes?.has(device.device_id))
+    );
 }

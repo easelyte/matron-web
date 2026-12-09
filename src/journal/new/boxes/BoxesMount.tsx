@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 /*
  * Mounts the new Boxes screen on the Ops page: the page's own GET /devices list (fetched and
- * refreshed by OpsPane), merged with the live `box_status` frames and the per-box defaults the
+ * refreshed by BoxesPage), merged with the live `box_status` frames and the per-box defaults the
  * client keeps. No timers here: `now`
  * is the page's clock. Wake asks the box once (the journal boots a box a request is aimed at); a box
  * that turns out to be awake already reloads the roster, and while a wake is pending the roster is

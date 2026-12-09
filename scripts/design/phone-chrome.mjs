@@ -98,7 +98,7 @@ const NAV_HEADERS = {
     "for-you": ".mn_FyHeader",
     "for-you-item": ".mj_TrackerDetail_head",
     more: ".mn_ShellMore_title",
-    ops: ".mj_OpsPane_top",
+    ops: ".mj_BoxesPage_top",
     settings: ".mn_SetHead",
     "settings-group": ".mn_SetHead",
     "settings-people": ".mn_SetPeopleHead",
@@ -259,7 +259,7 @@ async function facts(tab) {
                 return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
             };
             const history = [...document.querySelectorAll(".mn_ShellHistory")].filter(shown).filter(foreground);
-            const trackerBands = [...document.querySelectorAll(".mj_TrackerPane_top:not(.mj_OpsPane_top)")]
+            const trackerBands = [...document.querySelectorAll(".mj_TrackerPane_top:not(.mj_BoxesPage_top)")]
                 .filter(shown)
                 .filter(foreground);
             return {

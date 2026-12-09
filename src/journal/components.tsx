@@ -100,7 +100,7 @@ import {
     CoordinatorChooserSheet,
     MintedInviteSheet,
     MediaBrowserSheet,
-    OpsPane,
+    BoxesPage,
     RoutinesSheet,
     SettingsSheet,
     TrackerPane,
@@ -10589,7 +10589,7 @@ function SignedInApp({ client, state }: { client: MatronJournalClient; state: Cl
                             ) : state.trackerView?.open ? (
                                 <TrackerPane client={client} state={state} />
                             ) : state.opsView?.open ? (
-                                <OpsPane client={client} state={state} />
+                                <BoxesPage client={client} state={state} />
                             ) : channelsOn && state.channelsView?.open ? (
                                 <ChannelsMount client={client} state={state} detail={channelChat ? chatView : null} />
                             ) : state.selectedConversationId ? (

@@ -39,10 +39,6 @@
         "colour": 0,
         "spacing": 4
     },
-    "src/journal/ops.pcss": {
-        "colour": 0,
-        "spacing": 8
-    },
     "src/journal/shell.pcss": {
         "colour": 4,
         "spacing": 114

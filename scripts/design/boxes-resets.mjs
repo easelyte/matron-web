@@ -32,6 +32,17 @@ try {
         try {
             await page.getByRole("button", { name: "Boxes", exact: true }).click();
             await page.locator(".mn_BxAccount").first().waitFor();
+            check(`${name} only real boxes`, (await page.locator(".mn_Boxes_count").textContent()) === "3 boxes");
+            check(
+                `${name} no scripts or unreported agents`,
+                !(await page.locator(".mn_Boxes").innerText()).match(/box-c scripts|box-d unreported/),
+            );
+            check(
+                `${name} no outer box tabs, refresh or health cards`,
+                (await page
+                    .locator('[aria-label="Box"], .mj_BoxesPage_top button:has-text("Refresh"), [data-spec^="ops."]')
+                    .count()) === 0,
+            );
             const m = await page.evaluate(() =>
                 [...document.querySelectorAll(".mn_BxAccount")].map((account) => {
                     const reset = account.querySelector(".mn_BxAccount_label .mn_BxAccount_reset");

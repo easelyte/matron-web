@@ -1,0 +1,69 @@
+/*
+Copyright 2026 Matron Contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+Please see LICENSE files in the repository root for full details.
+*/
+
+.mj_BoxesPage_body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-color: var(--matron-line-default) transparent;
+    container: ops / inline-size;
+}
+
+.mj_BoxesPage_column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mj-space-6x);
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: var(--mj-space-5x) var(--mj-space-6x) var(--mj-space-12x);
+}
+
+@container ops (max-width: 560px) {
+    .mj_BoxesPage_column {
+        gap: var(--mj-space-5x);
+        padding: var(--mj-space-4x) var(--mj-space-3x) var(--mj-space-10x);
+    }
+}
+
+/* On phones the module already owns the title. Keep only the close control on that
+   same line, not a second navigation band. The tab bar and page Back handle navigation. */
+@media (max-width: 700px) {
+    [data-shell="new"] .mj_BoxesPage {
+        position: relative;
+    }
+
+    [data-shell="new"] .mj_BoxesPage_top {
+        position: absolute;
+        z-index: 2;
+        top: var(--matron-space-6);
+        left: var(--matron-space-5);
+        width: auto;
+        min-height: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+
+    [data-shell="new"] .mj_BoxesPage_top > :not(.mj_TrackerPane_close) {
+        display: none;
+    }
+
+    [data-shell="new"] .mj_BoxesPage_top .mj_TrackerPane_close {
+        width: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+    }
+
+    [data-shell="new"] .mj_BoxesPage .mn_Boxes_title {
+        box-sizing: border-box;
+        min-height: var(--matron-height-glass);
+        align-items: baseline;
+        padding-block: calc((var(--matron-height-glass) - var(--matron-type-page) * var(--matron-line-body-ratio)) / 2);
+        padding-inline-start: calc(var(--matron-height-glass) + var(--matron-space-3));
+    }
+}
