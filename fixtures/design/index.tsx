@@ -1156,8 +1156,11 @@ function mountChats(): void {
         const health = () => notice("routine", "Routine session-health");
         const queue = () => notice("queue", "Delivered 1 queued message");
         const fail = () => notice("error", "Bash failed");
-        const slow = (summary: string, id: string, description?: string) =>
-            event("text", { body: summary, notice: { kind: "slow_tool", summary, tool_use_id: id, description } });
+        const slow = (summary: string, id: string, description?: string, file?: string) =>
+            event("text", {
+                body: summary,
+                notice: { kind: "slow_tool", summary, tool_use_id: id, description, file },
+            });
         if (variant === "steps") {
             seq = 0;
             state.events = [
@@ -1189,12 +1192,16 @@ function mountChats(): void {
             state.events = [
                 { ...message("Can you check box-b as well?"), sender: "user:alice" },
                 message("I’m checking the release there now."),
-                slow("Bash running (45s)", "tests", "Running the tests"),
+                variant === "live"
+                    ? slow("Read running (45s)", "read", undefined, "index.js")
+                    : slow("Bash running (45s)", "tests", "Running the tests"),
                 rename("Draft"),
                 health(),
                 health(),
                 rename("Release review"),
-                slow("Bash STILL running (6m 5s)", "tests", "Running the tests"),
+                variant === "live"
+                    ? slow("Read STILL running (6m 5s)", "read")
+                    : slow("Bash STILL running (6m 5s)", "tests", "Running the tests"),
                 notice("steps", "Ran 4 steps · 2 min"),
             ];
             if (variant === "expanded")

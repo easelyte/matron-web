@@ -175,7 +175,8 @@ try {
                                 } else {
                                     assert.equal(await groups.count(), 1);
                                     const group = groups.first();
-                                    const head = await openGroup(group, width, "4 updates · Running the tests · 6 min");
+                                    const running = variant === "live" ? "Reading index.js" : "Running the tests";
+                                    const head = await openGroup(group, width, `4 updates · ${running} · 6 min`);
                                     await tokenColor(head, "--matron-status-working", "::after", "backgroundColor");
                                     assert.deepEqual(
                                         await group
@@ -184,7 +185,7 @@ try {
                                         [
                                             "Checked session health ×2",
                                             "Renamed mission #12 · Release review",
-                                            "Running the tests · 6 min",
+                                            `${running} · 6 min`,
                                             "Ran 4 steps · 2 min",
                                         ],
                                     );
@@ -195,11 +196,11 @@ try {
                                     if (variant === "live") {
                                         await page.clock.setFixedTime(new Date(now + 60_000));
                                         await head
-                                            .getByText("4 updates · Running the tests · 7 min", { exact: true })
+                                            .getByText("4 updates · Reading index.js · 7 min", { exact: true })
                                             .waitFor();
                                         assert.ok(
                                             await group
-                                                .getByText("Running the tests · 7 min", { exact: true })
+                                                .getByText("Reading index.js · 7 min", { exact: true })
                                                 .isVisible(),
                                         );
                                         await page.evaluate(() =>
