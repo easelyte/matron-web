@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * pin them.
  */
 
+import { dateTimeFormat, formatShortDate } from "../../date-format";
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
 import { type BoxLimitLine } from "../../ops/model";
 import { formatSampleAge, isSampleStale, resetDisplay, sampleAgeMs } from "../../status";
@@ -61,6 +62,7 @@ export interface UsageGroup {
     account: "claude" | "codex";
     label: string;
     meters: Meter[];
+    login?: { text: string; broken: boolean };
     /**
      * When the account's week resets ("Sat 4am"), shown once on the provider heading. A meter
      * keeps its own reset only when it differs from this one.
@@ -210,22 +212,46 @@ function usageAge(at: number | null, now: number): string | null {
     return `read ${formatSampleAge(Math.max(0, now - at))}`;
 }
 
-function usageGroups(readings: WeeklyReading[], now: number): UsageGroup[] {
+function loginLine(account: UsageGroup["account"], logins: BoxStatus["logins"], now: number): UsageGroup["login"] {
+    const login = logins?.[account];
+    if (!login) return undefined;
+    const label = AGENT_LABEL[account];
+    if (login.state === "ok") {
+        const expiry = account === "claude" ? logins?.claude?.expires_at : undefined;
+        const soon = expiry !== undefined && expiry >= now && expiry - now <= 7 * DAY_MS;
+        return { text: `${label} login: OK${soon ? ` · expires ${formatShortDate(expiry)}` : ""}`, broken: false };
+    }
+    const state = login.state === "expired" ? "expired" : "not logged in";
+    const since = login.since;
+    const clock =
+        since === undefined
+            ? ""
+            : dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(since);
+    const date =
+        since !== undefined && new Date(since).toDateString() !== new Date(now).toDateString()
+            ? `${formatShortDate(since)}, `
+            : "";
+    return { text: `${label} login: ${state}${clock ? ` since ${date}${clock}` : ""}`, broken: true };
+}
+
+function usageGroups(readings: WeeklyReading[], now: number, logins: BoxStatus["logins"]): UsageGroup[] {
     const groups: UsageGroup[] = [];
     for (const account of ["claude", "codex"] as const) {
         const list = readings.filter((r) => r.provider === account);
-        if (!list.length) continue;
+        const login = loginLine(account, logins, now);
+        if (!list.length && !login) continue;
         const label = AGENT_LABEL[account];
         const meters = list.map(({ line }) => {
             const name = weekLabel(line);
             const reset = resetDisplay(line.resets_at, line.resets, now);
             return { key: line.id, label: name, name: `${label} ${name}`, percent: percentOf(line.percent), reset };
         });
-        const reset = (meters.find((meter) => meter.label === "Week") ?? meters[0]).reset;
-        const stale = usageAge(Math.min(...list.map((r) => r.asOf ?? 0)) || null, now);
+        const reset = (meters.find((meter) => meter.label === "Week") ?? meters[0])?.reset;
+        const stale = list.length ? usageAge(Math.min(...list.map((r) => r.asOf ?? 0)) || null, now) : null;
         groups.push({
             account,
             label,
+            ...(login ? { login } : {}),
             ...(reset ? { reset } : {}),
             ...(stale ? { stale } : {}),
             meters: meters.map(({ reset: own, ...meter }) => (own && own !== reset ? { ...meter, reset: own } : meter)),
@@ -298,7 +324,7 @@ export function boxRow(
               : "Offline";
     const live = state === "online" && status?.activity ? Math.max(0, Math.round(status.activity.live_sessions)) : null;
     const up = state === "online";
-    const usage = up ? usageGroups(readings, now) : [];
+    const usage = up ? usageGroups(readings, now, status?.logins) : [];
     // CPU and RAM age by their own sample time, not the report's: an idle box re-sends an old
     // reading.
     const sampledAt = status?.vitals?.sampled_at_ms;

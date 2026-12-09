@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
-import { JournalApi } from "../api";
+import { JournalApi, parseBoxStatus } from "../api";
 import {
     boxRow,
     boxRows,
@@ -503,5 +503,80 @@ describe("GET /devices wakeable", () => {
         Object.defineProperty(globalThis, "fetch", { value: fetchMock, configurable: true, writable: true });
         const { devices } = await new JournalApi("https://chat.example.com", "token").devices();
         expect(devices.map((d) => d.wakeable)).toEqual([true, undefined, undefined]);
+    });
+});
+
+describe("box login health", () => {
+    const now = new Date(2026, 11, 9, 15, 0).getTime();
+    const today = new Date(2026, 11, 9, 14, 2).getTime();
+    const yesterday = new Date(2026, 11, 8, 14, 2).getTime();
+    const row = (logins?: unknown) =>
+        boxRow(
+            device(),
+            parseBoxStatus({
+                ...status({ limits: undefined }),
+                logins,
+            }),
+            undefined,
+            now,
+        );
+
+    it("shows OK and a nearby Claude expiry", () => {
+        expect(
+            row({ claude: { state: "ok", checked_at: now }, codex: { state: "ok", checked_at: now } }).usage.map(
+                (g) => g.login,
+            ),
+        ).toEqual([
+            { text: "Claude login: OK", broken: false },
+            { text: "Codex login: OK", broken: false },
+        ]);
+        expect(row({ claude: { state: "ok", checked_at: now, expires_at: now + 7 * 24 * H } }).usage[0].login).toEqual({
+            text: "Claude login: OK · expires Dec 16",
+            broken: false,
+        });
+        expect(
+            row({ claude: { state: "ok", checked_at: now, expires_at: now + 8 * 24 * H } }).usage[0].login?.text,
+        ).toBe("Claude login: OK");
+    });
+
+    it("shows broken providers without meters, with local dates when needed", () => {
+        expect(
+            row({
+                claude: { state: "logged_out", checked_at: now, since: yesterday },
+                codex: { state: "expired", checked_at: now, since: today },
+            }).usage,
+        ).toEqual([
+            {
+                account: "claude",
+                label: "Claude",
+                meters: [],
+                login: { text: "Claude login: not logged in since Dec 8, 14:02", broken: true },
+            },
+            {
+                account: "codex",
+                label: "Codex",
+                meters: [],
+                login: { text: "Codex login: expired since 14:02", broken: true },
+            },
+        ]);
+        expect(row({ codex: { state: "expired", checked_at: now } }).usage[0].login?.text).toBe("Codex login: expired");
+    });
+
+    it("omits absent and malformed providers independently", () => {
+        expect(row().usage).toEqual([]);
+        expect(boxRow(device(), status(), undefined, NOW).usage.every((g) => !g.login)).toBe(true);
+        for (const bad of [
+            null,
+            { state: "unknown", checked_at: now },
+            { state: "ok", checked_at: "bad" },
+            { state: "ok", checked_at: NaN },
+            { state: "ok", checked_at: Number.MAX_VALUE },
+            { state: "expired", checked_at: now, since: -1 },
+            { state: "ok", checked_at: now, expires_at: Infinity },
+        ]) {
+            expect(row({ claude: bad, codex: { state: "ok", checked_at: now } }).usage.map((g) => g.account)).toEqual([
+                "codex",
+            ]);
+        }
     });
 });

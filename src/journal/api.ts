@@ -315,6 +315,28 @@ function parseBoxAccount(raw: unknown): BoxStatus["account"] | undefined {
     return email ? { email, org_id: raw.org_id } : undefined;
 }
 
+function parseBoxLogins(raw: unknown): BoxStatus["logins"] {
+    if (!isObject(raw)) return undefined;
+    const logins: NonNullable<BoxStatus["logins"]> = {};
+    const validTime = (value: unknown): value is number =>
+        isFiniteNumber(value) && value > 0 && Number.isFinite(new Date(value).getTime());
+    for (const provider of ["claude", "codex"] as const) {
+        const login = raw[provider];
+        if (!isObject(login)) continue;
+        const { state, checked_at, since, expires_at } = login;
+        if (state !== "ok" && state !== "expired" && state !== "logged_out") continue;
+        if (!validTime(checked_at) || (since !== undefined && !validTime(since))) continue;
+        if (provider === "claude" && expires_at !== undefined && !validTime(expires_at)) continue;
+        logins[provider] = {
+            state,
+            checked_at,
+            ...(since !== undefined && { since }),
+            ...(provider === "claude" && validTime(expires_at) && { expires_at }),
+        };
+    }
+    return logins.claude || logins.codex ? logins : undefined;
+}
+
 // A box's capacity report — GET /devices `status`, or a live `box_status` frame (whose extra
 // `kind`/`device_id` fields are simply ignored here). `reported_at` is required; every block is
 // optional and dropped on its own when malformed; newer usage metadata is read by Boxes.
@@ -327,6 +349,7 @@ export function parseBoxStatus(raw: unknown): BoxStatus | undefined {
     const disk = parseBoxDisk(raw.disk);
     const account = parseBoxAccount(raw.account);
     const vitals = parseBoxVitals(raw.vitals);
+    const logins = parseBoxLogins(raw.logins);
     return {
         reported_at,
         ...(activity && { activity }),
@@ -335,6 +358,7 @@ export function parseBoxStatus(raw: unknown): BoxStatus | undefined {
         ...(account && { account }),
         ...(isObject(codex_account) && { codex_account }),
         ...(vitals && { vitals }),
+        ...(logins && { logins }),
     };
 }
 

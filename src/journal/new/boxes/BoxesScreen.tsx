@@ -233,6 +233,15 @@ function usageNotes(groups: UsageGroup[]): string[] {
     return groups.flatMap((group) => (group.stale ? [`${group.label} ${group.stale}`] : []));
 }
 
+function LoginLine({ group }: { group: UsageGroup }): React.ReactElement | null {
+    if (!group.login) return null;
+    return (
+        <span className={`mn_BxMeters_note mn_BxLogin${group.login.broken ? " mn_BxLogin_broken" : ""}`}>
+            {group.login.text}
+        </span>
+    );
+}
+
 function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
     if (!groups.length) return <NotReported />;
     return (
@@ -255,6 +264,7 @@ function UsageGroups({ groups }: { groups: UsageGroup[] }): React.ReactElement {
                             />
                         ))}
                         {group.stale ? <span className="mn_BxMeters_note">{group.stale}</span> : null}
+                        <LoginLine group={group} />
                     </div>
                 </div>
             ))}
@@ -474,8 +484,8 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
                 <div className="mn_BxGrid">
                     {row.usage.map((group) => (
                         <React.Fragment key={group.account}>
-                            <span className="mn_BxGrid_key">{group.label}</span>
-                            {[0, 1, 2].map((i) => {
+                            {group.meters.length ? <span className="mn_BxGrid_key">{group.label}</span> : null}
+                            {(group.meters.length ? [0, 1, 2] : []).map((i) => {
                                 const meter = group.meters[i];
                                 return meter ? (
                                     <Cell
@@ -492,6 +502,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, onOpen, onWake, wake }: Row
                                     <span key={i} />
                                 );
                             })}
+                            <LoginLine group={group} />
                         </React.Fragment>
                     ))}
                     <span className="mn_BxGrid_key">Box</span>
