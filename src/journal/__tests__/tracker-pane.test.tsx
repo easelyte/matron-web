@@ -115,6 +115,22 @@ describe("TrackerPane selection/detail matching (F1)", () => {
         expect(container.querySelector(".mj_TrackerComposer")).not.toBeNull();
     });
 
+    it("shows Not found instead of a stale cached item when a detail read is refused", async () => {
+        const { container } = await mount(
+            <TrackerPane
+                client={fakeClient() as unknown as MatronJournalClient}
+                state={paneState({
+                    trackerView: { open: true, view: "inbox", selectedItemId: 7 },
+                    trackerItem: { item: trackerItem({ num: 7 }), comments: [] },
+                    itemLoadError: { id: "7", message: "not_found", notFound: true },
+                })}
+            />,
+        );
+        expect(container.textContent).toContain("Not found");
+        expect(container.textContent).not.toContain("Check your connection");
+        expect(container.querySelector(".mj_TrackerComposer")).toBeNull();
+    });
+
     it("does NOT render a cached mission detail whose num differs from the current selection", async () => {
         const client = fakeClient();
         const { container } = await mount(

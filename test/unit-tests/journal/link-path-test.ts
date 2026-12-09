@@ -79,13 +79,23 @@ describe("MatronJournalClient.openPathLink", () => {
         expect(lookup).toHaveBeenCalledWith("alice", 5, undefined);
     });
 
-    it("says another user's link can't be shown here, without looking it up", async () => {
-        const lookup = jest.fn();
+    it("looks up another user's number under that owner and never opens it as our own", async () => {
+        const lookup = jest.fn().mockResolvedValue({ kind: "item", id: "foreign", num: 5 });
         const client = clientAt("/u/bob/5", lookup);
         await client.openPathLink();
-        expect(lookup).not.toHaveBeenCalled();
+        expect(lookup).toHaveBeenCalledWith("bob", 5, undefined);
+        expect(client.getSnapshot().trackerView).toBeUndefined();
         expect(client.getSnapshot().controlError).toBe(othersLinkMessage({ user: "bob", num: 5 }));
         expect(othersLinkMessage({ user: "bob", num: 5 })).toMatch(/^#5 is on bob's tracker\./);
+    });
+
+    it("says Not found for an inaccessible foreign number, rather than looking up our number", async () => {
+        const lookup = jest.fn().mockRejectedValue(new JournalApiError("not_found", 404));
+        const client = clientAt("/journal/u/bob/5", lookup);
+        await client.openPathLink();
+        expect(lookup).toHaveBeenCalledWith("bob", 5, undefined);
+        expect(client.getSnapshot().trackerView).toBeUndefined();
+        expect(client.getSnapshot().controlError).toContain("Not found");
     });
 
     it("does nothing on a page that is not a link", async () => {
@@ -97,11 +107,11 @@ describe("MatronJournalClient.openPathLink", () => {
     it("says so when the number names nothing, or the journal can't be asked", async () => {
         const none = clientAt("/u/alice/9", jest.fn().mockRejectedValue(new JournalApiError("not_found", 404)));
         await none.openPathLink();
-        expect(none.getSnapshot().controlError).toBe("Nothing numbered #9 is visible to you.");
+        expect(none.getSnapshot().controlError).toBe("Not found: #9 isn't an item, mission or project you can see.");
 
         const failed = clientAt("/u/alice/9", jest.fn().mockRejectedValue(new Error("offline")));
         await failed.openPathLink();
-        expect(failed.getSnapshot().controlError).toBe("Couldn't open #9.");
+        expect(failed.getSnapshot().controlError).toBe("Couldn't open #9. Check your connection and try again.");
     });
 
     it("waits for a session before it uses the link", async () => {

@@ -14,6 +14,7 @@ Please see LICENSE files in the repository root for full details.
 import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "../../icons";
+import type { ApplyFailure } from "./routes";
 
 export interface HistoryArrowControls {
     canBack: boolean;
@@ -138,14 +139,35 @@ export function TrackerHeadArrows(): React.ReactElement | null {
 }
 
 /** The page shown when an address names something that cannot be shown here (SH-14). */
-export function AddressNotFound({ onHome }: { onHome: () => void }): React.ReactElement {
+export function AddressNotFound({
+    onHome,
+    reason,
+    num,
+}: {
+    onHome: () => void;
+    reason?: ApplyFailure;
+    num?: number;
+}): React.ReactElement {
+    const failed = reason === "failed" || reason === "server";
     return (
         <div className="mn_ShellNotFound" role="main" aria-labelledby="mn-shell-not-found">
             <ShellHistoryArrows at="notFound" />
             <h1 id="mn-shell-not-found" className="mn_ShellNotFound_title">
-                Nothing to show at this address
+                {failed
+                    ? "Couldn't open this link"
+                    : num != null && reason === "none"
+                      ? "Not found"
+                      : "Nothing to show at this address"}
             </h1>
-            <p className="mn_ShellNotFound_text">It may have been removed, or it belongs to someone else.</p>
+            <p className="mn_ShellNotFound_text">
+                {reason === "failed"
+                    ? "Check your connection and try again."
+                    : reason === "server"
+                      ? "Try again."
+                      : num != null && reason === "none"
+                        ? `#${num} isn't an item, mission or project you can see.`
+                        : "It may have been removed, or it belongs to someone else."}
+            </p>
             <button type="button" className="mn_ShellNotFound_home" onClick={onHome}>
                 Go to For you
             </button>

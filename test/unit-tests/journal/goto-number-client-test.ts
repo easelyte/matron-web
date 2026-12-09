@@ -75,7 +75,7 @@ describe("MatronJournalClient go to number", () => {
         expect(await client.lookupNumber(9)).toEqual({ status: "found", hit: { kind: "project", id: "pj_1" } });
     });
 
-    it("a 404 is none; any other failure, an unknown kind or a bad number is failed", async () => {
+    it("400, 403 and 404 are none; transport and server failures are distinct", async () => {
         const notFound = makeClient(jest.fn().mockRejectedValue(new JournalApiError("not_found", 404)));
         expect(await notFound.lookupNumber(412)).toEqual({ status: "none" });
 
@@ -83,7 +83,13 @@ describe("MatronJournalClient go to number", () => {
         expect(await down.lookupNumber(412)).toEqual({ status: "failed" });
 
         const odd = makeClient(jest.fn().mockResolvedValue({ kind: "memory", id: "x" }));
-        expect(await odd.lookupNumber(412)).toEqual({ status: "failed" });
+        expect(await odd.lookupNumber(412)).toEqual({ status: "failed", server: true });
+        for (const status of [400, 403]) {
+            const missing = makeClient(jest.fn().mockRejectedValue(new JournalApiError("refused", status)));
+            expect(await missing.lookupNumber(412)).toEqual({ status: "none" });
+        }
+        const server = makeClient(jest.fn().mockRejectedValue(new JournalApiError("error", 500)));
+        expect(await server.lookupNumber(412)).toEqual({ status: "failed", server: true });
 
         const lookup = jest.fn();
         const client = makeClient(lookup);

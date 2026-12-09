@@ -760,9 +760,9 @@ function mountChats(): void {
     }
     if (params.has("coordinatorIdentity")) localStorage.setItem("matron.coordinatorAllEvents", "true");
     stub.trackerLinkInfo = async (_user: string | null, num: number) => {
-        if (params.has("coordinatorIdentity") && num === 12)
+        if ((params.has("coordinatorIdentity") || params.has("itemLinkAny")) && num === 12)
             return { status: "found", hit: { kind: "mission", id: "mission_12", num, title: "Release readiness" } };
-        const title = ITEM_REF_TITLES[num];
+        const title = params.has("itemPanel") && num === 41 ? "Review the example release" : ITEM_REF_TITLES[num];
         return title ? { status: "found", hit: { kind: "item", id: `item_${num}`, num, title } } : { status: "none" };
     };
     if (params.has("settings-screen")) {
@@ -1810,6 +1810,53 @@ function mountChats(): void {
                             ]
                           : []),
                   ];
+    }
+    if (params.has("itemLinkAny")) {
+        state.events = [
+            {
+                seq: 1,
+                ts: CHATS_DEMO_NOW,
+                convo_id: selected,
+                sender: "agent:alice",
+                type: "text",
+                payload: {
+                    body: "Review [#12](matron://item/12) before the release. [#99](matron://item/99) is no longer available.",
+                    from: "assistant",
+                },
+            },
+        ];
+        client.readItem = async () => null;
+        client.loadMission = async (num) => {
+            if (Number(num) !== 12) return;
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch({
+                trackerMission: {
+                    mission: {
+                        id: "mission_12",
+                        num: 12,
+                        state: "open",
+                        title: "Release readiness",
+                        body: "Review the checklist and confirm the release is ready.",
+                        close_summary: null,
+                        closed_by: null,
+                        closed_over_open_items: 0,
+                        origin_convo_id: selected,
+                        created_by: "agent",
+                        created_at: CHATS_DEMO_NOW,
+                        updated_at: CHATS_DEMO_NOW,
+                        last_milestone_at: null,
+                        closed_at: null,
+                        open_items: 0,
+                        needs_you: 0,
+                        conversations: 0,
+                        milestones: 0,
+                        last_milestone: null,
+                    },
+                    milestones: [],
+                    items: [],
+                    conversations: [],
+                },
+            });
+        };
     }
     if (params.has("itemPanel")) {
         const reply = state.events[0];

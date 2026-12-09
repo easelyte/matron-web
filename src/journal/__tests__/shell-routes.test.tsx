@@ -23,7 +23,7 @@ import {
     type ShellClient,
     type ShellHistoryControls,
 } from "../new/shell/routes";
-import type { ClientState, Conversation, NumberLookupOutcome, TrackerViewState } from "../types";
+import type { ClientState, Conversation, NumberLinkOpenOutcome, NumberLookupOutcome, TrackerViewState } from "../types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,7 +58,9 @@ class FakeClient {
     public lookupNumber = jest.fn(async (num: number): Promise<NumberLookupOutcome> =>
         num === 12 ? { status: "found", hit: { kind: "item", id: "i-12", num: 12 } } : { status: "none" },
     );
-    public openPathLink = jest.fn(async (): Promise<void> => undefined);
+    public trackerLinkInfo = (_owner: string | null, num: number): Promise<NumberLookupOutcome> =>
+        this.lookupNumber(num);
+    public openPathLink = jest.fn(async (): Promise<NumberLinkOpenOutcome | undefined> => undefined);
     public hasPendingPathLink = jest.fn((): boolean => true);
     public selectConversation = jest.fn(async (id: string): Promise<void> => {
         this.patch({ selectedConversationId: id, trackerView: undefined, opsView: undefined });
@@ -363,6 +365,7 @@ describe("ShellHistory", () => {
         const client = new FakeClient();
         client.openPathLink.mockImplementation(async () => {
             client.openTrackerItem(12);
+            return "opened";
         });
         const stop = new ShellHistory(client.shell).start();
         await settle();
@@ -373,11 +376,38 @@ describe("ShellHistory", () => {
         stop();
     });
 
+    it("opens a direct milestone address on its mission rather than a not-found page", async () => {
+        goTo("/u/alice/12");
+        const client = new FakeClient();
+        client.openPathLink.mockImplementation(async () => {
+            client.openTrackerMission(7);
+            return "opened";
+        });
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        expect(client.state.trackerView?.selectedMissionId).toBe(7);
+        expect(history.getSnapshot().unresolved).toBeNull();
+        stop();
+    });
+
+    it("keeps a failed direct lookup distinct from a missing number", async () => {
+        goTo("/u/alice/12");
+        const client = new FakeClient();
+        client.openPathLink.mockResolvedValue("failed");
+        const history = new ShellHistory(client.shell);
+        const stop = history.start();
+        await settle();
+        expect(history.getSnapshot().unresolved).toMatchObject({ reason: "failed" });
+        stop();
+    });
+
     it("keeps a not-found /u/ address and reports it", async () => {
         goTo("/u/bob/5");
         const client = new FakeClient();
         client.openPathLink.mockImplementation(async () => {
             client.patch({ controlError: "#5 is on bob's tracker." });
+            return "others";
         });
         const history = new ShellHistory(client.shell);
         const stop = history.start();

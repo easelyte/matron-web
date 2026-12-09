@@ -301,7 +301,7 @@ export type ShellClient = Pick<
     | "openTrackerMemory"
     | "openSearch"
     | "openCoordinator"
-    | "lookupNumber"
+    | "trackerLinkInfo"
     | "openNumberHit"
     | "openPathLink"
     | "hasPendingPathLink"
@@ -310,18 +310,17 @@ export type ShellClient = Pick<
 /**
  * Why a route could not be shown: `others` is another user's number (the web app shows only the
  * signed-in user's own rows), `none` names nothing (no such number, chat or Coordinator),
- * `failed` is a lookup that did not answer.
+ * `failed` is a transport failure, `server` is a refused or malformed lookup.
  */
-export type ApplyFailure = "others" | "none" | "failed";
+export type ApplyFailure = "others" | "none" | "failed" | "server";
 export type ApplyResult = { ok: true } | { ok: false; reason: ApplyFailure };
 
 const CLEAR_SELECTION = { itemId: null, missionId: null, projectId: null, memoryName: null } as const;
 
 /**
  * Shows `route` through the client's own setters. A route that cannot be shown changes nothing
- * and says why; the client's own not-found banner (set by its openPathLink, "Nothing numbered
- * #N is visible to you." or the other-user message from link-path.ts) covers only the `/u/`
- * address the page was loaded at, so the shell shows its own not-found page for any address
+ * and says why; the client's own error banner (set by openPathLink) covers only the `/u/`
+ * address the page was loaded at, so the shell shows its own error page for any address
  * (useShellHistory's `unresolved`). `current` false after a lookup drops the route unopened.
  */
 export async function applyRoute(
@@ -353,10 +352,14 @@ export async function applyRoute(
             else if (route.numberKind === "mission") client.openTrackerMission(route.num);
             else if (route.numberKind === "project") client.openTrackerProject(route.num);
             else {
-                const outcome = await client.lookupNumber(route.num);
+                const outcome = await client.trackerLinkInfo(null, route.num, true);
                 // The user went elsewhere during the lookup: the answer must not take them back.
                 if (!current()) return { ok: false, reason: "failed" };
-                if (outcome.status !== "found") return { ok: false, reason: outcome.status };
+                if (outcome.status !== "found")
+                    return {
+                        ok: false,
+                        reason: outcome.status === "failed" && outcome.server ? "server" : outcome.status,
+                    };
                 if (!client.openNumberHit(outcome.hit, route.num)) return { ok: false, reason: "none" };
             }
             return { ok: true };
@@ -728,7 +731,7 @@ export class ShellHistory {
         const current = (): boolean => this.gen === gen && this.pending?.seq === seq && this.username() === user;
         const opening =
             loaded && route.kind === "number" && this.client.hasPendingPathLink()
-                ? this.openLoadedLink(route)
+                ? this.openLoadedLink(current)
                 : this.applyWhenListed(route, current);
         void opening
             .catch((): ApplyResult => ({ ok: false, reason: "failed" }))
@@ -766,15 +769,9 @@ export class ShellHistory {
     }
 
     /** A loaded `/u/` address the client has not opened yet: its openPathLink opens it. */
-    private async openLoadedLink(route: Route & { kind: "number" }): Promise<ApplyResult> {
-        const before = this.client.getSnapshot().controlError;
-        await this.client.openPathLink();
-        const state = this.client.getSnapshot();
-        if (pathOnly(routeFromState(state, this.username()).path) === routeTarget(route, this.username()))
-            return { ok: true };
-        if (state.controlError && state.controlError !== before)
-            return { ok: false, reason: route.own ? "none" : "others" };
-        return { ok: false, reason: "failed" };
+    private async openLoadedLink(current: () => boolean): Promise<ApplyResult> {
+        const result = await this.client.openPathLink(current);
+        return result === "opened" ? { ok: true } : { ok: false, reason: result ?? "failed" };
     }
 
     private readonly onPopState = (event: PopStateEvent): void => {
@@ -832,7 +829,9 @@ export class ShellHistory {
         this.shown = routeFromState(state, this.username(), this.tab);
         this.failedMark = navMark(state);
         this.dismissing = false;
-        this.setTitle(windowTitle("Not found"));
+        this.setTitle(
+            windowTitle(result.reason === "failed" || result.reason === "server" ? "Couldn't open link" : "Not found"),
+        );
         this.setSnapshot({ route, reason: result.reason }, route.tab);
     }
 

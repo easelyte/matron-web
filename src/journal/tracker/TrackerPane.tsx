@@ -214,6 +214,40 @@ export function TrackerPane({
     const body = ((): React.ReactElement => {
         if (newSearch) return <NewSearchScreen client={client} state={state} />;
         if (view === "search") return <SearchPage client={client} state={state} />;
+        // A lookup may have succeeded earlier in the session, but the record can become
+        // inaccessible before its detail is read. Never make that look like a network failure.
+        const unavailable =
+            view === "inbox" && selectedItemLoadFailed && state.itemLoadError?.notFound
+                ? selectedItemId
+                : view === "missions" && selectedMissionLoadFailed && state.missionLoadError?.notFound
+                  ? selectedMissionId
+                  : view === "missions" &&
+                      selectedMissionId == null &&
+                      state.projectLoadError?.id === String(selectedProjectId) &&
+                      state.projectLoadError.notFound
+                    ? selectedProjectId
+                    : undefined;
+        if (unavailable != null) {
+            return (
+                <div className="mj_TrackerEmpty" role="alert">
+                    <p className="mj_TrackerEmpty_title">Not found</p>
+                    <p>#{unavailable} isn't an item, mission or project you can see.</p>
+                    <button
+                        type="button"
+                        className="mj_TrackerTextButton"
+                        onClick={
+                            view === "inbox"
+                                ? backFromItem
+                                : selectedMissionId != null
+                                  ? backFromMission
+                                  : () => switchView("missions")
+                        }
+                    >
+                        Back
+                    </button>
+                </div>
+            );
+        }
         // Render a cached detail ONLY when it belongs to the current selection. A detail loaded for
         // a previously selected row is cleared to null on selection change (openTracker*), but the
         // id/num match here is the belt-and-braces guard so a stale record can never drive the detail
@@ -251,7 +285,7 @@ export function TrackerPane({
         // The selected item's load failed with nothing loaded to show. Re-tapping its inbox row
         // would not reload it (the selection doesn't change), so say so here and offer a retry.
         if (view === "inbox" && selectedItemLoadFailed) {
-            if (forYouHostsDetail) return <ErrorView retry={retryItem} />;
+            if (forYouHostsDetail) return <ErrorView retry={retryItem} connection={!state.itemLoadError?.server} />;
             return (
                 <div className="mj_TrackerEmpty" role="status">
                     <p className="mj_TrackerEmpty_title">Couldn't load this item</p>

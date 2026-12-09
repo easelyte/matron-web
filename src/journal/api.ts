@@ -162,6 +162,11 @@ export class JournalApiError extends Error {
     }
 }
 
+/** An invalid, missing or inaccessible tracker reference is not a transport failure. */
+export function isTrackerNotFound(error: unknown): boolean {
+    return error instanceof JournalApiError && [400, 403, 404].includes(error.status);
+}
+
 /**
  * Whether a media fetch failed because the blob is gone for good: the server's media reaper
  * deletes old blobs, and a 404 for a blob id is permanent (ids are never reused).

@@ -415,7 +415,11 @@ export interface NumberLookup {
 }
 
 /** `none`: no such number (or not visible to this user). `failed`: the journal could not be asked. */
-export type NumberLookupOutcome = { status: "found"; hit: NumberLookup } | { status: "none" } | { status: "failed" };
+export type NumberLookupOutcome =
+    { status: "found"; hit: NumberLookup } | { status: "none" } | { status: "failed"; server?: true };
+
+/** The result of opening an untyped tracker address (including an owner we can't show). */
+export type NumberLinkOpenOutcome = "opened" | "none" | "failed" | "server" | "others";
 
 /**
  * Message-content search state (Apple-parity "Messages" section). The conversation list search box
@@ -884,7 +888,7 @@ export interface ClientState {
     /** GET /projects answered 404: an older journal without projects; the tracker shows missions. */
     projectsUnsupported?: boolean;
     /** Last failed project-detail load, keyed by its number (like missionLoadError). */
-    projectLoadError?: { id: string; message: string };
+    projectLoadError?: { id: string; message: string; notFound?: true; server?: true };
     trackerProject?: ProjectDetail | null;
     /** True while the project page's Latest feed fetches its next pages. */
     trackerProjectFeedLoading?: boolean;
@@ -919,13 +923,13 @@ export interface ClientState {
      *  as a string, any leading "#" dropped). Unlike trackerError it survives other tracker loads
      *  and an in-flight retry, and is cleared only when an item load succeeds, so the pane can keep
      *  offering a retry for the selected item until it actually loads. */
-    itemLoadError?: { id: string; message: string };
+    itemLoadError?: { id: string; message: string; notFound?: true; server?: true };
     /** Same as inboxError, for the missions list. */
     missionsError?: string;
     /** Same as itemLoadError, for the open mission detail: keyed by the mission number (leading "#"
      *  dropped), survives other tracker loads and an in-flight retry, and is cleared only when a
      *  mission load succeeds, so the pane can keep offering a retry until it actually loads. */
-    missionLoadError?: { id: string; message: string };
+    missionLoadError?: { id: string; message: string; notFound?: true; server?: true };
     /** The Memories view's list, sorted by name. Undefined = never loaded this session. */
     memories?: Memory[];
     /** Same as inboxError, for the memories list. */

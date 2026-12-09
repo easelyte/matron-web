@@ -1523,6 +1523,7 @@ describe("message model DOM contracts", () => {
             hit: { kind: "mission", id: "m12", num: 12, title: "Release" },
         });
         const open = jest.spyOn(client, "openTrackerLink").mockImplementation(() => undefined);
+        const missionOpen = jest.spyOn(client, "openTrackerMission").mockImplementation(() => undefined);
         try {
             rendered = await renderClient(client);
             const body = rendered.container;
@@ -1541,7 +1542,8 @@ describe("message model DOM contracts", () => {
                 const chip = body.querySelector<HTMLElement>(`a[href="${href}"] .mn_ItemRef`);
                 expect(chip?.querySelector(".mn_ItemRef_title")?.textContent).toContain(title);
                 await act(async () => chip?.click());
-                expect(open).toHaveBeenCalledWith(kind, target);
+                if (part === "bridge") expect(missionOpen).toHaveBeenCalledWith(12);
+                else expect(open).toHaveBeenCalledWith(kind, target);
             }
         } finally {
             await act(async () => {

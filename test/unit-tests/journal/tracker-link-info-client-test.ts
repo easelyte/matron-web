@@ -6,7 +6,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { JournalApiError } from "../../../src/journal/api";
-import { MatronJournalClient } from "../../../src/journal/client";
+import { MatronJournalClient, NUMBER_LOOKUP_TIMEOUT_MS } from "../../../src/journal/client";
 import type { ClientState } from "../../../src/journal/types";
 
 interface Internals {
@@ -72,5 +72,69 @@ describe("MatronJournalClient.trackerLinkInfo", () => {
         const client = makeClient(lookup);
         expect(await client.trackerLinkInfo(null, 0)).toEqual({ status: "failed" });
         expect(lookup).not.toHaveBeenCalled();
+    });
+    it.each([
+        ["item", "selectedItemId", 7],
+        ["mission", "selectedMissionId", 7],
+        ["milestone", "selectedMissionId", 3],
+        ["project", "selectedProjectId", 7],
+    ])("opens an untyped link to a %s using the lookup", async (kind, field, num) => {
+        const lookup = jest.fn().mockResolvedValue({ kind, id: "row", num: 7, mission: { id: "parent", num: 3 } });
+        const client = makeClient(lookup);
+        await client.trackerLinkInfo(null, 7);
+        client.openTrackerLink("item", 7);
+        await Promise.resolve();
+        expect(client.getSnapshot().trackerView).toEqual(expect.objectContaining({ [field]: num }));
+        expect(lookup).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not retain a timed-out lookup: later navigation can resolve a real item", async () => {
+        jest.useFakeTimers();
+        try {
+            let finish!: (hit: unknown) => void;
+            const lookup = jest
+                .fn()
+                .mockReturnValueOnce(
+                    new Promise((resolve) => {
+                        finish = resolve;
+                    }),
+                )
+                .mockResolvedValue({ kind: "item", id: "item_7", num: 7 });
+            const client = makeClient(lookup);
+            const first = client.trackerLinkInfo(null, 7, true);
+            jest.advanceTimersByTime(NUMBER_LOOKUP_TIMEOUT_MS);
+            expect(await first).toEqual({ status: "failed" });
+            const found = { status: "found", hit: { kind: "item", id: "item_7", num: 7 } };
+            expect(await client.trackerLinkInfo(null, 7, true)).toEqual(found);
+            finish({ kind: "item", id: "old", num: 7 });
+            expect(await client.trackerLinkInfo(null, 7, true)).toEqual(found);
+            expect(lookup).toHaveBeenCalledTimes(2);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("reuses resolved kinds after title expiry, without sharing another user's number", async () => {
+        const lookup = jest
+            .fn()
+            .mockImplementation(async (user) => ({ kind: user === "bob" ? "mission" : "item", id: user, num: 7 }));
+        const client = makeClient(lookup);
+        const clock = jest.spyOn(Date, "now").mockReturnValue(0);
+        try {
+            await client.trackerLinkInfo("Alice", 7);
+            await client.trackerLinkInfo("bob", 7);
+            clock.mockReturnValue(600_000);
+            expect(await client.trackerLinkInfo(null, 7, true)).toEqual({
+                status: "found",
+                hit: { kind: "item", id: "alice", num: 7 },
+            });
+            expect(await client.trackerLinkInfo("bob", 7, true)).toEqual({
+                status: "found",
+                hit: { kind: "mission", id: "bob", num: 7 },
+            });
+            expect(lookup).toHaveBeenCalledTimes(2);
+        } finally {
+            clock.mockRestore();
+        }
     });
 });
