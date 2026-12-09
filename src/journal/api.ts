@@ -817,6 +817,19 @@ export class JournalApi {
         await this.json(`/grants/${encodeURIComponent(id)}`, { method: "DELETE" });
     }
 
+    /** The journal's own target roster excludes guest-room twins, system rows and children.
+     * Client rosters still include private boxes; only the journal can validate those at share time. */
+    public async sessionShareCandidates(): Promise<string[]> {
+        const { agents, conversations } = await this.json<{
+            agents: { device_id: number }[];
+            conversations: { id: string; agent_device_id?: number | null; kind?: string | null }[];
+        }>("/roster");
+        const boxes = new Set(agents.map((a) => a.device_id));
+        return conversations
+            .filter((c) => c.agent_device_id != null && boxes.has(c.agent_device_id) && !c.kind)
+            .map((c) => c.id);
+    }
+
     public async sessionShares(convoId?: string): Promise<SessionShare[]> {
         return (
             await this.json<{ session_shares: SessionShare[] }>(

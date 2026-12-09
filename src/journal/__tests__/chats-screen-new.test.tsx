@@ -59,6 +59,7 @@ const EVENTS: JournalEvent[] = [
 
 function signedInClient(overrides: Partial<ClientState> = {}): MatronJournalClient {
     const client = new MatronJournalClient();
+    client.sessionShareCandidates = jest.fn(async () => [CONVERSATION.id]);
     (client as unknown as { state: ClientState }).state = {
         ...client.getSnapshot(),
         phase: "signed-in",
@@ -867,6 +868,51 @@ describe("new chat screen: narrow pane, working line and sender names", () => {
             (item) => item.textContent ?? "",
         );
     };
+
+    it.each([
+        ["ordinary", {}, true, false, true],
+        ["coordinator", {}, true, true, false],
+        ["child", { parent_convo_id: "parent" }, true, false, false],
+        ["People", { system: "people", agent_device_id: null }, false, false, false],
+        ["system", { system: "control" }, false, false, false],
+        ["channel", { kind: "channel" }, false, false, false],
+        ["agentless", { agent_device_id: null }, false, false, false],
+        ["guest twin", {}, false, false, false],
+    ] as const)(
+        "gates sharing in the header and row menus: %s",
+        async (_name, fields, inRoster, coordinator, eligible) => {
+            setPane(1440, 1440);
+            const client = await render({
+                conversations: [{ ...CONVERSATION, ...fields }],
+                coordinatorConvoId: coordinator ? CONVERSATION.id : undefined,
+            });
+            const candidates = jest.fn(async () => (inRoster ? [CONVERSATION.id] : []));
+            client.sessionShareCandidates = candidates;
+            await lookOn();
+            await settle();
+            if (container.querySelector('button[aria-label="Conversation actions"]')) {
+                const items = await openMenu();
+                expect(items.includes("Share")).toBe(eligible);
+                expect(items.includes("Shared with")).toBe(eligible);
+                await openMenu(); // Toggle the header menu closed.
+            } else {
+                expect(_name).toBe("child"); // The dedicated child header has no overflow menu.
+            }
+            const row = container.querySelector<HTMLButtonElement>(".mn_ChatRow");
+            expect(row).not.toBeNull();
+            await act(async () =>
+                row!.dispatchEvent(
+                    new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+                ),
+            );
+            const rowItems = [...container.querySelectorAll('.mj_ConversationMenu [role="menuitem"]')].map(
+                (item) => item.textContent,
+            );
+            expect(rowItems.length).toBeGreaterThan(0);
+            expect(rowItems.includes("Share")).toBe(eligible);
+            expect(rowItems.includes("Shared with")).toBe(eligible);
+        },
+    );
 
     it("moves Files, Compact and the usage into the ⋯ menu on a phone", async () => {
         setPane(390, 390);

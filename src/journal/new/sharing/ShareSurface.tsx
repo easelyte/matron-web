@@ -11,6 +11,7 @@ import { CheckIcon, CloseIcon, KebabIcon } from "../../icons";
 import { useFocusTrap } from "../../use-focus-trap";
 import { PopoverMenu } from "../primitives/primitives";
 import {
+    canWithdrawRaise,
     grantRow,
     levelChoices,
     lowerNeedsReshare,
@@ -106,11 +107,13 @@ function ShareRow({
     busy,
     onChange,
     onRemove,
+    onDecline,
 }: {
     row: Row;
     busy: boolean;
     onChange: (level: Level) => void;
     onRemove: () => void;
+    onDecline: () => void;
 }): React.ReactElement {
     const trigger = useRef<HTMLButtonElement>(null);
     const [at, setAt] = useState<{ x: number; y: number } | null>(null);
@@ -157,7 +160,18 @@ function ShareRow({
                                 if (row.level !== level) onChange(level);
                             },
                         })),
-                        { label: "Remove", destructive: true, separated: choices.length > 0, onSelect: onRemove },
+                        ...(row.requestedState === "awaiting_owner"
+                            ? [{ label: "Decline request", onSelect: onDecline }]
+                            : canWithdrawRaise(row)
+                              ? [{ label: "Withdraw Editor request", onSelect: () => onChange("read") }]
+                              : []),
+                        {
+                            label: row.state === "active" ? "Remove" : "Withdraw request",
+                            destructive: true,
+                            separated:
+                                choices.length > 0 || canWithdrawRaise(row) || row.requestedState === "awaiting_owner",
+                            onSelect: onRemove,
+                        },
                     ]}
                 />
             )}
@@ -171,6 +185,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     const [loaded, setLoaded] = useState(false);
     const [contacts, setContacts] = useState<Contact[]>([]);
     const [contactsLoaded, setContactsLoaded] = useState(false);
+    const [contactError, setContactError] = useState("");
     const [infoOpened, setInfoOpened] = useState(initial === "info");
     const [picked, setPicked] = useState("");
     const [search, setSearch] = useState("");
@@ -203,15 +218,16 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     }, [client, kind, id]);
     const refreshContacts = useCallback(async () => {
         const n = ++contactSeq.current;
+        setContactsLoaded(false);
         try {
             const next = await client.listContacts("active");
             if (n === contactSeq.current) {
                 setContacts(next.filter((c) => c.state === "active"));
                 setContactsLoaded(true);
-                setError((current) => (current === "Unable to load contacts. Try again." ? "" : current));
+                setContactError("");
             }
         } catch {
-            if (n === contactSeq.current) setError("Unable to load contacts. Try again.");
+            if (n === contactSeq.current) setContactError("Unable to load contacts. Try again.");
         }
     }, [client]);
     useEffect(() => {
@@ -241,6 +257,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     }, [client, picker, refreshContacts]);
     const open = (): void => {
         setContactsLoaded(false);
+        setContactError("");
         setContacts([]);
         setPicked("");
         setSearch("");
@@ -268,8 +285,11 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
     const available = contacts
         .filter(
             (c) =>
-                (mode === "transfer" || !rows.some((r) => r.contactId === c.id || r.address === c.address)) &&
-                (contactName(c) + " " + c.address).toLowerCase().includes(search.toLowerCase()),
+                !rows.some(
+                    (r) =>
+                        (r.contactId === c.id || r.address === c.address) &&
+                        (mode !== "transfer" || r.level === "owner" || r.requested === "owner"),
+                ) && (contactName(c) + " " + c.address).toLowerCase().includes(search.toLowerCase()),
         )
         .sort((a, b) => {
             const order = recent.get(client) || [];
@@ -280,41 +300,55 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                 contactName(a).localeCompare(contactName(b))
             );
         });
-    const update = (row: Row): void => {
-        seq.current++;
-        setRows((cur) =>
-            cur.some((r) => r.id === row.id) ? cur.map((r) => (r.id === row.id ? row : r)) : [...cur, row],
-        );
-        setLoaded(true);
-    };
+    const inFlight = useRef(false);
+    // Mutation replies are snapshots from the time of the write, not authoritative
+    // list updates. Never install them over a newer live refresh; re-read after every write.
     const perform = async (run: () => Promise<void>): Promise<void> => {
+        if (inFlight.current) return;
+        inFlight.current = true;
         setBusy(true);
         setError("");
         try {
             await run();
         } catch (e) {
-            setError(message(e));
+            setError(
+                kind === "session" && picker && e instanceof JournalApiError
+                    ? e.body?.blocked_by === "private_session"
+                        ? "Private-box sessions cannot be shared. The journal did not change sharing."
+                        : e.status === 404
+                          ? "This session may not be eligible for sharing. The journal did not change sharing."
+                          : message(e)
+                    : message(e),
+            );
         } finally {
+            inFlight.current = false;
             setBusy(false);
         }
     };
     const send = (): void => {
-        if (!chosen || !available.includes(chosen) || (mode === "transfer" && !brief.trim())) return;
+        if (
+            !loaded ||
+            loadError ||
+            !contactsLoaded ||
+            contactError ||
+            !chosen ||
+            !available.includes(chosen) ||
+            (mode === "transfer" && !brief.trim())
+        )
+            return;
         void perform(async () => {
-            if (kind === "session") update(sessionRow(await client.shareSession(id, chosen.id)));
+            if (kind === "session") await client.shareSession(id, chosen.id);
             else {
-                const result = await client.shareSubject(kind, id, {
+                await client.shareSubject(kind, id, {
                     contact: chosen.id,
                     level: mode === "transfer" ? "owner" : level,
                     ...(mode === "transfer" ? { brief: brief.trim() } : {}),
                 });
-                const row = grantRow(result);
-                if (row) update(row);
             }
             recent.set(client, [chosen.id, ...(recent.get(client) || []).filter((x) => x !== chosen.id)]);
+            await refresh();
             setSent(true);
             backToList();
-            void refresh();
         });
     };
     const remove = (row: Row): void => {
@@ -353,8 +387,8 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                             if (lowerNeedsReshare(row, next)) return setReshare(row);
                             void perform(async () => {
                                 try {
-                                    const updated = grantRow(await client.changeMissionShare(id, row.id, next));
-                                    if (updated) update(updated);
+                                    await client.changeMissionShare(id, row.id, next);
+                                    await refresh();
                                 } catch (e) {
                                     if (next === "read" && levelUnavailable(e)) setReshare(row);
                                     else throw e;
@@ -362,6 +396,12 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                             });
                         }}
                         onRemove={() => remove(row)}
+                        onDecline={() =>
+                            void perform(async () => {
+                                await client.answerGrant(row.id, { decision: "decline" });
+                                await refresh();
+                            })
+                        }
                     />
                 ))
             )}
@@ -410,6 +450,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                                     !loaded ||
                                     !!loadError ||
                                     !contactsLoaded ||
+                                    !!contactError ||
                                     !chosen ||
                                     !available.includes(chosen) ||
                                     (mode === "transfer" && !brief.trim())
@@ -437,6 +478,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                                 key={c.id}
                                 type="button"
                                 className="mn_SharePerson"
+                                disabled={!contactsLoaded || !!contactError || busy}
                                 aria-pressed={c.id === picked}
                                 onClick={() => setPicked(c.id)}
                             >
@@ -448,7 +490,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                                 {picked === c.id && <CheckIcon />}
                             </button>
                         ))}
-                        {!contactsLoaded && !error ? (
+                        {!contactsLoaded && !contactError ? (
                             <p role="status">Loading contacts…</p>
                         ) : (
                             contactsLoaded && !available.length && <p>No contacts found</p>
@@ -475,9 +517,9 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                             ))}
                         </div>
                     )}
-                    {(error || loadError) && (
+                    {(contactError || loadError) && (
                         <p role="alert">
-                            {error || loadError}{" "}
+                            {contactError || loadError}{" "}
                             <button
                                 onClick={() => {
                                     void refresh();
@@ -488,6 +530,7 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                             </button>
                         </p>
                     )}
+                    {error && <p role="alert">{error}</p>}
                 </Modal>
             )}
             {mode === "info" && (
@@ -498,7 +541,11 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
             )}
             {mode === "remove" && removing && (
                 <Modal
-                    title={`Stop sharing with ${removing.name}?`}
+                    title={
+                        removing.state === "active"
+                            ? `Stop sharing with ${removing.name}?`
+                            : `Withdraw request to ${removing.name}?`
+                    }
                     close={backToList}
                     busy={busy}
                     footer={
@@ -512,20 +559,34 @@ export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfac
                                 onClick={() =>
                                     void perform(async () => {
                                         if (kind === "session") await client.unshareSession(removing.id);
+                                        else if (
+                                            kind === "project" ||
+                                            removing.level === "owner" ||
+                                            removing.requested === "owner"
+                                        )
+                                            await client.revokeGrant(removing.id);
                                         else await client.removeMissionShare(id, removing.id);
-                                        seq.current++;
-                                        setRows((cur) => cur.filter((r) => r.id !== removing.id));
+                                        await refresh();
                                         backToList();
-                                        void refresh();
                                     })
                                 }
                             >
-                                Stop sharing
+                                {removing.state === "active" ? "Stop sharing" : "Withdraw request"}
                             </button>
                         </>
                     }
                 >
-                    <p>They lose access now.{kind !== "session" && " Sharing again needs their accept."}</p>
+                    <p>
+                        {removing.state !== "active"
+                            ? kind === "session"
+                                ? "This cancels the outstanding request. If already approved, it stops new requests; existing rooms are unaffected."
+                                : "This cancels the outstanding request."
+                            : kind === "session"
+                              ? "They can no longer make new requests to this session. Existing rooms are unaffected."
+                              : removing.requested
+                                ? "This ends their current access and cancels the outstanding request. Sharing again needs their accept."
+                                : "They lose access now. Sharing again needs their accept."}
+                    </p>
                     {error && <p role="alert">{error}</p>}
                 </Modal>
             )}

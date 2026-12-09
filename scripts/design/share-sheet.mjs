@@ -196,7 +196,7 @@ try {
                             await section.locator(".mn_ShareRow small").allTextContents(),
                             state === "sent"
                                 ? ["Viewer · Pending"]
-                                : ["Viewer · Active", "Editor · Pending", "Editor · Pending"],
+                                : ["Viewer · Active", "Editor · Pending", "Viewer · Active; Editor requested"],
                         );
                         if (state !== "remove") await section.scrollIntoViewIfNeeded();
                     }

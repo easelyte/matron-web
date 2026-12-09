@@ -3334,6 +3334,10 @@ export class MatronJournalClient {
         return this.deviceAdminApi().revokeGrant(id);
     }
 
+    public async sessionShareCandidates(): Promise<string[]> {
+        return this.deviceAdminApi().sessionShareCandidates();
+    }
+
     public listSessionShares(convoId?: string): Promise<SessionShare[]> {
         return this.deviceAdminApi().sessionShares(convoId);
     }
@@ -6719,6 +6723,9 @@ export class MatronJournalClient {
     }
 
     private async handleReady(hello?: JournalControlFrame): Promise<void> {
+        // The connection consumes hello_ok rather than routing it through handleFrame.
+        // Listeners reconcile non-replayed notifications after each successful welcome.
+        if (hello) this.emitLive((listener) => listener.frame?.(hello));
         // hello_ok carries the pin list on a journal with pins; its absence means an older journal.
         if (hello !== undefined) this.applyJournalPins(pinsFromContainer(hello));
         if (hello !== undefined) for (const name of SYNCED_NAMES) void this.applyHelloSynced(name, hello);

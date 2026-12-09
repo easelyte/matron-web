@@ -374,8 +374,9 @@ function stubClient(client: MatronJournalClient): void {
               ? [fixtureGrant("bob", "contribute", "active")]
               : [];
     let sessions: SessionShare[] = [];
-    client.listSubjectShares = async (kind) => (kind === "project" ? [] : grants);
+    client.listSubjectShares = async (kind) => grants.filter((row) => row.subject_kind === kind);
     client.listSessionShares = async () => sessions;
+    client.sessionShareCandidates = async () => client.getSnapshot().conversations.map((c) => c.id);
     if (params.has("share-fixture")) {
         client.listContacts = async () => contacts;
         client.shareSubject = async (kind, _id, body) => {
@@ -393,9 +394,10 @@ function stubClient(client: MatronJournalClient): void {
             );
             return grants.find((row) => row.id === id)!;
         };
-        client.removeMissionShare = async (_id, id) => {
+        client.revokeGrant = async (id) => {
             grants = grants.filter((row) => row.id !== id);
         };
+        client.removeMissionShare = async (_id, id) => client.revokeGrant(id);
         client.shareSession = async (convoId, contact) => {
             const row = {
                 id: "ss_fixture",

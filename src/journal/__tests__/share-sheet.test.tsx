@@ -42,6 +42,8 @@ afterEach(async () => {
     container.remove();
     jest.restoreAllMocks();
 });
+const receive = (frame: unknown) =>
+    (client as unknown as { handleFrame(f: ServerFrame): Promise<void> }).handleFrame(frame as ServerFrame);
 const buttons = (): HTMLButtonElement[] => Array.from(document.querySelectorAll("button"));
 const button = (label: string): HTMLButtonElement => buttons().find((b) => b.textContent === label)!;
 const click = async (label: string): Promise<void> => {
@@ -62,30 +64,69 @@ it("maps Viewer and Editor and all pending states, and hides owner/history", () 
     for (const state of ["pending", "awaiting_owner"] as const)
         expect(rowLabel(grantRow({ ...grant, state })!)).toBe("Viewer · Pending");
     expect(rowLabel(grantRow({ ...grant, pending_level: "contribute", pending_state: "pending" })!)).toBe(
-        "Editor · Pending",
+        "Viewer · Active; Editor requested",
     );
     expect(grantRow({ ...grant, level: "owner" })).toBeNull();
+    expect(rowLabel(grantRow({ ...grant, level: "owner", state: "pending" })!)).toBe("Ownership transfer · Pending");
     expect(grantRow({ ...grant, state: "revoked" })).toBeNull();
     const remote = grantRow({ ...grant, level: "contribute", grantee: { address: "alice@example.test" } })!;
     expect(levelChoices(remote)).toEqual(["read", "contribute"]);
     expect(lowerNeedsReshare(remote, "read")).toBe(true);
     expect(lowerNeedsReshare(grantRow({ ...grant, level: "contribute" })!, "read")).toBe(false);
 });
-it("raises from the returned grant, without inventing access", async () => {
-    const change = jest
-        .spyOn(client, "changeMissionShare")
-        .mockResolvedValueOnce({ ...grant, pending_level: "contribute", pending_state: "pending" });
+it("preserves effective Viewer access during a local raise and can withdraw only the raise", async () => {
+    const pending: Grant = { ...grant, pending_level: "contribute", pending_state: "pending" };
+    const change = jest.spyOn(client, "changeMissionShare").mockImplementation(async (_id, _grant, level) => {
+        const next = level === "contribute" ? pending : grant;
+        list.mockResolvedValue([next]);
+        return next;
+    });
     await render();
     await more();
     await click("Editor");
     expect(change).toHaveBeenCalledWith("fixture", grant.id, "contribute");
-    expect(container.textContent).toContain("Editor · Pending");
+    expect(container.textContent).toContain("Viewer · Active; Editor requested");
     await more();
-    expect(button("Viewer")).toBeUndefined();
+    await click("Withdraw Editor request");
+    expect(change).toHaveBeenCalledWith("fixture", grant.id, "read");
+    expect(container.textContent).toContain("Viewer · Active");
+    expect(container.textContent).not.toContain("requested");
 });
+it.each(["contribute", "owner"] as const)(
+    "describes full removal as the only withdrawal for a remote raise or handover (%s)",
+    async (requested) => {
+        list.mockResolvedValue([
+            {
+                ...grant,
+                pending_level: requested,
+                pending_state: "pending",
+                grantee: { name: "alice", address: requested === "owner" ? "alice" : "alice@example.test" },
+            },
+        ]);
+        await render();
+        expect(container.textContent).toContain(
+            "Viewer · Active; " + levelLabel(requested) + " requested (remove to cancel)",
+        );
+        await more();
+        expect(button("Withdraw Editor request")).toBeUndefined();
+        await click("Remove");
+        expect(document.body.textContent).toContain(
+            "This ends their current access and cancels the outstanding request.",
+        );
+        const revoke = jest.spyOn(client, "revokeGrant").mockResolvedValue();
+        const remove = jest.spyOn(client, "removeMissionShare").mockResolvedValue();
+        list.mockResolvedValue([]);
+        await click("Stop sharing");
+        if (requested === "owner") expect(revoke).toHaveBeenCalledWith(grant.id);
+        else expect(remove).toHaveBeenCalledWith("fixture", grant.id);
+    },
+);
 it("lowers an accepted Editor immediately", async () => {
     list.mockResolvedValue([{ ...grant, level: "contribute" }]);
-    const change = jest.spyOn(client, "changeMissionShare").mockResolvedValue(grant);
+    const change = jest.spyOn(client, "changeMissionShare").mockImplementation(async () => {
+        list.mockResolvedValue([grant]);
+        return grant;
+    });
     await render();
     await more();
     await click("Viewer");
@@ -122,29 +163,60 @@ it("session has no levels, and its row menu has only Remove", async () => {
     await more();
     expect(Array.from(document.querySelectorAll("[role=menuitem]")).map((e) => e.textContent)).toEqual(["Remove"]);
 });
-it("project is transfer only and requires a nonblank brief", async () => {
-    list.mockResolvedValue([]);
-    const send = jest.spyOn(client, "shareSubject").mockResolvedValue({ ...grant, level: "owner" });
-    await render("project");
-    await click("Transfer ownership");
-    await act(async () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!.click());
-    expect(button("Viewer")).toBeUndefined();
-    const submit = document.querySelector<HTMLButtonElement>(".mn_SharePrimary")!;
-    expect(submit.disabled).toBe(true);
-    expect(send).not.toHaveBeenCalled();
-    const field = document.querySelector<HTMLTextAreaElement>("textarea")!;
-    await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Example hand-over");
-        field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(submit.disabled).toBe(false);
-    await act(async () => submit.click());
-    expect(send).toHaveBeenCalledWith("project", "fixture", {
-        contact: "ct_bob",
-        level: "owner",
-        brief: "Example hand-over",
-    });
-});
+it.each(["project", "mission"] as const)(
+    "%s transfer requires a brief and remains withdrawable after POST and refetch",
+    async (kind) => {
+        list.mockResolvedValue([]);
+        const pending: Grant = {
+            ...grant,
+            subject_kind: kind,
+            level: "owner",
+            state: "pending",
+            contact_id: "ct_bob",
+            grantee: { name: "bob", address: "bob" },
+        };
+        const send = jest.spyOn(client, "shareSubject").mockImplementation(async () => {
+            list.mockResolvedValue([pending]);
+            return pending;
+        });
+        const revoke = jest.spyOn(client, "revokeGrant").mockImplementation(async () => {
+            list.mockResolvedValue([]);
+        });
+        await render(kind);
+        if (kind === "mission") await click("Share");
+        await click("Transfer ownership");
+        await act(async () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!.click());
+        expect(button("Viewer")).toBeUndefined();
+        const submit = document.querySelector<HTMLButtonElement>(".mn_SharePrimary")!;
+        expect(submit.disabled).toBe(true);
+        expect(send).not.toHaveBeenCalled();
+        const field = document.querySelector<HTMLTextAreaElement>("textarea")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+                field,
+                "Example hand-over",
+            );
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(submit.disabled).toBe(false);
+        await act(async () => submit.click());
+        expect(send).toHaveBeenCalledWith(kind, "fixture", {
+            contact: "ct_bob",
+            level: "owner",
+            brief: "Example hand-over",
+        });
+        expect(list).toHaveBeenCalledTimes(3);
+        expect(container.textContent).toContain("Ownership transfer · Pending");
+        expect(container.textContent).toContain("bob");
+        await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="More for bob"]')!.click());
+        await click("Withdraw request");
+        expect(revoke).not.toHaveBeenCalled();
+        expect(document.body.textContent).toContain("Withdraw request to bob?");
+        await click("Withdraw request");
+        expect(revoke).toHaveBeenCalledWith(pending.id);
+        expect(container.textContent).toContain("Not shared");
+    },
+);
 it("offers remove and share again to lower a remote contact", async () => {
     list.mockResolvedValue([
         { ...grant, level: "contribute", grantee: { name: "alice", address: "alice@example.test" } },
@@ -177,8 +249,6 @@ it("shows the same way out when the server refuses a lower level", async () => {
 it("refreshes opened lists on both sharing websocket notifications", async () => {
     await render();
     expect(list).toHaveBeenCalledTimes(1);
-    const receive = (frame: unknown) =>
-        (client as unknown as { handleFrame(f: ServerFrame): Promise<void> }).handleFrame(frame as ServerFrame);
     await act(async () => receive({ kind: "people", event: "changed" }));
     await act(async () => receive({ kind: "shared" }));
     expect(list).toHaveBeenCalledTimes(3);
@@ -207,4 +277,152 @@ it("keeps access unchanged when a sharing mutation is unavailable", async () => 
     await click("Editor");
     expect(container.querySelector("[role=alert]")?.textContent).toContain("Unable to update sharing");
     expect(container.textContent).toContain("Viewer · Active");
+});
+
+it.each(["active", "awaiting_user"])(
+    "session %s removal describes the actual scope and uses the share ID",
+    async (state) => {
+        const share = { id: "ss_alice", convo_id: "fixture", title: "Example", contact: "alice", state };
+        jest.spyOn(client, "listSessionShares").mockResolvedValue([share]);
+        const remove = jest.spyOn(client, "unshareSession").mockResolvedValue();
+        await render("session", "info");
+        await more();
+        await click(state === "active" ? "Remove" : "Withdraw request");
+        expect(document.body.textContent).toContain(
+            state === "active" ? "Existing rooms are unaffected." : "This cancels the outstanding request.",
+        );
+        expect(document.body.textContent).not.toContain("They lose access now");
+        await click("Cancel");
+        expect(remove).not.toHaveBeenCalled();
+        await more();
+        await click(state === "active" ? "Remove" : "Withdraw request");
+        jest.spyOn(client, "listSessionShares").mockResolvedValue([]);
+        await click(state === "active" ? "Stop sharing" : "Withdraw request");
+        expect(remove).toHaveBeenCalledWith("ss_alice");
+        expect(document.body.textContent).toContain("Not shared");
+    },
+);
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => {
+        resolve = r;
+    });
+    return { promise, resolve };
+}
+
+it.each([true, false])(
+    "reconciles authoritative list regardless of PATCH/list response order (PATCH first: %s)",
+    async (patchFirst) => {
+        const patch = deferred<Grant>();
+        const liveList = deferred<Grant[]>();
+        const pending: Grant = { ...grant, pending_level: "contribute", pending_state: "pending" };
+        const accepted: Grant = { ...grant, level: "contribute" };
+        jest.spyOn(client, "changeMissionShare").mockReturnValue(patch.promise);
+        await render();
+        await more();
+        await click("Editor");
+        list.mockReturnValueOnce(liveList.promise).mockResolvedValue([accepted]);
+        await act(async () => receive({ kind: "people", event: "changed" }));
+        if (patchFirst) {
+            await act(async () => patch.resolve(pending));
+            await act(async () => liveList.resolve([pending]));
+        } else {
+            await act(async () => liveList.resolve([accepted]));
+            await act(async () => patch.resolve(pending));
+        }
+        expect(list).toHaveBeenCalledTimes(3);
+        expect(container.textContent).toContain("Editor · Active");
+        expect(container.textContent).not.toContain("requested");
+        await more();
+        expect(button("Viewer")).toBeDefined();
+    },
+);
+
+it("reconciles missed share and contact notifications on the real welcome handler", async () => {
+    await render();
+    await click("Share");
+    expect(document.body.textContent).toContain("bob");
+    list.mockResolvedValue([{ ...grant, level: "contribute" }]);
+    jest.spyOn(client, "listContacts").mockResolvedValue([
+        { id: "ct_carol", address: "carol", peer_user: "carol", state: "active" },
+    ]);
+    await act(async () =>
+        (client as unknown as { handleReady(frame: ServerFrame): Promise<void> }).handleReady({
+            kind: "control",
+            op: "hello_ok",
+        }),
+    );
+    expect(container.textContent).toContain("Editor · Active");
+    expect(document.querySelector(".mn_SharePeople")?.textContent).toContain("carol");
+    expect(document.querySelector(".mn_SharePeople")?.textContent).not.toContain("bob");
+});
+
+it("keeps contact failure and Retry when changing to transfer mode", async () => {
+    const contacts = jest.spyOn(client, "listContacts").mockRejectedValue(new Error("offline"));
+    await render();
+    await click("Share");
+    await click("Transfer ownership");
+    expect(document.body.textContent).toContain("Unable to load contacts");
+    expect(document.body.textContent).not.toContain("Loading contacts");
+    contacts.mockResolvedValue([{ id: "ct_bob", address: "bob", peer_user: "bob", state: "active" }]);
+    await click("Retry");
+    expect(document.body.textContent).not.toContain("Unable to load contacts");
+    expect(document.querySelector(".mn_SharePerson")?.textContent).toContain("bob");
+});
+
+it("fails closed during and after a live contact refresh failure, then recovers after Retry", async () => {
+    const send = jest.spyOn(client, "shareSubject");
+    const contacts = jest.spyOn(client, "listContacts");
+    await render();
+    await click("Share");
+    const person = document.querySelector<HTMLButtonElement>(".mn_SharePerson")!;
+    await act(async () => person.click());
+    const submit = document.querySelector<HTMLButtonElement>(".mn_SharePrimary")!;
+    expect(submit.disabled).toBe(false);
+    let failRefresh!: (error: Error) => void;
+    contacts.mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+            failRefresh = reject;
+        }),
+    );
+    await act(async () => receive({ kind: "people", event: "changed" }));
+    expect(person.disabled).toBe(true);
+    expect(submit.disabled).toBe(true);
+    await act(async () => failRefresh(new Error("offline")));
+    expect(person.disabled).toBe(true);
+    expect(submit.disabled).toBe(true);
+    await act(async () => submit.click());
+    expect(send).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Unable to load contacts");
+    await click("Retry");
+    expect(submit.disabled).toBe(false);
+    expect(person.disabled).toBe(false);
+    expect(document.body.textContent).not.toContain("Unable to load contacts");
+});
+
+it("reports the journal's private-session refusal without claiming a share succeeded", async () => {
+    jest.spyOn(client, "shareSession").mockRejectedValue(
+        new JournalApiError("conflict", 409, "conflict", undefined, { blocked_by: "private_session" }),
+    );
+    await render("session", "pick");
+    await act(async () => document.querySelector<HTMLButtonElement>(".mn_SharePerson")!.click());
+    await click("Share");
+    expect(document.body.textContent).toContain("Private-box sessions cannot be shared.");
+    expect(document.body.textContent).not.toContain("Session shared");
+});
+
+it("can decline an ownership raise still awaiting the owner's approval without revoking access", async () => {
+    list.mockResolvedValue([{ ...grant, pending_level: "owner", pending_state: "awaiting_owner" }]);
+    const answer = jest.spyOn(client, "answerGrant").mockImplementation(async () => {
+        list.mockResolvedValue([grant]);
+        return grant;
+    });
+    await render();
+    expect(container.textContent).toContain("Viewer · Active; Ownership transfer awaiting approval");
+    await more();
+    await click("Decline request");
+    expect(answer).toHaveBeenCalledWith(grant.id, { decision: "decline" });
+    expect(container.textContent).toContain("Viewer · Active");
+    expect(container.textContent).not.toContain("Ownership transfer");
 });

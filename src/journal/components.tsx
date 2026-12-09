@@ -3979,6 +3979,31 @@ function HeaderOverflowMenu({
     const rowStep = phone ? 6 : newHeaderStep(row?.headerWidth ?? Infinity);
     const [routinesOpen, setRoutinesOpen] = useState(false);
     const [shareMode, setShareMode] = useState<"pick" | "info" | null>(null);
+    // Both the header and row menus use this gate. The snapshot cannot identify guest twins;
+    // the journal's target roster can. Private eligibility is still checked by the share POST.
+    const shareCandidate =
+        chatsOn &&
+        !coordinator &&
+        !conversation.parent_convo_id &&
+        !conversation.kind &&
+        !conversation.system &&
+        conversation.agent_device_id != null;
+    const [shareEligible, setShareEligible] = useState(false);
+    useEffect(() => {
+        setShareEligible(false);
+        if (!open || !shareCandidate) return;
+        let current = true;
+        void client.sessionShareCandidates().then(
+            (ids) => {
+                if (current) setShareEligible(ids.includes(id));
+            },
+            () => undefined,
+        );
+        return () => {
+            current = false;
+        };
+    }, [client, id, open, shareCandidate]);
+
     const [allEvents, setAllEvents] = useCoordinatorEvents();
     useEffect(() => {
         if (
@@ -4173,14 +4198,15 @@ function HeaderOverflowMenu({
                     ) : (
                         <>
                             {chatsOn &&
-                                !conversation.parent_convo_id &&
-                                !conversation.kind &&
+                                shareCandidate &&
+                                shareEligible &&
                                 (["pick", "info"] as const).map((mode) => (
                                     <button
                                         key={mode}
                                         className="mj_ConversationMenu_item"
                                         type="button"
                                         role="menuitem"
+                                        title="Sharing is subject to journal eligibility"
                                         onMouseEnter={preloadSharing}
                                         onPointerDown={preloadSharing}
                                         onClick={() => {

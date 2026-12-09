@@ -1423,6 +1423,23 @@ describe("JournalApi subject sharing", () => {
         fetchMock.mockReset();
         globalThis.fetch = fetchMock as unknown as typeof fetch;
     });
+    it("uses the journal target roster rather than treating every snapshot row as shareable", async () => {
+        const api = new JournalApi("https://example.test", "token");
+        fetchMock.mockResolvedValue(
+            jsonResponse({
+                agents: [{ device_id: 7 }],
+                conversations: [
+                    { id: "normal", agent_device_id: 7 },
+                    { id: "agentless", agent_device_id: null },
+                    { id: "removed-box", agent_device_id: 8 },
+                    { id: "channel", agent_device_id: 7, kind: "channel" },
+                ],
+            }),
+        );
+        await expect(api.sessionShareCandidates()).resolves.toEqual(["normal"]);
+        expect(String(fetchMock.mock.calls[0][0])).toBe("https://example.test/roster");
+    });
+
     it("lists active contacts and mission grants, then reads 201 raise and 200 lower responses", async () => {
         const base = "https://example.test";
         const api = new JournalApi(base, "token");

@@ -10,27 +10,42 @@ export type Row = {
     contactId?: string;
     name: string;
     address: string;
-    level?: Level;
-    pending: boolean;
-    editable: boolean;
+    level?: Grant["level"];
+    state: string;
+    requested?: Grant["level"];
+    requestedState?: Grant["pending_state"];
 };
 
-export const levelLabel = (level: Level): string => (level === "read" ? "Viewer" : "Editor");
-export const rowLabel = (row: Row): string =>
-    (row.level ? levelLabel(row.level) + " · " : "") + (row.pending ? "Pending" : "Active");
+export const levelLabel = (level: Grant["level"]): string =>
+    level === "owner" ? "Ownership transfer" : level === "read" ? "Viewer" : "Editor";
+export const rowLabel = (row: Row): string => {
+    const label = (row.level ? levelLabel(row.level) + " · " : "") + (row.state === "active" ? "Active" : "Pending");
+    if (!row.requested) return label;
+    const request =
+        levelLabel(row.requested) + (row.requestedState === "awaiting_owner" ? " awaiting approval" : " requested");
+    return (
+        label +
+        "; " +
+        request +
+        (canWithdrawRaise(row) || row.requestedState === "awaiting_owner" ? "" : " (remove to cancel)")
+    );
+};
 
 export function grantRow(grant: Grant): Row | null {
-    if (grant.level === "owner" || !["pending", "awaiting_owner", "active"].includes(grant.state)) return null;
-    const level =
-        grant.pending_level === "contribute" || grant.pending_level === "read" ? grant.pending_level : grant.level;
+    if (
+        (grant.level === "owner" && grant.state === "active") ||
+        !["pending", "awaiting_owner", "active"].includes(grant.state)
+    )
+        return null;
     return {
         id: grant.id,
         contactId: grant.contact_id,
         name: grant.grantee?.name || grant.grantee?.address || "Contact",
         address: grant.grantee?.address || "",
-        level,
-        pending: grant.state !== "active" || !!grant.pending_level,
-        editable: grant.state === "active" && !grant.pending_level,
+        level: grant.level,
+        state: grant.state,
+        requested: grant.pending_level ?? undefined,
+        requestedState: grant.pending_state,
     };
 }
 
@@ -40,13 +55,23 @@ export function sessionRow(share: SessionShare): Row {
         contactId: share.contact_id,
         name: share.contact || "Contact",
         address: share.contact || "",
-        pending: share.state !== "active",
-        editable: false,
+        state: share.state,
     };
 }
 
+export function canWithdrawRaise(row: Row): boolean {
+    return (
+        row.state === "active" &&
+        row.level === "read" &&
+        row.requested === "contribute" &&
+        row.requestedState === "pending" &&
+        !!row.address &&
+        !row.address.includes("@")
+    );
+}
+
 export function levelChoices(row: Row): Level[] {
-    return row.editable && row.level ? ["read", "contribute"] : [];
+    return row.state === "active" && !row.requested && row.level && row.level !== "owner" ? ["read", "contribute"] : [];
 }
 
 /** A contact on another journal can't be lowered in place: they are removed and shared again. */
@@ -55,6 +80,10 @@ export function lowerNeedsReshare(row: Row, level: Level): boolean {
 }
 
 export function sharingChanged(frame: unknown): boolean {
-    const f = frame as { kind?: string; event?: string } | null;
-    return f?.kind === "shared" || (f?.kind === "people" && f.event === "changed");
+    const f = frame as { kind?: string; event?: string; op?: string } | null;
+    return (
+        f?.kind === "shared" ||
+        (f?.kind === "people" && f.event === "changed") ||
+        (f?.kind === "control" && f.op === "hello_ok")
+    );
 }
