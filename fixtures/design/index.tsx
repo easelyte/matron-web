@@ -36,6 +36,7 @@ Please see LICENSE files in the repository root for full details.
  * The page sets data-ready="1" on <html> once it has rendered, for the driver to wait on.
  */
 
+import { isBoxDevice } from "../../src/journal/devices";
 import { notificationsFor } from "../../src/journal/notifications";
 import { setTheme } from "../../src/journal/theme";
 import React from "react";
@@ -65,18 +66,9 @@ import {
 } from "./chats-demo";
 import { RICH_TEXT, TASK_LIST } from "./rich-text";
 import { demoFile, memoriesDemo, newSessionDemo, searchDemo } from "./screens-demo";
-import {
-    opsDevices,
-    opsMetrics,
-    opsReply,
-    opsUsageHistory,
-    opsUsageTokens,
-    opsOverviewHistory,
-    type OpsFixtureMode,
-} from "../ops";
+import { opsDevices, opsUsageHistory, opsUsageTokens, opsOverviewHistory, type OpsFixtureMode } from "../ops";
 import { JournalApiError, parseBoxStatus } from "../../src/journal/api";
 import { parseSessionOptions } from "../../src/journal/new-session-options";
-import { parseMetrics, sectionStateFromReply, type OpsSection } from "../../src/journal/ops/model";
 import { MatronApp } from "../../src/journal/components";
 import { VoiceReviewContext, VOICE_REVIEW_DEFAULT } from "../../src/journal/voice-recorder";
 import { composerPartsState } from "../../src/journal/new/chats/parts-fixtures-composer";
@@ -111,7 +103,6 @@ import "../../src/journal/shell.pcss";
 import "../../src/journal/controls.pcss";
 import "../../src/journal/journal.pcss";
 import "../../src/journal/tracker.pcss";
-import "../../src/journal/ops.pcss";
 import "../../src/journal/subagents.pcss";
 import "../../src/journal/mobile.pcss";
 import "../../src/journal/coordinator.pcss";
@@ -407,20 +398,17 @@ function stubClient(client: MatronJournalClient): void {
     const opsMode = params.get("ops") as OpsFixtureMode | null;
     if (opsMode) {
         stub.listAgents = async () =>
-            opsDevices(opsMode).map((d) => {
-                const raw = d as Record<string, unknown>;
-                const status = parseBoxStatus(raw.status);
-                return status ? { ...raw, status } : raw;
-            });
-        stub.journalMetrics = async () =>
-            parseMetrics({
-                user: { head_seq: opsMetrics.head_seq, devices: opsMetrics.devices },
-                sockets_connected: opsMetrics.sockets_connected,
-                journal_row_count: opsMetrics.journal_row_count,
-                db_file_size_bytes: opsMetrics.db_file_size_bytes,
-            });
-        stub.opsSnapshot = async (id: number, section: OpsSection) =>
-            sectionStateFromReply(section, await opsReply(opsMode, id, section));
+            opsMode === "loading"
+                ? new Promise(() => undefined)
+                : opsDevices(opsMode)
+                      .map((d) => {
+                          const raw = d as Record<string, unknown>;
+                          const status = parseBoxStatus(raw.status);
+                          return status ? { ...raw, status } : raw;
+                      })
+                      .filter((device) =>
+                          isBoxDevice(device as unknown as import("../../src/journal/types").DeviceDTO),
+                      );
         stub.usageHistory = async () =>
             params.get("usageOverview") === "1" ? opsOverviewHistory() : opsUsageHistory(opsMode);
         stub.usageTokens = async () => opsUsageTokens();
@@ -442,7 +430,10 @@ function stubClient(client: MatronJournalClient): void {
         const devices = opsDevices("fleet") as Array<Record<string, unknown>>;
         const hot = (opsDevices("problems")[0] as Record<string, unknown>).status;
         devices[0] = { ...devices[0], status: hot };
-        stub.listAgents = async () => devices.map((device) => ({ ...device, status: parseBoxStatus(device.status) }));
+        stub.listAgents = async () =>
+            devices
+                .map((device) => ({ ...device, status: parseBoxStatus(device.status) }))
+                .filter((device) => isBoxDevice(device as unknown as import("../../src/journal/types").DeviceDTO));
     }
     if (roster === "loading" || roster === "error" || roster === "empty") {
         const list = client.listAgents.bind(client);
@@ -1156,8 +1147,11 @@ function mountChats(): void {
         const health = () => notice("routine", "Routine session-health");
         const queue = () => notice("queue", "Delivered 1 queued message");
         const fail = () => notice("error", "Bash failed");
-        const slow = (summary: string, id: string, description?: string) =>
-            event("text", { body: summary, notice: { kind: "slow_tool", summary, tool_use_id: id, description } });
+        const slow = (summary: string, id: string, description?: string, file?: string) =>
+            event("text", {
+                body: summary,
+                notice: { kind: "slow_tool", summary, tool_use_id: id, description, file },
+            });
         if (variant === "steps") {
             seq = 0;
             state.events = [
@@ -1189,12 +1183,16 @@ function mountChats(): void {
             state.events = [
                 { ...message("Can you check box-b as well?"), sender: "user:alice" },
                 message("I’m checking the release there now."),
-                slow("Bash running (45s)", "tests", "Running the tests"),
+                variant === "live"
+                    ? slow("Read running (45s)", "read", undefined, "index.js")
+                    : slow("Bash running (45s)", "tests", "Running the tests"),
                 rename("Draft"),
                 health(),
                 health(),
                 rename("Release review"),
-                slow("Bash STILL running (6m 5s)", "tests", "Running the tests"),
+                variant === "live"
+                    ? slow("Read STILL running (6m 5s)", "read")
+                    : slow("Bash STILL running (6m 5s)", "tests", "Running the tests"),
                 notice("steps", "Ran 4 steps · 2 min"),
             ];
             if (variant === "expanded")

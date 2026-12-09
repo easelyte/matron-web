@@ -27,8 +27,10 @@ export function plainDuration(seconds: number): string {
 
 const names = [
     [/^Bash$/, "Running a command"],
-    [/^(Read|Grep|Glob)$/, "Reading files"],
-    [/^(Edit|Write)$/, "Editing files"],
+    [/^Read$/, "Reading a file", "Reading"],
+    [/^(Grep|Glob)$/, "Reading files"],
+    [/^(Edit|Write|MultiEdit|apply_patch|file_change)$/, "Editing a file", "Editing"],
+    [/^NotebookEdit$/, "Running NotebookEdit", "Editing"],
     [/^Web(Fetch|Search)$/, "Searching the web"],
     [/^(Task|Agent)$/, "Running a subagent"],
 ] as const;
@@ -45,16 +47,23 @@ export function slowTool(event: JournalEvent) {
         id: asString(raw.tool_use_id),
         start: event.ts - durationSeconds(duration) * 1000,
         description: asString(raw.description).replace(/\s+/g, " ").trim().slice(0, 80),
+        file: asString(raw.file)
+            .split(/[\\/]/)
+            .pop()!
+            .replace(/[\r\n\u2028\u2029]+/g, " ")
+            .trim()
+            .slice(0, 80),
     };
 }
 
 export function runningLabel(event: JournalEvent, now = event.ts): string | undefined {
     const call = slowTool(event);
     if (!call) return;
-    const { tool, description, start } = call;
+    const { tool, description, file, start } = call;
+    const label = names.find(([pattern]) => pattern.test(tool));
     return (
         (description ||
-            names.find(([pattern]) => pattern.test(tool))?.[1] ||
+            (file && label?.[2] ? label[2] + " " + file : label?.[1]) ||
             (tool.startsWith("mcp__") ? "Using " + tool.split("__")[1] : "Running " + tool)) +
         " · " +
         plainDuration((Math.max(now, event.ts) - start) / 1000)

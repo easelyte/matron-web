@@ -61,7 +61,6 @@ import {
     type UserDefaults,
     type JournalUser,
 } from "./types";
-import { parseMetrics, type JournalMetrics } from "./ops/model";
 import type { Contact, ContactInvite, InviteAskAnswer, InviteAskDecision, InviteOpened } from "./contacts";
 import type { SyncedSetName } from "./server-archive";
 
@@ -537,11 +536,6 @@ export class JournalApi {
             authenticated: false,
             body: { username, password, device_name: deviceName },
         });
-    }
-
-    /** GET /metrics: journal health for the Ops page (head seq, per-device lag, DB size). */
-    public async metrics(): Promise<JournalMetrics | null> {
-        return parseMetrics(await this.json<unknown>("/metrics"));
     }
 
     /** POST /login/2fa: trade the sign-in ticket from /login and a code for a token. */

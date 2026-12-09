@@ -6,7 +6,6 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -17,8 +16,7 @@ import { BoxesMount } from "../new/boxes/BoxesMount";
 import * as model from "../new/boxes/model";
 import { boxRow } from "../new/boxes/model";
 import { boxSlot } from "../new/chats/model";
-import { sectionStateFromReply } from "../ops/model";
-import { OpsPane } from "../ops/OpsPane";
+import { BoxesPage } from "../new/boxes/BoxesPage";
 import type { BoxStatus, ClientState, DeviceDTO } from "../types";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -565,12 +563,8 @@ describe("on the Ops page", () => {
     function fakeClient(devices: DeviceDTO[]) {
         return {
             listAgents: jest.fn().mockResolvedValue(devices),
-            journalMetrics: jest.fn().mockResolvedValue(null),
             usageTokens: jest.fn().mockResolvedValue({ by_model_7d: [], by_machine_7d: [], by_day_machine_model: [] }),
             addLiveListener: jest.fn(() => () => {}),
-            opsSnapshot: jest.fn(async (_id: number, section: "host") =>
-                sectionStateFromReply(section, { ok: false, code: "unknown_method" }),
-            ),
             closeOpsView: jest.fn(),
             probeAgent: jest.fn().mockResolvedValue("up"),
         };
@@ -579,7 +573,7 @@ describe("on the Ops page", () => {
     async function mountOps(client = fakeClient([boxA, boxB])): Promise<void> {
         await act(async () => {
             root.render(
-                <OpsPane
+                <BoxesPage
                     client={client as unknown as MatronJournalClient}
                     state={{ opsView: { open: true }, boxStatuses: {} } as unknown as ClientState}
                 />,
@@ -591,20 +585,24 @@ describe("on the Ops page", () => {
             });
     }
 
-    it("does not import the Boxes screen statically, so it loads in its own chunk", () => {
-        const source = readFileSync(join(__dirname, "../ops/OpsPane.tsx"), "utf8");
-        expect(source).not.toMatch(/^import[^;]*from "\.\.\/new\/boxes\//m);
-        expect(source).toMatch(/import\([^)]*"\.\.\/new\/boxes\/BoxesMount"\)/);
+    it("keeps the Boxes page deferred from the main shell", () => {
+        const source = readFileSync("src/journal/deferred-ui.tsx", "utf8");
+        expect(source).toMatch(/import\("\.\/new\/boxes\/BoxesPage"\)/);
     });
 
-    it("shows the Boxes screen, other sections kept", async () => {
+    it("shows the Boxes screen, without server sections", async () => {
         await mountOps();
         expect(container.querySelector('[data-spec="ops.boxes"]')).toBeNull();
         expect(container.querySelectorAll('[data-spec="ops.box"]')).toHaveLength(0);
         const screen = container.querySelector('[data-spec="boxes"]')!;
         expect(screen.getAttribute("data-look")).toBe("new");
         expect(screen.querySelectorAll("tbody tr")).toHaveLength(2);
-        expect(container.querySelector('[data-spec="ops.journal"]')).not.toBeNull();
+        for (const section of ["host", "alerts", "timers", "posture", "journal"]) {
+            expect(container.querySelector(`[data-spec="ops.${section}"]`)).toBeNull();
+        }
+        expect(container.querySelector('[aria-label="Box"]')).toBeNull();
+        expect(container.textContent).not.toContain("All quiet");
+        expect(container.textContent).not.toContain("Refresh");
     });
 
     it("wakes a box with one request, and re-reads the roster when it was awake already", async () => {

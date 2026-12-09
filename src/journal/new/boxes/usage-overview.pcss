@@ -353,13 +353,10 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
-/* Usage is a page of its own inside Boxes, not another Ops dashboard card. */
-[data-shell="new"] .mj_OpsPane_column:has(.mn_Uo) {
+/* Usage fills the Boxes page. */
+[data-shell="new"] .mj_BoxesPage_column:has(.mn_Uo) {
     max-width: none;
     padding-inline: var(--matron-space-7);
-}
-[data-shell="new"] .mj_OpsPane_column:has(.mn_Uo) > :not(.mn_BoxesHost) {
-    display: none;
 }
 [data-look="new"] .mn_Boxes:has(.mn_Uo) > .mn_BxNote {
     display: none;
@@ -381,7 +378,7 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 @container ops (max-width: 559.9px) {
-    [data-shell="new"] .mj_OpsPane_column:has(.mn_Uo) {
+    [data-shell="new"] .mj_BoxesPage_column:has(.mn_Uo) {
         padding-inline: var(--matron-space-6);
     }
 }
@@ -391,10 +388,10 @@ Please see LICENSE files in the repository root for full details.
     box-sizing: border-box;
 }
 @media (min-width: 701px) {
-    [data-shell="new"] .mj_OpsPane:has(.mn_Uo) {
+    [data-shell="new"] .mj_BoxesPage:has(.mn_Uo) {
         position: relative;
     }
-    [data-shell="new"] .mj_OpsPane:has(.mn_Uo) > .mj_OpsPane_top {
+    [data-shell="new"] .mj_BoxesPage:has(.mn_Uo) > .mj_BoxesPage_top {
         position: absolute;
         right: var(--matron-space-7);
         top: var(--matron-space-4);
@@ -403,10 +400,10 @@ Please see LICENSE files in the repository root for full details.
         padding: 0;
         background: transparent;
     }
-    [data-shell="new"] .mj_OpsPane:has(.mn_Uo) > .mj_OpsPane_top > :not(.mn_ShellHistory) {
+    [data-shell="new"] .mj_BoxesPage:has(.mn_Uo) > .mj_BoxesPage_top > :not(.mn_ShellHistory) {
         display: none;
     }
-    [data-shell="new"] .mj_OpsPane_column:has(.mn_Uo) {
+    [data-shell="new"] .mj_BoxesPage_column:has(.mn_Uo) {
         padding-top: var(--matron-space-7);
     }
 }

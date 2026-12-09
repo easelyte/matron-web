@@ -47,7 +47,6 @@ try {
                         ".mj_SubagentStrip_run",
                         ".mj_UploadConfirm_strip",
                         ".mj_MediaBrowser_tabs",
-                        ".mj_OpsBoxSwitch",
                         "table",
                         ".mn_MarkdownTable",
                         ".mj_MediaViewer_thumbs",
