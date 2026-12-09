@@ -9,7 +9,7 @@ import React, { useLayoutEffect, useState } from "react";
 
 import { usePersistedSplit } from "../../use-persisted-split";
 import { SPLIT_DETAIL_MIN } from "./split";
-import "./list-split.pcss";
+import "../primitives/layout-styles";
 
 /** Measure the local split, not the window; a temporary layout clamp never changes the preference. */
 export function useListSplit(

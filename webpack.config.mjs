@@ -166,7 +166,7 @@ export default (_environment, arguments_) => {
                     // lazy screen. Keep numeric IDs and separate chunks for different consumers.
                     previewShared: {
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|ItemSkin\.tsx|detail-variant\.ts|approval-key\.pcss)|new[\\/](?:file-preview[\\/]place\.ts|shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx))$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/](?:ApprovalKeySheet\.tsx|ItemAttachments\.tsx|approval-key\.pcss)|new[\\/](?:shell[\\/]rail-icons\.tsx|composer-glyphs\.tsx))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 20,
@@ -180,13 +180,44 @@ export default (_environment, arguments_) => {
                         minSize: 0,
                         priority: 20,
                     },
-                    // Share the new look's drawings, primitives and compatibility palette across
-                    // lazy screens. Keep the palette imports at the look boundaries (including
-                    // the skins), but extract the CSS here instead of emitting a copy per screen.
+                    // Rich text and drop feedback are shared by the chat and tracker skins.
+                    // Keep the small item skin component with them; its consumers are a
+                    // subset of their consumers, so this doesn't widen the stylesheet's reach.
+                    newLookStylesShared: {
+                        name: "content-skin",
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]ItemSkin\.tsx|new[\\/](?:rich-text|composer-drop)\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
+                    // The People sheets and invite card already share their implementation.
+                    // Keep the stylesheet in that same async group.
+                    peopleShared: {
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/](?:PeopleSettings\.tsx|contacts\.ts|new[\\/]people[\\/]people\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
+                    // The preview placement helper already serves all these consumers.
+                    // Keep the scoped preview styles with it instead of adding another
+                    // independent runtime chunk mapping.
+                    previewStylesShared: {
+                        name: "preview-shared",
+                        chunks: "async",
+                        test: /[\\/]src[\\/]journal[\\/]new[\\/]file-preview[\\/](?:place\.ts|(?:preview-chrome|file-card)\.pcss)$/,
+                        minChunks: 2,
+                        minSize: 0,
+                        priority: 20,
+                    },
+                    // Share the new look's drawings, primitive styles, variant context and
+                    // colour variables across lazy screens. Keep the imports at the look
+                    // boundaries; putting the small modules here avoids extra chunk metadata.
                     newLookShared: {
                         name: "new-look-shared",
                         chunks: "async",
-                        test: /[\\/]src[\\/]journal[\\/]new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/]primitives\.tsx|legacy-palette\.pcss)$/,
+                        test: /[\\/]src[\\/]journal[\\/](?:tracker[\\/]detail-variant\.ts|new[\\/](?:prototype-icon\.tsx|prototype-drawings\.tsx|primitives[\\/](?:primitives\.tsx|layout-styles\.ts|empty-state\.pcss|screen-empty\.pcss|EmptyState\.tsx|ScreenEmpty\.tsx)|shell[\\/](?:ListSplit\.tsx|list-split\.pcss)|chats[\\/]boxes\.pcss|legacy-palette\.pcss))$/,
                         minChunks: 2,
                         minSize: 0,
                         priority: 10,

@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { PrototypeIcon, type PrototypeIconName } from "../prototype-icon";
-import "./screen-empty.pcss";
+import "./layout-styles";
 
 /** Muted, centred empty treatment for screens and cards. Tasks uses a distinct left-aligned treatment. */
 export function ScreenEmpty({
