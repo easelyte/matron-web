@@ -175,12 +175,11 @@ const cases = [
         },
     ],
     [
-        "loading",
+        "boxes-loading",
         "screen=for-you&state=list&view=list&ops=loading",
         async (page) => {
             await page.getByRole("button", { name: "Boxes", exact: true }).click();
-            await page.locator(".mn_BxLink").first().click();
-            await page.locator(".mj_OpsSkeleton").first().waitFor();
+            await page.getByText("Loading boxes…", { exact: true }).waitFor();
         },
     ],
 ];

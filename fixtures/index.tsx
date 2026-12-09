@@ -16,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
  * attachment tray, etc.). Theme comes from ?theme=dark on <html data-theme>.
  */
 
+import { isBoxDevice } from "../src/journal/devices";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fira-code/latin-400.css";
@@ -43,15 +44,13 @@ import type {
 import { SHOW_THE_WORK_KEY } from "../src/journal/show-the-work";
 import { v6Fixture, type V6Scenario } from "./v6-thread";
 import { ROOM_TITLE, roomFixture } from "./room";
-import { opsDevices, opsMetrics, opsReply, opsUsageHistory, type OpsFixtureMode } from "./ops";
-import { parseMetrics, sectionStateFromReply, type OpsSection } from "../src/journal/ops/model";
+import { opsDevices, opsUsageHistory, type OpsFixtureMode } from "./ops";
 import { REAL_STATUS, subagentFixture, type SubagentScenario } from "./subagents";
 import "../src/design/matron-tokens.css";
 import "../src/journal/shell.pcss";
 import "../src/journal/controls.pcss";
 import "../src/journal/journal.pcss";
 import "../src/journal/tracker.pcss";
-import "../src/journal/ops.pcss";
 import "../src/journal/subagents.pcss";
 import "../src/journal/mobile.pcss";
 import "../src/journal/coordinator.pcss";
@@ -2395,11 +2394,13 @@ if (fixtureParams.get("badges") === "1") {
 let opsMode: OpsFixtureMode | null = null;
 (client as unknown as { listAgents: () => Promise<unknown[]> }).listAgents = async () =>
     opsMode
-        ? opsDevices(opsMode).map((d) => {
-              const raw = d as Record<string, unknown>;
-              const status = parseBoxStatus(raw.status);
-              return status ? { ...raw, status } : raw;
-          })
+        ? opsDevices(opsMode)
+              .map((d) => {
+                  const raw = d as Record<string, unknown>;
+                  const status = parseBoxStatus(raw.status);
+                  return status ? { ...raw, status } : raw;
+              })
+              .filter((device) => isBoxDevice(device as unknown as import("../src/journal/types").DeviceDTO))
         : [
               {
                   device_id: "dev-local",
@@ -2409,17 +2410,6 @@ let opsMode: OpsFixtureMode | null = null;
                   name: "workstation",
               },
           ];
-(client as unknown as { journalMetrics: () => Promise<unknown> }).journalMetrics = async () =>
-    parseMetrics({
-        user: { head_seq: opsMetrics.head_seq, devices: opsMetrics.devices },
-        sockets_connected: opsMetrics.sockets_connected,
-        journal_row_count: opsMetrics.journal_row_count,
-        db_file_size_bytes: opsMetrics.db_file_size_bytes,
-    });
-(client as unknown as { opsSnapshot: (id: number, section: OpsSection) => Promise<unknown> }).opsSnapshot = async (
-    id,
-    section,
-) => sectionStateFromReply(section, await opsReply(opsMode ?? "ok", id, section));
 // Boxes: the usage history, and a Wake that finds the box booting.
 (client as unknown as { usageHistory: () => Promise<unknown> }).usageHistory = async () =>
     opsUsageHistory(opsMode ?? "fleet");

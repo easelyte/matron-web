@@ -769,10 +769,10 @@ describe("the frame's stylesheet", () => {
             .flatMap((rule) => rule[1].split(",").map((selector) => selector.replace(/\s+/g, " ").trim()));
 
     it("hides only the tracker's own switch and title under the tab bar, never the Ops header", () => {
-        const ops = readFileSync("src/journal/ops/OpsPane.tsx", "utf8");
-        expect(ops).toContain('className="mj_TrackerPane_top mj_OpsPane_top"');
+        const ops = readFileSync("src/journal/new/boxes/BoxesPage.tsx", "utf8");
+        expect(ops).toContain('className="mj_TrackerPane_top mj_BoxesPage_top"');
         for (const selector of selectorsHiding().filter((s) => s.includes("mj_TrackerPane_top"))) {
-            expect(selector).toContain(":not(.mj_OpsPane_top)");
+            expect(selector).toContain(":not(.mj_BoxesPage_top)");
         }
         // The spinner is never hidden, and the bar only goes when it has no spinner in it.
         expect(selectorsHiding().filter((s) => /mj_TrackerPane_spinner(?!\))/.test(s))).toEqual([]);

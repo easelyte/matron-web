@@ -92,8 +92,8 @@ export const PAGES = {
     more: { params: "screen=for-you&state=list&view=list", go: openMore, wait: ".mn_ShellMore", tabBar: true },
     ops: {
         params: "screen=for-you&state=list&view=list",
-        go: fromMore("Boxes", ".mj_OpsPane_top"),
-        wait: ".mj_OpsPane_top",
+        go: fromMore("Boxes", ".mj_BoxesPage_top"),
+        wait: ".mj_BoxesPage_top",
         tabBar: true,
     },
     settings: {
@@ -269,15 +269,12 @@ export const DESIGNED_ELLIPSIS = [
     ".mn_Search_meta",
     ".mj_TrackerImageName_head",
     ".mn_PjMission_status",
-    // The current look's Ops tiles, outside Boxes.
-    ".mj_OpsTile_sub",
 ];
 
 /**
  * Small targets left as they are, each with the reason; listed, not counted.
  */
 export const KNOWN_TAP = [
-    [".mj_OpsPane_top .mj_Seg_item", "the current look's Ops header, outside Boxes"],
     [
         ".mj_ChatHeader .mj_HeaderControls .mj_IconButton, .mj_ConversationListHeaderActions > .mj_IconButton:not(:only-child)",
         "36 wide cells in the 44 glass capsule (SH-7)",
