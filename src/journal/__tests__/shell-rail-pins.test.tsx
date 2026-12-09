@@ -197,6 +197,7 @@ describe("pinned chats on the rail", () => {
         expect(shownPins()).toEqual(["a", "b", "c"]);
         const more = container.querySelector<HTMLButtonElement>(".mn_RailPins_more")!;
         expect(more.getAttribute("aria-label")).toBe("3 more pinned");
+        expect(more.getAttribute("title")).toBe("3 more pinned");
         await act(async () => more.click());
         const rows = [...container.querySelectorAll<HTMLButtonElement>(".mn_RailPins_popover [data-pin]")];
         expect(rows.map((r) => r.dataset.pin)).toEqual(["d", "e", "f"]);
@@ -247,6 +248,7 @@ describe("pinned chats on the rail", () => {
         expect(a.querySelector(".mn_ShellBadge_unread")?.textContent).toBe("2");
         expect(a.querySelector(".mn_RailPin_avatar")!.classList.contains("mn_RailPin_running")).toBe(true);
         expect(a.getAttribute("aria-label")).toBe("Desk a, 1 needs you, 2 unread, working");
+        expect(a.getAttribute("title")).toBe("Desk a, 1 needs you, 2 unread, working");
         const b = container.querySelector('[data-pin="b"]')!;
         expect(b.querySelector(".mn_ShellBadge")).toBeNull();
         expect(b.querySelector(".mn_RailPin_running")).toBeNull();
@@ -267,6 +269,7 @@ describe("pinned chats on the rail", () => {
         expect(shownPins()).toEqual(["a", "b", "c"]);
         const more = container.querySelector<HTMLButtonElement>(".mn_RailPins_more")!;
         expect(more.getAttribute("aria-label")).toBe("3 more pinned");
+        expect(more.getAttribute("title")).toBe("3 more pinned");
         await act(async () => more.click());
         expect(
             [...container.querySelectorAll<HTMLButtonElement>(".mn_RailPins_popover [data-pin]")].map(
@@ -569,6 +572,9 @@ describe("the Coordinator's avatar", () => {
         expect(tile.querySelector(".mj_NavRail_badge_needs")?.textContent).toBe("2");
         expect(tile.querySelector(".mj_NavRail_badge:not(.mj_NavRail_badge_needs)")?.textContent).toBe("1");
         expect(tile.getAttribute("aria-label")).toBe("Coordinator, 2 need you, 1 unread");
+        expect(tile.querySelector(".mj_NavRail_tip")?.getAttribute("title")).toMatch(
+            /^Coordinator, 2 need you, 1 unread \(/,
+        );
     });
 
     it("shows no needs-you count in the current frame", async () => {

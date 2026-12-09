@@ -34,6 +34,7 @@ Please see LICENSE files in the repository root for full details.
     --mn-viewer-nav-start: var(--mn-pending-rail);
     --mn-pending-rail-tile-w: 70px;
     --mn-pending-rail-label-max: 62px;
+    --mn-pending-rail-hint-max: 240px;
     /* Destination tiles are 70 by 52; labelled pins reserve 6 more pixels for their rings. */
     --mn-pending-rail-tile: 52px;
     --mn-pending-rail-tile-gap: 3px;
@@ -592,6 +593,25 @@ Please see LICENSE files in the repository root for full details.
 
     [data-shell="new"] .mj_NavRail_label {
         display: none;
+    }
+
+    /* Mouse users have the native title (including shortcuts). A keyboard user needs
+       the same count explanation visually when the label is hidden. Fixed positioning
+       lets the hint extend beyond the scrolling rail without changing its geometry. */
+    [data-shell="new"] .mj_NavRail_entry:focus-visible::after {
+        content: attr(aria-label);
+        position: fixed;
+        left: var(--mn-pending-rail);
+        z-index: 40;
+        max-width: var(--mn-pending-rail-hint-max);
+        padding: var(--matron-space-3) var(--matron-space-4);
+        border: var(--matron-border-hair) solid var(--matron-line-default);
+        border-radius: var(--matron-radius-chip);
+        background: var(--matron-surface-page);
+        color: var(--matron-text-primary);
+        text-align: left;
+        font-size: var(--matron-type-meta);
+        pointer-events: none;
     }
 
     [data-shell="new"] .mj_NavRail_entry {
