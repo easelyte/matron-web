@@ -82,11 +82,11 @@ Please see LICENSE files in the repository root for full details.
 /* Reserve a marker column for the checkbox, independent of the rendered
    whitespace after the GFM input. All lines start at the same text edge. */
 [data-look="new"] :is(.mj_Markdown, .mj_TrackerProse, .mn_MemView_body, .markdown-body) .task-list-item {
-    --mn-task-box: var(--matron-space-6);
+    --mn-task-box: 13px;
     position: relative;
     list-style: none;
     margin-inline-start: calc(-1 * var(--mn-list-padding));
-    padding-inline-start: calc(var(--mn-task-box) + var(--matron-space-3));
+    padding-inline-start: calc(var(--mn-task-box) + var(--matron-space-5));
 }
 
 [data-look="new"]
