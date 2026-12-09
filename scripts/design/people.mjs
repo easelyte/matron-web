@@ -148,7 +148,8 @@ try {
                             await page.locator(".mn_People").waitFor();
                             check(
                                 `${key} pushed People header`,
-                                await page.locator(".mn_SetPeopleHead").isVisible(),
+                                (await page.locator(".mn_SetHead_title").textContent()) === "People" &&
+                                    (await page.locator(".mn_SetScreenBack").isVisible()),
                                 width === 390,
                             );
                             if (state === "list") {

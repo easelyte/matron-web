@@ -118,9 +118,9 @@ const cases = [
         name: "people-phone",
         query: chats,
         open: (p) => settings(p, "people"),
-        head: ".mn_SetPeopleHead",
-        title: "h2",
-        right: ".mn_SetBack",
+        head: ".mn_SetHead",
+        title: ".mn_SetHead_title",
+        right: ".mn_SetScreenBack",
         widths: [390],
     },
     {
