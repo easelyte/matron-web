@@ -2563,6 +2563,41 @@ Please see LICENSE files in the repository root for full details.
     width: 8px;
     height: 8px;
 }
+/* The provider and its corner badge occupy the original 13px glyph slot. */
+[data-look="new"] .mn_HelperProvider {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_HelperProvider > svg {
+    width: 13px;
+    height: 13px;
+}
+[data-look="new"] .mn_HelperProvider .mn_HelperGlyph {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--matron-surface-sunken);
+    box-shadow: 0 0 0 var(--matron-border-hair) var(--matron-surface-sunken);
+}
+[data-look="new"] .mn_HelperProvider .mn_HelperGlyph svg {
+    width: 8px;
+    height: 8px;
+}
+[data-look="new"] .mn_HelperProvider .mn_HelperGlyph_running {
+    border-width: var(--matron-border-hair);
+}
+[data-look="new"] .mn_HelperProvider :is(.mn_HelperGlyph_idle, .mn_HelperGlyph_stopped) {
+    background: var(--matron-text-tertiary);
+}
 [data-look="new"] .mj_SubagentPill[aria-current="true"] {
     border-color: var(--matron-accent-fill);
     background: color-mix(in srgb, var(--matron-accent-fill) 10%, var(--matron-surface-raised));
@@ -2575,8 +2610,7 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_SubagentStrip {
         background: var(--matron-surface-page);
         padding-inline: var(--matron-space-5);
-        padding-top: calc(var(--matron-space-3) - var(--matron-border-hair));
-        padding-bottom: var(--matron-space-2);
+        padding-block: 0;
     }
     [data-look="new"] .mj_SubagentStrip_run {
         -webkit-overflow-scrolling: touch;
@@ -2584,9 +2618,45 @@ Please see LICENSE files in the repository root for full details.
     [data-look="new"] .mj_SubagentStrip_run::-webkit-scrollbar {
         display: none;
     }
-    [data-look="new"] .mj_SubagentStrip .mj_SubagentPill {
-        height: 25px;
+    /* Keep the compact visual pill, but give the actual button a 44pt phone target.
+       The run scrolls horizontally, so an out-of-flow hit area would be clipped. */
+    [data-look="new"] :is(.mj_SubagentStrip, .mn_HelperSwitch) .mj_SubagentPill {
+        --mn-helper-pill-height: 23px;
+        position: relative;
+        isolation: isolate;
+        min-height: var(--matron-height-glass);
+        height: var(--matron-height-glass);
+        min-width: var(--matron-height-glass);
         max-width: none;
+        border: 0;
+        padding-inline: calc(var(--matron-space-4) + var(--matron-border-hair));
+        background: transparent;
+        box-shadow: none;
+    }
+    [data-look="new"] .mj_SubagentStrip .mj_SubagentPill {
+        --mn-helper-pill-height: 25px;
+    }
+    [data-look="new"] :is(.mj_SubagentStrip, .mn_HelperSwitch) .mj_SubagentPill::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-inline: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        height: var(--mn-helper-pill-height);
+        border-radius: 13px;
+        background: var(--matron-surface-sunken);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+    }
+    [data-look="new"] :is(.mj_SubagentStrip, .mn_HelperSwitch) .mj_SubagentPill[aria-current="true"]::before {
+        background: color-mix(in srgb, var(--matron-accent-fill) 10%, var(--matron-surface-raised));
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-accent-fill);
+    }
+    [data-look="new"]
+        :is(.mj_SubagentStrip, .mn_HelperSwitch)
+        .mj_SubagentPill:hover:not([aria-current="true"])::before {
+        background: var(--matron-line-default);
+        box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-accent-fill);
     }
     [data-look="new"] .mj_SubagentPill_name {
         max-width: none;

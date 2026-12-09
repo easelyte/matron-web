@@ -38,6 +38,7 @@ const child: Conversation = {
     id: "child",
     title: "Review the notes",
     parent_convo_id: parent.id,
+    agent_kind: "codex",
 };
 
 let container: HTMLDivElement;
@@ -206,11 +207,15 @@ it("draws the new strip as semantic chips and switches the read-only pane", asyn
     const client = await render(true);
     const chip = container.querySelector<HTMLButtonElement>(".mj_SubagentPill")!;
     expect(chip.querySelector(".mn_HelperGlyph_running")).not.toBeNull();
+    expect(chip.querySelector('[data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();
+    expect(chip.getAttribute("aria-label")).toMatch(/running/i);
     expect(chip.querySelector(".mj_SessionTag")).toBeNull();
     expect(container.querySelector(".mj_SubagentStripLabel")?.textContent).toBe("Sub-agents");
     await act(async () => chip.click());
     expect(container.querySelector(".mj_SubChatPane_state")?.textContent).toContain("Read-only");
     expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-current")).toBe("true");
+    expect(container.querySelector(".mn_HelperSwitch button")?.getAttribute("aria-label")).toMatch(/running/i);
+    expect(container.querySelector('.mn_HelperSwitch [data-provider="openai"] .mn_HelperGlyph_running')).not.toBeNull();
     await act(async () => container.querySelector<HTMLButtonElement>(".mj_SubChatPane_close")!.click());
     expect(client.getSnapshot().subChatPane).toBeUndefined();
 });
