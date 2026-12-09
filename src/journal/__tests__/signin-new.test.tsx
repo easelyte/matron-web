@@ -14,7 +14,7 @@ import { JournalApiError } from "../api";
 import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore, type TwoFactorChallenge } from "../client";
 import { MatronApp } from "../components";
 import { lookStorageKey, reloadLooks } from "../look";
-import { prefetchSignIn, SIGNIN_CHUNK_TIMEOUT_MS, signInScreenLoader } from "../deferred-ui";
+import { prefetchSignIn, prefetchSignedIn, SIGNIN_CHUNK_TIMEOUT_MS, signInScreenLoader } from "../deferred-ui";
 import type { SignInView } from "../new/signin/types";
 import { FORGOT_CHECK_DEBOUNCE_MS } from "../PasswordReset";
 import type { ClientState, Conversation, MatronConfig, Session } from "../types";
@@ -408,6 +408,18 @@ describe("loading the new sign-in look", () => {
                     username: "alice",
                 }),
             );
+
+        it("prefetches signed-in skins only when restoring a saved session", () => {
+            const preload = jest.fn().mockResolvedValue(undefined);
+            expect(prefetchSignedIn(preload)).toBe(false);
+            expect(preload).not.toHaveBeenCalled();
+            session();
+            expect(prefetchSignedIn(preload)).toBe(true);
+            expect(preload).toHaveBeenCalledTimes(1);
+            window.history.replaceState(null, "", "/app/reset-password");
+            expect(prefetchSignedIn(preload)).toBe(false);
+            expect(preload).toHaveBeenCalledTimes(1);
+        });
 
         it("starts when signed out with the look saved as new", () => {
             useNewLook();

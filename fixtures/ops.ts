@@ -611,3 +611,66 @@ export function opsOverviewHistory(): unknown {
         })),
     };
 }
+
+/** Gap on Friday, an early Codex reset on Thursday, and a model-specific Codex headline. */
+export function opsGapHistory(): unknown {
+    const sample = (back: number, percent: number) => ({ hour: NOW - back * D - H, percent });
+    const reset = NOW + 2 * D;
+    const early = NOW - 3 * D - 2 * H;
+    const window = (end: number, points: ReturnType<typeof sample>[]) => ({
+        resets_at: iso(end),
+        reset_at: end,
+        week_start: end - 7 * D,
+        unused: 100 - points.at(-1)!.percent,
+        last_at: points.at(-1)!.hour,
+        daily_samples: points,
+    });
+    return {
+        weeks: 12,
+        accounts: [
+            {
+                key: "claude:login:north@example.test",
+                agent: "claude",
+                boxes: ["box-a"],
+                meters: [
+                    {
+                        id: "week_all",
+                        primary: true,
+                        counts_as_waste: true,
+                        label: "Week (all models)",
+                        windows: [window(NOW - 5 * D, [sample(6, 60)])],
+                        current: {
+                            ...window(reset, [sample(4, 18), sample(3, 30), sample(1, 65), sample(0, 72)]),
+                            as_of: NOW - H,
+                        },
+                    },
+                ],
+            },
+            {
+                key: "codex:account:harbor",
+                agent: "codex",
+                boxes: ["box-b"],
+                meters: [
+                    {
+                        id: "codex:gpt-5:secondary",
+                        primary: true,
+                        counts_as_waste: false,
+                        label: "Codex · GPT-5 · Weekly",
+                        windows: [
+                            {
+                                ...window(early + 2 * D, [sample(6, 68), sample(5, 81), sample(4, 96)]),
+                                reset_at: early,
+                                ended_at: early,
+                                ended_early: true,
+                            },
+                        ],
+                        current: {
+                            ...window(early + 7 * D, [sample(3, 0), sample(1, 12), sample(0, 25)]),
+                            as_of: NOW - H,
+                        },
+                    },
+                ],
+            },
+        ],
+    };
+}

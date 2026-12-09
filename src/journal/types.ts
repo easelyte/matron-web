@@ -244,6 +244,8 @@ export interface Conversation {
     /** "channel" for a conversation a script posts into (alerts, digests); null for any other.
      *  Set once by the journal at creation. Absent from journals without the field. */
     kind?: string | null;
+    /** Journal-created conversation (e.g. People), not a script channel. */
+    system?: string | null;
     /** The number of the conversation's current mission (null when none, or one this device may
      *  not see), for a link. From /snapshot; a journal retitle's convo_meta refreshes it. */
     mission_num?: number | null;
@@ -1176,6 +1178,7 @@ export interface Grant {
     project?: { id: string; title: string; num: number };
     owner?: { user_id?: number; name?: string; address?: string };
     grantee?: { name?: string; address?: string };
+    contact_id?: string;
     /** A raise of an active share waiting on its two yeses; null otherwise. */
     pending_level?: "read" | "contribute" | "owner" | null;
     pending_state?: "awaiting_owner" | "pending" | null;
@@ -1205,6 +1208,7 @@ export interface SessionShare {
     convo_id: string;
     title: string;
     contact: string | null;
+    contact_id?: string;
     state: string;
 }
 

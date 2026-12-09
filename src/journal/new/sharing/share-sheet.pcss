@@ -1,0 +1,375 @@
+/*
+Copyright 2026 Matron Contributors.
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+*/
+
+/* Sharing-specific reference insets not covered by the shared spacing scale. */
+[data-look="new"] {
+    --mn-share-button-inset: 9px;
+    --mn-share-phone-footer-inset: 22px;
+    --mn-share-phone-seg-on: color-mix(in srgb, var(--matron-surface-card) 50%, transparent);
+}
+[data-look="new"].mn_ShareScrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--mn-pending-layer-sheet);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--matron-surface-scrim);
+}
+[data-look="new"] .mn_ShareSheet {
+    width: min(520px, 100%);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    box-shadow: var(--matron-shadow-popover);
+    font-size: 13px;
+    line-height: 1.4;
+}
+[data-look="new"] .mn_ShareHead,
+[data-look="new"] .mn_ShareFoot {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-4);
+    padding: var(--matron-space-3) var(--matron-space-6);
+}
+[data-look="new"] .mn_ShareHead {
+    min-height: 45px;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--matron-line-default);
+}
+[data-look="new"] .mn_ShareHead h2 {
+    flex: 1;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 22px;
+}
+[data-look="new"] .mn_ShareContent {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+    padding: var(--matron-space-6) var(--matron-space-6) var(--matron-space-4);
+    overflow: auto;
+}
+[data-look="new"] .mn_ShareContent p,
+[data-look="new"] .mn_SharedList p {
+    margin: 0;
+}
+[data-look="new"] .mn_ShareLabel,
+[data-look="new"] .mn_SharedList p {
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_ShareContent input,
+[data-look="new"] .mn_ShareContent textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 var(--matron-space-5);
+    border: 1px solid var(--matron-line-default);
+    border-radius: 10px;
+    background: var(--matron-surface-card);
+    color: inherit;
+    font: inherit;
+}
+[data-look="new"] .mn_ShareContent textarea {
+    min-height: 88px;
+    padding-block: var(--matron-space-4);
+    resize: vertical;
+}
+[data-look="new"] .mn_ShareBrief {
+    display: flex;
+    flex-direction: column;
+    gap: var(--matron-space-3);
+}
+[data-look="new"] .mn_SharePeople {
+    display: flex;
+    flex-direction: column;
+}
+[data-look="new"] .mn_SharePerson,
+[data-look="new"] .mn_ShareRow {
+    display: flex;
+    align-items: center;
+    gap: var(--matron-space-3);
+    min-height: 44px;
+    padding: var(--matron-space-2) 0;
+    box-sizing: border-box;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+}
+[data-look="new"] .mn_SharePerson + .mn_SharePerson,
+[data-look="new"] .mn_ShareRow + .mn_ShareRow {
+    border-top: 1px solid var(--matron-line-default);
+}
+[data-look="new"] .mn_SharePerson > svg {
+    width: 16px;
+    height: 16px;
+    color: var(--matron-accent-fill);
+}
+[data-look="new"] .mn_ShareAvatar {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--matron-surface-selected);
+    color: var(--matron-accent-fill);
+    font-size: 14px;
+    font-weight: 600;
+}
+[data-look="new"] .mn_SharePersonText {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
+[data-look="new"] .mn_SharePersonText b {
+    font-weight: 600;
+}
+[data-look="new"] .mn_SharePersonText small {
+    font-size: 0.833333em;
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_ShareSegment {
+    display: flex;
+    padding: var(--matron-space-1);
+    border-radius: 7px;
+    background: var(--matron-surface-sunken);
+    box-shadow: inset 0 0 0 var(--matron-border-hair) var(--matron-line-default);
+}
+[data-look="new"] .mn_ShareSegment button {
+    flex: 1;
+    min-height: 26px;
+    padding: var(--matron-border-hair) var(--matron-space-5);
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+}
+[data-look="new"] .mn_ShareSegment button[aria-pressed="true"],
+[data-look="new"] .mn_SharePrimary {
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+[data-look="new"] .mn_ShareFoot {
+    justify-content: flex-end;
+    border-top: 1px solid var(--matron-line-default);
+}
+[data-look="new"] .mn_ShareButton {
+    min-height: 26px;
+    padding: 0 var(--mn-share-button-inset);
+    border: 1px solid var(--matron-line-default);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--matron-text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+}
+[data-look="new"] .mn_ShareButton.mn_SharePrimary {
+    border-color: transparent;
+    background: var(--matron-accent-fill);
+    color: var(--matron-accent-on);
+}
+[data-look="new"] .mn_ShareButton.mn_ShareDanger {
+    color: var(--matron-status-failed);
+}
+[data-look="new"] .mn_ShareButton:disabled {
+    opacity: 0.45;
+}
+[data-look="new"] .mn_ShareIcon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    background: transparent;
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_ShareIcon svg {
+    width: 16px;
+    height: 16px;
+}
+[data-look="new"] .mn_SharedList {
+    box-sizing: border-box;
+    order: 5;
+    padding: var(--matron-space-6);
+    border: 1px solid var(--matron-line-default);
+    border-radius: 9px;
+    background: var(--matron-surface-card);
+    color: var(--matron-text-primary);
+    font-size: 13px;
+    line-height: 1.4;
+}
+[data-look="new"] .mn_SharedList header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--matron-space-3);
+}
+[data-look="new"] .mn_SharedList h4 {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] .mn_ShareNotice {
+    color: var(--matron-status-done);
+}
+[data-look="new"] .mn_ShareReshare {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--matron-space-2);
+    margin: 0;
+    color: var(--matron-text-secondary);
+}
+[data-look="new"] :is(.mn_SharedList, .mn_ShareSheet) [role="alert"] {
+    color: var(--matron-status-failed);
+}
+@media (max-width: 600px) {
+    [data-look="new"].mn_ShareScrim {
+        align-items: flex-end;
+    }
+    [data-look="new"] .mn_ShareSheet {
+        border-radius: 16px 16px 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+        font-size: 15px;
+    }
+    [data-look="new"] .mn_ShareHead {
+        position: relative;
+        min-height: 44px;
+        padding: var(--matron-space-3) calc(var(--matron-space-7) + var(--matron-height-glass));
+        text-align: center;
+    }
+    [data-look="new"] .mn_ShareHead .mn_ShareIcon {
+        position: absolute;
+        right: 16px;
+    }
+    [data-look="new"] .mn_ShareContent {
+        padding: var(--matron-space-7) var(--matron-space-7) var(--matron-space-4);
+    }
+    [data-look="new"] .mn_ShareContent input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+    [data-look="new"] .mn_SharePerson,
+    [data-look="new"] .mn_ShareRow {
+        min-height: 48.5px;
+    }
+    [data-look="new"] .mn_ShareSegment {
+        padding: calc(var(--matron-space-3) / 2);
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--matron-text-primary) 7%, transparent);
+        box-shadow: none;
+    }
+    [data-look="new"] .mn_ShareSegment button {
+        min-height: 44px;
+        border-radius: 22px;
+        font-size: 12px;
+    }
+    [data-look="new"] .mn_ShareFoot {
+        flex-direction: column;
+        align-items: stretch;
+        padding: var(--matron-space-3) var(--mn-share-phone-footer-inset);
+    }
+    [data-look="new"] .mn_ShareButton {
+        min-height: 44px;
+        font-size: 13px;
+    }
+    [data-look="new"] .mn_ShareIcon {
+        width: 44px;
+        height: 44px;
+    }
+    [data-look="new"] .mn_SharedList {
+        font-size: 15px;
+    }
+}
+
+[data-look="new"] .mn_ShareRow {
+    padding: var(--matron-space-3) var(--matron-space-6);
+    min-height: 48.578px;
+    font-size: 13px;
+}
+[data-look="new"] .mn_ShareRow small {
+    font-size: 11px;
+}
+[data-look="new"] .mn_ShareSessionLine {
+    font-size: 13px;
+    line-height: 16.8px;
+}
+@media (max-width: 600px) {
+    [data-look="new"] .mn_ShareRow {
+        padding: var(--matron-space-3) var(--matron-space-7);
+        min-height: 57px;
+    }
+}
+
+[data-look="new"] .mn_ShareClose {
+    border: var(--matron-border-hair) solid var(--matron-line-default);
+    border-radius: 50%;
+    background: var(--matron-surface-sunken);
+}
+@media (max-width: 600px) {
+    [data-look="new"] .mn_ShareSheet::before {
+        content: "";
+        flex: none;
+        align-self: center;
+        width: 36px;
+        height: 5px;
+        margin: var(--matron-space-3) 0 var(--matron-space-2);
+        border-radius: var(--matron-radius-chip);
+        background: var(--matron-line-default);
+    }
+    /* On the phone the later glass control drawing takes precedence over the web accent fill. */
+    [data-look="new"] .mn_ShareSegment button[aria-pressed="true"] {
+        background: var(--mn-share-phone-seg-on);
+        color: var(--matron-text-primary);
+        box-shadow:
+            inset 0 0 0 var(--matron-border-hair) var(--matron-glass-rim-line),
+            inset 0 var(--matron-border-hair) 0 var(--matron-glass-rim-specular),
+            inset 0 0 var(--matron-space-5) var(--matron-glass-rim-glow),
+            var(--matron-shadow-float);
+    }
+    [data-look="new"] .mn_ShareContent textarea {
+        font-size: var(--matron-type-bar);
+    }
+}
+@media (max-width: 600px) {
+    [data-look="new"].mn_ShareRowMenu .mn_Menu_item {
+        min-height: var(--matron-height-glass);
+    }
+}
+
+:root[data-theme="dark"] [data-look="new"] {
+    --mn-share-phone-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) [data-look="new"] {
+        --mn-share-phone-seg-on: color-mix(in srgb, var(--matron-text-primary) 20%, transparent);
+    }
+}
+
+/* The confirmation has its own copy inset and keeps its two actions in a row. */
+[data-look="new"] .mn_ShareSheet:has(.mn_ShareDanger) .mn_ShareContent {
+    padding: calc(var(--matron-space-6) + var(--matron-space-1)) var(--matron-space-7)
+        calc(var(--matron-space-7) + var(--matron-space-1));
+}
+[data-look="new"] .mn_ShareSheet:has(.mn_ShareDanger) .mn_ShareFoot {
+    flex-direction: row;
+}

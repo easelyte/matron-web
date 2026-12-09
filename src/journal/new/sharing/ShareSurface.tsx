@@ -1,0 +1,652 @@
+/*
+Copyright 2026 Matron Contributors.
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
+*/
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { MatronJournalClient } from "../../client";
+import type { Contact } from "../../contacts";
+import { JournalApiError } from "../../api";
+import { CheckIcon, CloseIcon, KebabIcon } from "../../icons";
+import { useFocusTrap } from "../../use-focus-trap";
+import { PopoverMenu } from "../primitives/primitives";
+import {
+    canWithdrawRaise,
+    grantRow,
+    levelChoices,
+    lowerNeedsReshare,
+    levelLabel,
+    rowLabel,
+    sessionRow,
+    sharingChanged,
+    type Level,
+    type Row,
+} from "./share-model";
+import "./share-sheet.pcss";
+
+export interface ShareSurfaceProps {
+    client: MatronJournalClient;
+    kind: "mission" | "project" | "session";
+    id: string;
+    /** Sessions open from a menu; missions and projects mount their section on the page. */
+    initial?: "pick" | "info";
+    onClose?: () => void;
+}
+
+const recent = new WeakMap<MatronJournalClient, string[]>();
+const contactName = (c: Contact): string => c.display_name || c.peer_user;
+const levelUnavailable = (e: unknown): boolean =>
+    e instanceof JournalApiError &&
+    e.status === 409 &&
+    (e.code === "level_unavailable" || e.body?.blocked_by === "level_unavailable");
+const message = (e: unknown): string =>
+    levelUnavailable(e) ? "This access level is unavailable for that contact." : "Unable to update sharing. Try again.";
+const Avatar = ({ name }: { name: string }): React.ReactElement => (
+    <span className="mn_ShareAvatar" aria-hidden="true">
+        {name.slice(0, 1).toUpperCase()}
+    </span>
+);
+
+function Modal({
+    title,
+    close,
+    busy,
+    children,
+    footer,
+}: {
+    title: string;
+    close: () => void;
+    busy: boolean;
+    children: React.ReactNode;
+    footer?: React.ReactNode;
+}): React.ReactElement {
+    const ref = useRef<HTMLDivElement>(null);
+    const id = useId();
+    useFocusTrap(ref);
+    return createPortal(
+        <div
+            ref={ref}
+            data-look="new"
+            className="mn_ShareScrim"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={id}
+            onMouseDown={(e) => {
+                if (!busy && e.target === e.currentTarget) close();
+            }}
+            onKeyDown={(e) => {
+                if (e.key === "Escape" && !busy) {
+                    e.stopPropagation();
+                    close();
+                }
+            }}
+        >
+            <div className="mn_ShareSheet">
+                <header className="mn_ShareHead">
+                    <h2 id={id}>{title}</h2>
+                    <button
+                        type="button"
+                        className="mn_ShareIcon mn_ShareClose"
+                        aria-label="Close"
+                        disabled={busy}
+                        onClick={close}
+                    >
+                        <CloseIcon />
+                    </button>
+                </header>
+                <div className="mn_ShareContent">{children}</div>
+                {footer && <footer className="mn_ShareFoot">{footer}</footer>}
+            </div>
+        </div>,
+        document.body,
+    );
+}
+
+function ShareRow({
+    row,
+    busy,
+    onChange,
+    onRemove,
+    onDecline,
+}: {
+    row: Row;
+    busy: boolean;
+    onChange: (level: Level) => void;
+    onRemove: () => void;
+    onDecline: () => void;
+}): React.ReactElement {
+    const trigger = useRef<HTMLButtonElement>(null);
+    const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+    // The menu primitive handles arrow keys, Escape and outside dismissal.
+    const choices = levelChoices(row);
+    return (
+        <div className="mn_ShareRow">
+            <Avatar name={row.name} />
+            <span className="mn_SharePersonText">
+                <b>{row.name}</b>
+                <small>{rowLabel(row)}</small>
+            </span>
+            <button
+                type="button"
+                className="mn_ShareIcon"
+                ref={trigger}
+                data-share-id={row.id}
+                disabled={busy}
+                aria-label={`More for ${row.name}`}
+                aria-haspopup="menu"
+                aria-expanded={!!at}
+                onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setAt(at ? null : { x: r.right, y: r.bottom });
+                }}
+            >
+                <KebabIcon />
+            </button>
+            {at && (
+                <PopoverMenu
+                    at={at}
+                    align="end"
+                    className="mn_ShareRowMenu"
+                    anchor={trigger}
+                    label={`Access for ${row.name}`}
+                    onClose={(reason) => {
+                        setAt(null);
+                        if (reason !== "outside") trigger.current?.focus();
+                    }}
+                    items={[
+                        ...choices.map((level) => ({
+                            label: levelLabel(level),
+                            checked: row.level === level,
+                            onSelect: () => {
+                                if (row.level !== level) onChange(level);
+                            },
+                        })),
+                        ...(row.requestedState === "awaiting_owner"
+                            ? [{ label: "Decline request", onSelect: onDecline }]
+                            : canWithdrawRaise(row)
+                              ? [{ label: "Withdraw Editor request", onSelect: () => onChange("read") }]
+                              : []),
+                        {
+                            label: row.state === "active" ? "Remove" : "Withdraw request",
+                            destructive: true,
+                            separated:
+                                choices.length > 0 || canWithdrawRaise(row) || row.requestedState === "awaiting_owner",
+                            onSelect: onRemove,
+                        },
+                    ]}
+                />
+            )}
+        </div>
+    );
+}
+
+export function ShareSurface({ client, kind, id, initial, onClose }: ShareSurfaceProps): React.ReactElement {
+    const [mode, setMode] = useState<"pick" | "info" | "transfer" | "remove" | null>(initial || null);
+    const [rows, setRows] = useState<Row[]>([]);
+    const [loaded, setLoaded] = useState(false);
+    const [contacts, setContacts] = useState<Contact[]>([]);
+    const [contactsLoaded, setContactsLoaded] = useState(false);
+    const [contactError, setContactError] = useState("");
+    const [infoOpened, setInfoOpened] = useState(initial === "info");
+    const [picked, setPicked] = useState("");
+    const [search, setSearch] = useState("");
+    const [level, setLevel] = useState<Level>("read");
+    const [brief, setBrief] = useState("");
+    const [removingId, setRemoving] = useState<string>();
+    const removing = rows.find((r) => r.id === removingId);
+    const [reshare, setReshare] = useState<Row>();
+    const [error, setError] = useState("");
+    const [loadError, setLoadError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [sent, setSent] = useState(false);
+    const seq = useRef(0);
+    const contactSeq = useRef(0);
+    const listSettled = useRef<{ promise: Promise<void>; resolve: () => void } | undefined>(undefined);
+    const listRef = useRef<HTMLElement>(null);
+    const shareButton = useRef<HTMLButtonElement>(null);
+    const returnFocus = useRef<string | null>(null);
+    const picker = mode === "pick" || mode === "transfer";
+    const refresh = useCallback(() => {
+        const n = ++seq.current;
+        setLoaded(false);
+        setLoadError("");
+        // All overlapping reads settle together, when the newest generation
+        // finishes. A discarded response cannot complete write reconciliation.
+        if (!listSettled.current) {
+            let resolve!: () => void;
+            const promise = new Promise<void>((done) => {
+                resolve = done;
+            });
+            listSettled.current = { promise, resolve };
+        }
+        const settled = listSettled.current;
+        void (async () => {
+            try {
+                const next =
+                    kind === "session"
+                        ? (await client.listSessionShares(id)).map(sessionRow)
+                        : (await client.listSubjectShares(kind, id)).map(grantRow).filter((r): r is Row => r !== null);
+                if (n === seq.current) {
+                    setRows(next);
+                    setLoaded(true);
+                }
+            } catch {
+                if (n === seq.current) setLoadError("Unable to load sharing. Try again.");
+            } finally {
+                if (n === seq.current) {
+                    listSettled.current = undefined;
+                    settled.resolve();
+                }
+            }
+        })();
+        return settled.promise;
+    }, [client, kind, id]);
+    const refreshContacts = useCallback(async () => {
+        const n = ++contactSeq.current;
+        setContactsLoaded(false);
+        try {
+            const next = await client.listContacts("active");
+            if (n === contactSeq.current) {
+                setContacts(next.filter((c) => c.state === "active"));
+                setContactsLoaded(true);
+                setContactError("");
+            }
+        } catch {
+            if (n === contactSeq.current) setContactError("Unable to load contacts. Try again.");
+        }
+    }, [client]);
+    useEffect(() => {
+        void refresh();
+        const stop = client.addLiveListener({
+            frame: (frame) => {
+                if (sharingChanged(frame)) void refresh();
+            },
+        });
+        return () => {
+            stop();
+            seq.current++;
+            listSettled.current?.resolve();
+            listSettled.current = undefined;
+        };
+    }, [client, refresh]);
+    useEffect(() => {
+        if (!picker) return;
+        void refreshContacts();
+        const stop = client.addLiveListener({
+            frame: (frame) => {
+                if (sharingChanged(frame)) void refreshContacts();
+            },
+        });
+        return () => {
+            stop();
+            contactSeq.current++;
+        };
+    }, [client, picker, refreshContacts]);
+    useEffect(() => {
+        if (mode !== "info" || busy || !loaded || returnFocus.current === null) return;
+        const target = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-share-id]") || [])].find(
+            (b) => b.dataset.shareId === returnFocus.current,
+        );
+        (target || shareButton.current)?.focus();
+        returnFocus.current = null;
+    }, [mode, loaded, busy]);
+    const open = (): void => {
+        if (mode === "info") returnFocus.current = "";
+        setContactsLoaded(false);
+        setContactError("");
+        setContacts([]);
+        setPicked("");
+        setSearch("");
+        setBrief("");
+        setLevel("read");
+        setError("");
+        setSent(false);
+        setMode(kind === "project" ? "transfer" : "pick");
+        void refresh();
+    };
+    const close = (): void => {
+        setError("");
+        setRemoving(undefined);
+        if (kind === "session" && infoOpened && picker) setMode("info");
+        else if (onClose) onClose();
+        else setMode(null);
+    };
+    const backToList = (): void => {
+        setError("");
+        setRemoving(undefined);
+        if (kind === "session") setInfoOpened(true);
+        setMode(kind === "session" ? "info" : null);
+    };
+    const chosen = contacts.find((c) => c.id === picked);
+    const available = contacts
+        .filter(
+            (c) =>
+                !rows.some(
+                    (r) =>
+                        (r.contactId === c.id || r.address === c.address) &&
+                        (mode !== "transfer" || r.level === "owner" || r.requested === "owner"),
+                ) && (contactName(c) + " " + c.address).toLowerCase().includes(search.toLowerCase()),
+        )
+        .sort((a, b) => {
+            const order = recent.get(client) || [];
+            const rank = (c: Contact): number => (order.includes(c.id) ? order.indexOf(c.id) : Infinity);
+            return (
+                rank(a) - rank(b) ||
+                (b.accepted_at || 0) - (a.accepted_at || 0) ||
+                contactName(a).localeCompare(contactName(b))
+            );
+        });
+    const inFlight = useRef(false);
+    // Mutation replies are snapshots from the time of the write, not authoritative
+    // list updates. Never install them over a newer live refresh; re-read after every write.
+    const perform = async (run: () => Promise<void>): Promise<void> => {
+        if (inFlight.current) return;
+        inFlight.current = true;
+        setBusy(true);
+        setError("");
+        try {
+            await run();
+        } catch (e) {
+            setError(
+                kind === "session" && picker && e instanceof JournalApiError
+                    ? e.body?.blocked_by === "private_session"
+                        ? "Private-box sessions cannot be shared. The journal did not change sharing."
+                        : e.status === 404
+                          ? "This session may not be eligible for sharing. The journal did not change sharing."
+                          : message(e)
+                    : message(e),
+            );
+        } finally {
+            inFlight.current = false;
+            setBusy(false);
+        }
+    };
+    const send = (): void => {
+        if (
+            !loaded ||
+            loadError ||
+            !contactsLoaded ||
+            contactError ||
+            !chosen ||
+            !available.includes(chosen) ||
+            (mode === "transfer" && !brief.trim())
+        )
+            return;
+        void perform(async () => {
+            if (kind === "session") await client.shareSession(id, chosen.id);
+            else {
+                await client.shareSubject(kind, id, {
+                    contact: chosen.id,
+                    level: mode === "transfer" ? "owner" : level,
+                    ...(mode === "transfer" ? { brief: brief.trim() } : {}),
+                });
+            }
+            recent.set(client, [chosen.id, ...(recent.get(client) || []).filter((x) => x !== chosen.id)]);
+            await refresh();
+            setSent(true);
+            backToList();
+        });
+    };
+    const remove = (row: Row): void => {
+        setError("");
+        setReshare(undefined);
+        if (kind === "session") returnFocus.current = row.id;
+        setRemoving(row.id);
+        setMode("remove");
+    };
+    const list = (
+        <section ref={listRef} className="mn_SharedList" aria-label="Shared with">
+            <header>
+                <h4 aria-label="Shared with">Shared with</h4>
+                <button
+                    ref={shareButton}
+                    type="button"
+                    className="mn_ShareButton"
+                    disabled={busy || (!loaded && !loadError)}
+                    onClick={open}
+                >
+                    {kind === "project" ? "Transfer ownership" : "Share"}
+                </button>
+            </header>
+            {loadError ? (
+                <p role="alert">
+                    {loadError}{" "}
+                    <button className="mn_ShareButton" onClick={() => void refresh()}>
+                        Retry
+                    </button>
+                </p>
+            ) : !loaded ? (
+                <p role="status">Updating sharing…</p>
+            ) : rows.length === 0 ? (
+                <p>Not shared</p>
+            ) : (
+                rows.map((row) => (
+                    <ShareRow
+                        key={row.id}
+                        row={row}
+                        busy={busy}
+                        onChange={(next) => {
+                            setReshare(undefined);
+                            if (lowerNeedsReshare(row, next)) return setReshare(row);
+                            void perform(async () => {
+                                try {
+                                    await client.changeMissionShare(id, row.id, next);
+                                    await refresh();
+                                } catch (e) {
+                                    if (next === "read" && levelUnavailable(e)) setReshare(row);
+                                    else throw e;
+                                }
+                            });
+                        }}
+                        onRemove={() => remove(row)}
+                        onDecline={() =>
+                            void perform(async () => {
+                                await client.answerGrant(row.id, { decision: "decline" });
+                                await refresh();
+                            })
+                        }
+                    />
+                ))
+            )}
+            {loaded && !loadError && !busy && reshare && rows.some((r) => r.id === reshare.id) && (
+                <p role="status" className="mn_ShareReshare">
+                    To make them a Viewer, remove them and share again as Viewer.{" "}
+                    <button type="button" className="mn_ShareButton mn_ShareDanger" onClick={() => remove(reshare)}>
+                        Remove
+                    </button>
+                </p>
+            )}
+            {sent && (
+                <span role="status" className="mn_ShareNotice">
+                    {kind === "session" ? "Session shared" : "Request sent"}
+                </span>
+            )}
+            {!mode && error && <p role="alert">{error}</p>}
+        </section>
+    );
+    return (
+        <>
+            {kind !== "session" && list}
+            {picker && (
+                <Modal
+                    title={mode === "transfer" ? "Transfer ownership" : `Share ${kind}`}
+                    close={close}
+                    busy={busy}
+                    footer={
+                        <>
+                            {kind === "mission" && mode !== "transfer" && (
+                                <button
+                                    className="mn_ShareButton"
+                                    disabled={busy}
+                                    onClick={() => {
+                                        setMode("transfer");
+                                        setError("");
+                                    }}
+                                >
+                                    Transfer ownership
+                                </button>
+                            )}
+                            <button
+                                className="mn_ShareButton mn_SharePrimary"
+                                disabled={
+                                    busy ||
+                                    !loaded ||
+                                    !!loadError ||
+                                    !contactsLoaded ||
+                                    !!contactError ||
+                                    !chosen ||
+                                    !available.includes(chosen) ||
+                                    (mode === "transfer" && !brief.trim())
+                                }
+                                onClick={send}
+                            >
+                                {mode === "transfer" ? "Transfer ownership" : "Share"}
+                            </button>
+                        </>
+                    }
+                >
+                    <label className="mn_ShareLabel" htmlFor={`share-search-${id}`}>
+                        Contact · recent first
+                    </label>
+                    <input
+                        id={`share-search-${id}`}
+                        placeholder="Search contacts"
+                        aria-label="Search contacts"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                    />
+                    <div className="mn_SharePeople">
+                        {available.map((c) => (
+                            <button
+                                key={c.id}
+                                type="button"
+                                className="mn_SharePerson"
+                                disabled={!contactsLoaded || !!contactError || busy}
+                                aria-pressed={c.id === picked}
+                                onClick={() => setPicked(c.id)}
+                            >
+                                <Avatar name={contactName(c)} />
+                                <span className="mn_SharePersonText">
+                                    <b>{contactName(c)}</b>
+                                    <small>{c.address}</small>
+                                </span>
+                                {picked === c.id && <CheckIcon />}
+                            </button>
+                        ))}
+                        {!contactsLoaded && !contactError ? (
+                            <p role="status">Loading contacts…</p>
+                        ) : (
+                            contactsLoaded && !available.length && <p>No contacts found</p>
+                        )}
+                    </div>
+                    {mode === "transfer" ? (
+                        <label className="mn_ShareBrief">
+                            Brief
+                            <textarea
+                                required
+                                value={brief}
+                                onChange={(e) => setBrief(e.target.value)}
+                                placeholder="What should the new owner know?"
+                            />
+                        </label>
+                    ) : kind === "session" ? (
+                        <p className="mn_ShareSessionLine">Their agents can ask to talk to this session</p>
+                    ) : (
+                        <div className="mn_ShareSegment" role="group" aria-label="Access">
+                            {(["read", "contribute"] as const).map((l) => (
+                                <button key={l} type="button" aria-pressed={level === l} onClick={() => setLevel(l)}>
+                                    {levelLabel(l)}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    {!loaded && !loadError && <p role="status">Updating sharing…</p>}
+                    {(contactError || loadError) && (
+                        <p role="alert">
+                            {contactError || loadError}{" "}
+                            <button
+                                onClick={() => {
+                                    void refresh();
+                                    void refreshContacts();
+                                }}
+                            >
+                                Retry
+                            </button>
+                        </p>
+                    )}
+                    {error && <p role="alert">{error}</p>}
+                </Modal>
+            )}
+            {mode === "info" && (
+                <Modal title="Session info" close={close} busy={busy}>
+                    {list}
+                    {error && <p role="alert">{error}</p>}
+                </Modal>
+            )}
+            {mode === "remove" && (
+                <Modal
+                    title={
+                        !removing
+                            ? "Sharing changed"
+                            : removing.state === "active"
+                              ? `Stop sharing with ${removing.name}?`
+                              : `Withdraw request to ${removing.name}?`
+                    }
+                    close={backToList}
+                    busy={busy}
+                    footer={
+                        <>
+                            <button className="mn_ShareButton" disabled={busy} onClick={backToList}>
+                                Cancel
+                            </button>
+                            <button
+                                className="mn_ShareButton mn_ShareDanger"
+                                disabled={busy || !loaded || !removing}
+                                onClick={() =>
+                                    removing &&
+                                    void perform(async () => {
+                                        if (kind === "session") await client.unshareSession(removing.id);
+                                        else if (
+                                            kind === "project" ||
+                                            removing.level === "owner" ||
+                                            removing.requested === "owner"
+                                        )
+                                            await client.revokeGrant(removing.id);
+                                        else await client.removeMissionShare(id, removing.id);
+                                        await refresh();
+                                        backToList();
+                                    })
+                                }
+                            >
+                                {removing?.state === "active" ? "Stop sharing" : "Withdraw request"}
+                            </button>
+                        </>
+                    }
+                >
+                    <p>
+                        {!removing
+                            ? "This recipient is no longer in the sharing list."
+                            : removing.state !== "active"
+                              ? kind === "session"
+                                  ? "This cancels the outstanding request. If already approved, it stops new requests; existing rooms are unaffected."
+                                  : removing.level === "owner"
+                                    ? "This cancels the outstanding request. A completed handover cannot be undone."
+                                    : "This cancels the outstanding request. If already accepted, it ends their access."
+                              : kind === "session"
+                                ? "They can no longer make new requests to this session. Existing rooms are unaffected."
+                                : removing.requested
+                                  ? "This ends their current access and cancels the outstanding request. Sharing again needs their accept."
+                                  : "They lose access now. Sharing again needs their accept."}
+                    </p>
+                    {!loaded && !loadError && <p role="status">Updating sharing…</p>}
+                    {loadError && (
+                        <p role="alert">
+                            {loadError} <button onClick={() => void refresh()}>Retry</button>
+                        </p>
+                    )}
+                    {error && <p role="alert">{error}</p>}
+                </Modal>
+            )}
+        </>
+    );
+}

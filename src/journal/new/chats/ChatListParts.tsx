@@ -110,6 +110,8 @@ export function ChatRow({
     const missionTitle = missionNum || retitled ? splitTitle(conversation.title.trim()).title.trim() : "";
     const missionName = missionTitle && missionTitle !== splitTitle(rowTitle.trim()).title.trim() ? missionTitle : "";
     const hasPreview = Boolean(pin || preview);
+    const previewText = pin ? displayTitle(conversation) : preview && snippetText(preview);
+    const slot = boxName ? boxSlot(boxName) : undefined;
     const hasBadges = isNew || needsYou > 0 || unreadCount > 0 || overrideUnread;
     return (
         <div
@@ -143,7 +145,7 @@ export function ChatRow({
                     className={`mn_ChatAvatar${pin || pinned ? " mn_ChatAvatar_pin" : room ? " mn_ChatAvatar_room" : ""}${
                         state === "running" ? " mn_ChatAvatar_running" : ""
                     }`}
-                    data-box={boxName && !room && !pin && !pinned ? boxSlot(boxName) : undefined}
+                    data-box={boxName && !room && !pin && !pinned ? slot : undefined}
                     aria-hidden="true"
                 >
                     {pin ? pinGlyph(pin) : pinned ? <PinIcon /> : room ? <ConversationsIcon /> : boxInitial(boxName)}
@@ -165,7 +167,7 @@ export function ChatRow({
                             title={ROW_STATE_LABELS[state]}
                         />
                         {boxName && (
-                            <span className="mn_ChatRow_box" data-box={boxSlot(boxName)}>
+                            <span className="mn_ChatRow_box" data-box={slot}>
                                 <span>{boxName}</span>
                             </span>
                         )}
@@ -191,11 +193,8 @@ export function ChatRow({
                         )}
                     </span>
                     {hasPreview && (
-                        <span
-                            className="mn_ChatRow_preview"
-                            title={pin ? displayTitle(conversation) : snippetText(preview)}
-                        >
-                            {pin ? displayTitle(conversation) : snippetText(preview)}
+                        <span className="mn_ChatRow_preview" title={previewText}>
+                            {previewText}
                         </span>
                     )}
                 </span>
@@ -263,7 +262,6 @@ export function ChatRow({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Conversation options"
-                ref={(element) => actions.menuTrigger(conversation.id, element)}
                 onClick={(event) => actions.menuButton(conversation.id, event)}
             >
                 <KebabIcon />

@@ -20,6 +20,7 @@ import { moveTargets } from "../../tracker/ProjectFiling";
 import type { MissionDetail, Milestone, Project } from "../../types";
 import { FeedbackToast } from "../primitives/primitives";
 import { missionLink } from "./model";
+import { ShareSurface } from "../sharing/entry";
 import { MissionScreen } from "./MissionScreen";
 
 export function MissionMount({
@@ -57,6 +58,7 @@ export function MissionMount({
         <>
             <MissionScreen
                 key={mission.id}
+                sharedWith={<ShareSurface key={mission.id} client={client} kind="mission" id={mission.id} />}
                 detail={detail}
                 project={project}
                 now={now}

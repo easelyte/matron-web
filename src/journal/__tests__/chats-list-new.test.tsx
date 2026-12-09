@@ -14,6 +14,7 @@ import { favoriteStore, MatronJournalClient, pinnedStore, unreadStore } from "..
 import { MatronApp } from "../components";
 import * as dateFormat from "../date-format";
 import { reloadLooks, setLook } from "../look";
+import * as sidebarGroups from "../sidebar-groups";
 import { boxInitial, boxSlot, foldPins, onTab, pinsShown, rowState } from "../new/chats/model";
 import type { AgentRosterEntry, ClientState, Conversation, ConvoPin, Session } from "../types";
 import { trackerItem } from "./tracker-fixtures";
@@ -354,6 +355,36 @@ describe("chats list, new look", () => {
         expect(items).not.toContain("Open mission");
         // Nor Favorites: the new look has none.
         expect(items.filter((item) => /Favorites/.test(item ?? ""))).toEqual([]);
+    });
+
+    it("does not regroup chats when only the header or tracker detail changes", async () => {
+        const client = signedInClient([convo("c1")], { controlErrorSeq: 0 });
+        await render(client);
+        await turnOn();
+        const grouped = jest.spyOn(sidebarGroups, "groupByDay");
+        const patch = (p: Partial<ClientState>): void =>
+            (client as unknown as { patch(p: Partial<ClientState>): void }).patch(p);
+        try {
+            await act(async () => patch({ conversationMissions: { convoId: "c1", links: [] }, trackerLoading: true }));
+            expect(grouped).not.toHaveBeenCalled();
+            await act(async () => patch({ conversations: [convo("c2")] }));
+            expect(grouped).toHaveBeenCalled();
+            expect(names()).toEqual(["Chat c2"]);
+        } finally {
+            grouped.mockRestore();
+        }
+    });
+
+    it("anchors a keyboard context menu at the row's own options button", async () => {
+        await render(signedInClient([convo("c1"), convo("c2")]));
+        await turnOn();
+        const row = panel().querySelector<HTMLButtonElement>(".mn_ChatRow")!;
+        const trigger = row.parentElement!.querySelector<HTMLButtonElement>(".mj_ConversationMenu_trigger")!;
+        const rect = jest.spyOn(trigger, "getBoundingClientRect");
+        act(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+        expect(rect).toHaveBeenCalled();
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+        expect(document.querySelector('[role="menu"]')).not.toBeNull();
     });
 
     it("draws rows with a box avatar, a state line and the time on the right", async () => {

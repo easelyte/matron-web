@@ -323,9 +323,6 @@ button {
 .mj_ConversationListPanel {
     min-width: 0;
     flex: 1 1 auto;
-}
-
-.mj_ConversationListPanel {
     flex-direction: column;
     background: var(--mj-color-bg-sidebar);
 }
@@ -2268,14 +2265,8 @@ label.mj_SettingsSheet_row {
     cursor: pointer;
 }
 
-.mj_TwoFactorSheet .mj_RecoveryCodes_saved {
-    display: flex;
-    margin: 0;
-    color: var(--mj-color-text-primary);
-    font: 400 13px/18px var(--mj-font-family-ui);
-}
-
-/* Settings → Security → Change Password…: the sign-out checkbox with its note under the label. */
+/* Settings → Security: the sign-out checkbox with its note under the label. */
+.mj_TwoFactorSheet .mj_RecoveryCodes_saved,
 .mj_ChangePasswordSheet .mj_RecoveryCodes_saved {
     display: flex;
     margin: 0;

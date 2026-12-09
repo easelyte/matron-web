@@ -50,6 +50,20 @@ describe("groupByDay", () => {
         ]);
     });
 
+    it("keeps non-consecutive groups separate and combines future days under Today", () => {
+        const rows = [
+            convo("a", local(2026, 9, 5, 12)),
+            convo("b", local(2026, 9, 4, 12)),
+            convo("c", local(2026, 9, 3, 12)),
+            convo("d", local(2026, 9, 4, 9)),
+        ];
+        expect(groupByDay(rows, now, "en-GB")).toEqual([
+            { label: "Today", rows: [rows[0], rows[1]] },
+            { label: "Yesterday", rows: [rows[2]] },
+            { label: "Today", rows: [rows[3]] },
+        ]);
+    });
+
     it("falls back to created_at and returns no groups for no rows", () => {
         const row = { ...convo("a", local(2026, 9, 4, 8)), last_ts: undefined };
         expect(groupByDay([row], now)).toEqual([{ label: "Today", rows: [row] }]);

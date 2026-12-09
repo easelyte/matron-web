@@ -101,9 +101,6 @@ textarea {
 .mj_ConversationListPanel {
     width: 100%;
     min-height: 0;
-}
-
-.mj_ConversationListPanel {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -119,11 +116,6 @@ textarea {
     overscroll-behavior: contain;
 }
 
-.mj_ChatHeader {
-    position: relative;
-    flex: 0 0 auto;
-}
-
 .mj_ChatView_body {
     container: mj-chat / inline-size;
 }
@@ -133,6 +125,8 @@ textarea {
 }
 
 .mj_ChatHeader {
+    position: relative;
+    flex: 0 0 auto;
     /* v3 mock: two zones — title flush-LEFT (over a muted model·context subtitle)
        and a right controls cluster (usage bars + Compact pill). Replaces the old
        3-column grid (model/context LEFT · title CENTER · usage RIGHT) the operator
@@ -1047,16 +1041,6 @@ textarea {
 .mj_HeaderStatusDot_running {
     background: var(--mj-color-text-action-accent);
     animation: mj-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes mj-pulse {
-    0%,
-    100% {
-        opacity: 1;
-    }
-    50% {
-        opacity: 0.35;
-    }
 }
 
 /*
@@ -2233,9 +2217,6 @@ textarea {
 
 .mj_CodeBlock_copy {
     font: 400 11px/14px var(--mj-font-family-ui);
-}
-
-.mj_CodeBlock_copy {
     margin-left: auto;
     cursor: pointer;
 }
@@ -2291,44 +2272,6 @@ textarea {
 .hljs-title,
 .hljs-section,
 .hljs-name {
-    color: var(--mj-color-text-primary);
-    font-weight: 600;
-}
-
-[data-theme="dark"] .hljs {
-    background: transparent;
-    color: var(--mj-color-text-primary);
-}
-
-[data-theme="dark"] .hljs-keyword,
-[data-theme="dark"] .hljs-selector-tag,
-[data-theme="dark"] .hljs-type,
-[data-theme="dark"] .hljs-built_in {
-    color: var(--mj-color-text-action-accent);
-}
-
-[data-theme="dark"] .hljs-string,
-[data-theme="dark"] .hljs-attr,
-[data-theme="dark"] .hljs-symbol,
-[data-theme="dark"] .hljs-bullet {
-    color: var(--mj-color-text-link-external);
-}
-
-[data-theme="dark"] .hljs-comment,
-[data-theme="dark"] .hljs-quote,
-[data-theme="dark"] .hljs-meta {
-    color: var(--mj-color-text-secondary);
-}
-
-[data-theme="dark"] .hljs-number,
-[data-theme="dark"] .hljs-literal,
-[data-theme="dark"] .hljs-regexp {
-    color: var(--mj-color-text-critical-primary);
-}
-
-[data-theme="dark"] .hljs-title,
-[data-theme="dark"] .hljs-section,
-[data-theme="dark"] .hljs-name {
     color: var(--mj-color-text-primary);
     font-weight: 600;
 }
@@ -3935,7 +3878,8 @@ li.mj_AttachmentChip_error {
     flex: 1 1 auto;
 }
 
-.mj_LiveTool_toggle {
+.mj_LiveTool_toggle,
+.mj_DiffCard_header > button {
     display: inline-flex;
     width: 20px;
     height: 20px;
@@ -3949,12 +3893,14 @@ li.mj_AttachmentChip_error {
     cursor: pointer;
 }
 
-.mj_LiveTool_toggle svg {
+.mj_LiveTool_toggle svg,
+.mj_DiffCard_header > button svg {
     width: 13px;
     height: 13px;
 }
 
-.mj_LiveTool_toggle:focus-visible {
+.mj_LiveTool_toggle:focus-visible,
+.mj_DiffCard_header > button:focus-visible {
     border-radius: 4px;
     outline: 2px solid var(--mj-color-text-action-accent);
     outline-offset: 1px;
@@ -3982,32 +3928,6 @@ li.mj_AttachmentChip_error {
     align-items: center;
     gap: var(--mj-space-2x);
     padding: 8px;
-}
-
-/* v5: the expand toggle is a bare chevron, not a native button box. */
-.mj_DiffCard_header > button {
-    display: inline-flex;
-    width: 20px;
-    height: 20px;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--mj-color-text-tertiary);
-    cursor: pointer;
-}
-
-.mj_DiffCard_header > button svg {
-    width: 13px;
-    height: 13px;
-}
-
-.mj_DiffCard_header > button:focus-visible {
-    border-radius: var(--mj-radius-xs);
-    outline: var(--mj-focus-ring);
-    outline-offset: var(--mj-focus-offset-field);
 }
 
 .mj_DiffCard_filename {

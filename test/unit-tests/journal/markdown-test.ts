@@ -19,6 +19,7 @@ import {
     RichTextContext,
     loadHighlighter,
     isSameOriginImage,
+    markdownToPlainText,
 } from "../../../src/journal/markdown";
 import type { TrackerLinkHandler } from "../../../src/journal/types";
 
@@ -92,6 +93,16 @@ test("renders GFM tables, task lists, and strikethrough", async () => {
     expect(container.querySelector("table tbody td")?.textContent).toBe("Test");
     expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
     expect(container.querySelector("del")?.textContent).toBe("removed");
+});
+
+test("shares GFM grammar without sharing document state between renders and copies", async () => {
+    const first = await renderMarkdown("One[^note]\n\n[^note]: first note");
+    expect(first.querySelector(".footnotes")?.textContent).toContain("first note");
+    expect(markdownToPlainText("| A | B |\n| --- | --- |\n| one | two |")).toBe("A\tB\none\ttwo");
+    const second = await renderMarkdown("Two[^note]\n\n[^note]: second note");
+    expect(second.querySelector(".footnotes")?.textContent).toContain("second note");
+    expect(second.textContent).not.toContain("first note");
+    expect(markdownToPlainText("~~done~~")).toBe("done");
 });
 
 test("highlights a TypeScript fence using its ts alias", async () => {

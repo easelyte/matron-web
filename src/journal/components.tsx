@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only
 Please see LICENSE files in the repository root for full details.
 */
 
+import { ShareSurface, preloadSharing } from "./new/sharing/entry";
 import React, {
     type FormEvent,
     useCallback,
@@ -120,6 +121,7 @@ import {
     PinDialog,
     GoToNumberDialog,
     CommandPalette,
+    preloadSignedInSkins,
 } from "./deferred-ui";
 import type { SignInView } from "./new/signin/types";
 import { JumpToBottom } from "./jump-to-bottom";
@@ -172,6 +174,7 @@ import {
     ArrowUpCircleIcon,
     ProjectsIcon,
     PromptGlyph,
+    PersonCheckIcon,
 } from "./icons";
 import { ExpiredFile, ExpiredImage, FILE_KIND_ICON } from "./expired-media";
 import { SearchField } from "./search-field";
@@ -389,14 +392,7 @@ import {
 } from "./voice-recorder";
 import { voiceNoteSessionFor } from "./voice-note-session";
 import { type Feedback, FeedbackContext, useFeedback } from "./feedback";
-import {
-    CHAT_PANE_NARROW_PX,
-    CHATS_FIELD_MAX_PX,
-    ChatsLookContext,
-    loadChatsSkin,
-    useChatsLook,
-    type ChatsSkin,
-} from "./chats-look";
+import { CHAT_PANE_NARROW_PX, CHATS_FIELD_MAX_PX, ChatsLookContext, useChatsLook, type ChatsSkin } from "./chats-look";
 import { boxInitial, boxSlot, isRoomConversation, type ChatTab, relativeAge } from "./new/chats/model";
 import { lookAttribute } from "./look";
 import { type ListPlace, useWindowedList } from "./windowing";
@@ -539,14 +535,6 @@ export function formatDayDivider(timestamp: number, now: number = Date.now()): s
 }
 
 export const formatBytes = formatMediaSize;
-
-/** Start only the skins needed by the first signed-in screen, independently of the login request. */
-function preloadSignedInSkins(): Promise<unknown> {
-    return Promise.allSettled([
-        ...(getLook("chats") === "new" ? [loadChatsSkin()] : []),
-        ...(getLook("tasks") === "new" ? [useTasksLook.preload()] : []),
-    ]);
-}
 
 function LoginScreen({
     client,
@@ -1492,7 +1480,6 @@ export interface ConversationRowActions {
     pointerMove(event: React.PointerEvent): void;
     pointerUp(event: React.PointerEvent): void;
     pointerCancel(event: React.PointerEvent): void;
-    menuTrigger(conversationId: string, element: HTMLButtonElement | null): void;
     menuButton(conversationId: string, event: React.MouseEvent<HTMLButtonElement>): void;
     /** The new Chats look's mission line: opens the conversation's mission. */
     openMission(num: number): void;
@@ -1717,7 +1704,6 @@ const ConversationRow = React.memo(function ConversationRow({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Conversation options"
-                ref={(element) => actions.menuTrigger(conversation.id, element)}
                 onClick={(event) => actions.menuButton(conversation.id, event)}
             >
                 <KebabIcon />
@@ -1797,7 +1783,6 @@ function ConversationListView({
     // Pending rAF id for the post-menu-action focus restore; cancelled before re-scheduling
     // and on unmount so a stale callback can never steal focus (see restoreFocusAfterMenuAction).
     const restoreFocusFrameRef = useRef<number | undefined>(undefined);
-    const menuTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
     const longPressTargetRef = useRef<{ conversationId: string; row: HTMLButtonElement } | undefined>(undefined);
     const longPressFiredRef = useRef(false);
     const longPressScrollCleanupRef = useRef<() => void>(() => undefined);
@@ -2004,7 +1989,23 @@ function ConversationListView({
     // memoised list re-renders (inboxItems is not in CONVERSATION_LIST_IGNORED_STATE) and the
     // counts are rebuilt only then, not on every row render.
     const needsYouCounts = useMemo(() => needsYouByConversation(state.inboxItems), [state.inboxItems]);
-    const chatNeedsYouCounts = chatsSkin?.sidebarNeedsYou(needsYouCounts, childIndex) ?? needsYouCounts;
+    const chatNeedsYouCounts = useMemo(
+        () => chatsSkin?.sidebarNeedsYou(needsYouCounts, childIndex) ?? needsYouCounts,
+        [chatsSkin, needsYouCounts, childIndex],
+    );
+    // Only parents with helpers need a summary. Reuse those summaries across list updates
+    // (selection, connection state, etc.) that cannot change a helper's badges.
+    const subagentSummaries = useMemo(
+        () =>
+            chatsSkin &&
+            new Map(
+                Array.from(childIndex, ([id, children]) => [
+                    id,
+                    chatsSkin.sidebarSubagentSummary(children, state.unreadOverrideIds, needsYouCounts),
+                ]),
+            ),
+        [chatsSkin, childIndex, state.unreadOverrideIds, needsYouCounts],
+    );
     const childRowsOf = (parentId: string): Conversation[] => childIndex.get(parentId) ?? [];
     const isTopLevelRow = (conversation: Conversation): boolean => rendersAsTopLevelRow(conversation, sidebarIndex);
     // With Channels on, channels live there alone: every part of Chats (rows, pins, tabs, counts,
@@ -2149,7 +2150,12 @@ function ConversationListView({
                 event.preventDefault();
                 const keyboardTriggered = event.clientX === 0 && event.clientY === 0;
                 if (keyboardTriggered) {
-                    const trigger = menuTriggerRefs.current.get(conversationId);
+                    // The trigger is a sibling of this row. Find it only for a keyboard menu
+                    // instead of retaining a DOM ref and callback for every row in the list.
+                    const trigger =
+                        event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(
+                            ".mj_ConversationMenu_trigger",
+                        );
                     openAtElement(conversationId, trigger ?? event.currentTarget, event.currentTarget);
                     return;
                 }
@@ -2177,10 +2183,6 @@ function ConversationListView({
             },
             pointerCancel(event) {
                 if (event.pointerType === "touch") cancelLongPress();
-            },
-            menuTrigger(conversationId, element) {
-                if (element) menuTriggerRefs.current.set(conversationId, element);
-                else menuTriggerRefs.current.delete(conversationId);
             },
             menuButton(conversationId, event) {
                 event.stopPropagation();
@@ -2341,20 +2343,15 @@ function ConversationListView({
                           !journalPinnedIds.has(child.id) &&
                           child.session_state === "running",
                   )
-                : [];
-        const subagents = chatsSkin?.sidebarSubagentSummary(
-            childRowsOf(conversation.id),
-            state.unreadOverrideIds,
-            needsYouCounts,
-        );
-        const collapsedSubagentCount = collapsedSubagentChildren.length;
+                : undefined;
+        const subagents = subagentSummaries?.get(conversation.id);
+        const collapsedSubagentCount = collapsedSubagentChildren?.length ?? 0;
         // Collapse removes each hidden child's own inline row + unread badge. If any hidden child
         // is still unread, the chip must carry that signal — otherwise a streaming child's unread
         // surfaces nowhere (the aggregate badge already excludes nested children, and the strip
         // pills never show unread). Measured over the SAME set the count derives from.
-        const collapsedSubagentUnread = collapsedSubagentChildren.some((child) =>
-            effectiveUnread(child, state.unreadOverrideIds),
-        );
+        const collapsedSubagentUnread =
+            collapsedSubagentChildren?.some((child) => effectiveUnread(child, state.unreadOverrideIds)) ?? false;
         return (
             <ConversationRow
                 key={conversation.id}
@@ -3167,6 +3164,19 @@ const CONVERSATION_LIST_IGNORED_STATE = new Set<keyof ClientState>([
     "chatTasks",
     "focusTarget",
     "chatSearch",
+    // Header chips and tracker details update independently of the list. Keep the view,
+    // missions and inboxItems observable: those drive navigation and its badges.
+    "conversationMissions",
+    "trackerLoading",
+    "trackerItem",
+    "trackerItemRevision",
+    "trackerMission",
+    "trackerProject",
+    "trackerProjectFeedLoading",
+    "trackerError",
+    "itemLoadError",
+    "missionLoadError",
+    "projectLoadError",
     // Settings subscribes to its own data only while open.
     "userSettings",
     "userSettingsUnsupported",
@@ -3949,12 +3959,6 @@ function HeaderOverflowMenu({
             () => setStatusRequested(false),
         );
     };
-    useLayoutEffect(() => {
-        if (!row || !open || !panelRef.current) return;
-        const rect = panelRef.current.getBoundingClientRect();
-        panelRef.current.style.left = Math.max(8, Math.min(row.left, window.innerWidth - rect.width - 8)) + "px";
-        panelRef.current.style.top = Math.max(8, Math.min(row.top, window.innerHeight - rect.height - 8)) + "px";
-    }, [row, open, targetStatus]);
 
     const id = conversation.id;
     const journalPinned = state.journalPins?.some((pin) => pin.convo_id === id) ?? false;
@@ -3968,6 +3972,38 @@ function HeaderOverflowMenu({
     // A row has no laid-out header to measure; use the same pane-width fallback bands.
     const rowStep = phone ? 6 : newHeaderStep(row?.headerWidth ?? Infinity);
     const [routinesOpen, setRoutinesOpen] = useState(false);
+    const [shareMode, setShareMode] = useState<"pick" | "info" | null>(null);
+    // Both the header and row menus use this gate. The snapshot cannot identify guest twins;
+    // the journal's target roster can. Private eligibility is still checked by the share POST.
+    const shareCandidate =
+        chatsOn &&
+        !coordinator &&
+        !conversation.parent_convo_id &&
+        !conversation.kind &&
+        !conversation.system &&
+        conversation.agent_device_id != null;
+    const [shareEligible, setShareEligible] = useState(false);
+    useEffect(() => {
+        setShareEligible(false);
+        if (!open || !shareCandidate) return;
+        let current = true;
+        void client.sessionShareCandidates().then(
+            (ids) => {
+                if (current) setShareEligible(ids.includes(id));
+            },
+            () => undefined,
+        );
+        return () => {
+            current = false;
+        };
+    }, [client, id, open, shareCandidate]);
+    useLayoutEffect(() => {
+        if (!row || !open || !panelRef.current) return;
+        const rect = panelRef.current.getBoundingClientRect();
+        panelRef.current.style.left = Math.max(8, Math.min(row.left, window.innerWidth - rect.width - 8)) + "px";
+        panelRef.current.style.top = Math.max(8, Math.min(row.top, window.innerHeight - rect.height - 8)) + "px";
+    }, [row, open, targetStatus, shareEligible]);
+
     const [allEvents, setAllEvents] = useCoordinatorEvents();
     useEffect(() => {
         if (
@@ -3980,7 +4016,8 @@ function HeaderOverflowMenu({
             !browserConfirm &&
             !statusRequested &&
             !filesOpen &&
-            !routinesOpen
+            !routinesOpen &&
+            !shareMode
         )
             row.onDone();
     }, [
@@ -3994,6 +4031,7 @@ function HeaderOverflowMenu({
         statusRequested,
         filesOpen,
         routinesOpen,
+        shareMode,
     ]);
     const isArchived = state.archivedIds.has(id);
     const isUnread = effectiveUnread(conversation, state.unreadOverrideIds);
@@ -4064,6 +4102,19 @@ function HeaderOverflowMenu({
                 >
                     {glyph ?? <KebabIcon aria-hidden />}
                 </button>
+            )}
+            {chatsOn && shareMode && (
+                <ShareSurface
+                    client={client}
+                    kind="session"
+                    id={id}
+                    initial={shareMode}
+                    onClose={() => {
+                        setShareMode(null);
+                        if (row) row.restoreFocus();
+                        else openerRef.current?.focus();
+                    }}
+                />
             )}
             {chatsSkin && browserConfirm && (
                 <chatsSkin.BrowserRestartSheet
@@ -4146,6 +4197,28 @@ function HeaderOverflowMenu({
                         />
                     ) : (
                         <>
+                            {chatsOn &&
+                                shareCandidate &&
+                                shareEligible &&
+                                (["pick", "info"] as const).map((mode) => (
+                                    <button
+                                        key={mode}
+                                        className="mj_ConversationMenu_item"
+                                        type="button"
+                                        role="menuitem"
+                                        title="Sharing is subject to journal eligibility"
+                                        onMouseEnter={preloadSharing}
+                                        onPointerDown={preloadSharing}
+                                        onClick={() => {
+                                            close();
+                                            openerRef.current?.focus();
+                                            setShareMode(mode);
+                                        }}
+                                    >
+                                        {mode === "pick" ? <PersonCheckIcon /> : <chatsSkin.RoomsGlyph />}
+                                        {mode === "pick" ? "Share" : "Shared with"}
+                                    </button>
+                                ))}
                             {chatsSkin &&
                                 (conversation.agent_kind === "claude" || !conversation.agent_kind) &&
                                 workerKind(conversation) !== "codex" && (

@@ -15,6 +15,7 @@ import React, { useCallback } from "react";
 
 import type { MatronJournalClient } from "../../client";
 import type { Mission, Project, ProjectDetail, ProjectFileRow } from "../../types";
+import { ShareSurface } from "../sharing/entry";
 import { ProjectScreen } from "./ProjectScreen";
 
 export function ProjectMount({
@@ -46,6 +47,7 @@ export function ProjectMount({
     return (
         <ProjectScreen
             key={project.id}
+            sharedWith={<ShareSurface key={project.id} client={client} kind="project" id={project.id} />}
             detail={detail}
             retryStatus={retryStatus}
             now={now}

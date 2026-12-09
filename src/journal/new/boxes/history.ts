@@ -17,6 +17,11 @@ Please see LICENSE files in the repository root for full details.
  * all-models week, not a per-model one spent from it).
  */
 
+export interface DailySample {
+    hour: number;
+    percent: number;
+}
+
 export interface UsageWindow {
     /** When the week reset (epoch ms). */
     resetsAt: number;
@@ -28,6 +33,8 @@ export interface UsageWindow {
     lastReadingGapS?: number;
     endedEarly?: boolean;
     endedAt?: number;
+    lastAt?: number;
+    dailySamples?: DailySample[];
 }
 
 /** A finished week in range with no reading at all (listed by newer journals so it shows as a gap). */
@@ -42,7 +49,7 @@ export interface UsageMeterHistory {
     /** The account's headline meter (Claude's all-models week, Codex's weekly). */
     primary: boolean;
     /** The week in progress, so far. */
-    current: { resetsAt: number; unused: number; weekStart?: number; asOf?: number } | null;
+    current: (UsageWindow & { asOf?: number }) | null;
     /** Finished weeks, newest first. */
     windows: UsageWindow[];
     /** Finished weeks with no reading, newest first; never in `averageUnused`. */
@@ -103,10 +110,21 @@ function parseWindow(raw: unknown): UsageWindow | null {
     const gap = w?.last_reading_gap_s;
     const endedAt = ms(w?.ended_at);
     const endedEarly = w?.ended_early;
-    if (endedEarly === true) dates.resetsAt = ms(w?.reset_at) ?? endedAt ?? dates.resetsAt;
+    if (endedEarly === true) dates.resetsAt = endedAt ?? ms(w?.reset_at) ?? dates.resetsAt;
+    const lastAt = ms(w?.last_at);
+    const dailySamples = Array.isArray(w?.daily_samples)
+        ? w.daily_samples.flatMap((raw): DailySample[] => {
+              const sample = obj(raw);
+              const hour = ms(sample?.hour);
+              const percent = pct(sample?.percent);
+              return hour === null || percent === null ? [] : [{ hour, percent }];
+          })
+        : undefined;
     return {
         ...dates,
         unused,
+        ...(lastAt === null ? {} : { lastAt }),
+        ...(dailySamples === undefined ? {} : { dailySamples }),
         ...(typeof endedEarly === "boolean" ? { endedEarly } : {}),
         ...(endedAt !== null ? { endedAt } : {}),
         ...(typeof gap === "number" && Number.isFinite(gap) && gap >= 0 ? { lastReadingGapS: gap } : {}),
@@ -125,9 +143,7 @@ function parseMeter(raw: unknown): UsageMeterHistory | null {
     const asOf = ms(obj(m.current)?.as_of);
     const current = window
         ? {
-              resetsAt: window.resetsAt,
-              unused: window.unused,
-              ...(window.weekStart !== undefined ? { weekStart: window.weekStart } : {}),
+              ...window,
               ...(asOf === null ? {} : { asOf }),
           }
         : null;

@@ -25,6 +25,8 @@ import { NavRail } from "./NavRail";
 import { CloseIcon } from "./icons";
 import { deferred } from "./lazy";
 import { hasStoredSession } from "./client";
+import { loadChatsSkin } from "./chats-look";
+import { useTasksLook } from "./tasks-look";
 import { onResetPath } from "./reset-link";
 import { getLook, lookAttribute, useLook } from "./look";
 import type { SignInView } from "./new/signin/types";
@@ -386,6 +388,8 @@ export const BoxesPage = deferred<BoxesPageProps>(
             </div>
         );
     },
+    // The Boxes and Usage screens are only needed when the operator opens that destination.
+    false,
 );
 
 /** The tracker's top bar, with its close button. */
@@ -763,3 +767,19 @@ export function prefetchSignIn(preload: () => Promise<unknown> = NewSignInScreen
     return true;
 }
 prefetchSignIn();
+
+/** Start only the skins needed by the first signed-in screen, independently of the login request. */
+export function preloadSignedInSkins(): Promise<unknown> {
+    return Promise.allSettled([
+        ...(getLook("chats") === "new" ? [loadChatsSkin()] : []),
+        ...(getLook("tasks") === "new" ? [useTasksLook.preload()] : []),
+    ]);
+}
+
+/** On a reload, fetch the skins alongside config/session hydration, not after the list mounts. */
+export function prefetchSignedIn(preload: () => Promise<unknown> = preloadSignedInSkins): boolean {
+    if (!hasStoredSession() || onResetPath()) return false;
+    void preload();
+    return true;
+}
+prefetchSignedIn();
