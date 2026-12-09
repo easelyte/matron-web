@@ -70,19 +70,40 @@ function check(name, actual, expected) {
     }
 }
 
-async function measure(page, selector, expected) {
+async function measure(page, selector, expected, pseudo = null) {
     const locator = page.locator(selector).first();
     if ((await locator.count()) === 0) {
         check(selector, "missing", "present");
         return;
     }
-    const values = await locator.evaluate((e, keys) => {
-        const s = getComputedStyle(e);
-        const r = e.getBoundingClientRect();
-        return Object.fromEntries(keys.map((k) => [k, k === "width" || k === "height" ? r[k] : s[k]]));
-    }, Object.keys(expected));
-    for (const [k, v] of Object.entries(expected)) check(`${selector} ${k}`, values[k], v);
+    const values = await locator.evaluate(
+        (e, { keys, pseudo }) => {
+            const s = getComputedStyle(e, pseudo);
+            const r = e.getBoundingClientRect();
+            return Object.fromEntries(keys.map((k) => [k, !pseudo && (k === "width" || k === "height") ? r[k] : s[k]]));
+        },
+        { keys: Object.keys(expected), pseudo },
+    );
+    for (const [k, v] of Object.entries(expected)) check(`${selector}${pseudo ?? ""} ${k}`, values[k], v);
     return values;
+}
+
+async function phoneGlass(page, selector, c) {
+    await measure(page, selector, {
+        backgroundColor: "rgba(0, 0, 0, 0)",
+        boxShadow: "none",
+        backdropFilter: "none",
+    });
+    await measure(
+        page,
+        selector,
+        {
+            backgroundColor: c.glass,
+            backdropFilter: "blur(24px) saturate(1.8)",
+            boxShadow: /0px 0px 0px 1px inset,.*0px 1px 0px 0px inset,.*0px 6px 18px 0px/,
+        },
+        "::before",
+    );
 }
 
 async function toolbar(page, panel, phone, c, state) {
@@ -150,10 +171,9 @@ async function toolbar(page, panel, phone, c, state) {
                 height: 44,
                 borderRadius: "50%",
                 padding: "0px",
-                backgroundColor: c.glass,
                 color: c.quiet,
-                backdropFilter: "blur(24px) saturate(1.8)",
             });
+            await phoneGlass(page, action, c);
             await measure(page, action + " svg", { width: 16, height: 16 });
             await measure(page, ".mn_MediaViewer_stepper", {
                 height: 57,
@@ -185,12 +205,15 @@ async function toolbar(page, panel, phone, c, state) {
         borderRadius: "50%",
         padding: "0px",
         color: c.quiet,
-        backgroundColor: phone ? c.glass : c.sunken,
-        boxShadow: phone
-            ? /0px 0px 0px 1px inset,.*0px 1px 0px 0px inset,.*0px 6px 18px 0px/
-            : `${c.line} 0px 0px 0px 1px inset`,
+        ...(phone
+            ? {}
+            : {
+                  backgroundColor: c.sunken,
+                  boxShadow: `${c.line} 0px 0px 0px 1px inset`,
+              }),
         borderTopWidth: "0px",
     });
+    if (phone) await phoneGlass(page, close, c);
     await measure(page, close + " svg", { width: 16, height: 16 });
     const box = await page.locator(header).boundingBox();
     const closeBox = await page.locator(close).boundingBox();
@@ -285,17 +308,19 @@ async function chunkFrame(browser, base, width, theme, dir) {
             width: width === 390 ? 44 : 32,
             height: width === 390 ? 44 : 32,
             borderRadius: "50%",
-            backgroundColor: width === 390 ? c.glass : c.sunken,
+            ...(width === 390 ? {} : { backgroundColor: c.sunken }),
             color: c.quiet,
         });
+        if (width === 390) await phoneGlass(page, ".mj_MediaViewer_header .mj_MediaViewer_close", c);
         await page.screenshot({ path: path.join(dir, `chunk-${width}-${theme}-loading.png`) });
         release();
         await status(page, ".mn_MediaViewer", "error", c, false);
         await measure(page, ".mj_MediaViewer_header .mj_MediaViewer_close", {
             width: width === 390 ? 44 : 32,
             height: width === 390 ? 44 : 32,
-            backgroundColor: width === 390 ? c.glass : c.sunken,
+            ...(width === 390 ? {} : { backgroundColor: c.sunken }),
         });
+        if (width === 390) await phoneGlass(page, ".mj_MediaViewer_header .mj_MediaViewer_close", c);
         await page.screenshot({ path: path.join(dir, `chunk-${width}-${theme}-error.png`) });
         await page.locator('.mn_MediaViewer button[aria-label="Close"]').click();
         await page.locator(".mn_MediaViewer").waitFor({ state: "detached" });

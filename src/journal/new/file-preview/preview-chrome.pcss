@@ -292,6 +292,8 @@ Please see LICENSE files in the repository root for full details.
         position: relative;
         z-index: 0;
         background: transparent;
+        /* The glass pseudo owns the rim; don't also paint the desktop Close ring. */
+        box-shadow: none;
         color: var(--matron-text-secondary);
     }
 
