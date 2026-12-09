@@ -67,6 +67,7 @@
         "design:tasks-narrow": "node scripts/design/tasks-narrow.mjs",
         "design:phone-usage-sheet": "node scripts/design/phone-usage-sheet.mjs",
         "design:usage-overview": "node scripts/design/usage-overview.mjs",
+        "design:boxes-logins": "node scripts/design/boxes-logins.mjs",
         "design:boxes-resets": "node scripts/design/boxes-resets.mjs",
         "design:usage-window": "node scripts/design/usage-window.mjs",
         "design:phone": "node scripts/design/phone.mjs",

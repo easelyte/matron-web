@@ -44,7 +44,7 @@ try {
                     .count()) === 0,
             );
             const m = await page.evaluate(() =>
-                [...document.querySelectorAll(".mn_BxAccount")].map((account) => {
+                [...document.querySelectorAll(".mn_BxAccount:has(.mn_BxBar)")].map((account) => {
                     const reset = account.querySelector(".mn_BxAccount_label .mn_BxAccount_reset");
                     const style = reset && getComputedStyle(reset);
                     return {

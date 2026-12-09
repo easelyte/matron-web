@@ -12,6 +12,7 @@ Please see LICENSE files in the repository root for full details.
  * pin them.
  */
 
+import { dateTimeFormat, formatShortDate } from "../../date-format";
 import { formatBytes, formatRelative, limitLabel } from "../../ops/format";
 import { type BoxLimitLine } from "../../ops/model";
 import { formatSampleAge, isSampleStale, resetDisplay, sampleAgeMs } from "../../status";
@@ -61,6 +62,7 @@ export interface UsageGroup {
     account: "claude" | "codex";
     label: string;
     meters: Meter[];
+    login?: { text: string; broken: boolean };
     /**
      * When the account's week resets ("Sat 4am"), shown once on the provider heading. A meter
      * keeps its own reset only when it differs from this one.
@@ -210,22 +212,72 @@ function usageAge(at: number | null, now: number): string | null {
     return `read ${formatSampleAge(Math.max(0, now - at))}`;
 }
 
-function usageGroups(readings: WeeklyReading[], now: number): UsageGroup[] {
+function loginExpiry(account: UsageGroup["account"], logins: BoxStatus["logins"]): number | undefined {
+    return account === "claude" ? logins?.claude?.expires_at : undefined;
+}
+
+function loginBroken(account: UsageGroup["account"], logins: BoxStatus["logins"], now: number): boolean {
+    const login = logins?.[account];
+    const expiry = loginExpiry(account, logins);
+    return !!login && (login.state !== "ok" || (expiry !== undefined && expiry <= now));
+}
+
+function loginDate(at: number, now: number): string {
+    return new Date(at).getFullYear() === new Date(now).getFullYear()
+        ? formatShortDate(at)
+        : dateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(at);
+}
+
+function loginClock(at: number): string {
+    return dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+}
+
+function loginLine(account: UsageGroup["account"], logins: BoxStatus["logins"], now: number): UsageGroup["login"] {
+    const login = logins?.[account];
+    if (!login) return undefined;
+    const label = AGENT_LABEL[account];
+    const expiry = loginExpiry(account, logins);
+    if (expiry !== undefined && expiry <= now) {
+        return {
+            text: `${label} login: expired ${loginDate(expiry, now)}, ${loginClock(expiry)}, needs a check`,
+            broken: true,
+        };
+    }
+    if (login.state === "ok") {
+        if (now - login.checked_at > USAGE_STALE_MS) {
+            return { text: `${label} login: last OK ${formatSampleAge(now - login.checked_at)}`, broken: false };
+        }
+        const soon = expiry !== undefined && expiry - now <= 7 * DAY_MS;
+        return { text: `${label} login: OK${soon ? ` · expires ${loginDate(expiry, now)}` : ""}`, broken: false };
+    }
+    const state = login.state === "expired" ? "expired" : "not logged in";
+    const since = login.since;
+    const clock = since === undefined ? "" : loginClock(since);
+    const date =
+        since !== undefined && new Date(since).toDateString() !== new Date(now).toDateString()
+            ? `${loginDate(since, now)}, `
+            : "";
+    return { text: `${label} login: ${state}${clock ? ` since ${date}${clock}` : ""}`, broken: true };
+}
+
+function usageGroups(readings: WeeklyReading[], now: number, logins: BoxStatus["logins"]): UsageGroup[] {
     const groups: UsageGroup[] = [];
     for (const account of ["claude", "codex"] as const) {
         const list = readings.filter((r) => r.provider === account);
-        if (!list.length) continue;
+        const login = loginLine(account, logins, now);
+        if (!list.length && !login) continue;
         const label = AGENT_LABEL[account];
         const meters = list.map(({ line }) => {
             const name = weekLabel(line);
             const reset = resetDisplay(line.resets_at, line.resets, now);
             return { key: line.id, label: name, name: `${label} ${name}`, percent: percentOf(line.percent), reset };
         });
-        const reset = (meters.find((meter) => meter.label === "Week") ?? meters[0]).reset;
-        const stale = usageAge(Math.min(...list.map((r) => r.asOf ?? 0)) || null, now);
+        const reset = (meters.find((meter) => meter.label === "Week") ?? meters[0])?.reset;
+        const stale = list.length ? usageAge(Math.min(...list.map((r) => r.asOf ?? 0)) || null, now) : null;
         groups.push({
             account,
             label,
+            ...(login ? { login } : {}),
             ...(reset ? { reset } : {}),
             ...(stale ? { stale } : {}),
             meters: meters.map(({ reset: own, ...meter }) => (own && own !== reset ? { ...meter, reset: own } : meter)),
@@ -298,7 +350,7 @@ export function boxRow(
               : "Offline";
     const live = state === "online" && status?.activity ? Math.max(0, Math.round(status.activity.live_sessions)) : null;
     const up = state === "online";
-    const usage = up ? usageGroups(readings, now) : [];
+    const usage = up ? usageGroups(readings, now, status?.logins) : [];
     // CPU and RAM age by their own sample time, not the report's: an idle box re-sends an old
     // reading.
     const sampledAt = status?.vitals?.sampled_at_ms;
@@ -396,6 +448,8 @@ export interface AccountSpare {
     modelWeeks?: Record<string, number>;
     /** This box's default model for new sessions on this agent, when the box says. */
     model?: string | null;
+    /** This box's own provider login is known broken, independently of shared account meters. */
+    loginBroken?: boolean;
 }
 
 /**
@@ -559,6 +613,7 @@ export function spareOf(
             fiveHour,
             ...(codex ? {} : { modelWeeks }),
             model: defaultModelFor(defaults, provider),
+            loginBroken: loginBroken(provider, status?.logins, now),
         });
     }
     return spares;
@@ -596,6 +651,7 @@ function spareTitle(spare: AccountSpare): string {
  * - An account whose newest reading shows its 5-hour window or its week spent (at or over
  *   SPARE_BLOCKED_PERCENT) never wins, nor does a box whose default model's week is spent: a new
  *   session there would stop at once.
+ * - A box with a known broken login cannot win for that provider, even if peers share its account.
  *
  * `spares` is keyed by box id (see `spareOf`). Returns new row objects.
  */
@@ -607,7 +663,7 @@ export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]
     for (const row of online)
         for (const spare of spares.get(row.id) ?? []) {
             keepNewest(newest, spare);
-            if (row.nearLimit === null) {
+            if (row.nearLimit === null && !spare.loginBroken) {
                 const boxes = candidates.get(spare.account) ?? new Map<number, AccountSpare>();
                 boxes.set(row.id, spare);
                 candidates.set(spare.account, boxes);

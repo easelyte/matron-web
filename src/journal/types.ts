@@ -103,6 +103,11 @@ export interface BoxStatusLimitLine {
     resets_at?: string;
 }
 
+export interface BoxLogin {
+    state: "ok" | "expired" | "logged_out";
+    checked_at: number;
+    since?: number;
+}
 export interface BoxStatus {
     reported_at: number;
     activity?: {
@@ -134,6 +139,10 @@ export interface BoxStatus {
      * is optional; the Boxes reader requires at least `id` or `email`.
      */
     codex_account?: unknown;
+    logins?: {
+        claude?: BoxLogin & { expires_at?: number };
+        codex?: BoxLogin;
+    };
     // Host CPU/RAM, refreshed by small vitals-only reports between full ones.
     vitals?: { cpu_pct: number; ram_pct: number; sampled_at_ms: number };
 }

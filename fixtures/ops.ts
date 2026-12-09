@@ -136,7 +136,10 @@ function fleetDevices(): unknown[] {
             name: "box-a",
             connected: true,
             last_seen_at: NOW - 20_000,
-            status: fleetStatus("alice@example.com", 63, 4 * D, 12),
+            status: {
+                ...fleetStatus("alice@example.com", 63, 4 * D, 12),
+                logins: { claude: { state: "ok", checked_at: NOW - 3 * H } },
+            },
             defaults: { agent: "claude", model: "opus", effort: null },
         },
         {
@@ -145,7 +148,10 @@ function fleetDevices(): unknown[] {
             name: "box-b",
             connected: true,
             last_seen_at: NOW - 20_000,
-            status: fleetStatus("bob@example.com", 34, 2 * D),
+            status: {
+                ...fleetStatus("bob@example.com", 34, 2 * D),
+                logins: { codex: { state: "expired", checked_at: NOW, since: NOW - H } },
+            },
             defaults: { agent: "claude", model: "sonnet", effort: null },
         },
         {

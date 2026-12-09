@@ -22,3 +22,4 @@ perf-results.json
 .design-dist/
 /.design/
 /.design-out/
+.design-shots/
