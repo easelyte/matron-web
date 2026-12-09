@@ -1,5 +1,5 @@
 {
-    "build_sha256": "1b1c2cef73b3a6878a19cbf84d7f842506bdc89644bfc51b9d6a1601bbc02c1c",
+    "build_sha256": "e66e74bd24932a9f39b9c4491253412782e7e072ea4912d83f66b53265dee730",
     "format": 1,
     "screens": {
         "chats": {
@@ -1390,8 +1390,8 @@
                             "roles": ["surface.page"]
                         },
                         "gap": 6,
-                        "height": 35,
-                        "padding": [6, 10, 4, 10],
+                        "height": 45,
+                        "padding": [0, 10, 0, 10],
                         "width": 390,
                         "x": 0
                     },
@@ -1408,6 +1408,23 @@
                         "height": 21.3,
                         "width": 10,
                         "x": 11
+                    },
+                    "provider-badge": {
+                        "background": {
+                            "rgb": "rgb(15, 20, 28)",
+                            "roles": ["surface.sunken"]
+                        },
+                        "height": 8,
+                        "width": 8,
+                        "x": 8
+                    },
+                    "provider-mark": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "height": 13,
+                        "width": 13
                     },
                     "steps-card": {
                         "background": {
@@ -1521,8 +1538,8 @@
                             "roles": ["surface.page"]
                         },
                         "gap": 6,
-                        "height": 35,
-                        "padding": [6, 10, 4, 10],
+                        "height": 45,
+                        "padding": [0, 10, 0, 10],
                         "width": 390,
                         "x": 0
                     },
@@ -1539,6 +1556,23 @@
                         "height": 21.3,
                         "width": 10,
                         "x": 11
+                    },
+                    "provider-badge": {
+                        "background": {
+                            "rgb": "rgb(230, 228, 222)",
+                            "roles": ["surface.sunken"]
+                        },
+                        "height": 8,
+                        "width": 8,
+                        "x": 8
+                    },
+                    "provider-mark": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "height": 13,
+                        "width": 13
                     },
                     "steps-card": {
                         "background": {
@@ -1673,6 +1707,23 @@
                         "width": 10,
                         "x": 11
                     },
+                    "provider-badge": {
+                        "background": {
+                            "rgb": "rgb(15, 20, 28)",
+                            "roles": ["surface.sunken"]
+                        },
+                        "height": 8,
+                        "width": 8,
+                        "x": 8
+                    },
+                    "provider-mark": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "height": 13,
+                        "width": 13
+                    },
                     "steps-card": {
                         "background": {
                             "rgb": "rgb(28, 36, 49)",
@@ -1804,6 +1855,23 @@
                         "width": 10,
                         "x": 11
                     },
+                    "provider-badge": {
+                        "background": {
+                            "rgb": "rgb(230, 228, 222)",
+                            "roles": ["surface.sunken"]
+                        },
+                        "height": 8,
+                        "width": 8,
+                        "x": 8
+                    },
+                    "provider-mark": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "height": 13,
+                        "width": 13
+                    },
                     "steps-card": {
                         "background": {
                             "rgb": "rgb(255, 255, 255)",
@@ -1888,6 +1956,23 @@
                         "width": 390,
                         "x": 0
                     },
+                    "provider-badge": {
+                        "background": {
+                            "rgb": "rgb(15, 20, 28)",
+                            "roles": ["surface.sunken"]
+                        },
+                        "height": 8,
+                        "width": 8,
+                        "x": 8
+                    },
+                    "provider-mark": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "height": 13,
+                        "width": 13
+                    },
                     "switch": {
                         "background": "rgb(45.2, 64.6, 82.3)",
                         "colour": {
@@ -1899,7 +1984,7 @@
                         "gap": 6,
                         "height": 23,
                         "lineHeight": 16.8,
-                        "padding": [0, 8, 0, 8],
+                        "padding": [0, 9, 0, 9],
                         "radius": [13, 13, 13, 13]
                     },
                     "title": {
@@ -1933,6 +2018,23 @@
                         "width": 390,
                         "x": 0
                     },
+                    "provider-badge": {
+                        "background": {
+                            "rgb": "rgb(230, 228, 222)",
+                            "roles": ["surface.sunken"]
+                        },
+                        "height": 8,
+                        "width": 8,
+                        "x": 8
+                    },
+                    "provider-mark": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "height": 13,
+                        "width": 13
+                    },
                     "switch": {
                         "background": "rgb(230.5, 239.1, 240.4)",
                         "colour": {
@@ -1944,7 +2046,7 @@
                         "gap": 6,
                         "height": 23,
                         "lineHeight": 16.8,
-                        "padding": [0, 8, 0, 8],
+                        "padding": [0, 9, 0, 9],
                         "radius": [13, 13, 13, 13]
                     },
                     "title": {
@@ -1979,6 +2081,23 @@
                         "radius": [0, 0, 0, 0],
                         "width": 380,
                         "x": 1060
+                    },
+                    "provider-badge": {
+                        "background": {
+                            "rgb": "rgb(15, 20, 28)",
+                            "roles": ["surface.sunken"]
+                        },
+                        "height": 8,
+                        "width": 8,
+                        "x": 8
+                    },
+                    "provider-mark": {
+                        "colour": {
+                            "rgb": "rgb(175, 184, 198)",
+                            "roles": ["text.secondary"]
+                        },
+                        "height": 13,
+                        "width": 13
                     },
                     "switch": {
                         "background": "rgb(45.2, 64.6, 82.3)",
@@ -2024,6 +2143,23 @@
                         "radius": [0, 0, 0, 0],
                         "width": 380,
                         "x": 1060
+                    },
+                    "provider-badge": {
+                        "background": {
+                            "rgb": "rgb(230, 228, 222)",
+                            "roles": ["surface.sunken"]
+                        },
+                        "height": 8,
+                        "width": 8,
+                        "x": 8
+                    },
+                    "provider-mark": {
+                        "colour": {
+                            "rgb": "rgb(92, 87, 79)",
+                            "roles": ["text.secondary", "text.tertiary"]
+                        },
+                        "height": 13,
+                        "width": 13
                     },
                     "switch": {
                         "background": "rgb(230.5, 239.1, 240.4)",
