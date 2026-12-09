@@ -85,7 +85,9 @@ try {
                         return [r.left - pane.left, r.right - pane.left, r.width];
                     };
                     const get = (s) =>
-                        [...document.querySelectorAll(s)].filter((n) => n.getBoundingClientRect().height > 0).map(rect);
+                        [...document.querySelectorAll(s)]
+                            .filter((n) => n.getBoundingClientRect().height > 0)
+                            .map((n) => [...rect(n), n.closest(".mj_SystemGroup > ol") ? 11 : 0]);
                     const selectors = {
                         system: ".mj_EventTile_systemNotice .mj_EventTile_line",
                         systemGroup: ".mj_SystemGroup",
@@ -468,7 +470,7 @@ try {
                             near(box[1], rightEdge) &&
                                 (name === "own"
                                     ? box[0] >= left && box[2] <= ownCap + 1
-                                    : near(box[0], left) && near(box[2], laneWidth)),
+                                    : near(box[0], left + box[3]) && near(box[2], laneWidth - box[3])),
                             box,
                         );
                     }

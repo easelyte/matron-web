@@ -7,7 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { PrototypeIcon, type PrototypeIconName } from "../prototype-icon";
-import "./empty-state.pcss";
+import "./layout-styles";
 
 export function EmptyState({
     icon,

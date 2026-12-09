@@ -134,6 +134,10 @@ function bundleSizes() {
         "/src/journal/new/prototype-drawings.tsx",
         "/src/journal/new/prototype-icon.tsx",
         "/src/journal/new/primitives/primitives.tsx",
+        "/src/journal/new/primitives/EmptyState.tsx",
+        "/src/journal/new/primitives/ScreenEmpty.tsx",
+        "/src/journal/new/shell/ListSplit.tsx",
+        "/src/journal/tracker/detail-variant.ts",
     ]) {
         const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
         if (chunks.length !== 1 || !/^new-look-shared\./.test(chunks[0].file) || entry.includes(chunks[0].file)) {
@@ -142,13 +146,12 @@ function bundleSizes() {
             );
         }
     }
-    // Opening a chat item must reuse the tracker/preview helpers already shipped by lazy screens.
+    // Lazy tracker, preview and People screens must reuse the helpers already shipped.
     // Numeric chunk IDs are intentional; check source membership rather than a particular filename.
     for (const module of [
         "/src/journal/tracker/ItemDetail.tsx",
         "/src/journal/tracker/ItemAttachments.tsx",
         "/src/journal/tracker/ApprovalKeySheet.tsx",
-        "/src/journal/tracker/detail-variant.ts",
         "/src/journal/tracker/ItemSkin.tsx",
         "/src/journal/new/file-preview/place.ts",
         "/src/journal/new/shell/rail-icons.tsx",
@@ -163,6 +166,8 @@ function bundleSizes() {
         "/src/journal/files/highlight.ts",
         "/src/journal/files/icons.ts",
         "/src/journal/files/previewKind.ts",
+        "/src/journal/PeopleSettings.tsx",
+        "/src/journal/contacts.ts",
     ]) {
         const chunks = jsSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
         if (chunks.length !== 1 || entry.includes(chunks[0].file)) {
@@ -171,14 +176,26 @@ function bundleSizes() {
             );
         }
     }
-    // The same item detail and approval styles serve the preview, For you and task panes.
+    // Shared lazy styles must not be copied into every consuming screen or skin.
     const cssSources = files
         .filter((file) => file.endsWith(".css"))
         .map((file) => ({
             file,
             sources: JSON.parse(fs.readFileSync(path.join(assets, `${file}.map`), "utf8")).sources,
         }));
-    for (const module of ["/src/journal/new/for-you/item-detail.pcss", "/src/journal/tracker/approval-key.pcss"]) {
+    for (const module of [
+        "/src/journal/new/for-you/item-detail.pcss",
+        "/src/journal/tracker/approval-key.pcss",
+        "/src/journal/new/rich-text.pcss",
+        "/src/journal/new/composer-drop.pcss",
+        "/src/journal/new/people/people.pcss",
+        "/src/journal/new/file-preview/preview-chrome.pcss",
+        "/src/journal/new/file-preview/file-card.pcss",
+        "/src/journal/new/chats/boxes.pcss",
+        "/src/journal/new/primitives/empty-state.pcss",
+        "/src/journal/new/primitives/screen-empty.pcss",
+        "/src/journal/new/shell/list-split.pcss",
+    ]) {
         const chunks = cssSources.filter(({ sources }) => sources.some((source) => source.endsWith(module)));
         if (chunks.length !== 1 || entry.includes(chunks[0].file)) {
             throw new Error(

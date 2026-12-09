@@ -178,6 +178,7 @@ jobs:
             - run: pnpm design:chat-cards --strict
             - run: pnpm design:reply-cards --strict
             - run: pnpm design:system-lines
+            - run: pnpm design:event-rows --strict
             - run: pnpm design:menus --strict
             - run: node scripts/design/tasks-empty.mjs --strict
             - run: pnpm design:empty-states --strict
