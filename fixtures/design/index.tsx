@@ -1372,7 +1372,10 @@ function mountChats(): void {
             state.collapsedSubagentParentIds = new Set([selected]);
             stub.cachedSessionStatus = (id: string) =>
                 id.startsWith("fixture-helper")
-                    ? { model: "Sonnet", context: { tokens: 42000, window: 200000, pct: 21 } }
+                    ? {
+                          model: params.has("mixedHelpers") && id === "fixture-helper-2" ? "gpt-5-codex" : "Sonnet",
+                          context: { tokens: 42000, window: 200000, pct: 21 },
+                      }
                     : undefined;
         }
         state.events = [

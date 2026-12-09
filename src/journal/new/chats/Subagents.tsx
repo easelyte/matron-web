@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import React from "react";
 
 import type { MatronJournalClient } from "../../client";
-import { BranchIcon, CloseIcon } from "../../icons";
+import { AnthropicMark, BranchIcon, CloseIcon, OpenAIMark } from "../../icons";
 import { ShellHistoryArrows } from "../shell/HistoryArrows";
 import { displayTitle } from "../../SessionTag";
 import { subagentStatus } from "../../subagent-card";
@@ -30,11 +30,36 @@ export function helperModel(client: MatronJournalClient, child: Conversation): s
     return model ? agentName(model, model) : undefined;
 }
 
-export function HelperGlyph({ child }: { child: Conversation }): React.ReactElement {
+/** Prefer the helper's actual model, falling back to its own backend (never the parent's). */
+export function helperProvider(model?: string | null, agentKind?: string | null): "anthropic" | "openai" | undefined {
+    for (const value of [model, agentKind]) {
+        if (!value) continue;
+        if (/\b(claude|anthropic|opus|sonnet|haiku)\b/i.test(value)) return "anthropic";
+        if (/\b(codex|gpt|openai|o\d)\b/i.test(value)) return "openai";
+    }
+    return undefined;
+}
+
+export function HelperGlyph({
+    child,
+    client,
+}: {
+    child: Conversation;
+    client: MatronJournalClient;
+}): React.ReactElement {
     const status = subagentStatus(child);
-    return (
+    const provider = helperProvider(client.cachedSessionStatus?.(child.id)?.model, child.agent_kind);
+    const glyph = (
         <span className={`mn_HelperGlyph mn_HelperGlyph_${status}`} aria-hidden="true">
             {status === "done" ? <V6Icon name="check" /> : status === "failed" ? <V6Icon name="x" /> : null}
+        </span>
+    );
+    if (!provider) return glyph;
+    const Mark = provider === "anthropic" ? AnthropicMark : OpenAIMark;
+    return (
+        <span className="mn_HelperProvider" data-provider={provider} aria-hidden="true">
+            <Mark />
+            {glyph}
         </span>
     );
 }
@@ -59,7 +84,7 @@ export function HelperChip({
 }): React.ReactElement {
     return (
         <>
-            <HelperGlyph child={child} />
+            <HelperGlyph child={child} client={client} />
             <span className="mj_SubagentPill_name">{displayTitle(child)}</span>
             {metadata && <HelperMeta child={child} client={client} />}
         </>
