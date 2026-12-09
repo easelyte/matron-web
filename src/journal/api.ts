@@ -325,7 +325,7 @@ function parseBoxLogins(raw: unknown): BoxStatus["logins"] {
         if (!isObject(login)) continue;
         const { state, checked_at, since, expires_at } = login;
         if (state !== "ok" && state !== "expired" && state !== "logged_out") continue;
-        if (!validTime(checked_at) || (since !== undefined && !validTime(since))) continue;
+        if (!validTime(checked_at) || (since !== undefined && (!validTime(since) || since > checked_at))) continue;
         if (provider === "claude" && expires_at !== undefined && !validTime(expires_at)) continue;
         logins[provider] = {
             state,

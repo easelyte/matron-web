@@ -138,7 +138,7 @@ function fleetDevices(): unknown[] {
             last_seen_at: NOW - 20_000,
             status: {
                 ...fleetStatus("alice@example.com", 63, 4 * D, 12),
-                logins: { claude: { state: "ok", checked_at: NOW } },
+                logins: { claude: { state: "ok", checked_at: NOW - 3 * H } },
             },
             defaults: { agent: "claude", model: "opus", effort: null },
         },

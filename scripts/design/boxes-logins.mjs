@@ -34,7 +34,7 @@ try {
                 await lines.first().waitFor();
                 assert.equal(await lines.count(), 2);
                 assert.deepEqual(await lines.allTextContents(), [
-                    "Claude login: OK",
+                    "Claude login: last OK 3h ago",
                     "Codex login: expired since 14:02",
                 ]);
                 const colors = await lines.evaluateAll((elements) =>
@@ -56,7 +56,7 @@ try {
                 const boxB = page
                     .locator("[data-box-row]")
                     .filter({ has: page.getByRole("button", { name: "box-b", exact: true }) });
-                assert.equal(await boxA.locator(".mn_BxLogin").textContent(), "Claude login: OK");
+                assert.equal(await boxA.locator(".mn_BxLogin").textContent(), "Claude login: last OK 3h ago");
                 assert.equal(await boxB.locator(".mn_BxLogin").textContent(), "Codex login: expired since 14:02");
                 if (width === 390) {
                     assert.equal(await lines.last().evaluate((el) => getComputedStyle(el).gridColumn), "1 / -1");

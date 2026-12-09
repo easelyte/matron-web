@@ -212,24 +212,50 @@ function usageAge(at: number | null, now: number): string | null {
     return `read ${formatSampleAge(Math.max(0, now - at))}`;
 }
 
+function loginExpiry(account: UsageGroup["account"], logins: BoxStatus["logins"]): number | undefined {
+    return account === "claude" ? logins?.claude?.expires_at : undefined;
+}
+
+function loginBroken(account: UsageGroup["account"], logins: BoxStatus["logins"], now: number): boolean {
+    const login = logins?.[account];
+    const expiry = loginExpiry(account, logins);
+    return !!login && (login.state !== "ok" || (expiry !== undefined && expiry <= now));
+}
+
+function loginDate(at: number, now: number): string {
+    return new Date(at).getFullYear() === new Date(now).getFullYear()
+        ? formatShortDate(at)
+        : dateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(at);
+}
+
+function loginClock(at: number): string {
+    return dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+}
+
 function loginLine(account: UsageGroup["account"], logins: BoxStatus["logins"], now: number): UsageGroup["login"] {
     const login = logins?.[account];
     if (!login) return undefined;
     const label = AGENT_LABEL[account];
+    const expiry = loginExpiry(account, logins);
+    if (expiry !== undefined && expiry <= now) {
+        return {
+            text: `${label} login: expired ${loginDate(expiry, now)}, ${loginClock(expiry)}, needs a check`,
+            broken: true,
+        };
+    }
     if (login.state === "ok") {
-        const expiry = account === "claude" ? logins?.claude?.expires_at : undefined;
-        const soon = expiry !== undefined && expiry >= now && expiry - now <= 7 * DAY_MS;
-        return { text: `${label} login: OK${soon ? ` · expires ${formatShortDate(expiry)}` : ""}`, broken: false };
+        if (now - login.checked_at > USAGE_STALE_MS) {
+            return { text: `${label} login: last OK ${formatSampleAge(now - login.checked_at)}`, broken: false };
+        }
+        const soon = expiry !== undefined && expiry - now <= 7 * DAY_MS;
+        return { text: `${label} login: OK${soon ? ` · expires ${loginDate(expiry, now)}` : ""}`, broken: false };
     }
     const state = login.state === "expired" ? "expired" : "not logged in";
     const since = login.since;
-    const clock =
-        since === undefined
-            ? ""
-            : dateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(since);
+    const clock = since === undefined ? "" : loginClock(since);
     const date =
         since !== undefined && new Date(since).toDateString() !== new Date(now).toDateString()
-            ? `${formatShortDate(since)}, `
+            ? `${loginDate(since, now)}, `
             : "";
     return { text: `${label} login: ${state}${clock ? ` since ${date}${clock}` : ""}`, broken: true };
 }
@@ -422,6 +448,8 @@ export interface AccountSpare {
     modelWeeks?: Record<string, number>;
     /** This box's default model for new sessions on this agent, when the box says. */
     model?: string | null;
+    /** This box's own provider login is known broken, independently of shared account meters. */
+    loginBroken?: boolean;
 }
 
 /**
@@ -585,6 +613,7 @@ export function spareOf(
             fiveHour,
             ...(codex ? {} : { modelWeeks }),
             model: defaultModelFor(defaults, provider),
+            loginBroken: loginBroken(provider, status?.logins, now),
         });
     }
     return spares;
@@ -622,6 +651,7 @@ function spareTitle(spare: AccountSpare): string {
  * - An account whose newest reading shows its 5-hour window or its week spent (at or over
  *   SPARE_BLOCKED_PERCENT) never wins, nor does a box whose default model's week is spent: a new
  *   session there would stop at once.
+ * - A box with a known broken login cannot win for that provider, even if peers share its account.
  *
  * `spares` is keyed by box id (see `spareOf`). Returns new row objects.
  */
@@ -633,7 +663,7 @@ export function withMostSpare(rows: BoxRow[], spares: Map<number, AccountSpare[]
     for (const row of online)
         for (const spare of spares.get(row.id) ?? []) {
             keepNewest(newest, spare);
-            if (row.nearLimit === null) {
+            if (row.nearLimit === null && !spare.loginBroken) {
                 const boxes = candidates.get(spare.account) ?? new Map<number, AccountSpare>();
                 boxes.set(row.id, spare);
                 candidates.set(spare.account, boxes);
