@@ -408,10 +408,23 @@ function read({ roles, properties }) {
         }
         const n = (x) => Math.round(x * 1000) / 1000,
             px = (x) => (x.endsWith("px") ? n(parseFloat(x)) : x);
+        // On phones the helper switch's button is the 44px hit target, not the
+        // compact pill drawn by the prototype. Measure the painted pseudo-element
+        // for its geometry and fill, and the button for text and content spacing.
+        const paintedPill =
+            role === "switch" && matchMedia("(max-width: 599px)").matches ? getComputedStyle(e, "::before") : null;
+        if (
+            paintedPill &&
+            (paintedPill.content === "none" || paintedPill.content === "normal" || paintedPill.display === "none")
+        ) {
+            output[role] = null;
+            continue;
+        }
         const radiusStyle =
-            role === "summary-pill" && e.closest(".mj_PinnedSummary")
+            paintedPill ||
+            (role === "summary-pill" && e.closest(".mj_PinnedSummary")
                 ? getComputedStyle(e.closest(".mj_PinnedSummary"))
-                : s;
+                : s);
         const tileThreshold = () => {
             const old = e.style.width,
                 d = e.querySelector(".mn_MediaDownload");
@@ -475,7 +488,7 @@ function read({ roles, properties }) {
             metaGap: role === "sheet-meta" ? metaGap() : null,
             x: n(r.x - b.x),
             width: n(r.width),
-            height: n(r.height),
+            height: paintedPill ? px(paintedPill.height) : n(r.height),
             fontSize: px(s.fontSize),
             fontWeight: Number(s.fontWeight),
             lineHeight: px(s.lineHeight),
@@ -487,7 +500,7 @@ function read({ roles, properties }) {
             ].map(px),
             padding: [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map(px),
             colour: colour(s.color),
-            background: colour(effectiveBackground(e)),
+            background: colour(paintedPill ? paintedPill.backgroundColor : effectiveBackground(e)),
             gap: (() => {
                 const g =
                     role === "header-strip" && e.querySelector(".mj_SubagentStrip_run")
@@ -579,7 +592,25 @@ function equal(key, actual, expected) {
 
 // Known open drift: match both sides of the recorded difference, never blanket-ignore a role.
 // A subsequent change to either value beyond the check tolerance is still a failure.
-const knownDrift = {};
+const knownDrift = {
+    // The scrolling run must contain the full 44px button, or its hit area is
+    // clipped. The strip is consequently 44px plus its hairline, rather than
+    // the prototype's 25px pill plus 10px of padding. Keep checking the rest of
+    // the strip geometry and all of the painted switch metrics against the prototype.
+    "session/header-strip/height": {
+        reason: "Phone strip reserves the full 44px chip touch targets plus the hairline.",
+        values: { iphone: [35, 45] },
+    },
+    "session/header-strip/padding": {
+        reason: "Phone strip replaces vertical padding with the in-flow chip touch targets.",
+        values: {
+            iphone: [
+                [6, 10, 4, 10],
+                [0, 10, 0, 10],
+            ],
+        },
+    },
+};
 
 function knownReason(screen, platform, theme, role, property, got, want) {
     const entry = knownDrift[`${screen}/${role}/${property}`];
